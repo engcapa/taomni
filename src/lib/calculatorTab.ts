@@ -14,7 +14,6 @@ export async function openCalculatorTab(title: string): Promise<void> {
   const app = useAppStore.getState();
   const existing = app.tabs.find(isCalculatorTab);
   if (existing) {
-    app.setActiveSideTab("sessions");
     app.setActiveTab(existing.id);
     return;
   }
@@ -26,7 +25,6 @@ export async function openCalculatorTab(title: string): Promise<void> {
     }
   }
   const current = useAppStore.getState();
-  current.setActiveSideTab("sessions");
   if (current.tabs.some((tab) => tab.id === tabId)) current.setActiveTab(tabId);
   else current.addTab({ id: tabId, type: "plugin", title, closable: true, plugin });
 }

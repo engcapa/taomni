@@ -1,6 +1,6 @@
 id: TC-WELCOME-RS-02-restore-single
 title: Home restores a saved folder from the top action and locates the same tab from History
-description: Keyboard-activate the new Home restore row, verify its completed banner disappears, then repeat from History and assert
+description: Keyboard-activate the new Home restore row, verify its completed banner disappears, check the History action is gone and assert
   the original active filesystem pane and tab count.
 covers:
 - F1.6
@@ -43,8 +43,8 @@ steps:
 - click: '[data-testid="nav-mode-home"]'
 - assert_not_visible: '[data-testid="welcome-restore-row"]'
 - click: '[data-testid="tao-home-history"]'
-- wait_for: '[data-testid="tao-home-history-restore"]:enabled'
-- click: '[data-testid="tao-home-history-restore"]'
+- assert_not_visible: '[data-testid="tao-home-history-restore"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - assert_count:
     selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
@@ -55,7 +55,7 @@ verification:
   review: reviewed
   requirements:
   - id: HOME-RESTORE-FOLDER
-    requirement: Keyboard-activate the Home restore row, verify its banner disappears after success, then repeat from History and
+    requirement: Keyboard-activate the Home restore row, verify its banner disappears after success, check the History action is gone and
       assert the original active filesystem pane and tab count.
     actions:
     - 3
@@ -73,7 +73,7 @@ verification:
     - step: 15
       expectation: Successful restoration removes the completed banner from Home.
     - step: 20
-      expectation: Repeated restoration from History reuses the same single active tab.
+      expectation: Returning through Explorer reuses the same single active tab.
     - step: 21
       expectation: Both routes complete without runtime errors.
     - step: 9

@@ -14,7 +14,7 @@ steps:
     value: '{"version":1,"activeWorkspaceId":"default-workspace","createdNodes":[],"workspaces":[{"id":"default-workspace","name":"Default Workspace","description":"","isDefault":true,"rootFolders":[{"id":"root-1","name":"qa-root","path":"${fixture.platform_workspace_root}","addedAt":1}],"pinnedSessionIds":[],"activeLeftToolWindow":"project","bottomDock":{"open":false,"activeTool":"terminal","heightPx":220},"openTabs":[],"activeTabId":""},{"id":"second-workspace","name":"Second Workspace","description":"","isDefault":false,"rootFolders":[],"pinnedSessionIds":[],"activeLeftToolWindow":"project","bottomDock":{"open":false,"activeTool":"terminal","heightPx":220},"openTabs":[],"activeTabId":""}]}'
 - reload_window: null
 - click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-code-workspace"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-tab"][data-tab-kind="code"][data-active="true"]'
 - click: '[data-testid="sidebar-tool-window-rail"] [data-testid="code-workspace-bottom-tab-terminal"]'
 - wait_for:

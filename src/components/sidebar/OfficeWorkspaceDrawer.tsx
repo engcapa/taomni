@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { useT } from "../../lib/i18n";
 import { Files } from "lucide-react";
 import { officeWorkspaces, type DocumentWorkspace } from "../../lib/documentWorkspaces";
 import { useAppStore } from "../../stores/appStore";
@@ -7,6 +8,7 @@ import { ToolWindowRailButton } from "../editor/workspace/panels/ToolWindowRail"
 
 export function OfficeWorkspaceDrawer({ showNames }: { showNames: boolean }) {
   const [position, setPosition] = useState<{ x: number; y: number }>();
+  const t = useT();
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const active = useAppStore((state) => state.activeSideTab);
@@ -16,7 +18,7 @@ export function OfficeWorkspaceDrawer({ showNames }: { showNames: boolean }) {
     if (reason !== "outside") trigger.current?.focus();
   }
 
-  function choose(workspace: DocumentWorkspace) {
+  function choose(workspace: DocumentWorkspace | "taoffice-mail") {
     close();
     useAppStore.getState().setActiveSideTab(workspace);
   }
@@ -27,7 +29,7 @@ export function OfficeWorkspaceDrawer({ showNames }: { showNames: boolean }) {
       label: "TaOffice",
       icon: <Files />,
       testId: "side-tab-taoffice",
-      active: officeWorkspaces.some(([workspace]) => workspace === active) || !!position,
+      active: active === "taoffice-mail" || officeWorkspaces.some(([workspace]) => workspace === active) || !!position,
       onSelect: () => {},
     }} showNames={showNames} buttonRef={trigger} menuId={menuId} expanded={!!position}
       onClick={(event) => {
@@ -39,8 +41,10 @@ export function OfficeWorkspaceDrawer({ showNames }: { showNames: boolean }) {
       }} />
     {position && <ContextMenu {...position} onClose={close} id={menuId} testId="taoffice-workspace-drawer"
       ariaLabel="TaOffice" autoFocus rovingFocus closeOnTab dismissOnFocusOut anchorRef={trigger}
-      items={officeWorkspaces.map(([workspace, label]) => ({
+      items={[...officeWorkspaces.map(([workspace, label]) => ({
         label, testId: `taoffice-workspace-${workspace.slice("taoffice-".length)}`, onClick: () => choose(workspace),
-      }))} />}
+      })), {
+        label: t("welcome.mailTitle"), testId: "taoffice-workspace-mail", onClick: () => choose("taoffice-mail"),
+      }]} />}
   </>;
 }

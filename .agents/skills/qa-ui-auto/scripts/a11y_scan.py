@@ -102,7 +102,7 @@ def main(argv=None) -> int:
         # Code workspace surface
         try:
             page.click("[data-testid='side-tab-tools']")
-            page.click("[data-testid='sidebar-tool-code-workspace']")
+            page.click("[data-testid='nav-mode-workspaces']")
             page.wait_for_selector("[data-testid='code-workspace-tab']", timeout=10_000)
             page.click("[data-testid='code-workspace-tree-add-folder']")
             page.wait_for_selector("[data-testid='text-input-dialog']")

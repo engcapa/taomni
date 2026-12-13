@@ -7,6 +7,7 @@ export type DropIndicator = { tabId: string; side: "before" | "after"; } | null;
 export type TabScrollState = { overflow: boolean; atStart: boolean; atEnd: boolean; };
 
 export interface TabBarProps {
+  onDetachTab?: (id: string) => void;
   onStartLocalTerminal: (localShell?: LocalShellSelection) => void;
   onConnectSession: (session: SessionConfig) => void;
   onOpenSessionEditor: () => void;

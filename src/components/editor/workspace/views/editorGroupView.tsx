@@ -170,7 +170,7 @@ export interface RenderEditorGroupContext {
   openCodeActionsForLine: (line: number) => Promise<void>;
   showEditorContextMenu: (file: OpenFileState, request: EditorContextMenuRequest & { groupId?: string; }) => void;
   registerEditorCommandPort: (groupId: EditorGroupId, registration: EditorCommandPortRegistration) => void;
-  openMarkdownHref: (href: string) => boolean;
+  openMarkdownHref: (href: string, source: OpenFileState, showPreview: (key: string) => void, groupId: EditorGroupId, line?: number) => boolean;
 }
 
 
@@ -629,12 +629,19 @@ export function createRenderEditorGroup(controllerContext: RenderEditorGroupCont
         onLightbulb={(line) => void controllerContext.openCodeActionsForLine(line)}
         onEditorContextMenu={controllerContext.showEditorContextMenu}
         onEditorCommandPortChange={controllerContext.registerEditorCommandPort}
-        onOpenMarkdownHref={controllerContext.openMarkdownHref}
+        onOpenMarkdownHref={(href) => !!groupFile && controllerContext.openMarkdownHref(href, groupFile, (key) => {
+          controllerContext.setMarkdownModes((current) => ({ ...current, [key]: "preview" }));
+        }, groupId)}
         formatBytes={formatBytes}
         formatMtime={formatMtime}
         isMarkdownPath={isMarkdownPath}
         renderMarkdownPreview={(file, onOpenHref, searchOwner) => (
-          <MarkdownPreview file={file} onOpenHref={onOpenHref} searchOwner={searchOwner} />
+          <MarkdownPreview workspaceId={controllerContext.workspaceInstanceId}
+            rootPath={controllerContext.roots.find((root) => file.ref.kind === "root" && file.ref.rootId === root.id)?.path}
+            onBacklink={(href, line) => controllerContext.openMarkdownHref(href, file, (key) => {
+              controllerContext.setMarkdownModes((current) => ({ ...current, [key]: "preview" }));
+            }, groupId, line)}
+            file={file} onOpenHref={onOpenHref} searchOwner={searchOwner} />
         )}
       />
     );

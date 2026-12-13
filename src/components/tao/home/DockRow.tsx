@@ -38,7 +38,7 @@ export function DockRow(props: Props) {
   useEffect(() => { if (props.active === false) { history.close(false); more.close(false); shellMenu.close(false); } }, [props.active]);
   const shells = useWelcomeShells({ setStatusMessage: setStatus, t, active: props.active !== false, suppressWslErrors: true });
   const hasWsl = shouldShowWslEntry(shells.wslStatus, shells.wslDistros.length);
-  const canRestore = props.restore && ["available", "succeeded", "partial", "failed"].includes(props.restore.view.state);
+  const canRestore = props.restore && ["available", "partial", "failed"].includes(props.restore.view.state);
   const startInDirectory = async (directory: LocalDirectoryShortcut) => {
     const key = directory.directoryId || `${directory.kind}:${directory.path}`;
     if (pendingRef.current.has(key)) return;

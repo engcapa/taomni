@@ -1,3 +1,5 @@
+import { readWindowTab } from "../../lib/pluginTabs";
+import { detachPluginTab } from "../../lib/pluginTabWindow";
 import { useSessionStore } from "../../stores/sessionStore";
 import { readSessionBookmark } from "../../lib/sessionBookmark";
 import { isTauriRuntime } from "../../lib/runtime";
@@ -278,12 +280,14 @@ export interface HandleDetachActiveTabContext {
 }
 
 
-export function createHandleDetachActiveTab(controllerContext: HandleDetachActiveTabContext): () => void {
-  return () => {
+export function createHandleDetachActiveTab(controllerContext: HandleDetachActiveTabContext): (id?: string) => void {
+  return (id?: string) => {
     const state = useAppStore.getState();
     const tab = state.tabs.find((item) => item.id === state.activeTabId);
-    if (!tab) return;
-    if (tab.type === "terminal" && !state.terminalSplitActive) {
+    if (!tab || (id && tab.id !== id)) return;
+    if (readWindowTab(tab)) {
+      void detachPluginTab(tab).catch((error) => state.setStatusMessage(String(error)));
+    } else if (tab.type === "terminal" && !state.terminalSplitActive) {
       controllerContext.openDetachedTerminal(tab.id, tab, tab.title);
     } else if (tab.type === "rdp" && tab.rdp) {
       controllerContext.openDetachedRdp(tab.id, tab.rdp, tab.title);

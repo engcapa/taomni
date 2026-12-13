@@ -26,7 +26,7 @@ export function useMainSessionActions(context: UseMainSessionActionsContext) {
   const handleNewSession = useCallback((groupPath: string | null = null) => {
     layout.setEditingSession(undefined);
     layout.setNewSessionGroupPath(groupPath);
-    layout.setNewSessionInitialProto(undefined);
+    layout.setNewSessionInitialProto(useAppStore.getState().activeSideTab === "taoffice-mail" ? "Mail" : undefined);
     layout.setShowSessionEditor(true);
   }, []);
 

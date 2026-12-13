@@ -1,8 +1,7 @@
-import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
+import { afterClose, selectSurface, tabSurface } from "./tabSurface";
 import { type StateCreator } from "zustand";
 import type { Tab } from "../../types";
 import { t as tr } from "../../lib/i18n";
-import { sidebarRailGroup } from "../sidebarRailPolicy";
 import { terminalCwdTitlePrefix } from "../../lib/terminalCwd";
 import { getQueryTab } from "../../lib/queryRegistry";
 import { guardViewerClose, isDirtyCloseBypassed, viewerHasChanges } from "../../lib/openFile/closeGuard";
@@ -25,14 +24,12 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   addTab: (tab) =>
     set((s) => {
-      const activeSideTab = ["home", "workspaces", "agents", "explorer"].includes(s.activeSideTab)
-        || isDocumentWorkspace(s.activeSideTab) ? "sessions" : s.activeSideTab;
+      const activeSideTab = tabSurface(tab);
       if (tab.type === "servers") {
         const existing = s.tabs.find((item) => item.type === "servers");
         if (existing) {
           return {
-            activeTabId: existing.id,
-            activeSideTab,
+            ...selectSurface(s, activeSideTab, existing),
             tabFilter: null,
             terminalSplitActive: false,
             statusMessage: tr("status.openedTab", { title: existing.title }),
@@ -53,8 +50,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       }
       return {
         tabs: nextTabs,
-        activeTabId: tab.id,
-        activeSideTab,
+        ...selectSurface(s, activeSideTab, tab),
         ...(activeSideTab === "sessions" && tab.type !== "welcome"
           ? { sidebarCollapsed: true, sidebarCollapsedForNewTabId: tab.id } : {}),
         recentWorkspaces: recentResult.recentWorkspaces,
@@ -129,8 +125,8 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       }
       return {
         tabs: next,
-        activeTabId: copy.id,
-        ...(s.activeSideTab === "sessions"
+        ...selectSurface(s, tabSurface(copy), copy),
+        ...(tabSurface(copy) === "sessions"
           ? { sidebarCollapsed: true, sidebarCollapsedForNewTabId: copy.id } : {}),
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
@@ -154,12 +150,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       const next = s.tabs.filter((t) => t.id !== id);
       let activeId = s.activeTabId;
       if (activeId === id) {
-        // A viewer is normally opened from Explorer/terminal and sits beside
-        // that source tab. Closing it should return to the source on the left,
-        // even when a Settings or another tab was opened to its right while
-        // the viewer was active.
-        const previous = tab?.type === "file-viewer" && idx > 0 ? next[idx - 1] : undefined;
-        activeId = previous?.id ?? next[Math.min(idx, next.length - 1)]?.id ?? null;
+        activeId = tab ? afterClose(s, next, tab) : null;
       }
       const validIds = new Set(next.map((tab) => tab.id));
       const recentResult = upsertRecentWorkspaceForTab(
@@ -200,8 +191,8 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       const closingTabs = s.tabs.filter((tab) => idSet.has(tab.id));
       const next = s.tabs.filter((t) => !idSet.has(t.id));
       let activeId = s.activeTabId;
-      if (!activeId || idSet.has(activeId)) {
-        activeId = next[Math.min(activeIndex, next.length - 1)]?.id ?? null;
+      if (activeId && idSet.has(activeId) && activeIndex >= 0) {
+        activeId = afterClose(s, next, s.tabs[activeIndex]);
       }
       const validIds = new Set(next.map((tab) => tab.id));
       let recentWorkspaces = s.recentWorkspaces;
@@ -317,11 +308,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
         writeRecentWorkspaces(recentResult.recentWorkspaces);
       }
       return {
-        activeTabId: id,
-        ...(id === s.sidebarCollapsedForNewTabId ? { sidebarCollapsed: true }
-          : s.mergeToolWindowRail && tab?.type !== "welcome" ? { sidebarCollapsed: s.sidebarCollapsedByGroup[sidebarRailGroup(tab?.type)] } : {}),
-        ...(id !== s.activeTabId ? { sidebarCollapsedForNewTabId: undefined } : {}),
-        activeSideTab: tab?.type === "welcome" ? "home" : s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "agents" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab) ? "sessions" : s.activeSideTab,
+        ...(tab ? selectSurface(s, tabSurface(tab), tab) : { activeTabId: id }),
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         terminalSplitActive: tab?.type === "terminal" ? s.terminalSplitActive : false,

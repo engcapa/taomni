@@ -681,6 +681,7 @@
 
 ## code-workspace/execution (F25.1)
 
+- `[data-testid="code-workspace-file-error"]` — display — F25.1.file-error
 - `[data-testid="code-workspace-markdown-preview"]` — interactive — F25.1.markdown-preview-surface
 - `button[title="Edit"]` — interactive — F25.1.markdown-preview-mode-edit
 - `button[title="Preview"]` — interactive — F25.1.markdown-preview-mode-preview
@@ -693,7 +694,6 @@
 - `[aria-label="Previous match"]` — interactive — F25.1.markdown-preview-find-previous
 - `[aria-label="Close preview search"]` — interactive — F25.1.markdown-preview-find-close
 - `[data-testid="markdown-search-count"]` — display — F25.1.markdown-preview-find-count
-- `[data-testid="sidebar-tool-code-workspace"]` — interactive — F25.1.sidebar-entry
 - `[data-testid="code-workspace-tab"]` — display — F25.1.workspace
 - `[data-testid="code-workspace-git-panel-toggle"]` — interactive [optional] — F25.1.git-panel-toggle
   ↳ `[data-testid="code-workspace-tool-rail-git"]` — alias
@@ -1514,6 +1514,8 @@
 
 ## files/viewer (F-FILEOPEN-1)
 
+- `[data-testid="markdown-backlinks"]` — interactive — F-FILEOPEN-1.markdown-backlinks
+- `[data-testid="markdown-backlinks-list"]` — display — F-FILEOPEN-1.markdown-backlinks-list
 - `[data-testid="file-open-markdown-restrict-remote"]` — interactive — F-FILEOPEN-1.file-open-markdown-restrict-remote
 - `[data-testid="markdown-image-proxy-mode"]` — interactive — F-FILEOPEN-1.markdown-image-proxy-mode
 - `[data-testid="markdown-image-custom-proxy-panel"] input[aria-label="Proxy host"]` — interactive — F-FILEOPEN-1.markdown-image-proxy-host
@@ -3001,7 +3003,10 @@
 
 ## mail/unified (F-MAIL-20)
 
-- `[data-testid="sidebar-tool-mail-unified"]` — interactive — F-MAIL-20.open-unified
+- `[data-testid="taoffice-workspace-mail"]` — interactive — F-MAIL-20.mail-workspace
+- `[data-testid="taoffice-mail-accounts"]` — display — F-MAIL-20.mail-accounts
+- `[data-testid="taoffice-mail-add"]` — interactive — F-MAIL-20.mail-add
+- `[data-testid="taoffice-mail-unified"]` — interactive — F-MAIL-20.open-unified
 - `[data-testid="context-menu-item-mail-unified"]` — interactive [optional] — F-MAIL-20.open-unified-menu
 - `[data-testid="mail-unified-tab"]` — display — F-MAIL-20.unified-tab
   ↳ `[data-plugin-slug="mail"][data-plugin-kind="unified"] [data-testid="mail-unified-tab"]` — alias
@@ -3025,6 +3030,7 @@
 
 ## main (F1.2)
 
+- `[data-testid="sidebar-tool-network-tools"]` — interactive — F1.2.network-tools
 - `[data-testid="collapsed-sidebar-rail"]` — interactive [optional] — F1.2.collapsed-sidebar-rail
 - `[data-testid="expanded-sidebar-panel"]` — display [optional] — F1.2.expanded-sidebar-panel
 - `[data-testid="sidebar-tool-window-rail"]` — display [optional] — F1.2.sidebar-tool-window-rail

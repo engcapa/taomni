@@ -71,6 +71,8 @@ interface StartOpts {
   ghostElement?: HTMLElement | null;
   /** Fired the first time the threshold is crossed (real drag begins). */
   onActivate?: () => void;
+  /** Only an activated drag released by pointerup. */
+  onRelease?: (x: number, y: number) => void;
   /** Fired after pointerup or cancel. */
   onEnd?: () => void;
   /** Fired only on cancellation (Escape, blur, pointercancel). */
@@ -157,6 +159,7 @@ export function startCustomDrag(opts: StartOpts): void {
     active = null;
     if (!dropped) drag.onCancel?.();
     drag.onEnd?.();
+    if (dropped && drag.activated) opts.onRelease?.(clientX, clientY);
   };
 
   const onPointerUp = (ev: PointerEvent) => {

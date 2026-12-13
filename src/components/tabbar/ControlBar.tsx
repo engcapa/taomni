@@ -1,3 +1,4 @@
+import { tabSurface } from "../../stores/app/tabSurface";
 import { pageZoomCommands, zoomBinding } from "../../lib/pageZoom";
 import {
   Calculator,
@@ -75,6 +76,7 @@ interface ControlBarProps {
   onOpenSessionEditor: () => void;
   onDuplicateTab?: (id: string) => void;
   onDetachActiveTab?: () => void;
+  onDetachTab?: (id: string) => void;
   onCloseWindow?: () => void;
   /** Left sidebar collapsed state, for the `◧` toggle's aria-pressed. */
   leftSidebarCollapsed?: boolean;
@@ -98,6 +100,7 @@ export function ControlBar({
   onOpenSessionEditor,
   onDuplicateTab,
   onDetachActiveTab,
+  onDetachTab,
   onCloseWindow,
   leftSidebarCollapsed = false,
   onOpenGlobalSearch,
@@ -105,8 +108,8 @@ export function ControlBar({
 }: ControlBarProps) {
   const ctx = useContextMenu();
   const menuHost = useMainRailHostStore((s) => s.menuHost);
+  const hasToolsSurfaceTabs = useAppStore((state) => state.tabs.some((tab) => tabSurface(tab) === "tools"));
   const activeSideTab = useAppStore((state) => state.activeSideTab);
-  const hasToolsSurfaceTabs = useAppStore((state) => state.tabs.some((tab) => tab.type === "servers"));
   const t = useT();
   const {
     hasSessions,
@@ -278,6 +281,7 @@ export function ControlBar({
           </div>
         ) : (
           <TabBar
+            onDetachTab={onDetachTab}
             onStartLocalTerminal={onStartLocalTerminal}
             onConnectSession={onConnectSession}
             onOpenSessionEditor={onOpenSessionEditor}
@@ -289,7 +293,7 @@ export function ControlBar({
           bar). It only appears once a new version is staged. */}
       <UpdateHint />
       <PlatformToolbarActions onOpenSearch={onOpenGlobalSearch} slotRef={slotRef} onDetachActiveTab={onDetachActiveTab}>
-        {activeSideTab === "sessions" && <TabMore onDetachActiveTab={onDetachActiveTab} />}
+        {(activeSideTab === "sessions" || activeSideTab === "tools" || activeSideTab === "taoffice-mail") && <TabMore onDetachActiveTab={onDetachActiveTab} />}
         {activeSideTab === "workspaces" && <WorkspaceTabsFilter />}
         {activeSideTab === "explorer" && <ExplorerTabsFilter />}
       </PlatformToolbarActions>
@@ -302,6 +306,7 @@ export function ControlBar({
 function TabMore({ onDetachActiveTab }: { onDetachActiveTab?: () => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const tools = useAppStore((state) => state.activeSideTab === "tools");
   const filter = useAppStore((s) => s.tabFilter);
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -329,7 +334,7 @@ function TabMore({ onDetachActiveTab }: { onDetachActiveTab?: () => void }) {
         onClose={() => setOpen(false)}
         anchorRef={wrapRef}
         onDetachActiveTab={onDetachActiveTab}
-        showActions={false}
+        showActions={tools && !!onDetachActiveTab}
       />
     </div>
   );

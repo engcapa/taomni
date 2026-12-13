@@ -358,7 +358,7 @@ export function TerminalPanelView(props: TerminalPanelViewProps) {
                 <div className="w-32 h-2 rounded bg-[var(--taomni-divider)] overflow-hidden">
                   <div
                     className="h-full bg-[var(--taomni-accent)] motion-safe:transition-[width]"
-                    style={{ width: `${Math.min(100, Math.round(panel.zmodemProgress.bytesTransferred / panel.zmodemProgress.fileSize * 100))}%` }}
+                    style={{ width: `${Math.min(99, Math.floor(panel.zmodemProgress.bytesTransferred / panel.zmodemProgress.fileSize * 100))}%` }}
                   />
                 </div>
               )}

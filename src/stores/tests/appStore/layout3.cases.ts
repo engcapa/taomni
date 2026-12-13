@@ -301,10 +301,11 @@ export function registerappStoreLayout3Cases() {
       useAppStore.getState().applySidebarForActiveTab();
       expect(useAppStore.getState().sidebarCollapsed).toBe(true);
       useAppStore.getState().setActiveSideTab("tools");
-      expect(useAppStore.getState().sidebarCollapsedByGroup["code-workspace"]).toBe(false);
+      expect(useAppStore.getState().sidebarCollapsedByGroup["code-workspace"]).toBe(true);
+      useAppStore.getState().setActiveSideTab("sessions");
       expect(window.localStorage.getItem("taomni.sidebarCollapsed")).toBeNull();
 
-      useAppStore.setState({ activeTabId: "welcome" });
+      useAppStore.setState({ activeTabId: "welcome", sidebarCollapsed: false });
       useAppStore.getState().toggleSidebar();
       expect(useAppStore.getState().sidebarCollapsedByGroup.other).toBe(true);
       expect(window.localStorage.getItem("taomni.sidebarCollapsed")).toBe("true");

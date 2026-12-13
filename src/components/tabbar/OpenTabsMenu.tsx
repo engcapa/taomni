@@ -1,3 +1,4 @@
+import { surfaceTabs } from "../../stores/app/tabSurface";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -49,7 +50,8 @@ interface TabGroup {
 export function OpenTabsMenu({ open, onClose, anchorRef, onDetachActiveTab, showActions = true }: OpenTabsMenuProps) {
   const t = useT();
   const allTabs = useAppStore((s) => s.tabs);
-  const tabs = useMemo(() => allTabs.filter((tab) => tab.type !== "welcome"), [allTabs]);
+  const mode = useAppStore((s) => s.activeSideTab);
+  const tabs = useMemo(() => surfaceTabs(allTabs, mode), [allTabs, mode]);
   const activeTabId = useAppStore((s) => s.activeTabId);
   const tabFilter = useAppStore((s) => s.tabFilter);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
@@ -284,12 +286,12 @@ export function OpenTabsMenu({ open, onClose, anchorRef, onDetachActiveTab, show
             <span className="flex-1 truncate">{t("rdp.detach")}</span>
           </button>
         )}
-        <button type="button" className={rowClass} onClick={closeAllTerminals}>
+        {mode !== "tools" && <button type="button" className={rowClass} onClick={closeAllTerminals}>
           <span className="w-4 flex-shrink-0 flex items-center justify-center">
             <Trash2 className="w-3 h-3" />
           </span>
           <span className="flex-1 truncate">{t("tabs.closeAllTerminals")}</span>
-        </button>
+        </button>}
       </div>}
 
       <div className="px-3 pb-1.5 flex items-center justify-between gap-2 text-ui-caption text-[var(--taomni-text-muted)]">

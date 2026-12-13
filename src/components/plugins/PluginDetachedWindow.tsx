@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { broadcastReattach, clearDetachedHandoff, consumeDetachedHandoff } from "../../lib/detachedSession";
 import { closeCurrentDetachedWindow } from "../../lib/detachWindowing";
-import { readPluginTab } from "../../lib/pluginTabs";
+import { readWindowTab } from "../../lib/pluginTabs";
 import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
 import { useT } from "../../lib/i18n";
 import { isTauriRuntime } from "../../lib/runtime";
 import { useAppStore } from "../../stores/appStore";
 import { PluginTabPane } from "./PluginTabPane";
+
+const DetachedTool = lazy(() => import("./DetachedTool"));
 
 export function PluginDetachedWindow({ id }: { id: string }) {
   const t = useT();
@@ -16,8 +18,8 @@ export function PluginDetachedWindow({ id }: { id: string }) {
   const [tab] = useState(() => {
     const key = `taomni.plugin-window.${id}`;
     try {
-      const saved = readPluginTab(consumeDetachedHandoff("plugin", id))
-        ?? readPluginTab(JSON.parse(sessionStorage.getItem(key) ?? "null"));
+      const saved = readWindowTab(consumeDetachedHandoff("plugin", id))
+        ?? readWindowTab(JSON.parse(sessionStorage.getItem(key) ?? "null"));
       if (saved?.id !== id) return null;
       sessionStorage.setItem(key, JSON.stringify(saved));
       return saved;
@@ -76,6 +78,9 @@ export function PluginDetachedWindow({ id }: { id: string }) {
     {error && <p role="alert" className="p-2 text-ui-body text-ui-danger">{error}</p>}
     <div className="min-h-0 flex-1">{returned
       ? <p data-testid="plugin-tab-returned" role="status" className="p-4 text-ui-body">{t("plugins.returned")}</p>
+      : tab && tab.type !== "plugin" ? <Suspense fallback={null}>
+        <DetachedTool tab={tab} onClose={() => void reattach()} />
+      </Suspense>
       : tab ? <PluginTabPane tab={tab} active /> : <p role="alert">{t("plugins.detachedMissing")}</p>}</div>
   </div>;
 }

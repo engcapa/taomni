@@ -7,8 +7,7 @@ import type { Tab } from "../../types";
 import { t as tr } from "../../lib/i18n";
 import { reattachSftp } from "./reattachSftp";
 import type { DetachedSftpParams } from "../../lib/sftpWindowState";
-import { readPluginTab } from "../../lib/pluginTabs";
-import { isCalculatorTab } from "../../lib/calculatorTab";
+import { readWindowTab } from "../../lib/pluginTabs";
 
 
 export interface UseDetachedWindowEventsContext {
@@ -40,7 +39,7 @@ export function useDetachedWindowEvents(context: UseDetachedWindowEventsContext)
     const recentReattach = new Map<string, number>();
     const BURST_WINDOW_MS = 1500;
     const handle = async (msg: ReattachMessage) => {
-      const pluginTab = msg.kind === "plugin" ? readPluginTab(msg.payload) : null;
+      const pluginTab = msg.kind === "plugin" ? readWindowTab(msg.payload) : null;
       if (msg.kind === "plugin" && (!pluginTab || pluginTab.id !== msg.id)) {
         clearReattachHandoff(msg.kind, msg.id);
         return;
@@ -72,7 +71,6 @@ export function useDetachedWindowEvents(context: UseDetachedWindowEventsContext)
           ? ((msg.payload as { tabId: string }).tabId.trim() || null)
           : null);
       const reattachTabId = payloadTabId ?? `${msg.kind}-reattach-${msg.id}`;
-      if (pluginTab && isCalculatorTab(pluginTab)) setActiveSideTab("sessions");
       if (tabsRef.current.some((t) => t.id === reattachTabId)) {
         setActiveTab(reattachTabId);
         clearReattachHandoff(msg.kind, msg.id);

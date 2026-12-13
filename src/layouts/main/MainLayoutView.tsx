@@ -1,3 +1,6 @@
+import { readWindowTab } from "../../lib/pluginTabs";
+import { toolWorkspace } from "../../stores/app/tabSurface";
+import { ExplorerTabStrip } from "../../components/explorer/ExplorerTabStrip";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle, type PanelSize } from "react-resizable-panels";
@@ -71,6 +74,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   // unmounting the Panel and its resize handle removes the empty strip and the
   // draggable divider, so no gesture can pull the retired panel back open.
   const documentWorkspace = isDocumentWorkspace(activeSideTab) ? activeSideTab : undefined;
+  const media = activeSideTab === "tools" ? toolWorkspace(layout.activeTab) : undefined;
   const railOnlyExplorer = activeSideTab === "explorer" || !!documentWorkspace;
   const setForceRailMerge = useWorkspaceRailStore((s) => s.setForceMerge);
   const openGlobalSearch = useWorkspaceUiStore((s) => s.openGlobalSearch);
@@ -196,6 +200,9 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                     const collapsed = percentage <= 2;
                     // A resize that applies the store's current state is not a
                     // manual preference change (for example returning from Home).
+                    // A collapsed panel has no drag handle. Only a store
+                    // action can expand it, never a late layout notification.
+                    if (prevSize.asPercentage <= 2 && useAppStore.getState().sidebarCollapsed) return;
                     if (collapsed !== useAppStore.getState().sidebarCollapsed) {
                       layout.setSidebarCollapsed(collapsed);
                     }
@@ -246,8 +253,10 @@ export function MainLayoutView(props: MainLayoutViewProps) {
             onConnectSession={connections.handleConnectSession}
             onOpenSessionEditor={() => sessionActions.handleNewSession()}
             onDuplicateTab={terminals.handleDuplicateTab}
+            onDetachTab={windowLifecycle.handleDetachActiveTab}
             onDetachActiveTab={
               layout.activeTab && (
+                !!readWindowTab(layout.activeTab) ||
                 (layout.activeTab.type === "terminal" && !chrome.terminalSplitVisible) ||
                 (layout.activeTab.type === "rdp" && !!layout.activeTab.rdp) ||
                 (layout.activeTab.type === "vnc" && !!layout.activeTab.vnc) ||
@@ -288,11 +297,13 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                   </div>
                   {activeSideTab === "agents" && <AgentsPlatformView />}
                   <ExplorerPlatformView visible={activeSideTab === "explorer"} onOpenTerminal={(path) => { void sessionActions.openLocalTab(undefined, undefined, undefined, undefined, path); }} />
-                  <DocumentWorkspacesView workspace={documentWorkspace} />
-                  <div data-testid="global-session-surface" className="flex min-h-0 flex-1 flex-col" style={{ display: activeSideTab === "workspaces" || activeSideTab === "agents" || railOnlyExplorer ? "none" : "flex" }}>
+                  {media && <ExplorerTabStrip key={media} workspace={media} />}
+                  <DocumentWorkspacesView workspace={documentWorkspace ?? media} />
+                  <div data-testid="global-session-surface" className="flex min-h-0 flex-1 flex-col" style={{ display: activeSideTab === "workspaces" || activeSideTab === "agents" || railOnlyExplorer || media ? "none" : "flex" }}>
                   <TabContentRouter
-                    activeTab={activeSideTab === "home" ? undefined : layout.activeTab}
+                    activeTab={activeSideTab === "home" || media ? undefined : layout.activeTab}
                     showHome={activeSideTab === "home"}
+                    mailView={activeSideTab === "taoffice-mail"}
                     toolsView={activeSideTab === "tools"}
                     welcomeRestore={workspaceOpening.welcomeRestore}
                     openLocalTab={sessionActions.openLocalTab}
@@ -410,7 +421,6 @@ export function MainLayoutView(props: MainLayoutViewProps) {
 
         <MfaFloatingPane
           onExpand={() => {
-            useAppStore.getState().setActiveSideTab("sessions");
             menuActions.handleCommand("mfa");
           }}
         />

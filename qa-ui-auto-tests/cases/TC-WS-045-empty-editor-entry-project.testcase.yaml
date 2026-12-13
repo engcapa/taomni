@@ -24,7 +24,7 @@ steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-empty-editor-entry
 - click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-code-workspace"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
 - assert_attribute:
     selector: '[data-testid="nav-mode-workspaces"]'
@@ -45,7 +45,7 @@ steps:
 - wait_for: '[data-testid="workspace-sessions-panel"]'
 - assert_not_visible: '[data-testid="code-workspace-tree-empty"]'
 - click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-code-workspace"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
 - assert_not_visible: '[data-testid="workspace-sessions-panel"]'
 - assert_attribute:
@@ -54,7 +54,7 @@ steps:
     equals: 'true'
 - click: '[data-testid="nav-mode-home"]'
 - click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-code-workspace"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
 - assert_visible: '[data-testid="code-workspace-tree-add-folder"]'
 - assert_count:

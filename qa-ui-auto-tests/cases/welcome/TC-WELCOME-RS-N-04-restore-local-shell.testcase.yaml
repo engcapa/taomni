@@ -44,8 +44,8 @@ steps:
     equal: 1
 - click: '[data-testid="nav-mode-home"]'
 - click: '[data-testid="tao-home-history"]'
-- wait_for: '[data-testid="tao-home-history-restore"]:enabled'
-- click: '[data-testid="tao-home-history-restore"]'
+- assert_not_visible: '[data-testid="tao-home-history-restore"]'
+- click: '[data-testid="side-tab-sessions"]'
 - wait_for: '[data-testid="terminal-pane"]'
 - assert_count:
     selector: '[data-testid="tab-item"][data-tab-type="terminal"]'
@@ -57,7 +57,7 @@ verification:
   requirements:
   - id: HOME-RESTORE-SHELL
     requirement: Reuse the saved-shell restore scenario through the Home history footer.
-      Restore locates the existing terminal tab; a repeated invocation keeps one active
+      Restore locates the existing terminal tab; returning to Sessions keeps one active
       live terminal pane.
     actions:
     - 18
@@ -69,7 +69,7 @@ verification:
     - step: 22
       expectation: Home history restores the actual terminal without duplication.
     - step: 28
-      expectation: Repeating restore locates the same single terminal tab.
+      expectation: Returning to Sessions shows the same single terminal tab.
     - step: 21
       expectation: '{''wait_for'': ''[data-testid="terminal-pane"]''}'
     - step: 27
@@ -92,5 +92,5 @@ verification:
     reason: Inspect the recorded screenshot; DOM assertions do not establish OS window
       fidelity.
 description: Reuse the saved-shell restore scenario through the Home history footer.
-  Restore locates the existing terminal tab; a repeated invocation keeps one active
+  Restore locates the existing terminal tab; returning to Sessions keeps one active
   live terminal pane.

@@ -116,7 +116,7 @@ steps:
 - eval_readonly:
     expression: document.querySelector('[data-show-names]').getBoundingClientRect().width === 64
     expect_truthy: true
-- click: '[data-testid="sidebar-tool-code-workspace"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
 - click: '[data-testid="toggle-left-sidebar"]'
 - wait_for: '[data-testid="collapsed-sidebar-rail"] [data-testid="code-workspace-tool-rail-left"]'
@@ -182,7 +182,7 @@ steps:
 - screenshot: main-rail-welcome-restored.png
 - click: '[data-testid="side-tab-tools"]:visible'
 - wait_for: '[data-testid="sidebar-tools-panel"]'
-- click: '[data-testid="sidebar-tool-code-workspace"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
 - click: '[data-testid="toggle-left-sidebar"]'
 - wait_for: '[data-testid="collapsed-sidebar-rail"] [data-testid="code-workspace-tool-rail-left"]'
