@@ -38,30 +38,30 @@ steps:
 - screenshot: word-parity-reading.png
 - click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
 - press: Escape
-- press: F10
-- press: q
+- press: {key: F10, delay_ms: 180}
+- press: {key: q, delay_ms: 180}
 - wait: 1
-- type: {text: view.zoom100, delay_ms: 40}
-- press: Enter
+- type: {text: view.zoom100, delay_ms: 85}
+- press: {key: Enter, delay_ms: 180}
 - assert_wordcraft_layout: {page_count: 6, zoom: 1.0}
-- press: F10
-- press: q
+- press: {key: F10, delay_ms: 180}
+- press: {key: q, delay_ms: 180}
 - wait: 1
-- type: {text: view.zoomOut, delay_ms: 40}
-- press: Enter
+- type: {text: view.zoomOut, delay_ms: 85}
+- press: {key: Enter, delay_ms: 180}
 - assert_wordcraft_layout: {page_count: 6, zoom: 0.9}
-- press: F10
-- press: q
+- press: {key: F10, delay_ms: 180}
+- press: {key: q, delay_ms: 180}
 - wait: 1
-- type: {text: view.zoom100, delay_ms: 40}
-- press: Enter
+- type: {text: view.zoom100, delay_ms: 85}
+- press: {key: Enter, delay_ms: 180}
 - assert_wordcraft_layout: {page_count: 6, zoom: 1.0}
-- press: F10
-- press: e
-- press: f
+- press: {key: F10, delay_ms: 180}
+- press: {key: e, delay_ms: 180}
+- press: {key: f, delay_ms: 180}
 - assert_wordcraft_state: {dialog: find}
-- type: {text: Work and schedule., delay_ms: 40}
-- press: Enter
+- type: {text: Work and schedule., delay_ms: 85}
+- press: {key: Enter, delay_ms: 180}
 - assert_wordcraft_state: {selection_text: Work and schedule.}
 - press: Escape
 - assert_wordcraft_layout: {page_count: 6, caret_page: 3}

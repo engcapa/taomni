@@ -178,6 +178,18 @@ class NativeIsolationTest(unittest.TestCase):
                 evidence = json.loads((root / "run" / "native-isolation.json").read_text())
                 self.assertEqual(evidence["identifier"], native_build.QA_APP_ID)
 
+    def test_windows_browser_binaries_resolve_before_app_cache_isolation(self):
+        with TemporaryDirectory() as directory, patch.object(native.platform, "system", return_value="Windows"), \
+                patch.dict(os.environ, {"LOCALAPPDATA": directory}, clear=True):
+            self.assertEqual(native.native_tooling_env({}), ({}, {}))
+            browsers = Path(directory) / "ms-playwright"
+            browsers.mkdir()
+            env, evidence = native.native_tooling_env({})
+            self.assertEqual(env, {"PLAYWRIGHT_BROWSERS_PATH": str(browsers)})
+            self.assertNotIn(directory, str(evidence))
+            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "0"
+            self.assertEqual(native.native_tooling_env({}), ({}, {}))
+
     def test_harness_pins_configured_jdk_for_the_webdriver_application(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

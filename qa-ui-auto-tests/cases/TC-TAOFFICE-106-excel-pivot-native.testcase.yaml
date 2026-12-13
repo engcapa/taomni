@@ -33,8 +33,8 @@ steps:
 - craft_canvas_keys: {keys: [F10, n, t]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [F10, n, v]}
-- click_craft_canvas_text: {name: pivot-field-region, contains: Region, region: {x: -280, y: 100, width: 280, height: 300}}
-- click_craft_canvas_text: {name: pivot-field-amount, contains: Amount, region: {x: -280, y: 100, width: 280, height: 300}}
+- click_craft_canvas_text: {name: pivot-field-region, contains: Region, region: {x: -355, y: 100, width: 355, height: 300}}
+- click_craft_canvas_text: {name: pivot-field-amount, contains: Amount, region: {x: -355, y: 100, width: 355, height: 300}}
 - assert_craft_canvas_text: {name: pivot-initial-total, contains: '34'}
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_paste: 'Sales!B2'

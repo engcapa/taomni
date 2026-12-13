@@ -56,6 +56,7 @@ steps:
     - index: 1
       node_counts:
       - {xpath: './/p:timing', count: 1}
+      - {xpath: './/p:timing//p:cTn[@presetClass="entr"][@presetID="1"]', count: 1}
       xml:
       - {xpath: ".//a:t[.='Quarterly review']", values: [Quarterly review]}
 - assert_no_runtime_errors: null

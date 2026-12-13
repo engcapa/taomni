@@ -177,9 +177,30 @@ def _check_slides(out, args, observed):
         observed.append(detail)
 
 
+def _check_shared_string_cells(archive, checks, observed):
+    if not checks:
+        return
+    entries = ET.fromstring(archive.read("xl/sharedStrings.xml")).findall("x:si", NS)
+    for check in checks:
+        part, address = check["part"], check["cell"]
+        root = ET.fromstring(archive.read(part))
+        cells = [node for node in root.findall("x:sheetData/x:row/x:c", NS) if node.get("r") == address]
+        if len(cells) != 1 or cells[0].get("t") != "s":
+            raise StepError(f"{part} {address}: expected one shared string cell")
+        index = cells[0].findtext("x:v", default="", namespaces=NS)
+        if not index.isdecimal() or int(index) >= len(entries):
+            raise StepError(f"{part} {address}: invalid shared string index {index!r}")
+        entry = entries[int(index)]
+        value = "".join(node.text or "" for node in entry.findall("x:t", NS) + entry.findall("x:r/x:t", NS))
+        if value != check["text"]:
+            raise StepError(f"{part} {address}: expected {check['text']!r}, found {value!r}")
+        observed.append({"part": part, "cell": address, "text": value})
+
+
 def check_package(saved, reference, args):
     observed = []
     with ZipFile(saved) as out, ZipFile(reference) as src:
+        _check_shared_string_cells(out, args.get("shared_string_cells"), observed)
         for part in args.get("preserve_parts", []):
             with src.open(part) as before, out.open(part) as after:
                 digest = hashlib.file_digest(after, "sha256").hexdigest()

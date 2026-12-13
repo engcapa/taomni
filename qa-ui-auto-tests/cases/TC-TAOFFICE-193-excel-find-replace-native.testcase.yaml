@@ -32,12 +32,18 @@ steps:
 - assert_visible: '[data-testid="taoffice-craft-copy-only"]'
 - craft_canvas_point: {x: 55, y: 190}
 - craft_canvas_keys: {keys: [Control+f], macos_keys: [Meta+f]}
-- craft_canvas_keys: {keys: [M, o, n, i, t, o, r, Enter, Escape]}
+- craft_canvas_paste: Monitor
+- craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+h], macos_keys: [Meta+Shift+h]}
-- craft_canvas_keys: {keys: [K, e, y, b, o, a, r, d, Tab]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: Keyboard
+- craft_canvas_keys: {keys: [Tab]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: '键盘'
-- craft_canvas_keys: {keys: [Tab, Tab, Tab, Tab, Space, Escape]}
+- craft_canvas_keys: {keys: [Tab, Tab, Tab, Tab, Shift+Tab, Tab, Space]}
+- screenshot: excel-replace-all-native.png
+- craft_canvas_keys: {keys: [Escape]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
@@ -51,6 +57,8 @@ steps:
 - assert_office_package:
     file: quarterly-replaced.xlsx
     reference: quarterly.xlsx
+    shared_string_cells:
+    - {part: xl/worksheets/sheet1.xml, cell: A2, text: 键盘}
     xml:
     - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='键盘']", values: ['键盘']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
@@ -68,22 +76,22 @@ verification:
   - id: native-excel-find-replace-roundtrip
     ui_standard: [UI-BTN-03, UI-INP-03, UI-INP-06, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-05, UI-PAT-15, UI-DLG-04]
     requirement: Signed native GridCraft opens Find and dismisses on Escape, opens Replace, replaces Keyboard with pasted Chinese text by keyboard with Undo/Redo, saves an independent copy containing 键盘 while preserving quarterly.xlsx, and reopens cleanly.
-    actions: [23, 24, 25, 27, 28, 29, 30, 33, 35, 38, 39, 43, 47]
-    results: [22, 26, 31, 32, 34, 36, 37, 40, 41, 42, 48, 49]
+    actions: [23, 24, 26, 28, 32, 33, 34, 36, 39, 41, 44, 45, 49, 53]
+    results: [22, 27, 37, 38, 40, 42, 43, 46, 47, 48, 54, 55]
     checkpoints:
     - {step: 22, expectation: Opening quarterly.xlsx displays copy-only protection.}
-    - {step: 26, expectation: Escape closes Find and keeps focus on the GridCraft frame.}
-    - {step: 31, expectation: Keyboard Replace All marks the workbook dirty.}
-    - {step: 32, expectation: Escape closes Replace while keeping focus on the GridCraft frame.}
-    - {step: 34, expectation: Undo restores the clean workbook state.}
-    - {step: 36, expectation: Redo reapplies the replacement.}
-    - {step: 37, expectation: Original quarterly.xlsx remains untouched before Save.}
-    - {step: 40, expectation: Saving writes quarterly-replaced.xlsx and clears dirty state.}
-    - {step: 41, expectation: Independent OOXML readback confirms 键盘 in xl/sharedStrings.xml.}
-    - {step: 42, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
-    - {step: 48, expectation: Reopening quarterly-replaced.xlsx loads cleanly in signed GridCraft.}
-    - {step: 49, expectation: Reopened canvas displays 键盘.}
+    - {step: 27, expectation: Escape closes Find and keeps focus on the GridCraft frame.}
+    - {step: 37, expectation: Keyboard Replace All marks the workbook dirty.}
+    - {step: 38, expectation: Escape closes Replace while keeping focus on the GridCraft frame.}
+    - {step: 40, expectation: Undo restores the clean workbook state.}
+    - {step: 42, expectation: Redo reapplies the replacement.}
+    - {step: 43, expectation: Original quarterly.xlsx remains untouched before Save.}
+    - {step: 46, expectation: Saving writes quarterly-replaced.xlsx and clears dirty state.}
+    - {step: 47, expectation: Independent OOXML readback confirms 键盘 in the A2 cell of the saved worksheet.}
+    - {step: 48, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
+    - {step: 54, expectation: Reopening quarterly-replaced.xlsx loads cleanly in signed GridCraft.}
+    - {step: 55, expectation: Reopened canvas displays 键盘.}
   visual:
   - {check: "Reopened replaced workbook with CJK cell text", method: automated, reason: "Chinese OCR artifact verifies 键盘 renders cleanly after reopen."}
   native:
-  - {check: "Signed Excel Find and Replace disk persistence", method: automated, reason: "Independent OOXML inspection verifies 键盘 in sharedStrings.xml and intact original bytes."}
+  - {check: "Signed Excel Find and Replace disk persistence", method: automated, reason: "Independent OOXML inspection verifies 键盘 in the A2 cell of the saved worksheet and intact original bytes."}

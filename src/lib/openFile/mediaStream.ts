@@ -5,7 +5,7 @@ import { DOCUMENT_SAVE_LIMIT, unpackDocument } from "./documentEdit";
 import { type ViewerBytes } from "../viewer";
 
 type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp" | "drawio" | "vsdx" | "png" | "jpg";
-export interface ModuleSaveCopyOptions { extension?: CopyExtension }
+export interface ModuleSaveCopyOptions { extension?: CopyExtension; pdfExportName?: string }
 
 const copyExtensions: Readonly<Record<string, readonly CopyExtension[]>> = Object.freeze({
   "taoffice-word": Object.freeze(["pdf"] as const),
@@ -52,6 +52,12 @@ export function saveModuleDocumentCopy(
     return Promise.reject(new Error("Document copies are limited to 512 MiB."));
   }
   const outputExtension = options?.extension;
+  const exportName = options?.pdfExportName;
+  if (exportName !== undefined && (slug !== "taoffice-pdf" || outputExtension !== undefined ||
+      typeof exportName !== "string" || !/^[^/\\:\x00-\x1f]+\.pdf$/i.test(exportName) ||
+      exportName.toLowerCase() === name.toLowerCase())) {
+    return Promise.reject(new Error("Invalid PDF export name."));
+  }
   if (outputExtension !== undefined && (!moduleCopyExtensions(slug)?.includes(outputExtension)
     || (slug === "taoffice-visio" && outputExtension === "vsdx" && !/\.drawio$/i.test(name)))) {
     return Promise.reject(new Error("The requested document copy format is unavailable."));
@@ -60,7 +66,7 @@ export function saveModuleDocumentCopy(
     const metadata = encodeURIComponent(JSON.stringify({ path, slug, version, outputExtension }));
     return invoke("viewer_document_save_copy_binary", bytes, { headers: { "x-document-copy": metadata } });
   }
-  const filename = name.replace(/\.([^.]+)$/, (_suffix, extension: string) => {
+  const filename = exportName ?? name.replace(/\.([^.]+)$/, (_suffix, extension: string) => {
     if (outputExtension !== undefined) return " - copy." + outputExtension;
     const defaultExtension = slug === "taoffice-project" && extension.toLowerCase() === "mpx" ? "xml" : extension;
     if (slug === "taoffice-excel" && ["xls", "xlsb", "ods"].includes(extension.toLowerCase())) {

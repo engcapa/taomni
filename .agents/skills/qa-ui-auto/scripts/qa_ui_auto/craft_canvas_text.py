@@ -74,11 +74,21 @@ def click(ctx, args):
 
 def verify(ctx, args, *, click_text=False):
     allowed = {"contains", "name", "language", "region", "action", "occurrence", "offset"} if click_text else {"contains", "pattern", "name", "language", "region"}
+    if not click_text:
+        allowed.add("relative_region")
     if not isinstance(args, dict) or set(args) - allowed:
         raise StepError("assert_craft_canvas_text expects contains or pattern, name and optional language and region")
     expected, pattern_text, name = args.get("contains"), args.get("pattern"), args.get("name")
     language = args.get("language", "eng")
     region = args.get("region")
+    relative = args.get("relative_region")
+    if relative is not None:
+        if (region is not None or not isinstance(relative, dict)
+                or set(relative) != {"x", "y", "width", "height"}
+                or any(type(value) not in (float, int) or not 0 <= value <= 1 for value in relative.values())
+                or not relative["width"] or not relative["height"]
+                or relative["x"] + relative["width"] > 1 or relative["y"] + relative["height"] > 1):
+            raise StepError("Expected a fractional rectangle inside the Craft frame, without a pixel region")
     action = args.get("action", "click")
     occurrence = args.get("occurrence", "unique")
     offset = args.get("offset")
@@ -121,6 +131,9 @@ def verify(ctx, args, *, click_text=False):
     if not bounds:
         raise StepError("Expected a visible Craft frame")
     left, top, right, bottom = (bounds[key] for key in ("left", "top", "right", "bottom"))
+    if relative is not None:
+        region = {key: value * (right - left if key in ("x", "width") else bottom - top)
+                  for key, value in relative.items()}
     if region is not None:
         x = (right if region["x"] < 0 else left) + region["x"]
         y = (bottom if region["y"] < 0 else top) + region["y"]
@@ -152,14 +165,22 @@ def verify(ctx, args, *, click_text=False):
 
     for attempt in range(3):
         scale = 4 if region is not None else 2 + attempt
+        resample = Image.Resampling.LANCZOS
+        if relative is not None:
+            scale += attempt
+            if attempt == 2:
+                # Avoid ringing on very small footer text at fit-page zoom.
+                resample = Image.Resampling.BILINEAR
         session.screenshot(path)
         with Image.open(path) as image:
             sx, sy = image.width / bounds["width"], image.height / bounds["height"]
             sample = image.crop((round(left * sx), round(top * sy), round(right * sx), round(bottom * sy)))
             if region is not None:
                 sample = sample.convert("L")
+                if relative is not None:
+                    sample = ImageOps.autocontrast(sample)
             crop = path.with_suffix(".crop.png")
-            resized = sample.resize((sample.width * scale, sample.height * scale), Image.Resampling.LANCZOS)
+            resized = sample.resize((sample.width * scale, sample.height * scale), resample)
             if pad:
                 fill = resized.getpixel((0, 0)) if resized.width and resized.height else 255
                 resized = ImageOps.expand(resized, border=pad, fill=fill)

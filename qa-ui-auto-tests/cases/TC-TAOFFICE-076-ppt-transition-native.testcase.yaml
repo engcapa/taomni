@@ -33,7 +33,8 @@ steps:
 - craft_canvas_keys: {keys: [End]}
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: ppt-tab-transitions, contains: Transitions, region: {x: 0, y: 24, width: 170, height: 290}}
-- click_craft_canvas_text: {name: ppt-transition-fade, contains: Fade, region: {x: 0, y: 30, width: 520, height: 115}}
+# The compact ribbon elides Fade as Fa... . The saved transition is checked below.
+- craft_canvas_point: {x: 177, y: 65}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
@@ -80,6 +81,6 @@ verification:
     - {step: 40, expectation: Reopening ppt-review.pptx loads cleanly.}
     - {step: 43, expectation: Reopened Slide 2 displays Delivery appendix.}
   visual:
-  - {check: "Transitions tab and reopened Slide 2", method: automated, reason: "OCR artifacts confirm Transitions selection, Fade selection, and reopened Delivery appendix."}
+  - {check: "Transitions tab and reopened Slide 2", method: automated, reason: "Ribbon navigation and saved slide XML confirm Fade. The reopened canvas identifies Delivery appendix."}
   native:
   - {check: "Signed DeckCraft transition disk persistence", method: automated, reason: "Independent OOXML readback confirms p:transition/p:fade on Slide 2 and intact chart part."}

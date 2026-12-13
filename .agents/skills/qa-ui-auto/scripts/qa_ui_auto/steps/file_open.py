@@ -151,8 +151,9 @@ def assert_download(ctx: StepContext, args: Any) -> None:
     ):
         raise StepError("assert_download: trigger_position expects integer x and y offsets and requires trigger")
     office = args.get("office")
-    if office is not None and (not isinstance(office, dict) or not office or set(office) - {"xml", "attributes", "slide_count", "slides"}):
-        raise StepError("assert_download: office expects XML, attribute or slide checks on the downloaded package")
+    office_checks = {"xml", "attributes", "slide_count", "slides", "shared_string_cells"}
+    if office is not None and (not isinstance(office, dict) or not office or set(office) - office_checks):
+        raise StepError("assert_download: office expects XML, attribute, cell or slide checks on the downloaded package")
     if ctx.dry_run:
         return
     record = {"mode": "browser", "trigger": args.get("trigger") or args.get("key"), "passed": False}

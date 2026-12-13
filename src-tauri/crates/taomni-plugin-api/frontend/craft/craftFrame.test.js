@@ -1,6 +1,36 @@
 import { expect, it, vi } from "vitest";
 import { connectCraft, detectCraftInputScripts, dispatchCraftEditCommand, loadCraftFonts } from "./craftFrame.js";
-import { connectCraftDocumentOpen } from "./craftDocumentOpen.js";
+import { connectCraftDocumentOpen, connectCraftPicturePicker } from "./craftDocumentOpen.js";
+
+it("routes only picture inputs once, including when rfd has lost transient activation", async () => {
+  const port = { postMessage: vi.fn() };
+  const canvas = document.createElement("canvas");
+  const reply = connectCraftPicturePicker(port, canvas);
+  const overlay = document.createElement("div");
+  overlay.id = "rfd-overlay";
+  const input = document.createElement("input");
+  input.id = "rfd-input";
+  input.type = "file";
+  overlay.append(input);
+  input.accept = ".pptx,.odp";
+  document.body.append(overlay);
+  await Promise.resolve();
+  expect(port.postMessage).not.toHaveBeenCalled();
+  overlay.remove();
+  input.accept = ".png,.jpeg,.jpg";
+  document.body.append(overlay);
+  await Promise.resolve();
+  expect(port.postMessage).toHaveBeenCalledWith({ type: "choosePicture", id: 1 });
+  expect(input.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))).toBe(false);
+  expect(port.postMessage).toHaveBeenCalledTimes(1);
+  const cancelled = vi.fn();
+  input.addEventListener("cancel", cancelled);
+  reply({ id: 2, file: null });
+  expect(cancelled).not.toHaveBeenCalled();
+  reply({ id: 1, file: null });
+  expect(cancelled).toHaveBeenCalledTimes(1);
+  overlay.remove();
+});
 
 it("shares font requests across groups and loads up to four together", async () => {
   const pending = new Map();

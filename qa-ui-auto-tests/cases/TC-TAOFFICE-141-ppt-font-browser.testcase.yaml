@@ -63,7 +63,10 @@ steps:
     file: ppt-review.pptx
     slide_count: 2
     attributes:
-    - {part: ppt/slides/slide2.xml, xpath: ".//a:rPr[@b='1'][@i='1'][@u='sng']", name: b, value: '1'}
+    - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: b, value: '1'}
+    - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: i, value: '1'}
+    - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: u, value: sng}
+    - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/../a:pPr', name: algn, value: ctr}
     slides:
     - index: 2
       node_counts:

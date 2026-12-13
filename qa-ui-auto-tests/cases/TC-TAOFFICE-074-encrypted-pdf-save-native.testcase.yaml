@@ -20,6 +20,8 @@ steps:
 - wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -63,28 +65,28 @@ verification:
   - id: restricted-password-opens-form
     ui_standard: [UI-BTN-03, UI-FOC-02]
     requirement: The restricted user password opens the correct PDF and the Contact field can receive keyboard input.
-    actions: [18, 22, 23, 25]
-    results: [20, 21, 24, 26]
+    actions: [20, 24, 25, 27]
+    results: [22, 23, 26, 28]
     checkpoints:
-    - {step: 20, expectation: The password prompt gives the input focus.}
-    - {step: 21, expectation: The locked PDF keeps its canvas hidden.}
-    - {step: 24, expectation: The original password opens the PDF canvas.}
-    - {step: 26, expectation: Clicking the Contact value focuses its canvas.}
+    - {step: 22, expectation: The password prompt gives the input focus.}
+    - {step: 23, expectation: The locked PDF keeps its canvas hidden.}
+    - {step: 26, expectation: The original password opens the PDF canvas.}
+    - {step: 28, expectation: Clicking the Contact value focuses its canvas.}
   - id: verified-original-and-password
     ui_standard: [UI-FBK-03, UI-KEY-02, UI-FOC-02, UI-PAT-15]
     requirement: Select All and system Paste replace the entire focused Contact field. The platform Save shortcut commits the active field to the original PDF and preserves encryption, the user password and document permissions.
-    actions: [27, 29, 31, 36, 39, 42, 46]
-    results: [30, 32, 33, 34, 35, 43, 44, 48, 49]
+    actions: [29, 31, 33, 38, 41, 44, 48]
+    results: [32, 34, 35, 36, 37, 45, 46, 50, 51]
     checkpoints:
-    - {step: 30, expectation: Typing preserves the original digest before Save.}
-    - {step: 32, expectation: The host confirms saving the original file.}
-    - {step: 33, expectation: Saving leaves input focus in the PDF editor.}
-    - {step: 34, expectation: "Independent parsing confirms the exact Contact value after keyboard selection and paste, AES-128, the original permission flags and unchanged page contents."}
-    - {step: 35, expectation: The acknowledged original save clears the dirty indicator.}
-    - {step: 43, expectation: The reopened PDF rejects the incorrect password.}
-    - {step: 44, expectation: The failed attempt keeps the canvas hidden.}
-    - {step: 48, expectation: Reopening with the user password shows the saved Contact value.}
-    - {step: 49, expectation: The workflow reports no runtime errors.}
+    - {step: 32, expectation: Typing preserves the original digest before Save.}
+    - {step: 34, expectation: The host confirms saving the original file.}
+    - {step: 35, expectation: Saving leaves input focus in the PDF editor.}
+    - {step: 36, expectation: "Independent parsing confirms the exact Contact value after keyboard selection and paste, AES-128, the original permission flags and unchanged page contents."}
+    - {step: 37, expectation: The acknowledged original save clears the dirty indicator.}
+    - {step: 45, expectation: The reopened PDF rejects the incorrect password.}
+    - {step: 46, expectation: The failed attempt keeps the canvas hidden.}
+    - {step: 50, expectation: Reopening with the user password shows the saved Contact value.}
+    - {step: 51, expectation: The workflow reports no runtime errors.}
   visual:
   - {check: Original and saved Contact values, method: automated, reason: Locate the field and verify the reopened value on the actual canvas.}
   native:

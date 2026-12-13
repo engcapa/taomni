@@ -78,6 +78,7 @@ export function connectCraft(app, init, fonts) {
     window.removeEventListener("message", connect);
     const port = event.ports[0];
     const enableDocumentOpen = connectCraftDocumentOpen(port);
+    let pictureChosen;
     const models = new Map();
     if (app === "pdfcraft") {
       const fetch = window.fetch.bind(window);
@@ -261,6 +262,8 @@ export function connectCraft(app, init, fonts) {
               window.dispatchEvent(new Event("resize"));
             }
           }
+        } else if (data.type === "pictureChosen" && pictureChosen) {
+          pictureChosen(data);
         } else if (data.type === "editCommand" && started) {
           dispatchCraftEditCommand(canvas, data.command);
         } else if (data.type === "model" && models.has(data.name)) {
@@ -268,6 +271,9 @@ export function connectCraft(app, init, fonts) {
           models.delete(data.name);
         } else if (data.type === "start" && !started) {
           started = true;
+          if (app === "deckcraft" && data.canChoosePicture) {
+            pictureChosen = connectCraftPicturePicker(port, canvas);
+          }
           // Even on older hosts, embedded New must never replace the bound document.
           canNew = revisioned || data.canNew === true;
           displayName = data.displayName;

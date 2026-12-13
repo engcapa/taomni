@@ -34,9 +34,9 @@ steps:
 - assert_craft_canvas_text: {name: word-replace-dialog, contains: Find and Replace}
 - craft_canvas_paste: owner
 - craft_canvas_keys: {keys: [Enter]}
-- assert_craft_canvas_text: {name: word-first-match, contains: Match 1 of 2}
+- assert_craft_canvas_text: {name: word-first-match, contains: Match 1 of 2, relative_region: {x: 0.315, y: 0.525, width: 0.205, height: 0.1}}
 - craft_canvas_keys: {keys: [Enter]}
-- assert_craft_canvas_text: {name: word-second-match, contains: Match 2 of 2}
+- assert_craft_canvas_text: {name: word-second-match, contains: Match 2 of 2, relative_region: {x: 0.315, y: 0.525, width: 0.205, height: 0.1}}
 - craft_canvas_keys: {keys: [Tab]}
 - craft_canvas_paste: Reviewer
 - assert_craft_canvas_text: {name: word-replacement-entry, contains: Reviewer}

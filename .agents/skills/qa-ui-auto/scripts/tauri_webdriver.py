@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from native_build import QA_APP_ID, verify_identity
+from native_tooling import native_tooling_env
 from native_webdriver_transport import WebDriverError, WebDriverTransport
 from native_console import CONSOLE_HOOK_SCRIPT
 from native_element_query import count_elements
@@ -76,27 +77,6 @@ def native_isolation_env(report_root: Path) -> dict[str, str]:
         # while leaving the user's HOME and keychain untouched.
         return qa_paths
     raise WebDriverError("native isolation is unsupported on this OS")
-
-
-def native_tooling_env(cfg: dict) -> tuple[dict[str, str], dict[str, str]]:
-    """Pin the configured tooling JDK in the WebDriver-launched application.
-
-    On Windows the application is a grandchild of tauri-driver and
-    msedgedriver. Seeding the renderer's LSP setting does not affect Maven or
-    workspace terminals, so the process environment must carry the same JDK.
-    """
-    configured = cfg.get("app", {}).get("tooling_java_home")
-    if not configured:
-        return {}, {}
-    home = str(Path(str(configured)).expanduser())
-    java_bin = str(Path(home) / "bin")
-    inherited_path = os.environ.get("PATH", "")
-    process_env = {
-        "JAVA_HOME": home,
-        "PATH": java_bin if not inherited_path else os.pathsep.join((java_bin, inherited_path)),
-    }
-    evidence = {"JAVA_HOME": home, "PATH_prepend": java_bin}
-    return process_env, evidence
 
 
 def seed_native_tooling_sdk(report_root: Path, java_home: str) -> dict[str, str]:

@@ -48,9 +48,9 @@ steps:
 - assert_gridcraft_state: {dialog: goTo}
 - type: 'Totals!B2'
 - press: Enter
-- press: F2
-- press: Mod+a
-- type: '-21'
+- press: {key: F2, delay_ms: 180}
+- press: {key: Mod+a, delay_ms: 180}
+- type: {text: '-21', delay_ms: 100}
 - press: Enter
 - assert_gridcraft_cell: {cell: B2, sheet: Totals, text: '-21', value: -21}
 - assert_gridcraft_cell: {cell: C2, sheet: Totals, text: '-42', value: -42, formula: '=B2*2'}

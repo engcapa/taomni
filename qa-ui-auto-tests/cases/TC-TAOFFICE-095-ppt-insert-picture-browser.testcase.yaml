@@ -36,11 +36,11 @@ steps:
 - press: Escape
 - assert_deckcraft_state: {dialog_open: false}
 - assert_focus_on: *frame
-- press: ArrowRight
-- press: ArrowRight
-- press: Mod+z
-- press: Mod+z
-- press: Mod+z
+- press: {key: ArrowRight, delay_ms: 180}
+- press: {key: ArrowRight, delay_ms: 180}
+- press: {key: Mod+z, delay_ms: 180}
+- press: {key: Mod+z, delay_ms: 180}
+- press: {key: Mod+z, delay_ms: 180}
 - assert_deckcraft_state: {has_picture: false, dirty: false}
 - press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
 - assert_deckcraft_state: {has_picture: true, dirty: true}

@@ -54,6 +54,9 @@ steps:
 - craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
 - assert_craft_canvas_text: {name: word-reading-page7-status, pattern: 'Page\s*7\s*[oO0]{1,2}f\s*7', region: *page_status}
 - assert_craft_canvas_text: {name: word-reading-appendix, contains: Appendix starts a new sequence}
+# End reveals the final caret near the top of the appendix. Page the scrollbar
+# to the bottom so the footer belongs to the appendix, not physical page six.
+- craft_canvas_point: {x: -5, y: -37}
 - assert_craft_canvas_text: {name: word-reading-page9-footer, pattern: 'Page\s*9\s*[oO0]{1,2}f\s*7'}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.readMode
@@ -71,7 +74,7 @@ verification:
   - id: word-preview-page-flow
     ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
     requirement: Signed WordCraft paginates seven sheets, preserves page mapping across zoom and Find, renders restarted appendix numbering on sheet 7, enters and exits Read Mode, and leaves the source DOCX unchanged.
-    actions: [20, 26, 28, 30, 32, 35, 37, 41, 42, 43, 44, 48, 50, 53, 54]
+    actions: [20, 26, 28, 30, 32, 35, 37, 41, 42, 43, 44, 47, 49, 51, 54, 55]
     checkpoints:
     - {step: 22, expectation: Status bar confirms page 1 of 7 sheets.}
     - {step: 23, expectation: Document header renders on sheet 1.}
@@ -84,11 +87,11 @@ verification:
     - {step: 40, expectation: The continued Scope 17 line renders on page 2.}
     - {step: 45, expectation: Document End reaches physical page 7 of 7.}
     - {step: 46, expectation: Appendix heading renders on page 7.}
-    - {step: 47, expectation: Footer displays restarted Page 9 of 7.}
-    - {step: 51, expectation: Read Mode displays its Edit Document bar.}
-    - {step: 55, expectation: Escape returns cleanly to Print Layout on page 7 of 7.}
-    - {step: 56, expectation: "Reading, zooming and searching preserve the original DOCX bytes."}
-    results: [22, 23, 24, 29, 33, 34, 38, 39, 40, 45, 46, 47, 51, 55, 56]
+    - {step: 48, expectation: Footer displays restarted Page 9 of 7.}
+    - {step: 52, expectation: Read Mode displays its Edit Document bar.}
+    - {step: 56, expectation: Escape returns cleanly to Print Layout on page 7 of 7.}
+    - {step: 57, expectation: "Reading, zooming and searching preserve the original DOCX bytes."}
+    results: [22, 23, 24, 29, 33, 34, 38, 39, 40, 45, 46, 48, 52, 56, 57]
   visual:
   - {check: WordCraft paper layout and Read Mode, method: automated, reason: "OCR verifies page counters, headers, footer fields and Read Mode across screenshots."}
   native:

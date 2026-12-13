@@ -665,6 +665,21 @@ index 0000000..5e66211
 +        }
 +    }
 +}
+diff --git a/crates/ui-egui/src/canvas/cache.rs b/crates/ui-egui/src/canvas/cache.rs
+index af69f17..b053f03 100644
+--- a/crates/ui-egui/src/canvas/cache.rs
++++ b/crates/ui-egui/src/canvas/cache.rs
+@@ -156,6 +156,10 @@ impl DocView {
+                 TextOutcome { cut: out.warnings.contains(&pdfcraft_render::RenderWarning::ContentTruncated), text: out.text, error: out.error }
+             });
+         }
++        // The single-threaded WebAssembly host has no queue workers. Completion
++        // wakes the next pass, which consumes the layer before scheduling more.
++        #[cfg(target_arch = "wasm32")]
++        queue.run_inline(1);
+     }
+ 
+     /// Drop text layers nothing can still need. Keep visible, selected and matched pages plus
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
 index babb1ef..50ff70c 100644
 --- a/crates/ui-egui/src/chrome.rs
@@ -751,7 +766,7 @@ index 79c4d67..876bed5 100644
      let selected = if place == Place::Main && app.combine_showing() {
          Some(StripTab::Combine)
 diff --git a/crates/ui-egui/src/chrome/mode_bar.rs b/crates/ui-egui/src/chrome/mode_bar.rs
-index c22a375..ae5ec99 100644
+index c22a375..29b137c 100644
 --- a/crates/ui-egui/src/chrome/mode_bar.rs
 +++ b/crates/ui-egui/src/chrome/mode_bar.rs
 @@ -51,6 +51,17 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
@@ -772,6 +787,31 @@ index c22a375..ae5ec99 100644
          // Production replaces the search field with its icon when the field cannot keep its minimum width.
          let compact_search = ui.available_width() < 140.0 + 116.0;
          // Below room for the current mode, the search icon and the three document buttons, the buttons give way
+@@ -104,10 +115,13 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+     }
+ }
+ 
+-/// What the palette searches: the menus' commands, each ready tool group, and the catalogue items
+-/// that are not commands of their own.
++/// Include ready catalogue items that have no menu row, even when registered as commands.
+ fn palette_entries(app: &PdfCraftApp, ctx: &egui::Context) -> Vec<HelpEntry> {
+     let mut entries = app.menu_bar(ctx).help_entries(crate::menus::shell_target(ctx), &crate::menus::layout_options());
++    // Apply is a panel button, not a catalogue item. Offer it when marks exist.
++    if let Some(spec) = pdfcraft_engine::commands::command("redact.apply").filter(|spec| app.command_enabled(spec)) {
++        entries.push(HelpEntry::new(spec.id, tl!(spec.label)).with_path([tl!("Redact a PDF")]));
++    }
+     for group in TOOL_GROUPS {
+         if group.availability == Availability::Ready {
+             let select = CommandRef::with_params("tool.group", serde_json::json!({ "group": group.id }));
+@@ -115,7 +129,7 @@ fn palette_entries(app: &PdfCraftApp, ctx: &egui::Context) -> Vec<HelpEntry> {
+         }
+         for section in group.sections {
+             for item in section.items {
+-                if item.availability == Availability::Ready && pdfcraft_engine::commands::command(item.command).is_none() {
++                if item.availability == Availability::Ready && pdfcraft_engine::commands::command(item.command).is_none_or(|spec| spec.menu.is_none()) {
+                     entries.push(HelpEntry::new(item.command, tl!(item.label)).with_path([tl!(group.label)]));
+                 }
+             }
 diff --git a/crates/ui-egui/src/commands.rs b/crates/ui-egui/src/commands.rs
 index 76729bd..c1822f3 100644
 --- a/crates/ui-egui/src/commands.rs
@@ -833,7 +873,7 @@ index d646a5d..1055127 100644
          "file.close" if !has_doc && super::mac_shortcuts(ctx) && !cfg!(target_arch = "wasm32") => true,
          "edit.copy" if organize => enabled_id("page.copy"),
 diff --git a/crates/ui-egui/src/control/host.rs b/crates/ui-egui/src/control/host.rs
-index b489a0a..2844804 100644
+index b489a0a..e498e78 100644
 --- a/crates/ui-egui/src/control/host.rs
 +++ b/crates/ui-egui/src/control/host.rs
 @@ -41,7 +41,7 @@ impl crate::PdfCraftApp {
@@ -845,6 +885,16 @@ index b489a0a..2844804 100644
              })
              .collect();
          #[cfg(not(target_arch = "wasm32"))]
+@@ -73,6 +73,9 @@ impl crate::PdfCraftApp {
+             "active": active.map(|v| json!({
+                 "doc": v.id.0,
+                 "page": v.current() + 1,
++                "text_ready": v.has_page_text(v.current()),
++                "text_glyphs": v.session.texts.get(&v.current()).map(|t| t.glyphs.len()),
++                "text_selected": v.session.text.selection.is_some(),
+                 "zoom_percent": (v.view.zoom * 100.0).round(),
+                 "fit": format!("{:?}", v.view.fit),
+                 "layout": format!("{:?}", v.view.display),
 diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
 index 3338b81..f387ebd 100644
 --- a/crates/ui-egui/src/control/requests.rs
@@ -1142,3 +1192,21 @@ index 45b2f02..76f9c78 100644
          let modal = gated(self);
          if *self.window_menu_bar != bar {
              *self.window_menu_bar = bar;
+diff --git a/crates/ui-egui/src/workflows/files.rs b/crates/ui-egui/src/workflows/files.rs
+index d13c4ac..b7c56da 100644
+--- a/crates/ui-egui/src/workflows/files.rs
++++ b/crates/ui-egui/src/workflows/files.rs
+@@ -553,6 +553,13 @@ impl PdfCraftApp {
+                 };
+                 // Save As offers the tab's name, so a name typed in the dialog is kept.
+                 let name = if renamed { format!("{base}.pdf") } else { format!("{stem} (extract).pdf") };
++                // A workspace only shows tabs opened by its host. Export a copy
++                // through the file service instead of activating an unowned tab.
++                #[cfg(target_arch = "wasm32")]
++                if self.host_documents.is_some() && !opts.delete {
++                    self.download_files(&[(name, bytes)]);
++                    return;
++                }
+                 self.open_created(&name, bytes, &message)
+             }
+             Err(e) => {

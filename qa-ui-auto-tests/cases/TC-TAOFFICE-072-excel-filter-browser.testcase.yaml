@@ -27,8 +27,8 @@ steps:
 - type: 'Inventory!A1'
 - press: Enter
 - assert_gridcraft_state: {active_sheet: Inventory, active_cell: A1, autofilter: null}
-- press: F10
-- press: a
+- press: {key: F10, delay_ms: 180}
+- press: {key: a, delay_ms: 180}
 - press: t
 - assert_gridcraft_state: {active_sheet: Inventory, autofilter: 'A1:C2', dirty: true}
 - press: Mod+z
@@ -40,18 +40,18 @@ steps:
 - type: 'Totals!A1'
 - press: Enter
 - assert_gridcraft_state: {active_sheet: Totals, active_cell: A1}
-- press: Alt+ArrowDown
+- press: {key: Alt+ArrowDown, delay_ms: 180}
 - press: Escape
 - assert_focus_on: *frame
-- press: Alt+ArrowDown
-- type: Monitor
+- press: {key: Alt+ArrowDown, delay_ms: 180}
+- type: {text: Monitor, delay_ms: 110}
 - press: Enter
 - assert_gridcraft_state: {active_sheet: Totals, autofilter: 'A1:C3', dirty: true}
-- press: F10
-- press: a
-- press: c
-- press: Alt+ArrowDown
-- type: Monitor
+- press: {key: F10, delay_ms: 180}
+- press: {key: a, delay_ms: 180}
+- press: {key: c, delay_ms: 180}
+- press: {key: Alt+ArrowDown, delay_ms: 180}
+- type: {text: Monitor, delay_ms: 110}
 - press: Enter
 - screenshot: excel-autofilter.png
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'

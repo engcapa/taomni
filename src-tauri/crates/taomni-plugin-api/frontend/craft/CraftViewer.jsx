@@ -121,6 +121,8 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
+    const canChoosePicture = writable && editor.extension === "pptx" && Boolean(source.choosePicture);
+    let choosingPicture = false;
     const revisioned = ["xlsx", "docx", "pptx"].includes(editor.extension);
     const reportDraft = (error) => { if (live()) setDraftError(error); };
     const drafts = writable && source.drafts && revisioned
@@ -367,7 +369,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           let toolbar;
           try { if (toolbarKey) toolbar = el.ownerDocument.defaultView?.localStorage.getItem(toolbarKey); } catch { /* unavailable */ }
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan, toolbar,
-            languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
+            languages: preferredLanguages.current, canOpen: Boolean(source.openDocument), canChoosePicture,
             canNew: Boolean(source.createDocument), displayName: converted ? source.name : undefined,
             canClose: Boolean(source.closeDocument), canSwitch: Boolean(source.switchDocument),
             documents: currentDocuments.current,
@@ -375,6 +377,22 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
         } else if (data.type === "toolbar" && opened && activePane.current && toolbarKey
           && typeof data.state === "string" && data.state.length <= 16384) {
           try { el.ownerDocument.defaultView?.localStorage.setItem(toolbarKey, data.state); } catch { /* unavailable */ }
+        } else if (data.type === "choosePicture" && opened && canChoosePicture && Number.isSafeInteger(data.id)) {
+          const reply = (file) => port.postMessage({ type: "pictureChosen", id: data.id, file });
+          if (choosingPicture || !activePane.current) return reply(null);
+          choosingPicture = true;
+          setOpenError("");
+          try {
+            const file = await source.choosePicture();
+            if (live()) reply(activePane.current ? file : null);
+          } catch (error) {
+            if (live()) {
+              reply(null);
+              setOpenError(error.message ?? String(error));
+            }
+          } finally {
+            choosingPicture = false;
+          }
         } else if (data.type === "chooseDocument" && opened && source.openDocument) {
           setOpenError("");
           try { await source.openDocument(el); }

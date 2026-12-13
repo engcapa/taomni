@@ -26,25 +26,28 @@ steps:
 - wait: 1
 - type: {text: Fit one full page, delay_ms: 60}
 - press: Enter
-- press: Mod+k
-- wait: 1
-- type: {text: Last page, delay_ms: 60}
-- press: Enter
-- assert_pdfcraft_state: {page_count: 2, page: 2, dirty: false}
-- drag_pdfcraft_page: {page: 2, from: {x: 0.06, y: 0.37}, to: {x: 0.42, y: 0.52}}
+- assert_pdfcraft_state: {palette_open: false}
+- press: {key: Control+Shift+ArrowDown, macos_key: Meta+Shift+ArrowDown}
+- assert_pdfcraft_state: {page_count: 2, page: 2, text_ready: true, dirty: false}
 - press: Mod+k
 - wait: 1
 - type: {text: Underline text, delay_ms: 60}
 - press: Enter
+- assert_pdfcraft_state: {palette_open: false}
+- drag_pdfcraft_page: {page: 2, from: {x: 0.125, y: 0.375}, to: {x: 0.28, y: 0.495}}
 - press: Mod+k
 - wait: 1
 - type: {text: Highlight text, delay_ms: 60}
 - press: Enter
+- assert_pdfcraft_state: {palette_open: false}
+- drag_pdfcraft_page: {page: 2, from: {x: 0.125, y: 0.375}, to: {x: 0.28, y: 0.495}}
 - press: Mod+k
 - wait: 1
 - type: {text: Strikethrough text, delay_ms: 60}
 - press: Enter
-- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_pdfcraft_state: {palette_open: false}
+- drag_pdfcraft_page: {page: 2, from: {x: 0.125, y: 0.375}, to: {x: 0.28, y: 0.495}}
+- assert_pdfcraft_state: {dirty: true}
 - press: Mod+z
 - assert_download:
     key: Mod+Shift+s
@@ -59,12 +62,12 @@ verification:
   - id: selection-markup
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-02]
     requirement: A drag selection across two lines receives Underline, Highlight and Strikethrough from the command palette; Undo removes only the strikethrough, and the saved copy carries the remaining two marks on both lines.
-    actions: [24, 28, 32, 36, 38, 39]
+    actions: [25, 27, 31, 33, 37, 39, 41, 42]
     checkpoints:
-    - {step: 37, expectation: Applying the three marks registers the edit.}
-    - {step: 39, expectation: Independent PDF readback finds Highlight and Underline annotations (no Strikethrough after Undo) covering the selected lines in the downloaded copy.}
-    - {step: 40, expectation: Export preserves the original bytes.}
-    results: [37, 39, 40]
+    - {step: 40, expectation: Applying the three marks registers the edit.}
+    - {step: 42, expectation: Independent PDF readback finds Highlight and Underline annotations (no Strikethrough after Undo) covering the selected lines in the downloaded copy.}
+    - {step: 43, expectation: Export preserves the original bytes.}
+    results: [40, 42, 43]
   visual:
   - {check: Text markup on the fitted second page, method: automated, reason: The case screenshots are captured by the runner and the saved annotations are read back independently.}
   native:

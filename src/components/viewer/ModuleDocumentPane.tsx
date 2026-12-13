@@ -314,7 +314,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
           saveCopy: readOnly ? undefined : async (bytes, options) => {
             ensureCurrent();
             const saved = await saveModuleDocumentCopy(path, name, slug, version, bytes, options);
-            if (saved && !options?.extension) lastCopy = saved;
+            if (saved && !options?.extension && !options?.pdfExportName) lastCopy = saved;
             return saved;
           },
           choosePicture: !readOnly && slug === "taoffice-ppt" && isTauriRuntime() ? async () => {

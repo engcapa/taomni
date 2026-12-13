@@ -220,6 +220,35 @@ async function openPdf(overrides) {
   };
 }
 
+it("serializes PDF part exports independently of the dirty source and its save acknowledgements", async () => {
+  let finish;
+  const saveCopy = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+    .mockRejectedValueOnce(Error("Export failed")).mockResolvedValue("third.pdf");
+  const { entry, receive, open, requests, state, notify, phase } = await openPdf({ saveCopy });
+  try {
+    await vi.waitFor(() => expect(phase()).toBe("ready"));
+    await state(true, 1);
+    const part = (name, key = open.key) => receive({
+      type: "exportPdf", key, name, bytes: new Uint8Array([37, 80, 68, 70, 45, 49]).buffer,
+    });
+    await part("../invalid.pdf");
+    await part("stale.pdf", "closed-tab");
+    expect(saveCopy).not.toHaveBeenCalled();
+    await part("first.pdf");
+    await part("second.pdf");
+    await part("third.pdf");
+    expect(saveCopy).toHaveBeenCalledTimes(1);
+    finish(null);
+    await vi.waitFor(() => expect(saveCopy).toHaveBeenCalledTimes(3));
+    expect(saveCopy.mock.calls.map(([, options]) => options.pdfExportName)).toEqual(["first.pdf", "second.pdf", "third.pdf"]);
+    expect(notify).toHaveBeenCalledWith({ saveError: "Export failed" });
+    expect(phase()).toBe("dirty");
+    expect(requests).toHaveLength(0);
+  } finally {
+    entry.close();
+  }
+});
+
 it("acknowledges only the saved PDF revision and removes the guard after a later full undo", async () => {
   const { entry, source, release, next, reply, requests, state, deliver, phase } = await openPdf();
   try {

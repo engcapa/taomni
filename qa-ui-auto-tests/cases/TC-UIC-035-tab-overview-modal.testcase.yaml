@@ -7,6 +7,7 @@ tags: [ui-contract, overview, keyboard]
 ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-07, UI-FOC-03]
 steps:
 - open: ${cfg.app.base_url}
+- click: '[data-testid="nav-mode-home"]'
 - click: '[data-testid="tao-home-local-terminal"]'
 - wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"]'
 - press: {selector: '[data-testid="tab-overview-trigger"]', key: Enter}
@@ -28,17 +29,17 @@ verification:
   - id: tab-overview-focus-wrap
     ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-07, UI-FOC-03]
     requirement: Tab overview opens in the native modal top layer, focuses search, wraps Tab between the first and last controls, and restores trigger focus on Escape.
-    actions: [4, 7, 9, 11, 13]
+    actions: [5, 8, 10, 12, 14]
     checkpoints:
-    - {step: 5, expectation: Tab overview owns the modal top layer.}
-    - {step: 6, expectation: Search input receives initial focus.}
-    - {step: 8, expectation: Reverse Tab reaches the close button.}
-    - {step: 10, expectation: Reverse Tab wraps to the card grid.}
-    - {step: 12, expectation: Forward Tab wraps back to the close button.}
-    - {step: 14, expectation: Escape closes the overview modal.}
-    - {step: 15, expectation: Toolbar trigger regains keyboard focus.}
-    - {step: 16, expectation: No runtime errors occur.}
-    results: [5, 6, 8, 10, 12, 14, 15, 16]
+    - {step: 6, expectation: Tab overview owns the modal top layer.}
+    - {step: 7, expectation: Search input receives initial focus.}
+    - {step: 9, expectation: Reverse Tab reaches the close button.}
+    - {step: 11, expectation: Reverse Tab wraps to the card grid.}
+    - {step: 13, expectation: Forward Tab wraps back to the close button.}
+    - {step: 15, expectation: Escape closes the overview modal.}
+    - {step: 16, expectation: Toolbar trigger regains keyboard focus.}
+    - {step: 17, expectation: No runtime errors occur.}
+    results: [6, 7, 9, 11, 13, 15, 16, 17]
   visual:
   - {check: Overview top-layer overlay and card focus ring, method: automated, reason: Verifies top-layer presentation across cards.}
   native:

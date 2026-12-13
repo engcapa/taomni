@@ -31,7 +31,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 # Activate Sticky note via the command palette, anchor on page one, and post via keyboard.
-- click: '[data-testid="taoffice-craft"] iframe'
+- craft_canvas_point: {x: 375, y: 200}
 - craft_canvas_keys: {keys: [Control+k], macos_keys: [Meta+k]}
 - craft_canvas_paste: Sticky note
 - craft_canvas_keys: {keys: [Enter]}

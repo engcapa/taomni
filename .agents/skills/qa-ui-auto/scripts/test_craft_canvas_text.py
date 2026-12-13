@@ -16,6 +16,22 @@ from qa_ui_auto.steps import StepError
 
 
 class CraftCanvasTextTests(unittest.TestCase):
+    def test_relative_region_tracks_frame_and_rejects_out_of_bounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = MagicMock(dry_run=False, case_dir=Path(tmp))
+            ctx.session.execute.return_value = dict(left=20, top=40, right=420, bottom=240,
+                                                    width=480, height=260)
+            ctx.session.screenshot.side_effect = lambda path: Image.new("RGB", (960, 520)).save(path)
+            region = dict(x=0.25, y=0.5, width=0.5, height=0.25)
+            args = dict(name="selected", contains="Status", relative_region=region)
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", return_value="Status"):
+                craft_canvas_text.verify(ctx, args)
+            with Image.open(ctx.case_dir / "selected.crop.png") as crop:
+                self.assertEqual(crop.size, (1632, 432))
+            for change in (dict(width=0), dict(y=0.9), dict(x=-0.1), dict(height=True)):
+                with self.assertRaises(StepError):
+                    craft_canvas_text.verify(ctx, dict(args, relative_region={**region, **change}))
+
     def test_text_center_rejects_plain_text_without_level_header(self) -> None:
         with self.assertRaises(StepError):
             craft_canvas_text.text_center("File\nHome\nSlide Show\n", "Slide Show")

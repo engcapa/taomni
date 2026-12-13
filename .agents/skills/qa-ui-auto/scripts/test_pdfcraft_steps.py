@@ -53,6 +53,7 @@ class _FakeCtx:
         self.page = SimpleNamespace(
             frame_locator=lambda _sel: frame,
             mouse=self.mouse,
+            wait_for_timeout=lambda ms: self.mouse.events.append(("wait", ms)),
         )
 
 
@@ -120,11 +121,16 @@ class PdfCraftStepsTest(unittest.TestCase):
     def test_drag_moves_mouse_between_page_points(self):
         locator = _FakeLocator([{"x": 80.0, "y": 60.0}, {"x": 240.0, "y": 180.0}])
         ctx = _FakeCtx(locator)
-        with _run_readonly(None):
+        with _run_readonly(None), patch("qa_ui_auto.steps.pdfcraft.time.sleep") as dwell:
             drag_page(ctx, {"page": 1, "from": {"x": 0.1, "y": 0.1}, "to": {"x": 0.3, "y": 0.3}})
+        self.assertEqual([call.args for call in dwell.call_args_list], [(0.06,)] * 10)
         self.assertEqual(
             ctx.mouse.events,
-            [("move", 180.0, 110.0, None), ("down",), ("move", 340.0, 230.0, 12), ("up",)],
+            [
+                ("move", 180.0, 110.0, None), ("wait", 120), ("down",), ("wait", 120),
+                *(("move", 180.0 + 16 * i, 110.0 + 12 * i, None) for i in range(1, 11)),
+                ("up",), ("wait", 150),
+            ],
         )
         self.assertEqual(locator.calls[0][1], {"page": 1, "x": 0.1, "y": 0.1})
         self.assertEqual(locator.calls[1][1], {"page": 1, "x": 0.3, "y": 0.3})

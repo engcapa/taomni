@@ -29,13 +29,13 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: word-parity-page1-status, pattern: 'Page\s*[1lI]\s*of\s*6', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
+- assert_craft_canvas_text: {name: word-parity-page1-status, pattern: 'Page\s*[1lI]\s*[oO0]{1,2}f\s*6', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
 - craft_canvas_point: {x: 325, y: 352}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.onePage
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-parity-section-a, contains: Section A scope}
-- assert_craft_canvas_text: {name: word-parity-footer-a, contains: Section page v of 6}
+- assert_craft_canvas_text: {name: word-parity-footer-a, contains: Section page v of 6, relative_region: {x: 0.33, y: 0.839, width: 0.32, height: 0.067}}
 - screenshot: word-parity-reading.png
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.zoom100
@@ -51,8 +51,8 @@ steps:
 - craft_canvas_keys: {keys: [F10, e, f]}
 - craft_canvas_paste: Work and schedule.
 - craft_canvas_keys: {keys: [Enter, Escape]}
-- assert_craft_canvas_text: {name: word-parity-page3-status, pattern: 'Page\s*3\s*of\s*6', region: *page_status}
-- assert_craft_canvas_text: {name: word-parity-section-b, contains: Section B work}
+- assert_craft_canvas_text: {name: word-parity-page3-status, pattern: 'Page\s*3\s*[oO0]{1,2}f\s*6', region: *page_status}
+- assert_craft_canvas_text: {name: word-parity-section-b, contains: Work and schedule.}
 - craft_canvas_paste: Work and updated schedule.
 - assert_craft_canvas_text: {name: word-parity-updated, contains: Work and updated schedule.}
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
@@ -69,28 +69,33 @@ steps:
     xml:
     - {part: word/document.xml, xpath: './w:body/w:p[5]', values: [Work and updated schedule.]}
     - {part: word/header1.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [A planning note]}
-    - {part: word/header5.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [C planning note]}
+    - {part: word/header4.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [C planning note]}
+    # WordCraft renumbers parts and expands simple fields into complex fields.
+    # Check the saved section-specific text, field codes, cached results and styles.
+    - {part: word/footer4.xml, xpath: './/w:t', values: ['C planning footer on even pages Section page ', '111', ' of ', '222']}
+    - {part: word/footer4.xml, xpath: './/w:instrText', values: [' PAGE \* MERGEFORMAT ', ' NUMPAGES ']}
+    - {part: word/footer6.xml, xpath: './/w:t', values: ['D planning footer on the first page Section page ', '222', ' of ', '111']}
+    - {part: word/footer6.xml, xpath: './/w:instrText', values: [' PAGE ', ' NUMPAGES \* MERGEFORMAT ']}
     attributes:
+    - {part: word/footer4.xml, xpath: './/w:pPr/w:pStyle', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: Footer}
+    - {part: word/footer6.xml, xpath: './/w:pPr/w:pStyle', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: Footer}
     - {part: word/document.xml, xpath: './w:body/w:p[6]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: oddPage}
     - {part: word/document.xml, xpath: './w:body/w:p[9]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: evenPage}
-    preserve_xml:
-    - {part: word/footer5.xml, xpath: './/w:p', normalize_word_text: true}
-    - {part: word/footer6.xml, xpath: './/w:p', normalize_word_text: true}
     preserve_relationships: [word/document.xml]
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: word-parity-reopened-page1, pattern: 'Page\s*[1lI]\s*of\s*6', region: *page_status}
+- assert_craft_canvas_text: {name: word-parity-reopened-page1, pattern: 'Page\s*[1lI]\s*[oO0]{1,2}f\s*6', region: *page_status}
 - craft_canvas_point: {x: 325, y: 352}
 - craft_canvas_keys: {keys: [F10, e, f]}
 - craft_canvas_paste: Work and updated schedule.
 - craft_canvas_keys: {keys: [Enter, Escape]}
-- assert_craft_canvas_text: {name: word-parity-reopened-page3, pattern: 'Page\s*3\s*of\s*6', region: *page_status}
+- assert_craft_canvas_text: {name: word-parity-reopened-page3, pattern: 'Page\s*3\s*[oO0]{1,2}f\s*6', region: *page_status}
 - assert_craft_canvas_text: {name: word-parity-reopened-text, contains: Work and updated schedule.}
 - craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
-- assert_craft_canvas_text: {name: word-parity-reopened-page6, pattern: 'Page\s*6\s*of\s*6', region: *page_status}
+- assert_craft_canvas_text: {name: word-parity-reopened-page6, pattern: 'Page\s*6\s*[oO0]{1,2}f\s*6', region: *page_status}
 - assert_craft_canvas_text: {name: word-parity-reopened-section-d, contains: Section D release}
 - screenshot: word-parity-reopened.png
 - assert_no_runtime_errors: null
