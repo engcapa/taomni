@@ -27,7 +27,9 @@ steps:
 - assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: Running}
 - set_check: {selector: '[data-testid="mobile-settings-open-sessions"]', checked: true}
 - assert_count: {selector: '[data-testid="mobile-settings-open-sessions"]:checked', equal: 1}
-- click: '[data-testid="mobile-settings-pair"]'
+# Settings search can still be scrolling as the listener expands this section.
+- wait_for: '[data-testid="mobile-settings-pair"]:enabled'
+- press: {selector: '[data-testid="mobile-settings-pair"]', key: Enter}
 - wait_for: '[data-testid="mobile-settings-code"]'
 - mobile_service_probe: cookie-gateway
 - assert_file_contains: {path: '${fixture.mobile_cookie_receipt}', contains: '"passed": true'}
@@ -56,34 +58,34 @@ verification:
       same-origin cookies without replacing Bearer authorization or leaking either
       credential to cross-origin pairing. Malformed responses and expired login
       remain actionable without undefined navigation or blank session content.
-    actions: [1, 2, 3, 4, 8, 9, 11, 13, 15]
+    actions: [1, 2, 3, 4, 8, 9, 11, 14, 16]
     checkpoints:
     - {step: 6, expectation: Fresh native profile starts with the listener disabled.}
     - {step: 10, expectation: Settings starts the actual native listener on a disposable port.}
     - {step: 12, expectation: The real Settings open-sessions capability is enabled.}
-    - {step: 15, expectation: 'Public phone oracle passes cookie/Bearer isolation, malformed HTML/JSON and expired-login recovery against embedded native assets without phone page errors.'}
-    - {step: 16, expectation: Sanitized gateway receipt passed all assertions.}
-    results: [6, 10, 12, 15, 16]
+    - {step: 16, expectation: 'Public phone oracle passes cookie/Bearer isolation, malformed HTML/JSON and expired-login recovery against embedded native assets without phone page errors.'}
+    - {step: 17, expectation: Sanitized gateway receipt passed all assertions.}
+    results: [6, 10, 12, 16, 17]
   - id: R2
     requirement: >-
       An authenticated phone opens exactly one actual desktop terminal and sends
       input through the gateway WebSocket to a real platform PTY. Independent exact
       marker bytes prove execution, and the native terminal pane remains usable
       after shutting down the mobile service without runtime errors.
-    actions: [11, 15, 20, 23, 25, 27]
+    actions: [11, 16, 21, 24, 26, 28]
     checkpoints:
     - {step: 7, expectation: No terminal exists before the phone open request.}
-    - {step: 15, expectation: 'The phone takes control, executes a real PTY command and checks exact independent host marker bytes before releasing control.'}
-    - {step: 17, expectation: The receipt explicitly identifies real PTY evidence.}
-    - {step: 18, expectation: The independent host marker is present with the expected nonce.}
-    - {step: 19, expectation: Exactly one actual native terminal tab was created.}
-    - {step: 21, expectation: The actual desktop terminal pane is visible after selecting its tab.}
-    - {step: 22, expectation: No runtime errors occurred during gateway and PTY use.}
-    - {step: 26, expectation: Settings reports the mobile service disabled after shutdown.}
-    - {step: 28, expectation: The desktop terminal pane remains visible after service shutdown.}
-    - {step: 29, expectation: The original terminal tab survives without duplication.}
-    - {step: 30, expectation: No runtime errors occurred through shutdown and pane restoration.}
-    results: [7, 15, 17, 18, 19, 21, 22, 26, 28, 29, 30]
+    - {step: 16, expectation: 'The phone takes control, executes a real PTY command and checks exact independent host marker bytes before releasing control.'}
+    - {step: 18, expectation: The receipt explicitly identifies real PTY evidence.}
+    - {step: 19, expectation: The independent host marker is present with the expected nonce.}
+    - {step: 20, expectation: Exactly one actual native terminal tab was created.}
+    - {step: 22, expectation: The actual desktop terminal pane is visible after selecting its tab.}
+    - {step: 23, expectation: No runtime errors occurred during gateway and PTY use.}
+    - {step: 27, expectation: Settings reports the mobile service disabled after shutdown.}
+    - {step: 29, expectation: The desktop terminal pane remains visible after service shutdown.}
+    - {step: 30, expectation: The original terminal tab survives without duplication.}
+    - {step: 31, expectation: No runtime errors occurred through shutdown and pane restoration.}
+    results: [7, 16, 18, 19, 20, 22, 23, 27, 29, 30, 31]
   visual:
   - check: Phone and native terminal screenshots are diagnostic.
     method: not-applicable
