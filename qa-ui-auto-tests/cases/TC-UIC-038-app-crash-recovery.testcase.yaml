@@ -1,0 +1,88 @@
+id: TC-UIC-038-app-crash-recovery
+title: AppCrash renders accessible guidance, keyboard copy feedback, themed contrast, and a 60s reload cooldown
+covers: [F1.10]
+modes: [browser]
+fixtures: [reset_db]
+tags: [ui-contract, recovery, p1]
+ui_standard:
+  - UI-A11Y-01
+  - UI-A11Y-03
+  - UI-A11Y-04
+  - UI-BTN-03
+  - UI-BTN-06
+  - UI-FBK-03
+  - UI-FBK-08
+  - UI-FND-03a
+  - UI-FND-07
+steps:
+- open: ${cfg.app.base_url}
+- seed_storage: {key: taomni.appTheme.v1, value: light}
+- seed_storage:
+    key: qa.recovery.bootstrap
+    value: '{"version":99,"instanceId":"other-process","generation":2,"revision":0,"recovering":true,"description":null,"limitation":"invalid"}'
+- reload_window: null
+- wait_for: '[data-testid="app-crash"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_text: {selector: '[data-testid="app-crash-title"]', contains: Taomni failed to start}
+- assert_text: {selector: '[data-testid="app-crash-next-step"]', contains: Background terminals}
+- assert_text: {selector: '[data-testid="app-crash-detail"]', contains: Invalid recovery handshake}
+- assert_computed_style: {selector: '[data-testid="app-crash-detail"]', property: user-select, equals: text}
+- assert_solid_text_contrast: {selector: '[data-testid="app-crash-title"]', minimum: 4.5}
+- assert_solid_text_contrast: {selector: '[data-testid="app-crash-detail"]', minimum: 4.5}
+- assert_enabled: '[data-testid="app-crash-reload"]'
+- press: {selector: '[data-testid="app-crash-copy"]', key: Enter}
+- assert_text: {selector: '[data-testid="app-crash-copy"]', contains: Copied}
+- assert_text: {selector: '[data-testid="app-crash-copy-status"][aria-live="polite"]', contains: Error details copied}
+- press: Tab
+- assert_focus_on: '[data-testid="app-crash-reload"]'
+- seed_storage: {key: taomni.appTheme.v1, value: dark}
+- click: '[data-testid="app-crash-reload"]'
+- wait_for: 'html[data-app-theme="dark"] [data-testid="app-crash-reload-cooldown"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_solid_text_contrast: {selector: '[data-testid="app-crash-title"]', minimum: 4.5}
+- assert_solid_text_contrast: {selector: '[data-testid="app-crash-detail"]', minimum: 4.5}
+- assert_disabled: '[data-testid="app-crash-reload"]'
+- assert_attribute: {selector: '[data-testid="app-crash-reload"]', name: aria-describedby, equals: app-crash-reload-cooldown}
+- assert_text: {selector: '[data-testid="app-crash-reload-cooldown"][role="status"][aria-live="polite"]', contains: Reload is paused}
+verification:
+  review: reviewed
+  requirements:
+  - id: crash-guidance-and-contrast
+    ui_standard: [UI-FND-03a, UI-FND-07, UI-FBK-03]
+    requirement: AppCrash presents three-part guidance, selectable error details, and readable contrast in light theme.
+    actions: [2, 3, 4]
+    checkpoints:
+    - {step: 6, expectation: Light theme is applied before paint via useWindowAppearance.}
+    - {step: 7, expectation: Heading explains what failed.}
+    - {step: 8, expectation: Guidance explains background safety and next steps.}
+    - {step: 9, expectation: Underlying error details remain visible.}
+    - {step: 10, expectation: Error detail block allows text selection.}
+    - {step: 11, expectation: Crash title meets 4.5 contrast in light mode.}
+    - {step: 12, expectation: Error details meet 4.5 contrast on the panel surface in light mode.}
+    results: [6, 7, 8, 9, 10, 11, 12]
+  - id: copy-feedback-and-keyboard
+    ui_standard: [UI-BTN-06, UI-FBK-08, UI-A11Y-01, UI-A11Y-03, UI-A11Y-04]
+    requirement: Keyboard Enter triggers Copy details with polite live feedback, and Tab advances from secondary Copy to primary Reload.
+    actions: [14, 17]
+    checkpoints:
+    - {step: 15, expectation: Copy button confirms copied state.}
+    - {step: 16, expectation: Polite status region announces clipboard copy.}
+    - {step: 18, expectation: Tab moves focus in visual order from secondary Copy to primary Reload.}
+    results: [15, 16, 18]
+  - id: reload-cooldown-and-dark-theme
+    ui_standard: [UI-BTN-03, UI-FND-03a, UI-A11Y-03]
+    requirement: Reloading persists a 60s anti-loop cooldown in sessionStorage, disables Reload with an accessible explanation, and maintains dark theme contrast.
+    actions: [19, 20]
+    checkpoints:
+    - {step: 21, expectation: Reload completes in dark theme and restores the cooldown notice.}
+    - {step: 22, expectation: Dark theme is applied after reload.}
+    - {step: 23, expectation: Crash title meets 4.5 contrast in dark mode.}
+    - {step: 24, expectation: Error details meet 4.5 contrast in dark mode.}
+    - {step: 25, expectation: Reload button is disabled during the 60s cooldown.}
+    - {step: 26, expectation: Disabled Reload references the visible cooldown explanation via aria-describedby.}
+    - {step: 27, expectation: Cooldown explanation is exposed in a polite status region.}
+    results: [21, 22, 23, 24, 25, 26, 27]
+  visual:
+  - {check: Light and dark AppCrash contrast, method: automated, reason: Measures solid foreground/background contrast on title and details across both themes.}
+  native:
+  - {check: Native crash diagnostics IPC and WebProcess termination recovery, method: manual, reason: Browser fixture exercises AppCrash UI and sessionStorage cooldown; native Rust unit tests cover frontend-errors.log rotation and webview-recovery.log diagnostics.}
