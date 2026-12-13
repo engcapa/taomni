@@ -33,7 +33,8 @@ steps:
 - craft_canvas_keys: {keys: [Tab]}
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: ppt-tab-animations, contains: Animations, region: {x: 0, y: 24, width: 170, height: 300}}
-- click_craft_canvas_text: {name: ppt-anim-appear, contains: Appear, region: {x: 0, y: 30, width: 520, height: 115}}
+# Appear occupies the first tile after Preview even when its label is shortened.
+- craft_canvas_point: {x: 109, y: 65}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+Shift+Enter, Space, Escape], macos_keys: [Meta+Shift+Enter, Space, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
@@ -51,6 +52,7 @@ steps:
     - index: 1
       node_counts:
       - {xpath: './/p:timing', count: 1}
+      - {xpath: './/p:timing//p:cTn[@presetClass="entr"][@presetID="1"]', count: 1}
       xml:
       - {xpath: ".//a:t[.='Quarterly review']", values: [Quarterly review]}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -75,11 +77,11 @@ verification:
     - {step: 33, expectation: Redo reapplies Appear.}
     - {step: 34, expectation: Original ppt-review.pptx bytes remain intact before Save.}
     - {step: 36, expectation: Shortcut save commits the revision.}
-    - {step: 37, expectation: Independent OOXML inspection verifies p:timing on Slide 1.}
+    - {step: 37, expectation: Independent OOXML inspection verifies the Appear entrance preset in Slide 1 timing.}
     - {step: 39, expectation: Closing detaches the DeckCraft editor cleanly.}
     - {step: 42, expectation: Reopening ppt-review.pptx loads cleanly.}
     - {step: 43, expectation: Reopened Slide 1 renders Quarterly review.}
   visual:
-  - {check: "Animations ribbon and reopened Slide 1", method: automated, reason: "OCR artifacts confirm Animations tab, Appear selection, and reopened Quarterly review."}
+  - {check: "Animations ribbon and reopened Slide 1", method: automated, reason: "OCR verifies the Animations tab and reopened Quarterly review. Slide XML identifies the Appear entrance effect."}
   native:
   - {check: "Signed DeckCraft p:timing disk persistence", method: automated, reason: "Independent OOXML inspection confirms p:timing on Slide 1 on disk."}

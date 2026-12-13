@@ -29,7 +29,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- click: '[data-testid="taoffice-craft"] iframe'
+- craft_canvas_point: {x: 375, y: 200}
 - craft_canvas_keys: {keys: [Control+k], macos_keys: [Meta+k]}
 - craft_canvas_paste: Remove hidden information
 - craft_canvas_keys: {keys: [Enter]}

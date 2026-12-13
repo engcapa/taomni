@@ -31,7 +31,7 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - craft_canvas_point: {x: 325, y: 325}
 - craft_canvas_keys: {keys: [F10, q]}
-- craft_canvas_paste: view.onePage
+- craft_canvas_paste: view.zoom100
 - craft_canvas_keys: {keys: [Enter]}
 - click_craft_canvas_text: {name: word-body-textbox-select, contains: Body textbox note}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
@@ -41,7 +41,7 @@ steps:
 - click_craft_canvas_text: {name: word-return-body, contains: Planning notes}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 # Inactive header text is dimmed. Anchor the double-click to the body heading below it.
-- click_craft_canvas_text: {name: word-header-enter, contains: Planning notes, action: double, offset: {dx: 0, dy: -43}}
+- click_craft_canvas_text: {name: word-header-enter, contains: Planning notes, action: double, offset: {dx: 0, dy: -90}}
 - click_craft_canvas_text: {name: word-header-textbox-select, contains: Header textbox note}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: '页眉合同备注'
@@ -85,7 +85,7 @@ verification:
   requirements:
   - id: edit-page-and-header-boxes
     ui_standard: [UI-FOC-02, UI-PAT-15]
-    requirement: Fitting the page brings the boxes into view. Clicking the body box and double-clicking into the header edit their respective text boxes while keeping keyboard focus on the WordCraft frame.
+    requirement: At 100% zoom the body and header boxes are legible. Clicking the body box and double-clicking into the header edit their respective text boxes while keeping keyboard focus on the WordCraft frame.
     actions: [22, 23, 24, 25, 26, 28, 30, 31, 33, 34, 36, 37]
     checkpoints:
     - {step: 29, expectation: Editing the body box marks the document tab dirty.}
