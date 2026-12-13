@@ -41,7 +41,11 @@ steps:
 - craft_canvas_keys: {keys: [Tab]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: '键盘'
-- craft_canvas_keys: {keys: [Tab, Tab, Tab, Tab, Shift+Tab, Tab, Space]}
+# Move the caret out of the field before reading the dialog. Do not
+# activate Replace All until the pasted replacement is visible.
+- craft_canvas_keys: {keys: [Tab, Tab, Tab, Tab, Shift+Tab, Tab]}
+- assert_craft_canvas_text: {name: excel-replacement-input, contains: '键盘', language: chi_sim, relative_region: {x: 0.385, y: 0.42, width: 0.14, height: 0.074}}
+- craft_canvas_keys: {keys: [Space]}
 - screenshot: excel-replace-all-native.png
 - craft_canvas_keys: {keys: [Escape]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
@@ -76,21 +80,22 @@ verification:
   - id: native-excel-find-replace-roundtrip
     ui_standard: [UI-BTN-03, UI-INP-03, UI-INP-06, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-05, UI-PAT-15, UI-DLG-04]
     requirement: Signed native GridCraft opens Find and dismisses on Escape, opens Replace, replaces Keyboard with pasted Chinese text by keyboard with Undo/Redo, saves an independent copy containing 键盘 while preserving quarterly.xlsx, and reopens cleanly.
-    actions: [23, 24, 26, 28, 32, 33, 34, 36, 39, 41, 44, 45, 49, 53]
-    results: [22, 27, 37, 38, 40, 42, 43, 46, 47, 48, 54, 55]
+    actions: [23, 24, 26, 28, 32, 33, 34, 36, 38, 41, 43, 46, 47, 51, 55]
+    results: [22, 27, 35, 39, 40, 42, 44, 45, 48, 49, 50, 56, 57]
     checkpoints:
     - {step: 22, expectation: Opening quarterly.xlsx displays copy-only protection.}
     - {step: 27, expectation: Escape closes Find and keeps focus on the GridCraft frame.}
-    - {step: 37, expectation: Keyboard Replace All marks the workbook dirty.}
-    - {step: 38, expectation: Escape closes Replace while keeping focus on the GridCraft frame.}
-    - {step: 40, expectation: Undo restores the clean workbook state.}
-    - {step: 42, expectation: Redo reapplies the replacement.}
-    - {step: 43, expectation: Original quarterly.xlsx remains untouched before Save.}
-    - {step: 46, expectation: Saving writes quarterly-replaced.xlsx and clears dirty state.}
-    - {step: 47, expectation: Independent OOXML readback confirms 键盘 in the A2 cell of the saved worksheet.}
-    - {step: 48, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
-    - {step: 54, expectation: Reopening quarterly-replaced.xlsx loads cleanly in signed GridCraft.}
-    - {step: 55, expectation: Reopened canvas displays 键盘.}
+    - {step: 35, expectation: The Replace dialog renders 键盘 before activation of Replace All.}
+    - {step: 39, expectation: Keyboard Replace All marks the workbook dirty.}
+    - {step: 40, expectation: Escape closes Replace while keeping focus on the GridCraft frame.}
+    - {step: 42, expectation: Undo restores the clean workbook state.}
+    - {step: 44, expectation: Redo reapplies the replacement.}
+    - {step: 45, expectation: Original quarterly.xlsx remains untouched before Save.}
+    - {step: 48, expectation: Saving writes quarterly-replaced.xlsx and clears dirty state.}
+    - {step: 49, expectation: Independent OOXML readback confirms 键盘 in the A2 cell of the saved worksheet.}
+    - {step: 50, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
+    - {step: 56, expectation: Reopening quarterly-replaced.xlsx loads cleanly in signed GridCraft.}
+    - {step: 57, expectation: Reopened canvas displays 键盘.}
   visual:
   - {check: "Reopened replaced workbook with CJK cell text", method: automated, reason: "Chinese OCR artifact verifies 键盘 renders cleanly after reopen."}
   native:

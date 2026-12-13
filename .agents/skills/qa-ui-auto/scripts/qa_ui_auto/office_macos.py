@@ -83,6 +83,20 @@ def edit(ctx, app, second=False):
     return "Edited the focused Office document using the OS input stream"
 
 
+def _pdf_submenu(window, parent, stage, label):
+    # The WebView can coalesce the first mouse move after opening the menu.
+    # Move within the same parent row and require its visible child to the right.
+    x, y = parent
+    for attempt, dx in enumerate((0, 4, -4)):
+        window.input(x + dx, y, "hover")
+        try:
+            return window.label(f"pdfcraft-{stage}-{attempt}", label,
+                                lambda px, py: px > x and py > 42)
+        except StepError:
+            if attempt == 2:
+                raise
+
+
 def insert_page(ctx):
     from . import craft_canvas_input
     from .office_frame_input import PDF_LAST_PAGE_MACOS_KEY
@@ -94,9 +108,10 @@ def insert_page(ctx):
     window.input(1, 1, "keys", chords=["Enter"])
     window.input(1, 1, "keys", chords=[PDF_LAST_PAGE_MACOS_KEY])
     window.input(25, 29)
-    for label, stage in [("Edit", "edit"), ("Pages", "pages"), ("Insert blank page", "insert")]:
-        p = window.label("pdfcraft-" + stage, label, lambda x, y: y > 42)
-        window.input(*p, "click" if stage == "insert" else "hover")
+    edit = window.label("pdfcraft-edit", "Edit", lambda x, y: y > 42)
+    pages = _pdf_submenu(window, edit, "pages", "Pages")
+    insert = _pdf_submenu(window, pages, "insert", "Insert blank page")
+    window.input(*insert)
     return "Switched to single-page fit, navigated to the last page and chose Insert blank page from Edit → Pages"
 
 
