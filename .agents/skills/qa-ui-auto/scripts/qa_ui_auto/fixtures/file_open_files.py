@@ -67,6 +67,9 @@ def setup(ctx: Any) -> None:
         "assets/local.css": b"#resource { color: rgb(12, 34, 56); }", "assets/pixel.png": PNG,
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
+    if ctx.case_id.startswith("TC-WS-ED-"):
+        files["package.json"] = b'{"name":"atlas","version":"1.0.0"}\n'
+        files["guide.mdown"] = b"# Atlas guide\n\n[Configuration](package.json)\n"
     if ctx.case_id in {"TC-FILE-OPEN-052", "TC-FILE-OPEN-053"}:
         files.update(recovery_fixture(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id == "TC-TAOFFICE-204":

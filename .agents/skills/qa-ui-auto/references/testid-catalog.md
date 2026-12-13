@@ -373,9 +373,17 @@
 - `[data-testid="code-workspace-flat-file"]` — interactive [optional] — F25.5.tree-flat-file-row
 - `[data-testid="code-workspace-editor-pane"]` — display — F25.5.editor-pane
 - `[data-testid="code-workspace-editor"]` — display [optional] — F25.5.editor-host
+- `[data-editor-tab-key][data-editor-kind]` — interactive [optional] — F25.5.mixed-document-tab
+  ↳ `[data-editor-tab-key$=":package.json"]` — alias
+  ↳ `[data-editor-tab-key$=":notes.txt"]` — alias
+  ↳ `[data-editor-tab-key$=":guide.mdown"]` — alias
+- `[data-testid="workspace-editor-view"]` — display [optional] — F25.5.workspace-editor-view
+- `[data-testid="notepad-open-code-editor"]` — interactive [optional] — F25.5.workspace-open-code
+- `[data-testid="notepad-json-format"]` — interactive [optional] — F25.5.workspace-json-format
 - `[data-testid="code-workspace-editor-tab-strip"]` — display [optional] — F25.5.editor-tab-strip
 - `[data-editor-tab-key][data-dirty="true"]` — display [optional] — F25.5.editor-tab-dirty
   ↳ `[data-editor-tab-key][data-active="true"][data-dirty="true"]` — alias
+  ↳ `[data-editor-tab-key$=":package.json"][data-dirty="true"]` — alias
 - `[data-testid="code-workspace-editor-split"]` — display [optional] — F25.5.editor-split-layout
 - `[data-editor-group-id="primary"] [data-testid="code-workspace-editor-tab-strip"]` — interactive [optional] — F25.5.editor-leaf-primary-tab-strip
 - `[data-editor-group-id="secondary"]` — display [optional] — F25.5.editor-leaf-secondary-pane

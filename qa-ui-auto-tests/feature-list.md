@@ -11097,6 +11097,23 @@ controls:
     selector: '[data-testid="code-workspace-editor"]'
     kind: display
     optional: true       # CodeMirror host container inside pane
+  - id: mixed-document-tab
+    selector: '[data-editor-tab-key][data-editor-kind]'
+    aliases: ['[data-editor-tab-key$=":package.json"]', '[data-editor-tab-key$=":notes.txt"]', '[data-editor-tab-key$=":guide.mdown"]']
+    kind: interactive
+    optional: true
+  - id: workspace-editor-view
+    selector: '[data-testid="workspace-editor-view"]'
+    kind: display
+    optional: true
+  - id: workspace-open-code
+    selector: '[data-testid="notepad-open-code-editor"]'
+    kind: interactive
+    optional: true
+  - id: workspace-json-format
+    selector: '[data-testid="notepad-json-format"]'
+    kind: interactive
+    optional: true
   - id: editor-tab-strip
     selector: '[data-testid="code-workspace-editor-tab-strip"]'
     kind: display
@@ -11105,7 +11122,7 @@ controls:
     selector: '[data-editor-tab-key][data-dirty="true"]'
     kind: display
     optional: true       # unsaved buffer marker (ED-PARITY-008/009 retained-state checks)
-    aliases: ['[data-editor-tab-key][data-active="true"][data-dirty="true"]']
+    aliases: ['[data-editor-tab-key][data-active="true"][data-dirty="true"]', '[data-editor-tab-key$=":package.json"][data-dirty="true"]']
   - id: editor-split-layout
     selector: '[data-testid="code-workspace-editor-split"]'
     kind: display

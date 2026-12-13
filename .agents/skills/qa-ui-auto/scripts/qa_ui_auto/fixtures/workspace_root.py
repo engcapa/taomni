@@ -47,6 +47,8 @@ def setup(ctx: Any) -> None:
     case_id = str(getattr(ctx, "case_id", "case"))
     worker = int(getattr(ctx, "worker_id", 0))
     root = Path(tempfile.mkdtemp(prefix=f"{case_id}-w{worker}-", dir=str(base)))
+    if case_id == "TC-IDE-AUDIT-009-split-close-reopen-native":
+        (root / "notes.ts").write_bytes(SEED_FILES["notes.txt"].encode("utf-8"))
     for name, content in SEED_FILES.items():
         # Preserve the fixture's declared LF bytes on Windows; text-mode
         # writes would silently translate them to CRLF before the app opens it.
