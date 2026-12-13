@@ -16,6 +16,26 @@ from qa_ui_auto.steps import StepError
 
 
 class CraftCanvasTextTests(unittest.TestCase):
+    def test_chinese_field_uses_binary_crop_without_accepting_a_wrong_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = MagicMock(dry_run=False, case_dir=Path(tmp))
+            ctx.session.execute.return_value = dict(left=0, top=0, right=80, bottom=50,
+                                                    width=80, height=50)
+            shot = Image.linear_gradient("L").resize((80, 50))
+            ctx.session.screenshot.side_effect = shot.save
+            args = dict(name="field", contains="键盘", language="chi_sim",
+                        relative_region=dict(x=0, y=0, width=1, height=1))
+            with patch.object(craft_canvas_text.subprocess, "check_output",
+                              side_effect=["[人", "馆和", "键盘"]):
+                craft_canvas_text.verify(ctx, args)
+            with Image.open(ctx.case_dir / "field.binary.png") as crop:
+                self.assertEqual(set(crop.tobytes()), {0, 255})
+            self.assertEqual((ctx.case_dir / "field.txt").read_text(encoding="utf-8"), "键盘")
+            with patch.object(craft_canvas_text.subprocess, "check_output", return_value="键报"), \
+                    patch.object(craft_canvas_text.time, "sleep"):
+                with self.assertRaises(StepError):
+                    craft_canvas_text.verify(ctx, args)
+
     def test_relative_region_tracks_frame_and_rejects_out_of_bounds(self):
         with tempfile.TemporaryDirectory() as tmp:
             ctx = MagicMock(dry_run=False, case_dir=Path(tmp))
