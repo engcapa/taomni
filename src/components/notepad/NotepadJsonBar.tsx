@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { AlertCircle, CheckCircle2, Code2, Sparkles } from "lucide-react";
 import {
   analyzeJsonSyntax,
@@ -6,6 +6,7 @@ import {
   isJsoncPath,
   type JsonSyntaxDiagnostic,
 } from "../../lib/notepad/configTools/jsonConfigTools";
+import { setNotepadPreferences, useNotepadPreferences } from "../../stores/notepadPreferences";
 import { useViewerLabels } from "../viewer/viewerLabels";
 
 export interface NotepadJsonBarProps {
@@ -17,6 +18,8 @@ export interface NotepadJsonBarProps {
   onFormatJson: (revision: number) => void;
   onJumpDiagnostic: (diag: JsonSyntaxDiagnostic) => void;
   onSwitchToCode?: () => void;
+  /** Visible reason when switching to Code Editor is not allowed for this document. */
+  switchToCodeDisabledReason?: string;
 }
 
 /**
@@ -33,9 +36,11 @@ export function NotepadJsonBar({
   onFormatJson,
   onJumpDiagnostic,
   onSwitchToCode,
+  switchToCodeDisabledReason,
 }: NotepadJsonBarProps) {
   const label = useViewerLabels();
-  const [diagnosticsEnabled, setDiagnosticsEnabled] = useState(true);
+  // Persisted Notepad preference: reopening a file keeps the user's choice.
+  const diagnosticsEnabled = useNotepadPreferences((prefs) => prefs.jsonCheck);
   const isJson = isJsonConfigPath(path, syntaxMode);
   const allowComments = isJsoncPath(path);
 
@@ -58,7 +63,7 @@ export function NotepadJsonBar({
             className="taomni-btn"
             data-testid="notepad-json-toggle"
             aria-pressed={diagnosticsEnabled}
-            onClick={() => setDiagnosticsEnabled((v) => !v)}
+            onClick={() => setNotepadPreferences({ jsonCheck: !diagnosticsEnabled })}
           >
             {diagnosticsEnabled ? label("JSON 校验：开", "JSON check: On") : label("JSON 校验：关", "JSON check: Off")}
           </button>
@@ -109,11 +114,18 @@ export function NotepadJsonBar({
           type="button"
           className="taomni-btn"
           data-testid="notepad-open-code-editor"
+          disabled={Boolean(switchToCodeDisabledReason)}
+          title={switchToCodeDisabledReason}
           onClick={onSwitchToCode}
         >
           <Code2 className="h-3.5 w-3.5" />
           {label("用 Code Editor 打开", "Open with Code Editor")}
         </button>
+      )}
+      {onSwitchToCode && switchToCodeDisabledReason && (
+        <span data-testid="notepad-open-code-editor-reason" className="truncate text-ui-small">
+          {switchToCodeDisabledReason}
+        </span>
       )}
     </div>
   );

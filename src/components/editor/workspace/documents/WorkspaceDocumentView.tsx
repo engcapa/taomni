@@ -4,6 +4,7 @@ import { openExplorer } from "../../../../lib/explorer/openExplorer";
 import { workspaceDocumentSessions } from "../../../../lib/openFile/documentSessions";
 import type { WorkspaceSplitDirection } from "../../../../lib/openFile/editorRouting";
 import { parentPath, sftpOpenPath } from "../../../../lib/sftp";
+import { pickOwnerGroup } from "../../../../stores/codeWorkspace/entryGroups";
 import {
   selectCodeWorkspaceUi,
   useCodeWorkspaceStore,
@@ -13,6 +14,8 @@ import { useDocumentStore } from "../../../../stores/documentStore";
 import type { FileViewerTabInfo } from "../../../../types";
 import { ViewerContent } from "../../../viewer/ViewerShell";
 import { useViewerLabels } from "../../../viewer/viewerLabels";
+import { consumeWorkspaceEntryPendingLocation } from "./workspaceOpenService";
+import { workspaceEditorSwitchBlockReason } from "./workspaceEditorSwitch";
 
 export interface WorkspaceDocumentViewProps {
   entry: WorkspaceGroupEntry;
@@ -77,18 +80,29 @@ export function WorkspaceDocumentView({
   const viewer = useMemo(() => buildViewerTabInfo(entry), [entry]);
   const doc = useDocumentStore((state) => state.documents[entry.docKey]);
   const containerRef = useRef<HTMLDivElement>(null);
+  const workspaceView = useMemo(
+    () => ({ workspaceInstanceId, groupId, viewId }),
+    [workspaceInstanceId, groupId, viewId],
+  );
 
   const handleLocateOriginalView = useCallback(() => {
     const store = useCodeWorkspaceStore.getState();
     const ui = selectCodeWorkspaceUi(store, workspaceInstanceId);
-    const otherGroup = Object.values(ui.editorGroups).find(
-      (g) => g.id !== groupId && g.openOrder.includes(entry.entryKey),
-    );
-    if (otherGroup) {
-      store.setLeafActiveTab(workspaceInstanceId, otherGroup.id, entry.entryKey);
-      store.setActiveEditorGroup(workspaceInstanceId, otherGroup.id);
+    const ownerGroupId = pickOwnerGroup(ui, entry.entryKey, entry.docKey, groupId);
+    if (ownerGroupId) {
+      store.setLeafActiveTab(workspaceInstanceId, ownerGroupId, entry.entryKey);
+      store.setActiveEditorGroup(workspaceInstanceId, ownerGroupId);
     }
-  }, [entry.entryKey, groupId, workspaceInstanceId]);
+  }, [entry.entryKey, entry.docKey, groupId, workspaceInstanceId]);
+
+  const handleRevealApplied = useCallback((seq: number | undefined) => {
+    consumeWorkspaceEntryPendingLocation(workspaceInstanceId, entry.entryKey, seq);
+  }, [entry.entryKey, workspaceInstanceId]);
+
+  // Recomputed with the document so read-only / large-file changes update the reason.
+  const switchToCodeDisabledReason = onSwitchToCode && entry.editor === "notepad"
+    ? workspaceEditorSwitchBlockReason(workspaceInstanceId, entry, "code")
+    : undefined;
 
   useEffect(() => {
     const session = workspaceDocumentSessions.claim({
@@ -184,8 +198,11 @@ export function WorkspaceDocumentView({
             pdfSurface={isPdfModule ? pdfSurface : undefined}
             embedded
             embeddedInWorkspace
+            workspaceView={workspaceView}
             revealLocation={entry.pendingLocation}
+            onRevealApplied={handleRevealApplied}
             onSwitchToCode={onSwitchToCode}
+            switchToCodeDisabledReason={switchToCodeDisabledReason}
             onDelegateSplit={onDelegateSplit}
             onLocateOriginalView={handleLocateOriginalView}
           />

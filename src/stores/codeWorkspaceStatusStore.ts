@@ -47,6 +47,15 @@ export interface CodeWorkspaceStatusSegments {
   readOnly?: boolean;
   /** Navigation bar path: root › directories › file › symbols. */
   navigation?: readonly CodeWorkspaceNavigationSegment[];
+  /** Focused document has unsaved changes. */
+  dirty?: boolean;
+  /**
+   * False when the focused view is not a Code Editor (Notepad, Markdown, TaOffice
+   * in a mixed group): indentation and language-server widgets are hidden.
+   */
+  codeWidgets?: boolean;
+  /** False when the focused view has no text cursor (e.g. PDF, image). */
+  cursorAvailable?: boolean;
 }
 
 export interface CodeWorkspaceStatusActions {
@@ -114,6 +123,9 @@ function segmentsEqual(
     && (left.selectionChars ?? 0) === (right.selectionChars ?? 0)
     && (left.selectionLineBreaks ?? 0) === (right.selectionLineBreaks ?? 0)
     && !!left.readOnly === !!right.readOnly
+    && !!left.dirty === !!right.dirty
+    && (left.codeWidgets ?? true) === (right.codeWidgets ?? true)
+    && (left.cursorAvailable ?? true) === (right.cursorAvailable ?? true)
     && navigationEqual(left.navigation, right.navigation)
     && left.lspProgress?.key === right.lspProgress?.key
     && left.lspProgress?.label === right.lspProgress?.label

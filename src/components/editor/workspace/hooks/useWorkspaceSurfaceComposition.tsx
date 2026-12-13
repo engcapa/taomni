@@ -22,10 +22,8 @@ import type { useWorkspaceSession } from "./useWorkspaceSession";
 import type { useWorkspaceSurfaceState } from "./useWorkspaceSurfaceState";
 import { useWorkspaceHost } from "../workspaceHostIntegration";
 import { useProjectTreeOpenFileHints } from "./useProjectTreeOpenFileHints";
-import { switchWorkspaceEntryEditor } from "../documents/workspaceOpenService";
+import { switchWorkspaceEntryEditorInteractive } from "../documents/workspaceEditorSwitch";
 import { fileOpenWorkspaceId } from "../../../../lib/fileOpenContext";
-import { useDocumentStore } from "../../../../stores/documentStore";
-import { selectCodeWorkspaceUi, useCodeWorkspaceStore } from "../../../../stores/codeWorkspaceStore";
 
 
 export interface UseWorkspaceSurfaceCompositionContext {
@@ -157,29 +155,18 @@ export function useWorkspaceSurfaceComposition(context: UseWorkspaceSurfaceCompo
     splitDropTab: editing.splits.splitDropTab,
     reorderTabInGroup: editing.splits.reorderTabInGroup,
     switchEntryEditor: (groupId, key, targetEditor) => {
-      const workspaceId = fileOpenWorkspaceId(session.workspaceInstanceId) ?? "";
-      void switchWorkspaceEntryEditor({
+      // Design §2.1 rule 4: unsaved changes are resolved explicitly (Save and
+      // switch / Save As / Cancel); a failed or stale save keeps the original view.
+      void switchWorkspaceEntryEditorInteractive({
         workspaceInstanceId: session.workspaceInstanceId,
-        workspaceId,
+        workspaceId: fileOpenWorkspaceId(session.workspaceInstanceId) ?? "",
+        groupId,
         entryKey: key,
         targetEditor,
-        groupId,
-        saveBeforeSwitch: async () => {
-          const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), session.workspaceInstanceId);
-          const entry = ui.workspaceEntries[key];
-          if (ui.openFiles[key]?.dirty) {
-            await editing.saves.saveFile(key);
-            return !selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), session.workspaceInstanceId).openFiles[key]?.dirty;
-          }
-          if (entry && useDocumentStore.getState().documents[entry.docKey]?.dirty) {
-            try {
-              await useDocumentStore.getState().save(entry.path);
-              return !useDocumentStore.getState().documents[entry.docKey]?.dirty;
-            } catch {
-              return false;
-            }
-          }
-          return true;
+        saveCodeFile: editing.saves.saveFile,
+        codeCursorLine: () => {
+          const cursor = project.telemetry.cursorPositionsRef.current[groupId];
+          return cursor ? cursor.line + 1 : undefined;
         },
         openDocument: files.openDocument,
       }).then((outcome) => {

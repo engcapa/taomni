@@ -5,7 +5,6 @@ import {
   isGroupOpenSequenceCurrent,
   nextGroupOpenSequence,
   resolveEditor,
-  type EditorKind,
   type Location,
   type OpenOutcome,
   type WorkspaceOpenRequest,
@@ -332,7 +331,9 @@ export function createWorkspaceDocumentOpener(
         ...(existingByDoc?.viewIdByGroup ?? {}),
         [targetGroupId]: viewId,
       },
-      pendingLocation: request.location ? { ...request.location } : existingByDoc?.pendingLocation,
+      pendingLocation: request.location
+        ? { ...request.location, seq: nextRevealSequence() }
+        : existingByDoc?.pendingLocation,
     };
     useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
 
@@ -458,46 +459,26 @@ export function createWorkspaceDocumentOpener(
   };
 }
 
+let revealSequence = 0;
+
+/** Monotonic sequence attached to pending locations so a late, older reveal never wins. */
+export function nextRevealSequence(): number {
+  revealSequence += 1;
+  return revealSequence;
+}
+
 /**
- * Switch an open mixed entry between its default editor and Code Editor (§2.1 rule 4).
- * When switching away from a dirty buffer that cannot be handed off losslessly,
- * saves first and aborts the switch if saving fails or is cancelled.
+ * Clear an entry's pending location once its view applied it, unless a newer
+ * request replaced it meanwhile (`seq` mismatch).
  */
-export async function switchWorkspaceEntryEditor(params: {
-  workspaceInstanceId: string;
-  workspaceId: string;
-  entryKey: string;
-  targetEditor: EditorKind;
-  groupId: string;
-  saveBeforeSwitch?: () => Promise<boolean>;
-  openDocument: (request: WorkspaceOpenRequest) => Promise<OpenOutcome>;
-}): Promise<OpenOutcome> {
-  const { workspaceInstanceId, workspaceId, entryKey, targetEditor, groupId, saveBeforeSwitch, openDocument } = params;
-  const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
-  const entry = ui.workspaceEntries[entryKey];
-  if (!entry) {
-    return { kind: "failed", code: "entry_not_found", detail: "Document entry not found", retryable: false };
-  }
-  const currentCodeBuffer = ui.openFiles[entryKey];
-  const currentDocBuffer = useDocumentStore.getState().documents[entry.docKey];
-  const isDirty = Boolean(currentCodeBuffer?.dirty || currentDocBuffer?.dirty);
-
-  if (isDirty && saveBeforeSwitch) {
-    const saved = await saveBeforeSwitch();
-    if (!saved) {
-      return { kind: "cancelled" };
-    }
-  }
-
-  return openDocument({
-    workspaceId,
-    workspaceInstanceId,
-    target: entry.ref,
-    origin: "tree",
-    editor: targetEditor,
-    groupId,
-    preview: false,
-    readOnlyReason: entry.readOnlyReason,
-    source: entry.source,
-  });
+export function consumeWorkspaceEntryPendingLocation(
+  workspaceInstanceId: string,
+  entryKey: string,
+  seq: number | undefined,
+): void {
+  const store = useCodeWorkspaceStore.getState();
+  const entry = selectCodeWorkspaceUi(store, workspaceInstanceId).workspaceEntries[entryKey];
+  if (!entry?.pendingLocation) return;
+  if (seq !== undefined && entry.pendingLocation.seq !== seq) return;
+  store.upsertWorkspaceEntry(workspaceInstanceId, { ...entry, pendingLocation: undefined });
 }

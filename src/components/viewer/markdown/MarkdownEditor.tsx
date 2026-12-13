@@ -50,12 +50,13 @@ const markdownHighlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: "line-through" },
 ]));
 
-export function MarkdownEditor({ document: current, onError, workspaceId, owner, requestedMode, onModeChange, active, revealLocation }: {
+export function MarkdownEditor({ document: current, onError, workspaceId, owner, requestedMode, onModeChange, active, revealLocation, onRevealApplied }: {
   document: ViewerDocument; onError: (message: string) => void; owner?: MarkdownDocumentOwner;
   workspaceId?: string;
   requestedMode?: MarkdownMode; onModeChange?: (mode: MarkdownMode) => void;
   active?: boolean;
-  revealLocation?: Location;
+  revealLocation?: Location & { seq?: number };
+  onRevealApplied?: (seq: number | undefined, clamped: boolean) => void;
 }) {
   const label = useViewerLabels();
   const [mode, setMode] = useState<MarkdownMode>(requestedMode ?? "live");
@@ -192,7 +193,9 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
     } else if (revealLocation.kind === "text") {
       requestMarkdownJump(current.key, "", Math.max(1, revealLocation.line));
     }
-  }, [current.key, revealLocation]);
+    // The workspace consumes the pending location so a remount does not jump again.
+    onRevealApplied?.(revealLocation.seq, false);
+  }, [current.key, revealLocation, onRevealApplied]);
   useEffect(() => { if (requestedMode) { setMode(requestedMode); setEditing(false); } }, [requestedMode]);
   const changeMode = (next: MarkdownMode) => { setSlash(null); setEditing(false); setMode(next); onModeChange?.(next); };
   const insert = (from: number, action: MarkdownFormat | "heading" | "image") => {

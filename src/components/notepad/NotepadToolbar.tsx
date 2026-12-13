@@ -85,7 +85,7 @@ export function NotepadToolbar({
   recordingMacro,
   syncScroll = false,
   hasRecordedBuffer = false,
-  hideSplitButton = false,
+  embeddedInWorkspace = false,
   onCommand,
 }: {
   dirty: boolean;
@@ -99,14 +99,16 @@ export function NotepadToolbar({
   recordingMacro: boolean;
   syncScroll?: boolean;
   hasRecordedBuffer?: boolean;
-  hideSplitButton?: boolean;
+  /** Code Workspace owns splitting for embedded editors (in-tab split is hidden). */
+  embeddedInWorkspace?: boolean;
   disabled?: boolean;
   onCommand: (commandId: string) => void;
 }) {
   const label = useViewerLabels();
 
   return (
-    <div className="np-toolbar" role="toolbar" aria-label="Notepad Toolbar" data-testid="notepad-toolbar">
+    <div className="np-toolbar" role="toolbar" aria-label="Notepad Toolbar" data-testid="notepad-toolbar"
+      data-embedded={embeddedInWorkspace || undefined}>
       {/* File group */}
       <NotepadToolButton testId="notepad-tool-new" title={label("新建", "New")} command="file.new" onCommand={onCommand}>
         <FilePlus size={15} />
@@ -211,7 +213,7 @@ export function NotepadToolbar({
       <span className="np-tool-sep" />
 
       {/* Split group — hidden when workspace layout owns splitting */}
-      {!hideSplitButton && (
+      {!embeddedInWorkspace && (
         <>
           <NotepadToolButton
             testId="notepad-tool-split"

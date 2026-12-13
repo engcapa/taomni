@@ -1,13 +1,18 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetNotepadPreferences, useNotepadPreferences } from "../../stores/notepadPreferences";
 import { NotepadJsonBar } from "./NotepadJsonBar";
+
+beforeEach(() => {
+  localStorage.clear();
+  resetNotepadPreferences();
+});
 
 afterEach(cleanup);
 
 describe("NotepadJsonBar (TASK-10 / TASK-05)", () => {
-  it("reports valid JSON, triggers revision-bound formatting, toggles diagnostics off, and exposes Code Editor switch", () => {
+  it("reports valid JSON, triggers revision-bound formatting, and exposes Code Editor switch", () => {
     const onFormatJson = vi.fn();
-    const onJumpDiagnostic = vi.fn();
     const onSwitchToCode = vi.fn();
 
     render(
@@ -17,7 +22,7 @@ describe("NotepadJsonBar (TASK-10 / TASK-05)", () => {
         revision={4}
         readOnly={false}
         onFormatJson={onFormatJson}
-        onJumpDiagnostic={onJumpDiagnostic}
+        onJumpDiagnostic={vi.fn()}
         onSwitchToCode={onSwitchToCode}
       />,
     );
@@ -28,11 +33,30 @@ describe("NotepadJsonBar (TASK-10 / TASK-05)", () => {
 
     fireEvent.click(screen.getByTestId("notepad-open-code-editor"));
     expect(onSwitchToCode).toHaveBeenCalledTimes(1);
+  });
 
-    // Turning diagnostics off degrades cleanly without removing editing or Code Editor handoff.
+  it("persists turning the check off across reopen while editing and Code Editor handoff stay available", () => {
+    const props = {
+      path: "/atlas/package.json",
+      content: '{"name":"atlas"}',
+      revision: 1,
+      readOnly: false,
+      onFormatJson: vi.fn(),
+      onJumpDiagnostic: vi.fn(),
+      onSwitchToCode: vi.fn(),
+    };
+    const { unmount } = render(<NotepadJsonBar {...props} />);
     fireEvent.click(screen.getByTestId("notepad-json-toggle"));
     expect(screen.queryByTestId("notepad-json-status")).toBeNull();
-    expect(screen.getByTestId("notepad-open-code-editor")).toBeTruthy();
+    expect(useNotepadPreferences.getState().jsonCheck).toBe(false);
+    expect(JSON.parse(localStorage.getItem("taomni.notepad.preferences.v1") ?? "{}").jsonCheck).toBe(false);
+    unmount();
+
+    render(<NotepadJsonBar {...props} />);
+    expect(screen.getByTestId("notepad-json-toggle").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByTestId("notepad-json-status")).toBeNull();
+    expect(screen.getByTestId("notepad-json-format")).not.toBeDisabled();
+    expect(screen.getByTestId("notepad-open-code-editor")).not.toBeDisabled();
   });
 
   it("displays clickable syntax diagnostic for invalid JSON and jumps to its offset", () => {
@@ -48,12 +72,33 @@ describe("NotepadJsonBar (TASK-10 / TASK-05)", () => {
       />,
     );
 
-    const diagBtn = screen.getByTestId("notepad-json-diagnostic");
-    fireEvent.click(diagBtn);
+    fireEvent.click(screen.getByTestId("notepad-json-diagnostic"));
     expect(onJumpDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
       line: expect.any(Number),
       column: expect.any(Number),
       offset: expect.any(Number),
     }));
+  });
+
+  it("disables the Code Editor switch with a visible reason when switching is not allowed", () => {
+    const onSwitchToCode = vi.fn();
+    render(
+      <NotepadJsonBar
+        path="/atlas/package.json"
+        content='{"name":"atlas"}'
+        revision={1}
+        readOnly
+        onFormatJson={vi.fn()}
+        onJumpDiagnostic={vi.fn()}
+        onSwitchToCode={onSwitchToCode}
+        switchToCodeDisabledReason="Read-only document cannot switch editors"
+      />,
+    );
+    const button = screen.getByTestId("notepad-open-code-editor");
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId("notepad-open-code-editor-reason").textContent).toContain("Read-only");
+    expect(screen.getByTestId("notepad-json-format")).toBeDisabled();
+    fireEvent.click(button);
+    expect(onSwitchToCode).not.toHaveBeenCalled();
   });
 });

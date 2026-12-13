@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { ViewerDocument } from "../../viewer";
 import { workspaceDocumentSessions } from "../../openFile/documentSessions";
 import { documentPathKey } from "../../openFile/pathIdentity";
 import { workspaceEditorInstanceId } from "../../workspaceRuntimeIdentity";
@@ -65,5 +66,44 @@ describe("viewerTabHost workspace mixed-group adapter (TASK-05)", () => {
     const uiAfterClose = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
     expect(uiAfterClose.editorGroups.primary?.openOrder).toHaveLength(0);
     expect(uiAfterClose.workspaceEntries[entryKey]).toBeUndefined();
+  });
+
+  it("activates and closes the requesting view's group and keeps the session while another group shows it", () => {
+    const store = useCodeWorkspaceStore.getState();
+    const entryKey = `root:${rootId}:settings.yaml`;
+    const docKey = documentPathKey("/atlas/settings.yaml");
+    store.upsertWorkspaceEntry(instanceId, {
+      entryKey,
+      ref: { kind: "root", rootId, path: "settings.yaml" },
+      path: "/atlas/settings.yaml",
+      docKey,
+      title: "settings.yaml",
+      subtitle: "settings.yaml",
+      editor: "notepad",
+    });
+    store.updateEditorGroup(instanceId, "primary", (g) => ({ ...g, openOrder: [entryKey], activeKey: entryKey }));
+    store.splitLayoutLeaf(instanceId, "primary", "vertical", entryKey);
+    const right = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId).activeEditorGroupId;
+    expect(right).not.toBe("primary");
+    // A dirty buffer: closing one of two views must not prompt or drop the edits.
+    useDocumentStore.setState({
+      documents: {
+        [docKey]: { key: docKey, path: "/atlas/settings.yaml", dirty: true, content: "a: 2\n" } as unknown as ViewerDocument,
+      },
+    });
+
+    // Focus is on "primary" while the request comes from the right view.
+    store.setActiveEditorGroup(instanceId, "primary");
+    const ctx = { host: "workspace" as const, workspaceId, groupId: right, viewId: "view-right" };
+    expect(viewerTabHost.activateDoc(docKey, ctx)).toBe(true);
+    expect(selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId).activeEditorGroupId).toBe(right);
+
+    expect(viewerTabHost.closeDoc(docKey, ctx)).toBe(true);
+    const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
+    const groupsWithEntry = Object.values(ui.editorGroups).filter((g) => g.openOrder.includes(entryKey)).map((g) => g.id);
+    expect(groupsWithEntry).toEqual(["primary"]);
+    expect(ui.workspaceEntries[entryKey]).toBeDefined();
+    expect(useDocumentStore.getState().documents[docKey]?.dirty).toBe(true);
+    expect(useDocumentStore.getState().closeRequest).toBeUndefined();
   });
 });

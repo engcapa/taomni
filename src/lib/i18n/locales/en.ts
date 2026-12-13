@@ -568,6 +568,7 @@ const dict = {
   },
   statusBar: {
     largeFileMode: "Large file mode",
+    unsaved: "Unsaved",
     sessions: "{count} sessions",
     none: "none selected",
     networkOnline: "Network online",

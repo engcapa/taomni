@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { openSettingsSection } from "../../../../lib/settingsNavigation";
+import { selectDocumentViewStatus, useWorkspaceDocumentViewStatusStore } from "../../../../stores/codeWorkspace/documentViewStatus";
 import { useCodeWorkspaceStatusStore } from "../../../../stores/codeWorkspaceStatusStore";
+import { useCodeWorkspaceStore } from "../../../../stores/codeWorkspaceStore";
+import { useDocumentStore } from "../../../../stores/documentStore";
 import type { CodeWorkspaceRootInfo } from "../../../../types";
 import { symbolChainAtPosition } from "../Breadcrumbs";
 import { resolveEffectiveCodeStyle, type ExplicitIndentationOverride } from "../codeStyleModel";
@@ -16,6 +19,7 @@ import { useWorkspaceEncoding } from "./useWorkspaceEncoding";
 
 
 export interface UseWorkspaceStatusBridgeContext {
+  workspaceInstanceId: string;
   lspClientEvents: ReturnType<typeof useWorkspaceLspClientEvents>;
   codeStyle: ReturnType<typeof useWorkspaceCodeStyle>;
   activeFile: import("../editorGroupTypes").OpenFileViewModel | null;
@@ -41,6 +45,7 @@ export interface UseWorkspaceStatusBridgeContext {
 
 export function useWorkspaceStatusBridge(context: UseWorkspaceStatusBridgeContext) {
   const {
+    workspaceInstanceId,
     lspClientEvents,
     codeStyle,
     activeFile,
@@ -66,6 +71,18 @@ export function useWorkspaceStatusBridge(context: UseWorkspaceStatusBridgeContex
   const setWorkspaceStatusSegments = useCodeWorkspaceStatusStore((s) => s.setStatus);
   const setWorkspaceStatusActions = useCodeWorkspaceStatusStore((s) => s.setActions);
   const clearWorkspaceStatus = useCodeWorkspaceStatusStore((s) => s.clearForTab);
+  // Scheme B: a non-code document focused in a mixed group publishes its own
+  // cursor/encoding/EOL/language; the workspace status bar shows those values.
+  const activeEntry = useCodeWorkspaceStore((s) => (activeKey
+    ? s.byInstanceId[workspaceInstanceId]?.workspaceEntries?.[activeKey]
+    : undefined));
+  const activeDocumentEntry = activeEntry && activeEntry.editor !== "code" ? activeEntry : undefined;
+  const documentViewStatus = useWorkspaceDocumentViewStatusStore((s) => (activeDocumentEntry
+    ? selectDocumentViewStatus(s, workspaceInstanceId, activeEditorGroupId, activeDocumentEntry.viewIdByGroup?.[activeEditorGroupId])
+    : null));
+  const activeDocumentDirty = useDocumentStore((s) => (activeDocumentEntry
+    ? Boolean(s.documents[activeDocumentEntry.docKey]?.dirty)
+    : false));
 
   const activeLspProgress = lspClientEvents.progresses.length > 0
     ? lspClientEvents.progresses[lspClientEvents.progresses.length - 1]!
@@ -117,6 +134,34 @@ export function useWorkspaceStatusBridge(context: UseWorkspaceStatusBridgeContex
     const cursor = telemetry.cursorPositions[activeEditorGroupId] ?? { line: 0, character: 0 };
     const status = activeLspState?.status ?? null;
     const gitSnapshot = activeGitRoot ? gitSnapshotOwner.gitSnapshots[activeGitRoot.repoRoot] : null;
+    if (activeDocumentEntry) {
+      setWorkspaceStatusSegments({
+        tabId,
+        line: documentViewStatus?.line ?? 1,
+        column: documentViewStatus?.column ?? 1,
+        encoding: documentViewStatus?.encoding ?? "UTF-8",
+        eol: documentViewStatus?.eol ?? "LF",
+        indentation: null,
+        languageId: documentViewStatus?.languageId ?? null,
+        lspActive: false,
+        lspLabel: null,
+        lspError: false,
+        lspProgress: null,
+        gitBranch: gitSnapshot?.currentBranch ?? null,
+        gitAhead: gitSnapshot?.ahead ?? 0,
+        gitBehind: gitSnapshot?.behind ?? 0,
+        fontSize: appearance.currentEditorFontSize,
+        largeFile: false,
+        selectionChars: documentViewStatus?.selectionChars ?? 0,
+        selectionLineBreaks: documentViewStatus?.selectionLineBreaks ?? 0,
+        readOnly: documentViewStatus?.readOnly ?? Boolean(activeDocumentEntry.readOnlyReason),
+        navigation: workspaceNavigationSegments(activeDocumentEntry.ref, roots, []),
+        dirty: documentViewStatus?.dirty ?? activeDocumentDirty,
+        codeWidgets: false,
+        cursorAvailable: Boolean(documentViewStatus),
+      });
+      return;
+    }
     setWorkspaceStatusSegments({
       tabId,
       line: cursor.line + 1,
@@ -154,8 +199,13 @@ export function useWorkspaceStatusBridge(context: UseWorkspaceStatusBridgeContex
         roots,
         symbolChainAtPosition(telemetry.breadcrumbSymbolsByGroup[activeEditorGroupId] ?? [], cursor),
       ) : [],
+      dirty: !!activeFile?.dirty,
     });
   }, [
+    activeDocumentEntry,
+    documentViewStatus,
+    activeDocumentDirty,
+    activeFile?.dirty,
     telemetry.activeSelectionStats,
     telemetry.breadcrumbSymbolsByGroup,
     roots,

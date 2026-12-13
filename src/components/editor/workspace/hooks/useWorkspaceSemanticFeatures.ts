@@ -93,6 +93,7 @@ export function useWorkspaceSemanticFeatures(context: UseWorkspaceSemanticFeatur
     activeFile: editing.documentLanguage.activeFile,
   });
   const statusBridge = useWorkspaceStatusBridge({
+    workspaceInstanceId: session.workspaceInstanceId,
     lspClientEvents: session.lspClientEvents,
     codeStyle: project.codeStyle,
     activeFile: editing.documentLanguage.activeFile,

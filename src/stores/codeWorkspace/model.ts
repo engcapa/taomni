@@ -85,8 +85,8 @@ export interface WorkspaceGroupEntry {
   unsupportedBinary?: boolean;
   /** Stable viewId per leaf group so moving tabs preserves view identity. */
   viewIdByGroup?: Record<string, string>;
-  /** Pending location jump requested by search, backlink, or navigation. */
-  pendingLocation?: Location;
+  /** Pending location jump requested by search, backlink, or navigation; applied once then cleared. */
+  pendingLocation?: Location & { seq?: number };
 }
 
 export type CodeWorkspaceFileKeyChanges = Record<string, string | null>;
