@@ -39,6 +39,8 @@ import type { MarkdownRenderLabel, MarkdownRenderWarning } from "./markdownRende
 import { MarkdownDrawioImport } from "./MarkdownDrawioImport";
 import { markdownSearchHighlights } from "./markdownSearchHighlights";
 import { useMarkdownZoom } from "./useMarkdownZoom";
+import { requestMarkdownJump } from "../../../lib/markdownLinks";
+import type { Location } from "../../../lib/openFile/editorRouting";
 import "./markdown.css";
 
 const markdownHighlighting = syntaxHighlighting(HighlightStyle.define([
@@ -48,11 +50,12 @@ const markdownHighlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: "line-through" },
 ]));
 
-export function MarkdownEditor({ document: current, onError, workspaceId, owner, requestedMode, onModeChange, active }: {
+export function MarkdownEditor({ document: current, onError, workspaceId, owner, requestedMode, onModeChange, active, revealLocation }: {
   document: ViewerDocument; onError: (message: string) => void; owner?: MarkdownDocumentOwner;
   workspaceId?: string;
   requestedMode?: MarkdownMode; onModeChange?: (mode: MarkdownMode) => void;
   active?: boolean;
+  revealLocation?: Location;
 }) {
   const label = useViewerLabels();
   const [mode, setMode] = useState<MarkdownMode>(requestedMode ?? "live");
@@ -180,6 +183,16 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
   useEffect(() => {
     setRenderWarningState({ warnings: [], dismissed: false });
   }, [current.key, current.content, readImage]);
+  const lastRevealRef = useRef<Location | undefined>(undefined);
+  useEffect(() => {
+    if (!revealLocation || lastRevealRef.current === revealLocation) return;
+    lastRevealRef.current = revealLocation;
+    if (revealLocation.kind === "heading") {
+      requestMarkdownJump(current.key, revealLocation.fragment);
+    } else if (revealLocation.kind === "text") {
+      requestMarkdownJump(current.key, "", Math.max(1, revealLocation.line));
+    }
+  }, [current.key, revealLocation]);
   useEffect(() => { if (requestedMode) { setMode(requestedMode); setEditing(false); } }, [requestedMode]);
   const changeMode = (next: MarkdownMode) => { setSlash(null); setEditing(false); setMode(next); onModeChange?.(next); };
   const insert = (from: number, action: MarkdownFormat | "heading" | "image") => {

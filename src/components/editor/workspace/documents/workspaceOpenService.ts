@@ -332,6 +332,7 @@ export function createWorkspaceDocumentOpener(
         ...(existingByDoc?.viewIdByGroup ?? {}),
         [targetGroupId]: viewId,
       },
+      pendingLocation: request.location ? { ...request.location } : existingByDoc?.pendingLocation,
     };
     useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
 

@@ -37,6 +37,8 @@ import {
   useModuleDocumentEditOwner,
 } from "./useModuleDocumentEditOwner";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
+import { selectCodeWorkspaceUi, useCodeWorkspaceStore } from "../../stores/codeWorkspaceStore";
+import { workspaceEditorInstanceId } from "../../lib/workspaceRuntimeIdentity";
 import { useAppStore } from "../../stores/appStore";
 import "./moduleDocument.css";
 
@@ -92,12 +94,13 @@ export interface ModuleDocumentInput {
   };
 }
 
-export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, workspaceId }: {
+export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, workspaceId, onLocateOriginalView }: {
   viewer: FileViewerTabInfo;
   active: boolean;
   pdfSurface?: HTMLDivElement | null;
   workspaceTab?: { id: string; workspace: DocumentWorkspace };
   workspaceId?: string;
+  onLocateOriginalView?: () => void;
 }) {
   const label = useViewerLabels();
   const currentViewer = useRef(viewer);
@@ -305,7 +308,24 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
               return;
             }
             const store = useWorkspacePlatformStore.getState();
-            const tab = store.getWorkspace(workspaceId)?.openTabs.find((item) => item.fileViewer?.path === path);
+            const space = store.getWorkspace(workspaceId);
+            if (space) {
+              const instanceId = workspaceEditorInstanceId(space);
+              const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
+              const pathKey = documentPathKey(path);
+              const entry = Object.values(ui.workspaceEntries).find((item) => item.docKey === pathKey);
+              if (entry) {
+                const groupId = Object.values(ui.editorGroups).find((g) => g.openOrder.includes(entry.entryKey))?.id;
+                if (groupId) {
+                  useCodeWorkspaceStore.getState().setLeafActiveTab(instanceId, groupId, entry.entryKey);
+                  useCodeWorkspaceStore.getState().setActiveEditorGroup(instanceId, groupId);
+                  store.setActiveWorkspace(workspaceId);
+                  useAppStore.getState().setActiveSideTab("workspaces");
+                  return;
+                }
+              }
+            }
+            const tab = space?.openTabs.find((item) => item.fileViewer?.path === path);
             if (tab) {
               store.setActiveWorkspace(workspaceId);
               store.setActiveWorkspaceTab(workspaceId, tab.id);
@@ -440,7 +460,13 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
   return <section className="fv module-document" data-testid="file-viewer" data-active={active}
     data-kind={viewer.kind} data-path={path} data-module={slug} aria-label={name}>
     {readOnly && <div className="fv-banner info" role="status" data-testid="document-readonly">
-      <Shield size={16} aria-hidden="true" />{readOnlyReason || label("只读副本", "Read-only copy")}
+      <Shield size={16} aria-hidden="true" />
+      <span>{readOnlyReason || label("只读副本", "Read-only copy")}</span>
+      {!intrinsicallyReadOnly && onLocateOriginalView && (
+        <button type="button" className="fv-button outline" data-testid="document-locate-original" onClick={onLocateOriginalView}>
+          {label("定位原视图", "Locate original view")}
+        </button>
+      )}
     </div>}
     {editNotice && <p data-testid="document-original-save-notice" className="fv-banner warn" role="status">{label("原路径保存状态", "Original save status")} · {editNotice}</p>}
     {editLease && input?.document.saveCopy && recovery && <DocumentRecoveryDialogs

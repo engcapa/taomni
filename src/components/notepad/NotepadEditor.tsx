@@ -31,25 +31,36 @@ import { FindReplaceBar } from "./FindReplaceBar";
 import { type CursorMetrics } from "./NotepadCodeMirrorPane";
 import { NotepadContextMenu, type NotepadContextMenuRequest } from "./NotepadContextMenu";
 import { NotepadDialogsHost } from "./NotepadDialogsHost";
+import { NotepadJsonBar } from "./NotepadJsonBar";
 import { NotepadMenuBar } from "./NotepadMenuBar";
 import { NotepadSplitPanes } from "./NotepadSplitPanes";
 import { NotepadStatusBar } from "./NotepadStatusBar";
 import { NotepadToolbar } from "./NotepadToolbar";
 import { FloatingPanels, PanelDockView } from "./panels/PanelHost";
 import { useNotepadActions } from "./useNotepadActions";
+import { useNotepadWorkspaceBridge } from "./useNotepadWorkspaceBridge";
 import { useNotepadZoom } from "./useNotepadZoom";
+import type { Location, WorkspaceSplitDirection } from "../../lib/openFile/editorRouting";
 import "./notepad.css";
 
 export function NotepadEditor({
   document,
   host,
   workspaceId,
+  embeddedInWorkspace = false,
+  revealLocation,
+  onSwitchToCode,
+  onDelegateSplit,
   onError,
   onCursorChange,
 }: {
   document: ViewerDocument;
   host?: "explorer" | "notepad";
   workspaceId?: string;
+  embeddedInWorkspace?: boolean;
+  revealLocation?: Extract<Location, { kind: "text" }>;
+  onSwitchToCode?: () => void;
+  onDelegateSplit?: (direction: WorkspaceSplitDirection) => void;
   onError: (message: string | null) => void;
   onCursorChange: (cursor: { line: number; column: number }) => void;
 }) {
@@ -72,15 +83,7 @@ export function NotepadEditor({
   const effectiveReadOnly = document.readOnly || (document.large && !docState.largeEditConfirmed);
 
   const viewsRef = useRef<[EditorView | null, EditorView | null]>([null, null]);
-  const [metrics, setMetrics] = useState<CursorMetrics>({
-    line: 1,
-    column: 1,
-    offset: 0,
-    selChars: 0,
-    selLines: 0,
-    from: 0,
-    to: 0,
-  });
+  const [metrics, setMetrics] = useState<CursorMetrics>({ line: 1, column: 1, offset: 0, selChars: 0, selLines: 0, from: 0, to: 0 });
 
   const [lifecycleModal, setLifecycleModal] = useState<NotepadLifecycleModal | null>(null);
   const [editModal, setEditModal] = useState<NotepadEditModalKind>(null);
@@ -120,18 +123,7 @@ export function NotepadEditor({
       savedHash: document.savedHash,
       dirty: document.dirty,
     });
-  }, [
-    backupMgr,
-    docKey,
-    docState.titleHint,
-    document.dirty,
-    document.path,
-    document.content,
-    document.encoding,
-    document.bom,
-    document.eol,
-    document.savedHash,
-  ]);
+  }, [backupMgr, docKey, docState.titleHint, document.dirty, document.path, document.content, document.encoding, document.bom, document.eol, document.savedHash]);
 
   // Shared single periodic backup interval aligned with user preferences
   useEffect(
@@ -165,30 +157,21 @@ export function NotepadEditor({
   const zoom = useNotepadZoom(prefs.fontSize, docState.split ? docState.activePane : 0);
   const zoomRoot = useRef<HTMLDivElement>(null);
   useZoomTarget(zoomRoot, true, zoom.change);
+  const formatJsonRef = useRef<() => void>(() => undefined);
   const actions = useNotepadActions({
-    zoom: zoom.change,
-    docKey,
-    document,
-    docState,
-    hostCtx,
-    backupMgr,
-    effectiveReadOnly,
+    zoom: zoom.change, docKey, document, docState, hostCtx, backupMgr, effectiveReadOnly,
     getActiveView: () => viewsRef.current[docState.activePane] ?? viewsRef.current[0],
-    onError,
-    setFindStatus,
-    setSearchingFiles,
-    setLifecycleModal,
-    setEditModal,
-    setEncodingOpen,
-    setToolboxKind,
-    setMacroModal,
-    setPrintOpen,
-    setSessionModal,
-    setPrefsOpen,
-    setMapperOpen,
-    setAboutOpen,
-    setPickerModal,
+    onError, setFindStatus, setSearchingFiles, setLifecycleModal, setEditModal, setEncodingOpen,
+    setToolboxKind, setMacroModal, setPrintOpen, setSessionModal, setPrefsOpen, setMapperOpen, setAboutOpen, setPickerModal,
+    onDelegateSplit: embeddedInWorkspace ? onDelegateSplit : undefined,
+    onFormatJson: () => formatJsonRef.current(),
   });
+  const wsBridge = useNotepadWorkspaceBridge({
+    path: document.path, content: document.content, readOnly: effectiveReadOnly, revealLocation,
+    getActiveView: () => viewsRef.current[docState.activePane] ?? viewsRef.current[0],
+    jumpToOffset: actions.jumpToOffset, onError,
+  });
+  formatJsonRef.current = () => wsBridge.handleFormatJson();
 
   // Record commands and user text inserts when macro recording is active
   useEffect(() => {
@@ -486,10 +469,21 @@ export function NotepadEditor({
               chars: panels.chars.open,
             }}
             recordingMacro={macro.recording}
+            hideSplitButton={embeddedInWorkspace}
             onCommand={(id) => void actions.registry.execute(id)}
           />
         )}
       </div>
+      <NotepadJsonBar
+        path={document.path}
+        syntaxMode={docState.syntaxMode}
+        content={document.content}
+        revision={wsBridge.revision}
+        readOnly={effectiveReadOnly}
+        onFormatJson={wsBridge.handleFormatJson}
+        onJumpDiagnostic={wsBridge.handleJumpDiagnostic}
+        onSwitchToCode={onSwitchToCode}
+      />
 
       {document.large && !docState.largeEditConfirmed && (
         <div className="fv-banner info" data-testid="viewer-large-file">

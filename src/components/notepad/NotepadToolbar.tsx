@@ -85,6 +85,7 @@ export function NotepadToolbar({
   recordingMacro,
   syncScroll = false,
   hasRecordedBuffer = false,
+  hideSplitButton = false,
   onCommand,
 }: {
   dirty: boolean;
@@ -98,6 +99,7 @@ export function NotepadToolbar({
   recordingMacro: boolean;
   syncScroll?: boolean;
   hasRecordedBuffer?: boolean;
+  hideSplitButton?: boolean;
   disabled?: boolean;
   onCommand: (commandId: string) => void;
 }) {
@@ -208,29 +210,32 @@ export function NotepadToolbar({
 
       <span className="np-tool-sep" />
 
-      {/* Split group */}
-      <NotepadToolButton
-        testId="notepad-tool-split"
-        title={label("分屏（标签内）", "Split (in Tab)")}
-        command="view.toggleSplit"
-        pressed={split}
-        toggle
-        onCommand={onCommand}
-      >
-        <Columns2 size={15} />
-      </NotepadToolButton>
-      <NotepadToolButton
-        testId="notepad-tool-sync-scroll"
-        title={label("同步滚动", "Sync Scroll")}
-        command="view.toggleSyncV"
-        pressed={syncScroll}
-        toggle
-        onCommand={onCommand}
-      >
-        <Link2 size={15} />
-      </NotepadToolButton>
-
-      <span className="np-tool-sep" />
+      {/* Split group — hidden when workspace layout owns splitting */}
+      {!hideSplitButton && (
+        <>
+          <NotepadToolButton
+            testId="notepad-tool-split"
+            title={label("分屏（标签内）", "Split (in Tab)")}
+            command="view.toggleSplit"
+            pressed={split}
+            toggle
+            onCommand={onCommand}
+          >
+            <Columns2 size={15} />
+          </NotepadToolButton>
+          <NotepadToolButton
+            testId="notepad-tool-sync-scroll"
+            title={label("同步滚动", "Sync Scroll")}
+            command="view.toggleSyncV"
+            pressed={syncScroll}
+            toggle
+            onCommand={onCommand}
+          >
+            <Link2 size={15} />
+          </NotepadToolButton>
+          <span className="np-tool-sep" />
+        </>
+      )}
 
       {/* Macro group */}
       <NotepadToolButton

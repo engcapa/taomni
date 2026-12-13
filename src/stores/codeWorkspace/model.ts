@@ -7,7 +7,7 @@ import type { QuickDocContent } from "../../components/editor/workspace/referenc
 import type { AnyWorkspaceTabPolicy } from "../../components/editor/workspace/workspaceTabPolicy";
 import type { LspDocumentSymbol } from "../../lib/editor/lsp";
 import type { FileKind } from "../../lib/openFile/classifyFile";
-import type { EditorKind, WorkspaceSplitDirection } from "../../lib/openFile/editorRouting";
+import type { EditorKind, Location, WorkspaceSplitDirection } from "../../lib/openFile/editorRouting";
 import type { CodeWorkspaceFileRef } from "../../types";
 
 export type BottomDockTabId =
@@ -85,6 +85,8 @@ export interface WorkspaceGroupEntry {
   unsupportedBinary?: boolean;
   /** Stable viewId per leaf group so moving tabs preserves view identity. */
   viewIdByGroup?: Record<string, string>;
+  /** Pending location jump requested by search, backlink, or navigation. */
+  pendingLocation?: Location;
 }
 
 export type CodeWorkspaceFileKeyChanges = Record<string, string | null>;

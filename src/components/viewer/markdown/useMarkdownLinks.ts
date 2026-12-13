@@ -91,6 +91,7 @@ export function useMarkdownLinks(
         context: workspaceId ? "workspace-file" : "markdown-link",
         workspaceId,
         mode: "taomni",
+        line: !parsed.isMarkdown ? line : undefined,
         stillCurrent: current,
       });
       if (!opened || !current()) return;

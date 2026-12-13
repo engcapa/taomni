@@ -368,11 +368,13 @@ export function EditorGroup({
               entry={activeWorkspaceEntry}
               groupId={groupId}
               viewId={activeViewId}
+              workspaceInstanceId={workspaceInstanceId}
               workspaceId={workspaceId}
               visible={visible}
               isActiveGroup={isActiveGroup}
               onActivateGroup={onActivateGroup}
               onSwitchToCode={onSwitchEntryEditor ? () => onSwitchEntryEditor(activeWorkspaceEntry.entryKey, "code") : undefined}
+              onDelegateSplit={onSplitDirection ? (direction) => onSplitDirection(activeWorkspaceEntry.entryKey, direction) : undefined}
             />
           ) : activeFile ? (
             <div

@@ -17,6 +17,7 @@ import { CraftSandboxHost } from "./craftSandboxEviction";
 import { ModuleDocumentPane } from "./ModuleDocumentPane";
 import { viewerReleaseTemp } from "../../lib/viewer";
 import type { DocumentWorkspace } from "../../lib/documentWorkspaces";
+import type { Location, WorkspaceSplitDirection } from "../../lib/openFile/editorRouting";
 import type { FileViewerTabInfo } from "../../types";
 import "./viewer.css";
 
@@ -26,7 +27,7 @@ const MarkdownEditor = lazy(() => import("./markdown/MarkdownEditor").then((modu
 const hosts = new Map<string, number>();
 const ArchiveViewer = lazy(() => import("./ArchiveViewer").then((module) => ({ default: module.ArchiveViewer })));
 
-interface ViewerShellProps {
+export interface ViewerShellProps {
   pdfSurface?: HTMLDivElement | null;
   workspaceTab?: { id: string; workspace: DocumentWorkspace };
   viewer: FileViewerTabInfo;
@@ -35,6 +36,21 @@ interface ViewerShellProps {
   host?: "explorer" | "notepad";
   /** When embedded inside a host that already owns detachment (e.g. WorkspaceMainPanel), skip inner LiveWindow. */
   embedded?: boolean;
+  /** True when rendered inside a Code Workspace mixed editor group (Scheme B). */
+  embeddedInWorkspace?: boolean;
+  revealLocation?: Location;
+  onSwitchToCode?: () => void;
+  onDelegateSplit?: (direction: WorkspaceSplitDirection) => void;
+  onLocateOriginalView?: () => void;
+}
+
+/**
+ * Embeddable shared document content host (Scheme B / DEC-01).
+ * Renders Notepad, Markdown, TaOffice, Table, Image, HTML, or Archive content
+ * without an outer LiveWindow wrapper.
+ */
+export function ViewerContent(props: ViewerShellProps) {
+  return <ViewerContents {...props} active={props.active ?? true} />;
 }
 
 export function ViewerShell(props: ViewerShellProps) {
@@ -69,7 +85,7 @@ function ViewerContents(props: ViewerShellProps) {
   }
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
     return <CraftSandboxHost key={viewer.path} viewer={viewer} active={active}>
-      <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} />
+      <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} onLocateOriginalView={props.onLocateOriginalView} />
     </CraftSandboxHost>;
   }
   if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)
@@ -79,7 +95,7 @@ function ViewerContents(props: ViewerShellProps) {
   return <BuiltinViewer {...props} />;
 }
 
-function BuiltinViewer({ viewer, active = true, workspaceId, host }: ViewerShellProps) {
+function BuiltinViewer({ viewer, active = true, workspaceId, host, embeddedInWorkspace, revealLocation, onSwitchToCode, onDelegateSplit }: ViewerShellProps) {
   const label = useViewerLabels();
   const key = documentPathKey(viewer.path);
   const document = useDocumentStore((state) => state.documents[key]);
@@ -150,10 +166,10 @@ function BuiltinViewer({ viewer, active = true, workspaceId, host }: ViewerShell
     {!document || document.loading && !document.content ? <div className="fv-loading" role="status">{label("正在打开文件…", "Opening file…")}</div>
       : showError ? <div className="fv-error" data-testid="viewer-error"><AlertCircle /><h3>{label("无法打开文件", "Unable to open file")}</h3><p>{document.error}</p><div><button type="button" className="fv-button outline" data-testid="viewer-retry" onClick={() => run(() => useDocumentStore.getState().open(viewer.path, viewer.readOnlyReason))}><RefreshCw />{label("重试", "Retry")}</button><button type="button" className="fv-button" data-testid="viewer-system" onClick={() => run(() => sftpOpenPath(viewer.path))}>{label("系统应用", "System app")}</button><button type="button" className="fv-button" onClick={() => run(() => openExplorer(parentPath(viewer.path), { workspaceId }))}><FolderOpen />{label("在 Explorer 中显示", "Show in Explorer")}</button></div></div>
       : <Suspense fallback={<div className="fv-loading">{label("正在加载查看器…", "Loading viewer…")}</div>}>
-        {notepadMode ? <NotepadEditor document={document} host={host} workspaceId={workspaceId} onError={setError} onCursorChange={setCursor} />
+        {notepadMode ? <NotepadEditor document={document} host={host} workspaceId={workspaceId} embeddedInWorkspace={embeddedInWorkspace} revealLocation={revealLocation?.kind === "text" ? revealLocation : undefined} onSwitchToCode={onSwitchToCode} onDelegateSplit={onDelegateSplit} onError={setError} onCursorChange={setCursor} />
           : viewer.kind === "image" || viewer.kind === "svg" ? <ImageViewer document={document} onError={setError} workspaceId={workspaceId} />
-            : viewer.kind === "markdown" ? <MarkdownEditor workspaceId={workspaceId} document={document} active={active} onError={setError} />
-              : viewer.kind === "html" ? <HtmlPreview document={document} onError={setError} visible={active} workspaceId={workspaceId} /> : <NotepadEditor document={document} host={host} workspaceId={workspaceId} onError={setError} onCursorChange={setCursor} />}
+            : viewer.kind === "markdown" ? <MarkdownEditor workspaceId={workspaceId} document={document} active={active} revealLocation={revealLocation} onError={setError} />
+              : viewer.kind === "html" ? <HtmlPreview document={document} onError={setError} visible={active} workspaceId={workspaceId} /> : <NotepadEditor document={document} host={host} workspaceId={workspaceId} embeddedInWorkspace={embeddedInWorkspace} revealLocation={revealLocation?.kind === "text" ? revealLocation : undefined} onSwitchToCode={onSwitchToCode} onDelegateSplit={onDelegateSplit} onError={setError} onCursorChange={setCursor} />}
       </Suspense>}
     {document && !document.loading && !showError && !notepadMode && <div className="fv-status" data-testid="viewer-status"><span className={document.dirty ? "dirty" : ""}>{document.dirty ? label("● 未保存", "● Unsaved") : label("已保存", "Saved")}</span>{document.dirty && viewer.kind !== "text" && viewer.mode !== "source" && !document.large && <button type="button" className="fv-button" data-testid="viewer-save" disabled={document.readOnly || document.saving} onClick={() => run(() => useDocumentStore.getState().save(viewer.path))}><Save />{label("保存", "Save")}</button>}{(viewer.kind === "text" || viewer.mode === "source" || document.large) && <span data-testid="viewer-cursor">{label(`行 ${cursor.line}，列 ${cursor.column}`, `Ln ${cursor.line}, Col ${cursor.column}`)}</span>}<span>{document.content.length.toLocaleString()} {label("字符", "characters")}</span><span className="fv-spacer" /><span>{document.encoding} · {document.eol}</span><span>{viewer.kind}</span></div>}
     {compare && document?.external && <ViewerDiff disk={document.external.content} mine={document.content} onClose={() => setCompare(false)} />}

@@ -1,23 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ExternalLink, FolderOpen } from "lucide-react";
 import { openExplorer } from "../../../../lib/explorer/openExplorer";
 import { workspaceDocumentSessions } from "../../../../lib/openFile/documentSessions";
+import type { WorkspaceSplitDirection } from "../../../../lib/openFile/editorRouting";
 import { parentPath, sftpOpenPath } from "../../../../lib/sftp";
-import type { WorkspaceGroupEntry } from "../../../../stores/codeWorkspaceStore";
+import {
+  selectCodeWorkspaceUi,
+  useCodeWorkspaceStore,
+  type WorkspaceGroupEntry,
+} from "../../../../stores/codeWorkspaceStore";
 import { useDocumentStore } from "../../../../stores/documentStore";
 import type { FileViewerTabInfo } from "../../../../types";
-import { ViewerShell } from "../../../viewer/ViewerShell";
+import { ViewerContent } from "../../../viewer/ViewerShell";
 import { useViewerLabels } from "../../../viewer/viewerLabels";
 
 export interface WorkspaceDocumentViewProps {
   entry: WorkspaceGroupEntry;
   groupId: string;
   viewId: string;
+  workspaceInstanceId: string;
   workspaceId?: string;
   visible: boolean;
   isActiveGroup: boolean;
   onActivateGroup?: () => void;
   onSwitchToCode?: () => void;
+  onDelegateSplit?: (direction: WorkspaceSplitDirection) => void;
 }
 
 function buildViewerTabInfo(entry: WorkspaceGroupEntry): FileViewerTabInfo {
@@ -57,17 +64,31 @@ export function WorkspaceDocumentView({
   entry,
   groupId,
   viewId,
+  workspaceInstanceId,
   workspaceId,
   visible,
   isActiveGroup,
   onActivateGroup,
   onSwitchToCode,
+  onDelegateSplit,
 }: WorkspaceDocumentViewProps) {
   const label = useViewerLabels();
   const [pdfSurface, setPdfSurface] = useState<HTMLDivElement | null>(null);
   const viewer = useMemo(() => buildViewerTabInfo(entry), [entry]);
   const doc = useDocumentStore((state) => state.documents[entry.docKey]);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleLocateOriginalView = useCallback(() => {
+    const store = useCodeWorkspaceStore.getState();
+    const ui = selectCodeWorkspaceUi(store, workspaceInstanceId);
+    const otherGroup = Object.values(ui.editorGroups).find(
+      (g) => g.id !== groupId && g.openOrder.includes(entry.entryKey),
+    );
+    if (otherGroup) {
+      store.setLeafActiveTab(workspaceInstanceId, otherGroup.id, entry.entryKey);
+      store.setActiveEditorGroup(workspaceInstanceId, otherGroup.id);
+    }
+  }, [entry.entryKey, groupId, workspaceInstanceId]);
 
   useEffect(() => {
     const session = workspaceDocumentSessions.claim({
@@ -140,6 +161,8 @@ export function WorkspaceDocumentView({
     );
   }
 
+  const isPdfModule = entry.editor === "module" && entry.fileKind === "pdf";
+
   return (
     <div
       ref={containerRef}
@@ -152,24 +175,30 @@ export function WorkspaceDocumentView({
       onMouseDown={onActivateGroup}
       className="relative flex h-full min-h-0 w-full flex-col overflow-hidden"
     >
-      {entry.editor === "module" && entry.fileKind === "pdf" && (
-        <div
-          ref={setPdfSurface}
-          data-testid="workspace-pdf-group-surface"
-          data-group-id={groupId}
-          className="contents"
-        />
-      )}
-      <ViewerShell
-        viewer={viewer}
-        active={visible && isActiveGroup}
-        workspaceId={workspaceId}
-        pdfSurface={entry.editor === "module" && entry.fileKind === "pdf" ? pdfSurface : undefined}
-        embedded
-      />
-      {onSwitchToCode && entry.editor === "notepad" && !entry.readOnlyReason && (
-        <span className="sr-only" data-testid="workspace-can-switch-to-code" />
-      )}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className={isPdfModule ? "file-workspace-pane absolute inset-0" : "flex min-h-0 flex-1 flex-col"}>
+          <ViewerContent
+            viewer={viewer}
+            active={visible && isActiveGroup}
+            workspaceId={workspaceId}
+            pdfSurface={isPdfModule ? pdfSurface : undefined}
+            embedded
+            embeddedInWorkspace
+            revealLocation={entry.pendingLocation}
+            onSwitchToCode={onSwitchToCode}
+            onDelegateSplit={onDelegateSplit}
+            onLocateOriginalView={handleLocateOriginalView}
+          />
+        </div>
+        {isPdfModule && (
+          <div
+            ref={setPdfSurface}
+            data-testid="workspace-pdf-group-surface"
+            data-group-id={groupId}
+            className="pdf-workspace-surface pointer-events-none relative min-h-0 flex-1 empty:hidden"
+          />
+        )}
+      </div>
     </div>
   );
 }
