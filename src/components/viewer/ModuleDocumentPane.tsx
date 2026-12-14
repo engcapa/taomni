@@ -1,3 +1,4 @@
+import { useModuleWindowTransfer } from "./useModuleWindowTransfer";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
 import type { FileViewerTabInfo, Tab } from "../../types";
@@ -137,6 +138,7 @@ export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, 
     returnFocus: HTMLElement | null;
     entries?: DocumentDraftEntry[];
   }>();
+  const { destination, pending } = useModuleWindowTransfer(viewer, slug, editLease);
   const discovered = useRef<DocumentEditLease | null>(null);
   const macroReadOnly = extension === "docm" || extension === "xlsm";
   const intrinsicReadOnlyReason = viewer.readOnlyReason || (macroReadOnly
@@ -217,6 +219,15 @@ export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, 
       }
       if (!alive) return;
       const nativeEdit = editLease;
+      let restored: { blob: Blob; version: DocumentDraftVersion } | undefined;
+      const transfer = pending.current;
+      if (transfer?.path === path && nativeEdit?.drafts) {
+        const blob = await nativeEdit.drafts.read(transfer.version, true);
+        if (!alive) return;
+        restored = { blob, version: transfer.version };
+        discovered.current = nativeEdit;
+        pending.current = null;
+      }
       const original = canSaveOriginal && nativeEdit?.originalWrite !== false ? nativeEdit : undefined;
       let lastCopy: string | undefined;
       setEditLease(nativeEdit);
@@ -394,7 +405,10 @@ export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, 
             ensureCurrent();
             await sftpOpenPath(path);
           },
+          recovered: restored?.version,
+          readOriginal: restored && nativeEdit ? async () => nativeEdit.initial : undefined,
           read: async () => {
+            if (restored) return restored.blob;
             ensureCurrent();
             if (nativeEdit) return nativeEdit.initial;
             const data = await readModuleDocument(path, slug, version, maxBytes);
@@ -420,7 +434,7 @@ export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, 
         },
       });
     };
-    void initialize();
+    void initialize().catch((reason) => { if (alive) setError(editDocumentError(reason)); });
     return () => {
       alive = false;
       editLease?.close();
@@ -431,7 +445,7 @@ export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, 
       for (const token of transfers) void releasePluginTransfer(slug, token).catch(() => {});
       transfers.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, host, workspaceId, workspaceTabId, workspaceScope, epoch, version, ownsEditor, readOnly, declaredWrite, declaredDrafts, revision]);
+  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, host, workspaceId, workspaceTabId, workspaceScope, epoch, version, ownsEditor, readOnly, declaredWrite, declaredDrafts, revision, destination, pending]);
 
   const draftSignature = (entries: DocumentDraftEntry[]) =>
     entries
@@ -499,7 +513,7 @@ export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, 
         setRecovery(undefined);
       }} />}
     {enabled && input ? <div className="min-h-0 flex-1" inert={!intrinsicallyReadOnly && readOnly}>
-      <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
+      <PluginTabPane<ModuleDocumentInput> key={destination ? "child" : "home"} tab={{ id, plugin: { slug, kind: "document" } }}
       active={visible ?? active} componentProps={slug === "taoffice-pdf"
         ? {
           ...input,

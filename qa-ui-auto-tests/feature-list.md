@@ -1593,7 +1593,6 @@ files:
   - src/layouts/main/MainLayoutView.tsx
   - src/styles/platform.css
   - src/components/tabbar/ControlBar.tsx
-  - src/components/window/WindowDragHandle.tsx
   - src/components/window/WindowResizeHandles.tsx
   - src/lib/windowDrag.ts
   - src/components/window/WindowControls.tsx
@@ -1621,7 +1620,7 @@ controls:
   - id: titlebar-actions-more
     selector: '[data-testid="titlebar-actions-more"]'
     kind: interactive
-    optional: true   # compact overflow control appears below the narrow-window breakpoint
+    # TC-100 opens this menu in Sessions.
   - id: theme-cycle
     selector: '[data-testid="theme-cycle"]'
     kind: interactive
@@ -1652,7 +1651,7 @@ controls:
 
 - Windows/Linux 使用无 decorations 的窗口与前端 `WindowControls`（最小化 / 最大化 / 关闭）；macOS 桌面启用原生 decorations、Overlay 标题栏和三色窗口按钮，隐藏前端窗口按钮与缩放边缘。macOS 浏览器预览同样不显示这些前端窗口按钮。
 - macOS 桌面在 workbench 外单独预留 28 CSS px 顶部区域，避免原生按钮与导航条/工具栏重叠；浏览器预览没有该区域。`TC-MAC-002` 验证实际 WKWebView 中的预留、模式/侧栏切换和主题；`TC-WS-083` 保留 Home 卡片/工具栏回归。
-- 标题栏内固定 `WindowDragHandle` 作为窗口移动锚点；当前主窗口样式宽 14px，Tab 数量不会挤掉该区域。
+- 主窗口最上方保留 4px 拖动区，外侧 2px 保留给窗口缩放，左上角不再显示拖动按钮。
 - 标题栏操作区 `PlatformToolbarActions` 按 Home / Sessions / Workspaces / Tools 排列导航、布局、搜索、大预览和更多操作；语音 (PTT) 保留在 `More window actions`，主题与语言入口移至主导航条。
 - `WindowResizeHandles` 在 Windows/Linux 无 decorations 模式下提供 8 向窗口缩放（North/South/East/West/四个角）；macOS 通过系统窗口边缘操作。
 - 主菜单 / Sessions / View / Tunneling / Settings / Help / Exit 入口接入
@@ -20685,6 +20684,9 @@ controls:
     kind: interactive
 -->
 
+- 文件管理器内的记事本和 Office 文档使用标签栏的分离按钮。TC-SURFACE-003 检查独立窗口中的菜单、焦点和编辑，以及并回后在原文件管理器内新建和打开。
+- TC-SURFACE-005 至 008 分别用签名的 Word、Excel、PPT、PDF 模块验证首次新建、分离编辑、并回和打开另一份文件。
+
 TC-FILE-OPEN-001..006 是可执行行为用例并纳入 crash-regression；当前仅静态/单元验证，浏览器与原生执行待匹配构建证据。002 原生文本保存/冲突、003 SVG 原始字节、005 HTML 自定义协议资源/隔离、006 IMAP 附件受控临时副本/清理由各自独立字节或桥接结果验证。004 浏览器剪贴板与下载不作为原生磁盘/剪贴板/打印证据。尚缺：完整入口矩阵运行、SFTP 暂停/取消/重启续传、Markdown 原生图片/打印及各导出格式产物、OS 菜单/快捷键与视觉保真；详见各 case verification.native。
 
 
@@ -20792,6 +20794,14 @@ controls:
   - id: explorer-tab-new-notepad
     selector: '[data-testid="explorer-tab-new-notepad"]'
     kind: interactive
+  - id: notepad-tool-new
+    selector: '[data-testid="notepad-tool-new"]'
+    kind: interactive
+  - id: notepad-tool-open
+    selector: '[data-testid="notepad-tool-open"]'
+    kind: interactive
+    aliases:
+    - '[data-testid="file-viewer"][data-active="true"] [data-testid="notepad-tool-open"]'
   - id: notepad-tool-wrap
     selector: '[data-testid="notepad-tool-wrap"]'
     kind: interactive

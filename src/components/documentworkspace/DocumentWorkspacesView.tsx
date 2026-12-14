@@ -1,3 +1,4 @@
+import { useExplorerDetachHost } from "../explorer/explorerDetachHost";
 import { WorkspaceMenu, WorkspaceToolbarContext } from "./WorkspaceFileSlot";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import { chooseWorkspaceDocument } from "../../lib/openFile/chooseWorkspaceDocum
 import { createWorkspaceDocument, workspaceCreateType } from "../../lib/openFile/createWorkspaceDocument";
 
 export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWorkspace }) {
+  const detachHost = useExplorerDetachHost((state) => state.host);
   const allTabs = useExplorerStore((state) => state.tabs);
   const tabs = useMemo(() => allTabs.filter((tab) => tab.fileWorkspace), [allTabs]);
   const active = useExplorerStore((state) => activeFileWorkspaceTab(state, workspace));
@@ -99,7 +101,8 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
       {tabs.map(({ id, fileViewer, fileWorkspace }) => fileViewer && <div key={id} className="file-workspace-pane absolute inset-0"
         hidden={fileWorkspace !== workspace || id !== active}>
         <WorkspaceToolbarContext.Provider value={workspace !== "notepad" && fileWorkspace === workspace && id === active ? actions : null}>
-          <ViewerShell viewer={fileViewer} active={fileWorkspace === workspace && id === active}
+          <ViewerShell viewer={fileViewer} detachHost={fileWorkspace === workspace && id === active ? detachHost : null}
+            active={fileWorkspace === workspace && id === active}
             pdfSurface={fileWorkspace === "taoffice-pdf" ? pdfSurface : null}
             workspaceTab={fileWorkspace && fileWorkspace !== "notepad" ? { id, workspace: fileWorkspace } : undefined}
             host={fileWorkspace === "notepad" ? "notepad" : undefined} />

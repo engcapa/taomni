@@ -1,0 +1,90 @@
+id: TC-SURFACE-006
+title: Create a first document and detach a signed gridcraft editor from Explorer
+description: Check cold creation, window transfer, editing, reattachment and opening another file from Explorer.
+modes: [native]
+native_platforms: [Linux, Windows, macOS]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [taoffice, taoffice-excel, taoffice-workspace, native-boundary, craft]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-PAT-01, UI-WIN-01, UI-TAB-03]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-excel"]'
+- native_file_dialog: {kind: save, title: New file, action: choose, trigger: '[data-testid="taoffice-new-file"]', path: '${fixture.file_open_root}/cold.xlsx'}
+- wait_for: {selector: '[data-testid="document-workspace"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 100}
+- assert_visible: '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}/SalesTemplate.xlsx'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 100}
+- click: '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
+- switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 35}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 100}
+- click: '[data-testid="taoffice-craft"] iframe'
+- craft_edit: gridcraft
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- screenshot: detached-gridcraft.png
+- switch_window: {selector: '[data-testid="side-tab-explorer"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 40}
+- wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 100}
+- craft_open_document: gridcraft
+- native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second-SalesTemplate.xlsx'}
+- wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"][data-path$="second-SalesTemplate.xlsx"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+n], macos_keys: [Meta+n]}
+- native_file_dialog: {kind: save, action: choose, title: New file, path: '${fixture.file_open_root}/explorer-new.xlsx'}
+- wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"][data-path$="explorer-new.xlsx"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 3}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: COLD
+    ui_standard: [UI-PAT-01]
+    requirement: Create the first document without opening a file to initialize the module.
+    actions: [6, 7, 8, 11, 15, 16, 17]
+    checkpoints:
+    - {step: 18, expectation: A live blank document opens.}
+    - {step: 19, expectation: The tab row exposes the detach action.}
+    results: [18, 19]
+  - id: TRANSFER
+    ui_standard: [UI-WIN-01]
+    requirement: Move a signed document editor to a real child window and keep the edit when returning to Explorer.
+    actions: [20, 22, 23, 24, 26, 27, 29, 30, 33]
+    checkpoints:
+    - {step: 25, expectation: Explorer renders the sample.}
+    - {step: 28, expectation: The child has a ready sandbox.}
+    - {step: 31, expectation: Editing inside the detached sandbox marks it dirty.}
+    - {step: 34, expectation: The returned sandbox has the unsaved edit.}
+    results: [25, 28, 31, 34]
+  - id: OPEN
+    ui_standard: [UI-TAB-03]
+    requirement: Keep the second document in the same Explorer.
+    actions: [35, 36, 39, 40, 41]
+    checkpoints:
+    - {step: 37, expectation: The selected file is active inside Explorer.}
+    - {step: 38, expectation: The first and second documents have distinct tabs.}
+    - {step: 42, expectation: The new spreadsheet opens inside Explorer.}
+    - {step: 43, expectation: Both previous tabs are retained.}
+    results: [37, 38, 42, 43]
+  visual:
+  - {check: Inspect the editor in the child window., method: manual, reason: Engine controls differ between formats.}
+  native:
+  - {check: Use the signed renderer and the OS file chooser., method: automated, reason: Requires a native editor and window.}

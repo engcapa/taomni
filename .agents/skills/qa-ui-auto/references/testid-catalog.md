@@ -1126,6 +1126,9 @@
 - `[data-testid="viewer-tab-dirty"]` — display — F-NOTEPAD-1.viewer-tab-dirty
 - `[data-testid="notepad-status-sel"]` — display [optional] — F-NOTEPAD-1.notepad-status-sel
 - `[data-testid="explorer-tab-new-notepad"]` — interactive — F-NOTEPAD-1.explorer-tab-new-notepad
+- `[data-testid="notepad-tool-new"]` — interactive — F-NOTEPAD-1.notepad-tool-new
+- `[data-testid="notepad-tool-open"]` — interactive — F-NOTEPAD-1.notepad-tool-open
+  ↳ `[data-testid="file-viewer"][data-active="true"] [data-testid="notepad-tool-open"]` — alias
 - `[data-testid="notepad-tool-wrap"]` — interactive — F-NOTEPAD-1.notepad-tool-wrap
 - `[data-testid="notepad-tool-symbols"]` — interactive — F-NOTEPAD-1.notepad-tool-symbols
 - `[data-testid="notepad-main-menu"]` — interactive — F-NOTEPAD-1.notepad-main-menu
@@ -3256,7 +3259,7 @@
 - `[data-testid="control-bar"]` — display — F1.3.control-bar
 - `[data-testid="tab-action-slot"]` — display [optional] — F1.3.tab-action-slot
 - `[data-testid="main-window-top-drag-region"]` — display — F1.3.main-window-top-drag-region
-- `[data-testid="titlebar-actions-more"]` — interactive [optional] — F1.3.titlebar-actions-more
+- `[data-testid="titlebar-actions-more"]` — interactive — F1.3.titlebar-actions-more
 - `[data-testid="theme-cycle"]` — interactive — F1.3.theme-cycle
 - `[data-testid="tab-split-view"]` — interactive — F1.3.split-view
 - `[data-testid="tab-multiexec-toggle"]` — interactive — F1.3.multiexec-toggle
