@@ -48,7 +48,7 @@ export async function createWorkspaceDocument(
   trigger: HTMLElement,
   current: () => boolean,
   label: Label,
-  options: { workspaceId?: string; nearPath?: string } = {},
+  options: { host?: "explorer"; workspaceId?: string; nearPath?: string } = {},
 ): Promise<string | undefined> {
   const type = workspaceCreateType(workspace);
   if (!type) throw new Error(label("此工作区不支持新建文件。", "This workspace cannot create files."));
@@ -86,6 +86,7 @@ export async function createWorkspaceDocument(
         await openFile(path, {
           context: options.workspaceId ? "workspace-file" : "document-workspace",
           workspaceId: options.workspaceId,
+          host: options.host,
           mode: "taoffice",
           stillCurrent: current,
         });

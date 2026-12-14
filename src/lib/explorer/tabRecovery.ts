@@ -71,7 +71,9 @@ export function readExplorerTabSnapshot(): ExplorerTabSnapshot {
       : raw?.kind === "workspace" && typeof raw.workspaceId === "string" && typeof raw.tabId === "string"
         ? { kind: "workspace", workspaceId: raw.workspaceId, tabId: raw.tabId } : null;
     const migrated = tabs.map((tab) => {
-      if (!tab.fileViewer) return tab;
+      // Explicit Explorer viewers stay on the surface where they were opened.
+      // Legacy viewer IDs still need the original document workspace migration.
+      if (!tab.fileViewer || (!tab.fileWorkspace && tab.id.startsWith("explorer-viewer-"))) return tab;
       const workspace = workspaceForViewer(tab.fileViewer);
       return { ...tab, fileWorkspace: workspace, fileViewer: {
         ...tab.fileViewer, ...(workspace === "notepad" ? { kind: "text" as const, mode: tab.fileViewer.mode === "source" ? "source" as const : "notepad" as const } : {}),

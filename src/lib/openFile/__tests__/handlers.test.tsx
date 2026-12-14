@@ -78,6 +78,8 @@ describe("FileHandlerRegistry and Open With integration (V-49 / V-50)", () => {
 
     const docId = openUntitledNotepadDocument({ host: "explorer" });
     expect(docId.startsWith("untitled:")).toBe(true);
+    expect(useExplorerStore.getState().tabs[0].fileWorkspace).toBeUndefined();
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
     expect(useExplorerStore.getState().tabs[0].fileViewer).toMatchObject({ path: docId, untitled: true, mode: "notepad" });
   });
 });

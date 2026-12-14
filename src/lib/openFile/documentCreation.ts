@@ -42,7 +42,28 @@ export function officeCreationUnavailable(extension: OfficeCreateExtension, stat
 
 export async function createOfficeDocument(extension: OfficeCreateExtension, label: Label): Promise<Uint8Array> {
   const { slug, name } = officialDocumentFormats.get(extension)!;
-  const state = usePluginFrontendStore.getState();
+  // Empty document workspaces have no viewer to subscribe to the registry.
+  // Subscribe for the duration of this request, including any superseding read.
+  const store = usePluginFrontendStore;
+  if (pluginFrontendStatus(store.getState(), slug) !== "ready") {
+    const detach = store.getState().attach(slug);
+    try {
+      await store.getState().refresh(slug);
+      if (pluginFrontendStatus(store.getState(), slug) === "loading") {
+        await new Promise<void>((resolve) => {
+          const stop = store.subscribe((next) => {
+            const status = pluginFrontendStatus(next, slug);
+            if (status !== "ready" && status !== "failed") return;
+            stop();
+            resolve();
+          });
+        });
+      }
+    } finally {
+      detach();
+    }
+  }
+  const state = store.getState();
   const unavailable = officeCreationUnavailable(extension, state, label);
   if (unavailable) throw new Error(unavailable);
   const { manifest } = state.records[slug];

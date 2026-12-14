@@ -91,7 +91,7 @@ function ViewerContents(props: ViewerShellProps) {
   }
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
     return <CraftSandboxHost key={viewer.path} viewer={viewer} active={props.visible ?? active}>
-      <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} visible={props.visible} onLocateOriginalView={props.onLocateOriginalView} />
+      <ModuleDocumentPane host={explorerHost} pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} visible={props.visible} onLocateOriginalView={props.onLocateOriginalView} />
     </CraftSandboxHost>;
   }
   if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)

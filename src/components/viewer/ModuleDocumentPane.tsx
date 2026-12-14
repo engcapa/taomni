@@ -94,7 +94,8 @@ export interface ModuleDocumentInput {
   };
 }
 
-export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, workspaceTab, workspaceId, onLocateOriginalView }: {
+export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, workspaceTab, workspaceId, onLocateOriginalView }: {
+  host?: "explorer";
   visible?: boolean;
   viewer: FileViewerTabInfo;
   active: boolean;
@@ -229,7 +230,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
                 if (!activePane.current || !trigger.isConnected) return false;
                 try { ensureCurrent(); return true; } catch { return false; }
               };
-              await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current, workspaceId);
+              await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current, workspaceId, host);
             } : undefined,
           // Editor "New" commands open a separate tab; they never replace this tab's document.
           createDocument: craftWorkspace && workspaceCreateType(craftWorkspace)
@@ -239,7 +240,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
                 try { ensureCurrent(); return true; } catch { return false; }
               };
               await createWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current,
-                { workspaceId, nearPath: originalPath });
+                { workspaceId, host, nearPath: originalPath });
             } : undefined,
           closeDocument: craftWorkspace && workspaceTabId && workspaceScope
             ? (trigger, all = false) => {
@@ -304,6 +305,15 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
           }),
           revealSaveConflict: conflictWorkspace && (() => {
             if (activePane.current) return;
+            if (host === "explorer") {
+              const explorer = useExplorerStore.getState();
+              const tab = explorer.tabs.find((entry) => entry.fileViewer === currentViewer.current);
+              if (tab) {
+                explorer.setActiveTab(tab.id);
+                useAppStore.getState().setActiveSideTab("explorer");
+              }
+              return;
+            }
             if (!workspaceId) {
               activateDocumentWorkspaceTab(conflictWorkspace, path);
               return;
@@ -341,7 +351,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
             if (!saved || !activePane.current) return;
             await openFile(saved, {
               context: workspaceId ? "workspace-file" : "document-workspace",
-              workspaceId, mode: "taoffice",
+              workspaceId, host, mode: "taoffice",
               stillCurrent: () => {
                 ensureCurrent();
                 return saved === lastCopy && activePane.current;
@@ -421,7 +431,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
       for (const token of transfers) void releasePluginTransfer(slug, token).catch(() => {});
       transfers.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, workspaceId, workspaceTabId, workspaceScope, epoch, version, ownsEditor, readOnly, declaredWrite, declaredDrafts, revision]);
+  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, host, workspaceId, workspaceTabId, workspaceScope, epoch, version, ownsEditor, readOnly, declaredWrite, declaredDrafts, revision]);
 
   const draftSignature = (entries: DocumentDraftEntry[]) =>
     entries
