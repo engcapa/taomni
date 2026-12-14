@@ -107,7 +107,7 @@ steps:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 4
 - assert_items:
-    selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"] [data-editor-tab-key][data-active="true"]'
+    selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
     - root:root-1:src/index.ts
@@ -125,7 +125,7 @@ steps:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 2
 - assert_items:
-    selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"] [data-editor-tab-key][data-active="true"]'
+    selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
     - root:root-1:src/index.ts
@@ -141,7 +141,7 @@ steps:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 4
 - assert_items:
-    selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"] [data-editor-tab-key][data-active="true"]'
+    selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
     - root:root-1:src/index.ts
@@ -159,7 +159,7 @@ steps:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 2
 - assert_items:
-    selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"] [data-editor-tab-key][data-active="true"]'
+    selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
     - root:root-1:src/index.ts
@@ -175,7 +175,7 @@ steps:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 4
 - assert_items:
-    selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"] [data-editor-tab-key][data-active="true"]'
+    selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
     - root:root-1:src/index.ts
@@ -228,7 +228,7 @@ steps:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 4
 - assert_items:
-    selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"] [data-editor-tab-key][data-active="true"]'
+    selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
     - root:root-1:src/index.ts
@@ -319,7 +319,7 @@ verification:
     - step: 40
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 41
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
         "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
     - step: 44
       expectation: '{"assert_no_runtime_errors": null}'
@@ -328,7 +328,7 @@ verification:
     - step: 46
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
     - step: 47
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
         "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:README.md"]}}'
     - step: 50
       expectation: '{"assert_no_runtime_errors": null}'
@@ -337,7 +337,7 @@ verification:
     - step: 52
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 53
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
         "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
     - step: 56
       expectation: '{"assert_no_runtime_errors": null}'
@@ -346,7 +346,7 @@ verification:
     - step: 58
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
     - step: 59
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
         "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:README.md"]}}'
     - step: 62
       expectation: '{"assert_no_runtime_errors": null}'
@@ -355,7 +355,7 @@ verification:
     - step: 64
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 65
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
         "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
     - step: 67
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
@@ -442,7 +442,7 @@ verification:
     - step: 90
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 91
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
         "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
     - step: 93
       expectation: '{"assert_no_runtime_errors": null}'
