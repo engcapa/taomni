@@ -40,7 +40,8 @@ class BrowserEvidence:
         self._listen(page, "console", lambda msg: console.append(
             {"level": msg.type, "text": msg.text}))
         self._listen(page, "pageerror", lambda exc: console.append(
-            {"level": "error", "text": f"pageerror: {exc}"}))
+            {"level": "error", "text": f"pageerror: {exc}",
+             **({"stack": str(exc.stack)[:4096]} if getattr(exc, "stack", None) else {})}))
         if trace_terminal:
             self._listen(page, "websocket", self._socket)
 

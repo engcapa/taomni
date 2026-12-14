@@ -26,6 +26,7 @@ steps:
 - wait_for: '[data-editor-tab-key$=":quarterly.xlsx"][data-dirty="true"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="notes.txt"]'
 - assert_text: {selector: '[data-testid="workspace-editor-view"][data-editor-kind="notepad"][data-active-group="true"] .cm-content', contains: File open original}
+- click: '[data-testid="workspace-editor-view"][data-editor-kind="notepad"][data-active-group="true"] .cm-content'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="live.md"]'
 - assert_visible: '[data-editor-tab-key$=":live.md"][data-active="true"]'
 - click: '[data-testid="side-tab-explorer"]'
@@ -58,17 +59,17 @@ verification:
   - id: workspace-file-tab-ownership
     ui_standard: [UI-SRF-01, UI-TAB-03]
     requirement: The workspace restores the same worksheet tab alongside ordinary files. A standalone view opened through Explorer can close while the original workspace editor keeps its unsaved changes and can save them.
-    actions: [11, 14, 26, 29, 37, 41]
-    results: [12, 16, 27, 28, 30, 38, 43, 44]
+    actions: [11, 14, 27, 30, 38, 42]
+    results: [12, 16, 28, 29, 31, 39, 44, 45]
     checkpoints:
     - {step: 12, expectation: A repeat double-click activates the same worksheet tab.}
     - {step: 16, expectation: Edited workbook is dirty in Workspace.}
-    - {step: 27, expectation: Explorer opens the same workbook in standalone Excel.}
-    - {step: 28, expectation: The standalone view carries no dirty indicator.}
-    - {step: 30, expectation: Closing the standalone view leaves the workspace draft alone.}
-    - {step: 38, expectation: Saving in Workspace clears the dirty indicator.}
-    - {step: 43, expectation: Reload restores an active and ready worksheet tab.}
-    - {step: 44, expectation: Reload completes without runtime errors.}
+    - {step: 28, expectation: Explorer opens the same workbook in standalone Excel.}
+    - {step: 29, expectation: The standalone view carries no dirty indicator.}
+    - {step: 31, expectation: Closing the standalone view leaves the workspace draft alone.}
+    - {step: 39, expectation: Saving in Workspace clears the dirty indicator.}
+    - {step: 44, expectation: Reload restores an active and ready worksheet tab.}
+    - {step: 45, expectation: Reload completes without runtime errors.}
   visual:
   - {check: Document is rendered inside the active tab, method: automated, reason: The visible editor reaches its ready state and owns the active tab.}
   native:

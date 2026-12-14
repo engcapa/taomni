@@ -25,8 +25,8 @@ steps:
 - press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
 - press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
 - press: {key: Home, macos_key: Meta+ArrowLeft}
-- press: ArrowRight
-- press: Enter
+- press: {key: ArrowRight, delay_ms: 100}
+- press: {key: Enter, delay_ms: 100}
 - assert_focus_on: *frame
 - assert_wordcraft_paragraph: {index: 2, text: O}
 - assert_wordcraft_paragraph: {index: 3, text: wner approval is required.}
