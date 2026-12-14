@@ -3,10 +3,10 @@ import { useViewerLabels } from "../../viewer/viewerLabels";
 
 export function DocumentMapPanel({
   content,
-  view,
+  getView,
 }: {
   content: string;
-  view: EditorView | null;
+  getView: () => EditorView | null;
 }) {
   const label = useViewerLabels();
   const lines = content.split("\n").slice(0, 400);
@@ -22,6 +22,7 @@ export function DocumentMapPanel({
           className="cursor-pointer hover:bg-[var(--taomni-hover)] truncate opacity-75"
           style={{ minHeight: "4px" }}
           onClick={() => {
+            const view = getView();
             if (!view) return;
             const lnNum = Math.min(view.state.doc.lines, i + 1);
             const pos = view.state.doc.line(lnNum).from;

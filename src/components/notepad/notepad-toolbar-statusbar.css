@@ -117,6 +117,12 @@ html[data-app-theme="dark"] .np-workbench {
   user-select: none;
 }
 
+/* The floating window action sits 8px from the right edge. Keep the
+   zoom target clear in both the original and detached windows. */
+div:has(> .live-window-floating-action) .np-workbench .np-statusbar {
+  padding-right: 44px;
+}
+
 .np-workbench .np-statusbar .np-status-item {
   display: inline-flex;
   flex: none;

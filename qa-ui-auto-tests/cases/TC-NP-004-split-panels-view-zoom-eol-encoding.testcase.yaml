@@ -6,6 +6,7 @@ description: >-
   cell resets it; the EOL status cell cycles LF/CRLF/CR and the encoding cell opens the encoding dialog (closed with Escape). Finally
   the character panel opens in the right dock and the document map panel is floated through its dock menu with the floating layout
   persisted.
+ui_standard: [UI-FND-08b, UI-ZOOM-01]
 modes:
 - browser
 covers:
@@ -169,6 +170,7 @@ verification:
     - 25
     - 27
   - id: R3
+    ui_standard: [UI-FND-08b, UI-ZOOM-01]
     requirement: Zoom in through the View menu changes the status percentage and the zoom status cell resets it.
     actions:
     - 30
@@ -185,7 +187,7 @@ verification:
     - step: 35
       expectation: Zoom In raises the status percentage to 108.
     - step: 37
-      expectation: Clicking the zoom cell resets it to 100 percent.
+      expectation: The zoom cell receives the click without interception by Detach and resets to 100 percent.
     results:
     - 35
     - 37
