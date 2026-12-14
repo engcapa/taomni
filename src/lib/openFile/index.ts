@@ -1,3 +1,4 @@
+import { makeLooseFile } from "../../components/editor/workspace/model/files";
 import { requestMarkdownJump } from "../markdownLinks";
 import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
@@ -139,7 +140,7 @@ function openCode(path: string, workspaceId?: string): string {
     useAppStore.getState().setActiveSideTab("workspaces");
     return tab.id;
   }
-  const id = `loose-${documentPathKey(path)}`;
+  const { id } = makeLooseFile(path);
   return openPlatformCodeWorkspace({ repoRoot: "", name: basename(path), looseFiles: [{ id, name: basename(path), path }],
     initialFile: { kind: "loose", id, path } });
 }

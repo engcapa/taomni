@@ -35,8 +35,8 @@ steps:
 - wait_for: &saved {selector: '[data-testid="taoffice-craft"][data-phase="saved"]:not([inert]) iframe', timeout_sec: 35}
 - assert_focus_on: &canvas '[data-testid="taoffice-craft"]:not([inert]) iframe'
 - craft_canvas_point: {x: 340, y: 84, action: hover}
-- assert_craft_canvas_text: {name: committed-first-contact, contains: First revision}
-- click_craft_canvas_text: {name: edit-first-contact, contains: First revision}
+- assert_craft_canvas_text: {name: committed-first-contact, contains: First revision, relative_region: {x: 0.28, y: 0.20, width: 0.45, height: 0.32}}
+- click_craft_canvas_text: {name: edit-first-contact, contains: First revision, relative_region: {x: 0.28, y: 0.20, width: 0.45, height: 0.32}}
 - craft_canvas_keys: *select_all
 - craft_canvas_paste: Second revision
 - craft_canvas_keys: {keys: [Tab, Space]}
@@ -49,8 +49,8 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: *form
 - wait_for: *ready
-- assert_craft_canvas_text: {name: reopened-second-contact, contains: Second revision}
-- click_craft_canvas_text: {name: edit-reopened-contact, contains: Second revision}
+- assert_craft_canvas_text: {name: reopened-second-contact, contains: Second revision, relative_region: {x: 0.28, y: 0.20, width: 0.45, height: 0.32}}
+- click_craft_canvas_text: {name: edit-reopened-contact, contains: Second revision, relative_region: {x: 0.28, y: 0.20, width: 0.45, height: 0.32}}
 - craft_canvas_keys: *select_all
 - craft_canvas_paste: Unsaved PDF contact
 - host_write_file: {path: '${fixture.file_open_root}/order-form.pdf', text: External write}

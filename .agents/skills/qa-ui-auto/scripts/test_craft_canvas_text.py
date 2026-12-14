@@ -112,6 +112,13 @@ class CraftCanvasTextTests(unittest.TestCase):
                     "contains": "100%",
                     "region": {"x": 10, "y": 20, "width": 100, "height": 30},
                 })
+                click_point.assert_called_once_with(ctx, {"x": 60, "y": 35})
+                click_point.reset_mock()
+                craft_canvas_text.click(ctx, {
+                    "name": "word-view-relative",
+                    "contains": "100%",
+                    "relative_region": {"x": 10 / 800, "y": 20 / 600, "width": 100 / 800, "height": 30 / 600},
+                })
             self.assertIn("100%", result)
             cmd = run_ocr.call_args.args[0]
             self.assertNotIn("tsv", cmd)

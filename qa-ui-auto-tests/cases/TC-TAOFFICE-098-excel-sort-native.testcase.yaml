@@ -31,7 +31,7 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_visible: '[data-testid="taoffice-craft-copy-only"]'
 # The iframe can report ready before the worksheet accepts its first click.
-- click_craft_canvas_text: {name: excel-sort-initial-row, contains: Monitor}
+- click_craft_canvas_text: {name: excel-sort-initial-row, contains: Monitor, relative_region: {x: 0, y: 0.16, width: 0.28, height: 0.28}}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_paste: 'Totals!B2'
@@ -64,7 +64,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly-sorted.xlsx"]', timeout_sec: 12}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly-sorted.xlsx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: excel-sorted-reopen, contains: Monitor}
+- assert_craft_canvas_text: {name: excel-sorted-reopen, contains: Monitor, relative_region: {x: 0, y: 0.16, width: 0.28, height: 0.28}}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

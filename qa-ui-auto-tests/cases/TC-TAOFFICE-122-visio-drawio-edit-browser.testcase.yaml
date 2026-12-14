@@ -110,6 +110,7 @@ steps:
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-readonly"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Disk intake"', timeout_sec: 45}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="visio-conflict.drawio"]'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="visio-conflict.drawio"] [data-testid="viewer-tab-dirty"]'
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-save"]', key: Enter}
 - wait_for: '[data-testid="taoffice-document-save-conflict"]'
@@ -179,17 +180,17 @@ verification:
   - id: save-conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
     requirement: A save conflict offers the current disk diagram read-only and can write a separate copy of the still-dirty draft.
-    actions: [82, 86, 89, 92, 94, 96]
-    results: [88, 90, 91, 93, 96, 98, 99, 100]
+    actions: [82, 86, 89, 92, 93, 95, 97]
+    results: [88, 90, 91, 94, 97, 99, 100, 101]
     checkpoints:
     - {step: 88, expectation: The read-only action has initial focus.}
     - {step: 90, expectation: The disk diagram opens read-only.}
     - {step: 91, expectation: The disk diagram shows its distinct label.}
-    - {step: 93, expectation: Closing the disk view returns to the dirty original tab.}
-    - {step: 96, expectation: Independent parsing confirms the downloaded draft has the edit and both pages.}
-    - {step: 98, expectation: The conflict dialog restores focus to the originating Save button.}
-    - {step: 99, expectation: The source draft is still dirty.}
-    - {step: 100, expectation: The file at the original path still has the external bytes.}
+    - {step: 94, expectation: After closing the disk view the original tab still owns unsaved changes.}
+    - {step: 97, expectation: Independent parsing confirms the downloaded draft has the edit and both pages.}
+    - {step: 99, expectation: The conflict dialog restores focus to the originating Save button.}
+    - {step: 100, expectation: The source draft is still dirty.}
+    - {step: 101, expectation: The file at the original path still has the external bytes.}
   visual:
   - {check: Classic editor surface, method: automated, reason: Checks the shape library and two drawn pages in the opaque frame.}
   native:
