@@ -84,8 +84,9 @@ steps:
 - wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
 - pdfcraft_insert_page: null
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
-# Return keyboard ownership from the cascading Insert menu to the page.
-- click: '[data-testid="taoffice-craft"] iframe'
+# A shell iframe click can focus the wrapper without sending a pointer
+# event to PdfCraft. Click inside its document viewport before Undo.
+- craft_canvas_point: {x: 400, y: 300}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
