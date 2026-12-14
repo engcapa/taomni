@@ -69,7 +69,7 @@ steps:
     path: ${fixture.file_open_root}/notes.txt
     sha256: ${fixture.file_open_saved_sha}
 - assert_disabled: '[data-testid="viewer-save"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - wait_for: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-content'
 - assert_count:
@@ -129,7 +129,7 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: file-open-text-save-close.png
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="binary.txt"]'
 - wait_for: '[data-testid="viewer-error"]'
 - click: '[data-testid="viewer-system"]'

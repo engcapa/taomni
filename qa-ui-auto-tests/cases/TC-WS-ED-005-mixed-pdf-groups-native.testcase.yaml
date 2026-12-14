@@ -38,8 +38,8 @@ steps:
     expression: >-
       document.querySelectorAll('.pdf-workspace-surface')[0].dataset.groupId !==
       document.querySelectorAll('.pdf-workspace-surface')[1].dataset.groupId &&
-      Math.abs(document.querySelectorAll('.pdf-workspace-surface iframe')[0].getBoundingClientRect().x -
-      document.querySelectorAll('.pdf-workspace-surface iframe')[1].getBoundingClientRect().x) > 100
+      Math.abs(document.querySelectorAll('.pdf-workspace-surface iframe')[0].getBoundingClientRect().y -
+      document.querySelectorAll('.pdf-workspace-surface iframe')[1].getBoundingClientRect().y) > 100
 - screenshot: workspace-pdf-pair.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
@@ -63,6 +63,6 @@ verification:
     - {step: 28, expectation: The form bytes are unchanged.}
     - {step: 29, expectation: Neither frame raises a runtime error.}
   visual:
-  - {check: Visible split, method: automated, reason: Measure both rendered frames and compare their group identities.}
+  - {check: Visible split, method: automated, reason: Measure both rendered frames and compare their group identities and vertical positions.}
   native:
   - {check: Signed PDF module, method: automated, reason: Install the module and verify both files on disk.}

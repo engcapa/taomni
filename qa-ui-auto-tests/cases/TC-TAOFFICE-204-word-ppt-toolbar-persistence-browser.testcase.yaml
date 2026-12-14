@@ -23,16 +23,16 @@ steps:
 - assert_wordcraft_view: editor
 - craft_toolbar_open_command: {editor: wordcraft, action: add}
 - assert_localstorage: {key: taomni.taoffice.toolbar.docx.v1, contains: file.open}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-reading.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
 - craft_toolbar_open_command: {editor: wordcraft, action: assert}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
 - craft_toolbar_open_command: {editor: deckcraft, action: add}
 - assert_localstorage: {key: taomni.taoffice.toolbar.pptx.v1, contains: app.openDialog}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
 - craft_toolbar_open_command: {editor: deckcraft, action: assert}

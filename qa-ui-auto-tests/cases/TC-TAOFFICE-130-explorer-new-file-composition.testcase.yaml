@@ -33,9 +33,9 @@ steps:
 - assert_visible: '[data-testid="explorer-new-file-dialog"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/新建图片.png', absent: true}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
-- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-raster-size"][data-width="1024"][data-height="768"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="taoffice-raster-size"][data-width="1024"][data-height="768"]', timeout_sec: 60}
 - assert_focus_on: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="新建图片.png"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - click: '[data-testid="explorer-search-clear"]'
 - assert_visible: '[data-testid="explorer-file-row"][data-name="新建图片.png"][aria-selected="true"]'
 - assert_no_runtime_errors: null
