@@ -383,6 +383,7 @@
   ↳ `[data-editor-tab-key$="repo-b/same.txt"]` — alias
   ↳ `[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]` — alias
 - `[data-testid="workspace-editor-view"]` — display [optional] — F25.5.workspace-editor-view
+- `[data-testid="workspace-pdf-group-surface"]` — display [optional] — F25.5.workspace-pdf-group-surface
 - `[data-testid="notepad-open-code-editor"]` — interactive [optional] — F25.5.workspace-open-code
 - `[data-testid="notepad-json-format"]` — interactive [optional] — F25.5.workspace-json-format
 - `[data-testid="code-workspace-editor-tab-strip"]` — display [optional] — F25.5.editor-tab-strip

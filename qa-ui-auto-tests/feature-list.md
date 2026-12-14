@@ -11106,6 +11106,10 @@ controls:
     selector: '[data-testid="workspace-editor-view"]'
     kind: display
     optional: true
+  - id: workspace-pdf-group-surface
+    selector: '[data-testid="workspace-pdf-group-surface"]'
+    kind: display
+    optional: true
   - id: workspace-open-code
     selector: '[data-testid="notepad-open-code-editor"]'
     kind: interactive
