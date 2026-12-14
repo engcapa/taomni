@@ -71,7 +71,7 @@ steps:
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported ODP as PPTX. Complex layouts may change."}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save PPTX copy"}
 - assert_craft_canvas_text: {name: odp-before, contains: "Quarterly review"}
-- craft_canvas_point: {x: 490, y: 215, action: double}
+- click_craft_canvas_text: {name: odp-title-select, contains: Quarterly review, action: double, occurrence: last}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: "Reviewed ODP import"
 - craft_canvas_keys: {keys: [Escape]}

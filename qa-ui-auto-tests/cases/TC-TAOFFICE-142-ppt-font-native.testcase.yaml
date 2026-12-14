@@ -36,10 +36,12 @@ steps:
 - craft_canvas_keys: {keys: [Control+a, Control+b, Control+b, Control+i, Control+u, Control+e], macos_keys: [Meta+a, Meta+b, Meta+b, Meta+i, Meta+u, Meta+e]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Bullets
+- craft_canvas_keys: {keys: [b, u, l, l, e, t, s]}
+- assert_craft_canvas_text: {name: ppt-bullets-command, contains: Bullets}
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: 'Font…'
+- craft_canvas_keys: {keys: [f, o, n, t]}
+- assert_craft_canvas_text: {name: ppt-font-command, contains: Font}
 - craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+z, Control+Shift+z], macos_keys: [Meta+z, Meta+Shift+z]}
@@ -76,17 +78,17 @@ verification:
   - id: native-ppt-text-formatting-roundtrip
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-INP-01, UI-KEY-01, UI-KEY-02, UI-KEY-04, UI-PAT-15]
     requirement: Signed native DeckCraft applies Bold, Italic, Underline, Center align, and Bullets on Slide 2 title, dismisses Font dialog returning focus, verifies Undo/Redo, persists rPr/pPr/buChar in place, and reopens cleanly.
-    actions: [22, 23, 24, 25, 27, 28, 29, 30, 31, 32, 34, 36, 39, 42, 44, 45]
-    results: [26, 33, 35, 37, 38, 40, 43, 46]
+    actions: [22, 23, 24, 25, 27, 28, 30, 31, 32, 34, 36, 38, 41, 44, 46, 47]
+    results: [26, 35, 37, 39, 40, 42, 45, 48]
     checkpoints:
     - {step: 26, expectation: "Applying Bold, Italic, Underline, and Center align marks the presentation dirty."}
-    - {step: 33, expectation: Escape closes Font dialog and exits text editing while keeping focus in the DeckCraft frame.}
-    - {step: 35, expectation: Original ppt-review.pptx bytes remain intact before Save.}
-    - {step: 37, expectation: Shortcut save commits the formatting edits.}
-    - {step: 38, expectation: "Independent OOXML inspection verifies b=1, i=1, u=sng, algn=ctr, buChar, and preserved chart on Slide 2."}
-    - {step: 40, expectation: Closing detaches the DeckCraft editor cleanly.}
-    - {step: 43, expectation: Reopening ppt-review.pptx loads cleanly.}
-    - {step: 46, expectation: Reopened Slide 2 displays Delivery appendix.}
+    - {step: 35, expectation: Escape closes Font dialog and exits text editing while keeping focus in the DeckCraft frame.}
+    - {step: 37, expectation: Original ppt-review.pptx bytes remain intact before Save.}
+    - {step: 39, expectation: Shortcut save commits the formatting edits.}
+    - {step: 40, expectation: "Independent OOXML inspection verifies b=1, i=1, u=sng, algn=ctr, buChar, and preserved chart on Slide 2."}
+    - {step: 42, expectation: Closing detaches the DeckCraft editor cleanly.}
+    - {step: 45, expectation: Reopening ppt-review.pptx loads cleanly.}
+    - {step: 48, expectation: Reopened Slide 2 displays Delivery appendix.}
   visual:
   - {check: "Reopened formatted Slide 2 title", method: automated, reason: "OCR artifact confirms Delivery appendix renders cleanly after reopen."}
   native:

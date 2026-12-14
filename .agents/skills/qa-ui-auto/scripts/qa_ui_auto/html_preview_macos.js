@@ -27,12 +27,17 @@ for (const window of process.windows()) {
     const end=nodes.length;
     for(let index=start;index<end;index++) {
       const node=nodes[index];
-      try {
-        if(node.role()==="AXWebArea") {
+      let role;
+      try { role=node.role(); } catch (_) { continue; }
+      if(role==="AXWebArea") {
+        try {
           const size=node.size(),position=node.position();
           if(Math.abs(size[0]-width)<=4&&Math.abs(size[1]-height)<=4) candidates.push({position,size});
-        }
-      } catch (_) { }
+        } catch (_) { }
+        // Only the outer WebView maps client coordinates. Enumerating document
+        // descendants costs an accessibility round trip per node on every key.
+        continue;
+      }
       try { nodes.push(...node.uiElements()); } catch (_) { }
     }
     start=end;

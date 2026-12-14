@@ -16,6 +16,7 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - press: {selector: '[data-testid="archive-compression-new"]:enabled', key: Enter}
 - assert_focus_on: '[data-testid="archive-compression-format"]'
 - assert_disabled: '[data-testid="archive-compression-submit"]'
@@ -49,20 +50,20 @@ verification:
   - id: archive-new-keyboard
     ui_standard: [UI-SEL-01, UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
     requirement: The New archive dialog owns keyboard focus and publishes the selected files to the chosen ZIP output.
-    actions: [9, 12, 14, 17, 18, 21, 23, 25, 27, 30, 32]
+    actions: [10, 13, 15, 18, 19, 22, 24, 26, 28, 31, 33]
     checkpoints:
-    - {step: 10, expectation: The format selector receives initial focus.}
-    - {step: 11, expectation: Creation requires an input file.}
-    - {step: 13, expectation: Reverse Tab wraps to Cancel.}
-    - {step: 15, expectation: Escape returns focus to New archive.}
-    - {step: 19, expectation: ZIP is the selected output format.}
-    - {step: 20, expectation: The selected input file is listed.}
-    - {step: 22, expectation: Removing the selected file makes creation unavailable.}
-    - {step: 26, expectation: The file chosen in the path prompt is included.}
-    - {step: 31, expectation: The job reports the complete archive path.}
-    - {step: 33, expectation: The published ZIP opens and contains the chosen member.}
-    - {step: 34, expectation: The input file retains its original digest.}
-    results: [10, 11, 13, 15, 19, 20, 22, 26, 31, 33, 34]
+    - {step: 11, expectation: The format selector receives initial focus.}
+    - {step: 12, expectation: Creation requires an input file.}
+    - {step: 14, expectation: Reverse Tab wraps to Cancel.}
+    - {step: 16, expectation: Escape returns focus to New archive.}
+    - {step: 20, expectation: ZIP is the selected output format.}
+    - {step: 21, expectation: The selected input file is listed.}
+    - {step: 23, expectation: Removing the selected file makes creation unavailable.}
+    - {step: 27, expectation: The file chosen in the path prompt is included.}
+    - {step: 32, expectation: The job reports the complete archive path.}
+    - {step: 34, expectation: The published ZIP opens and contains the chosen member.}
+    - {step: 35, expectation: The input file retains its original digest.}
+    results: [11, 12, 14, 16, 20, 21, 23, 27, 32, 34, 35]
   visual:
   - {check: Archive setup and result, method: automated, reason: The case checks active focus and output underneath the originating Explorer pane.}
   native:

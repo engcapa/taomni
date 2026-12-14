@@ -207,6 +207,13 @@ def verify(ctx, args, *, click_text=False):
                 ink.resize((ink.width * scale, ink.height * scale), Image.Resampling.LANCZOS).save(fallback_crop)
             fallback_text = recognize(fallback_crop, "11")
             found = match(fallback_text)
+            if found is None and relative is not None and language == "chi_sim":
+                # Retain the antialiased strokes of small Chinese text. On
+                # macOS the sparse recognizer can read the field border as ink.
+                binary = path.with_suffix(".binary.png")
+                resized.point(lambda value: 0 if value < 220 else 255).save(binary)
+                fallback_text = recognize(binary, "6")
+                found = match(fallback_text)
             if found is None and click_text:
                 # Automatic segmentation can separate a form value or menu item that sparse OCR joins to adjacent chrome.
                 fallback_text = recognize(fallback_crop, "3")

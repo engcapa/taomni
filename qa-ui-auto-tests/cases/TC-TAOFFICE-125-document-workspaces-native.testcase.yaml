@@ -103,7 +103,7 @@ steps:
       document.querySelector('[data-workspace] > .taoffice-ribbon-tabs') === null
 - screenshot: empty-office-toolbar.png
 - native_file_dialog: {kind: open, title: Open file, action: cancel, trigger: '[data-testid="taoffice-open-file"]'}
-- assert_focus_on: '[data-testid="taoffice-open-file"]'
+- assert_focus_on: '[data-testid="taoffice-open-file"]:enabled'
 - native_file_dialog: {kind: open, title: Open file, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/planning-notes.docx'}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-notes.docx"]'
@@ -122,6 +122,7 @@ steps:
     name: word-reading-mode
     contains: Edit Document
     region: {x: -220, y: 24, width: 220, height: 68}
+- craft_canvas_point: {x: 100, y: 160}
 - craft_canvas_keys: {keys: [Escape]}
 - assert_craft_canvas_text:
     name: word-editing-mode
@@ -162,35 +163,35 @@ verification:
   - id: office-toolbar-file-picker
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-TIP-02]
     requirement: The empty workspace exposes one labelled file chooser and the editor owns file opening after a document enters the workspace.
-    actions: [90, 92, 109, 110]
+    actions: [90, 92, 110, 111]
     checkpoints:
     - {step: 5, expectation: The empty Notepad header has no standalone file button.}
     - {step: 88, expectation: The empty Office view shows a named icon and a single top toolbar.}
     - {step: 91, expectation: Cancelling returns focus to the open icon.}
     - {step: 96, expectation: After opening the editor owns the file command.}
-    - {step: 111, expectation: Cancelling the editor's picker returns focus to its frame.}
-    results: [5, 88, 91, 96, 111]
+    - {step: 112, expectation: Cancelling the editor's picker returns focus to its frame.}
+    results: [5, 88, 91, 96, 112]
   - id: word-reading-mode
     ui_standard: [UI-MNU-05]
     requirement: The compact menu exposes File and View during editing and Reading Mode retains the document.
-    actions: [101, 102, 103, 105, 107]
+    actions: [101, 102, 103, 105, 108]
     checkpoints:
     - {step: 101, expectation: File opens from the editor menu and closes with Escape.}
     - {step: 106, expectation: Reading Mode displays the Edit Document action.}
-    - {step: 108, expectation: Escape restores the View ribbon and layout actions.}
-    results: [101, 106, 108]
+    - {step: 109, expectation: Escape restores the View ribbon and layout actions.}
+    results: [101, 106, 109]
   - id: document-tabs
     ui_standard: [UI-TAB-03]
     requirement: Files chosen from an active editor are opened in that workspace under their own names and survive switching out of it.
-    actions: [112, 113, 117, 119, 122, 123]
+    actions: [113, 114, 118, 120, 123, 124]
     checkpoints:
-    - {step: 114, expectation: The second Word document opens in its own tab.}
-    - {step: 116, expectation: Both Word documents remain available.}
-    - {step: 118, expectation: Selecting the first tab makes its document active.}
-    - {step: 120, expectation: The Explorer Notepad pane retains the active recovery document.}
-    - {step: 121, expectation: Explorer retains both Notepad files.}
-    - {step: 125, expectation: The restored Word workspace paints its selected first document.}
-    results: [114, 116, 118, 120, 121, 125]
+    - {step: 115, expectation: The second Word document opens in its own tab.}
+    - {step: 117, expectation: Both Word documents remain available.}
+    - {step: 119, expectation: Selecting the first tab makes its document active.}
+    - {step: 121, expectation: The Explorer Notepad pane retains the active recovery document.}
+    - {step: 122, expectation: Explorer retains both Notepad files.}
+    - {step: 126, expectation: The restored Word workspace paints its selected first document.}
+    results: [115, 117, 119, 121, 122, 126]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks every drawer and Tools destination and reads text from the selected Word canvas.}
   native:

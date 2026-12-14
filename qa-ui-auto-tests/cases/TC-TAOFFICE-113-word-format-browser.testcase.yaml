@@ -70,15 +70,16 @@ steps:
 - assert_wordcraft_paragraph: {index: 2, align: left}
 - press: Mod+z
 - assert_wordcraft_paragraph: {index: 2, align: justify}
-- press: Mod+Home
-- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
-- press: F10
-- press: q
+- press: {key: Mod+Home, delay_ms: 100}
+- assert_wordcraft_state: {selection_text: ''}
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown, delay_ms: 100}
+- press: {key: F10, delay_ms: 100}
+- press: {key: q, delay_ms: 100}
 - type: para.heading2
 - press: Enter
 - assert_wordcraft_paragraph: {index: 1, style: Heading2}
-- press: F10
-- press: q
+- press: {key: F10, delay_ms: 100}
+- press: {key: q, delay_ms: 100}
 - type: para.heading1
 - press: Enter
 - assert_wordcraft_paragraph: {index: 1, style: Heading1}
@@ -140,7 +141,7 @@ verification:
   - id: word-alignment-and-style
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-KEY-06]
     requirement: Alignment shortcuts affect only the active paragraph and paragraph style commands are independently undoable.
-    actions: [51, 55, 57, 59, 61, 63, 64, 65, 68, 70, 73, 75]
+    actions: [51, 55, 57, 59, 61, 63, 65, 66, 69, 71, 74, 76]
     checkpoints:
     - {step: 52, expectation: Center alignment keeps editor frame focus.}
     - {step: 53, expectation: Paragraph 2 becomes centered.}
@@ -149,22 +150,22 @@ verification:
     - {step: 58, expectation: Justify updates paragraph 2.}
     - {step: 60, expectation: Align Left returns paragraph 2 to left.}
     - {step: 62, expectation: Undo restores Justify alignment.}
-    - {step: 69, expectation: Applying Heading 2 styles paragraph 1.}
-    - {step: 74, expectation: Applying Heading 1 replaces Heading 2 on paragraph 1.}
-    - {step: 76, expectation: Undo restores Heading 2 on paragraph 1.}
-    results: [52, 53, 54, 56, 58, 60, 62, 69, 74, 76]
+    - {step: 70, expectation: Applying Heading 2 styles paragraph 1.}
+    - {step: 75, expectation: Applying Heading 1 replaces Heading 2 on paragraph 1.}
+    - {step: 77, expectation: Undo restores Heading 2 on paragraph 1.}
+    results: [52, 53, 54, 56, 58, 60, 62, 70, 75, 77]
   - id: word-edit-mixed-format-in-place
     ui_standard: [UI-FOC-02, UI-INP-06, UI-KEY-02, UI-PAT-15]
     requirement: Chinese IME composition replaces text across mixed formatting runs without splitting the paragraph, and Undo restores the exact text and 18pt run formatting.
-    actions: [84, 96, 99]
+    actions: [85, 97, 100]
     checkpoints:
-    - {step: 83, expectation: Find selects the full Owner approval sentence before narrowing to the prefix.}
-    - {step: 95, expectation: Selection crosses the run boundary to include the trailing space.}
-    - {step: 97, expectation: IME commit preserves WordCraft editor focus.}
-    - {step: 98, expectation: The composed Chinese text replaces the selected range cleanly.}
-    - {step: 100, expectation: One Undo restores the original sentence and its 18pt bold strikethrough run.}
-    - {step: 101, expectation: The original DOCX file remains byte-identical before Save.}
-    results: [83, 95, 97, 98, 100, 101]
+    - {step: 84, expectation: Find selects the full Owner approval sentence before narrowing to the prefix.}
+    - {step: 96, expectation: Selection crosses the run boundary to include the trailing space.}
+    - {step: 98, expectation: IME commit preserves WordCraft editor focus.}
+    - {step: 99, expectation: The composed Chinese text replaces the selected range cleanly.}
+    - {step: 101, expectation: One Undo restores the original sentence and its 18pt bold strikethrough run.}
+    - {step: 102, expectation: The original DOCX file remains byte-identical before Save.}
+    results: [84, 96, 98, 99, 101, 102]
   visual:
   - {check: "Mixed character formatting, alignment and heading style", method: automated, reason: The screenshot captures the formatted WordCraft document canvas.}
   native:

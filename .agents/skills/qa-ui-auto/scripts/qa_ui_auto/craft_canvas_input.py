@@ -67,7 +67,13 @@ def paste(ctx, text):
     host_clipboard.set_text(text)
     if host_clipboard.get_text() != text:
         raise StepError("Craft canvas paste: OS clipboard read-back differs from the requested text")
-    return native_paste.run(ctx, {"selector": SELECTOR})
+    result = native_paste.run(ctx, {"selector": SELECTOR})
+    if platform.system() == "Darwin":
+        # System Events acknowledges Cmd+V before WKWebView processes the
+        # paste. Match OfficeWindow.input's settling time before another key
+        # can move focus or dismiss the dialog.
+        time.sleep(0.3)
+    return result
 
 
 def keys(ctx, args):
