@@ -16,7 +16,10 @@ import { officeFileTypes } from "../../lib/openFile/documentCreation";
 import { EXPLORER_TEXT_FILE_TYPES } from "./explorerFileTypes";
 import { useArchiveCompression } from "../viewer/ArchiveCompression";
 
-export function ExplorerCommandBar({ path, workspaceId, selected, operations, onOpenTerminal, onOpenExplorer, previewVisible, onTogglePreview, navigationId, onToggleNavigation }: {
+export function ExplorerCommandBar({ gitToolbar, dockVisible, onToggleDock, path, workspaceId, selected, operations, onOpenTerminal, onOpenExplorer, previewVisible, onTogglePreview, navigationId, onToggleNavigation }: {
+  gitToolbar: (node: HTMLSpanElement | null) => void;
+  dockVisible: boolean;
+  onToggleDock: () => void;
   path: string; workspaceId?: string; selected: FileEntry[]; operations: ExplorerOperations;
   onOpenTerminal: (path: string) => void; onOpenExplorer: (path: string, forceNew?: boolean) => void;
   previewVisible: boolean; onTogglePreview: () => void;
@@ -80,6 +83,11 @@ export function ExplorerCommandBar({ path, workspaceId, selected, operations, on
         {preferences.navVisible ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
       </button>
       <button type="button" className="ex-cbtn pri" data-testid="explorer-cmd-new" disabled={operations.busy || !path} onClick={(event) => show(event, newMenu)}><Plus />{label("新建", "New")}<ChevronDown className="ex-car" /></button>
+      <button type="button" data-testid="explorer-cmd-local-terminal" disabled={!path}
+        className={`ex-cbtn ${dockVisible ? "on" : ""}`} aria-pressed={dockVisible}
+        title={dockVisible ? label("收起本地终端", "Hide local terminal") : label("在当前目录打开本地终端", "Open a local terminal in this folder")}
+        onClick={onToggleDock}><Terminal aria-hidden="true" />{label("本地终端", "Local terminal")}</button>
+      <span className="inline-flex shrink-0" ref={gitToolbar} />
       <span className="ex-vsep" />
       <button type="button" className="ex-cbtn" {...compression.controls} data-testid="archive-compression-new">
         {label("新建归档…", "New archive…")}
@@ -99,7 +107,7 @@ export function ExplorerCommandBar({ path, workspaceId, selected, operations, on
       <span className="ex-sp" />
       <IconButton className="ex-cbtn icon" data-testid="explorer-global-file-search" label={t("fileSearch.title")}
         onClick={(event) => setFileSearch({ trigger: event.currentTarget, path })}><Search /></IconButton>
-      <IconButton type="button" className="ex-cbtn icon" data-testid="explorer-cmd-terminal" label={label("在此处打开终端", "Open terminal here")} disabled={!path} onClick={() => onOpenTerminal(path)}><Terminal /></IconButton>
+      <IconButton type="button" className="ex-cbtn icon" data-testid="explorer-cmd-terminal" label={label("在会话标签页打开终端", "Open terminal in a session tab")} disabled={!path} onClick={() => onOpenTerminal(path)}><Terminal /></IconButton>
       <IconButton type="button" className="ex-cbtn icon" data-testid="explorer-cmd-newtab" label={label("在新的 Explorer 标签中打开此目录", "Open current folder in new Explorer tab")} disabled={!path} onClick={() => onOpenExplorer(path, true)}><ExternalLink /></IconButton>
       <button type="button" className={`ex-cbtn ${previewVisible ? "on" : ""}`} data-testid="explorer-cmd-preview" title={label("预览窗格 (Alt+P)", "Preview pane (Alt+P)")} aria-pressed={preferences.preview} onClick={onTogglePreview}><PanelRight />{label("预览", "Preview")}</button>
       <IconButton type="button" className="ex-cbtn icon" data-testid="explorer-cmd-more" label={label("更多", "More")} onClick={(event) => show(event, moreMenu)}><MoreHorizontal /></IconButton>

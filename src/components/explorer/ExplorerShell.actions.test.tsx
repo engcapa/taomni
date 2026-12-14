@@ -40,6 +40,19 @@ describe("Explorer mounted context and command workflows", () => {
     expect(screen.getByTestId("explorer-terminal-dock")).toBeVisible();
   });
 
+  it("keeps a local terminal dock in Explorer when Sessions also offers an external terminal", async () => {
+    const { props } = await mountShell();
+    const toggle = screen.getByTestId("explorer-cmd-local-terminal");
+    fireEvent.click(toggle);
+    const dock = screen.getByTestId("explorer-terminal-dock");
+    expect(dock).toBeVisible();
+    fireEvent.click(toggle);
+    expect(dock).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("explorer-terminal-dock")).toBe(dock);
+    expect(props.onOpenTerminal).not.toHaveBeenCalled();
+  });
+
   it("right-click preserves multi-selection, disables multi-rename and copies only effective targets", async () => {
     await mountShell();
     fireEvent.click(row("alpha.txt")); fireEvent.click(row("beta.md"), { ctrlKey: true });

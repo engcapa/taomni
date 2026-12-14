@@ -219,8 +219,8 @@ export function GitPanelView(inputs: GitPanelViewProps) {
       data-testid="git-panel"
       className="h-full w-full min-h-0 flex flex-col bg-[var(--taomni-bg)] text-[var(--taomni-text)]"
     >
-      <header className={`${embedded ? "h-9 px-2" : "h-10 px-3"} shrink-0 flex items-center gap-2 border-b border-[var(--taomni-divider)] bg-[var(--taomni-quick-bg)]`}>
-        {embedded ? (
+      <header className={`${compact ? "min-h-9 flex-wrap px-1 py-1" : embedded ? "h-9 px-2" : "h-10 px-3"} shrink-0 flex items-center gap-2 border-b border-[var(--taomni-divider)] bg-[var(--taomni-quick-bg)]`}>
+        {compact ? null : embedded ? (
           <span className="max-w-40 truncate text-ui-small text-[var(--taomni-text-muted)]" title={repoRoot}>
             {repoName}
           </span>
@@ -270,7 +270,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
         {workspaceHeader?.actionControls ?? (
           <>
             <select
-              className="taomni-input h-7 w-32"
+              className={compact ? "taomni-input h-7 w-24" : "taomni-input h-7 w-32"}
               value={remoteName}
               onChange={(event) => setRemoteName(event.target.value)}
               disabled={!snapshot?.remotes.length}
@@ -296,7 +296,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
         )}
       </header>
 
-      <nav className="h-9 shrink-0 flex items-center gap-1 px-3 border-b border-[var(--taomni-divider)]">
+      <nav className="min-h-9 shrink-0 flex flex-wrap items-center gap-1 px-1 border-b border-[var(--taomni-divider)]">
         {((compact ? ["changes", "log", "branches", "stash"] : ["changes", "log", "branches", "tags", "stash", "settings"]) as GitView[]).map((item) => (
           <button
             key={item}
@@ -304,7 +304,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
             data-testid={item === "log" ? "git-log-tab" : `git-${item}-tab`}
             data-git-view={item}
             aria-pressed={view === item}
-            className={`h-7 px-3 rounded text-ui-body capitalize ${view === item ? "bg-[var(--taomni-accent)] text-white" : "hover:bg-[var(--taomni-hover)]"}`}
+            className={`h-7 ${compact ? "px-1" : "px-3"} rounded text-ui-body capitalize ${view === item ? "bg-[var(--taomni-accent)] text-white" : "hover:bg-[var(--taomni-hover)]"}`}
             onClick={() => switchView(item)}
           >
             {item}
@@ -382,6 +382,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
               <div className="h-full min-h-0" style={{ display: view === "changes" ? "block" : "none" }}>
                 {changesView ?? (
                   <ChangesView
+                    compact={compact}
                     changes={changesList}
                     treeMode={treeMode}
                     setTreeMode={setTreeMode}

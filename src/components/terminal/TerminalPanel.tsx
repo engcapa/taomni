@@ -131,7 +131,8 @@ export function TerminalPanel({
   ].filter(Boolean).join(" ");
   const resolvedTheme = panel.resolvePanelTheme(panel.themeName);
 
-  return <div className="relative flex h-full min-w-0">
+  return <GitSidebar active={visible}
+    repoRoot={!hideGitSidebar && panel.isLocal && interaction.gitState.kind === "repo" ? interaction.gitState.repoRoot : undefined}>
     <div className="min-w-0 flex-1"><TerminalPanelView
     panel={panel}
     activeForShortcuts={activeForShortcuts}
@@ -149,10 +150,7 @@ export function TerminalPanel({
     highlights={highlights}
     ssh={ssh}
   /></div>
-    {!hideGitSidebar && panel.isLocal && interaction.gitState.kind === "repo" && (
-      <GitSidebar active={visible} repoRoot={interaction.gitState.repoRoot} />
-    )}
-  </div>;
+  </GitSidebar>;
 }
 
 

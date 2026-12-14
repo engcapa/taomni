@@ -1392,6 +1392,7 @@
 - `[data-testid="explorer-cmd-preview"]` — interactive — F-EXPLORER-1.explorer-cmd-preview
 - `[data-testid="explorer-cmd-rename"]` — interactive — F-EXPLORER-1.explorer-cmd-rename
 - `[data-testid="explorer-cmd-sort"]` — interactive — F-EXPLORER-1.explorer-cmd-sort
+- `[data-testid="explorer-cmd-local-terminal"]` — interactive — F-EXPLORER-1.explorer-cmd-local-terminal
 - `[data-testid="explorer-cmd-terminal"]` — interactive — F-EXPLORER-1.explorer-cmd-terminal
 - `[data-testid="explorer-cmd-view"]` — interactive — F-EXPLORER-1.explorer-cmd-view
 - `[data-testid="explorer-column-mtime"]` — interactive — F-EXPLORER-1.explorer-column-mtime
@@ -1537,6 +1538,7 @@
   ↳ `[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]` — alias
 - `[data-testid="explorer-context-import-markdown"]` — interactive — F-FILEOPEN-1.explorer-context-import-markdown
 - `[data-testid="markdown-import"]` — interactive — F-FILEOPEN-1.markdown-import
+- `[data-git-sidebar-resize="true"]` — interactive — F-FILEOPEN-1.git-sidebar-resize
 - `[data-testid="git-sidebar-show"]` — interactive — F-FILEOPEN-1.git-sidebar-show
 - `[data-testid="git-sidebar-hide"]` — interactive — F-FILEOPEN-1.git-sidebar-hide
 - `[data-testid="terminal-context-sftp"]` — interactive — F-FILEOPEN-1.terminal-context-sftp

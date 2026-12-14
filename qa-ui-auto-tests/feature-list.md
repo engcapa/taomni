@@ -16760,6 +16760,9 @@ controls:
   - id: explorer-cmd-sort
     selector: '[data-testid="explorer-cmd-sort"]'
     kind: interactive
+  - id: explorer-cmd-local-terminal
+    selector: '[data-testid="explorer-cmd-local-terminal"]'
+    kind: interactive
   - id: explorer-cmd-terminal
     selector: '[data-testid="explorer-cmd-terminal"]'
     kind: interactive
@@ -17360,6 +17363,9 @@ controls:
     kind: interactive
   - id: markdown-import
     selector: '[data-testid="markdown-import"]'
+    kind: interactive
+  - id: git-sidebar-resize
+    selector: '[data-git-sidebar-resize="true"]'
     kind: interactive
   - id: git-sidebar-show
     selector: '[data-testid="git-sidebar-show"]'
