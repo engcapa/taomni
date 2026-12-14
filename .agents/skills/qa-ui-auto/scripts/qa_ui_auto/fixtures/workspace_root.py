@@ -53,9 +53,14 @@ def setup(ctx: Any) -> None:
         # Preserve the fixture's declared LF bytes on Windows; text-mode
         # writes would silently translate them to CRLF before the app opens it.
         dest = root / name
-        if dest.exists() and dest.resolve().name != name:
-            continue
-        dest.write_bytes(content.encode("utf-8"))
+        # On case-insensitive APFS, resolve() can echo the requested spelling.
+        # The first spelling owns the bytes even if both names resolve to it.
+        try:
+            with dest.open("xb") as stream:
+                stream.write(content.encode("utf-8"))
+        except FileExistsError:
+            if name != "a.java" or not dest.samefile(root / "A.java"):
+                raise
     values: dict[str, str] = getattr(ctx, "values")
     # These values are interpolated into JSON localStorage payloads and CSS
     # selectors. Slash-separated absolute paths work on Windows and POSIX.

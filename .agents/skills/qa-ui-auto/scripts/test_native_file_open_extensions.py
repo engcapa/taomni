@@ -89,6 +89,24 @@ class NativeFileDialogTests(unittest.TestCase):
 
 
 class GlobalEntryContracts(unittest.TestCase):
+    def test_terminal_context_click_carries_its_own_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = SimpleNamespace(
+                execute=Mock(return_value={"x": 20, "y": 40, "hit": True}),
+                request=Mock(), endpoint=lambda path: path,
+            )
+            ctx = SimpleNamespace(case_dir=Path(tmp), session=session)
+            with patch("qa_ui_auto.deadline.budget_time.sleep"):
+                terminal_file_link.native(ctx, {"selector": "#terminal", "action": "context"})
+            calls = session.request.call_args_list
+            self.assertEqual(calls[-2].args[2]["actions"][0]["actions"], [
+                {"type": "pointerMove", "origin": "viewport", "x": 20, "y": 40, "duration": 0},
+                {"type": "pointerDown", "button": 2},
+                {"type": "pointerUp", "button": 2},
+            ])
+            self.assertEqual(calls[-1].args, ("DELETE", "/actions"))
+
+
     def test_native_terminal_click_uses_one_synchronized_pointer_with_modifier_and_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             session=SimpleNamespace(execute=Mock(return_value={'x':20,'y':40,'width':800,'height':400,'hit':True}),request=Mock(),endpoint=lambda path:path)
