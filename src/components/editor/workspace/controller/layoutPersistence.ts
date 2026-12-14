@@ -1,3 +1,4 @@
+import { layoutEntries } from "../documents/mixedLayout";
 import { type BottomDockTabId, type CodeWorkspaceEditorGroupState, type EditorGroupId, type EditorSplitOrientation, type RightPaneTabId } from "../../../../stores/codeWorkspaceStore";
 import { type WorkspaceTabPolicyV3 } from "../workspaceTabPolicy";
 import { enrichViewStatesWithIdentity, snapshotFromWorkspaceUi, writeWorkspaceLayoutSnapshot, type WorkspaceViewStates } from "../workspaceLayoutPersistence";
@@ -47,6 +48,7 @@ export function createPersistWorkspaceLayoutNow(controllerContext: PersistWorksp
             : group.previewKey,
         }]),
     ) as typeof controllerContext.editorGroups;
+    const entries = layoutEntries(persistableGroups, controllerContext.workspaceUi.workspaceEntries ?? {});
     writeWorkspaceLayoutSnapshot(targetInstanceId, snapshotFromWorkspaceUi({
       bottomDockOpen: controllerContext.bottomDockOpen,
       bottomDockTab: controllerContext.bottomDockTab,
@@ -67,6 +69,7 @@ export function createPersistWorkspaceLayoutNow(controllerContext: PersistWorksp
         (fileKey) => controllerContext.openFilesRef.current[fileKey]?.text,
       ),
     }), {
+      entries: Object.keys(entries).length ? entries : undefined,
       // §8.17.4 step 3: persistence refusals surface as a recovery
       // diagnostic, not only a console line.
       onIssue: (message) => controllerContext.setStatusMessage(message),

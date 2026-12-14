@@ -1,4 +1,4 @@
-"""Trusted modifier-click at the real terminal's passive search-highlight geometry."""
+"""Trusted pointer input at the real terminal's passive search-highlight geometry."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ from .steps import StepError
 
 
 def validate(args):
-    if not isinstance(args, dict) or set(args) != {"selector"} or not isinstance(args["selector"], str) or not args["selector"]:
+    if not isinstance(args, dict) or set(args) - {"selector", "action"} or args.get("action", "modifier") not in ("modifier", "context") or "selector" not in args or not isinstance(args["selector"], str) or not args["selector"]:
         raise StepError("terminal_file_link: expected selector with one active terminal search hit")
     return args["selector"]
 
@@ -25,7 +25,8 @@ def run(ctx, args, mode):
     selector = validate(args)
     if getattr(ctx, "dry_run", False):
         return "dry-run; no terminal file link activation"
-    observation = {"mode": mode, "selector": selector, "trustedPointer": True, "passed": False}
+    action = args.get("action", "modifier")
+    observation = {"action": action, "mode": mode, "selector": selector, "trustedPointer": True, "passed": False}
     if mode == "native":
         point = ctx.session.execute(GEOMETRY.replace("arguments[0]", json.dumps(selector)))
     else:
@@ -52,6 +53,21 @@ def run(ctx, args, mode):
                 time.sleep(.05)
             ctx.session.request("POST", ctx.session.endpoint("/actions"), {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": [{"type": "pointerMove", "origin": "viewport", "x": round(point["x"]), "y": round(point["y"]), "duration": 0}]}]})
             time.sleep(.2)
+        if action != "modifier":
+            if mode == "browser":
+                ctx.page.mouse.click(point["x"], point["y"], button="right")
+            else:
+                from contextlib import suppress
+                from native_webdriver_transport import WebDriverError
+                pointer = {"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
+                           "actions": [{"type": "pointerDown", "button": 2}, {"type": "pointerUp", "button": 2}]}
+                try:
+                    ctx.session.request("POST", ctx.session.endpoint("/actions"), {"actions": [pointer]})
+                finally:
+                    with suppress(WebDriverError):
+                        ctx.session.request("DELETE", ctx.session.endpoint("/actions"))
+            observation["passed"] = True
+            return "Terminal path context menu opened"
         if mode == "browser":
             ctx.page.keyboard.down(modifier)
             try:

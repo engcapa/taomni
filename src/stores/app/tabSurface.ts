@@ -1,13 +1,25 @@
 import type { Tab } from "../../types";
-import { isDocumentWorkspace, officeToolWorkspaces } from "../../lib/documentWorkspaces";
+import { isDocumentWorkspace, officeToolWorkspaces, type DocumentWorkspace } from "../../lib/documentWorkspaces";
 import { sidebarRailGroup } from "../sidebarRailPolicy";
 import type { AppState, SideTab } from "./types";
 
-export function toolWorkspace(tab?: Tab) {
+export function toolWorkspace(tab?: Tab): DocumentWorkspace | undefined {
   return tab?.type === "placeholder" && officeToolWorkspaces.find(([id]) => id === tab.id)?.[0] || undefined;
 }
 
-export function tabSurface(tab: Tab) {
+export function isToolDocumentWorkspace(workspace?: string): workspace is DocumentWorkspace {
+  return !!workspace && officeToolWorkspaces.some(([id]) => id === workspace);
+}
+
+export function isSingletonPlaceholderTab(tab: Tab): boolean {
+  if (tab.type === "welcome" || tab.type === "servers") return true;
+  if (tab.type === "placeholder") {
+    return tab.id === "network-tools" || Boolean(toolWorkspace(tab));
+  }
+  return false;
+}
+
+export function tabSurface(tab: Tab): SideTab {
   switch (tab.type) {
     case "welcome": return "home";
     case "mail":
@@ -23,6 +35,19 @@ export function tabSurface(tab: Tab) {
   }
 }
 
+export function activeDocumentWorkspace(
+  app: Pick<AppState, "activeSideTab" | "tabs" | "activeTabId">,
+): DocumentWorkspace | undefined {
+  if (isDocumentWorkspace(app.activeSideTab)) {
+    return app.activeSideTab;
+  }
+  if (app.activeSideTab === "tools") {
+    const active = app.tabs.find((tab) => tab.id === app.activeTabId);
+    return toolWorkspace(active);
+  }
+  return undefined;
+}
+
 export function surfaceTabs(tabs: Tab[], mode: SideTab) {
   const surface = mode === "tools" || mode === "taoffice-mail" ? mode : "sessions";
   return tabs.filter((tab) => tabSurface(tab) === surface);
@@ -34,7 +59,8 @@ export function selectSurface(s: AppState, mode: SideTab, target?: Tab): Partial
   const active = s.tabs.find((tab) => tab.id === s.activeTabId);
   const lastSurfaceTabs = { ...s.lastSurfaceTabs };
   if (active && active.type !== "welcome") lastSurfaceTabs[tabSurface(active)] = active.id;
-  const sessionsSidebarCollapsed = s.activeSideTab === "sessions" && active && tabSurface(active) === "sessions"
+  // Record sidebar preference whenever leaving Sessions, including when Sessions is empty.
+  const sessionsSidebarCollapsed = s.activeSideTab === "sessions"
     ? s.sidebarCollapsed : s.sessionsSidebarCollapsed;
   const common = { activeSideTab: mode, lastSurfaceTabs, sessionsSidebarCollapsed,
     ...(mode !== s.activeSideTab ? { tabFilter: null } : {}) };

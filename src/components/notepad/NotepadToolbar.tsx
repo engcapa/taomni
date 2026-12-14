@@ -85,6 +85,7 @@ export function NotepadToolbar({
   recordingMacro,
   syncScroll = false,
   hasRecordedBuffer = false,
+  embeddedInWorkspace = false,
   onCommand,
 }: {
   dirty: boolean;
@@ -98,13 +99,16 @@ export function NotepadToolbar({
   recordingMacro: boolean;
   syncScroll?: boolean;
   hasRecordedBuffer?: boolean;
+  /** Code Workspace owns splitting for embedded editors (in-tab split is hidden). */
+  embeddedInWorkspace?: boolean;
   disabled?: boolean;
   onCommand: (commandId: string) => void;
 }) {
   const label = useViewerLabels();
 
   return (
-    <div className="np-toolbar" role="toolbar" aria-label="Notepad Toolbar" data-testid="notepad-toolbar">
+    <div className="np-toolbar" role="toolbar" aria-label="Notepad Toolbar" data-testid="notepad-toolbar"
+      data-embedded={embeddedInWorkspace || undefined}>
       {/* File group */}
       <NotepadToolButton testId="notepad-tool-new" title={label("新建", "New")} command="file.new" onCommand={onCommand}>
         <FilePlus size={15} />
@@ -208,29 +212,32 @@ export function NotepadToolbar({
 
       <span className="np-tool-sep" />
 
-      {/* Split group */}
-      <NotepadToolButton
-        testId="notepad-tool-split"
-        title={label("分屏（标签内）", "Split (in Tab)")}
-        command="view.toggleSplit"
-        pressed={split}
-        toggle
-        onCommand={onCommand}
-      >
-        <Columns2 size={15} />
-      </NotepadToolButton>
-      <NotepadToolButton
-        testId="notepad-tool-sync-scroll"
-        title={label("同步滚动", "Sync Scroll")}
-        command="view.toggleSyncV"
-        pressed={syncScroll}
-        toggle
-        onCommand={onCommand}
-      >
-        <Link2 size={15} />
-      </NotepadToolButton>
-
-      <span className="np-tool-sep" />
+      {/* Split group — hidden when workspace layout owns splitting */}
+      {!embeddedInWorkspace && (
+        <>
+          <NotepadToolButton
+            testId="notepad-tool-split"
+            title={label("分屏（标签内）", "Split (in Tab)")}
+            command="view.toggleSplit"
+            pressed={split}
+            toggle
+            onCommand={onCommand}
+          >
+            <Columns2 size={15} />
+          </NotepadToolButton>
+          <NotepadToolButton
+            testId="notepad-tool-sync-scroll"
+            title={label("同步滚动", "Sync Scroll")}
+            command="view.toggleSyncV"
+            pressed={syncScroll}
+            toggle
+            onCommand={onCommand}
+          >
+            <Link2 size={15} />
+          </NotepadToolButton>
+          <span className="np-tool-sep" />
+        </>
+      )}
 
       {/* Macro group */}
       <NotepadToolButton

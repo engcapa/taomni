@@ -1,0 +1,96 @@
+id: TC-WS-ED-003
+title: Restore Markdown and text from a mixed layout after reloading the window
+description: Restore Markdown and text from a mixed layout after reloading the window
+modes:
+- native
+covers:
+- F25.1
+- F25.5
+- F-WS-2
+- F-FILEOPEN-1
+tags:
+- workspace
+- file-open
+- ui-contract
+fixtures:
+- reset_db
+- file_open_files
+ui_standard: &id001
+- UI-SRF-01
+- UI-TAB-03
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-atlas-editors
+- seed_storage:
+    key: taomni.platformWorkspaces.v1
+    value: ${fixture.file_open_workspace}
+- reload_window: null
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="notes.txt"]'
+- assert_text:
+    selector: '[data-testid="workspace-editor-view"][data-editor-kind="notepad"][data-active-group="true"] .cm-content'
+    contains: File open original
+    timeout_sec: 45
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="guide.mdown"]'
+- wait_for: '[data-testid="workspace-editor-view"][data-editor-kind="markdown"][data-active-group="true"] [data-testid="markdown-editor"]'
+- wait: 2
+- assert_localstorage:
+    key: taomni.codeWorkspace.layout.v3.platform:default-workspace
+    contains: guide.mdown
+- reload_window: null
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="workspace-editor-view"][data-editor-kind="markdown"][data-active-group="true"] [data-testid="markdown-editor"]'
+- click: '[data-editor-tab-key$=":notes.txt"]'
+- assert_text:
+    selector: '[data-testid="workspace-editor-view"][data-editor-kind="notepad"][data-active-group="true"] .cm-content'
+    contains: File open original
+    timeout_sec: 45
+- assert_count:
+    selector: '[data-editor-tab-key$=":guide.mdown"]'
+    equal: 1
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: mixed-view
+    ui_standard: *id001
+    requirement: Restore Markdown and text from a mixed layout after reloading the window
+    actions:
+    - 7
+    - 9
+    - 13
+    - 14
+    - 16
+    results:
+    - 8
+    - 10
+    - 12
+    - 15
+    - 17
+    - 18
+    - 19
+    checkpoints:
+    - step: 8
+      expectation: Text appears in Notepad.
+    - step: 10
+      expectation: The mdown file opens in Markdown.
+    - step: 12
+      expectation: The layout contains the Markdown entry.
+    - step: 15
+      expectation: Markdown is active after reload.
+    - step: 17
+      expectation: The restored Notepad has its text.
+    - step: 18
+      expectation: Only one Markdown tab exists.
+    - step: 19
+      expectation: No unhandled renderer errors.
+  visual:
+  - check: Active editor contents
+    method: automated
+    reason: Assert visible content inside the selected group.
+  native:
+  - check: Local workspace files
+    method: automated
+    reason: Native coverage uses TC-WS-ED-002 and TC-WS-ED-003.

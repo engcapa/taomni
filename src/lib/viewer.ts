@@ -66,8 +66,8 @@ export interface ViewerWriteAck { hash: string; size: number; mtime: number }
 export interface ViewerTextChunk { content: string; nextOffset: number; eof: boolean }
 export interface ViewerTemp { path: string; token: string }
 
-export function viewerStat(path: string): Promise<ViewerStat> {
-  return invoke("viewer_stat", { path });
+export function viewerStat(path: string, root?: string): Promise<ViewerStat> {
+  return invoke("viewer_stat", root ? { path, root } : { path });
 }
 export function viewerReadText(path: string, maxBytes = VIEWER_TEXT_EDIT_LIMIT, encoding?: string): Promise<ViewerTextData> {
   return invoke("viewer_read_text", { path, maxBytes, encoding });

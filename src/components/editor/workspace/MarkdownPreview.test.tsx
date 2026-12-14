@@ -6,8 +6,13 @@ import type { OpenFileState } from "./codeWorkspaceModel";
 
 const calls = vi.hoisted(() => ({ render: vi.fn() }));
 vi.mock("./model/mermaid", () => ({ renderMermaid: calls.render }));
-vi.mock("./codeWorkspaceModel", () => ({ hashString: (value: string) => value.length,
-  errorMessage: String, exportMermaidPng: vi.fn(), exportMermaidSvg: vi.fn() }));
+vi.mock("./codeWorkspaceModel", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./codeWorkspaceModel")>()),
+  hashString: (value: string) => value.length,
+  errorMessage: String,
+  exportMermaidPng: vi.fn(),
+  exportMermaidSvg: vi.fn(),
+}));
 
 afterEach(() => { cleanup(); delete document.documentElement.dataset.appTheme; vi.clearAllMocks(); });
 

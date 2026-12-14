@@ -1,5 +1,5 @@
 id: TC-FILE-OPEN-011
-title: Native local terminal modifier-click opens the local file in Tao Notepad
+title: Native local terminal context menu action opens the local file in Tao Notepad
 description: AC18/22. Creates a real local PTY through New Local Terminal, changes into the disposable host folder and types a portable echo of
   its short relative file path (avoiding terminal-wrap truncation), uses actual terminal Find only to locate the rendered output and trusted Ctrl/Cmd-clicks
   the real xterm link. Tao Notepad content and independent host bytes prove the target. Repeating through the same terminal activates the only document;
@@ -57,7 +57,9 @@ steps:
     key: Enter
 - wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"] [data-testid="terminal-search-hit-active"]'
 - terminal_file_link:
+    action: context
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"]'
+- click: '[data-testid="terminal-context-open-file"]'
 - wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
 - assert_items:
     selector: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-line'
@@ -80,7 +82,9 @@ steps:
     name: data-active
     equals: 'true'
 - terminal_file_link:
+    action: context
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"]'
+- click: '[data-testid="terminal-context-open-file"]'
 - wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
 - assert_count:
     selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
@@ -116,7 +120,7 @@ verification:
   requirements:
   - id: R1
     ui_standard: [UI-PAT-15]
-    requirement: Real local terminal path modifier-click opens the actual file in its independent workspace and preserves host bytes.
+    requirement: Real local terminal path context menu action opens the actual file in its independent workspace and preserves host bytes.
     actions:
     - 4
     - 8
@@ -124,51 +128,53 @@ verification:
     - 11
     - 12
     - 14
+    - 15
     checkpoints:
     - step: 5
       expectation: A real native local PTY reaches idle prompt readiness.
-    - step: 15
-      expectation: Tao Notepad displays the active document.
     - step: 16
-      expectation: Viewer editor contains the complete actual file contents.
+      expectation: Tao Notepad displays the active document.
     - step: 17
-      expectation: Independent host SHA256 remains original.
+      expectation: Viewer editor contains the complete actual file contents.
     - step: 18
+      expectation: Independent host SHA256 remains original.
+    - step: 19
       expectation: First terminal activation creates one viewer.
     results:
-    - 15
     - 16
     - 17
     - 18
+    - 19
   - id: R2
     ui_standard: [UI-PNL-08, UI-PAT-15]
     requirement: Repeated link activation dedupes the same scope and closing its viewer preserves a working native terminal.
     actions:
-    - 19
+    - 20
+    - 24
+    - 25
+    - 29
+    - 30
+    - 33
+    checkpoints:
+    - step: 23
+      expectation: Manual return to the terminal remains active beyond the former 3-second delayed viewer activation window.
+    - step: 27
+      expectation: The second trusted activation reuses the only viewer.
+    - step: 28
+      expectation: Reused host retains exact file content.
+    - step: 34
+      expectation: Anchored output proves a separate command actually executed after viewer close.
+    - step: 35
+      expectation: Entry and close lifecycle left host file bytes unchanged.
+    - step: 36
+      expectation: No uncaught runtime exception across terminal/viewer activation.
+    results:
     - 23
     - 27
     - 28
-    - 31
-    checkpoints:
-    - step: 22
-      expectation: Manual return to the terminal remains active beyond the former 3-second delayed viewer activation window.
-    - step: 25
-      expectation: The second trusted activation reuses the only viewer.
-    - step: 26
-      expectation: Reused host retains exact file content.
-    - step: 32
-      expectation: Anchored output proves a separate command actually executed after viewer close.
-    - step: 33
-      expectation: Entry and close lifecycle left host file bytes unchanged.
-    - step: 34
-      expectation: No uncaught runtime exception across terminal/viewer activation.
-    results:
-    - 22
-    - 25
-    - 26
-    - 32
-    - 33
     - 34
+    - 35
+    - 36
   visual:
   - check: Terminal link activation and viewer chrome
     method: manual
@@ -176,7 +182,7 @@ verification:
   native:
   - check: Local PTY, actual terminal link and disk target
     method: automated
-    reason: Real shell output plus trusted xterm modifier-click and independent host bytes.
+    reason: Real shell output plus trusted xterm context menu action and independent host bytes.
   - check: Physical OS keyboard/menu accelerator delivery
     method: manual
     reason: W3C pointer/key actions prove packaged WebView routing, not physical OS input.

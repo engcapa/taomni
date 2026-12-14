@@ -1,3 +1,4 @@
+import { requestMarkdownJump } from "../markdownLinks";
 import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
@@ -19,9 +20,38 @@ import { isDocumentWorkspace } from "../documentWorkspaces";
 import { openDocumentWorkspace } from "./openDocumentWorkspace";
 import { documentProvider } from "./documentProvider";
 import { isProjectXml } from "./projectXml";
+import { workspaceEditorInstanceId } from "../workspaceRuntimeIdentity";
+import {
+  hasWorkspaceDocumentOpener,
+  openWorkspaceDocument,
+  type EditorKind,
+  type Location,
+  type WorkspaceOpenOrigin,
+  type WorkspaceSplitDirection,
+} from "./editorRouting";
 
 export { classifyFile, fileExtension, supportsFileViewer } from "./classifyFile";
 export type { FileKind } from "./classifyFile";
+export {
+  canSwitchEditorToCode,
+  clampTextLocation,
+  hasWorkspaceDocumentOpener,
+  isTextReadableKind,
+  normalizeLocationFromLsp,
+  openWorkspaceDocument,
+  registerWorkspaceDocumentOpener,
+  resolveEditor,
+  type EditorKind,
+  type EditorResolution,
+  type EditorResolutionAction,
+  type EditorResolutionInput,
+  type Location,
+  type OpenOutcome,
+  type WorkspaceDocumentOpener,
+  type WorkspaceOpenOrigin,
+  type WorkspaceOpenRequest,
+  type WorkspaceSplitDirection,
+} from "./editorRouting";
 export {
   getFileHandler,
   isHandlerAvailable,
@@ -43,9 +73,29 @@ export interface OpenFileOptions {
   context: string;
   workspaceId?: string;
   mode?: OpenFileMode;
+  /** Explicit internal editor override (distinct from `mode: "source"` text view). */
+  editor?: EditorKind;
+  groupId?: string;
+  split?: WorkspaceSplitDirection;
+  preview?: boolean;
+  location?: Location;
   line?: number;
   alternate?: boolean;
   host?: "explorer";
+}
+
+function originFromOpenContext(context: string): WorkspaceOpenOrigin {
+  if (context === "workspace-tree") return "tree";
+  if (context === "workspace-file") return "picker";
+  if (context === "terminal-link") return "terminal";
+  if (context === "viewer-save-as" || context === "module") return "module";
+  if (context === "search") return "search";
+  if (context === "git") return "git";
+  if (context === "markdown-link" || context === "link") return "link";
+  if (context === "goto") return "goto";
+  if (context === "history") return "history";
+  if (context === "restore") return "restore";
+  return "tree";
 }
 const opening = new Map<string, Promise<string | void>>();
 
@@ -154,13 +204,52 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
   const queueKey = scope;
   const previous = opening.get(queueKey) ?? Promise.resolve();
   const result = previous.catch(() => undefined).then(async () => {
+    if (options.stillCurrent?.() === false) return;
+    if (options.workspaceId && !fromExplorer && !options.alternate && options.mode !== "system") {
+      const targetWorkspace = useWorkspacePlatformStore.getState().getWorkspace(options.workspaceId);
+      if (!targetWorkspace) {
+        throw new Error("Workspace closed or unavailable");
+      }
+      if (hasWorkspaceDocumentOpener(options.workspaceId)) {
+        const location: Location | undefined = options.location
+          ?? (options.line !== undefined ? { kind: "text", line: Math.max(1, options.line), column: 1 } : undefined);
+        const explicitEditor: EditorKind | undefined = options.editor
+          ?? (options.mode === "notepad" || options.mode === "source" ? "notepad"
+            : options.mode === "taoffice" ? "module"
+            : undefined);
+        const outcome = await openWorkspaceDocument({
+          workspaceId: options.workspaceId,
+          workspaceInstanceId: workspaceEditorInstanceId(targetWorkspace),
+          target: { kind: "absolute", path: input.path },
+          origin: originFromOpenContext(options.context),
+          isCurrent: options.stillCurrent,
+          editor: explicitEditor,
+          groupId: options.groupId,
+          split: options.split,
+          preview: options.preview,
+          location,
+          readOnlyReason: input.readOnlyReason,
+          source: input.source,
+        });
+        if (outcome.kind === "failed") {
+          throw new Error(outcome.detail);
+        }
+        if (outcome.kind !== "opened" && outcome.kind !== "reused") {
+          return undefined;
+        }
+        if (!input.readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {
+          useRecentFilesStore.getState().recordRecent(input.path);
+        }
+        return outcome.viewId;
+      }
+    }
     let path = input.path;
     try { path = await explorerCanonicalPath(path); } catch { /* Missing paths still have a recoverable viewer error state. */ }
     if (options.stillCurrent && !options.stillCurrent()) return;
     const preferences = useFileOpenPreferences.getState();
     const extension = fileExtension(input.path);
     let mode: OpenFileMode = options.mode ?? preferences.associations[extension] ?? preferences.defaultHandler;
-    if ((insideWorkspace && !options.mode) || (fromExplorer && !options.mode && !preferences.associations[extension])) mode = "taomni";
+    if (insideWorkspace && !options.mode) mode = "taomni";
     if (options.alternate) mode = mode === "system" ? "taomni" : "system";
     const projectXml = extension === "xml" && (mode === "taomni" || mode === "taoffice") && await isProjectXml(path);
     const classified = classifyFile(input.path);
@@ -198,6 +287,13 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         readOnlyReason,
         source: input.source ?? "local",
       }, basename(path));
+    }
+    // Opening the next tab deactivates the link source synchronously. Publish
+    // its destination before activation so source cleanup cannot lose the jump.
+    if (kind === "markdown" && options.location && mode === "taomni") {
+      if (options.stillCurrent?.() === false) return;
+      if (options.location.kind === "heading") requestMarkdownJump(key, options.location.fragment);
+      if (options.location.kind === "text") requestMarkdownJump(key, "", options.location.line);
     }
     const explorerHost = options.host === "explorer" || (!options.workspaceId && useAppStore.getState().activeSideTab === "explorer");
     if (explorerHost && (mode !== "workspace" || !options.mode)) {

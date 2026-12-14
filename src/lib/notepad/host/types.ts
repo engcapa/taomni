@@ -3,6 +3,9 @@ export type NotepadHostKind = "explorer" | "main" | "workspace" | "notepad";
 export interface NotepadHostContext {
   host: NotepadHostKind;
   workspaceId?: string;
+  /** Code Workspace group and view that issued the request (embedded Notepad). */
+  groupId?: string;
+  viewId?: string;
 }
 
 export interface HostedDocRef {

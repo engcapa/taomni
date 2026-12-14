@@ -220,32 +220,150 @@ async function openPdf(overrides) {
   };
 }
 
-it("serializes PDF part exports independently of the dirty source and its save acknowledgements", async () => {
-  let finish;
-  const saveCopy = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
-    .mockRejectedValueOnce(Error("Export failed")).mockResolvedValue("third.pdf");
-  const { entry, receive, open, requests, state, notify, phase } = await openPdf({ saveCopy });
+it("isolates exportError from saveError, stops remaining batch choosers on cancel or error, and never triggers saveOriginal", async () => {
+  let finishPart1;
+  const saveOriginal = vi.fn(async ({ revision, requestId }) => ({ revision, requestId }));
+  const saveCopy = vi.fn()
+    .mockImplementationOnce(() => new Promise((resolve) => { finishPart1 = resolve; }))
+    .mockRejectedValueOnce(Error("Export failed"))
+    .mockResolvedValue("third.pdf");
+  const { entry, receive, open, requests, state, notify, phase } = await openPdf({ saveOriginal, saveCopy });
   try {
     await vi.waitFor(() => expect(phase()).toBe("ready"));
     await state(true, 1);
-    const part = (name, key = open.key) => receive({
-      type: "exportPdf", key, name, bytes: new Uint8Array([37, 80, 68, 70, 45, 49]).buffer,
+    const pdfBytes = () => new Uint8Array([37, 80, 68, 70, 45, 49]).buffer;
+    const batchPart = (batchId, index, count, name, extra = {}) => receive({
+      type: "exportPdf",
+      batchId,
+      key: open.key,
+      doc: 11,
+      revision: 1,
+      index,
+      count,
+      name,
+      bytes: pdfBytes(),
+      ...extra,
     });
-    await part("../invalid.pdf");
-    await part("stale.pdf", "closed-tab");
+
+    // Invalid export names and stale tabs are rejected into exportError, never saveError.
+    await batchPart("bad-1", 0, 1, "../invalid.pdf");
+    await batchPart("bad-2", 0, 1, "report.pdf");
+    await receive({ type: "exportPdf", key: "closed-tab", name: "stale.pdf", bytes: pdfBytes() });
     expect(saveCopy).not.toHaveBeenCalled();
-    await part("first.pdf");
-    await part("second.pdf");
-    await part("third.pdf");
+    expect(notify).toHaveBeenCalledWith({ exportError: "Invalid PDF export." });
+    expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ saveError: expect.anything() }));
+
+    // Batch 1: part 1 succeeds, part 2 fails -> part 3 is NOT prompted, exportError is set, saveError stays clean.
+    await batchPart("batch-err", 0, 3, "first.pdf");
+    await batchPart("batch-err", 1, 3, "second.pdf");
+    await batchPart("batch-err", 2, 3, "third.pdf");
     expect(saveCopy).toHaveBeenCalledTimes(1);
-    finish(null);
-    await vi.waitFor(() => expect(saveCopy).toHaveBeenCalledTimes(3));
-    expect(saveCopy.mock.calls.map(([, options]) => options.pdfExportName)).toEqual(["first.pdf", "second.pdf", "third.pdf"]);
-    expect(notify).toHaveBeenCalledWith({ saveError: "Export failed" });
+    finishPart1("/out/first.pdf");
+    await vi.waitFor(() => expect(saveCopy).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+      exportError: "Export failed",
+      exportStatus: { completed: 1, total: 3, state: "failed" },
+    })));
+    expect(saveCopy.mock.calls.map(([, options]) => options.pdfExportName)).toEqual(["first.pdf", "second.pdf"]);
+    expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ saveError: expect.anything() }));
+    expect(saveOriginal).not.toHaveBeenCalled();
     expect(phase()).toBe("dirty");
-    expect(requests).toHaveLength(0);
+
+    // Batch 2: cancelling part 1 stops part 2 immediately.
+    saveCopy.mockResolvedValueOnce(null).mockResolvedValueOnce("/out/should-not-run.pdf");
+    await batchPart("batch-cancel-1", 0, 2, "c1.pdf", { deleteAfter: true });
+    await batchPart("batch-cancel-1", 1, 2, "c2.pdf", { deleteAfter: true });
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({
+      exportStatus: { completed: 0, total: 2, state: "cancelled" },
+    }));
+    expect(saveCopy).toHaveBeenCalledTimes(3);
+    expect(requests.some((r) => r.type === "confirmExportDelete")).toBe(false);
+    expect(requests.some((r) => r.type === "cancelExportBatch" && r.batchId === "batch-cancel-1")).toBe(true);
+    requests.length = 0;
+
+    // Batch 3: cancelling part 2 keeps part 1 count and stops part 3 without deleting pages.
+    saveCopy.mockReset();
+    saveCopy.mockResolvedValueOnce("/out/p1.pdf").mockResolvedValueOnce(null);
+    await batchPart("batch-cancel-2", 0, 3, "p1.pdf", { deleteAfter: true });
+    await batchPart("batch-cancel-2", 1, 3, "p2.pdf", { deleteAfter: true });
+    await batchPart("batch-cancel-2", 2, 3, "p3.pdf", { deleteAfter: true });
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({
+      exportStatus: { completed: 1, total: 3, state: "cancelled" },
+    }));
+    expect(saveCopy).toHaveBeenCalledTimes(2);
+    expect(requests.some((r) => r.type === "confirmExportDelete")).toBe(false);
+    expect(requests.some((r) => r.type === "cancelExportBatch" && r.batchId === "batch-cancel-2")).toBe(true);
+    expect(saveOriginal).not.toHaveBeenCalled();
   } finally {
     entry.close();
+  }
+});
+
+it("confirms delete-after-export only when all parts succeed on the unchanged active document and skips read-only/legacy/browser exports", async () => {
+  const pdfBytes = () => new Uint8Array([37, 80, 68, 70, 45, 49]).buffer;
+  const saveCopy = vi.fn().mockResolvedValue("/out/saved.pdf");
+  const { entry, receive, open, next, reply, requests, state, notify } = await openPdf({ saveCopy });
+  try {
+    await state(true, 5);
+    // 1) All parts succeed with matching revision -> confirmExportDelete fires once; duplicate part ignored.
+    await receive({ type: "exportPdf", batchId: "ok-1", key: open.key, doc: 11, revision: 5, index: 0, count: 2, name: "part1.pdf", deleteAfter: true, bytes: pdfBytes() });
+    await receive({ type: "exportPdf", batchId: "ok-1", key: open.key, doc: 11, revision: 5, index: 0, count: 2, name: "part1.pdf", deleteAfter: true, bytes: pdfBytes() });
+    await receive({ type: "exportPdf", batchId: "ok-1", key: open.key, doc: 11, revision: 5, index: 1, count: 2, name: "part2.pdf", deleteAfter: true, bytes: pdfBytes() });
+    const confirm = await next("confirmExportDelete");
+    expect(confirm).toMatchObject({ doc: 11, revision: 5, batchId: "ok-1" });
+    await reply(confirm, true);
+    expect(saveCopy).toHaveBeenCalledTimes(2);
+
+    // 2) Editing the document while the chooser is open prevents confirmExportDelete.
+    let finishExport;
+    saveCopy.mockImplementationOnce(() => new Promise((resolve) => { finishExport = resolve; }));
+    await receive({ type: "exportPdf", batchId: "edited-race", key: open.key, doc: 11, revision: 5, index: 0, count: 1, name: "extract.pdf", deleteAfter: true, bytes: pdfBytes() });
+    await vi.waitFor(() => expect(finishExport).toBeTypeOf("function"));
+    await state(true, 6);
+    finishExport("/out/extract.pdf");
+    const cancelled = await next("cancelExportBatch");
+    expect(cancelled).toMatchObject({ batchId: "edited-race" });
+    await reply(cancelled, true);
+    expect(requests.some((r) => r.type === "confirmExportDelete")).toBe(false);
+
+    // 3) Switching away while chooser is open records the saved part, stops part 2, and prevents deletion.
+    let finishBeforeSwitch;
+    saveCopy.mockImplementationOnce(() => new Promise((resolve) => { finishBeforeSwitch = resolve; }));
+    await receive({ type: "exportPdf", batchId: "switch-race", key: open.key, doc: 11, revision: 6, index: 0, count: 2, name: "s1.pdf", deleteAfter: true, bytes: pdfBytes() });
+    await receive({ type: "exportPdf", batchId: "switch-race", key: open.key, doc: 11, revision: 6, index: 1, count: 2, name: "s2.pdf", deleteAfter: true, bytes: pdfBytes() });
+    await vi.waitFor(() => expect(finishBeforeSwitch).toBeTypeOf("function"));
+    entry.select(false);
+    finishBeforeSwitch("/out/s1.pdf");
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ exporting: false }));
+    expect(saveCopy).toHaveBeenCalledTimes(4);
+    expect(requests.some((r) => r.type === "confirmExportDelete")).toBe(false);
+  } finally {
+    entry.close();
+  }
+
+  // 4) Read-only PDF reports explicit exportError and never invokes saveCopy.
+  const roSaveCopy = vi.fn();
+  const ro = await openPdf({ readOnly: true, saveCopy: roSaveCopy });
+  try {
+    await ro.receive({ type: "exportPdf", batchId: "ro-1", key: ro.open.key, doc: 11, revision: 0, index: 0, count: 1, name: "ro.pdf", bytes: pdfBytes() });
+    expect(roSaveCopy).not.toHaveBeenCalled();
+    expect(ro.notify).toHaveBeenCalledWith({ exportError: "This PDF is read-only and cannot be exported." });
+  } finally {
+    ro.entry.close();
+  }
+
+  // 5) Browser download-only mode allows pure export without confirming page deletion.
+  const dlSaveCopy = vi.fn().mockResolvedValue("dl.pdf");
+  const dl = await openPdf({ downloadOnly: true, saveCopy: dlSaveCopy });
+  try {
+    await dl.receive({ type: "exportPdf", batchId: "dl-1", key: dl.open.key, doc: 11, revision: 0, index: 0, count: 1, name: "dl.pdf", deleteAfter: true, bytes: pdfBytes() });
+    await vi.waitFor(() => expect(dlSaveCopy).toHaveBeenCalledTimes(1));
+    const cancelMsg = await dl.next("cancelExportBatch");
+    expect(cancelMsg).toMatchObject({ batchId: "dl-1" });
+    await dl.reply(cancelMsg, true);
+    expect(dl.requests.some((r) => r.type === "confirmExportDelete")).toBe(false);
+  } finally {
+    dl.entry.close();
   }
 });
 

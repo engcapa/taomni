@@ -5,6 +5,252 @@ use std::process::{Child, Command};
 #[path = "termination_unix.rs"]
 mod termination;
 
+const CLOSE_RANGE_CLOEXEC: u32 = 1 << 2;
+/// Only fall back to linear scanning when `/proc/self/fd` is unavailable AND the
+/// entire `RLIMIT_NOFILE` space is provably small enough to inspect completely.
+const SAFE_FALLBACK_NOFILE_SCAN_LIMIT: libc::rlim_t = 8_192;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FdSanitizeMode {
+    SetCloexec,
+    Close,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CloseRangeOutcome {
+    Ok,
+    UnsupportedOrDenied(libc::c_int),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SanitizeError {
+    RestrictedProcAndLargeNofile {
+        close_range_errno: libc::c_int,
+        proc_errno: libc::c_int,
+    },
+    FdOpFailed(libc::c_int),
+}
+
+impl SanitizeError {
+    fn to_io_error(self) -> io::Error {
+        match self {
+            SanitizeError::RestrictedProcAndLargeNofile { proc_errno, .. } => {
+                io::Error::from_raw_os_error(if proc_errno != 0 {
+                    proc_errno
+                } else {
+                    libc::EPERM
+                })
+            }
+            SanitizeError::FdOpFailed(errno) => io::Error::from_raw_os_error(errno),
+        }
+    }
+}
+
+/// Async-signal-safe parser for non-negative decimal FD names inside `/proc/self/fd`.
+fn parse_ascii_fd(bytes: &[u8]) -> Option<libc::c_int> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let mut value: i64 = 0;
+    for &b in bytes {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        value = value.checked_mul(10)?.checked_add(i64::from(b - b'0'))?;
+        if value > i64::from(libc::c_int::MAX) {
+            return None;
+        }
+    }
+    Some(value as libc::c_int)
+}
+
+/// Async-signal-safe `close_range` fast path distinguishing kernel absence (`ENOSYS`),
+/// unsupported flags (`EINVAL`), and seccomp/permission denial (`EPERM`).
+unsafe fn try_close_range_fast(min_fd: libc::c_int, mode: FdSanitizeMode) -> CloseRangeOutcome {
+    let flags = match mode {
+        FdSanitizeMode::SetCloexec => CLOSE_RANGE_CLOEXEC,
+        FdSanitizeMode::Close => 0u32,
+    };
+    let rc = unsafe { libc::syscall(libc::SYS_close_range, min_fd as u32, u32::MAX, flags) };
+    if rc == 0 {
+        return CloseRangeOutcome::Ok;
+    }
+    let errno = io::Error::last_os_error()
+        .raw_os_error()
+        .unwrap_or(libc::ENOSYS);
+    CloseRangeOutcome::UnsupportedOrDenied(errno)
+}
+
+/// Async-signal-safe single-FD sanitizer (no allocations, no locks).
+unsafe fn sanitize_single_fd(fd: libc::c_int, mode: FdSanitizeMode) -> Result<(), libc::c_int> {
+    match mode {
+        FdSanitizeMode::SetCloexec => {
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            if flags == -1 {
+                let err = io::Error::last_os_error().raw_os_error().unwrap_or(0);
+                return if err == libc::EBADF { Ok(()) } else { Err(err) };
+            }
+            if (flags & libc::FD_CLOEXEC) == 0
+                && unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } == -1
+            {
+                let err = io::Error::last_os_error().raw_os_error().unwrap_or(0);
+                return if err == libc::EBADF { Ok(()) } else { Err(err) };
+            }
+            Ok(())
+        }
+        FdSanitizeMode::Close => {
+            let rc = unsafe { libc::close(fd) };
+            if rc == 0 {
+                return Ok(());
+            }
+            let err = io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            if err == libc::EBADF || err == libc::EINTR {
+                Ok(())
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+/// Async-signal-safe `/proc/self/fd` enumeration via `open` + `SYS_getdents64` using a
+/// fixed stack buffer (zero heap allocation, zero Rust locks). Covers sparse high FDs
+/// and skips the enumeration directory FD itself.
+unsafe fn enumerate_proc_self_fd_raw<F>(mut visit: F) -> Result<(), libc::c_int>
+where
+    F: FnMut(libc::c_int) -> Result<(), libc::c_int>,
+{
+    let dir_fd = unsafe {
+        libc::open(
+            c"/proc/self/fd".as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
+    if dir_fd < 0 {
+        return Err(io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::ENOENT));
+    }
+
+    let mut buf = [0u8; 4096];
+    let mut op_error: Option<libc::c_int> = None;
+
+    loop {
+        let nread = unsafe {
+            libc::syscall(
+                libc::SYS_getdents64,
+                dir_fd as libc::c_long,
+                buf.as_mut_ptr(),
+                buf.len(),
+            )
+        };
+        if nread < 0 {
+            let err = io::Error::last_os_error()
+                .raw_os_error()
+                .unwrap_or(libc::EIO);
+            if err == libc::EINTR {
+                continue;
+            }
+            op_error = Some(err);
+            break;
+        }
+        if nread == 0 {
+            break;
+        }
+
+        let total = nread as usize;
+        let mut offset = 0usize;
+        while offset + 19 <= total {
+            let reclen = u16::from_ne_bytes([buf[offset + 16], buf[offset + 17]]) as usize;
+            if reclen < 19 || offset + reclen > total {
+                break;
+            }
+            let name_slice = &buf[offset + 19..offset + reclen];
+            let name_len = name_slice
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(name_slice.len());
+            if let Some(fd) = parse_ascii_fd(&name_slice[..name_len])
+                && fd != dir_fd
+                && let Err(err) = visit(fd)
+            {
+                op_error = Some(err);
+                break;
+            }
+            offset += reclen;
+        }
+        if op_error.is_some() {
+            break;
+        }
+    }
+
+    unsafe { libc::close(dir_fd) };
+    match op_error {
+        Some(err) => Err(err),
+        None => Ok(()),
+    }
+}
+
+fn sanitize_fds_with<Fast, EnumFds, Apply>(
+    min_fd: libc::c_int,
+    descriptor_limit: libc::rlim_t,
+    mode: FdSanitizeMode,
+    try_fast: Fast,
+    enumerate_open: EnumFds,
+    mut apply_fd: Apply,
+) -> Result<(), SanitizeError>
+where
+    Fast: FnOnce(libc::c_int, FdSanitizeMode) -> CloseRangeOutcome,
+    EnumFds:
+        FnOnce(&mut dyn FnMut(libc::c_int) -> Result<(), libc::c_int>) -> Result<(), libc::c_int>,
+    Apply: FnMut(libc::c_int, FdSanitizeMode) -> Result<(), libc::c_int>,
+{
+    let close_range_errno = match try_fast(min_fd, mode) {
+        CloseRangeOutcome::Ok => return Ok(()),
+        CloseRangeOutcome::UnsupportedOrDenied(errno) => errno,
+    };
+
+    let mut apply_cb = |fd: libc::c_int| -> Result<(), libc::c_int> {
+        if fd >= min_fd {
+            apply_fd(fd, mode)?;
+        }
+        Ok(())
+    };
+    match enumerate_open(&mut apply_cb) {
+        Ok(()) => Ok(()),
+        Err(proc_errno) => {
+            if descriptor_limit <= SAFE_FALLBACK_NOFILE_SCAN_LIMIT {
+                let cap = descriptor_limit.min(libc::c_int::MAX as libc::rlim_t) as libc::c_int;
+                for fd in min_fd..cap {
+                    apply_fd(fd, mode).map_err(SanitizeError::FdOpFailed)?;
+                }
+                Ok(())
+            } else {
+                Err(SanitizeError::RestrictedProcAndLargeNofile {
+                    close_range_errno,
+                    proc_errno,
+                })
+            }
+        }
+    }
+}
+
+/// Async-signal-safe inherited-FD sanitizer for `pre_exec` and forked watchdog.
+unsafe fn sanitize_inherited_fds(
+    min_fd: libc::c_int,
+    descriptor_limit: libc::rlim_t,
+    mode: FdSanitizeMode,
+) -> Result<(), SanitizeError> {
+    sanitize_fds_with(
+        min_fd,
+        descriptor_limit,
+        mode,
+        |first, m| unsafe { try_close_range_fast(first, m) },
+        |visit| unsafe { enumerate_proc_self_fd_raw(visit) },
+        |fd, m| unsafe { sanitize_single_fd(fd, m) },
+    )
+}
+
 /// The write end belongs only to the core. A tiny watchdog in the host's
 /// process group waits for EOF and kills that group if the core disappears.
 /// Keeping the watchdog in the group also reserves its ID until cleanup, so a
@@ -63,23 +309,12 @@ impl ProcessContainment {
                         // (/proc/meminfo, /proc/<pid>/cgroup, font files) from
                         // leaking across exec into plugin hosts while preserving
                         // Rust's own CLOEXEC exec-error pipe.
-                        const CLOSE_RANGE_CLOEXEC: u32 = 1 << 2;
-                        let marked = libc::syscall(
-                            libc::SYS_close_range,
-                            3u32,
-                            u32::MAX,
-                            CLOSE_RANGE_CLOEXEC,
-                        ) == 0;
-                        if !marked {
-                            for descriptor in
-                                3..descriptor_limit.min(libc::c_int::MAX as libc::rlim_t)
-                            {
-                                let fd = descriptor as libc::c_int;
-                                let flags = libc::fcntl(fd, libc::F_GETFD);
-                                if flags != -1 && (flags & libc::FD_CLOEXEC) == 0 {
-                                    libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
-                                }
-                            }
+                        if let Err(err) =
+                            sanitize_inherited_fds(3, descriptor_limit, FdSanitizeMode::SetCloexec)
+                        {
+                            // Terminate the already-forked watchdog in our process group before returning error.
+                            libc::kill(-group, libc::SIGKILL);
+                            return Err(err.to_io_error());
                         }
                     }
                 }
@@ -170,10 +405,11 @@ unsafe fn watchdog(
     for descriptor in 0..3 {
         unsafe { libc::close(descriptor) };
     }
-    let closed = unsafe { libc::syscall(libc::SYS_close_range, 4u32, u32::MAX, 0u32) } == 0;
-    if !closed {
-        for descriptor in 4..descriptor_limit.min(libc::c_int::MAX as libc::rlim_t) {
-            unsafe { libc::close(descriptor as libc::c_int) };
+    if unsafe { sanitize_inherited_fds(4, descriptor_limit, FdSanitizeMode::Close) }.is_err() {
+        // Cannot guarantee FD isolation on watchdog; tear down the group rather than leaking descriptors.
+        unsafe {
+            libc::kill(-group, libc::SIGKILL);
+            libc::_exit(127);
         }
     }
     unsafe { super::watchdog_unix::redirect_stdio_to_devnull() };
@@ -206,5 +442,114 @@ unsafe fn wait_pipe_and_kill_group(group: libc::pid_t) -> ! {
                 libc::_exit(0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_valid_ascii_fd_names_and_rejects_dots_or_overflow() {
+        assert_eq!(parse_ascii_fd(b"0"), Some(0));
+        assert_eq!(parse_ascii_fd(b"3"), Some(3));
+        assert_eq!(parse_ascii_fd(b"65535"), Some(65535));
+        assert_eq!(parse_ascii_fd(b"."), None);
+        assert_eq!(parse_ascii_fd(b".."), None);
+        assert_eq!(parse_ascii_fd(b""), None);
+        assert_eq!(parse_ascii_fd(b"-1"), None);
+        assert_eq!(parse_ascii_fd(b"99999999999999"), None);
+    }
+
+    #[test]
+    fn covers_sparse_high_fds_when_close_range_fails_with_enosys_einval_or_eperm() {
+        for errno in [libc::ENOSYS, libc::EINVAL, libc::EPERM] {
+            let mut applied = Vec::new();
+            let result = sanitize_fds_with(
+                3,
+                1_048_576,
+                FdSanitizeMode::SetCloexec,
+                |_min, _mode| CloseRangeOutcome::UnsupportedOrDenied(errno),
+                |visit| {
+                    for fd in [0, 1, 2, 3, 17, 50_000, 524_288] {
+                        visit(fd)?;
+                    }
+                    Ok(())
+                },
+                |fd, mode| {
+                    assert_eq!(mode, FdSanitizeMode::SetCloexec);
+                    applied.push(fd);
+                    Ok(())
+                },
+            );
+            assert_eq!(result, Ok(()));
+            assert_eq!(applied, vec![3, 17, 50_000, 524_288]);
+        }
+    }
+
+    #[test]
+    fn restricted_proc_scans_small_nofile_completely_and_fails_cleanly_on_large_nofile() {
+        let mut scanned = Vec::new();
+        let small = sanitize_fds_with(
+            4,
+            10,
+            FdSanitizeMode::Close,
+            |_min, _mode| CloseRangeOutcome::UnsupportedOrDenied(libc::ENOSYS),
+            |_visit| Err(libc::EACCES),
+            |fd, mode| {
+                assert_eq!(mode, FdSanitizeMode::Close);
+                scanned.push(fd);
+                Ok(())
+            },
+        );
+        assert_eq!(small, Ok(()));
+        assert_eq!(scanned, vec![4, 5, 6, 7, 8, 9]);
+
+        let large = sanitize_fds_with(
+            4,
+            1_048_576,
+            FdSanitizeMode::Close,
+            |_min, _mode| CloseRangeOutcome::UnsupportedOrDenied(libc::EPERM),
+            |_visit| Err(libc::EACCES),
+            |_fd, _mode| Ok(()),
+        );
+        assert_eq!(
+            large,
+            Err(SanitizeError::RestrictedProcAndLargeNofile {
+                close_range_errno: libc::EPERM,
+                proc_errno: libc::EACCES,
+            })
+        );
+    }
+
+    #[test]
+    fn raw_proc_self_fd_enumerator_finds_open_fd_and_skips_its_own_dir_fd() {
+        let file = std::fs::File::open("/dev/null").expect("open /dev/null");
+        let target_fd = file.as_raw_fd();
+        let mut seen = Vec::new();
+        let res = unsafe {
+            enumerate_proc_self_fd_raw(|fd| {
+                seen.push(fd);
+                Ok(())
+            })
+        };
+        assert_eq!(res, Ok(()));
+        assert!(seen.contains(&target_fd));
+        drop(file);
+    }
+
+    #[test]
+    fn containment_spawns_clean_child_and_propagates_exec_failure() {
+        let mut ok_cmd = Command::new("/bin/true");
+        let mut containment = ProcessContainment::prepare(&mut ok_cmd).expect("prepare");
+        let mut child = ok_cmd.spawn().expect("spawn /bin/true");
+        containment.attach(&child).expect("attach");
+        let status = child.wait().expect("wait");
+        assert!(status.success());
+
+        let mut bad_cmd = Command::new("/nonexistent/taomni-plugin-host-missing");
+        let _bad_containment = ProcessContainment::prepare(&mut bad_cmd).expect("prepare bad");
+        let err = bad_cmd.spawn().expect_err("exec must fail cleanly");
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 }

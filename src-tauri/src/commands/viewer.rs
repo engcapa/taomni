@@ -205,13 +205,13 @@ async fn viewer_document_read_binary(
     .await
 }
 
-#[tauri::command]
-async fn viewer_document_save_copy(
+async fn viewer_document_save_copy_inner(
     path: String,
     slug: String,
     version: String,
     bytes: Vec<u8>,
     output_extension: Option<String>,
+    pdf_export_name: Option<String>,
     window: Window,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
@@ -227,6 +227,7 @@ async fn viewer_document_save_copy(
             &source,
             &slug,
             output_extension.as_deref(),
+            pdf_export_name.as_deref(),
         )?
         else {
             return Ok(None);
@@ -246,6 +247,29 @@ async fn viewer_document_save_copy(
     .await
 }
 
+#[tauri::command]
+async fn viewer_document_save_copy(
+    path: String,
+    slug: String,
+    version: String,
+    bytes: Vec<u8>,
+    output_extension: Option<String>,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    viewer_document_save_copy_inner(
+        path,
+        slug,
+        version,
+        bytes,
+        output_extension,
+        None,
+        window,
+        state,
+    )
+    .await
+}
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CopyRequest {
@@ -253,6 +277,7 @@ struct CopyRequest {
     slug: String,
     version: String,
     output_extension: Option<String>,
+    pdf_export_name: Option<String>,
 }
 
 #[tauri::command]
@@ -275,12 +300,13 @@ async fn viewer_document_save_copy_binary(
     if bytes.len() as u64 > viewer::MAX_DOCUMENT_BYTES {
         return Err("too_large: Document copies must fit in 512 MiB".into());
     }
-    viewer_document_save_copy(
+    viewer_document_save_copy_inner(
         meta.path,
         meta.slug,
         meta.version,
         bytes.clone(),
         meta.output_extension,
+        meta.pdf_export_name,
         window,
         state,
     )
@@ -373,8 +399,8 @@ fn viewer_media_close(token: String) {
 }
 
 #[tauri::command]
-async fn viewer_stat(path: String) -> Result<FileStat, String> {
-    on_worker(move || viewer::stat(&path)).await
+async fn viewer_stat(path: String, root: Option<String>) -> Result<FileStat, String> {
+    on_worker(move || viewer::stat_with_root(&path, root.as_deref())).await
 }
 
 #[tauri::command]
@@ -393,14 +419,7 @@ async fn viewer_read_bytes(path: String, max_bytes: Option<u64>) -> Result<Bytes
 
 #[tauri::command]
 async fn viewer_import_pdf(path: String) -> Result<String, String> {
-    on_worker(move || {
-        let data = viewer::read_bytes(&path, Some(32 * 1024 * 1024))?;
-        if !data.bytes.starts_with(b"%PDF-") {
-            return Err("Invalid PDF".into());
-        }
-        pdf_extract::extract_text_from_mem(&data.bytes).map_err(|err| err.to_string())
-    })
-    .await
+    on_worker(move || viewer::pdf_import::import_pdf_file(&path)).await
 }
 
 #[tauri::command]

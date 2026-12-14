@@ -268,7 +268,7 @@ function setupTerminalSession(controllerContext: TerminalSessionLifecycleContext
   if (adopted?.snapshotText) {
     term.write(adopted.snapshotText.replace(/\n/g, "\r\n"));
   }
-  const { zmodem } = createTerminalTransfer({
+  const { zmodem, bindConnection, unbindConnection } = createTerminalTransfer({
     controllerContext,
     lifetime,
     taskExitOscParser,
@@ -287,6 +287,8 @@ function setupTerminalSession(controllerContext: TerminalSessionLifecycleContext
     adopted,
     flushPendingLocalDirectoryReports,
     zmodem,
+    bindZmodemConnection: bindConnection,
+    unbindZmodemConnection: unbindConnection,
     syncAutomationState,
     handleRawOutput,
     sid,
@@ -354,7 +356,7 @@ function setupTerminalSession(controllerContext: TerminalSessionLifecycleContext
     controllerContext.connectionStateRef.current = "idle";
     controllerContext.reconnectSshRef.current = null;
     controllerContext.setRegisteredSessionId(null);
-    controllerContext.zmodemRef.current?.cancel(true);
+    unbindConnection();
     controllerContext.zmodemRef.current = null;
     controllerContext.imeGuardRef.current = null;
     controllerContext.initializedRef.current = false;

@@ -8,7 +8,7 @@ export type WorkspaceFileMenu = (ref: CodeWorkspaceFileRef) => MenuItem[] | null
 
 /** The containing workbench owns navigation; the editor owns buffers and effects. */
 export interface WorkspaceHostSnapshot {
-  files: OpenFileViewModel[];
+  files: (OpenFileViewModel & { sharedViewer?: boolean })[];
   activeFile: CodeWorkspaceFileRef | null;
 }
 

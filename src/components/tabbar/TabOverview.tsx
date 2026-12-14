@@ -5,6 +5,7 @@ import { Activity, LayoutGrid, Search, X } from "lucide-react";
 import { ModalSurface } from "../ui/ModalSurface";
 import { buildTabDetailSummary } from "../../lib/tabDetails";
 import { useT } from "../../lib/i18n";
+import { isToolDocumentWorkspace, tabSurface, toolWorkspace } from "../../stores/app/tabSurface";
 import { useAppStore } from "../../stores/appStore";
 import { activeFileWorkspaceTab, useExplorerStore } from "../../stores/explorerStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -12,12 +13,23 @@ import { useSftpStore } from "../../stores/sftpStore";
 import { useTabOverviewStore } from "../../stores/tabOverviewStore";
 import { useWorkspaceEditorStore } from "../../stores/workspaceEditorStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
-import { filterOverviewItems, type PreviewItem } from "./overview/overviewModel";
+import { filterOverviewItems, type OverviewSurface, type PreviewItem } from "./overview/overviewModel";
 import { useTerminalPreviews } from "./overview/useTerminalPreviews";
 import { OverviewSummary } from "./overview/OverviewSummary";
 import { OverviewTitle } from "./overview/OverviewTitle";
 import { focusOverviewCard, moveOverviewFocus } from "./overview/overviewNavigation";
 import { OVERVIEW_PREVIEW_DELAY_MS, useOverviewPreview } from "./overview/useOverviewPreview";
+
+function hasScopedOverview(mode: string): boolean {
+  return (
+    mode === "sessions"
+    || mode === "tools"
+    || mode === "taoffice-mail"
+    || mode === "workspaces"
+    || mode === "explorer"
+    || isDocumentWorkspace(mode)
+  );
+}
 
 /** Mode-scoped, live text overview. Reading a preview never starts a session. */
 export function TabOverview() {
@@ -36,10 +48,13 @@ function OpenTabOverview() {
   const workspaces = useWorkspacePlatformStore((s) => s.workspaces);
   const activeWorkspaceId = useWorkspacePlatformStore((s) => s.activeWorkspaceId);
   const explorerTabs = useExplorerStore((s) => s.tabs);
-  const explorerActiveTabId = useExplorerStore((s) => activeFileWorkspaceTab(s, isDocumentWorkspace(mode) ? mode : undefined));
+  const activeToolsTab = mode === "tools" ? tabs.find((tab) => tab.id === activeId) : undefined;
+  const activeToolDocWs = toolWorkspace(activeToolsTab);
+  const activeExplorerScope = isDocumentWorkspace(mode) ? mode : activeToolDocWs;
+  const explorerActiveTabId = useExplorerStore((s) => activeFileWorkspaceTab(s, activeExplorerScope));
   const localPanes = useSftpStore((s) => s.sessions);
   const documents = useWorkspaceEditorStore((s) => s.documents);
-  const [all, setAll] = useState(mode !== "sessions" && mode !== "workspaces" && mode !== "explorer" && !isDocumentWorkspace(mode));
+  const [all, setAll] = useState(!hasScopedOverview(mode));
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -47,20 +62,49 @@ function OpenTabOverview() {
   const { preview, hover, clear: clearPreview } = useOverviewPreview();
   const close = useTabOverviewStore((s) => s.close);
   const previews = useTerminalPreviews([
-    ...(all || mode === "sessions" ? tabs.map((tab) => tab.id) : []),
+    ...(all || mode === "sessions"
+      ? tabs.filter((tab) => tabSurface(tab) === "sessions").map((tab) => tab.id)
+      : []),
     ...(all || mode === "workspaces" ? workspaces.filter((ws) => all || ws.id === activeWorkspaceId)
       .flatMap((ws) => ws.openTabs.map((tab) => tab.id)) : []),
   ]);
   useEffect(() => { clearPreview(); }, [all, mode, query, clearPreview]);
 
+  const populatedToolWorkspaces = new Set(
+    explorerTabs
+      .map((tab) => tab.fileWorkspace)
+      .filter((ws): ws is NonNullable<typeof ws> => isToolDocumentWorkspace(ws)),
+  );
+
+  const surfaceGroupLabel = (surface: OverviewSurface): string => {
+    if (surface === "tools") return t("platform.tools");
+    if (surface === "taoffice-mail") return t("mail.title");
+    return t("platform.sessions");
+  };
+
   const items: PreviewItem[] = [];
-  if (all || mode === "sessions") {
+  if (all || mode === "sessions" || mode === "tools" || mode === "taoffice-mail") {
     for (const tab of tabs.filter((candidate) => candidate.type !== "welcome")) {
+      const realSurface = tabSurface(tab);
+      if (realSurface !== "sessions" && realSurface !== "tools" && realSurface !== "taoffice-mail") continue;
+      if (!all && realSurface !== mode) continue;
+      // Avoid listing a Tools media placeholder alongside its real document tabs.
+      const hostedToolWs = toolWorkspace(tab);
+      if (hostedToolWs && populatedToolWorkspaces.has(hostedToolWs)) continue;
       const detail = buildTabDetailSummary(tab, sessions, runtimes[tab.id], cwds[tab.id], t);
-      const preview = previews.get(tab.id);
-      items.push({ id: tab.id, title: tab.title, kind: detail.connectionLabel, group: t("platform.sessions"), surface: "sessions",
-        endpoint: detail.endpoint ?? detail.cwd ?? "", summary: preview?.text || [detail.sessionLabel, detail.activityLabel].join("\n"),
-        active: mode === "sessions" && activeId === tab.id, outputActive: preview?.outputActive ?? false, followLatest: !!preview?.text });
+      const previewEntry = previews.get(tab.id);
+      items.push({
+        id: tab.id,
+        title: tab.title,
+        kind: detail.connectionLabel,
+        group: surfaceGroupLabel(realSurface),
+        surface: realSurface,
+        endpoint: detail.endpoint ?? detail.cwd ?? "",
+        summary: previewEntry?.text || [detail.sessionLabel, detail.activityLabel].join("\n"),
+        active: mode === realSurface && activeId === tab.id,
+        outputActive: previewEntry?.outputActive ?? false,
+        followLatest: !!previewEntry?.text,
+      });
     }
   }
   if (all || mode === "workspaces") {
@@ -68,51 +112,82 @@ function OpenTabOverview() {
       for (const tab of workspace.openTabs) {
         const session = sessions.find((candidate) => candidate.id === tab.sessionId);
         const doc = documents[tab.id];
-        const preview = previews.get(tab.id);
-        items.push({ id: tab.id, title: tab.title, kind: tab.protocol ?? tab.kind.toUpperCase(), group: workspace.name, workspaceId: workspace.id, surface: "workspaces",
+        const previewEntry = previews.get(tab.id);
+        items.push({
+          id: tab.id,
+          title: tab.title,
+          kind: tab.protocol ?? tab.kind.toUpperCase(),
+          group: workspace.name,
+          workspaceId: workspace.id,
+          surface: "workspaces",
           endpoint: session?.host ?? tab.filePath ?? tab.focusPath ?? "",
-          summary: preview?.text || doc?.text.slice(0, 1800) || [workspace.name, tab.filePath ?? session?.name ?? tab.title].join("\n"),
+          summary: previewEntry?.text || doc?.text.slice(0, 1800) || [workspace.name, tab.filePath ?? session?.name ?? tab.title].join("\n"),
           active: mode === "workspaces" && workspace.id === activeWorkspaceId && tab.id === workspace.activeTabId,
-          outputActive: preview?.outputActive ?? false, followLatest: !!preview?.text });
+          outputActive: previewEntry?.outputActive ?? false,
+          followLatest: !!previewEntry?.text,
+        });
       }
     }
   }
-  if (all || mode === "explorer" || isDocumentWorkspace(mode)) {
+  if (all || mode === "explorer" || mode === "tools" || isDocumentWorkspace(mode)) {
     for (const tab of explorerTabs) {
-      const surface = tab.fileWorkspace ?? "explorer";
+      const toolWs = isToolDocumentWorkspace(tab.fileWorkspace) ? tab.fileWorkspace : undefined;
+      const surface: OverviewSurface = toolWs ? "tools" : (tab.fileWorkspace ?? "explorer");
       if (!all && surface !== mode) continue;
       const pane = localPanes[tab.id]?.local;
       const endpoint = pane?.path || tab.fileBrowser?.initialPath || tab.fileViewer?.path || "";
       const doc = tab.fileViewer ? documents[tab.fileViewer.path] : undefined;
       const itemCount = tab.type === "file-browser" ? pane?.entries.length : undefined;
-      items.push({ id: tab.id, title: tab.title, kind: tab.type === "file-browser" ? "EXPL" : "VIEW", group: tab.fileWorkspace ? documentWorkspaceName(tab.fileWorkspace) : t("menu.fileExplorer"),
-        surface, endpoint,
+      const isActive = toolWs
+        ? mode === "tools" && activeToolDocWs === toolWs && explorerActiveTabId === tab.id
+        : mode === surface && explorerActiveTabId === tab.id;
+      items.push({
+        id: tab.id,
+        title: tab.title,
+        kind: tab.type === "file-browser" ? "EXPL" : "VIEW",
+        group: tab.fileWorkspace ? documentWorkspaceName(tab.fileWorkspace) : t("menu.fileExplorer"),
+        surface,
+        toolWorkspace: toolWs,
+        endpoint,
         summary: doc?.text.slice(0, 1800) || [endpoint, itemCount != null ? t("platform.overviewExplorerItems", { count: itemCount }) : ""].filter(Boolean).join("\n"),
-        active: mode === surface && explorerActiveTabId === tab.id, outputActive: false });
+        active: isActive,
+        outputActive: false,
+      });
     }
   }
+
   const matching = filterOverviewItems(items, query);
   const previewItem = preview && matching.find((item) => item.id === preview.id);
   const previewWidth = preview ? Math.min(Math.max(440, preview.bounds.width * 1.45), window.innerWidth - 24) : 0;
+
   const activate = (item: PreviewItem) => {
     const app = useAppStore.getState();
     const surface = item.surface ?? (item.workspaceId ? "workspaces" : "sessions");
     const sameMode = app.activeSideTab === surface;
     const sidebarCollapsed = app.sidebarCollapsed;
-    if (surface === "explorer" || isDocumentWorkspace(surface)) {
+    if (item.toolWorkspace) {
       useExplorerStore.getState().setActiveTab(item.id);
+      app.setActiveSideTab(item.toolWorkspace);
+    } else if (surface === "explorer" || isDocumentWorkspace(surface)) {
+      useExplorerStore.getState().setActiveTab(item.id);
+      if (!sameMode) app.setActiveSideTab(surface);
     } else if (item.workspaceId) {
       const store = useWorkspacePlatformStore.getState();
       store.setActiveWorkspace(item.workspaceId);
       store.setActiveWorkspaceTab(item.workspaceId, item.id);
+      if (!sameMode) app.setActiveSideTab("workspaces");
     } else {
-      useAppStore.getState().setTabFilter(null);
-      useAppStore.getState().setActiveTab(item.id);
+      if (surface === "sessions") app.setTabFilter(null);
+      app.setActiveTab(item.id);
+      // setActiveTab switches surface automatically via selectSurface when needed; enforce surface atomically.
+      if (useAppStore.getState().activeSideTab !== surface) {
+        useAppStore.getState().setActiveSideTab(surface);
+      }
     }
-    if (!sameMode) app.setActiveSideTab(surface);
-    if (sameMode) app.setSidebarCollapsed(sidebarCollapsed);
+    if (sameMode) useAppStore.getState().setSidebarCollapsed(sidebarCollapsed);
     close();
   };
+
   return createPortal(
     <ModalSurface
       initialFocus='[data-testid="tab-overview-search"]'
@@ -152,7 +227,7 @@ function OpenTabOverview() {
         </div>
         <span data-testid="tab-overview-results" className="shrink-0 text-ui-small text-[var(--taomni-text-muted)]">{t("platform.overviewResults", { visible: matching.length, total: items.length })}</span>
       </div>
-      {(mode === "sessions" || mode === "workspaces" || mode === "explorer") && <div className="mb-3 flex gap-2">
+      {hasScopedOverview(mode) && <div className="mb-3 flex gap-2">
         <button type="button" data-testid="tab-overview-current" className="taomni-toolbar-pill" aria-pressed={!all} onClick={() => setAll(false)}>{t("platform.overviewCurrent")}</button>
         <button type="button" data-testid="tab-overview-all" className="taomni-toolbar-pill" aria-pressed={all} onClick={() => setAll(true)}>{t("platform.overviewAll")}</button>
       </div>}

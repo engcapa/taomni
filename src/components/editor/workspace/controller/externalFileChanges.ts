@@ -15,37 +15,136 @@ export interface HandleExternalFileChangeContext {
   setOpenFiles: (updater: Record<string, OpenFileState> | ((prev: Record<string, OpenFileState>) => Record<string, OpenFileState>)) => void;
   readDiskSnapshot: (file: OpenFileState) => Promise<ExternalDiskSnapshot>;
   applyDiskSnapshot: (file: OpenFileState, disk: ExternalDiskSnapshot) => void;
+  /** Optional delay override for atomic-replace delete retry (defaults to 150ms). */
+  deleteRetryDelayMs?: number;
 }
 
+export interface ExternalFileChangeHandler {
+  (change: LspExternalFileChange): Promise<void>;
+  /** Re-run any external change notification deferred while a save was in flight. */
+  flushPendingAfterSave: (key: string) => Promise<void>;
+}
 
-const deletedMessage = "File deleted on disk; the open buffer is preserved";
+interface AcceptedDiskBaseline {
+  key: string;
+  openInstanceId: number | undefined;
+  absolutePathKey: string;
+  hash: string;
+  mtime: number;
+  savedText: string;
+  loading: boolean;
+}
 
-export function createHandleExternalFileChange(controllerContext: HandleExternalFileChangeContext) {
-  return async (change: LspExternalFileChange) => {
+const DELETED_MESSAGE = "File deleted on disk; the open buffer is preserved";
+const READ_ERROR_PREFIX = "Cannot read external change: ";
+const DEFAULT_DELETE_RETRY_DELAY_MS = 150;
+
+function captureBaseline(
+  file: OpenFileState,
+  absolutePathForOpenFile: (file: OpenFileState) => string | null,
+): AcceptedDiskBaseline {
+  const absPath = absolutePathForOpenFile(file) ?? file.path;
+  return {
+    key: file.key,
+    openInstanceId: file.openInstanceId,
+    absolutePathKey: fsPathComparisonKey(absPath),
+    hash: file.hash,
+    mtime: file.mtime,
+    savedText: file.savedText,
+    loading: file.loading,
+  };
+}
+
+function matchesBaseline(
+  baseline: AcceptedDiskBaseline,
+  candidate: OpenFileState | undefined,
+  absolutePathForOpenFile: (file: OpenFileState) => string | null,
+): candidate is OpenFileState {
+  if (!candidate || candidate.saving) return false;
+  if (candidate.loading !== baseline.loading) return false;
+  if (baseline.openInstanceId !== undefined || candidate.openInstanceId !== undefined) {
+    if (candidate.openInstanceId !== baseline.openInstanceId) return false;
+  }
+  const candidatePath = absolutePathForOpenFile(candidate) ?? candidate.path;
+  if (fsPathComparisonKey(candidatePath) !== baseline.absolutePathKey) return false;
+  return (
+    candidate.hash === baseline.hash
+    && candidate.mtime === baseline.mtime
+    && candidate.savedText === baseline.savedText
+  );
+}
+
+function isPermissionOrAccessError(error: unknown): boolean {
+  const msg = errorMessage(error).toLowerCase();
+  return (
+    msg.includes("permission")
+    || msg.includes("eacces")
+    || msg.includes("eperm")
+    || msg.includes("access denied")
+    || msg.includes("access is denied")
+    || msg.includes("forbidden")
+  );
+}
+
+function isMissingFileError(error: unknown): boolean {
+  if (isPermissionOrAccessError(error)) return false;
+  const msg = errorMessage(error).toLowerCase();
+  return (
+    msg.includes("not found")
+    || msg.includes("not_found")
+    || msg.includes("enoent")
+    || msg.includes("no such file")
+    || msg.includes("does not exist")
+    || msg.includes("cannot find")
+    || msg.includes("os error 2")
+    || msg.includes("os error 3")
+  );
+}
+
+function clearDeletionWarningIfOwned(error: string | null): string | null {
+  if (error === DELETED_MESSAGE || (typeof error === "string" && error.startsWith(READ_ERROR_PREFIX))) {
+    return null;
+  }
+  return error;
+}
+
+export function createHandleExternalFileChange(
+  controllerContext: HandleExternalFileChangeContext,
+): ExternalFileChangeHandler {
+  const checkSeqByKey = new Map<string, number>();
+  const pendingDuringSave = new Map<string, LspExternalFileChange>();
+  const retryDelayMs = controllerContext.deleteRetryDelayMs ?? DEFAULT_DELETE_RETRY_DELAY_MS;
+
+  const isLatestCheck = (key: string, seq: number): boolean => checkSeqByKey.get(key) === seq;
+
+  const getCurrentMatchingBuffer = (
+    baseline: AcceptedDiskBaseline,
+    seq: number,
+  ): OpenFileState | null => {
+    if (!isLatestCheck(baseline.key, seq)) return null;
+    const candidate = controllerContext.openFilesRef.current[baseline.key];
+    return matchesBaseline(baseline, candidate, controllerContext.absolutePathForOpenFile)
+      ? candidate
+      : null;
+  };
+
+  const handle = async (change: LspExternalFileChange): Promise<void> => {
     const normalizedPath = normalizeFsPath(change.path);
     if (normalizedPath.endsWith(".editorconfig")) {
       controllerContext.workspaceStyleControllerRef.current.invalidate(normalizedPath);
     }
-    // The semantic revision only moves for a real content change: the watcher
-    // echo of our own save (or of a restore) re-delivers what the open buffer
-    // already holds, and must not cancel a rename whose dialog is open
-    // (Extract Method's naming prompt, ED-AUDIT-008 freshness contract).
-    const invalidateSemantics = () => controllerContext.semanticIndex.invalidate("external-file-change", [normalizedPath]);
+    const invalidateSemantics = () =>
+      controllerContext.semanticIndex.invalidate("external-file-change", [normalizedPath]);
     const file = Object.values(controllerContext.openFilesRef.current).find((candidate) => {
       const absolute = controllerContext.absolutePathForOpenFile(candidate);
       return absolute !== null && fsPathEquals(absolute, normalizedPath);
     });
     controllerContext.refreshTree(normalizedPath);
-    // Restore can remap a renamed file back into the open-file registry before
-    // Windows delivers the old delete notification. Consume that owned echo
-    // before either the open- or closed-file status path handles it.
-    if (controllerContext.restoreEchoSuppressorRef.current.shouldSuppress(fsPathComparisonKey(normalizedPath))) return;
+    if (controllerContext.restoreEchoSuppressorRef.current.shouldSuppress(fsPathComparisonKey(normalizedPath))) {
+      return;
+    }
     if (!file) {
       invalidateSemantics();
-      // Background tools also create closed metadata files (for example
-      // jdtls .project). Refresh their consumers without replacing the result
-      // of the user's command. Open-buffer changes below still surface reload,
-      // deletion and conflict feedback.
       return;
     }
     if (file.library) {
@@ -53,63 +152,89 @@ export function createHandleExternalFileChange(controllerContext: HandleExternal
       return;
     }
     if (file.saving) {
+      pendingDuringSave.set(file.key, change);
       return;
     }
+    pendingDuringSave.delete(file.key);
+
+    const baseline = captureBaseline(file, controllerContext.absolutePathForOpenFile);
+    const seq = (checkSeqByKey.get(file.key) ?? 0) + 1;
+    checkSeqByKey.set(file.key, seq);
+
     let disk: ExternalDiskSnapshot;
     try {
-      // Windows may deliver the delete half of an atomic replacement after
-      // the new file is already in place. Verify the current disk bytes before
-      // treating that notification as a deletion or interrupting an undo.
       try {
         disk = await controllerContext.readDiskSnapshot(file);
-      } catch (error) {
-        if (change.type !== 3) throw error;
-        // A create/replace can briefly remove the directory entry. A newer
-        // open/save owns its own disk check and must not inherit this result.
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        if (controllerContext.openFilesRef.current[file.key] !== file) return;
-        disk = await controllerContext.readDiskSnapshot(file);
+      } catch (firstError) {
+        if (change.type !== 3 || !isMissingFileError(firstError)) throw firstError;
+        if (!getCurrentMatchingBuffer(baseline, seq)) return;
+        // A create/replace can briefly remove the directory entry. Wait briefly
+        // and re-read using the latest matching buffer instance (allowing edits
+        // to the in-memory text without aborting the delete check).
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+        const afterDelay = getCurrentMatchingBuffer(baseline, seq);
+        if (!afterDelay) return;
+        disk = await controllerContext.readDiskSnapshot(afterDelay);
       }
     } catch (error) {
-      const latest = controllerContext.openFilesRef.current[file.key];
-      if (!latest || latest.saving || latest !== file) return;
+      const latest = getCurrentMatchingBuffer(baseline, seq);
+      if (!latest) return;
       invalidateSemantics();
-      if (change.type !== 3) {
-        controllerContext.setStatusMessage(`Cannot read external change for ${latest.subtitle}: ${errorMessage(error)}`);
+      const missingConfirmed = change.type === 3 && isMissingFileError(error);
+      if (!missingConfirmed) {
+        const detail = errorMessage(error);
+        controllerContext.setOpenFiles((current) => {
+          const cur = current[latest.key];
+          if (!matchesBaseline(baseline, cur, controllerContext.absolutePathForOpenFile)) return current;
+          return {
+            ...current,
+            [latest.key]: {
+              ...cur,
+              error: `${READ_ERROR_PREFIX}${detail}`,
+            },
+          };
+        });
+        controllerContext.setStatusMessage(`Cannot read external change for ${latest.subtitle}: ${detail}`);
       } else if (latest.dirty) {
         controllerContext.enqueueExternalFileConflict(latest, null);
         controllerContext.setStatusMessage(`${latest.subtitle} was deleted on disk; choose how to recover the local buffer`);
       } else {
-        controllerContext.setOpenFiles((current) => ({
-          ...current,
-          [latest.key]: {
-            ...(current[latest.key] ?? latest),
-            error: deletedMessage,
-          },
-        }));
+        controllerContext.setOpenFiles((current) => {
+          const cur = current[latest.key];
+          if (!matchesBaseline(baseline, cur, controllerContext.absolutePathForOpenFile)) return current;
+          return {
+            ...current,
+            [latest.key]: {
+              ...cur,
+              error: DELETED_MESSAGE,
+            },
+          };
+        });
         controllerContext.setStatusMessage(`${latest.subtitle} was deleted on disk`);
       }
       return;
     }
-    const latest = controllerContext.openFilesRef.current[file.key];
-    if (!latest || latest.saving) return;
+
+    const latest = getCurrentMatchingBuffer(baseline, seq);
+    if (!latest) return;
+
     if (disk.hash === latest.hash) {
-      // The bytes are still our accepted disk snapshot. A delayed save echo
-      // or chmod notification must not replace the selected encoding with
-      // the decoder's canonical alias (ISO-8859-1 reads as windows-1252),
-      // nor clear a newer edit or a failed-save state.
-      controllerContext.setOpenFiles((current) => ({
-        ...current,
-        [file.key]: {
-          ...(current[file.key] ?? latest), mtime: disk.mtime, size: disk.size,
-          ...(current[file.key]?.error === deletedMessage ? { error: null } : {}),
-        },
-      }));
+      controllerContext.setOpenFiles((current) => {
+        const cur = current[latest.key];
+        if (!matchesBaseline(baseline, cur, controllerContext.absolutePathForOpenFile)) return current;
+        return {
+          ...current,
+          [latest.key]: {
+            ...cur,
+            mtime: disk.mtime,
+            size: disk.size,
+            error: clearDeletionWarningIfOwned(cur.error),
+          },
+        };
+      });
       return;
     }
-    // A delayed watcher echo of our last save can arrive after the user
-    // chooses a new encoding/EOL without editing the logical text. Keep that
-    // unsaved policy while refreshing the disk guard.
+
     const preservePolicy = latest.dirty && (
       latest.eol !== disk.eol
       || latest.encoding !== disk.encoding
@@ -117,37 +242,41 @@ export function createHandleExternalFileChange(controllerContext: HandleExternal
     );
     if (disk.text !== latest.text && disk.text !== latest.savedText) invalidateSemantics();
     if (disk.text === latest.text) {
-      // Another process wrote exactly the buffer we already have. Accept the
-      // new hash and clear dirty without repainting the editor document.
-      controllerContext.setOpenFiles((current) => ({
-        ...current,
-        [file.key]: {
-          ...(current[file.key] ?? latest),
-          savedText: disk.text,
-          ...(preservePolicy ? {} : { eol: disk.eol, encoding: disk.encoding, bom: disk.bom }),
-          hash: disk.hash,
-          mtime: disk.mtime,
-          size: disk.size,
-          dirty: preservePolicy,
-          error: null,
-        },
-      }));
+      controllerContext.setOpenFiles((current) => {
+        const cur = current[latest.key];
+        if (!matchesBaseline(baseline, cur, controllerContext.absolutePathForOpenFile)) return current;
+        return {
+          ...current,
+          [latest.key]: {
+            ...cur,
+            savedText: disk.text,
+            ...(preservePolicy ? {} : { eol: disk.eol, encoding: disk.encoding, bom: disk.bom }),
+            hash: disk.hash,
+            mtime: disk.mtime,
+            size: disk.size,
+            dirty: preservePolicy,
+            error: clearDeletionWarningIfOwned(cur.error),
+          },
+        };
+      });
       return;
     }
     if (disk.text === latest.savedText) {
-      // Metadata-only/atomic-replace notification: the logical content did not
-      // change, so preserve a dirty buffer and just refresh its write guard.
-      controllerContext.setOpenFiles((current) => ({
-        ...current,
-        [file.key]: {
-          ...(current[file.key] ?? latest),
-          ...(preservePolicy ? {} : { eol: disk.eol, encoding: disk.encoding, bom: disk.bom }),
-          hash: disk.hash,
-          mtime: disk.mtime,
-          size: disk.size,
-          error: null,
-        },
-      }));
+      controllerContext.setOpenFiles((current) => {
+        const cur = current[latest.key];
+        if (!matchesBaseline(baseline, cur, controllerContext.absolutePathForOpenFile)) return current;
+        return {
+          ...current,
+          [latest.key]: {
+            ...cur,
+            ...(preservePolicy ? {} : { eol: disk.eol, encoding: disk.encoding, bom: disk.bom }),
+            hash: disk.hash,
+            mtime: disk.mtime,
+            size: disk.size,
+            error: clearDeletionWarningIfOwned(cur.error),
+          },
+        };
+      });
       return;
     }
     if (!latest.dirty) {
@@ -155,7 +284,31 @@ export function createHandleExternalFileChange(controllerContext: HandleExternal
       controllerContext.setStatusMessage(`Reloaded ${latest.subtitle} from disk`);
       return;
     }
+    controllerContext.setOpenFiles((current) => {
+      const cur = current[latest.key];
+      if (!matchesBaseline(baseline, cur, controllerContext.absolutePathForOpenFile)) return current;
+      const nextError = clearDeletionWarningIfOwned(cur.error);
+      if (nextError === cur.error) return current;
+      return {
+        ...current,
+        [latest.key]: {
+          ...cur,
+          error: nextError,
+        },
+      };
+    });
     controllerContext.enqueueExternalFileConflict(latest, disk);
     controllerContext.setStatusMessage(`${latest.subtitle} changed on disk; choose Keep Local, Load Disk, or Merge`);
   };
+
+  handle.flushPendingAfterSave = async (key: string): Promise<void> => {
+    const deferred = pendingDuringSave.get(key);
+    if (!deferred) return;
+    const current = controllerContext.openFilesRef.current[key];
+    if (!current || current.saving) return;
+    pendingDuringSave.delete(key);
+    await handle(deferred);
+  };
+
+  return handle;
 }

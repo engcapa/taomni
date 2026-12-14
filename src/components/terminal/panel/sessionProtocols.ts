@@ -25,6 +25,7 @@ export function installTerminalShellProtocols(context: InstallTerminalShellProto
       const cwd = parseOsc7(data);
       if (cwd) {
         controllerContext.latestCwdRef.current = cwd;
+        controllerContext.setObservedCwd?.(cwd);
         controllerContext.cwdCallbackRef.current?.(cwd);
         if (controllerContext.tabId) {
           controllerContext.setTerminalRuntime(controllerContext.tabId, {

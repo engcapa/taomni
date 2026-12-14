@@ -22,6 +22,7 @@ import { listLocalShells, listWslDistros, type LocalShellOption } from "../../li
 import { getAppPlatform } from "../../lib/runtime";
 import { formatTabSessionInfo } from "../../lib/tabDetails";
 import { filterVisibleTabs, getFilterChipText } from "../../lib/tabFilter";
+import { isSingletonPlaceholderTab } from "../../stores/app/tabSurface";
 import { useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import type { LocalShellSelection, Tab } from "../../types";
@@ -389,7 +390,7 @@ export function TabBar({
       state: {
         closable: tab.closable,
         canRename: tab.closable,
-        canDuplicate: tab.type !== "welcome" && tab.type !== "servers",
+        canDuplicate: !isSingletonPlaceholderTab(tab),
         pinned: false,
         first: isFirst,
         last: isLast,

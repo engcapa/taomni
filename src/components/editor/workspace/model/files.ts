@@ -201,6 +201,8 @@ export function resolveLooseMarkdownLink(currentPath: string, href: string): str
   return joinRelativePath(parentPath(normalized), href);
 }
 
+let nextOpenFileInstanceId = 1;
+
 export function makeLoadingFile(ref: CodeWorkspaceFileRef, roots: CodeWorkspaceRootInfo[], looseFiles: CodeWorkspaceLooseFileInfo[]): OpenFileState {
   const meta = fileMeta(ref, roots, looseFiles);
   return {
@@ -221,6 +223,7 @@ export function makeLoadingFile(ref: CodeWorkspaceFileRef, roots: CodeWorkspaceR
     loading: true,
     saving: false,
     dirty: false,
+    openInstanceId: nextOpenFileInstanceId++,
     documentRevision: 0,
     error: null,
   };

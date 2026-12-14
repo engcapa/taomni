@@ -307,6 +307,93 @@ export async function invokeWorkspace<T>(cmd: string, args?: any): Promise<T> {
       return true as T;
     }
 
+    case "workspace_markdown_index_scan": {
+      const scanId = (args?.scanId as string) || "";
+      const root = String(args?.root || VFS_ROOT).replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+      const options = (args?.options as {
+        maxDepth?: number;
+        maxFiles?: number;
+        maxFileBytes?: number;
+        maxTotalBytes?: number;
+        cachedStamps?: Record<string, string>;
+      } | null) ?? {};
+      const maxDepth = options.maxDepth ?? 24;
+      const maxFiles = options.maxFiles ?? 2000;
+      const maxFileBytes = options.maxFileBytes ?? 1024 * 1024;
+      const maxTotalBytes = options.maxTotalBytes ?? 32 * 1024 * 1024;
+      const cachedStamps = options.cachedStamps ?? {};
+      const cancelled = stubSearchCancelled(scanId);
+      const skippedNames = new Set([".git", "node_modules", "target", "dist", "build"]);
+      const dirs: Array<{ path: string; depth: number }> = [{ path: root, depth: 0 }];
+      const files: Array<{ path: string; stamp: string; size: number; content: string | null; truncated: boolean }> = [];
+      const unscannedDirs: string[] = [];
+      let partial = false;
+      let truncated = false;
+      let totalBytes = 0;
+
+      while (dirs.length) {
+        if (cancelled()) {
+          return { root, files: [], unscannedDirs: [], partial: true, truncated, cancelled: true } as T;
+        }
+        const current = dirs.pop()!;
+        let entries;
+        try {
+          entries = await vfsList(current.path);
+        } catch {
+          partial = true;
+          unscannedDirs.push(current.path);
+          continue;
+        }
+        for (const entry of entries) {
+          if (cancelled()) {
+            return { root, files: [], unscannedDirs: [], partial: true, truncated, cancelled: true } as T;
+          }
+          const entryPath = entry.path.replace(/\\/g, "/");
+          if (entry.fileType === "dir") {
+            if (skippedNames.has(entry.name.toLowerCase())) {
+              unscannedDirs.push(entryPath);
+              continue;
+            }
+            if (current.depth + 1 > maxDepth) {
+              partial = true;
+              truncated = true;
+              unscannedDirs.push(entryPath);
+              continue;
+            }
+            dirs.push({ path: entryPath, depth: current.depth + 1 });
+            continue;
+          }
+          if (entry.fileType !== "file" || !/\.(md|markdown|mdown)$/i.test(entryPath)) continue;
+          if (files.length >= maxFiles) {
+            partial = true;
+            truncated = true;
+            break;
+          }
+          const stamp = `${entry.mtime}:${entry.size}`;
+          if (cachedStamps[entryPath] === stamp || cachedStamps[entryPath.toLowerCase()] === stamp) {
+            files.push({ path: entryPath, stamp, size: entry.size, content: null, truncated: false });
+            continue;
+          }
+          if (entry.size > maxFileBytes || totalBytes + entry.size > maxTotalBytes) {
+            partial = true;
+            truncated = true;
+            files.push({ path: entryPath, stamp: "", size: entry.size, content: null, truncated: true });
+            continue;
+          }
+          try {
+            const text = await vfsReadText(entryPath);
+            totalBytes += text.length;
+            files.push({ path: entryPath, stamp, size: entry.size, content: text, truncated: false });
+          } catch {
+            partial = true;
+            unscannedDirs.push(current.path);
+          }
+        }
+        if (files.length >= maxFiles) break;
+      }
+      return { root, files, unscannedDirs, partial, truncated, cancelled: cancelled() } as T;
+    }
+
     case "workspace_write_file_encoded":
 
     case "workspace_write_loose_file_encoded": {

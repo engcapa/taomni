@@ -281,7 +281,13 @@ export function createCoreCommandMap(ctx: NotepadActionContext): Record<string, 
     "view.zoomIn": () => ctx.zoom("in"),
     "view.zoomOut": () => ctx.zoom("out"),
     "view.zoomReset": () => ctx.zoom("reset"),
-    "view.toggleSplit": () => useNotepadStore.getState().patchDoc(ctx.docKey, { split: !ctx.docState.split }),
+    "view.toggleSplit": () => {
+      if (ctx.onDelegateSplit) {
+        ctx.onDelegateSplit("right");
+        return;
+      }
+      useNotepadStore.getState().patchDoc(ctx.docKey, { split: !ctx.docState.split });
+    },
     "view.toggleSyncV": () => useNotepadStore.getState().patchDoc(ctx.docKey, { syncScrollV: !ctx.docState.syncScrollV }),
     "view.toggleSyncH": () => useNotepadStore.getState().patchDoc(ctx.docKey, { syncScrollH: !ctx.docState.syncScrollH }),
     ...([

@@ -39,6 +39,8 @@ export interface ConnectTerminalBackendContext {
   adopted: import("./types").AdoptedTerminalSession | undefined;
   flushPendingLocalDirectoryReports: (backendSessionId: string) => void;
   zmodem: ZmodemSession;
+  bindZmodemConnection?: (sessionId: string) => void;
+  unbindZmodemConnection?: () => void;
   syncAutomationState: () => void;
   handleRawOutput: (raw: Uint8Array) => void;
   sid: string;
@@ -55,6 +57,8 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     adopted,
     flushPendingLocalDirectoryReports,
     zmodem,
+    bindZmodemConnection,
+    unbindZmodemConnection,
     syncAutomationState,
     handleRawOutput,
     sid,
@@ -129,7 +133,8 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     controllerContext.injectedInputEchoSuppressorRef.current = null;
     controllerContext.sessionIdRef.current = null;
     controllerContext.setRegisteredSessionId(null);
-    controllerContext.zmodemRef.current?.cancel(true);
+    if (unbindZmodemConnection) unbindZmodemConnection();
+    else controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
     controllerContext.pendingRef.current = "";
     controllerContext.invalidatedRef.current = false;
@@ -191,6 +196,7 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
         program: undefined,
       });
     }
+    bindZmodemConnection?.(connectedSid);
     controllerContext.zmodemRef.current = zmodem;
     if (shellId) controllerContext.setResolvedLocalShellId(shellId);
     controllerContext.pendingMfaRequestIdRef.current = null;
@@ -303,7 +309,8 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     controllerContext.sessionIdRef.current = null;
     controllerContext.pendingLocalDirectoryReportsRef.current = [];
     controllerContext.setRegisteredSessionId(null);
-    controllerContext.zmodemRef.current?.cancel(true);
+    if (unbindZmodemConnection) unbindZmodemConnection();
+    else controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
     const message = String(err);
     if (controllerContext.tabId) {
@@ -337,7 +344,8 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     if (controllerContext.tabId) controllerContext.setTerminalRuntime(controllerContext.tabId, { state: "connecting", program: undefined });
     controllerContext.sessionIdRef.current = null;
     controllerContext.setRegisteredSessionId(null);
-    controllerContext.zmodemRef.current?.cancel(true);
+    if (unbindZmodemConnection) unbindZmodemConnection();
+    else controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
 
     controllerContext.appendEvent(
@@ -426,7 +434,8 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     if (controllerContext.tabId) controllerContext.setTerminalRuntime(controllerContext.tabId, { state: "connecting", program: undefined });
     controllerContext.sessionIdRef.current = null;
     controllerContext.setRegisteredSessionId(null);
-    controllerContext.zmodemRef.current?.cancel(true);
+    if (unbindZmodemConnection) unbindZmodemConnection();
+    else controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
 
     const endpoint = controllerContext.commandTerminal.kind === "Serial"

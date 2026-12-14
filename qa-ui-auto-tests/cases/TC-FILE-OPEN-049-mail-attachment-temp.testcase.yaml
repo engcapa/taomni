@@ -7,6 +7,7 @@ covers: [F-FILEOPEN-1, F-MAIL-5]
 tags: [p0, file-open, mail, temporary-file, crash-regression]
 fixtures: [reset_db, file_open_files, file_open_mail]
 timeout_sec: 180
+ui_standard: [UI-TAB-03]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-file-open-mail
@@ -50,7 +51,8 @@ steps:
       Save locally before editing.
 
       '
-- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-mail"]'
 - dblclick: '[data-testid="mail-attachment-open"][data-name="policy.txt"]'
 - wait_for: '[data-testid="file-viewer"][data-readonly="true"]'
 - assert_count:
@@ -69,6 +71,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-TAB-03]
     requirement: Mail opens one controlled read-only copy and final-host close deletes only that observed temporary artifact.
     actions:
     - 5
@@ -77,7 +80,7 @@ verification:
     - 11
     - 19
     - 20
-    - 23
+    - 24
     checkpoints:
     - step: 15
       expectation: Remote copy cannot Save in place.
@@ -87,20 +90,20 @@ verification:
       expectation: Downloaded text is exact.
     - step: 18
       expectation: Independent VFS/native bytes match downloaded attachment and controlled path is retained.
-    - step: 22
+    - step: 23
       expectation: Reopening the same attachment reuses one Tao Notepad viewer.
-    - step: 25
-      expectation: Closing the final host removes its observed controlled temp file.
     - step: 26
+      expectation: Closing the final host removes its observed controlled temp file.
+    - step: 27
       expectation: Mail and viewer cleanup have no uncaught runtime errors.
     results:
     - 15
     - 16
     - 17
     - 18
-    - 22
-    - 25
+    - 23
     - 26
+    - 27
   visual:
   - check: Read-only file viewer and removal after closing the final tab
     method: automated

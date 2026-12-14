@@ -2,7 +2,7 @@ import { selectActivateOnClose, type AnyWorkspaceTabPolicy } from "../workspaceT
 import { type LayoutNode, type LayoutEditorGroupState, type LayoutMutationResult } from "./types";
 import { findLeafNode, getAllLeafNodes, findAdjacentSiblingLeaf, updateLeafInTree } from "./tree";
 import { generateLayoutId } from "./identity";
-import { splitLeafNode, closeLeafNode, moveTabBetweenLeaves, setLeafActiveTab } from "./mutations";
+import { splitLeafNode, closeLeafNode, moveTabBetweenLeaves, duplicateTabBetweenLeaves, reorderTabInLeaf, setLeafActiveTab } from "./mutations";
 import { validateLayoutTree, validateTreeGroupConsistency } from "./validation";
 
 /**
@@ -17,6 +17,7 @@ export function atomicSplitLeaf(
   orientation: "horizontal" | "vertical",
   newFileKey?: string,
   customNewLeafId?: string,
+  placement: "before" | "after" = "after",
 ): LayoutMutationResult {
   const targetLeaf = findLeafNode(tree, leafId);
   if (!targetLeaf) {
@@ -24,7 +25,7 @@ export function atomicSplitLeaf(
   }
 
   const newLeafId = customNewLeafId ?? generateLayoutId("leaf");
-  const newTree = splitLeafNode(tree, leafId, orientation, newLeafId, newFileKey);
+  const newTree = splitLeafNode(tree, leafId, orientation, newLeafId, newFileKey, placement);
   if (newTree === tree) {
     return { kind: "no-op", reason: "Tree split failed." };
   }
@@ -348,5 +349,97 @@ export function atomicCloseTabInLeaf(
     tree: newTree,
     groups: nextGroups,
     activeGroupId: nextActiveGroupId,
+  };
+}
+
+/**
+ * Atomic Duplicate Tab Mutation (Ctrl/Option drag or menu Duplicate to Group).
+ * Keeps the tab in sourceLeaf and activates/inserts it in targetLeaf.
+ */
+export function atomicDuplicateTab(
+  tree: LayoutNode,
+  groups: Record<string, LayoutEditorGroupState>,
+  _activeGroupId: string,
+  sourceLeafId: string,
+  targetLeafId: string,
+  fileKey: string,
+): LayoutMutationResult {
+  if (sourceLeafId === targetLeafId) {
+    return { kind: "no-op", reason: "Source and target leaf are identical." };
+  }
+  const sourceLeaf = findLeafNode(tree, sourceLeafId);
+  const targetLeaf = findLeafNode(tree, targetLeafId);
+  if (!sourceLeaf || !targetLeaf) {
+    return { kind: "no-op", reason: "Source or target leaf not found in tree." };
+  }
+  const sourceGroup = groups[sourceLeafId];
+  if (!sourceGroup || !sourceGroup.openOrder.includes(fileKey)) {
+    return { kind: "no-op", reason: `File "${fileKey}" not found in source leaf "${sourceLeafId}".` };
+  }
+  const newTree = duplicateTabBetweenLeaves(tree, sourceLeafId, targetLeafId, fileKey);
+  if (newTree === tree) {
+    return { kind: "no-op", reason: "duplicateTabBetweenLeaves returned unchanged tree." };
+  }
+  const targetGroup = groups[targetLeafId] ?? {
+    id: targetLeafId,
+    openOrder: [],
+    activeKey: null,
+    previewKey: null,
+    pinnedKeys: [],
+  };
+  const nextTargetOrder = targetGroup.openOrder.includes(fileKey)
+    ? targetGroup.openOrder
+    : [...targetGroup.openOrder, fileKey];
+  return {
+    kind: "changed",
+    tree: newTree,
+    groups: {
+      ...groups,
+      [targetLeafId]: {
+        ...targetGroup,
+        openOrder: nextTargetOrder,
+        activeKey: fileKey,
+      },
+    },
+    activeGroupId: targetLeafId,
+  };
+}
+
+/**
+ * Atomic Reorder Tab within Leaf Mutation.
+ */
+export function atomicReorderTab(
+  tree: LayoutNode,
+  groups: Record<string, LayoutEditorGroupState>,
+  activeGroupId: string,
+  leafId: string,
+  fileKey: string,
+  targetIndex: number,
+): LayoutMutationResult {
+  const leaf = findLeafNode(tree, leafId);
+  const group = groups[leafId];
+  if (!leaf || !group || !group.openOrder.includes(fileKey)) {
+    return { kind: "no-op", reason: `File "${fileKey}" not found in leaf "${leafId}".` };
+  }
+  const fromIndex = group.openOrder.indexOf(fileKey);
+  const clamped = Math.max(0, Math.min(Math.trunc(targetIndex), group.openOrder.length - 1));
+  if (clamped === fromIndex) {
+    return { kind: "no-op", reason: "Tab order unchanged." };
+  }
+  const newTree = reorderTabInLeaf(tree, leafId, fileKey, clamped);
+  const nextOrder = [...group.openOrder];
+  const [moved] = nextOrder.splice(fromIndex, 1);
+  nextOrder.splice(clamped, 0, moved);
+  return {
+    kind: "changed",
+    tree: newTree,
+    groups: {
+      ...groups,
+      [leafId]: {
+        ...group,
+        openOrder: nextOrder,
+      },
+    },
+    activeGroupId,
   };
 }

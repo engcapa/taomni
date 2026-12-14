@@ -1,3 +1,4 @@
+import { pathContainedInRoot } from "../../../lib/openFile/pathIdentity";
 import { useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import { MarkdownBacklinks } from "./MarkdownBacklinks";
 import { MarkdownImport } from "./MarkdownImport";
@@ -38,6 +39,8 @@ import type { MarkdownRenderLabel, MarkdownRenderWarning } from "./markdownRende
 import { MarkdownDrawioImport } from "./MarkdownDrawioImport";
 import { markdownSearchHighlights } from "./markdownSearchHighlights";
 import { useMarkdownZoom } from "./useMarkdownZoom";
+import { requestMarkdownJump } from "../../../lib/markdownLinks";
+import type { Location } from "../../../lib/openFile/editorRouting";
 import "./markdown.css";
 
 const markdownHighlighting = syntaxHighlighting(HighlightStyle.define([
@@ -47,11 +50,13 @@ const markdownHighlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: "line-through" },
 ]));
 
-export function MarkdownEditor({ document: current, onError, workspaceId, owner, requestedMode, onModeChange, active }: {
+export function MarkdownEditor({ document: current, onError, workspaceId, owner, requestedMode, onModeChange, active, revealLocation, onRevealApplied }: {
   document: ViewerDocument; onError: (message: string) => void; owner?: MarkdownDocumentOwner;
   workspaceId?: string;
   requestedMode?: MarkdownMode; onModeChange?: (mode: MarkdownMode) => void;
   active?: boolean;
+  revealLocation?: Location & { seq?: number };
+  onRevealApplied?: (seq: number | undefined, clamped: boolean) => void;
 }) {
   const label = useViewerLabels();
   const [mode, setMode] = useState<MarkdownMode>(requestedMode ?? "live");
@@ -99,9 +104,11 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
   const headings = useMemo(() => markdownHeadings(current.content), [current.content]);
   const project = useWorkspacePlatformStore((state) => state.workspaces.find((item) => item.id === workspaceId));
   const notePath = current.path.replace(/\\/g, "/");
-  const noteRoot = project?.rootFolders.map((folder) => folder.path.replace(/\\/g, "/").replace(/\/$/, "") + "/")
-    .filter((dir) => notePath.startsWith(dir)).sort((a, b) => b.length - a.length)[0] ?? markdownDirectory(current.path);
-  const links = useMarkdownLinks(current, active !== false, headings, editor, root, report, label, owner?.openLink, !owner, workspaceId);
+  const noteRoot = project?.rootFolders
+    .map((folder) => folder.path.replace(/\\/g, "/").replace(/\/+$/, "") || "/")
+    .filter((dir) => pathContainedInRoot(notePath, dir))
+    .sort((a, b) => b.length - a.length)[0] ?? markdownDirectory(current.path);
+  const links = useMarkdownLinks(current, active !== false, headings, editor, root, report, label, owner?.openLink, !owner, workspaceId, noteRoot);
   const activeHeading = headings.filter((item) => item.from <= position).at(-1)?.from;
   const chooseImage = useCallback((from?: number, to?: number) => {
     const view = editor.current;
@@ -177,6 +184,18 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
   useEffect(() => {
     setRenderWarningState({ warnings: [], dismissed: false });
   }, [current.key, current.content, readImage]);
+  const lastRevealRef = useRef<Location | undefined>(undefined);
+  useEffect(() => {
+    if (!revealLocation || lastRevealRef.current === revealLocation) return;
+    lastRevealRef.current = revealLocation;
+    if (revealLocation.kind === "heading") {
+      requestMarkdownJump(current.key, revealLocation.fragment);
+    } else if (revealLocation.kind === "text") {
+      requestMarkdownJump(current.key, "", Math.max(1, revealLocation.line));
+    }
+    // The workspace consumes the pending location so a remount does not jump again.
+    onRevealApplied?.(revealLocation.seq, false);
+  }, [current.key, revealLocation, onRevealApplied]);
   useEffect(() => { if (requestedMode) { setMode(requestedMode); setEditing(false); } }, [requestedMode]);
   const changeMode = (next: MarkdownMode) => { setSlash(null); setEditing(false); setMode(next); onModeChange?.(next); };
   const insert = (from: number, action: MarkdownFormat | "heading" | "image") => {

@@ -22,6 +22,7 @@ fixtures:
 - reset_db
 - workspace_explorer
 timeout_sec: 300
+ui_standard: [UI-TAB-03]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-canvas-crash
@@ -174,7 +175,7 @@ steps:
     - root:root-1:Draft10.txt
     - root:root-1:Draft2.txt
     - root:root-1:README.md
-- click: '[data-testid="workspace-tab"][data-tab-title="Draft10.txt"] [data-testid="workspace-tab-close"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Draft10.txt"] [aria-label="Close Draft10.txt"]'
 - assert_no_runtime_errors: null
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="workspace-layout-split"]'
@@ -196,7 +197,7 @@ steps:
 - assert_count:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 1
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":README.md"]'
 - assert_text_equals:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     equals: QA_BOUNDARY_DRAFT
@@ -233,7 +234,7 @@ steps:
 - assert_count:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 1
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":README.md"]'
 - assert_text_equals:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     equals: QA_BOUNDARY_DRAFT
@@ -243,6 +244,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-TAB-03]
     requirement: Empty and one-file layouts create no phantom file panes; two/three-file grids show the requested distinct files.
     actions:
     - 8

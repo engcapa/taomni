@@ -1,3 +1,4 @@
+import { useExplorerDetachHost } from "./explorerDetachHost";
 import { PageZoomPanel } from "../ui/PageZoomPanel";
 import { useEffect, useMemo, useState } from "react";
 import { FolderOpen } from "lucide-react";
@@ -14,6 +15,7 @@ export function ExplorerPlatformView({ visible, onOpenTerminal }: {
   const allTabs = useExplorerStore((state) => state.tabs);
   const tabs = useMemo(() => allTabs.filter((tab) => !tab.fileWorkspace), [allTabs]);
   const activeTabId = useExplorerStore((state) => state.activeTabId);
+  const detachHost = useExplorerDetachHost((state) => state.host);
   const [started, setStarted] = useState(visible);
   const label = useExplorerLabels();
   useEffect(() => { if (visible) setStarted(true); }, [visible]);
@@ -28,6 +30,7 @@ export function ExplorerPlatformView({ visible, onOpenTerminal }: {
       />}
       {tab.type === "file-viewer" && tab.fileViewer && <ViewerShell
         viewer={tab.fileViewer}
+        detachHost={visible && activeTabId === tab.id ? detachHost : null}
         active={visible && activeTabId === tab.id}
         host="explorer"
       />}

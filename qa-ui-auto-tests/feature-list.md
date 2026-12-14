@@ -11097,6 +11097,23 @@ controls:
     selector: '[data-testid="code-workspace-editor"]'
     kind: display
     optional: true       # CodeMirror host container inside pane
+  - id: mixed-document-tab
+    selector: '[data-editor-tab-key][data-editor-kind]'
+    aliases: ['[data-editor-tab-key$=":quarterly.xlsx"]', '[data-editor-tab-key$=":quarterly.xlsx"][data-active="true"]', '[data-editor-tab-key$=":live.md"][data-active="true"]', '[data-editor-tab-key$=":package.json"]', '[data-editor-tab-key$=":notes.txt"]', '[data-editor-tab-key$=":guide.mdown"]', '[data-editor-tab-key$="repo-b/same.txt"]', '[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]']
+    kind: interactive
+    optional: true
+  - id: workspace-editor-view
+    selector: '[data-testid="workspace-editor-view"]'
+    kind: display
+    optional: true
+  - id: workspace-open-code
+    selector: '[data-testid="notepad-open-code-editor"]'
+    kind: interactive
+    optional: true
+  - id: workspace-json-format
+    selector: '[data-testid="notepad-json-format"]'
+    kind: interactive
+    optional: true
   - id: editor-tab-strip
     selector: '[data-testid="code-workspace-editor-tab-strip"]'
     kind: display
@@ -11105,7 +11122,7 @@ controls:
     selector: '[data-editor-tab-key][data-dirty="true"]'
     kind: display
     optional: true       # unsaved buffer marker (ED-PARITY-008/009 retained-state checks)
-    aliases: ['[data-editor-tab-key][data-active="true"][data-dirty="true"]']
+    aliases: ['[data-editor-tab-key$=":quarterly.xlsx"][data-dirty="true"]', '[data-editor-tab-key][data-active="true"][data-dirty="true"]', '[data-editor-tab-key$=":package.json"][data-dirty="true"]']
   - id: editor-split-layout
     selector: '[data-testid="code-workspace-editor-split"]'
     kind: display
@@ -14875,6 +14892,10 @@ files:
 - src/components/workspace/WorkspaceTabsFilter.tsx
 - src/lib/workspaceTabFilter.ts
 controls:
+- id: mixed-document-close
+  selector: '[data-editor-tab-key] [aria-label^="Close "]'
+  aliases: ['[data-editor-tab-key$="repo-b/same.txt"] [aria-label="Close same.txt"]']
+  kind: interactive
 - id: workspace-switcher-menu-delete
   selector: '[data-testid="workspace-switcher-menu-delete"]'
   kind: interactive
@@ -17330,6 +17351,8 @@ controls:
     kind: interactive
   - id: live-window-detach
     selector: '[data-testid="live-window-detach"]'
+    aliases:
+    - '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
     kind: interactive
   - id: explorer-context-import-markdown
     selector: '[data-testid="explorer-context-import-markdown"]'

@@ -5,6 +5,7 @@ const { readFileSync } = require("node:fs");
 const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 const { Client } = require("ssh2");
+const { createPacer } = require("./zmodem-pacing.cjs");
 const ts = require("typescript");
 require.extensions[".ts"] = (mod, path) => mod._compile(ts.transpileModule(readFileSync(path,"utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -34,8 +35,10 @@ async function transfer(dir, upload, mode) {
   const errors = [];
   const start = performance.now();
   const limit = 4 * 1024 * 1024;
+  const pace = createPacer(limit);
   const session = new ZmodemSession(async bytes => {
-    if (upload) await delay(bytes.length * 1000 / limit);
+    const wait = upload ? pace(bytes.length) : 0;
+    if (wait) await delay(wait);
     if (!channel.destroyed && !channel.write(bytes)) await once(channel,"drain");
   }, {
     onTerminalData() {},
@@ -84,9 +87,10 @@ async function transfer(dir, upload, mode) {
     channel.on("data", bytes => {
       if (stopped) return;
       session.consume(bytes);
-      if (!upload) {
+      const wait = upload ? 0 : pace(bytes.length);
+      if (wait) {
         channel.pause();
-        setTimeout(() => channel.resume(), bytes.length * 1000 / limit);
+        setTimeout(() => channel.resume(), wait);
       }
     });
     await once(channel, "close");

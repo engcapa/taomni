@@ -429,12 +429,15 @@ export function StatusBar() {
             className="flex shrink-0 items-center gap-2 empty:hidden"
           />
           <span className="taomni-divider-v h-3" />
+          {workspaceStatus.cursorAvailable !== false && (
           <StatusSegment
             testId="status-bar-workspace-cursor"
             title={`Cursor · line ${workspaceStatus.line}, column ${workspaceStatus.column}`}
           >
             <span className="taomni-mono">{formatWorkspaceCursor(workspaceStatus)}</span>
           </StatusSegment>
+          )}
+          {workspaceStatus.codeWidgets !== false && (
           <StatusSegment
             testId="status-bar-workspace-indentation"
             title="Indentation · click to cycle Spaces (2), Spaces (4), and Tab (4)"
@@ -442,11 +445,13 @@ export function StatusBar() {
           >
             {ideaIndentationLabel(workspaceStatus.indentation ?? "Spaces: 2")}
           </StatusSegment>
+          )}
           {workspaceStatus.readOnly && (
             <StatusSegment testId="status-bar-workspace-readonly" title="File is read-only">
               <Lock className="h-3 w-3 shrink-0" aria-label="Read-only" />
             </StatusSegment>
           )}
+          {workspaceStatus.cursorAvailable !== false && (<>
           <StatusSegment
             testId="status-bar-workspace-encoding"
             title={`${workspaceStatus.encoding} · open file encoding options`}
@@ -461,6 +466,7 @@ export function StatusBar() {
           >
             {workspaceStatus.eol}
           </StatusSegment>
+          </>)}
           <StatusSegment
             testId="status-bar-workspace-language"
             title={workspaceStatus.languageId
@@ -472,6 +478,12 @@ export function StatusBar() {
               {workspaceStatus.languageId ?? "Plain Text"}
             </span>
           </StatusSegment>
+          {workspaceStatus.dirty && (
+            <StatusSegment testId="status-bar-workspace-dirty" title={t("statusBar.unsaved")}>
+              {t("statusBar.unsaved")}
+            </StatusSegment>
+          )}
+          {workspaceStatus.codeWidgets !== false && (
           <StatusSegment
             testId="status-bar-workspace-lsp"
             title={`${workspaceStatus.lspLabel ?? (workspaceStatus.lspActive ? "LSP active" : "No language server")} · open Language Servers settings`}
@@ -487,6 +499,7 @@ export function StatusBar() {
               {workspaceStatus.lspLabel ?? (workspaceStatus.lspActive ? "LSP" : "No LSP")}
             </span>
           </StatusSegment>
+          )}
           {workspaceStatus.gitBranch && (
             <StatusSegment
               testId="status-bar-workspace-git"

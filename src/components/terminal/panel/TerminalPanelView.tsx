@@ -398,7 +398,8 @@ export function TerminalPanelView(props: TerminalPanelViewProps) {
           hasMore={conflictDialogState.hasMore}
           mode={conflictDialogState.mode}
           onResolve={(action) => {
-            panel.setConflictDialogState(null);
+            const opId = conflictDialogState.operationId;
+            panel.setConflictDialogState((current) => (current?.operationId === opId ? null : current));
             conflictDialogState.resolve(action);
           }}
         />

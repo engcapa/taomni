@@ -1,5 +1,7 @@
-import { isDocumentWorkspace } from "../documentWorkspaces";
+import { useCodeWorkspaceStore } from "../../stores/codeWorkspaceStore";
+import { workspaceEditorInstanceId } from "../workspaceRuntimeIdentity";
 import type { WorkspaceCommandRegistration } from "../../components/editor/workspace/workspaceCommands";
+import { activeDocumentWorkspace } from "../../stores/app/tabSurface";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useAppStore } from "../../stores/appStore";
 import { activeExplorerTab } from "../../stores/explorerStore";
@@ -12,10 +14,17 @@ function activeViewer() {
   const app = useAppStore.getState();
   if (app.activeSideTab === "workspaces") {
     const workspace = useWorkspacePlatformStore.getState().getWorkspace();
-    return workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.fileViewer;
+    const tab = workspace?.openTabs.find((item) => item.id === workspace.activeTabId);
+    if (workspace && (tab?.kind === "file" || tab?.kind === "code")) {
+      const ui = useCodeWorkspaceStore.getState().byInstanceId[workspaceEditorInstanceId(workspace)];
+      const entry = ui?.workspaceEntries[ui.activeKey ?? ""];
+      if (entry && entry.editor !== "code") return entry;
+    }
+    return tab?.fileViewer;
   }
   if (app.activeSideTab === "explorer") return activeExplorerTab()?.fileViewer;
-  if (isDocumentWorkspace(app.activeSideTab)) return activeExplorerTab(app.activeSideTab)?.fileViewer;
+  const docWs = activeDocumentWorkspace(app);
+  if (docWs) return activeExplorerTab(docWs)?.fileViewer;
   if (app.activeSideTab !== "sessions" && app.activeSideTab !== "tools") return undefined;
   return app.tabs.find((tab) => tab.id === app.activeTabId)?.fileViewer;
 }
@@ -36,7 +45,7 @@ export function activeViewerCommands(): WorkspaceCommandRegistration | null {
     snapshot: [],
     executeAction: async (id) => {
       const current = activeViewer();
-      if (id !== "viewer.save" || !current) return { kind: "no-op", reason: "unknown-action" };
+      if (id !== "viewer.save" || !current || current.path !== viewer.path || !enabled) return { kind: "no-op", reason: "unknown-action" };
       try { return await saveViewerChanges(current.path) ? { kind: "applied" } : { kind: "cancelled" }; }
       catch (error) { return { kind: "failed", reason: "exception", message: String(error), retryable: true }; }
     },

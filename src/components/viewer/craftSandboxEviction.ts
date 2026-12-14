@@ -1,8 +1,16 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createElement, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { viewerHasChanges } from "../../lib/openFile/closeGuard";
 import { documentProvider } from "../../lib/openFile/documentProvider";
 import { useDocumentStore } from "../../stores/documentStore";
 import type { FileViewerTabInfo } from "../../types";
+import {
+  CraftDocumentHostContext,
+  isCraftDocumentProtected,
+  moduleDocumentSessionKey,
+  registerDocumentHost,
+  subscribeModuleDocumentSessions,
+  unregisterDocumentHost,
+} from "./useModuleDocumentEditOwner";
 
 export const CRAFT_SANDBOX_SLUGS = new Set([
   "taoffice-word",
@@ -22,6 +30,7 @@ interface CraftSandboxEntry {
   lastActiveAt: number;
   seq: number;
   isDirty: () => boolean;
+  isProtected: () => boolean;
   evict: () => void;
 }
 
@@ -31,13 +40,19 @@ let seqCounter = 0;
 const entries = new Map<string, CraftSandboxEntry>();
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribeStore: (() => void) | null = null;
+let unsubscribeSessions: (() => void) | null = null;
+let reconcileScheduled = false;
 
-export function isCraftSandboxViewer(viewer: FileViewerTabInfo): boolean {
-  if (viewer.mode === "source" || viewer.mode === "notepad") return false;
-  if (viewer.kind !== "document" && viewer.kind !== "pdf") return false;
+export function craftSandboxSlug(viewer: FileViewerTabInfo): string {
+  if (viewer.mode === "source" || viewer.mode === "notepad") return "";
+  if (viewer.kind !== "document" && viewer.kind !== "pdf") return "";
   const isDocument = viewer.kind === "document";
   const slug = documentProvider(viewer.path, isDocument, isDocument)?.slug ?? "";
-  return CRAFT_SANDBOX_SLUGS.has(slug);
+  return CRAFT_SANDBOX_SLUGS.has(slug) ? slug : "";
+}
+
+export function isCraftSandboxViewer(viewer: FileViewerTabInfo): boolean {
+  return craftSandboxSlug(viewer) !== "";
 }
 
 function clearIdleTimer(): void {
@@ -47,42 +62,61 @@ function clearIdleTimer(): void {
   }
 }
 
-function ensureStoreSubscription(): void {
-  if (unsubscribeStore || entries.size === 0) return;
-  unsubscribeStore = useDocumentStore.subscribe((state, prev) => {
-    if (state.moduleDrafts !== prev.moduleDrafts) {
-      reconcileCraftSandboxes();
-    }
-  });
+function ensureSubscriptions(): void {
+  if (entries.size === 0) return;
+  if (!unsubscribeStore) {
+    unsubscribeStore = useDocumentStore.subscribe((state, prev) => {
+      if (state.moduleDrafts !== prev.moduleDrafts) {
+        scheduleReconcile();
+      }
+    });
+  }
+  if (!unsubscribeSessions) {
+    unsubscribeSessions = subscribeModuleDocumentSessions(() => {
+      scheduleReconcile();
+    });
+  }
 }
 
-function maybeReleaseStoreSubscription(): void {
+function maybeReleaseSubscriptions(): void {
   if (entries.size > 0) return;
   clearIdleTimer();
   unsubscribeStore?.();
   unsubscribeStore = null;
+  unsubscribeSessions?.();
+  unsubscribeSessions = null;
+}
+
+function scheduleReconcile(): void {
+  if (reconcileScheduled) return;
+  reconcileScheduled = true;
+  queueMicrotask(() => {
+    reconcileScheduled = false;
+    reconcileCraftSandboxes();
+  });
 }
 
 export function reconcileCraftSandboxes(now = Date.now()): void {
   clearIdleTimer();
   if (entries.size === 0) {
-    maybeReleaseStoreSubscription();
+    maybeReleaseSubscriptions();
     return;
   }
 
-  const cleanInactive: CraftSandboxEntry[] = [];
+  const evictableInactive: CraftSandboxEntry[] = [];
   for (const entry of entries.values()) {
-    if (!entry.active && !entry.isDirty()) {
-      cleanInactive.push(entry);
+    // Re-check visibility, dirty drafts, and session-level protection right before evicting.
+    if (!entry.active && !entry.isDirty() && !entry.isProtected()) {
+      evictableInactive.push(entry);
     }
   }
-  if (cleanInactive.length === 0) return;
+  if (evictableInactive.length === 0) return;
 
-  cleanInactive.sort((a, b) => a.lastActiveAt - b.lastActiveAt || a.seq - b.seq);
+  evictableInactive.sort((a, b) => a.lastActiveAt - b.lastActiveAt || a.seq - b.seq);
 
   const toEvict: CraftSandboxEntry[] = [];
   const surviving: CraftSandboxEntry[] = [];
-  for (const entry of cleanInactive) {
+  for (const entry of evictableInactive) {
     if (now - entry.lastActiveAt >= idleEvictMs) {
       toEvict.push(entry);
     } else {
@@ -109,7 +143,7 @@ export function reconcileCraftSandboxes(now = Date.now()): void {
       reconcileCraftSandboxes();
     }, Math.max(0, nextExpiry - now));
   } else {
-    maybeReleaseStoreSubscription();
+    maybeReleaseSubscriptions();
   }
 }
 
@@ -117,6 +151,7 @@ function registerCraftSandbox(params: {
   id: string;
   active: boolean;
   isDirty: () => boolean;
+  isProtected: () => boolean;
   evict: () => void;
 }): void {
   const now = Date.now();
@@ -125,6 +160,7 @@ function registerCraftSandbox(params: {
     const transitionedToInactive = existing.active && !params.active;
     existing.active = params.active;
     existing.isDirty = params.isDirty;
+    existing.isProtected = params.isProtected;
     existing.evict = params.evict;
     if (params.active || transitionedToInactive) {
       existing.lastActiveAt = now;
@@ -137,17 +173,21 @@ function registerCraftSandbox(params: {
       lastActiveAt: now,
       seq: ++seqCounter,
       isDirty: params.isDirty,
+      isProtected: params.isProtected,
       evict: params.evict,
     });
   }
-  ensureStoreSubscription();
-  reconcileCraftSandboxes(now);
+  ensureSubscriptions();
+  scheduleReconcile();
 }
 
 function unregisterCraftSandbox(id: string): void {
   if (!entries.delete(id)) return;
-  reconcileCraftSandboxes();
-  maybeReleaseStoreSubscription();
+  if (entries.size === 0) {
+    maybeReleaseSubscriptions();
+    return;
+  }
+  scheduleReconcile();
 }
 
 export function configureCraftSandboxEvictionForTests(options: {
@@ -166,6 +206,9 @@ export function resetCraftSandboxEvictionForTests(): void {
   clearIdleTimer();
   unsubscribeStore?.();
   unsubscribeStore = null;
+  unsubscribeSessions?.();
+  unsubscribeSessions = null;
+  reconcileScheduled = false;
   entries.clear();
   seqCounter = 0;
   maxBackgroundSandboxes = DEFAULT_MAX_BACKGROUND_CRAFT_SANDBOXES;
@@ -178,9 +221,9 @@ export function getMountedCraftSandboxCountForTests(): number {
 
 /**
  * Mounts document viewers on first visit (matching OnFirstVisit) and evicts
- * clean inactive Craft Office sandboxes (Word/Excel/PPT/PDF) by LRU cap and
- * idle timeout so long-lived desktop sessions do not accumulate Wasm/WebKit
- * memory in background tabs. Tabs with unsaved module drafts are never evicted.
+ * clean unprotected inactive Craft Office sandboxes (Word/Excel/PPT/PDF) by
+ * coalesced LRU cap and idle timeout so tab-switch effect ordering never
+ * evicts the newly activated target or transfers write ownership.
  */
 export function CraftSandboxHost({
   viewer,
@@ -191,13 +234,24 @@ export function CraftSandboxHost({
   active: boolean;
   children: ReactNode;
 }) {
-  const craft = isCraftSandboxViewer(viewer);
+  const slug = craftSandboxSlug(viewer);
+  const craft = slug !== "";
   const id = useId();
   const [mounted, setMounted] = useState(active);
   const viewerRef = useRef(viewer);
   viewerRef.current = viewer;
 
   const shouldMount = active || mounted;
+
+  useEffect(() => {
+    if (!craft) return;
+    const key = moduleDocumentSessionKey(viewer.path, slug);
+    const eligible = !viewer.readOnlyReason && (!viewer.source || viewer.source === "local");
+    registerDocumentHost(key, id, eligible);
+    return () => {
+      unregisterDocumentHost(key, id);
+    };
+  }, [craft, id, slug, viewer.path, viewer.readOnlyReason, viewer.source]);
 
   useEffect(() => {
     if (active && !mounted) {
@@ -214,11 +268,16 @@ export function CraftSandboxHost({
       id,
       active,
       isDirty: () => viewerHasChanges(viewerRef.current, useDocumentStore.getState()),
+      isProtected: () => isCraftDocumentProtected(viewerRef.current.path, slug, id),
       evict: () => setMounted(false),
     });
-  }, [craft, shouldMount, active, id]);
+  }, [craft, shouldMount, active, id, slug]);
 
   useEffect(() => () => unregisterCraftSandbox(id), [id]);
 
-  return shouldMount ? children : null;
+  return createElement(
+    CraftDocumentHostContext.Provider,
+    { value: craft ? id : null },
+    shouldMount ? children : null,
+  );
 }

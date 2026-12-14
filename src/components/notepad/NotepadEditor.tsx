@@ -1,7 +1,6 @@
 import { useZoomTarget } from "../../hooks/useZoomTarget";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
-import { ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { extractMarkedMatchesText, type FindHighlightSpec } from "../../lib/notepad/cm6/marksAndTokens";
 import { isImeComposing, useNotepadKeymap } from "../../lib/notepad/commands/keymap";
 import { createHostContext, viewerTabHost } from "../../lib/notepad/host/viewerTabHost";
@@ -14,8 +13,7 @@ import {
 } from "../../lib/notepad/persistence/sharedBackupCoordinator";
 import { documentPathKey, isUntitledKey } from "../../lib/openFile/pathIdentity";
 import { writeText } from "../../lib/clipboard";
-import { VIEWER_TEXT_HARD_LIMIT, type ViewerDocument } from "../../lib/viewer";
-import { useRecentFilesStore } from "../../stores/app/recentFiles";
+import type { ViewerDocument } from "../../lib/viewer";
 import { syntaxPath } from "../../lib/notepad/syntaxMode";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useNotepadPreferences } from "../../stores/notepadPreferences";
@@ -29,44 +27,65 @@ import type { NotepadSessionModalKind } from "./dialogs/SessionBackupDialogs";
 import type { NotepadToolboxKind } from "./dialogs/ToolboxDialogs";
 import { FindReplaceBar } from "./FindReplaceBar";
 import { type CursorMetrics } from "./NotepadCodeMirrorPane";
+import { NotepadCommandRow } from "./NotepadCommandRow";
 import { NotepadContextMenu, type NotepadContextMenuRequest } from "./NotepadContextMenu";
 import { NotepadDialogsHost } from "./NotepadDialogsHost";
-import { NotepadMenuBar } from "./NotepadMenuBar";
+import { NotepadJsonBar } from "./NotepadJsonBar";
+import { NotepadLargeFileBanner } from "./NotepadLargeFileBanner";
 import { NotepadSplitPanes } from "./NotepadSplitPanes";
 import { NotepadStatusBar } from "./NotepadStatusBar";
-import { NotepadToolbar } from "./NotepadToolbar";
 import { FloatingPanels, PanelDockView } from "./panels/PanelHost";
 import { useNotepadActions } from "./useNotepadActions";
+import { useNotepadWorkspaceBridge } from "./useNotepadWorkspaceBridge";
+import { useNotepadEmbeddedCommands, useNotepadWorkspaceStatus, type NotepadWorkspaceViewRef } from "./useNotepadWorkspaceStatus";
 import { useNotepadZoom } from "./useNotepadZoom";
+import type { Location, WorkspaceSplitDirection } from "../../lib/openFile/editorRouting";
 import "./notepad.css";
 
 export function NotepadEditor({
   document,
   host,
   workspaceId,
+  embeddedInWorkspace = false,
+  workspaceView,
+  revealLocation,
+  onRevealApplied,
+  onSwitchToCode,
+  switchToCodeDisabledReason,
+  onDelegateSplit,
   onError,
   onCursorChange,
 }: {
   document: ViewerDocument;
   host?: "explorer" | "notepad";
   workspaceId?: string;
+  /** Rendered inside a Code Workspace mixed editor group (Scheme B). */
+  embeddedInWorkspace?: boolean;
+  /** Hosting workspace group/view; routes host commands and status to that view. */
+  workspaceView?: NotepadWorkspaceViewRef;
+  revealLocation?: Extract<Location, { kind: "text" }> & { seq?: number };
+  onRevealApplied?: (seq: number | undefined, clamped: boolean) => void;
+  onSwitchToCode?: () => void;
+  switchToCodeDisabledReason?: string;
+  onDelegateSplit?: (direction: WorkspaceSplitDirection) => void;
   onError: (message: string | null) => void;
   onCursorChange: (cursor: { line: number; column: number }) => void;
 }) {
   const label = useViewerLabels();
   const docKey = documentPathKey(document.path);
-  const hostCtx = useMemo(() => createHostContext(host, workspaceId), [host, workspaceId]);
+  const hostCtx = useMemo(
+    () => createHostContext(host, workspaceId, embeddedInWorkspace ? workspaceView : undefined),
+    [host, workspaceId, embeddedInWorkspace, workspaceView?.groupId, workspaceView?.viewId],
+  );
   const prefs = useNotepadPreferences();
   const storedDocState = useNotepadStore((s) => s.docs[docKey]);
   const symbols = useNotepadStore((s) => s.symbols);
-  const panels = useNotepadStore((s) => s.panels);
   const ui = useNotepadStore((s) => s.ui);
   const viewMode = useNotepadStore((s) => s.viewMode);
   const insertMode = useNotepadStore((s) => s.insertMode);
   const virtualSpace = useNotepadStore((s) => s.virtualSpace);
   const macro = useNotepadStore((s) => s.macro);
   const compare = useNotepadStore((s) => s.compare);
-  const recentFiles = useRecentFilesStore((s) => s.recentFiles);
 
   const docState = useMemo(() => storedDocState ?? createDefaultDocState(docKey), [storedDocState, docKey]);
   const effectiveReadOnly = document.readOnly || (document.large && !docState.largeEditConfirmed);
@@ -100,7 +119,7 @@ export function NotepadEditor({
 
   const backupMgr = useMemo(() => getSharedNotepadBackupManager(), []);
 
-  useEffect(() => () => backupMgr.cancelDoc(docKey), [backupMgr, docKey]);
+  useEffect(() => backupMgr.acquireDoc(docKey), [backupMgr, docKey]);
 
   useEffect(() => {
     useNotepadStore.getState().ensureDoc(docKey, docState.titleHint);
@@ -165,6 +184,7 @@ export function NotepadEditor({
   const zoom = useNotepadZoom(prefs.fontSize, docState.split ? docState.activePane : 0);
   const zoomRoot = useRef<HTMLDivElement>(null);
   useZoomTarget(zoomRoot, true, zoom.change);
+  const formatJsonRef = useRef<() => void>(() => undefined);
   const actions = useNotepadActions({
     zoom: zoom.change,
     docKey,
@@ -188,7 +208,21 @@ export function NotepadEditor({
     setMapperOpen,
     setAboutOpen,
     setPickerModal,
+    onDelegateSplit: embeddedInWorkspace ? onDelegateSplit : undefined,
+    onFormatJson: () => formatJsonRef.current(),
   });
+  const wsBridge = useNotepadWorkspaceBridge({
+    path: document.path,
+    content: document.content,
+    readOnly: effectiveReadOnly,
+    revealLocation,
+    onRevealApplied,
+    getActiveView: () => viewsRef.current[docState.activePane] ?? viewsRef.current[0],
+    jumpToOffset: actions.jumpToOffset,
+    onError,
+    label,
+  });
+  formatJsonRef.current = () => wsBridge.handleFormatJson();
 
   // Record commands and user text inserts when macro recording is active
   useEffect(() => {
@@ -277,43 +311,22 @@ export function NotepadEditor({
     }),
     [symbols, eolLabel, prefs.showRuler, prefs.rulerCol],
   );
-  const allSymbolsOn = Object.values(symbols).every(Boolean);
-
-  const activeHostDoc = viewerTabHost.getActiveDoc(hostCtx);
-  const menuDocuments = viewerTabHost.listOpenDocs(hostCtx).map((hostDoc) => ({
-    docKey: hostDoc.docKey,
-    title: hostDoc.title || hostDoc.path?.split(/[\\/]/).pop() || hostDoc.docKey,
-    active: activeHostDoc?.docKey === hostDoc.docKey,
-  }));
-  const menuChecks: Record<string, boolean> = {
-    "view.wordWrap": prefs.wrap,
-    "view.showWhitespace": symbols.space,
-    "view.showTab": symbols.tab,
-    "view.showEol": symbols.eol,
-    "view.showNonPrinting": symbols.nonprint,
-    "view.indentGuide": symbols.indent,
-    "view.showAllSymbols": allSymbolsOn,
-    "view.toggleSplit": docState.split,
-    "view.toggleSyncV": docState.syncScrollV,
-    "view.toggleSyncH": docState.syncScrollH,
-    "view.toggleDocMap": panels.minimap.open,
-    "view.toggleDocList": panels.doclist.open,
-    "view.toggleCharPanel": panels.chars.open,
-    "view.toggleSearchResults": panels.results.open,
-    "view.toggleLineNumbers": prefs.showLineNumbers,
-    "view.toggleRuler": prefs.showRuler,
-    "view.toggleMenubar": ui.menubar,
-    "view.toggleToolbar": ui.toolbar,
-    "view.toggleStatusbar": ui.statusbar,
-    "view.fullscreen": viewMode === "fullscreen",
-    "view.postIt": viewMode === "postit",
-    "view.distractionFree": viewMode === "focus",
-    "edit.toggleChangeHistory": prefs.showChangeHistory,
-    "edit.toggleOverwrite": !insertMode,
-    "edit.toggleVirtualSpace": virtualSpace,
-    "file.toggleReadonly": effectiveReadOnly,
-    "macro.toggleRecord": macro.recording,
-  };
+  useNotepadWorkspaceStatus({
+    view: embeddedInWorkspace ? workspaceView : undefined,
+    docKey,
+    path: document.path,
+    syntaxMode: docState.syntaxMode,
+    metrics,
+    encoding: document.encoding,
+    bom: document.bom,
+    eol: eolLabel,
+    dirty: document.dirty,
+    readOnly: effectiveReadOnly,
+  });
+  useNotepadEmbeddedCommands(
+    embeddedInWorkspace ? workspaceView : undefined,
+    (commandId) => actions.registry.execute(commandId),
+  );
 
   const selectionText = useMemo(() => {
     const v = viewsRef.current[docState.activePane] ?? viewsRef.current[0];
@@ -443,107 +456,33 @@ export function NotepadEditor({
         onCloseDoc={(doc) => viewerTabHost.closeDoc(doc.docKey, { host: doc.host, workspaceId: doc.workspaceId })}
         onJumpHit={handleJumpSearchHit}
       />
-      <div className="np-command-row">
-        {ui.menubar && (
-          <NotepadMenuBar docKey={docKey}
-            dirty={document.dirty}
-            readOnly={effectiveReadOnly}
-            recordingMacro={macro.recording}
-            recordedSteps={macro.buffer.length}
-            hasRecordedBuffer={macro.buffer.length > 0}
-            recentFiles={recentFiles.map((r) => r.path)}
-            savedMacros={macro.saved.map((m) => ({ name: m.name, shortcut: m.key }))}
-            documents={menuDocuments}
-            checks={menuChecks}
-            capabilities={{ pinTabs: hostCtx.host !== "workspace" }}
-            onCommand={(id) => void actions.registry.execute(id)}
-            onOpenRecent={(path) => void viewerTabHost.openFile(path, hostCtx)}
-            onOpenAllRecent={() => void actions.registry.execute("file.openAllRecentFiles")}
-            onClearRecent={() => void actions.registry.execute("file.clearRecentFiles")}
-            onOpenSavedMacro={(name) => {
-              const saved = useNotepadStore.getState().macro.saved.find((m) => m.name === name);
-              if (saved) void actions.sessionAndMacroHelpers.runSavedMacro(saved);
-            }}
-            onValidateMacros={() => void actions.registry.execute("tools.validateMacros")}
-            onActivateDocument={(targetDocKey) => viewerTabHost.activateDoc(targetDocKey, hostCtx)}
-          />
-        )}
-
-        {ui.toolbar && (
-          <NotepadToolbar
-            dirty={document.dirty}
-            readOnly={effectiveReadOnly}
-            large={document.large}
-            saving={document.saving}
-            wrap={prefs.wrap}
-            allSymbols={allSymbolsOn}
-            split={docState.split}
-            syncScroll={docState.syncScrollV || docState.syncScrollH}
-            hasRecordedBuffer={macro.buffer.length > 0}
-            panels={{
-              minimap: panels.minimap.open,
-              doclist: panels.doclist.open,
-              chars: panels.chars.open,
-            }}
-            recordingMacro={macro.recording}
-            onCommand={(id) => void actions.registry.execute(id)}
-          />
-        )}
-      </div>
+      <NotepadCommandRow
+        docKey={docKey}
+        docState={docState}
+        document={document}
+        effectiveReadOnly={effectiveReadOnly}
+        hostCtx={hostCtx}
+        embeddedInWorkspace={embeddedInWorkspace}
+        onCommand={(id) => void actions.registry.execute(id)}
+        onRunSavedMacro={(name) => {
+          const saved = useNotepadStore.getState().macro.saved.find((m) => m.name === name);
+          if (saved) void actions.sessionAndMacroHelpers.runSavedMacro(saved);
+        }}
+      />
+      <NotepadJsonBar
+        path={document.path}
+        syntaxMode={docState.syntaxMode}
+        content={document.content}
+        revision={wsBridge.revision}
+        readOnly={effectiveReadOnly}
+        onFormatJson={wsBridge.handleFormatJson}
+        onJumpDiagnostic={wsBridge.handleJumpDiagnostic}
+        onSwitchToCode={onSwitchToCode}
+        switchToCodeDisabledReason={switchToCodeDisabledReason}
+      />
 
       {document.large && !docState.largeEditConfirmed && (
-        <div className="fv-banner info" data-testid="viewer-large-file">
-          <Lock size={14} />
-          <span>
-            {document.size <= VIEWER_TEXT_HARD_LIMIT
-              ? label(
-                  `大文件只读分段预览（${(document.size / 1024 / 1024).toFixed(1)} MB）`,
-                  `Large file read-only chunk preview (${(document.size / 1024 / 1024).toFixed(1)} MB)`,
-                )
-              : label(
-                  `超大文件仅支持只读分段预览（${(document.size / 1024 / 1024).toFixed(1)} MB，超过 20 MB 编辑上限）`,
-                  `Oversized file read-only preview (${(document.size / 1024 / 1024).toFixed(1)} MB, exceeds 20 MB edit limit)`,
-                )}
-          </span>
-          <span className="fv-spacer" />
-          {document.size <= VIEWER_TEXT_HARD_LIMIT && (
-            <button
-              type="button"
-              className="fv-button outline"
-              data-testid="notepad-large-force-edit"
-              onClick={async () => {
-                try {
-                  await useDocumentStore.getState().open(document.path, undefined, true);
-                  useNotepadStore.getState().patchDoc(docKey, { largeEditConfirmed: true });
-                } catch (err) {
-                  onError(err instanceof Error ? err.message : String(err));
-                }
-              }}
-            >
-              {label("加载全文并编辑", "Open Full File for Editing")}
-            </button>
-          )}
-          <button
-            type="button"
-            className="fv-button outline"
-            data-testid="viewer-chunk-prev"
-            disabled={document.chunkOffset <= 0}
-            onClick={() => void useDocumentStore.getState().readChunk(document.path, Math.max(0, document.chunkOffset - 256 * 1024))}
-          >
-            <ChevronLeft size={13} />
-            {label("上一段", "Prev")}
-          </button>
-          <button
-            type="button"
-            className="fv-button outline"
-            data-testid="viewer-chunk-next"
-            disabled={document.eof}
-            onClick={() => void useDocumentStore.getState().readChunk(document.path, document.nextOffset)}
-          >
-            {label("下一段", "Next")}
-            <ChevronRight size={13} />
-          </button>
-        </div>
+        <NotepadLargeFileBanner document={document} docKey={docKey} onError={onError} />
       )}
 
       <FindReplaceBar
@@ -677,7 +616,7 @@ export function NotepadEditor({
         />
       </div>
 
-      {ui.statusbar && (
+      {ui.statusbar && !embeddedInWorkspace && (
         <NotepadStatusBar
           length={document.content.length}
           lines={document.content.split("\n").length}

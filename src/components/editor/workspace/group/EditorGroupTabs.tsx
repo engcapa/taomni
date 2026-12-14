@@ -2,21 +2,57 @@ import { IconButton } from "../../../ui/IconButton";
 import { ChevronDown, ChevronLeft, ChevronRight, File, Pin, X } from "lucide-react";
 import { FileTypeIcon } from "../fileTypeIcon";
 import { useEditorGroupTabs } from "./useEditorGroupTabs";
+import type { WorkspaceGroupEntry } from "../../../../stores/codeWorkspaceStore";
+import {
+  WORKSPACE_TAB_DRAG_MIME,
+  readTabDragPayload,
+  setActiveTabDrag,
+} from "./useEditorGroupDropZone";
 
 export interface EditorGroupTabsProps {
+  groupId?: string;
   openOrder: string[];
   tabs: ReturnType<typeof useEditorGroupTabs>;
   openFiles: Record<string, import("../editorGroupTypes").OpenFileViewModel>;
+  workspaceEntries?: Record<string, WorkspaceGroupEntry>;
+  dirtyKeys?: ReadonlySet<string>;
   activeKey: string | null;
   previewKey: string | null;
   onActivate: (key: string) => void;
   onPromotePreview: (key: string) => void;
   onClose: (key: string) => void;
+  onReorderTab?: (key: string, targetIndex: number) => void;
   filesWithErrors: ReadonlySet<string> | undefined;
 }
 
 export function EditorGroupTabs(props: EditorGroupTabsProps) {
-  const { openOrder, tabs, openFiles, activeKey, previewKey, onActivate, onPromotePreview, onClose, filesWithErrors } = props;
+  const {
+    groupId,
+    openOrder,
+    tabs,
+    openFiles,
+    workspaceEntries,
+    dirtyKeys,
+    activeKey,
+    previewKey,
+    onActivate,
+    onPromotePreview,
+    onClose,
+    onReorderTab,
+    filesWithErrors,
+  } = props;
+  const resolveTab = (key: string) => {
+    const file = openFiles[key];
+    const entry = workspaceEntries?.[key];
+    if (!file && !entry) return null;
+    return {
+      title: file?.title ?? entry?.title ?? key,
+      subtitle: file?.subtitle ?? entry?.subtitle ?? key,
+      languagePath: file?.languagePath ?? entry?.path ?? file?.title ?? entry?.title ?? key,
+      dirty: Boolean(file?.dirty || dirtyKeys?.has(key)),
+      editorKind: entry?.editor ?? "code",
+    };
+  };
   return (<>{openOrder.length > 0 && tabs.isSeparatePinnedRow && tabs.separatePinnedKeys.length > 0 && (
     <div
       data-testid="code-workspace-editor-pinned-tab-strip"
@@ -26,7 +62,7 @@ export function EditorGroupTabs(props: EditorGroupTabsProps) {
       style={{ height: "var(--taomni-code-editor-tab-height)" }}
     >
       {tabs.separatePinnedKeys.map((key) => {
-        const file = openFiles[key];
+        const file = resolveTab(key);
         if (!file) return null;
         const active = key === activeKey;
         const preview = key === previewKey;
@@ -35,9 +71,20 @@ export function EditorGroupTabs(props: EditorGroupTabsProps) {
           <div
             key={key}
             data-editor-tab-key={key}
+            data-editor-kind={file.editorKind}
             data-active={active || undefined}
             data-preview={preview || undefined}
             data-pinned={pinned || undefined}
+            data-dirty={file.dirty || undefined}
+            draggable={Boolean(groupId)}
+            onDragStart={(event) => {
+              if (!groupId) return;
+              const payload = { sourceGroupId: groupId, entryKey: key };
+              setActiveTabDrag(payload);
+              event.dataTransfer.setData(WORKSPACE_TAB_DRAG_MIME, JSON.stringify(payload));
+              event.dataTransfer.effectAllowed = "copyMove";
+            }}
+            onDragEnd={() => setActiveTabDrag(null)}
             role="tab"
             aria-selected={active}
             className="h-full min-w-[96px] max-w-[240px] flex items-center border-r border-[var(--taomni-code-border)] text-[length:var(--taomni-code-editor-ui-small-font-size)] text-[var(--taomni-code-muted)] data-[active=true]:bg-[var(--taomni-code-bg)] data-[active=true]:text-[var(--taomni-code-text)]"
@@ -104,8 +151,8 @@ export function EditorGroupTabs(props: EditorGroupTabsProps) {
           className="taomni-tab-scroll min-w-0 flex-1 flex items-stretch overflow-x-auto overflow-y-hidden"
           onScroll={tabs.updateTabScrollState}
         >
-          {tabs.normalDisplayKeys.map((key) => {
-            const file = openFiles[key];
+          {tabs.normalDisplayKeys.map((key, displayIndex) => {
+            const file = resolveTab(key);
             if (!file) return null;
             const active = key === activeKey;
             const preview = key === previewKey;
@@ -114,11 +161,35 @@ export function EditorGroupTabs(props: EditorGroupTabsProps) {
               <div
                 key={key}
                 data-editor-tab-key={key}
+                data-editor-kind={file.editorKind}
                 data-active={active || undefined}
                 data-preview={preview || undefined}
                 data-pinned={pinned || undefined}
                 data-dirty={file.dirty || undefined}
                 data-has-errors={filesWithErrors?.has(key) || undefined}
+                draggable={Boolean(groupId)}
+                onDragStart={(event) => {
+                  if (!groupId) return;
+                  const payload = { sourceGroupId: groupId, entryKey: key };
+                  setActiveTabDrag(payload);
+                  event.dataTransfer.setData(WORKSPACE_TAB_DRAG_MIME, JSON.stringify(payload));
+                  event.dataTransfer.effectAllowed = "copyMove";
+                }}
+                onDragOver={(event) => {
+                  const payload = readTabDragPayload(event);
+                  if (!payload || !groupId || payload.sourceGroupId !== groupId || payload.entryKey === key) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onDrop={(event) => {
+                  const payload = readTabDragPayload(event);
+                  if (!payload || !groupId || payload.sourceGroupId !== groupId || payload.entryKey === key) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setActiveTabDrag(null);
+                  onReorderTab?.(payload.entryKey, displayIndex);
+                }}
+                onDragEnd={() => setActiveTabDrag(null)}
                 role="presentation"
                 className="relative h-full min-w-[96px] max-w-[240px] flex items-center border-r border-[var(--taomni-code-border)] text-[length:var(--taomni-code-editor-ui-small-font-size)] text-[var(--taomni-code-muted)] data-[active=true]:bg-[var(--taomni-code-bg)] data-[active=true]:text-[var(--taomni-code-text)] data-[active=true]:after:pointer-events-none data-[active=true]:after:absolute data-[active=true]:after:inset-x-1 data-[active=true]:after:inset-y-1 data-[active=true]:after:rounded-md data-[active=true]:after:border data-[active=true]:after:border-[var(--taomni-accent)]/70"
               >
@@ -179,7 +250,7 @@ export function EditorGroupTabs(props: EditorGroupTabsProps) {
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               tabs.tabMenu.showAt(rect.right, rect.bottom, tabs.orderedKeys.map((key) => ({
-                label: openFiles[key]?.title ?? key,
+                label: resolveTab(key)?.title ?? key,
                 checked: key === activeKey,
                 onClick: () => onActivate(key),
               })));

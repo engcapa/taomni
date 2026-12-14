@@ -121,12 +121,10 @@ steps:
     contains: External editor changed the preview
 - assert_no_runtime_errors: null
 - screenshot: explorer-native-clipboard-terminal-preview.png
-- click: '[data-testid="explorer-terminal-hide"]'
+- assert_not_visible: '[data-testid="explorer-terminal-dock"]'
 - click: '[data-testid="explorer-cmd-terminal"]'
-- click: '[data-testid="explorer-terminal-hide"]'
-- wait_for:
-    selector: '[data-testid="explorer-terminal-dock"]'
-    state: hidden
+- wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"][data-terminal-ready="true"]'
+- assert_visible: '[data-testid="side-tab-sessions"][aria-pressed="true"]'
 - click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-preview-close"]'
 - assert_localstorage:
@@ -135,7 +133,7 @@ steps:
 - native_restart_app:
     expect_exit_confirmation:
       title: Exit
-      message: There is 1 open tab. Exit Taomni and close it?
+      message: There are 3 open tabs, including 2 terminal sessions. Exit Taomni and close them?
       confirm_label: Exit
 - wait_for: '[data-testid="explorer-tab"]'
 - assert_localstorage:

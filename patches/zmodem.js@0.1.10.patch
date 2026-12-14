@@ -1,7 +1,11 @@
 diff --git a/src/zsession.js b/src/zsession.js
+index 5f0b8f9..0b5ca90 100644
 --- a/src/zsession.js
 +++ b/src/zsession.js
-@@ -659,4 +659,6 @@
+@@ -656,7 +656,9 @@ Zmodem.Session.Receive = class ZmodemReceiveSession extends Zmodem.Session {
+         throw "unimplemented";
+         */
+ 
 -        if (subpacket.ack_expected() && !subpacket.frame_end()) {
 +        // ZCRCW ends the frame and requires the same offset acknowledgement
 +        // as ZCRCQ. lrzsz 0.13 waits here after the first block of every file.
@@ -9,9 +13,55 @@ diff --git a/src/zsession.js b/src/zsession.js
              this._send_header( "ZACK", Zmodem.ENCODELIB.pack_u32_le(this._file_offset) );
          }
      }
-@@ -751,2 +753,5 @@
+@@ -747,6 +749,9 @@ Zmodem.Session.Receive = class ZmodemReceiveSession extends Zmodem.Session {
+                     this._next_subpacket_handler = this._consume_ZDATA_data;
+ 
                      this._next_header_handler = {
 +                        // After the ZCRCW acknowledgement another frame can
 +                        // follow at the verified offset in the very same file.
 +                        ZDATA: on_ZDATA,
                          ZEOF: function on_ZEOF(hdr) {
+ 
+                             // Do this first to verify the ZEOF.
+@@ -1239,13 +1244,18 @@ Zmodem.Session.Send = class ZmodemSendSession extends Zmodem.Session {
+     //Maybe make this configurable?
+     _start_keepalive() {
+         //if (this._keepalive_promise) throw "Keep-alive already started!";
++        if (this._keepalive_stopped || this._aborted) return;
+         if (!this._keepalive_promise) {
+             var sess = this;
++            var token = (this._keepalive_token = (this._keepalive_token || 0) + 1);
+ 
+             this._keepalive_promise = new Promise(function(resolve) {
+                 //console.log("SETTING KEEPALIVE TIMEOUT");
+                 sess._keepalive_timeout = setTimeout(resolve, KEEPALIVE_INTERVAL);
+             }).then( function() {
++                if (sess._keepalive_stopped || sess._aborted || sess._keepalive_token !== token) {
++                    return;
++                }
+                 sess._next_header_handler = {
+                     ZACK: function() {
+ 
+@@ -1267,11 +1277,20 @@ Zmodem.Session.Send = class ZmodemSendSession extends Zmodem.Session {
+     }
+ 
+     _stop_keepalive() {
+-        if (this._keepalive_promise) {
++        this._keepalive_token = (this._keepalive_token || 0) + 1;
++        if (this._keepalive_timeout) {
+             //console.log("STOPPING KEEPALIVE");
+             clearTimeout(this._keepalive_timeout);
+-            this._keep_alive_promise = null;
++            this._keepalive_timeout = null;
+         }
++        this._keepalive_promise = null;
++    }
++
++    stop_keepalive() {
++        this._keepalive_stopped = true;
++        this._aborted = true;
++        this._stop_keepalive();
++        this._sender = function() {};
+     }
+ 
+     _send_ZSINIT() {

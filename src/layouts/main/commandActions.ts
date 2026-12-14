@@ -1,4 +1,5 @@
 import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
+import { activeDocumentWorkspace, tabSurface } from "../../stores/app/tabSurface";
 import { zoomFromMenu } from "../../lib/pageZoom";
 import type { AppCommand } from "../../components/menubar/commands";
 import type { Tab } from "../../types";
@@ -124,22 +125,39 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
       case "new-terminal":
         controllerContext.openLocalTab();
         break;
-      case "close-active":
-        if (useAppStore.getState().activeSideTab === "workspaces") {
+      case "close-active": {
+        const app = useAppStore.getState();
+        const mode = app.activeSideTab;
+        if (mode === "workspaces") {
           const platform = useWorkspacePlatformStore.getState();
           const workspace = platform.getWorkspace();
           const tab = workspace?.openTabs.find((item) => item.id === workspace.activeTabId);
           if (workspace && tab?.closable) platform.closeWorkspaceTab(workspace.id, tab.id);
           break;
         }
-        const mode = useAppStore.getState().activeSideTab;
+        const docWs = activeDocumentWorkspace(app);
         if (mode === "explorer" || isDocumentWorkspace(mode)) {
           const tab = activeExplorerTab(mode === "explorer" ? undefined : mode);
           if (tab?.closable) useExplorerStore.getState().closeTab(tab.id);
           break;
         }
-        if (controllerContext.activeTab?.closable) controllerContext.removeTab(controllerContext.activeTab.id);
+        if (mode === "tools" && docWs) {
+          const mediaTab = activeExplorerTab(docWs);
+          if (mediaTab?.closable) {
+            useExplorerStore.getState().closeTab(mediaTab.id);
+            break;
+          }
+        }
+        if (mode !== "sessions" && mode !== "tools" && mode !== "taoffice-mail") {
+          // Home / Agents have no foreground closeable tab; never close hidden background tabs.
+          break;
+        }
+        const active = app.tabs.find((item) => item.id === app.activeTabId) ?? controllerContext.activeTab;
+        if (active && tabSurface(active) === mode && active.closable) {
+          controllerContext.removeTab(active.id);
+        }
         break;
+      }
       case "reload-sessions":
         void controllerContext.loadSessions();
         controllerContext.setStatusMessage(tr("status.sessionsReloaded"));

@@ -52,6 +52,7 @@ export function createDefaultCodeWorkspaceUi(): CodeWorkspaceInstanceUi {
     expandedDirKeys: [],
     treeSelection: null,
     openFiles: {},
+    workspaceEntries: {},
     lspFiles: {},
   };
 }

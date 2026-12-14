@@ -4,6 +4,11 @@ import { buildAppMenuSpec, installAppMenu, type MenuActionId } from "../../lib/n
 import type { WorkspaceCommandRegistration } from "../../components/editor/workspace/workspaceCommands";
 import { resolveShellShortcutRoute } from "../../components/editor/workspace/shellShortcutRouter";
 import { shellKeyClaimed } from "../../lib/shellKeyClaims";
+import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
+import { filterVisibleTabs } from "../../lib/tabFilter";
+import { surfaceTabs } from "../../stores/app/tabSurface";
+import { useExplorerStore } from "../../stores/explorerStore";
+import { useSessionStore } from "../../stores/sessionStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useAppStore } from "../../stores/appStore";
 import { useDocumentStore } from "../../stores/documentStore";
@@ -120,8 +125,23 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
           if (workspace && target) platform.setActiveWorkspaceTab(workspace.id, target.id);
           return;
         }
-        const sessionTabs = state.tabs.filter((tab) => tab.type !== "welcome");
-        const target = tabIndex === -1 ? sessionTabs.at(-1) : sessionTabs[tabIndex];
+        if (state.activeSideTab === "explorer" || isDocumentWorkspace(state.activeSideTab)) {
+          const explorer = useExplorerStore.getState();
+          const candidates = state.activeSideTab === "explorer"
+            ? explorer.tabs.filter((tab) => !tab.fileWorkspace)
+            : explorer.tabs.filter((tab) => tab.fileWorkspace === state.activeSideTab);
+          const target = tabIndex === -1 ? candidates.at(-1) : candidates[tabIndex];
+          if (target) explorer.setActiveTab(target.id);
+          return;
+        }
+        if (state.activeSideTab !== "sessions" && state.activeSideTab !== "tools" && state.activeSideTab !== "taoffice-mail") {
+          // Tabless panels (Home, Agents) must never fall back to background Sessions tabs.
+          return;
+        }
+        const candidates = state.activeSideTab === "sessions"
+          ? filterVisibleTabs(surfaceTabs(state.tabs, "sessions"), useSessionStore.getState().sessions, state.tabFilter)
+          : surfaceTabs(state.tabs, state.activeSideTab);
+        const target = tabIndex === -1 ? candidates.at(-1) : candidates[tabIndex];
         if (target && target.id !== state.activeTabId) {
           setActiveTab(target.id);
         }

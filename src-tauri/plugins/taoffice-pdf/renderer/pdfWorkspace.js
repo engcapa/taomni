@@ -14,6 +14,7 @@ export function pdfWorkspace(surface) {
 
 function createWorkspace(surface) {
   const records = new Map();
+  const exportBatches = new Map();
   let runtime, selected, languages;
   let workspaceDocuments = [];
   let selectionVersion = 0;
@@ -22,6 +23,30 @@ function createWorkspace(surface) {
   let remainingFontBytes = 96 << 20;
   let remainingFontRequests = 128;
   const errorText = (error) => String(error?.message ?? error);
+  const RESERVED_EXPORT_STEM = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+  const isSafeExportName = (name, sourceName) => {
+    if (typeof name !== "string" || !name || name.length > 200) return false;
+    if (name === "." || name === ".." || /[/\\:\x00-\x1f\x7f]/.test(name)) return false;
+    if (/[ .]$/.test(name) || /^\s/.test(name) || !/\.pdf$/i.test(name)) return false;
+    const stem = name.slice(0, -4).trim();
+    if (!stem || RESERVED_EXPORT_STEM.test(stem.split(".")[0])) return false;
+    if (typeof sourceName === "string" && name.toLowerCase() === sourceName.toLowerCase()) return false;
+    return true;
+  };
+  const stopEntryExports = (entry, notifyFrame = true) => {
+    for (const batch of exportBatches.values()) {
+      if (batch.key !== entry.key || batch.stopped) continue;
+      batch.stopped = true;
+      if (notifyFrame && !batch.legacy && batch.deleteAfter && runtime && entry.doc !== undefined) {
+        void runtime.send({ type: "cancelExportBatch", key: entry.key, doc: entry.doc, batchId: batch.batchId }).catch(() => {});
+      }
+    }
+    if (entry.exporting) {
+      entry.exporting = false;
+      entry.notify({ exporting: false });
+      entry.source.onExportBusyChange?.(false);
+    }
+  };
 
   function start() {
     if (runtime) return runtime;
@@ -287,18 +312,180 @@ function createWorkspace(surface) {
       const entry = records.get(data.key);
       if (!entry || selected !== entry || !entry.activeInFrame || runtime !== instance) return;
       const { name, bytes } = data;
-      if (entry.source.readOnly || !entry.source.saveCopy || typeof name !== "string" ||
-          !/^[^/\\:\x00-\x1f]+\.pdf$/i.test(name) || !(bytes instanceof ArrayBuffer) ||
-          bytes.byteLength < 5 || bytes.byteLength > MAX_OFFICE_BYTES ||
-          new TextDecoder().decode(new Uint8Array(bytes, 0, 5)) !== "%PDF-") {
-        reportError(entry, "saveError", "Invalid PDF export.");
+      const hasBatchMeta = typeof data.batchId === "string" && data.batchId.length > 0
+        && Number.isSafeInteger(data.doc)
+        && Number.isSafeInteger(data.revision)
+        && Number.isSafeInteger(data.index)
+        && Number.isSafeInteger(data.count)
+        && data.index >= 0
+        && data.count >= 1
+        && data.index < data.count;
+      const isLegacy = data.legacy === true || !hasBatchMeta;
+      if (!isLegacy && entry.doc !== data.doc) return;
+      if (entry.source.readOnly) {
+        reportError(entry, "exportError", "This PDF is read-only and cannot be exported.");
         return;
       }
-      // One chooser per output. Never acknowledge an export as a save of the source.
+      if (!entry.source.saveCopy) {
+        reportError(entry, "exportError", "Exporting copies is not available for this PDF.");
+        return;
+      }
+      if (!isSafeExportName(name, entry.source.name) || !(bytes instanceof ArrayBuffer) ||
+          bytes.byteLength < 5 || bytes.byteLength > MAX_OFFICE_BYTES ||
+          new TextDecoder().decode(new Uint8Array(bytes, 0, 5)) !== "%PDF-") {
+        if (!isLegacy) {
+          const existing = exportBatches.get(data.batchId);
+          if (existing) existing.stopped = true;
+        }
+        reportError(entry, "exportError", "Invalid PDF export.");
+        return;
+      }
+
+      const batchKey = isLegacy ? `legacy:${entry.key}` : data.batchId;
+      let batch = exportBatches.get(batchKey);
+      if (!batch || (isLegacy && batch.stopped)) {
+        batch = {
+          batchId: isLegacy ? null : data.batchId,
+          key: entry.key,
+          doc: isLegacy ? entry.doc : data.doc,
+          revision: isLegacy ? null : data.revision,
+          count: isLegacy ? 1 : data.count,
+          deleteAfter: !isLegacy && data.deleteAfter === true,
+          legacy: isLegacy,
+          completedIndices: new Set(),
+          completedPaths: [],
+          stopped: false,
+          deletedConfirmed: false,
+          pendingCount: 0,
+        };
+        exportBatches.set(batchKey, batch);
+      } else if (!isLegacy) {
+        // Reject inconsistent batch metadata or duplicate part receipts.
+        if (batch.key !== entry.key || batch.doc !== data.doc || batch.count !== data.count) return;
+        if (batch.completedIndices.has(data.index) || batch.stopped) return;
+      }
+      if (isLegacy) {
+        batch.count = Math.max(batch.count, batch.completedIndices.size + batch.pendingCount + 1);
+      }
+      const partIndex = isLegacy ? batch.completedIndices.size + batch.pendingCount : data.index;
+      batch.pendingCount += 1;
+
+      // One chooser per output, serialized on the workspace. Never write to saveError
+      // or acknowledge an export as a save of the source document.
       exportsPending = exportsPending.then(async () => {
-        if (runtime !== instance || records.get(data.key) !== entry) return;
-        await entry.source.saveCopy(new Uint8Array(bytes), { pdfExportName: name });
-      }).catch((error) => reportError(entry, "saveError", error));
+        try {
+          if (batch.stopped || runtime !== instance || records.get(data.key) !== entry) {
+            batch.stopped = true;
+            return;
+          }
+          if (selected !== entry || !entry.activeInFrame || (!isLegacy && entry.doc !== batch.doc)) {
+            batch.stopped = true;
+            if (!isLegacy && batch.deleteAfter && runtime && entry.doc !== undefined) {
+              void runtime.send({ type: "cancelExportBatch", key: entry.key, doc: entry.doc, batchId: batch.batchId }).catch(() => {});
+            }
+            return;
+          }
+          if (batch.completedIndices.has(partIndex)) return;
+
+          entry.exporting = true;
+          entry.source.onExportBusyChange?.(true);
+          entry.notify({
+            exporting: true,
+            exportError: "",
+            exportStatus: batch.count > 1
+              ? { completed: batch.completedIndices.size, total: batch.count, state: "exporting" }
+              : { completed: 0, total: 1, state: "exporting" },
+          });
+
+          const savedPath = await entry.source.saveCopy(new Uint8Array(bytes), { pdfExportName: name });
+
+          if (runtime !== instance || records.get(data.key) !== entry) {
+            batch.stopped = true;
+            return;
+          }
+          if (!savedPath) {
+            batch.stopped = true;
+            if (!isLegacy && batch.deleteAfter && entry.doc !== undefined) {
+              void runtime.send({ type: "cancelExportBatch", key: entry.key, doc: entry.doc, batchId: batch.batchId }).catch(() => {});
+            }
+            entry.notify({
+              exportStatus: { completed: batch.completedIndices.size, total: batch.count, state: "cancelled" },
+            });
+            return;
+          }
+
+          batch.completedIndices.add(partIndex);
+          batch.completedPaths.push(savedPath);
+
+          // If the user switched tabs while the chooser was open, record the file
+          // that actually saved, stop remaining choosers, and never delete pages.
+          if (selected !== entry || !entry.activeInFrame) {
+            batch.stopped = true;
+            if (!isLegacy && batch.deleteAfter && entry.doc !== undefined) {
+              void runtime.send({ type: "cancelExportBatch", key: entry.key, doc: entry.doc, batchId: batch.batchId }).catch(() => {});
+            }
+            entry.notify({
+              exportStatus: { completed: batch.completedIndices.size, total: batch.count, state: "partial" },
+            });
+            return;
+          }
+
+          const allSaved = !batch.stopped && batch.completedIndices.size === batch.count;
+          if (!allSaved) {
+            entry.notify({
+              exportStatus: { completed: batch.completedIndices.size, total: batch.count, state: "exporting" },
+            });
+            return;
+          }
+
+          // Only trigger undoable source-page deletion when ALL batch outputs have
+          // verified host disk receipts, the document & edit revision still match,
+          // and the runtime is not a non-verifiable browser download.
+          if (!batch.legacy && batch.deleteAfter && !batch.deletedConfirmed) {
+            const canVerifyDisk = entry.source.downloadOnly !== true;
+            const sameRevision = entry.generation === batch.revision || (entry.generation === -1 && batch.revision === 0);
+            if (canVerifyDisk && sameRevision && selected === entry && entry.activeInFrame && entry.doc === batch.doc) {
+              batch.deletedConfirmed = true;
+              await runtime.send({
+                type: "confirmExportDelete",
+                key: entry.key,
+                doc: batch.doc,
+                revision: batch.revision,
+                batchId: batch.batchId,
+              });
+            } else if (entry.doc !== undefined) {
+              void runtime.send({ type: "cancelExportBatch", key: entry.key, doc: entry.doc, batchId: batch.batchId }).catch(() => {});
+            }
+          }
+
+          entry.notify({
+            exportStatus: { completed: batch.completedIndices.size, total: batch.count, state: "completed" },
+          });
+        } catch (error) {
+          batch.stopped = true;
+          if (!isLegacy && batch.deleteAfter && runtime === instance && records.get(data.key) === entry && entry.doc !== undefined) {
+            void runtime.send({ type: "cancelExportBatch", key: entry.key, doc: entry.doc, batchId: batch.batchId }).catch(() => {});
+          }
+          if (records.has(entry.key)) {
+            entry.notify({
+              exportError: errorText(error),
+              exportStatus: { completed: batch.completedIndices.size, total: batch.count, state: "failed" },
+            });
+          }
+        } finally {
+          batch.pendingCount = Math.max(0, batch.pendingCount - 1);
+          if (batch.pendingCount === 0) {
+            if (records.has(entry.key)) {
+              entry.exporting = false;
+              entry.notify({ exporting: false });
+              entry.source.onExportBusyChange?.(false);
+            }
+            if (batch.stopped || batch.completedIndices.size >= batch.count) {
+              exportBatches.delete(batchKey);
+            }
+          }
+        }
+      });
       return;
     }
     if (data.type === "chooseDocument") {
@@ -419,6 +606,11 @@ function createWorkspace(surface) {
         },
         select(active) {
           if (Boolean(active) === (selected === entry)) return;
+          if (!active && selected === entry) {
+            stopEntryExports(entry, true);
+          } else if (active && selected && selected !== entry) {
+            stopEntryExports(selected, true);
+          }
           selected = active ? entry : null;
           invalidateSelection();
           activateSelected();
@@ -441,6 +633,7 @@ function createWorkspace(surface) {
         retrySave: () => save(entry),
         saveCopy: () => save(entry, true),
         close() {
+          stopEntryExports(entry, true);
           records.delete(entry.key);
           entry.draftTimer?.cancel();
           entry.checkpoint?.close();

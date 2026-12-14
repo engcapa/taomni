@@ -1,28 +1,35 @@
 import { useDocumentStore } from "../../../stores/documentStore";
 import { useNotepadStore } from "../../../stores/notepadStore";
 import { isUntitledKey } from "../../openFile/pathIdentity";
-import { NotepadBackupManager, type BackupDocumentSnapshot } from "./backupManager";
+import {
+  getCoreNotepadBackupManager,
+  resetCoreNotepadBackupForTests,
+  type BackupDocumentSnapshot,
+  type NotepadBackupManager,
+} from "./backupQueue";
 
-let sharedManager: NotepadBackupManager | null = null;
+let listenerInstalled = false;
 let periodicRefCount = 0;
 let activeIntervalSec: number | null = null;
 let stopPeriodic: (() => void) | null = null;
 
 /**
- * Shared singleton NotepadBackupManager so debounced writes and the single
- * periodic safety-net timer share content deduplication state across all
- * mounted NotepadEditor tabs.
+ * Shared singleton NotepadBackupManager so debounced writes, store actions,
+ * and the single periodic safety-net timer share serialized queues and
+ * fingerprint deduplication state across all mounted NotepadEditor tabs.
  */
 export function getSharedNotepadBackupManager(): NotepadBackupManager {
-  if (!sharedManager) {
-    sharedManager = new NotepadBackupManager((targetDocId, backupState) => {
+  const manager = getCoreNotepadBackupManager();
+  if (!listenerInstalled) {
+    listenerInstalled = true;
+    manager.setStateListener((targetDocId, backupState) => {
       useNotepadStore.getState().patchDoc(targetDocId, {
         backupState,
         lastBackupAt: backupState === "saved" ? Date.now() : undefined,
       });
     });
   }
-  return sharedManager;
+  return manager;
 }
 
 export function collectDirtyNotepadSnapshots(): BackupDocumentSnapshot[] {
@@ -77,6 +84,6 @@ export function resetSharedNotepadBackupForTests(): void {
   stopPeriodic = null;
   activeIntervalSec = null;
   periodicRefCount = 0;
-  sharedManager?.dispose();
-  sharedManager = null;
+  listenerInstalled = false;
+  resetCoreNotepadBackupForTests();
 }

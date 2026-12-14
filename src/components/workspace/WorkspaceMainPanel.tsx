@@ -7,6 +7,8 @@ import { WorkspaceBottomDock } from "./WorkspaceBottomDock";
 import { useAppStore } from "../../stores/appStore";
 import { useWorkspaceUiStore } from "../../stores/workspaceUiStore";
 import { openPlatformCodeWorkspace } from "../../lib/openPlatformCodeWorkspace";
+import { hasWorkspaceDocumentOpener, openWorkspaceDocument } from "../../lib/openFile/editorRouting";
+import { workspaceEditorInstanceId } from "../../lib/workspaceRuntimeIdentity";
 import {
   useWorkspacePlatformStore,
   type WorkspaceBottomTool,
@@ -69,6 +71,7 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
   const fsModal = useWorkspaceUiStore((s) => s.fsModal);
   const closeFsModal = useWorkspaceUiStore((s) => s.closeFsModal);
   const canvasLayout = useWorkspaceUiStore((s) => s.canvasLayouts[workspaceId] ?? "single");
+  const [terminalCwdByTab, setTerminalCwdByTab] = useState<Record<string, string>>({});
 
   if (!workspace) return null;
   if (workspace.id === NOTES_WORKSPACE_ID) return <NotesWorkspace workspace={workspace} visible={visible} onCommandsChange={onCommandsChange} />;
@@ -137,7 +140,15 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
               visible={paneVisible(tab.id)}
               focusPath={tab.focusPath}
               onOpenFile={(rootId, path) => {
-                if (codeTab && workspace.codeWorkspace) {
+                if (hasWorkspaceDocumentOpener(workspace.id)) {
+                  void openWorkspaceDocument({
+                    workspaceId: workspace.id,
+                    workspaceInstanceId: workspaceEditorInstanceId(workspace),
+                    target: { kind: "root", rootId, path },
+                    origin: "git",
+                    preview: false,
+                  });
+                } else if (codeTab && workspace.codeWorkspace) {
                   openPlatformCodeWorkspace({
                     ...workspace.codeWorkspace,
                     initialFile: { kind: "root", rootId, path },
@@ -152,7 +163,7 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
 
         {workspace.openTabs.filter((tab) => tab.kind === "viewer" && tab.fileViewer).map((tab) => (
           <div key={tab.id} data-testid="workspace-canvas-pane" data-tab-id={tab.id} onMouseDownCapture={() => setActiveTab(workspace.id, tab.id)} className="h-full min-h-0 w-full" style={paneStyle(tab.id)}>
-            <ViewerShell viewer={tab.fileViewer!} active={paneVisible(tab.id)} workspaceId={workspace.id} />
+            <ViewerShell viewer={tab.fileViewer!} active={paneVisible(tab.id)} workspaceId={workspace.id} embedded />
           </div>
         ))}
 
@@ -165,14 +176,26 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
 
         {workspace.openTabs.filter((tab) => ["terminal", "sftp", "database", "rdp", "vnc", "session"].includes(tab.kind)).map((tab) => (
           <div key={tab.id} data-testid="workspace-canvas-pane" data-tab-id={tab.id} onMouseDownCapture={() => setActiveTab(workspace.id, tab.id)} className="h-full min-h-0 w-full" style={paneStyle(tab.id)}>
-            <WorkspaceSessionPane workspace={workspace} tab={tab} visible={paneVisible(tab.id)} active={visible && workspace.activeTabId === tab.id} onEditSession={onEditSession} />
+            <WorkspaceSessionPane
+              workspace={workspace}
+              tab={tab}
+              visible={paneVisible(tab.id)}
+              active={visible && workspace.activeTabId === tab.id}
+              hideGitSidebar
+              onLocalCwdChange={(cwd) => setTerminalCwdByTab((prev) => (prev[tab.id] === cwd ? prev : { ...prev, [tab.id]: cwd }))}
+              onEditSession={onEditSession}
+            />
           </div>
         ))}
 
       </div>
 
       {activeTab?.kind !== "explorer" && <GitSidebar active={visible}
-        path={workspace.rootFolders.find((root) => root.id === activeTab?.rootFolderId)?.path ?? workspace.rootFolders[0]?.path} />}
+        path={
+          (activeTab?.kind === "terminal" ? (terminalCwdByTab[activeTab.id] ?? activeTab.terminalInitialCwd) : undefined)
+          ?? workspace.rootFolders.find((root) => root.id === activeTab?.rootFolderId)?.path
+          ?? workspace.rootFolders[0]?.path
+        } />}
       </div>
       <WorkspaceBottomDock workspace={workspace} />
 

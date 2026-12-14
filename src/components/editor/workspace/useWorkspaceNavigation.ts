@@ -3,6 +3,8 @@ import type { CodeWorkspaceFileRef, CodeWorkspaceLooseFileInfo, CodeWorkspaceRoo
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type EditorGroupId } from "../../../stores/codeWorkspaceStore";
 import type { GoToFileItem, SearchEverywhereMode } from "./SearchEverywhere";
 import type { RecentFileEntry } from "./RecentFilesPopup";
+import { classifyFile } from "../../../lib/openFile/classifyFile";
+import type { OpenOutcome, WorkspaceOpenRequest } from "../../../lib/openFile/editorRouting";
 import { createDoubleShiftDetector } from "./doubleShift";
 import { useWorkspaceFileSearch } from "./useWorkspaceFileSearch";
 import {
@@ -41,6 +43,7 @@ interface UseWorkspaceNavigationOptions {
     ref: CodeWorkspaceFileRef,
     options?: { preview?: boolean; groupId?: EditorGroupId },
   ) => Promise<unknown>;
+  openDocument?: (request: Omit<WorkspaceOpenRequest, "workspaceId" | "workspaceInstanceId"> & { workspaceId?: string }) => Promise<OpenOutcome>;
   /** Reveal caret after back/forward (same path as go-to-definition). */
   revealLocation: (key: string, position: WorkspaceNavPosition) => void;
   setSearchEverywhereMode: (mode: SearchEverywhereMode) => void;
@@ -116,6 +119,7 @@ export function useWorkspaceNavigation({
   openFilesRef,
   loadFlatFiles,
   openFile,
+  openDocument,
   revealLocation,
   setSearchEverywhereMode,
   setSearchEverywhereOpen,
@@ -179,6 +183,15 @@ export function useWorkspaceNavigation({
   const openGoToFileItem = useCallback((item: GoToFileItem, options?: { split: boolean }) => {
     setSearchEverywhereOpen(false);
     const ref: CodeWorkspaceFileRef = { kind: "root", rootId: item.rootId, path: item.path };
+    if (openDocument && classifyFile(item.path) !== "source") {
+      void openDocument({
+        target: ref,
+        origin: "goto",
+        split: options?.split ? "right" : undefined,
+        preview: false,
+      });
+      return;
+    }
     if (options?.split) {
       const current = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
       splitLayoutLeaf(workspaceInstanceId, current.activeEditorGroupId, "vertical");
@@ -192,7 +205,7 @@ export function useWorkspaceNavigation({
     // DEC-ALIGN-10 / ED-PARITY-011 DEC-011-04: like IDEA, Go to File opens a
     // formal tab; only a project-tree single click produces a preview tab.
     void openFile(ref);
-  }, [openFile, setSearchEverywhereOpen, splitLayoutLeaf, workspaceInstanceId]);
+  }, [openDocument, openFile, setSearchEverywhereOpen, splitLayoutLeaf, workspaceInstanceId]);
 
   const noteCaretPosition = useCallback((key: string, position: WorkspaceNavPosition) => {
     caretByKeyRef.current[key] = {

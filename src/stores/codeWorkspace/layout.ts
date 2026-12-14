@@ -2,7 +2,9 @@ import type { StoreApi } from "zustand";
 import {
   atomicCloseLeaf,
   atomicCloseTabInLeaf,
+  atomicDuplicateTab,
   atomicMoveTab,
+  atomicReorderTab,
   atomicSetLeafActiveTab,
   atomicSplitLeaf,
   commitLayoutMutation,
@@ -15,10 +17,41 @@ import {
   type LayoutMutationResult,
 } from "../../components/editor/workspace/recursiveLayoutTree";
 import { createDefaultCodeWorkspaceUi } from "./defaults";
-import { type CodeWorkspaceEditorGroupState, type CodeWorkspaceStoreState } from "./model";
+import { type CodeWorkspaceEditorGroupState, type CodeWorkspaceStoreState, type WorkspaceGroupEntry } from "./model";
 import { sameLayoutTree } from "./updates";
 
-export function createWorkspaceLayoutActions(set: StoreApi<CodeWorkspaceStoreState>["setState"], get: StoreApi<CodeWorkspaceStoreState>["getState"]): Pick<CodeWorkspaceStoreState, "setLayoutTreeV2" | "splitLayoutLeaf" | "closeLayoutLeaf" | "moveLayoutTab" | "setLeafActiveTab" | "closeLayoutTabInLeaf" | "setLayoutNodeRatios" | "equalizeLayoutRatios" | "stretchLayoutLeaf" | "unsplitAllLayout"> {
+function nextViewId(entryKey: string): string {
+  const random = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID().slice(0, 8)
+    : Math.random().toString(36).slice(2, 10);
+  return `view:${entryKey}:${random}`;
+}
+
+function transferEntryViewId(
+  entries: Record<string, WorkspaceGroupEntry>,
+  fileKey: string,
+  sourceLeafId: string,
+  targetLeafId: string,
+  mode: "move" | "duplicate",
+): Record<string, WorkspaceGroupEntry> {
+  const entry = entries[fileKey];
+  if (!entry) return entries;
+  const prevMap = entry.viewIdByGroup ?? {};
+  const nextMap = { ...prevMap };
+  if (mode === "move") {
+    const carried = prevMap[sourceLeafId] ?? nextViewId(fileKey);
+    if (!nextMap[targetLeafId]) nextMap[targetLeafId] = carried;
+    delete nextMap[sourceLeafId];
+  } else if (!nextMap[targetLeafId]) {
+    nextMap[targetLeafId] = nextViewId(fileKey);
+  }
+  return {
+    ...entries,
+    [fileKey]: { ...entry, viewIdByGroup: nextMap },
+  };
+}
+
+export function createWorkspaceLayoutActions(set: StoreApi<CodeWorkspaceStoreState>["setState"], get: StoreApi<CodeWorkspaceStoreState>["getState"]): Pick<CodeWorkspaceStoreState, "setLayoutTreeV2" | "splitLayoutLeaf" | "splitLayoutLeafDirection" | "closeLayoutLeaf" | "moveLayoutTab" | "duplicateLayoutTab" | "reorderLayoutTab" | "setLeafActiveTab" | "closeLayoutTabInLeaf" | "setLayoutNodeRatios" | "equalizeLayoutRatios" | "stretchLayoutLeaf" | "unsplitAllLayout"> {
   return {
 
     setLayoutTreeV2: (instanceId, layoutTree) => {
@@ -40,7 +73,7 @@ export function createWorkspaceLayoutActions(set: StoreApi<CodeWorkspaceStoreSta
       });
     },
 
-    splitLayoutLeaf: (instanceId, leafId, orientation, newFileKey) => {
+    splitLayoutLeaf: (instanceId, leafId, orientation, newFileKey, placement = "after") => {
       get().ensureInstance(instanceId);
       set((state) => {
         const current = state.byInstanceId[instanceId] ?? createDefaultCodeWorkspaceUi();
@@ -52,11 +85,17 @@ export function createWorkspaceLayoutActions(set: StoreApi<CodeWorkspaceStoreSta
           leafId,
           orientation,
           newFileKey,
+          undefined,
+          placement,
         );
         const result = commitLayoutMutation(currentTree, current.editorGroups, current.activeEditorGroupId, rawResult);
         if (result.kind !== "changed") {
           return state;
         }
+        const workspaceEntries = newFileKey
+          ? transferEntryViewId(current.workspaceEntries, newFileKey, leafId, result.activeGroupId, "duplicate")
+          : current.workspaceEntries;
+        const activeGroup = result.groups[result.activeGroupId];
         return {
           byInstanceId: {
             ...state.byInstanceId,
@@ -65,12 +104,21 @@ export function createWorkspaceLayoutActions(set: StoreApi<CodeWorkspaceStoreSta
               layoutRevision: current.layoutRevision + 1,
               layoutTreeV2: result.tree,
               editorGroups: result.groups,
+              workspaceEntries,
               activeEditorGroupId: result.activeGroupId,
               splitOrientation: orientation,
+              openOrder: activeGroup?.openOrder ?? current.openOrder,
+              activeKey: activeGroup?.activeKey ?? current.activeKey,
             },
           },
         };
       });
+    },
+
+    splitLayoutLeafDirection: (instanceId, leafId, direction, newFileKey) => {
+      const orientation: "horizontal" | "vertical" = direction === "left" || direction === "right" ? "vertical" : "horizontal";
+      const placement: "before" | "after" = direction === "left" || direction === "up" ? "before" : "after";
+      get().splitLayoutLeaf(instanceId, leafId, orientation, newFileKey, placement);
     },
 
     closeLayoutLeaf: (instanceId, leafId) => {
@@ -117,6 +165,90 @@ export function createWorkspaceLayoutActions(set: StoreApi<CodeWorkspaceStoreSta
           sourceLeafId,
           targetLeafId,
           fileKey,
+        );
+        const result = commitLayoutMutation(current.layoutTreeV2, current.editorGroups, current.activeEditorGroupId, rawResult);
+        if (result.kind !== "changed") {
+          return state;
+        }
+        const activeGroup = result.groups[result.activeGroupId];
+        const workspaceEntries = transferEntryViewId(
+          current.workspaceEntries,
+          fileKey,
+          sourceLeafId,
+          targetLeafId,
+          "move",
+        );
+        return {
+          byInstanceId: {
+            ...state.byInstanceId,
+            [instanceId]: {
+              ...current,
+              layoutRevision: current.layoutRevision + 1,
+              layoutTreeV2: result.tree,
+              editorGroups: result.groups,
+              workspaceEntries,
+              activeEditorGroupId: result.activeGroupId,
+              openOrder: activeGroup?.openOrder ?? current.openOrder,
+              activeKey: activeGroup?.activeKey ?? current.activeKey,
+            },
+          },
+        };
+      });
+    },
+
+    duplicateLayoutTab: (instanceId, sourceLeafId, targetLeafId, fileKey) => {
+      get().ensureInstance(instanceId);
+      set((state) => {
+        const current = state.byInstanceId[instanceId] ?? createDefaultCodeWorkspaceUi();
+        const rawResult = atomicDuplicateTab(
+          current.layoutTreeV2,
+          current.editorGroups,
+          current.activeEditorGroupId,
+          sourceLeafId,
+          targetLeafId,
+          fileKey,
+        );
+        const result = commitLayoutMutation(current.layoutTreeV2, current.editorGroups, current.activeEditorGroupId, rawResult);
+        if (result.kind !== "changed") {
+          return state;
+        }
+        const activeGroup = result.groups[result.activeGroupId];
+        const workspaceEntries = transferEntryViewId(
+          current.workspaceEntries,
+          fileKey,
+          sourceLeafId,
+          targetLeafId,
+          "duplicate",
+        );
+        return {
+          byInstanceId: {
+            ...state.byInstanceId,
+            [instanceId]: {
+              ...current,
+              layoutRevision: current.layoutRevision + 1,
+              layoutTreeV2: result.tree,
+              editorGroups: result.groups,
+              workspaceEntries,
+              activeEditorGroupId: result.activeGroupId,
+              openOrder: activeGroup?.openOrder ?? current.openOrder,
+              activeKey: activeGroup?.activeKey ?? current.activeKey,
+            },
+          },
+        };
+      });
+    },
+
+    reorderLayoutTab: (instanceId, leafId, fileKey, targetIndex) => {
+      get().ensureInstance(instanceId);
+      set((state) => {
+        const current = state.byInstanceId[instanceId] ?? createDefaultCodeWorkspaceUi();
+        const rawResult = atomicReorderTab(
+          current.layoutTreeV2,
+          current.editorGroups,
+          current.activeEditorGroupId,
+          leafId,
+          fileKey,
+          targetIndex,
         );
         const result = commitLayoutMutation(current.layoutTreeV2, current.editorGroups, current.activeEditorGroupId, rawResult);
         if (result.kind !== "changed") {

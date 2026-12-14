@@ -10,6 +10,7 @@ covers:
 - F25.1
 - F25.5
 - F6.2
+ui_standard: [UI-PNL-03]
 tags:
 - p0
 - workspace-redesign
@@ -66,6 +67,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-PNL-03]
     requirement: The explicit editor entry shows the empty Project controls after collapsed or workspace Sessions states, reuses one editor and keeps sidebar
       toggles usable.
     actions:

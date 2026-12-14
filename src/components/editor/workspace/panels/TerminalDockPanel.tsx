@@ -76,6 +76,9 @@ interface TerminalDockPanelProps {
   roots: CodeWorkspaceRootInfo[];
   defaultCwd: string;
   active: boolean;
+  /** Set when an enclosing parent (e.g. ExplorerShell or Workspace) already renders a GitSidebar. */
+  hideGitSidebar?: boolean;
+  onActiveCwdChange?: (cwd: string | null) => void;
 }
 
 function terminalId(workspaceInstanceId: string, sequence: number): string {
@@ -83,7 +86,7 @@ function terminalId(workspaceInstanceId: string, sequence: number): string {
 }
 
 export const TerminalDockPanel = forwardRef<TerminalDockHandle, TerminalDockPanelProps>(
-  function TerminalDockPanel({ workspaceInstanceId, roots, defaultCwd, active }, ref) {
+  function TerminalDockPanel({ workspaceInstanceId, roots, defaultCwd, active, hideGitSidebar = false, onActiveCwdChange }, ref) {
     const [instances, setInstances] = useState<WorkspaceTerminalInstance[]>([]);
     const [activeId, setActiveId] = useState<string | null>(null);
     const [selectedRootId, setSelectedRootId] = useState(roots[0]?.id ?? "");
@@ -101,6 +104,10 @@ export const TerminalDockPanel = forwardRef<TerminalDockHandle, TerminalDockPane
         mountedRef.current = false;
       };
     }, []);
+    const activeInstance = instances.find((item) => item.id === activeId);
+    useEffect(() => {
+      onActiveCwdChange?.(activeInstance?.cwd || activeInstance?.initialCwd || null);
+    }, [activeInstance?.cwd, activeInstance?.initialCwd, onActiveCwdChange]);
     const rootById = useMemo(() => new Map(roots.map((root) => [root.id, root])), [roots]);
 
     useEffect(() => {
@@ -303,6 +310,7 @@ export const TerminalDockPanel = forwardRef<TerminalDockHandle, TerminalDockPane
                 workspaceRoot={instance.workspaceRoot ?? undefined}
                 visible={active && instance.id === activeId}
                 activeForShortcuts={active && instance.id === activeId}
+                hideGitSidebar={hideGitSidebar}
                 onCwdChange={(cwd) => setInstances((current) => current.map((item) => item.id === instance.id
                   ? { ...item, cwd }
                   : item))}

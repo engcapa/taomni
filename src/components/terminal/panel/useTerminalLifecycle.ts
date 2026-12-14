@@ -167,8 +167,10 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
   }, [effectiveReadOnly]);
 
   useEffect(() => {
-    if (initialCwd) panel.latestCwdRef.current = initialCwd;
-  }, [initialCwd]);
+    if (initialCwd) {
+      panel.setObservedCwd(initialCwd);
+    }
+  }, [initialCwd, panel.setObservedCwd]);
 
   useEffect(() => {
     if (cwdRequestToken === 0 || cwdRequestToken === panel.lastCwdRequestTokenRef.current) return;
@@ -252,6 +254,7 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
     compositionBufferRef: panel.compositionBufferRef,
     isMac,
     latestCwdRef: panel.latestCwdRef,
+    setObservedCwd: panel.setObservedCwd,
     cwdCallbackRef: panel.cwdCallbackRef,
     tabId,
     setTerminalRuntime: panel.setTerminalRuntime,

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeMarkdownJump, useMarkdownJump } from "../markdownLinks";
 import { openFile } from "./index";
 import { openPlatformCodeWorkspace } from "../openPlatformCodeWorkspace";
 import { useAppStore } from "../../stores/appStore";
@@ -21,6 +22,32 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("global open file routing", () => {
+  it("publishes a canonical heading before Explorer deactivates the link source", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    vi.mocked(explorerCanonicalPath).mockResolvedValue("/docs/actual.md");
+    let current = true;
+    const stop = useExplorerStore.subscribe((state) => {
+      if (state.activeTabId) current = false;
+    });
+    try {
+      await openFile("/docs/target.md", {
+        context: "markdown-link", mode: "taomni", stillCurrent: () => current,
+        location: { kind: "heading", fragment: "second" },
+      });
+      expect(current).toBe(false);
+      const jump = useMarkdownJump.getState().pending;
+      expect(jump).toMatchObject({ key: "/docs/actual.md", fragment: "second" });
+      expect(consumeMarkdownJump(jump!)).toBe(true);
+      await openFile("/docs/late.md", {
+        context: "markdown-link", mode: "taomni", stillCurrent: () => current,
+        location: { kind: "heading", fragment: "first" },
+      });
+      expect(useMarkdownJump.getState().pending).toBeUndefined();
+    } finally {
+      stop();
+    }
+  });
+
   it("deduplicates racing alias paths and activates the main viewer", async () => {
     vi.mocked(explorerCanonicalPath).mockResolvedValue("/real/document.md");
     const ids = await Promise.all([openFile({ path: "/alias/a.md" }, { context: "global" }), openFile({ path: "/real/document.md" }, { context: "mail" })]);
@@ -143,5 +170,30 @@ describe("global open file routing", () => {
     await openFile({ path: "/project/example.rs" }, { context: "explorer", mode: "workspace" });
     expect(useExplorerStore.getState().tabs).toHaveLength(0);
     expect(openPlatformCodeWorkspace).toHaveBeenCalled();
+  });
+  it("honors global system default for Explorer when no extension association overrides it, while preserving explicit and alternate opens", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    setFileOpenPreferences({ defaultHandler: "system", associations: { md: "taomni" } });
+
+    // No association for .txt -> follows global system default (external open once, zero internal tabs).
+    await openFile({ path: "/docs/plain.txt" }, { context: "explorer" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(sftpOpenPath).toHaveBeenLastCalledWith("/docs/plain.txt");
+    expect(useExplorerStore.getState().tabs).toHaveLength(0);
+
+    // Explicit extension association for .md -> overrides global system default and opens internally.
+    await openFile({ path: "/docs/guide.md" }, { context: "explorer" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(1);
+
+    // Inverse modifier (alternate) on .txt -> flips system default to internal taomni preview.
+    await openFile({ path: "/docs/plain.txt" }, { context: "explorer", alternate: true });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(2);
+
+    // Explicit mode="taomni" on .log -> opens internally despite global system default.
+    await openFile({ path: "/docs/app.log" }, { context: "explorer", mode: "taomni" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(3);
   });
 });

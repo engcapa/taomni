@@ -1,4 +1,4 @@
-import { afterClose, selectSurface, tabSurface } from "./tabSurface";
+import { afterClose, isSingletonPlaceholderTab, selectSurface, tabSurface } from "./tabSurface";
 import { type StateCreator } from "zustand";
 import type { Tab } from "../../types";
 import { t as tr } from "../../lib/i18n";
@@ -67,7 +67,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       const idx = s.tabs.findIndex((t) => t.id === id);
       if (idx === -1) return s;
       const source = s.tabs[idx];
-      if (source.type === "servers") return s;
+      if (isSingletonPlaceholderTab(source)) return s;
       const isTerminal = source.type === "terminal";
       // Explicit renames permanently opt out of cwd-derived titles. A duplicate
       // of a manual tab must keep that choice and sequence the renamed title

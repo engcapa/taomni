@@ -1,6 +1,7 @@
-import { notepadBackupWrite, type NotepadBackupEntry } from "../ipc";
+import type { NotepadBackupEntry } from "../ipc";
 import { isUntitledKey } from "../../openFile/pathIdentity";
 import type { ViewerDocument } from "../../viewer";
+import { getCoreNotepadBackupManager } from "./backupQueue";
 
 /** Name Notepad's recovery surfaces use for a document snapshot. */
 export function recoveryDraftName(document: ViewerDocument, titleHint?: string): string {
@@ -10,19 +11,27 @@ export function recoveryDraftName(document: ViewerDocument, titleHint?: string):
 }
 
 /**
- * Persist the exact unsaved buffer as a native Notepad recovery snapshot.
- * Used when the document is too large for the bounded localStorage draft or
- * when localStorage cannot accept the write, so "keep draft" stays recoverable.
+ * Persist the exact unsaved buffer as a native Notepad recovery snapshot
+ * through the shared serialized backup coordinator so explicit "keep draft"
+ * waits for the real disk write and stays ordered with debounced/prune actions.
  */
-export function writeRecoveryDraft(document: ViewerDocument, name: string): Promise<NotepadBackupEntry> {
-  return notepadBackupWrite({
-    docId: document.key,
-    path: isUntitledKey(document.path) ? null : document.path,
-    name,
-    content: document.content,
-    encoding: document.encoding,
-    bom: document.bom,
-    eol: document.eol,
-    savedHash: document.savedHash,
-  });
+export async function writeRecoveryDraft(document: ViewerDocument, name: string): Promise<NotepadBackupEntry> {
+  const entry = await getCoreNotepadBackupManager().flushSnapshot(
+    {
+      docId: document.key,
+      path: isUntitledKey(document.path) ? null : document.path,
+      name,
+      content: document.content,
+      encoding: document.encoding,
+      bom: document.bom,
+      eol: document.eol,
+      savedHash: document.savedHash,
+      dirty: true,
+    },
+    { force: true, throwOnError: true },
+  );
+  if (!entry) {
+    throw new Error("io: Recovery draft write produced no backup entry");
+  }
+  return entry;
 }

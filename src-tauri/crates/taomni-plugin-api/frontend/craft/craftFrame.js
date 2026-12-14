@@ -98,24 +98,68 @@ export function connectCraft(app, init, fonts) {
     let languages, languageReady = false;
     let languageChange = Promise.resolve();
     let workspaceDocuments = [], canNew = false, canClose = false, canSwitch = false;
+    let lastSyncedDocuments = [];
+    let documentsVersion = 0;
     let documentsChange = Promise.resolve();
     let workbookOpen = false;
+    let openedNotified = false;
     let displayName;
     function updateLanguage() {
       if (!languageReady || !languages) return;
       languageChange = languageChange.then(() => applyCraftLanguage(app, window[app], languages)).catch(fail);
       return languageChange;
     }
-    function updateDocuments() {
+    function updateDocuments(explicitVersion) {
       if (!languageReady || (app === "gridcraft" && !workbookOpen)) return;
       const api = window[app];
-      const payload = { documents: workspaceDocuments, canNew, canClose, canSwitch, displayName };
+      const version = typeof explicitVersion === "number" && Number.isFinite(explicitVersion)
+        ? explicitVersion
+        : ++documentsVersion;
+      const snapshot = workspaceDocuments.slice();
+      const payload = { documents: snapshot, canNew, canClose, canSwitch, displayName };
+      const postReady = openedNotified;
       if (revisioned && typeof api?.execute === "function") {
-        const pending = documentsChange.then(() => api.execute("taoffice.workspaceDocuments", payload));
-        documentsChange = pending.catch(() => {});
-        if (app === "gridcraft") return pending;
+        const pending = documentsChange.then(async () => {
+          if (version < documentsVersion) return;
+          await api.execute("taoffice.workspaceDocuments", payload);
+          if (version >= documentsVersion) {
+            lastSyncedDocuments = snapshot;
+            if (postReady) port.postMessage({ type: "documentsSynced", version });
+          }
+        });
+        documentsChange = pending.catch((error) => {
+          if (!postReady) return;
+          if (version < documentsVersion) return;
+          port.postMessage({
+            type: "documentsError",
+            version,
+            message: String(error?.message ?? error),
+            retryable: true,
+            retainedCount: lastSyncedDocuments.length,
+          });
+        });
+        // Preserve initial open errors for GridCraft before the workbook finishes opening.
+        if (app === "gridcraft" && !postReady) return pending;
       } else if (app === "pdfcraft" && typeof api?.request === "function") {
-        documentsChange = documentsChange.then(() => api.request("taoffice.workspaceDocuments", payload)).catch(() => {});
+        documentsChange = documentsChange
+          .then(async () => {
+            if (version < documentsVersion) return;
+            await api.request("taoffice.workspaceDocuments", payload);
+            if (version >= documentsVersion) {
+              lastSyncedDocuments = snapshot;
+              if (postReady) port.postMessage({ type: "documentsSynced", version });
+            }
+          })
+          .catch((error) => {
+            if (!postReady || version < documentsVersion) return;
+            port.postMessage({
+              type: "documentsError",
+              version,
+              message: String(error?.message ?? error),
+              retryable: true,
+              retainedCount: lastSyncedDocuments.length,
+            });
+          });
       }
       return documentsChange;
     }
@@ -205,6 +249,7 @@ export function connectCraft(app, init, fonts) {
                 workbookOpen = true;
                 await updateDocuments();
               }
+              openedNotified = true;
               port.postMessage({ type: "opened" });
               return;
             }
@@ -308,7 +353,13 @@ export function connectCraft(app, init, fonts) {
           }
         } else if (data.type === "documents") {
           workspaceDocuments = Array.isArray(data.documents) ? data.documents : [];
-          await updateDocuments();
+          if (typeof data.version === "number" && data.version > documentsVersion) {
+            documentsVersion = data.version;
+          }
+          await updateDocuments(data.version);
+        } else if (data.type === "disconnect") {
+          pictureChosen?.dispose?.();
+          pictureChosen = undefined;
         } else if (data.type === "language") {
           languages = data.languages;
           await updateLanguage();

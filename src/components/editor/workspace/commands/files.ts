@@ -1,3 +1,5 @@
+import { saveViewerChanges, viewerHasChanges } from "../../../../lib/openFile/closeGuard";
+import { useDocumentStore } from "../../../../stores/documentStore";
 import { workspaceFileIdentity } from "../workspaceRecovery";
 import { resolveReopenLocation } from "../workspaceTabPolicy";
 import { openSettingsSection } from "../../../../lib/settingsNavigation";
@@ -10,6 +12,10 @@ import { type WorkspaceCommandsContext } from "./types";
 export type FilesCommandsContext=Pick<WorkspaceCommandsContext,"closedTabsStack"|"workspaceUi"|"activeEditorGroupId"|"setClosedTabsStack"|"openFile"|"openFilesRef"|"setStatusMessage"|"roots"|"promptRefactorRecoveryEntry"|"workspaceInstanceId"|"activeKeyRef"|"saveFile"|"activeKey"|"closeFile"|"activeFile"|"reloadFile"|"refreshTree"|"openLooseFile"|"addRoot"|"treeContextMenuSessionRef"|"selected"|"requestTreeOpen"|"selectedRootDirectory"|"createFile"|"createDir"|"openNewJavaClassDialog"|"deleteSelected"|"copyTreePath">;
 
 export function createFilesCommands(controllerContext: FilesCommandsContext): Record<string,WorkspaceCommand> {
+  const sharedEntry = () => {
+    const entry = controllerContext.workspaceUi.workspaceEntries?.[controllerContext.activeKeyRef.current ?? ""];
+    return entry?.editor === "code" ? undefined : entry;
+  };
   return {
     "workspace.reopenClosedTab": {
       id: "workspace.reopenClosedTab",
@@ -92,10 +98,19 @@ export function createFilesCommands(controllerContext: FilesCommandsContext): Re
       keybinding: "Ctrl+S",
       keybindings: ["Meta+S"],
       when: () => {
+        const entry = sharedEntry();
+        if (entry) {
+          const doc = useDocumentStore.getState().documents[entry.docKey];
+          return !entry.readOnlyReason && !doc?.saving && !doc?.readOnly && viewerHasChanges(entry.path);
+        }
         const file=controllerContext.openFilesRef.current[controllerContext.activeKeyRef.current??""];
         return !!file?.dirty&&!file.loading&&!file.saving;
       },
-      run: () => void controllerContext.saveFile(controllerContext.activeKeyRef.current),
+      run: () => {
+        const entry = sharedEntry();
+        if (!entry) return void controllerContext.saveFile(controllerContext.activeKeyRef.current);
+        void saveViewerChanges(entry.path).catch((error) => controllerContext.setStatusMessage(errorMessage(error)));
+      },
     },
     "workspace.closeActiveEditorTab": {
       id: "workspace.closeActiveEditorTab",

@@ -1,7 +1,7 @@
 import type { DocumentWorkspace } from "../../../lib/documentWorkspaces";
 import { fuzzyScore } from "../../../lib/fuzzyMatch";
 
-export type OverviewSurface = "sessions" | "workspaces" | "explorer" | DocumentWorkspace;
+export type OverviewSurface = "sessions" | "tools" | "taoffice-mail" | "workspaces" | "explorer" | DocumentWorkspace;
 
 export interface PreviewItem {
   id: string;
@@ -11,6 +11,8 @@ export interface PreviewItem {
   workspaceId?: string;
   /** Owning platform surface; omitted on legacy session items means Sessions. */
   surface?: OverviewSurface;
+  /** Optional Tools-hosted document workspace (e.g. taoffice-image / taoffice-video). */
+  toolWorkspace?: DocumentWorkspace;
   endpoint: string;
   summary: string;
   active: boolean;

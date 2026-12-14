@@ -45,6 +45,7 @@ export function TerminalPanel({
   sftpToggle,
   chatToggle,
   gitToggle,
+  hideGitSidebar = false,
   explorerToggle,
   detachToggle,
 }: TerminalPanelProps) {
@@ -148,8 +149,9 @@ export function TerminalPanel({
     highlights={highlights}
     ssh={ssh}
   /></div>
-    {interaction.gitState.kind === "repo" && <GitSidebar active={visible} repoRoot={interaction.gitState.repoRoot} />}
-    {!gitToggle && panel.isLocal && initialCwd && <GitSidebar active={visible} path={panel.latestCwdRef.current || initialCwd} />}
+    {!hideGitSidebar && panel.isLocal && interaction.gitState.kind === "repo" && (
+      <GitSidebar active={visible} repoRoot={interaction.gitState.repoRoot} />
+    )}
   </div>;
 }
 

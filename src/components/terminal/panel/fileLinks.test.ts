@@ -24,8 +24,8 @@ function setup(local = true, mac = false) {
   const status = vi.fn();
   const context = { isMac: mac, isLocalRef: { current: local }, latestCwdRef: { current: "/tmp" }, tabId: "terminal", setStatusMessage: status } as unknown as TerminalSessionLifecycleContext;
   const registration = installTerminalFileLinks(terminal, context);
-  let links!: ILink[];
-  provider.provideLinks(1, (value) => { links = value!; });
+  let links: ILink[] | undefined;
+  provider.provideLinks(1, (value) => { links = value; });
   return { terminal, links, status, registration, dispose };
 }
 
@@ -37,25 +37,29 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("terminal local file links", () => {
-  it("ignores click modifiers, preserves line/workspace and disposes the provider", async () => {
+  it("ignores click modifiers, suppresses pointer/underline decorations, preserves line/workspace and clears hover on dispose", async () => {
     const { terminal, links, registration, dispose } = setup();
-    expect(links[0].range).toEqual({ start: { x: 3, y: 1 }, end: { x: 20, y: 1 } });
-    links[0].activate(new MouseEvent("click"), links[0].text);
+    expect(links).toBeDefined();
+    expect(links![0].range).toEqual({ start: { x: 3, y: 1 }, end: { x: 20, y: 1 } });
+    expect(links![0].decorations).toEqual({ pointerCursor: false, underline: false });
+    links![0].activate(new MouseEvent("click"), links![0].text);
     expect(openFile).not.toHaveBeenCalled();
-    links[0].activate(new MouseEvent("click", { ctrlKey: true }), links[0].text);
+    links![0].activate(new MouseEvent("click", { ctrlKey: true }), links![0].text);
     expect(openFile).not.toHaveBeenCalled();
-    links[0].hover?.(new MouseEvent("mousemove"), links[0].text);
+    links![0].hover?.(new MouseEvent("mousemove"), links![0].text);
     terminalPathMenu(terminal, "", "/tmp", "terminal", vi.fn())[0].onClick();
     await vi.waitFor(() => expect(openFile).toHaveBeenCalledWith("/tmp/report.html", { mode: "taomni", context: "terminal-link", workspaceId: "workspace", line: 9 }));
     registration.dispose();
     expect(dispose).toHaveBeenCalledOnce();
+    // Disposing clears hover state so stale hovered links no longer appear in menus.
+    expect(terminalPathMenu(terminal, "", "/tmp", "terminal", vi.fn())).toEqual([]);
   });
   it("uses Command on macOS and never treats SSH output as a local file", async () => {
     const local = setup(true, true);
-    local.links[0].activate(new MouseEvent("click", { ctrlKey: true }), local.links[0].text);
+    local.links![0].activate(new MouseEvent("click", { ctrlKey: true }), local.links![0].text);
     expect(openFile).not.toHaveBeenCalled();
     const remote = setup(false, true);
-    remote.links[0].activate(new MouseEvent("click", { metaKey: true }), remote.links[0].text);
+    expect(remote.links).toBeUndefined();
     expect(remote.status).not.toHaveBeenCalled();
     expect(sftpStat).not.toHaveBeenCalled();
   });

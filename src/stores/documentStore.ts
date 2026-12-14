@@ -7,7 +7,8 @@ import {
   viewerTextForDisk, viewerWriteText, type ViewerDocument, type ViewerEol, type ViewerTextData, type ViewerWriteAck,
 } from "../lib/viewer";
 import { MAX_LOCALSTORAGE_DRAFT_CHARS, readViewerDrafts, removeViewerDraftEntries, writeViewerDrafts } from "./viewerDrafts";
-import { notepadBackupList, notepadBackupPrune, notepadBackupRead } from "../lib/notepad/ipc";
+import { notepadBackupList, notepadBackupRead } from "../lib/notepad/ipc";
+import { getCoreNotepadBackupManager } from "../lib/notepad/persistence/backupQueue";
 import { recoveryDraftName, writeRecoveryDraft } from "../lib/notepad/persistence/recoveryDraft";
 import { useNotepadPreferences } from "./notepadPreferences";
 import { useNotepadStore } from "./notepadStore";
@@ -42,7 +43,7 @@ interface DocumentState {
   setEditorReadOnly: (path: string, readOnly: boolean) => void;
   applyRestoredBackup: (path: string, backup: { content: string; encoding?: string; bom?: boolean; eol?: ViewerEol; savedHash?: string }) => void;
   dismissRecoveryNotice: (path: string) => void;
-  rekey: (oldPath: string, newPath: string, ack: ViewerWriteAck, options?: { encoding?: string; bom?: boolean; eol?: ViewerEol; content?: string }) => void;
+  rekey: (oldPath: string, newPath: string, ack: ViewerWriteAck, options?: { encoding?: string; bom?: boolean; eol?: ViewerEol; content?: string; preserveDirty?: boolean; skipBackupSync?: boolean }) => void;
   save: (path: string) => Promise<void>;
   reload: (path: string, encoding?: string) => Promise<void>;
   checkExternal: (path: string) => Promise<void>;
@@ -311,20 +312,25 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       const encoding = options?.encoding ?? current.encoding;
       const bom = options?.bom ?? current.bom;
       const eol = options?.eol ?? current.eol;
-      const nextDoc: ViewerDocument = {
+      const preserveDirty = options?.preserveDirty === true;
+      const savedContent = preserveDirty ? current.savedContent : content;
+      const savedEncoding = preserveDirty ? current.savedEncoding : encoding;
+      const savedBom = preserveDirty ? current.savedBom : bom;
+      const savedEol = preserveDirty ? current.savedEol : eol;
+      const baseDoc: ViewerDocument = {
         ...current,
         key: newKey,
         path: newPath,
         kind: classifyFile(newPath),
         content,
-        savedContent: content,
+        savedContent,
         savedHash: ack.hash,
         encoding,
-        savedEncoding: encoding,
+        savedEncoding,
         bom,
-        savedBom: bom,
+        savedBom,
         eol,
-        savedEol: eol,
+        savedEol,
         size: ack.size,
         mtime: ack.mtime,
         dirty: false,
@@ -334,10 +340,14 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
         readOnlyReason: undefined,
         error: undefined,
         external: undefined,
-        restored: false,
+        restored: preserveDirty ? current.restored : false,
         large: false,
         truncated: false,
         revision: current.revision + 1,
+      };
+      const nextDoc: ViewerDocument = {
+        ...baseDoc,
+        dirty: preserveDirty ? isDirty(baseDoc) : false,
       };
       set((state) => {
         const documents = { ...state.documents };
@@ -346,6 +356,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
         return { documents };
       });
       get().flushDrafts();
+      if (!options?.skipBackupSync) {
+        const backupMgr = getCoreNotepadBackupManager();
+        const dirtySnap = nextDoc.dirty
+          ? {
+            docId: newKey,
+            path: isUntitledKey(nextDoc.path) ? null : nextDoc.path,
+            name: recoveryDraftName(nextDoc, useNotepadStore.getState().docs[newKey]?.titleHint),
+            content: nextDoc.content,
+            encoding: nextDoc.encoding,
+            bom: nextDoc.bom,
+            eol: nextDoc.eol,
+            savedHash: nextDoc.savedHash,
+            dirty: true,
+          }
+          : null;
+        void backupMgr.rekeyDoc(oldKey, newKey, dirtySnap).catch(() => {});
+      }
     },
     save(path) {
       const key = documentPathKey(path);
@@ -369,8 +396,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
             return { ...next, dirty: isDirty(next) };
           });
           get().flushDrafts();
-          // A saved buffer makes its periodic crash snapshot obsolete.
-          void notepadBackupPrune(key).catch(() => {});
+          // A concurrent edit may already have its own recovery snapshot.
+          if (!get().documents[key]?.dirty) {
+            void getCoreNotepadBackupManager().pruneDoc(key).catch(() => {});
+          }
         } catch (error) {
           if (generations.get(key) === generation) {
             update(path, (document) => ({ ...document, saving: false, error: message(error) }));
@@ -439,7 +468,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       get().flushDrafts();
       // A discarded unsaved buffer must not be resurrected from the Notepad disk
       // backup on the next open (AC-02 discard semantics).
-      void notepadBackupPrune(documentPathKey(path)).catch(() => {});
+      void getCoreNotepadBackupManager().pruneDoc(documentPathKey(path)).catch(() => {});
     },
     async readChunk(path, offset) {
       const current = get().documents[documentPathKey(path)];
@@ -466,8 +495,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       const current = get().documents[key];
       if (current?.readOnlyReason) void viewerReleaseTemp(path).catch(() => {});
       // Closing a clean document removes its recovery snapshot so a later
-      // external change cannot be shadowed by stale backup content.
-      if (current && !current.dirty) void notepadBackupPrune(key).catch(() => {});
+      // external change cannot be shadowed by stale backup content; releasing
+      // any document clears in-memory timers, queued writes, and fingerprints.
+      getCoreNotepadBackupManager().releaseDoc(key, { pruneIfClean: Boolean(current && !current.dirty) });
       set((state) => { const documents = { ...state.documents }; delete documents[key]; return { documents }; });
     },
     flushDrafts() {

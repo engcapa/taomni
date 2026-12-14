@@ -22,6 +22,8 @@ import type { useWorkspaceSession } from "./useWorkspaceSession";
 import type { useWorkspaceSurfaceState } from "./useWorkspaceSurfaceState";
 import { useWorkspaceHost } from "../workspaceHostIntegration";
 import { useProjectTreeOpenFileHints } from "./useProjectTreeOpenFileHints";
+import { switchWorkspaceEntryEditorInteractive } from "../documents/workspaceEditorSwitch";
+import { fileOpenWorkspaceId } from "../../../../lib/fileOpenContext";
 
 
 export interface UseWorkspaceSurfaceCompositionContext {
@@ -51,6 +53,7 @@ export function useWorkspaceSurfaceComposition(context: UseWorkspaceSurfaceCompo
     setEditorAiSelection: editing.editorAi.setEditorAiSelection,
     editorGroups: session.workspaceUi.editorGroups,
     openFiles: session.workspaceUi.openFiles,
+    workspaceEntries: session.workspaceUi.workspaceEntries,
     lspFiles: session.workspaceUi.lspFiles,
     inspectionPathForFileKey: project.inspections.inspectionPathForFileKey,
     getFileHighlightingLevel: editorFeatures.readerMode.getFileHighlightingLevel,
@@ -143,8 +146,33 @@ export function useWorkspaceSurfaceComposition(context: UseWorkspaceSurfaceCompo
     closeGroupFiles: editing.splits.closeGroupFiles,
     openFilesRef: session.bufferState.openFilesRef,
     splitEditor: editing.splits.splitEditor,
+    splitEditorDirection: editing.splits.splitEditorDirection,
     leafCountForMenu,
     moveTabToAdjacentSplitFrom: editing.splits.moveTabToAdjacentSplitFrom,
+    duplicateTabToAdjacentSplitFrom: editing.splits.duplicateTabToAdjacentSplitFrom,
+    moveTabBetweenGroups: editing.splits.moveTabBetweenGroups,
+    duplicateTabBetweenGroups: editing.splits.duplicateTabBetweenGroups,
+    splitDropTab: editing.splits.splitDropTab,
+    reorderTabInGroup: editing.splits.reorderTabInGroup,
+    switchEntryEditor: (groupId, key, targetEditor) => {
+      // Design §2.1 rule 4: unsaved changes are resolved explicitly (Save and
+      // switch / Save As / Cancel); a failed or stale save keeps the original view.
+      void switchWorkspaceEntryEditorInteractive({
+        workspaceInstanceId: session.workspaceInstanceId,
+        workspaceId: fileOpenWorkspaceId(session.workspaceInstanceId) ?? "",
+        groupId,
+        entryKey: key,
+        targetEditor,
+        saveCodeFile: editing.saves.saveFile,
+        codeCursorLine: () => {
+          const cursor = project.telemetry.cursorPositionsRef.current[groupId];
+          return cursor ? cursor.line + 1 : undefined;
+        },
+        openDocument: files.openDocument,
+      }).then((outcome) => {
+        if (outcome.kind === "failed") session.setStatusMessage(outcome.detail);
+      });
+    },
     copyEditorTabPath: files.treeInteractions.copyEditorTabPath,
     revealEditorTabInTree: files.treeInteractions.revealEditorTabInTree,
     revealEditorTabInExplorer: files.treeInteractions.revealEditorTabInExplorer,

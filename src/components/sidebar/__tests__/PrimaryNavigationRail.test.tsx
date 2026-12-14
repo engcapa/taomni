@@ -51,6 +51,17 @@ afterEach(() => {
 });
 
 describe("PrimaryNavigationRail (TASK-02)", () => {
+  it("returns to Project when entering an empty workspace from Tools", () => {
+    const store = useWorkspacePlatformStore.getState();
+    const workspace = store.getWorkspace()!;
+    store.openCodeWorkspaceTab(workspace.id);
+    store.setActiveLeftToolWindow(workspace.id, "sessions");
+    useAppStore.getState().setActiveSideTab("tools");
+    render(<PrimaryNavigationRail />);
+    fireEvent.click(screen.getByTestId("nav-mode-workspaces"));
+    expect(useWorkspacePlatformStore.getState().getWorkspace()?.activeLeftToolWindow).toBe("project");
+  });
+
   it("removes the shared Chat entry when AI is disabled and restores it when enabled", () => {
     render(<PrimaryNavigationRail />);
     expect(screen.getByTestId("rail-chat-button")).toBeVisible();

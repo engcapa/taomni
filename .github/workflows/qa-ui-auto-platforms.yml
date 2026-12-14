@@ -178,21 +178,31 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && (contains(inputs.case_ids, 'TC-EXPLORER-005') || contains(inputs.case_ids, 'TC-105'))
     runs-on: ubuntu-24.04
     outputs:
+      enabled: ${{ steps.select.outputs.enabled }}
       platforms: ${{ steps.select.outputs.platforms }}
+      matrix: ${{ steps.select.outputs.matrix }}
+      macos_runner: ${{ steps.select.outputs.macos_runner }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.head || github.sha }}
+          persist-credentials: false
       - id: select
         env:
-          PLATFORMS: ${{ inputs.platforms }}
-        run: |
-          echo "platforms=$(jq -cn --arg list "$PLATFORMS" '$list | split(",") | map(select(. == "linux" or . == "windows" or . == "macos"))')" >> "$GITHUB_OUTPUT"
+          QA_EVENT_NAME: ${{ github.event_name }}
+          QA_CASE_IDS: ${{ inputs.case_ids }}
+          QA_PLATFORMS: ${{ inputs.platforms }}
+          QA_MACOS_RUNNER: ${{ inputs.macos_runner }}
+        run: node scripts/qa-zmodem-workflow.mjs select
 
   zmodem-live:
     needs: zmodem-platforms
+    if: needs.zmodem-platforms.result == 'success' && needs.zmodem-platforms.outputs.enabled == 'true'
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.zmodem-platforms.outputs.platforms) }}
-    runs-on: ${{ matrix.platform == 'linux' && 'ubuntu-24.04' || matrix.platform == 'macos' && 'macos-15' || 'windows-2022' }}
+        include: ${{ fromJSON(needs.zmodem-platforms.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -212,13 +222,44 @@ jobs:
       - if: runner.os == 'Windows'
         uses: cygwin/cygwin-install-action@v4
         with:
-          packages: lrzsz
-          add-to-path: true
-      - run: |
+          packages: gcc-core make tar gzip
+          add-to-path: false
+      - name: Build the pinned Windows ZMODEM peer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'lrzsz.tar.gz'
+          Invoke-WebRequest -Uri https://deb.debian.org/debian/pool/main/l/lrzsz/lrzsz_0.13.1.orig.tar.gz -OutFile $archive -MaximumRetryCount 3
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne '112f91059fbd118e016d800c1a5c5a1702e965d8b9bfbda6015e44e20bfb93c9') {
+            throw 'Unexpected lrzsz source archive'
+          }
+          $root = 'C:\cygwin'
+          Copy-Item $archive "$root\tmp\lrzsz.tar.gz"
+          & "$root\bin\bash.exe" --login -c 'set -eu && cd /tmp && tar xzf lrzsz.tar.gz && cd lrzsz-0.13.1 && ./configure --disable-nls && make -C src -j2 lrz.exe lsz.exe && cp src/lrz.exe src/lsz.exe /usr/bin/'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows transfer peer' }
+          "ZM_RZ=$root\bin\lrz.exe" >> $env:GITHUB_ENV
+          "ZM_SZ=$root\bin\lsz.exe" >> $env:GITHUB_ENV
+      - id: run_fixture
+        shell: bash
+        env:
+          QA_ZMODEM_PLATFORM: ${{ matrix.platform }}
+          QA_ZMODEM_RUNNER: ${{ matrix.runner }}
+        run: |
           corepack enable
           corepack prepare pnpm@10.34.0 --activate
           pnpm install --frozen-lockfile --ignore-scripts
-          node scripts/zmodem-fixture.cjs
+          EXIT_CODE=0
+          node scripts/zmodem-fixture.cjs || EXIT_CODE=$?
+          QA_ZMODEM_HEAD="$(git rev-parse HEAD)" QA_ZMODEM_EXIT_CODE="$EXIT_CODE" \
+            node scripts/qa-zmodem-workflow.mjs write-receipt "zmodem-receipt/zmodem-receipt-${{ matrix.platform }}.json"
+          exit "$EXIT_CODE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zmodem-receipt-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: zmodem-receipt/zmodem-receipt-${{ matrix.platform }}.json
+          if-no-files-found: warn
+          retention-days: 14
 
   sftp-contracts:
     name: SFTP navigation and window contracts
@@ -1077,7 +1118,7 @@ jobs:
             python -m unittest test_ci_ssh_features test_ci_x11_session test_ci_build_pipeline test_native_windows_integrity test_native_frame_errors test_native_pointer test_native_element_query test_ci_file_manager test_native_application_restart test_native_application_shutdown test_native_window_close_x11 test_native_external_browser test_native_authorization_route test_backup_cloud test_ci_selection test_terminal_rendering_probe qa_ui_auto.test_mobile_native test_native_drag test_tauri_webdriver.NativeSessionFillTest qa_ui_auto.test_mobile_case_readiness qa_ui_auto.test_mobile_openssh_readiness
             pnpm exec tsc -b
             pnpm check:refactor
-            node --test scripts/ui-standard-lint.test.mjs scripts/terminal-webgl-backport.test.mjs
+            node --test scripts/ui-standard-lint.test.mjs scripts/terminal-webgl-backport.test.mjs scripts/zmodem-frames.test.mjs scripts/zmodem-pacing.test.mjs scripts/qa-zmodem-workflow.test.mjs
           } 2>&1 | tee qa-build-output/frontend-unit-contracts.log
       - name: Frontend Vitest unit regressions
         run: |
@@ -1096,7 +1137,7 @@ jobs:
   summarize:
     name: qa-ui-auto-platforms-result
     if: always() && needs.plan.result != 'skipped'
-    needs: [plan, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, signed-modular-packages, signed-mfa-linux, signed-mfa-windows, signed-mfa-macos, signed-vnc-linux, signed-vnc-windows, signed-vnc-macos, signed-rdp-linux, signed-rdp-windows, signed-rdp-macos, signed-mail, signed-screenshot, signed-vnc-server, signed-servers, signed-voice, signed-sockscap, signed-taoffice-video, signed-taoffice-pdf, signed-taoffice-excel, signed-taoffice-word, signed-taoffice-project, signed-taoffice-ppt, signed-taoffice-visio, signed-calculator, signed-taoffice-image, signed-rdp-server-linux, signed-rdp-server-windows, signed-rdp-server-macos, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
+    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, signed-modular-packages, signed-mfa-linux, signed-mfa-windows, signed-mfa-macos, signed-vnc-linux, signed-vnc-windows, signed-vnc-macos, signed-rdp-linux, signed-rdp-windows, signed-rdp-macos, signed-mail, signed-screenshot, signed-vnc-server, signed-servers, signed-voice, signed-sockscap, signed-taoffice-video, signed-taoffice-pdf, signed-taoffice-excel, signed-taoffice-word, signed-taoffice-project, signed-taoffice-ppt, signed-taoffice-visio, signed-calculator, signed-taoffice-image, signed-rdp-server-linux, signed-rdp-server-windows, signed-rdp-server-macos, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1114,12 +1155,35 @@ jobs:
         with:
           pattern: qa-*-${{ needs.plan.outputs.artifact_key }}
           path: qa-downloads
+      - uses: actions/download-artifact@v4
+        if: always() && needs.zmodem-platforms.outputs.enabled == 'true'
+        continue-on-error: true
+        with:
+          pattern: zmodem-receipt-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: zmodem-downloads
       - name: Collect reports without altering runner receipts
         if: needs.plan.result == 'success'
         run: python .agents/skills/qa-ui-auto/scripts/ci_collect.py qa-downloads qa-ui-auto-report
       - name: Verify results
         if: needs.plan.result == 'success'
         run: python -m qa_ui_auto.ci report --selection qa-ui-auto-report/selection.json --reports qa-ui-auto-report
+      - name: Verify ZMODEM selection and live receipts
+        if: always()
+        env:
+          QA_EVENT_NAME: ${{ github.event_name }}
+          QA_CASE_IDS: ${{ inputs.case_ids }}
+          QA_PLATFORMS: ${{ inputs.platforms }}
+          QA_MACOS_RUNNER: ${{ inputs.macos_runner }}
+          QA_ZMODEM_SELECT_RESULT: ${{ needs.zmodem-platforms.result }}
+          QA_ZMODEM_LIVE_RESULT: ${{ needs.zmodem-live.result }}
+          QA_ZMODEM_ENABLED: ${{ needs.zmodem-platforms.outputs.enabled }}
+          QA_ZMODEM_SELECTED_PLATFORMS: ${{ needs.zmodem-platforms.outputs.platforms }}
+          QA_ZMODEM_SELECTED_MACOS_RUNNER: ${{ needs.zmodem-platforms.outputs.macos_runner }}
+          QA_ZMODEM_HEAD: ${{ needs.plan.outputs.head || github.sha }}
+          QA_ZMODEM_RECEIPTS_DIR: zmodem-downloads
+          QA_SUMMARY_JSON: qa-ui-auto-report/ci-summary.json
+          QA_SUMMARY_MD: qa-ui-auto-report/summary.md
+        run: node scripts/qa-zmodem-workflow.mjs verify
       - name: Include supporting job results
         if: always() && needs.plan.result == 'success'
         env:
