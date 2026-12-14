@@ -20,6 +20,7 @@ export { workspaceEditorRuntimeId } from "../../lib/workspaceRuntimeIdentity";
 /** Adapt the platform's file tabs to the editor's existing buffer owner. */
 export function useWorkspaceCodeHost(workspace: PlatformWorkspace, visible: boolean, enabled: boolean): WorkspaceHostIntegration | undefined {
   const t = useT();
+  const tabHost = useWorkspaceEditorHostStore((state) => state.tabHosts[workspace.id]);
   const leftToolAreaHost = useWorkspaceEditorHostStore((state) => state.hosts[workspace.id] ?? null);
   const terminalHost = useWorkspaceEditorHostStore((state) => state.terminalHosts[workspace.id] ?? null);
   const workspaceMode = useAppStore((state) => state.activeSideTab === "workspaces");
@@ -194,8 +195,8 @@ export function useWorkspaceCodeHost(workspace: PlatformWorkspace, visible: bool
     previousActive.current = key;
     useWorkspacePlatformStore.getState().syncWorkspaceFiles(current.id, entries, reveal);
   }, []);
-  return useMemo(() => enabled ? { ...presentation, showEditorTabs, navigationItems, files, activeFile, canvasLayout, paneFiles, recoverDraft, onSnapshot,
+  return useMemo(() => enabled ? { ...presentation, tabHost, showEditorTabs, navigationItems, files, activeFile, canvasLayout, paneFiles, recoverDraft, onSnapshot,
     onActivateFile, onOpenGitDiff, onFolderOpened, onActivateToolWindow, onLeftToolAreaChange, registerFileMenu } : undefined,
-    [enabled, presentation, showEditorTabs, navigationItems, files, activeFile, canvasLayout, paneFiles, recoverDraft, onSnapshot,
+    [enabled, presentation, tabHost, showEditorTabs, navigationItems, files, activeFile, canvasLayout, paneFiles, recoverDraft, onSnapshot,
       onActivateFile, onOpenGitDiff, onFolderOpened, onActivateToolWindow, onLeftToolAreaChange, registerFileMenu]);
 }

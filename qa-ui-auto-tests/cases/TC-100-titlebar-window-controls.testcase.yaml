@@ -1,6 +1,6 @@
 id: TC-100
 title: Custom title bar renders window controls and tray
-description: Custom titlebar keeps window controls, the top drag handle, shared toolbar and theme action on Home. Home has no empty overflow menu; Sessions
+description: Custom titlebar keeps window controls, the top frame drag region, shared toolbar and theme action on Home. Home has no empty overflow menu; Sessions
   exposes its real layout actions in the overflow. Window min/max/close are display-only so the test window stays open.
 covers:
 - F1.3
@@ -14,6 +14,7 @@ modes:
 browser_platforms:
 - Linux
 - Windows
+ui_standard: [UI-WIN-03]
 fixtures:
 - reset_db
 timeout_sec: 30
@@ -21,7 +22,7 @@ steps:
 - open: ${cfg.app.base_url}
 - wait_for: '[data-testid="control-bar"]'
 - assert_visible: '[data-testid="control-bar"]'
-- assert_visible: '[data-testid="window-drag-handle"]'
+- assert_visible: '[data-testid="main-window-top-drag-region"]'
 - assert_visible: '[data-testid="window-controls"]'
 - assert_visible: '[data-testid="window-min"]'
 - assert_visible: '[data-testid="window-max"]'
@@ -35,7 +36,7 @@ steps:
     exists: true
 - screenshot: 100-titlebar.png
 - eval_readonly:
-    expression: document.querySelector('.taomni-control-bar .taomni-window-drag-handle').getBoundingClientRect().height <= 32 && getComputedStyle(document.querySelector('.taomni-main-window')).paddingLeft
+    expression: document.querySelector('.taomni-window-drag-handle') === null && document.querySelector('.taomni-main-window > [data-window-drag]').getBoundingClientRect().height === 4 && getComputedStyle(document.querySelector('.taomni-main-window')).paddingLeft
       === '0px'
     expect_truthy: true
     timeout_sec: 5
@@ -53,7 +54,8 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Window controls, drag handle and shared toolbar render on Home; theme cycling persists, while Home omits an empty overflow menu.
+    ui_standard: [UI-WIN-03]
+    requirement: Window controls, top frame and shared toolbar render on Home; theme cycling persists, while Home omits an empty overflow menu.
     actions:
     - 1
     - 11
@@ -63,7 +65,7 @@ verification:
     - step: 3
       expectation: '{"assert_visible": "[data-testid=\"control-bar\"]"}'
     - step: 4
-      expectation: '{"assert_visible": "[data-testid=\"window-drag-handle\"]"}'
+      expectation: '{"assert_visible": "[data-testid=\"main-window-top-drag-region\"]"}'
     - step: 5
       expectation: '{"assert_visible": "[data-testid=\"window-controls\"]"}'
     - step: 6

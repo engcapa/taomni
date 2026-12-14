@@ -21,6 +21,7 @@ tags:
 modes:
 - browser
 - native
+ui_standard: [UI-WIN-03]
 fixtures:
 - reset_db
 timeout_sec: 240
@@ -47,11 +48,11 @@ steps:
 - click: '[data-testid="language-option-en"]'
 - assert_visible: '[data-testid="expanded-sidebar-panel"]'
 - eval_readonly:
-    expression: document.querySelector('.taomni-control-bar .taomni-window-drag-handle').getBoundingClientRect().height <= 32 && getComputedStyle(document.querySelector('.taomni-main-window')).paddingLeft
+    expression: document.querySelector('.taomni-window-drag-handle') === null && document.querySelector('.taomni-main-window > [data-window-drag]').getBoundingClientRect().height === 4 && getComputedStyle(document.querySelector('.taomni-main-window')).paddingLeft
       === '0px'
     expect_truthy: true
 - eval_readonly:
-    expression: document.querySelector('button[data-tool-window-id]').getBoundingClientRect().right <= document.querySelector('.taomni-window-drag-handle').getBoundingClientRect().left
+    expression: document.querySelector('button[data-tool-window-id]').getBoundingClientRect().right <= document.querySelector('.taomni-control-bar').getBoundingClientRect().left
     expect_truthy: true
 - assert_count:
     selector: '[data-testid="side-tab-sessions"] svg'
@@ -172,7 +173,7 @@ steps:
 - assert_visible: '[data-testid="side-tab-sessions"]'
 - assert_visible: '[data-testid="side-tab-tools"]'
 - eval_readonly:
-    expression: document.querySelector('.taomni-control-bar .taomni-window-drag-handle').getBoundingClientRect().height <= 32 && getComputedStyle(document.querySelector('.taomni-main-window')).paddingLeft
+    expression: document.querySelector('.taomni-window-drag-handle') === null && document.querySelector('.taomni-main-window > [data-window-drag]').getBoundingClientRect().height === 4 && getComputedStyle(document.querySelector('.taomni-main-window')).paddingLeft
       === '0px'
     expect_truthy: true
 - screenshot: main-rail-welcome.png
@@ -227,7 +228,8 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: 标题栏抓手与常驻图标位于独立区域；名称、图标、选中态和键盘展开/收起正常。
+    ui_standard: [UI-WIN-03]
+    requirement: 顶部边缘与常驻图标位于独立区域；名称、图标、选中态和键盘展开/收起正常。
     actions:
     - 1
     - 8
@@ -244,10 +246,9 @@ verification:
     - step: 13
       expectation: '{"assert_visible": "[data-testid=\"expanded-sidebar-panel\"]"}'
     - step: 14
-      expectation: '{"eval_readonly": {"expression": "document.querySelector(''.taomni-control-bar .taomni-window-drag-handle'').getBoundingClientRect().height
-        <= 32 && getComputedStyle(document.querySelector(''.taomni-main-window'')).paddingLeft === ''0px''", "expect_truthy": true}}'
+      expectation: '{"eval_readonly": {"expression": "document.querySelector(''.taomni-window-drag-handle'') === null && document.querySelector(''.taomni-main-window > [data-window-drag]'').getBoundingClientRect().height === 4 && getComputedStyle(document.querySelector(''.taomni-main-window'')).paddingLeft === ''0px''", "expect_truthy": true}}'
     - step: 15
-      expectation: '{"eval_readonly": {"expression": "document.querySelector(''button[data-tool-window-id]'').getBoundingClientRect().right <= document.querySelector(''.taomni-window-drag-handle'').getBoundingClientRect().left",
+      expectation: '{"eval_readonly": {"expression": "document.querySelector(''button[data-tool-window-id]'').getBoundingClientRect().right <= document.querySelector(''.taomni-control-bar'').getBoundingClientRect().left",
         "expect_truthy": true}}'
     - step: 16
       expectation: '{"assert_count": {"selector": "[data-testid=\"side-tab-sessions\"] svg", "equal": 1}}'
@@ -379,8 +380,7 @@ verification:
     - step: 79
       expectation: '{"assert_visible": "[data-testid=\"side-tab-tools\"]"}'
     - step: 80
-      expectation: '{"eval_readonly": {"expression": "document.querySelector(''.taomni-control-bar .taomni-window-drag-handle'').getBoundingClientRect().height
-        <= 32 && getComputedStyle(document.querySelector(''.taomni-main-window'')).paddingLeft === ''0px''", "expect_truthy": true}}'
+      expectation: '{"eval_readonly": {"expression": "document.querySelector(''.taomni-window-drag-handle'') === null && document.querySelector(''.taomni-main-window > [data-window-drag]'').getBoundingClientRect().height === 4 && getComputedStyle(document.querySelector(''.taomni-main-window'')).paddingLeft === ''0px''", "expect_truthy": true}}'
     results:
     - 46
     - 47
@@ -455,7 +455,7 @@ verification:
     - 108
     - 109
   visual:
-  - check: 检查对应截图的图标、名称、选中态、标题栏抓手以及点击区域无缩小、遮挡或截断。
+  - check: 检查对应截图的图标、名称、选中态、顶部边缘以及点击区域无缩小、遮挡或截断。
     method: manual
     reason: 实际尺寸断言辅助视觉评审；CI 图片在下载后评审。
   native:

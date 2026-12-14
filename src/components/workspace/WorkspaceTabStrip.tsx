@@ -1,7 +1,8 @@
 import { workspaceEditorInstanceId } from "../../lib/workspaceRuntimeIdentity";
 import { useCodeWorkspaceStore } from "../../stores/codeWorkspaceStore";
 import { ChevronLeft, ChevronRight, FilePlus2, FolderPlus, GitBranch, MonitorSmartphone, Plus, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useWorkspaceEditorHostStore } from "../../stores/workspaceEditorHostStore";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceTabContextMenu } from "./WorkspaceTabContextMenu";
 import { ContextMenu, type MenuItem } from "../ContextMenu";
 import { useT } from "../../lib/i18n";
@@ -77,23 +78,24 @@ export function WorkspaceTabStrip() {
   const [tabMenu, setTabMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
   const [keyboardNavigation, setKeyboardNavigation] = useState(false);
   const filter = filters[workspace?.id ?? ""] ?? EMPTY_WORKSPACE_TAB_FILTER;
-  const grouped = useCodeWorkspaceStore((state) => {
+  const hasEditorTabs = useCodeWorkspaceStore((state) => {
     const ui = workspace && state.byInstanceId[workspaceEditorInstanceId(workspace)];
-    return !!ui && (ui.layoutTreeV2.type === "split" || Object.keys(ui.workspaceEntries).length > 0);
+    return !!ui && Object.values(ui.editorGroups).some((group) => group.openOrder.length > 0);
   });
+  const workspaceId = workspace?.id;
+  const setTabHost = useCallback((host: HTMLDivElement | null) => {
+    if (workspaceId) useWorkspaceEditorHostStore.getState().setTabHost(workspaceId, host);
+  }, [workspaceId]);
+  const current = workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId);
+  const showEditorTabs = hasEditorTabs && !hasWorkspaceTabFilter(filter)
+    && (current?.kind === "file" || current?.kind === "code");
   const visibleTabs = useMemo(() => {
     const tabs = filterWorkspaceTabs(workspace?.openTabs ?? [], filter);
-    if (!grouped || !workspace || hasWorkspaceTabFilter(filter)) return tabs;
-    // The group strip owns document selection. Keep one workspace switch
-    // target alongside sessions so the editor remains reachable from tools.
-    const current = tabs.find((tab) => tab.id === workspace.activeTabId && (tab.kind === "file" || tab.kind === "code"))
-      ?? tabs.find((tab) => tab.kind === "code" || tab.kind === "file");
-    return tabs.flatMap((tab) => {
-      if (tab.kind !== "file" && tab.kind !== "code") return [tab];
-      if (tab !== current) return [];
-      return [{ ...tab, kind: "code" as const, title: workspace.name, closable: false }];
-    });
-  }, [workspace, filter, grouped]);
+    // The live editor owns pinning, preview, drag/drop and unsaved buffers.
+    // Sessions and filtered lists use the platform's individual file targets.
+    if (showEditorTabs) return tabs.filter((tab) => tab.kind !== "code" && tab.kind !== "file");
+    return tabs.some((tab) => tab.kind === "file") ? tabs.filter((tab) => tab.kind !== "code") : tabs;
+  }, [workspace, filter, showEditorTabs]);
   const tabScroll = useWorkspaceTabScroll(workspace?.id, visibleTabs, workspace?.activeTabId);
   const previousActive = useRef({ workspaceId: workspace?.id, tabId: workspace?.activeTabId });
 
@@ -191,7 +193,6 @@ export function WorkspaceTabStrip() {
       onClick={() => setActiveTab(workspace.id, tab.id)}
       onContextMenu={(event) => {
         event.preventDefault();
-        if (grouped && tab.kind === "code" && !tab.closable) return;
         setMenu(null);
         setTabMenu({ tabId: tab.id, x: event.clientX, y: event.clientY });
       }}
@@ -241,6 +242,7 @@ export function WorkspaceTabStrip() {
 
   return (
     <div data-testid="workspace-tab-strip" className="taomni-workspace-tab-strip relative flex h-full min-w-0 flex-1 items-end gap-0.5 overflow-hidden">
+      {showEditorTabs && <div ref={setTabHost} className="taomni-workspace-editor-tabs flex h-full min-w-0 flex-auto" />}
       {tabScroll.scrollState.overflow && (
         <IconBtn
           testId="workspace-tab-scroll-left"
@@ -274,7 +276,7 @@ export function WorkspaceTabStrip() {
         onClick={() => useWorkspaceUiStore.getState().setTabFilter(workspace.id, EMPTY_WORKSPACE_TAB_FILTER)}>
         <span className="truncate">{filter.query.trim() || t(`tabs.category.${filter.category}`)}</span><span aria-hidden="true"> ×</span>
       </button>}
-      {!visibleTabs.length && workspace.openTabs.length > 0 && <span data-testid="workspace-tab-filter-empty"
+      {!showEditorTabs && !visibleTabs.length && workspace.openTabs.length > 0 && <span data-testid="workspace-tab-filter-empty"
         className="truncate px-2 text-ui-small text-[var(--taomni-text-muted)]">{t("tabs.filterNoMatch")}</span>}
       {tabScroll.scrollState.overflow && (
         <IconBtn

@@ -1618,9 +1618,6 @@ controls:
   - id: main-window-top-drag-region
     selector: '[data-testid="main-window-top-drag-region"]'
     kind: display    # shared frame move target; native checks actual displacement
-  - id: window-drag-handle
-    selector: '[data-testid="window-drag-handle"]'
-    kind: display    # title-bar grip before Welcome; Linux native verifies actual OS displacement
   - id: titlebar-actions-more
     selector: '[data-testid="titlebar-actions-more"]'
     kind: interactive

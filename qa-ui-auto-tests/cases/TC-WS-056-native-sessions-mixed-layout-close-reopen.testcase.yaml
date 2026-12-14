@@ -268,7 +268,7 @@ steps:
 - assert_count:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 0
-- click: '[data-testid="workspace-tab"][data-tab-kind="code"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="file"][data-tab-title="README.md"]'
 - assert_text_equals:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     equals: QA_MIXED_CANVAS_DRAFT

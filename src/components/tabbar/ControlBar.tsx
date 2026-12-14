@@ -37,7 +37,6 @@ import { TabBar } from "./TabBar";
 import { OpenTabsMenu } from "./OpenTabsMenu";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { WindowControls } from "../window/WindowControls";
-import { WindowDragHandle } from "../window/WindowDragHandle";
 import { startWindowDrag } from "../../lib/windowDrag";
 import { PlatformToolbarActions } from "./PlatformToolbarActions";
 import { WorkspaceTabStrip } from "../workspace/WorkspaceTabStrip";
@@ -267,7 +266,6 @@ export function ControlBar({
           ) : <BarButton testId="app-main-menu" title={t("compactTitleBar.mainMenu")} icon={<Menu className="w-4 h-4" />} onClick={openMainMenu} />
         )}
       </div>
-      <WindowDragHandle />
       <div className="min-w-0 flex-1 self-stretch">
         {activeSideTab === "workspaces" ? (
           <div className="flex h-full min-w-0 items-center gap-1">

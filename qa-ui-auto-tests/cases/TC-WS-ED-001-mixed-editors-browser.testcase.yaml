@@ -35,7 +35,7 @@ steps:
     timeout_sec: 45
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="package.json"]'
 - assert_count:
-    selector: '[data-editor-tab-key$=":package.json"]'
+    selector: '[data-testid="control-bar"] [data-editor-tab-key$=":package.json"]'
     equal: 1
 - click: '[data-testid="notepad-open-code-editor"]'
 - assert_text:
@@ -43,9 +43,12 @@ steps:
     contains: atlas
     timeout_sec: 45
 - assert_count:
-    selector: '[data-editor-tab-key$=":package.json"]'
+    selector: '[data-testid="control-bar"] [data-editor-tab-key$=":package.json"]'
     equal: 1
 - assert_no_runtime_errors: null
+- assert_count:
+    selector: '[data-testid="workspace-tab"][data-tab-kind="code"], [data-testid="code-workspace-editor-pane"] [data-editor-tab-key]'
+    equal: 0
 verification:
   review: reviewed
   requirements:
@@ -62,7 +65,10 @@ verification:
     - 12
     - 13
     - 14
+    - 15
     checkpoints:
+    - step: 15
+      expectation: No proxy workspace tab or second tab row remains inside the editor.
     - step: 8
       expectation: Notepad shows the project name.
     - step: 10

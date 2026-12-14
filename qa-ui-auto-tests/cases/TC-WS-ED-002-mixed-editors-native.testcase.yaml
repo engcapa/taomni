@@ -35,7 +35,7 @@ steps:
     timeout_sec: 45
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="package.json"]'
 - assert_count:
-    selector: '[data-editor-tab-key$=":package.json"]'
+    selector: '[data-testid="control-bar"] [data-editor-tab-key$=":package.json"]'
     equal: 1
 - click: '[data-testid="notepad-json-format"]'
 - wait_for: '[data-editor-tab-key$=":package.json"][data-dirty="true"]'
@@ -55,6 +55,9 @@ steps:
     path: ${fixture.file_open_root}/package.json
     contains: '"name": "atlas"'
 - assert_no_runtime_errors: null
+- assert_count:
+    selector: '[data-testid="workspace-tab"][data-tab-kind="code"], [data-testid="code-workspace-editor-pane"] [data-editor-tab-key]'
+    equal: 0
 verification:
   review: reviewed
   requirements:
@@ -78,7 +81,10 @@ verification:
     - 19
     - 20
     - 21
+    - 22
     checkpoints:
+    - step: 22
+      expectation: No proxy workspace tab or second tab row remains inside the editor.
     - step: 8
       expectation: Notepad shows real bytes.
     - step: 10

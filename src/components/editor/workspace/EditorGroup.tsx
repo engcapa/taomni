@@ -316,7 +316,7 @@ export function EditorGroup({
   const hasMixedNonCodeEntry = Boolean(activeWorkspaceEntry && activeWorkspaceEntry.editor !== "code");
   const activeViewId = activeWorkspaceEntry?.viewIdByGroup?.[groupId]
     ?? (activeFile ? `view:${activeFile.key}:${groupId}` : `view:${activeKey ?? "empty"}:${groupId}`);
-  const showMixedTabs = !workbenchHost || workbenchHost.showEditorTabs || split || (workspaceEntries && Object.keys(workspaceEntries).length > 0);
+  const tabHost = workbenchHost?.tabHost;
   return (
     <main
       ref={editorPaneRef}
@@ -330,7 +330,8 @@ export function EditorGroup({
       className={`relative h-full min-h-0 flex flex-col bg-[var(--taomni-code-bg)]${split && isActiveGroup ? " ring-1 ring-inset ring-[var(--taomni-accent)]" : ""}`}
       style={editorPaneStyle}
     >
-      {showMixedTabs && <EditorGroupTabs
+      {(!workbenchHost || tabHost) && <EditorGroupTabs
+        host={tabHost}
         groupId={groupId}
         openOrder={openOrder}
         tabs={tabs}

@@ -3254,7 +3254,6 @@
 - `[data-testid="control-bar"]` — display — F1.3.control-bar
 - `[data-testid="tab-action-slot"]` — display [optional] — F1.3.tab-action-slot
 - `[data-testid="main-window-top-drag-region"]` — display — F1.3.main-window-top-drag-region
-- `[data-testid="window-drag-handle"]` — display — F1.3.window-drag-handle
 - `[data-testid="titlebar-actions-more"]` — interactive [optional] — F1.3.titlebar-actions-more
 - `[data-testid="theme-cycle"]` — interactive — F1.3.theme-cycle
 - `[data-testid="tab-split-view"]` — interactive — F1.3.split-view

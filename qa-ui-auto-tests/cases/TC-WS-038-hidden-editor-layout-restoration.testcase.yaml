@@ -68,7 +68,7 @@ steps:
     equals: Local Terminal
 - assert_visible: '[data-testid="collapsed-sidebar-rail"]'
 - assert_no_runtime_errors: null
-- click: '[data-testid="workspace-tab"][data-tab-kind="code"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="file"][data-tab-title="README.md"]'
 - wait_for: '[data-testid="workspace-file-editor"][data-dirty="true"] .cm-content'
 - assert_text:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
@@ -101,7 +101,7 @@ steps:
 - wait_for: '[data-testid="workspace-session-pane"]'
 - assert_visible: '[data-testid="collapsed-sidebar-rail"]'
 - assert_no_runtime_errors: null
-- click: '[data-testid="workspace-tab"][data-tab-kind="code"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="file"][data-tab-title="README.md"]'
 - assert_text:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     contains: QA_HIDDEN_EDITOR_DRAFT

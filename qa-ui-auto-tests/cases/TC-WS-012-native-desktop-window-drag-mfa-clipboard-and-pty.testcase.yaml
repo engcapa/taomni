@@ -16,6 +16,7 @@ tags:
 - p0
 - workspace-redesign
 - native-boundary
+ui_standard: [UI-WIN-03]
 fixtures:
 - reset_db
 timeout_sec: 300
@@ -25,7 +26,7 @@ steps:
     selector: '[data-testid="welcome-panel"]'
     timeout_sec: 60
 - eval_readonly:
-    expression: document.querySelector('.taomni-control-bar .taomni-window-drag-handle').getBoundingClientRect().height <= 32 && getComputedStyle(document.querySelector('.taomni-main-window')).paddingLeft
+    expression: document.querySelector('.taomni-window-drag-handle') === null && document.querySelector('.taomni-main-window > [data-window-drag]').getBoundingClientRect().height === 4 && getComputedStyle(document.querySelector('.taomni-main-window')).paddingLeft
       === '0px'
     expect_truthy: true
 - click: '[data-testid="side-tab-tools"]'
@@ -100,6 +101,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-WIN-03]
     requirement: 原生拖拽抓手、MFA 及工作区 PTY 保留原有可用操作。
     actions:
     - 1
@@ -127,7 +129,7 @@ verification:
     - step: 2
       expectation: 'wait_for: [data-testid="welcome-panel"]'
     - step: 3
-      expectation: 'eval_readonly: document.querySelector(''.taomni-control-bar .taomni-window-drag-handle'').getBoundingClientRect().height <= 32 && getComputedStyle(document.querySelector(''.taomni-main-window'')).paddingLeft
+      expectation: 'eval_readonly: !document.querySelector(''.taomni-window-drag-handle'') && document.querySelector(''.taomni-main-window > [data-window-drag]'').getBoundingClientRect().height === 4 && getComputedStyle(document.querySelector(''.taomni-main-window'')).paddingLeft
         === ''0px'''
     - step: 5
       expectation: 'wait_for: [data-testid="sidebar-tools-panel"]'
