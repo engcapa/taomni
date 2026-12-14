@@ -88,6 +88,7 @@ steps:
 # event to PdfCraft. Click inside its document viewport before Undo.
 - craft_canvas_point: {x: 400, y: 300}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- wait: 1
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
@@ -111,8 +112,8 @@ verification:
   - id: shared-editor
     ui_standard: [UI-DLG-04, UI-TAB-03]
     requirement: Reopening and switching same-named PDFs manages each edit and releases the shared editor after the last close.
-    actions: [35, 39, 42, 43, 44, 46, 49, 52, 55, 70, 71, 80]
-    results: [37, 41, 45, 50, 51, 54, 56, 72, 81]
+    actions: [35, 39, 42, 43, 44, 46, 49, 52, 55, 70, 71, 81]
+    results: [37, 41, 45, 50, 51, 54, 56, 72, 82]
     checkpoints:
     - {step: 37, expectation: Both open PDFs share the same editor frame.}
     - {step: 41, expectation: Reopening the second path keeps exactly two PDF tabs.}
@@ -122,7 +123,7 @@ verification:
     - {step: 54, expectation: The unsaved-changes prompt focuses Cancel.}
     - {step: 56, expectation: Cancelling close returns to the dirty document.}
     - {step: 72, expectation: Discarding edits on the original leaves the second document ready in the same editor.}
-    - {step: 81, expectation: Closing the last PDF releases the shared editor.}
+    - {step: 82, expectation: Closing the last PDF releases the shared editor.}
   - id: live-editor-language
     ui_standard: [UI-MNU-05]
     requirement: Switching the desktop language updates the open editor menu and retains its pending edit.
@@ -135,15 +136,15 @@ verification:
   - id: save-acknowledgement-and-undo
     ui_standard: [UI-DLG-04, UI-KEY-02]
     requirement: Completing or cancelling Save As preserves unsaved edits on the original. Undo affects only the active document.
-    actions: [59, 64, 73, 75, 77]
+    actions: [59, 64, 73, 75, 78]
     checkpoints:
     - {step: 61, expectation: Cancelling the chooser preserves the unsaved tab indicator.}
     - {step: 62, expectation: No copy is written on cancellation.}
     - {step: 67, expectation: The persisted PDF copy leaves the original tab guard active.}
     - {step: 74, expectation: Editing the second PDF dirties only its own tab.}
     - {step: 76, expectation: The second PDF canvas owns focus before Undo.}
-    - {step: 79, expectation: Undoing that edit returns the second PDF to its clean state.}
-    results: [61, 62, 67, 74, 76, 79]
+    - {step: 80, expectation: Undoing that edit returns the second PDF to its clean state.}
+    results: [61, 62, 67, 74, 76, 80]
   native:
   - {check: Desktop save, method: automated, reason: Parse the actual file written through the system picker.}
   visual:

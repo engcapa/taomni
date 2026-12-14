@@ -41,6 +41,10 @@ class BrowserEvidenceTest(TestCase):
             page.emit("pageerror", ValueError("original failure"))
             self.assertEqual(console, [{"level": "warning", "text": "original warning"},
                                        {"level": "error", "text": "pageerror: original failure"}])
+            error = ValueError("frame error")
+            error.stack = "editor.ts:1" * 512
+            page.emit("pageerror", error)
+            self.assertEqual(console[-1]["stack"], error.stack[:4096])
             evidence.close()
             self.assertTrue(all(not handlers for handlers in page.handlers.values()))
             self.assertFalse(list(Path(directory).iterdir()))
