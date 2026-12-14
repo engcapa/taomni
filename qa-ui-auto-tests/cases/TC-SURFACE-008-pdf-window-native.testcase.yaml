@@ -50,7 +50,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 100}
 - craft_open_document: pdfcraft
 - native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second/report.pdf'}
-- wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"][data-path$="second/report.pdf"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"]:is([data-path$="second/report.pdf"], [data-path$="second\\report.pdf"]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - assert_no_runtime_errors: null
 verification:
