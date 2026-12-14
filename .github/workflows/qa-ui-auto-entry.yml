@@ -471,7 +471,7 @@ jobs:
       - name: macOS native runtime dependencies (krb5, OCR)
         if: runner.os == 'macOS' && matrix.mode == 'native' && inputs.operation == 'run'
         run: |
-          brew install krb5 tesseract
+          bash .github/actions/qa-runtime/install-macos-ocr.sh
           echo "SHELL=/bin/zsh" >> "$GITHUB_ENV"
       - name: Verify OCR executable and pinned English/Chinese data
         if: (matrix.mode == 'native') && inputs.operation == 'run'
