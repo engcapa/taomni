@@ -33,7 +33,9 @@ steps:
 - craft_canvas_keys: {keys: [End]}
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: ppt-tab-transitions, contains: Transitions, region: {x: 0, y: 24, width: 170, height: 290}}
-# The compact ribbon elides Fade as Fa... . The saved transition is checked below.
+# Home places New Slide under the same point as Fade on Transitions.
+# Require the visible Transitions ribbon before clicking the compact tile.
+- assert_craft_canvas_text: {name: ppt-transition-ribbon, contains: Preview, region: {x: 0, y: 32, width: 94, height: 85}}
 - craft_canvas_point: {x: 177, y: 65}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
@@ -68,18 +70,19 @@ verification:
   - id: native-ppt-transition-roundtrip
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-03]
     requirement: Signed native DeckCraft applies Fade on Slide 2 with Undo/Redo, writes p:transition/p:fade in place while preserving the chart, and reopens cleanly.
-    actions: [22, 23, 24, 25, 26, 28, 30, 33, 36, 39, 41, 42]
-    results: [27, 29, 31, 32, 34, 35, 37, 40, 43]
+    actions: [22, 23, 24, 25, 27, 29, 31, 34, 37, 40, 42, 43]
+    results: [26, 28, 30, 32, 33, 35, 36, 38, 41, 44]
     checkpoints:
-    - {step: 27, expectation: Applying Fade marks the presentation dirty.}
-    - {step: 29, expectation: Undo restores the clean state.}
-    - {step: 31, expectation: Redo reapplies the Fade transition.}
-    - {step: 32, expectation: Original ppt-review.pptx bytes remain intact before Save.}
-    - {step: 34, expectation: Shortcut save commits the revision.}
-    - {step: 35, expectation: Independent OOXML inspection confirms p:transition/p:fade and preserves the appendix chart.}
-    - {step: 37, expectation: Closing detaches the DeckCraft editor cleanly.}
-    - {step: 40, expectation: Reopening ppt-review.pptx loads cleanly.}
-    - {step: 43, expectation: Reopened Slide 2 displays Delivery appendix.}
+    - {step: 26, expectation: The Preview control confirms the Transitions ribbon is active.}
+    - {step: 28, expectation: Applying Fade marks the presentation dirty.}
+    - {step: 30, expectation: Undo restores the clean state.}
+    - {step: 32, expectation: Redo reapplies the Fade transition.}
+    - {step: 33, expectation: Original ppt-review.pptx bytes remain intact before Save.}
+    - {step: 35, expectation: Shortcut save commits the revision.}
+    - {step: 36, expectation: Independent OOXML inspection confirms p:transition/p:fade and preserves the appendix chart.}
+    - {step: 38, expectation: Closing detaches the DeckCraft editor cleanly.}
+    - {step: 41, expectation: Reopening ppt-review.pptx loads cleanly.}
+    - {step: 44, expectation: Reopened Slide 2 displays Delivery appendix.}
   visual:
   - {check: "Transitions tab and reopened Slide 2", method: automated, reason: "Ribbon navigation and saved slide XML confirm Fade. The reopened canvas identifies Delivery appendix."}
   native:

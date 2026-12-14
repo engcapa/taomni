@@ -56,6 +56,16 @@ class CraftCanvasTextTests(unittest.TestCase):
         with self.assertRaises(StepError):
             craft_canvas_text.text_center("File\nHome\nSlide Show\n", "Slide Show")
 
+    def test_grid_edges_do_not_hide_or_merge_cell_labels(self):
+        header = "level\tblock_num\tpar_num\tline_num\tleft\ttop\twidth\theight\ttext\n"
+        row = "5\t81\t1\t1\t123\t867\t166\t38\t"
+        for label in ("|Monitor", "Monitor|", "|Monitor|"):
+            self.assertEqual(craft_canvas_text.text_center(header + row + label, "Monitor"), (206, 886))
+        self.assertIsNone(craft_canvas_text.text_center(header + row + "Mon|itor", "Monitor"))
+        self.assertIsNone(craft_canvas_text.text_center(header + row + "|Monitors", "Monitor"))
+        duplicate = header + row + "|Monitor\n" + row + "Monitor"
+        self.assertIsNone(craft_canvas_text.text_center(duplicate, "Monitor"))
+
     def test_text_center_parses_tsv_and_finds_unique_phrase(self) -> None:
         tsv = "\n".join([
             "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
