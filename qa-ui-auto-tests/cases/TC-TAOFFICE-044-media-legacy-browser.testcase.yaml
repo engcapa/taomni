@@ -40,8 +40,8 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: End}
-- click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-taoffice-video"]'
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="media-edit.webm"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-media-export"]'
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-media-export-save"]', minimum: 4.5}
 - assert_computed_style: {selector: '[data-testid="taoffice-media-export-save"]', property: font-size, equals: '18px'}

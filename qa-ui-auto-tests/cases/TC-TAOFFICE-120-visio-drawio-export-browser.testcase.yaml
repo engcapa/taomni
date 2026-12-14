@@ -64,7 +64,7 @@ steps:
     filename: visio-glued-routing - copy.drawio
     artifact: visio-drawio-current
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-glued-routing.vsdx', sha256: '${fixture.taoffice_visio_glued_sha}'}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-legacy.vsd"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page"][data-rendered="true"]', timeout_sec: 55}
 - click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-export-drawio"]'

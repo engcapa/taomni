@@ -1,3 +1,4 @@
+import { makeLooseFile } from "../../components/editor/workspace/model/files";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeMarkdownJump, useMarkdownJump } from "../markdownLinks";
 import { openFile } from "./index";
@@ -169,7 +170,11 @@ describe("global open file routing", () => {
     useAppStore.setState({ activeSideTab: "explorer" });
     await openFile({ path: "/project/example.rs" }, { context: "explorer", mode: "workspace" });
     expect(useExplorerStore.getState().tabs).toHaveLength(0);
-    expect(openPlatformCodeWorkspace).toHaveBeenCalled();
+    const file = makeLooseFile("/project/example.rs");
+    expect(openPlatformCodeWorkspace).toHaveBeenCalledWith(expect.objectContaining({
+      looseFiles: [file],
+      initialFile: { kind: "loose", id: file.id, path: file.path },
+    }));
   });
   it("honors global system default for Explorer when no extension association overrides it, while preserving explicit and alternate opens", async () => {
     useAppStore.setState({ activeSideTab: "explorer" });
