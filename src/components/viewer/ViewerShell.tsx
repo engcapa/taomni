@@ -65,7 +65,7 @@ export function ViewerShell(props: ViewerShellProps) {
   }
   return <LiveWindow title={props.viewer.path} detachHost={props.detachHost}>{(detached) =>
     <ViewerContents {...props} active={detached || (props.active ?? true)}
-      visible={detached ? true : props.visible} pdfSurface={detached ? null : props.pdfSurface} />
+      visible={detached ? true : props.visible} pdfSurface={detached ? undefined : props.pdfSurface} />
   }</LiveWindow>;
 }
 

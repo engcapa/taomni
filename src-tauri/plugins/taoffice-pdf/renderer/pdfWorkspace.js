@@ -1,6 +1,6 @@
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { documentFonts } from "../../../crates/taomni-plugin-api/frontend/craft/documentFonts.js";
-import { writeCraftSnapshot } from "../../../crates/taomni-plugin-api/frontend/craft/craftSave.js";
+import { isCraftBuffer, writeCraftSnapshot } from "../../../crates/taomni-plugin-api/frontend/craft/craftSave.js";
 import { createDocumentCheckpoint, createDraftTimer } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
 import { startPdfWorkspace } from "./pdfWorkspaceRuntime.js";
 
@@ -154,7 +154,7 @@ function createWorkspace(surface) {
     return entry.checkpoint.persist(revision, revision === entry.source.recovered?.revision
       ? entry.source.recovered.operations : 1, async () => {
       const bytes = await send({ type: "draftSnapshot", key: entry.key, doc: entry.doc, revision: generation });
-      if (!(bytes instanceof ArrayBuffer) || !bytes.byteLength || bytes.byteLength > MAX_OFFICE_BYTES) {
+      if (!isCraftBuffer(bytes) || !bytes.byteLength || bytes.byteLength > MAX_OFFICE_BYTES) {
         throw new Error("Invalid PDF draft data.");
       }
       return new Uint8Array(bytes);
@@ -330,7 +330,7 @@ function createWorkspace(surface) {
         reportError(entry, "exportError", "Exporting copies is not available for this PDF.");
         return;
       }
-      if (!isSafeExportName(name, entry.source.name) || !(bytes instanceof ArrayBuffer) ||
+      if (!isSafeExportName(name, entry.source.name) || !isCraftBuffer(bytes) ||
           bytes.byteLength < 5 || bytes.byteLength > MAX_OFFICE_BYTES ||
           new TextDecoder().decode(new Uint8Array(bytes, 0, 5)) !== "%PDF-") {
         if (!isLegacy) {
@@ -523,7 +523,7 @@ function createWorkspace(surface) {
       if (!entry || entry.saving || data.revision < entry.generation) return;
       if (entry.source.readOnly) {
         status(entry, "readonly");
-      } else if (Number.isSafeInteger(data.revision) && data.bytes instanceof ArrayBuffer
+      } else if (Number.isSafeInteger(data.revision) && isCraftBuffer(data.bytes)
         && data.bytes.byteLength && data.bytes.byteLength <= MAX_OFFICE_BYTES) {
         const target = entry.source.saveOriginal && !data.copy ? "original" : "copy";
         entry.snapshot = {

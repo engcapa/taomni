@@ -38,9 +38,11 @@ pub(crate) fn serve_app_resource<R: tauri::Runtime>(
 /// WebKit reports subframe navigations to the window policy callback. Only
 /// accept the version-bound Office frame, served with sandbox allow-scripts.
 pub(crate) fn is_office_sandbox(url: &str) -> bool {
-    if url.contains('#') {
-        return false;
-    }
+    let (url, workspace) = match url.split_once('#') {
+        None => (url, false),
+        Some((base, "workspace")) => (base, true),
+        Some(_) => return false,
+    };
     let Some(asset) = url
         .parse::<Uri>()
         .ok()
@@ -49,6 +51,9 @@ pub(crate) fn is_office_sandbox(url: &str) -> bool {
     else {
         return false;
     };
+    if workspace && asset.slug != "taoffice-pdf" {
+        return false;
+    }
     matches!(
         asset.slug.as_str(),
         "taoffice-word" | "taoffice-excel" | "taoffice-ppt" | "taoffice-pdf"

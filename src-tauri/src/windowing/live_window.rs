@@ -190,7 +190,13 @@ mod tests {
         ] {
             assert!(allow_child_navigation(&format!("{origin}{path}")));
         }
+        let pdf = path.replace("taoffice-word", "taoffice-pdf");
+        assert!(allow_child_navigation(&format!(
+            "tauri://localhost{pdf}#workspace"
+        )));
         for url in [
+            format!("tauri://localhost{path}#workspace"),
+            format!("tauri://localhost{pdf}#other"),
             format!("https://example.com{path}"),
             format!("tauri://localhost{path}?file=1"),
             format!("tauri://localhost{path}#fragment"),
