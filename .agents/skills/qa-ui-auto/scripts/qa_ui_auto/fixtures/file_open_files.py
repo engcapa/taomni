@@ -196,7 +196,7 @@ def setup(ctx: Any) -> None:
         files["Build.mppx"] = b'<Project xmlns="http://schemas.microsoft.com/project"><Name>Build</Name></Project>'
         files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
     if ctx.case_id in {
-        "TC-TAOFFICE-178", "TC-TAOFFICE-187", "TC-TAOFFICE-188", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
+        "TC-WS-ED-005", "TC-TAOFFICE-178", "TC-TAOFFICE-187", "TC-TAOFFICE-188", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
         "TC-TAOFFICE-145", "TC-TAOFFICE-146", "TC-TAOFFICE-147", "TC-TAOFFICE-148",
     }:
         files["report.pdf"] = pdf_fixture()
@@ -236,7 +236,7 @@ def setup(ctx: Any) -> None:
         files["sales-analysis.xlsx"] = (TAOFFICE_ASSETS / "sales-analysis.xlsx").read_bytes()
         ctx.values["taoffice_sales_sha"] = hashlib.sha256(files["sales-analysis.xlsx"]).hexdigest()
     if ctx.case_id in {
-        "TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065", "TC-TAOFFICE-079", "TC-TAOFFICE-091",
+        "TC-WS-ED-005", "TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065", "TC-TAOFFICE-079", "TC-TAOFFICE-091",
         "TC-TAOFFICE-099", "TC-TAOFFICE-100", "TC-TAOFFICE-198", "TC-TAOFFICE-199", "TC-TAOFFICE-200",
     }:
         files["order-form.pdf"] = (TAOFFICE_ASSETS / "order-form.pdf").read_bytes()
