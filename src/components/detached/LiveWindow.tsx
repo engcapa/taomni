@@ -296,7 +296,7 @@ export function LiveWindow({ title, children, detachHost }: {
 
   const button = (back: boolean, source = false) => <IconButton type="button"
     className={!back && detachHost ? "inline-flex h-6 w-6 shrink-0 items-center justify-center"
-      : "absolute bottom-1 right-2 z-[var(--taomni-z-sticky)] bg-[var(--taomni-quick-bg)]"}
+      : "live-window-floating-action absolute bottom-1 right-2 z-[var(--taomni-z-sticky)] bg-[var(--taomni-quick-bg)]"}
     data-testid={source ? "live-window-return-here" : back ? "live-window-reattach" : "live-window-detach"}
     label={back ? label("还原到主窗口", "Reattach to main window") : label("分离窗口", "Detach window")}
     onClick={back ? () => returning.current?.() : detach}>
