@@ -100,6 +100,12 @@ html[data-app-theme="dark"] .taomni-main-window {
 }
 .taomni-main-window [data-testid="sidebar-rail"] {
   padding: 2px 0 4px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+/* Keep the workspace tools reachable when localized labels fill a short rail. */
+.taomni-main-window [data-testid="sidebar-rail"] > div:has(> .taomni-ide-tool-group:not(:empty)) {
+  min-height: 108px;
 }
 .taomni-main-window [data-testid="rail-app-menu-host"]:not(:empty) {
   height: 36px;

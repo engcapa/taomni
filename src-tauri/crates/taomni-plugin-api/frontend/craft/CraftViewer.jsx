@@ -1,5 +1,5 @@
 import { documentFonts, scriptFallbackFamilies } from "./documentFonts.js";
-import { craftSaveTarget, writeCraftExport, writeCraftSnapshot } from "./craftSave.js";
+import { craftSaveTarget, isCraftBuffer, writeCraftExport, writeCraftSnapshot } from "./craftSave.js";
 import { CraftConversionNotice } from "./CraftConversionNotice.jsx";
 import { createCraftDrafts } from "./craftDrafts.js";
 import { acquireCraftRuntime } from "./craftRuntime.js";
@@ -367,7 +367,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           fontRequests = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]
             .flatMap((family) => ["regular", ...fontPlan.styles].map((style) => `${style}:${family}`)));
           const transfers = [bytes];
-          if (wasm instanceof ArrayBuffer) transfers.push(wasm);
+          if (isCraftBuffer(wasm)) transfers.push(wasm);
           let toolbar;
           try { if (toolbarKey) toolbar = el.ownerDocument.defaultView?.localStorage.getItem(toolbarKey); } catch { /* unavailable */ }
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan, toolbar,
@@ -499,7 +499,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           if (!live()) return;
           if (!writable) throw new Error(zh ? "此文件为只读。" : "This file is read-only.");
           const target = craftSaveTarget(source, editor, request?.copy ? { ...data, saveAs: true } : data, requiresCopy);
-          if (!(data.bytes instanceof ArrayBuffer) || !data.bytes.byteLength || data.bytes.byteLength > MAX_OFFICE_BYTES) {
+          if (!isCraftBuffer(data.bytes) || !data.bytes.byteLength || data.bytes.byteLength > MAX_OFFICE_BYTES) {
             throw new Error("Invalid document bytes.");
           }
           const engine = observeRevision({ ...data, dirty: true }) ? { docUid: data.docUid, epoch: data.epoch } : undefined;
