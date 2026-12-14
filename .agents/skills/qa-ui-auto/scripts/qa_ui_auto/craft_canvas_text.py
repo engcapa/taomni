@@ -22,7 +22,8 @@ def text_center(tsv, expected, *, occurrence="unique"):
             key = (row["block_num"], row["par_num"], row["line_num"])
             lines[key].append(row)
     expected = expected.casefold().split()
-    punctuation = ".…:\"“”《》"
+    # OCR can attach a vertical spreadsheet grid line to a cell label.
+    punctuation = ".…:\"“”《》|"
     matches = []
     for words in lines.values():
         tokens = [word["text"].strip().casefold().strip(punctuation) for word in words]
