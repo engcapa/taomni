@@ -201,9 +201,14 @@ all retain the chosen architecture; an Intel pass does not count as an ARM64
 pass. For example, append `-f macos_runner=macos-15-intel` to a platforms run.
 The allowed labels are fixed; arbitrary or self-hosted runners are rejected.
 
-The platforms workflow forwards this choice to the signed-module package
+For a manual QA package build, `qa-modular-packages.yml` accepts an optional
+`package_target` such as `windows-x86_64` or `darwin-aarch64`. The default
+`all` builds every target. This choice only affects manual packaging.
+Platform runs use their planned native build matrix.
+
+The platforms workflow forwards the macOS runner choice to the signed-module package
 builders. `qa-modular-packages.yml` also accepts `macos_runner` directly, with
-`macos-latest` as its standalone default. The source job validates the hosted
+`macos-15` as its standalone default. The source job validates the hosted
 label before scheduling either Darwin package build; each build retains its
 explicit ARM64 or Intel Rust target. This allows the available Intel or macOS 26
 image to build the module packages needed by a focused native run.

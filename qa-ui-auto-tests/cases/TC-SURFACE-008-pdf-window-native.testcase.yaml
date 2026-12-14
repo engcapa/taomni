@@ -10,9 +10,14 @@ ui_standard: [UI-PAT-01, UI-WIN-01, UI-TAB-03]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
-- vault_first_run: taoffice-document
-- reload_window: null
+- wait_for: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- click: '[data-testid="vault-init-button"]'
+- fill: {selector: '[data-testid="vault-setup-pw1"]', value: taoffice-document}
+- fill: {selector: '[data-testid="vault-setup-pw2"]', value: taoffice-document}
+- click: '[data-testid="vault-setup-confirm"]'
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
 - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}', method: paste}
@@ -54,29 +59,30 @@ verification:
   - id: COLD
     ui_standard: [UI-PAT-01]
     requirement: Create the first document without opening a file to initialize the module.
-    actions: [6, 7, 8, 11, 15, 16, 17]
+    actions: [3, 4, 5, 6, 7, 8, 11, 12, 13, 16, 20, 21, 22]
     checkpoints:
-    - {step: 18, expectation: A live blank document opens.}
-    - {step: 19, expectation: The tab row exposes the detach action.}
-    results: [18, 19]
+    - {step: 9, expectation: The Vault is unlocked for encrypted PDF drafts.}
+    - {step: 23, expectation: A live blank document opens.}
+    - {step: 24, expectation: The tab row exposes the detach action.}
+    results: [9, 23, 24]
   - id: TRANSFER
     ui_standard: [UI-WIN-01]
     requirement: Move a signed document editor to a real child window and keep the edit when returning to Explorer.
-    actions: [20, 22, 23, 24, 26, 27, 29, 30, 33]
+    actions: [25, 27, 28, 29, 31, 32, 34, 35, 38]
     checkpoints:
-    - {step: 25, expectation: Explorer renders the sample.}
-    - {step: 28, expectation: The child has a ready sandbox.}
-    - {step: 31, expectation: Editing inside the detached sandbox marks it dirty.}
-    - {step: 34, expectation: The returned sandbox has the unsaved edit.}
-    results: [25, 28, 31, 34]
+    - {step: 30, expectation: Explorer renders the sample.}
+    - {step: 33, expectation: The child has a ready sandbox.}
+    - {step: 36, expectation: Editing inside the detached sandbox marks it dirty.}
+    - {step: 39, expectation: The returned sandbox has the unsaved edit.}
+    results: [30, 33, 36, 39]
   - id: OPEN
     ui_standard: [UI-TAB-03]
     requirement: Keep the second document in the same Explorer.
-    actions: [35, 36]
+    actions: [40, 41]
     checkpoints:
-    - {step: 37, expectation: The selected file is active inside Explorer.}
-    - {step: 38, expectation: The first and second documents have distinct tabs.}
-    results: [37, 38]
+    - {step: 42, expectation: The selected file is active inside Explorer.}
+    - {step: 43, expectation: The first and second documents have distinct tabs.}
+    results: [42, 43]
   visual:
   - {check: Inspect the editor in the child window., method: manual, reason: Engine controls differ between formats.}
   native:
