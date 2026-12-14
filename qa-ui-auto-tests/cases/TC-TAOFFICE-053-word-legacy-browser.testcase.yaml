@@ -33,8 +33,8 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: End}
-- click: '[data-testid="side-tab-taoffice"]'
-- click: '[data-testid="taoffice-workspace-word"]'
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="legacy-notes.doc"]'
 - assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', property: font-size, equals: 17px}
 - assert_solid_text_contrast: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', minimum: 4.5, composite_ancestors: true}
 - click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}

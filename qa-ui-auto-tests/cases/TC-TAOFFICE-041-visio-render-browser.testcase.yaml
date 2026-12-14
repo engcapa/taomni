@@ -37,7 +37,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-visio-retry"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-visio-error"]', contains: The file is damaged}
 - assert_count: {selector: '[data-testid="taoffice-visio"] > [role="alert"]', equal: 0}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-routing.vsdx"]'
 - wait_for: {selector: '[data-testid="taoffice-visio-page"][data-page="1"][data-rendered="true"]', timeout_sec: 50}
 - assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page-name"]', equals: 'Routing overview · 1/2'}

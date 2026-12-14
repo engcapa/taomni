@@ -59,8 +59,17 @@ def run(ctx, args, mode):
             else:
                 from contextlib import suppress
                 from native_webdriver_transport import WebDriverError
-                pointer = {"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
-                           "actions": [{"type": "pointerDown", "button": 2}, {"type": "pointerUp", "button": 2}]}
+                # WKWebView starts each /actions request at (0, 0). Keep the
+                # measured hit and the single right click in the same request.
+                pointer = {
+                    "type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
+                    "actions": [
+                        {"type": "pointerMove", "origin": "viewport", "x": round(point["x"]),
+                         "y": round(point["y"]), "duration": 0},
+                        {"type": "pointerDown", "button": 2},
+                        {"type": "pointerUp", "button": 2},
+                    ],
+                }
                 try:
                     ctx.session.request("POST", ctx.session.endpoint("/actions"), {"actions": [pointer]})
                 finally:
