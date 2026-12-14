@@ -35,6 +35,26 @@ pub(crate) fn serve_app_resource<R: tauri::Runtime>(
     *current = serve(app, request).map(Cow::Owned);
 }
 
+/// WebKit reports subframe navigations to the window policy callback. Only
+/// accept the version-bound Office frame, served with sandbox allow-scripts.
+pub(crate) fn is_office_sandbox(url: &str) -> bool {
+    if url.contains('#') {
+        return false;
+    }
+    let Some(asset) = url
+        .parse::<Uri>()
+        .ok()
+        .and_then(|uri| app_asset_uri(&uri).ok().flatten())
+        .and_then(|target| parse_asset_uri(&target).ok())
+    else {
+        return false;
+    };
+    matches!(
+        asset.slug.as_str(),
+        "taoffice-word" | "taoffice-excel" | "taoffice-ppt" | "taoffice-pdf"
+    ) && asset.relative == "frontend/craft-editor.sandbox.html"
+}
+
 fn app_asset_uri(uri: &Uri) -> Result<Option<Uri>, &'static str> {
     let path = uri.path();
     if path != APP_PATH && !path.starts_with(&format!("{APP_PATH}/")) {

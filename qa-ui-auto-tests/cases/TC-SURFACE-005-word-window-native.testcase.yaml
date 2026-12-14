@@ -37,7 +37,7 @@ steps:
 - click: '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
 - switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 35}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 100}
-- click: '[data-testid="taoffice-craft"] iframe'
+- click: 'body[data-live-window] [data-testid="taoffice-craft"] iframe'
 - craft_edit: wordcraft
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - screenshot: detached-wordcraft.png

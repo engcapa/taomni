@@ -24,14 +24,14 @@ steps:
 - click: '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
 - switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 30}
 - wait_for: '[data-testid="file-viewer"][data-dirty="true"] [data-testid="notepad-workbench"]'
-- click: '[data-testid="notepad-main-menu"]'
-- click: '[data-testid="notepad-menu-file"]'
+- click: 'body[data-live-window] [data-testid="notepad-main-menu"]'
+- click: 'body[data-live-window] [data-testid="notepad-menu-file"]'
 - assert_visible: '[data-testid="notepad-menu-item-file.new"]'
 - press: Escape
 - press: Escape
-- click: '[data-testid="notepad-workbench"] .cm-content'
+- click: 'body[data-live-window] [data-testid="notepad-workbench"] .cm-content'
 - assert_focus_on: '[data-testid="notepad-workbench"] .cm-content'
-- press: {selector: '[data-testid="notepad-workbench"] .cm-content', key: z}
+- press: z
 - assert_text: {selector: '[data-testid="notepad-workbench"] .cm-content', contains: z}
 - screenshot: detached-notepad.png
 - switch_window: {selector: '[data-testid="side-tab-explorer"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 30}

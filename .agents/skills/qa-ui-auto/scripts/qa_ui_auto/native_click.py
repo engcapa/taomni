@@ -9,7 +9,23 @@ from .steps.mouse import _resolve_click
 def native_click(ctx, args):
     selector, options = _resolve_click(args)
     if "force" in options:
-        raise StepError("Forced clicks are only available in browser mode")
+        raise StepError("Forced clicks are browser-only")
+    # WebKit can see adopted nodes via querySelector but cannot serialize
+    # their element handles in the new browsing context. Hit-test the actual
+    # child viewport and deliver a single W3C pointer action there.
+    if selector.startswith("body[data-live-window] ") and not options:
+        target = ctx.session.execute("""
+const el = document.querySelector(SELECTOR);
+if (!el || el.closest('[inert]') || el.matches(':disabled')) return null;
+const rect = el.getBoundingClientRect();
+const x = Math.floor(rect.x + rect.width / 2), y = Math.floor(rect.y + rect.height / 2);
+const hit = document.elementFromPoint(x, y);
+return hit && el.contains(hit) ? {x, y} : null;
+""".replace("SELECTOR", json.dumps(selector)))
+        if not target:
+            raise StepError(f"Child viewport target is not clickable: {selector}")
+        click_viewport_point(ctx.session, target["x"], target["y"])
+        return f"Clicked {selector} in child viewport at {target}"
     if "position" not in options:
         if options.get("modifiers"):
             return ctx.session.pointer_button_click(selector, 0, options["modifiers"])

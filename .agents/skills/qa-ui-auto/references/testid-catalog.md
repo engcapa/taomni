@@ -1115,6 +1115,7 @@
 ## editor/notepad (F-NOTEPAD-1)
 
 - `[data-testid="notepad-workbench"]` — display — F-NOTEPAD-1.notepad-workbench
+  ↳ `body[data-live-window] [data-testid="notepad-workbench"] .cm-content` — alias
 - `[data-testid="notepad-toolbar"]` — display — F-NOTEPAD-1.notepad-toolbar
 - `[data-testid="notepad-menubar"]` — display — F-NOTEPAD-1.notepad-menubar
 - `[data-testid="notepad-status-bar"]` — display — F-NOTEPAD-1.notepad-status-bar
@@ -1132,8 +1133,10 @@
 - `[data-testid="notepad-tool-wrap"]` — interactive — F-NOTEPAD-1.notepad-tool-wrap
 - `[data-testid="notepad-tool-symbols"]` — interactive — F-NOTEPAD-1.notepad-tool-symbols
 - `[data-testid="notepad-main-menu"]` — interactive — F-NOTEPAD-1.notepad-main-menu
+  ↳ `body[data-live-window] [data-testid="notepad-main-menu"]` — alias
 - `[data-testid="notepad-main-menu-popup"]` — display — F-NOTEPAD-1.notepad-main-menu-popup
 - `[data-testid="notepad-menu-file"]` — interactive — F-NOTEPAD-1.notepad-menu-file
+  ↳ `body[data-live-window] [data-testid="notepad-menu-file"]` — alias
 - `[data-testid="notepad-menu-help"]` — display [optional] — F-NOTEPAD-1.notepad-menu-help
 - `[data-testid="notepad-menu-item-file.new"]` — display — F-NOTEPAD-1.notepad-menu-item-file-new
 - `[data-testid="notepad-menu-item-file.save"]` — interactive — F-NOTEPAD-1.notepad-menu-item-file-save
@@ -1535,6 +1538,7 @@
 
 - `[data-testid="live-window"]` — display — F-FILEOPEN-1.live-window
 - `[data-testid="git-sidebar"]` — display — F-FILEOPEN-1.git-sidebar
+  ↳ `[data-testid="terminal"] [data-testid="git-sidebar"]` — alias
 - `[data-testid="explorer-terminal-dock"]` — display — F-FILEOPEN-1.explorer-terminal-dock
 - `[data-testid="live-window-reattach"]` — interactive — F-FILEOPEN-1.live-window-reattach
 - `[data-testid="live-window-detach"]` — interactive — F-FILEOPEN-1.live-window-detach
@@ -1543,6 +1547,7 @@
 - `[data-testid="markdown-import"]` — interactive — F-FILEOPEN-1.markdown-import
 - `[data-git-sidebar-resize="true"]` — interactive — F-FILEOPEN-1.git-sidebar-resize
 - `[data-testid="git-sidebar-show"]` — interactive — F-FILEOPEN-1.git-sidebar-show
+  ↳ `[data-testid="terminal"] [data-testid="git-sidebar-show"]` — alias
 - `[data-testid="git-sidebar-hide"]` — interactive — F-FILEOPEN-1.git-sidebar-hide
 - `[data-testid="terminal-context-sftp"]` — interactive — F-FILEOPEN-1.terminal-context-sftp
 - `[data-testid="terminal-context-open-file"]` — interactive — F-FILEOPEN-1.terminal-context-open-file
@@ -2101,6 +2106,7 @@
 - `[data-testid="taoffice-word-retry"]` — interactive — F-FILEOPEN-1.taoffice-word-retry
 - `[data-testid="taoffice-word-preview"]` — display — F-FILEOPEN-1.taoffice-word-preview
 - `[data-testid="taoffice-craft"]` — display — F-FILEOPEN-1.taoffice-craft
+  ↳ `body[data-live-window] [data-testid="taoffice-craft"] iframe` — alias
   ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]` — alias
   ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]` — alias
   ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]` — alias
@@ -3534,6 +3540,7 @@
 - `[data-testid="editor-open-git-diff"]` — interactive — F-WS-4.editor-open-git-diff
 - `[data-testid="git-branches-tab"]` — interactive — F-WS-4.git-branches-tab
 - `[data-testid="git-changes-tab"]` — interactive — F-WS-4.git-changes-tab
+  ↳ `[data-testid="terminal"] [data-testid="git-sidebar"] [data-testid="git-changes-tab"]` — alias
 - `[data-testid="git-changes-tree-toggle"]` — interactive — F-WS-4.git-changes-tree-toggle
   ↳ `button[aria-label="Switch to flat list"]` — alias
   ↳ `button[aria-label="Switch to directory tree"]` — alias

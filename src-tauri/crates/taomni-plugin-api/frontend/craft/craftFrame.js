@@ -68,15 +68,21 @@ export function dispatchCraftEditCommand(canvas, command) {
   return true;
 }
 
+// A portal in a popup runs the host component in its opener's realm. In that
+// case a window.postMessage reply would come from the opener, not the parent.
+// Hand the port directly to the parent without trusting an additional window.
+function offerCraftPort(connect) {
+  const channel = new MessageChannel();
+  parent.postMessage("taoffice-craft-ready", "*", [channel.port2]);
+  connect(channel.port1);
+}
+
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
 export function connectCraft(app, init, fonts) {
   const canvas = document.querySelector("canvas[data-host=page]");
   const revisioned = ["gridcraft", "wordcraft", "deckcraft"].includes(app);
   if (revisioned) canvas.dataset.taofficeDocument = "";
-  function connect(event) {
-    if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
-    window.removeEventListener("message", connect);
-    const port = event.ports[0];
+  function connect(port) {
     const enableDocumentOpen = connectCraftDocumentOpen(port);
     let pictureChosen;
     const models = new Map();
@@ -399,6 +405,15 @@ export function connectCraft(app, init, fonts) {
     };
     port.postMessage({ type: "connected" });
   }
-  window.addEventListener("message", connect);
+  if (parent.opener) {
+    offerCraftPort(connect);
+    return;
+  }
+  const accept = (event) => {
+    if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
+    window.removeEventListener("message", accept);
+    connect(event.ports[0]);
+  };
+  window.addEventListener("message", accept);
   parent.postMessage("taoffice-craft-ready", "*");
 }

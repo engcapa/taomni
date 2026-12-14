@@ -430,7 +430,7 @@ it("syncs workspace documents without restarting and routes close and switch req
 
   result.rerender(<Viewer document={source} active workspaceDocuments={updatedDocs} />);
   expect(result.container.querySelector("iframe")).toBe(frame);
-  expect(port.sent).toHaveBeenCalledWith({ type: "documents", documents: updatedDocs });
+  expect(port.sent).toHaveBeenCalledWith({ type: "documents", version: 2, documents: updatedDocs });
 
   await receive({ type: "switchDocument", id: "tab-2" });
   await receive({ type: "closeDocument", all: false });
@@ -626,4 +626,20 @@ it("re-arms the opening watchdog on sandbox progress messages", async () => {
     vi.useRealTimers();
     localStorage.removeItem("taomni.craftOpeningTimeoutMs");
   }
+});
+
+it("only accepts a detached editor port from the current opaque sandbox", () => {
+  const { container, unmount } = render(<Viewer document={{ name: "test.pptx" }} active />);
+  const frame = container.querySelector("iframe");
+  const port = new TestMessageChannel().port1;
+  const ready = (source, origin) => window.dispatchEvent(new MessageEvent("message", {
+    source, origin, data: "taoffice-craft-ready", ports: [port],
+  }));
+  ready(window, "null");
+  ready(frame.contentWindow, "https://example.com");
+  expect(port.onmessage).toBeUndefined();
+  ready(frame.contentWindow, "null");
+  expect(port.onmessage).toBeTypeOf("function");
+  unmount();
+  expect(port.close).toHaveBeenCalled();
 });

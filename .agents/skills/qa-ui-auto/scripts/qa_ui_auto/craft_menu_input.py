@@ -13,6 +13,9 @@ ACTIVE_SELECTOR = '.file-workspace-pane:not([hidden]) ' + SELECTOR
 
 
 def _visible_selector(session):
+    explorer = '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"] ' + SELECTOR
+    if session.execute(f"return !!document.querySelector({json.dumps(explorer)})?.getClientRects().length"):
+        return explorer
     if session.execute(f"return Boolean(document.querySelector({json.dumps(ACTIVE_SELECTOR)}))"):
         return ACTIVE_SELECTOR
     return SELECTOR

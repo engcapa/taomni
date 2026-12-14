@@ -77,6 +77,7 @@ steps:
     dx: 24
     dy: 18
 - click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="toggle-left-sidebar"][aria-pressed="false"]'
 - wait_for: '[data-testid="session-tree"]'
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-tab-drag-region"]'
@@ -120,6 +121,7 @@ verification:
     - 17
     - 18
     - 22
+    - 23
     checkpoints:
     - step: 3
       expectation: '{"wait_for": "[data-testid=\"welcome-panel\"]"}'
@@ -137,7 +139,7 @@ verification:
       expectation: '{"native_window_drag": {"selector": "[data-testid=\"main-window-top-drag-region\"]", "y_fraction": 0.85, "dx": 24, "dy": 18}}'
     - step: 19
       expectation: '{"wait_for": "[data-testid=\"sidebar-tools-panel\"]"}'
-    - step: 23
+    - step: 24
       expectation: '{"wait_for": "[data-testid=\"session-tree\"]"}'
     results:
     - 3
@@ -148,49 +150,49 @@ verification:
     - 16
     - 17
     - 19
-    - 23
+    - 24
   - id: R2
     requirement: Workspace top and trailing title-bar regions move the real OS window both when empty and after opening a real local terminal. Tab and PTY
       survive the moves.
     actions:
-    - 24
-    - 27
+    - 25
     - 28
     - 29
-    - 31
-    - 32
-    results:
-    - 25
-    - 27
     - 30
+    - 32
+    - 33
+    results:
+    - 26
+    - 28
     - 31
     - 32
     - 33
     - 34
+    - 35
     checkpoints:
-    - step: 25
+    - step: 26
       expectation: '{"wait_for": "[data-testid=\"workspace-tab-drag-region\"]"}'
-    - step: 27
+    - step: 28
       expectation: '{"native_window_drag": {"selector": "[data-testid=\"workspace-tab-drag-region\"]", "dx": 24, "dy": 18}}'
-    - step: 30
-      expectation: '{"wait_for": "[data-testid=\"terminal-pane\"][data-terminal-active=\"true\"][data-terminal-ready=\"true\"]"}'
     - step: 31
-      expectation: '{"native_window_drag": {"selector": "[data-testid=\"main-window-top-drag-region\"]", "y_fraction": 0.85, "dx": 24, "dy": 18}}'
+      expectation: '{"wait_for": "[data-testid=\"terminal-pane\"][data-terminal-active=\"true\"][data-terminal-ready=\"true\"]"}'
     - step: 32
-      expectation: '{"native_window_drag": {"selector": "[data-testid=\"workspace-tab-drag-region\"]", "dx": 24, "dy": 18}}'
+      expectation: '{"native_window_drag": {"selector": "[data-testid=\"main-window-top-drag-region\"]", "y_fraction": 0.85, "dx": 24, "dy": 18}}'
     - step: 33
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-tab\"]", "equal": 1}}'
+      expectation: '{"native_window_drag": {"selector": "[data-testid=\"workspace-tab-drag-region\"]", "dx": 24, "dy": 18}}'
     - step: 34
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-tab\"]", "equal": 1}}'
+    - step: 35
       expectation: '{"assert_no_runtime_errors": null}'
   - id: R3
     requirement: Home, Tools, Sessions and empty or occupied Workspaces share an unobstructed top-frame move region; Home/Tools title backgrounds move the
-      real OS window without resizing it. The existing grip, PTY and tab assertions remain intact.
+      real OS window without resizing it. The top frame, PTY and tab assertions remain intact.
     actions:
     - 1
     - 5
     - 9
     - 18
-    - 24
+    - 25
     results:
     - 6
     - 7
@@ -198,7 +200,7 @@ verification:
     - 11
     - 20
     - 21
-    - 26
+    - 27
     checkpoints:
     - step: 6
       expectation: '{"wait_for": "[data-testid=\"platform-mode-title\"]"}'
@@ -212,7 +214,7 @@ verification:
       expectation: '{"native_window_drag": {"selector": "[data-testid=\"main-window-top-drag-region\"]", "dx": 24, "dy": 18}}'
     - step: 21
       expectation: '{"native_window_drag": {"selector": "[data-testid=\"platform-mode-title\"]", "dx": 24, "dy": 18}}'
-    - step: 26
+    - step: 27
       expectation: '{"native_window_drag": {"selector": "[data-testid=\"main-window-top-drag-region\"]", "dx": 24, "dy": 18}}'
   visual:
   - check: 检查对应截图的图标、名称、选中态、顶部边缘以及点击区域无缩小、遮挡或截断。

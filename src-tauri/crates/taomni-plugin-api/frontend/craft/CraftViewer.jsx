@@ -530,6 +530,11 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
     }
     function connect(event) {
       if (port || event.source !== el.contentWindow || event.origin !== "null" || event.data !== "taoffice-craft-ready") return;
+      if (event.ports.length === 1) {
+        port = event.ports[0];
+        port.onmessage = receive;
+        return;
+      }
       const channel = new MessageChannel();
       port = channel.port1;
       port.onmessage = receive;

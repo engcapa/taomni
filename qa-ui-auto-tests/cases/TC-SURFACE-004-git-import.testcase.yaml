@@ -54,12 +54,12 @@ steps:
 - assert_not_visible: '[data-testid="git-sidebar"]'
 - click: '[data-testid="explorer-cmd-terminal"]'
 - wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"][data-terminal-ready="true"]'
-- wait_for: '[data-testid="git-sidebar-show"]'
-- drag_to: {from: '[data-testid="git-sidebar-show"]', by: {dx: -110, dy: -35, steps: 12}}
+- wait_for: '[data-testid="terminal"] [data-testid="git-sidebar-show"]'
+- drag_to: {from: '[data-testid="terminal"] [data-testid="git-sidebar-show"]', by: {dx: -110, dy: -35, steps: 12}}
 - assert_localstorage: {key: taomni.git.floatingPosition, contains: '"x"'}
-- assert_not_visible: '[data-testid="git-sidebar"]'
-- click: '[data-testid="git-sidebar-show"]'
-- wait_for: '[data-testid="git-sidebar"] [data-testid="git-changes-tab"]'
+- assert_not_visible: '[data-testid="terminal"] [data-testid="git-sidebar"]'
+- click: '[data-testid="terminal"] [data-testid="git-sidebar-show"]'
+- wait_for: '[data-testid="terminal"] [data-testid="git-sidebar"] [data-testid="git-changes-tab"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

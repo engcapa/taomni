@@ -15646,6 +15646,8 @@ controls:
     kind: interactive
   - id: git-changes-tab
     selector: '[data-testid="git-changes-tab"]'
+    aliases:
+    - '[data-testid="terminal"] [data-testid="git-sidebar"] [data-testid="git-changes-tab"]'
     kind: interactive
   - id: git-changes-tree-toggle
     selector: '[data-testid="git-changes-tree-toggle"]'
@@ -17345,6 +17347,8 @@ controls:
     kind: display
   - id: git-sidebar
     selector: '[data-testid="git-sidebar"]'
+    aliases:
+    - '[data-testid="terminal"] [data-testid="git-sidebar"]'
     kind: display
   - id: explorer-terminal-dock
     selector: '[data-testid="explorer-terminal-dock"]'
@@ -17368,6 +17372,8 @@ controls:
     kind: interactive
   - id: git-sidebar-show
     selector: '[data-testid="git-sidebar-show"]'
+    aliases:
+    - '[data-testid="terminal"] [data-testid="git-sidebar-show"]'
     kind: interactive
   - id: git-sidebar-hide
     selector: '[data-testid="git-sidebar-hide"]'
@@ -19053,6 +19059,7 @@ controls:
   - id: taoffice-craft
     selector: '[data-testid="taoffice-craft"]'
     aliases:
+    - 'body[data-live-window] [data-testid="taoffice-craft"] iframe'
     - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]'
     - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
     - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
@@ -20758,6 +20765,8 @@ files:
 controls:
   - id: notepad-workbench
     selector: '[data-testid="notepad-workbench"]'
+    aliases:
+    - 'body[data-live-window] [data-testid="notepad-workbench"] .cm-content'
     kind: display
   - id: notepad-toolbar
     selector: '[data-testid="notepad-toolbar"]'
@@ -20810,12 +20819,16 @@ controls:
     kind: interactive
   - id: notepad-main-menu
     selector: '[data-testid="notepad-main-menu"]'
+    aliases:
+    - 'body[data-live-window] [data-testid="notepad-main-menu"]'
     kind: interactive
   - id: notepad-main-menu-popup
     selector: '[data-testid="notepad-main-menu-popup"]'
     kind: display
   - id: notepad-menu-file
     selector: '[data-testid="notepad-menu-file"]'
+    aliases:
+    - 'body[data-live-window] [data-testid="notepad-menu-file"]'
     kind: interactive
   - id: notepad-menu-help
     selector: '[data-testid="notepad-menu-help"]'
