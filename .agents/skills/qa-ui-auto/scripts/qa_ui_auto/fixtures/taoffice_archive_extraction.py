@@ -11,8 +11,10 @@ def archive(first: bytes, *, native: bool) -> tuple[bytes, str]:
     result = io.BytesIO()
     with zipfile.ZipFile(result, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as bundle:
         bundle.writestr("notes/readme.txt", first, compress_type=zipfile.ZIP_STORED)
-        # Native cancellation runs against independent files and real IO.
-        for index in range(512 if native else 4):
+        # Keep real member checkpoints available through the progress poll
+        # and cancel keystroke even on fast Linux disks. Stay below the
+        # viewer's 4096-member limit without inflating the large payload.
+        for index in range(1_536 if native else 4):
             bundle.writestr(f"series/file-{index:04}.txt", first)
         for index in range(5):
             bundle.writestr(f"payload/chunk-{index:02}.bin", large)
