@@ -1,3 +1,4 @@
+import { GitSidebar } from "../git/GitSidebar";
 import "@xterm/xterm/css/xterm.css";
 import { TerminalPanelView } from "./panel/TerminalPanelView";
 import { type TerminalPanelProps } from "./panel/types";
@@ -44,6 +45,7 @@ export function TerminalPanel({
   sftpToggle,
   chatToggle,
   gitToggle,
+  hideGitSidebar = false,
   explorerToggle,
   detachToggle,
 }: TerminalPanelProps) {
@@ -95,6 +97,7 @@ export function TerminalPanel({
     commands,
     interaction,
     gitToggle,
+    sftpToggle,
     explorerToggle: !ssh && !commandTerminal ? explorerToggle : undefined,
     tabId,
     initialCwd,
@@ -128,7 +131,8 @@ export function TerminalPanel({
   ].filter(Boolean).join(" ");
   const resolvedTheme = panel.resolvePanelTheme(panel.themeName);
 
-  return <TerminalPanelView
+  return <div className="relative flex h-full min-w-0">
+    <div className="min-w-0 flex-1"><TerminalPanelView
     panel={panel}
     activeForShortcuts={activeForShortcuts}
     inputLocked={inputLocked}
@@ -144,7 +148,11 @@ export function TerminalPanel({
     detachedWindowControls={detachedWindowControls}
     highlights={highlights}
     ssh={ssh}
-  />;
+  /></div>
+    {!hideGitSidebar && panel.isLocal && interaction.gitState.kind === "repo" && (
+      <GitSidebar active={visible} repoRoot={interaction.gitState.repoRoot} />
+    )}
+  </div>;
 }
 
 

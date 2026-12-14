@@ -32,22 +32,45 @@ function PdfNotice({ kind, title, detail, retry, retryLabel, dismiss, label }) {
   </div>;
 }
 
-export function PdfWorkspaceDocument({ pdfSurface, document: source, active = true, recoveryOpen = false, workspaceDocuments }) {
+export function PdfWorkspaceDocument({
+  pdfSurface,
+  document: source,
+  active = true,
+  recoveryOpen = false,
+  workspaceDocuments,
+  onExportBusyChange,
+  onUnlockedChange,
+}) {
   const locale = (i18n.useDocumentLocale ?? (() => i18n.useLocale().locale))();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const label = (chinese, english) => locale === "zh-CN" ? chinese : english;
   const handle = React.useRef(null);
+  const wasLockedRef = React.useRef(false);
   const [unlockButton, setUnlockButton] = React.useState(null);
   const [passwordDismissed, dismissPassword] = React.useState(false);
-  const [{ phase, message, openError, draftError, saveError, saveConflict, runtimeError, activationError, passwordRejected }, setStatus] =
-    React.useState({ phase: "opening" });
+  const [{
+    phase, message, openError, draftError, saveError, exportError, exporting, exportStatus,
+    saveConflict, runtimeError, activationError, passwordRejected,
+  }, setStatus] = React.useState({ phase: "opening" });
   React.useEffect(() => {
     setStatus({ phase: "opening" });
     dismissPassword(false);
+    wasLockedRef.current = false;
     const entry = pdfWorkspace(pdfSurface).attach(source, (status) => setStatus((previous) => ({ ...previous, ...status })));
     handle.current = entry;
     return () => { entry.close(); handle.current = null; };
   }, [pdfSurface, source]);
+  React.useEffect(() => {
+    onExportBusyChange?.(Boolean(exporting));
+    return () => onExportBusyChange?.(false);
+  }, [exporting, onExportBusyChange]);
+  React.useEffect(() => {
+    if (phase === "locked") {
+      wasLockedRef.current = true;
+    } else if (wasLockedRef.current && phase === "ready") {
+      onUnlockedChange?.(true);
+    }
+  }, [phase, onUnlockedChange]);
   React.useEffect(() => { handle.current?.language(languages); }, [languages, pdfSurface, source]);
   React.useEffect(() => { handle.current?.select(active); }, [active, pdfSurface, source]);
   React.useEffect(() => { handle.current?.documents(workspaceDocuments ?? []); }, [workspaceDocuments, pdfSurface, source]);
@@ -80,6 +103,22 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
       title={label("无法保存 PDF。", "Could not save the PDF.")}
       retry={() => void handle.current?.retrySave()} retryLabel={label("重试保存", "Retry saving")}
       dismiss={() => dismiss("saveError")} />}
+    {exportError && <PdfNotice kind="export" label={label} detail={exportError}
+      title={label("无法导出 PDF。", "Could not export the PDF.")}
+      dismiss={() => dismiss("exportError")} />}
+    {!exportError && exportStatus && (exporting || (exportStatus.completed > 0 && exportStatus.state !== "completed")) && (
+      <div className="fv-banner" data-testid="taoffice-pdf-export-status" role="status">
+        {exporting
+          ? label(
+            `正在导出 PDF（已完成 ${exportStatus.completed}/${exportStatus.total}）…`,
+            `Exporting PDF (${exportStatus.completed}/${exportStatus.total} saved)…`,
+          )
+          : label(
+            `已保留已导出的 ${exportStatus.completed}/${exportStatus.total} 个 PDF 文件。`,
+            `Kept ${exportStatus.completed}/${exportStatus.total} exported PDF files.`,
+          )}
+      </div>
+    )}
     {active && saveConflict && <DocumentSaveConflict label={label} source={source}
       returnFocus={saveConflict.returnFocus ?? pdfSurface.querySelector("iframe")}
       saveCopy={() => handle.current?.saveCopy()} saveError={saveError}

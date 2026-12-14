@@ -273,3 +273,56 @@ it("traps keyboard focus and restores the invoking button", () => {
   expect(button).toHaveFocus();
   button.remove();
 });
+
+it("keeps Tools-to-Tools selection on Tools and groups Sessions, Tools, and Mail by real surface", () => {
+  useAppStore.setState({
+    activeSideTab: "tools",
+    activeTabId: "nettools-1",
+    tabs: [
+      { id: "welcome", type: "welcome", title: "Welcome", closable: false },
+      { id: "session-1", type: "terminal", title: "Build", closable: true },
+      { id: "nettools-1", type: "nettools", title: "Tunnels", closable: true },
+      { id: "mfa-1", type: "mfa", title: "Authenticator", closable: true },
+      { id: "mail-1", type: "mail", title: "Inbox", closable: true },
+      { id: "taoffice-image", type: "placeholder", title: "TaOffice Image", closable: true },
+    ],
+  });
+  useExplorerStore.setState({
+    tabs: [{
+      id: "img-doc-1",
+      type: "file-viewer",
+      title: "photo.png",
+      closable: true,
+      fileWorkspace: "taoffice-image",
+      fileViewer: { path: "/pics/photo.png", kind: "image", source: "local" },
+    }],
+    activeDocumentTabs: { "taoffice-image": "img-doc-1" },
+  });
+
+  render(<TabOverview />);
+  // Current Tools scope lists Tools tabs + Tools media docs without duplicating taoffice-image placeholder.
+  expect(screen.getByTestId("tab-overview")).toHaveAttribute("data-scope", "tools");
+  const toolCards = screen.getAllByTestId("tab-overview-card");
+  expect(toolCards.map((c) => c.dataset.tabId)).toEqual(["nettools-1", "mfa-1", "img-doc-1"]);
+  expect(toolCards.every((c) => c.dataset.surface === "tools")).toBe(true);
+
+  // Clicking a Tools card while on Tools must remain in Tools (never jump to Sessions).
+  fireEvent.click(toolCards.find((c) => c.dataset.tabId === "mfa-1")!);
+  expect(useAppStore.getState().activeSideTab).toBe("tools");
+  expect(useAppStore.getState().activeTabId).toBe("mfa-1");
+
+  // Reopen and switch to "All" -> verify real surfaces for sessions, tools, taoffice-mail.
+  act(() => useTabOverviewStore.setState({ open: true }));
+  fireEvent.click(screen.getByTestId("tab-overview-all"));
+  const allCards = screen.getAllByTestId("tab-overview-card");
+  expect(allCards.find((c) => c.dataset.tabId === "session-1")?.dataset.surface).toBe("sessions");
+  expect(allCards.find((c) => c.dataset.tabId === "mfa-1")?.dataset.surface).toBe("tools");
+  expect(allCards.find((c) => c.dataset.tabId === "mail-1")?.dataset.surface).toBe("taoffice-mail");
+  expect(allCards.find((c) => c.dataset.tabId === "taoffice-image")).toBeUndefined();
+
+  // Selecting the media doc activates Tools + taoffice-image + explorer document tab.
+  fireEvent.click(allCards.find((c) => c.dataset.tabId === "img-doc-1")!);
+  expect(useAppStore.getState().activeSideTab).toBe("tools");
+  expect(useAppStore.getState().activeTabId).toBe("taoffice-image");
+  expect(useExplorerStore.getState().activeDocumentTabs["taoffice-image"]).toBe("img-doc-1");
+});

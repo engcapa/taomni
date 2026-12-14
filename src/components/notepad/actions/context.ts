@@ -40,6 +40,8 @@ export interface NotepadActionDeps {
   setPrefsOpen: (v: boolean) => void;
   setMapperOpen: (v: boolean) => void;
   setAboutOpen: (v: boolean) => void;
+  onDelegateSplit?: (direction: "left" | "right" | "up" | "down") => void;
+  onFormatJson?: () => void;
 }
 
 /** Shared helpers + mutable context available to every command map. */

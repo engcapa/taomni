@@ -137,7 +137,7 @@ def main(argv=None) -> int:
         # is prefilled with /preview in stub mode).
         page.click("[data-testid='side-tab-tools']")
         page.wait_for_selector("[data-testid='sidebar-tools-panel']")
-        page.click("[data-testid='sidebar-tool-code-workspace']")
+        page.click("[data-testid='nav-mode-workspaces']")
         page.wait_for_selector("[data-testid='code-workspace-tab']")
         page.click("[data-testid='code-workspace-tree-add-folder']")
         page.wait_for_selector("[data-testid='text-input-dialog']")

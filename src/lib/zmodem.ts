@@ -1,66 +1,24 @@
-import { Sentry, type Detection, type Session, type Offer, type Transfer } from "zmodem.js";
+import { Sentry, type Detection, type Session } from "zmodem.js";
+import { runZmodemReceive, runZmodemSendAll, type ZmodemTransferHost } from "./zmodemTransfer";
+import {
+  stopSessionKeepaliveLocally,
+  type ZmodemCallbacks,
+  type ZmodemSendFile,
+  type ZmodemSender,
+} from "./zmodemTypes";
 
-export type ZmodemState = "idle" | "receiving" | "sending";
+export type {
+  ConflictAction,
+  ConflictActionType,
+  SendConflictAction,
+  ZmodemCallbacks,
+  ZmodemProgress,
+  ZmodemReadStream,
+  ZmodemSendFile,
+  ZmodemState,
+} from "./zmodemTypes";
 
-export interface ZmodemProgress {
-  fileName: string;
-  fileSize: number;
-  bytesTransferred: number;
-}
-
-export interface ZmodemSendFile {
-  name: string;
-  path: string;
-}
-
-export interface ZmodemReadStream {
-  handleId: string;
-  size: number;
-  mtime: number;
-}
-
-export type ConflictActionType = "overwrite" | "skip" | "rename";
-
-export interface ConflictAction {
-  type: ConflictActionType;
-  applyToAll: boolean;
-}
-
-export interface SendConflictAction {
-  type: "skip" | "rename";
-  applyToAll: boolean;
-}
-
-export interface ZmodemCallbacks {
-  onTerminalData: (data: Uint8Array) => void;
-  onStateChange: (state: ZmodemState, progress?: ZmodemProgress) => void;
-  onProgress: (progress: ZmodemProgress) => void;
-  /** Called once before the first file arrives. Return the directory to save into, or null to cancel. */
-  onSelectSaveDir: () => Promise<string | null>;
-  /** Called when the remote starts rz without a queued file. Return files to send, or null/empty to cancel. */
-  onSelectSendFiles?: () => Promise<ZmodemSendFile[] | null>;
-  /** Check whether a local path already exists. */
-  onCheckFileExists: (path: string) => Promise<boolean>;
-  /** Called when a receive target file already exists. hasMore=true when more files are pending. */
-  onFileConflict: (fileName: string, hasMore: boolean) => Promise<ConflictAction>;
-  /** Called when the remote rz skipped a file (remote file already exists).
-   *  Return "skip" to skip, or "rename" to retry with a numbered name. */
-  onSendConflict?: (fileName: string, hasMore: boolean) => Promise<SendConflictAction>;
-  onOpenReadStream: (path: string) => Promise<ZmodemReadStream>;
-  onReadStream: (handleId: string, maxBytes: number) => Promise<Uint8Array>;
-  onCloseReadStream: (handleId: string) => Promise<void>;
-  onOpenWriteStream: (fullPath: string) => Promise<string>;
-  onAppendWriteStream: (handleId: string, data: Uint8Array) => Promise<void>;
-  onCloseWriteStream: (handleId: string) => Promise<void>;
-  onAbortWriteStream: (handleId: string) => Promise<void>;
-  onComplete: (fileName: string) => void;
-  onError: (message: string) => void;
-}
-
-const SEND_CHUNK = 64 * 1024;
 const RECEIVE_FINALIZE_GRACE_MS = 750;
-
-type ZmodemSender = (data: Uint8Array) => void | Promise<void>;
 
 /**
  * Wraps a zmodem.js Sentry to detect and handle ZMODEM transfers over the
@@ -70,7 +28,12 @@ type ZmodemSender = (data: Uint8Array) => void | Promise<void>;
  */
 export class ZmodemSession {
   private sentry: Sentry;
+  private readonly interrupted = new Set<() => void>();
+  private connectionGeneration = 0;
+  private sentryGeneration = 0;
+  private transferGeneration = 0;
   private active = false;
+  private abortingActiveTransfer = false;
   private pendingSend: ZmodemSendFile[] = [];
   private sendChain: Promise<void> = Promise.resolve();
   private sendErrorReported = false;
@@ -79,56 +42,172 @@ export class ZmodemSession {
   private pendingSendDetection: Detection | null = null;
   private selectingSendFiles = false;
   private sendSelectionId = 0;
+  private readonly transferHost: ZmodemTransferHost;
 
   constructor(
     private readonly sender: ZmodemSender,
     private readonly callbacks: ZmodemCallbacks,
   ) {
+    this.transferHost = {
+      callbacks: this.callbacks,
+      isSessionCurrent: (zsession, transferGen, connGen) =>
+        this.isSessionCurrent(zsession, transferGen, connGen),
+      waitForPeer: (operation) => this.waitForPeer(operation),
+      getSendChain: () => this.sendChain,
+      setActive: (active) => {
+        this.active = active;
+      },
+      clearCurrentSession: () => {
+        this.currentSession = null;
+      },
+      finishSession: (zsession, transferGen, connGen) =>
+        this.finishSession(zsession, transferGen, connGen),
+      resetProtocolState: () => this.resetProtocolState(),
+      clearReceiveFinalizeTimer: () => this.clearReceiveFinalizeTimer(),
+      scheduleReceiveFinalize: (zsession, transferGen, connGen, finalize) =>
+        this.scheduleReceiveFinalize(zsession, transferGen, connGen, finalize),
+    };
     this.sentry = this.createSentry();
   }
 
+  /**
+   * Advance connection ownership (e.g., on SSH reconnect) so any in-flight
+   * callbacks or keepalives from a previous connection can never write to or
+   * error on the newly attached transport.
+   */
+  rebindConnection(): number {
+    this.connectionGeneration += 1;
+    this.resetProtocolState();
+    return this.connectionGeneration;
+  }
+
+  cancel(disconnected = false): void {
+    const wasActive = this.active;
+    const prevSession = this.currentSession;
+    if (disconnected) {
+      // Disconnect must never write abort frames to a dead or newly reconnected transport.
+      stopSessionKeepaliveLocally(prevSession);
+      this.pendingSendDetection = null;
+      this.connectionGeneration += 1;
+    } else {
+      this.abortingActiveTransfer = true;
+      try {
+        if (prevSession) {
+          prevSession.abort();
+        } else {
+          this.abortPendingSendDetection();
+        }
+      } catch {
+        /* A peer may have closed concurrently. */
+      } finally {
+        this.abortingActiveTransfer = false;
+      }
+      stopSessionKeepaliveLocally(prevSession);
+    }
+    if (disconnected && wasActive) {
+      this.callbacks.onError("ZMODEM connection interrupted");
+    }
+    this.resetProtocolState();
+  }
+
+  // zmodem.js does not settle every outstanding offer or UI prompt on transport loss.
+  private waitForPeer<T>(operation: Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const stop = () => {
+        if (settled) return;
+        settled = true;
+        reject(new Error("Transfer interrupted"));
+      };
+      this.interrupted.add(stop);
+      operation.then(
+        (value) => {
+          this.interrupted.delete(stop);
+          if (!settled) {
+            settled = true;
+            resolve(value);
+          }
+        },
+        (err) => {
+          this.interrupted.delete(stop);
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
+        },
+      );
+    });
+  }
+
+  private isSessionCurrent(
+    zsession: Session,
+    transferGen: number,
+    connGen: number,
+  ): boolean {
+    return (
+      this.currentSession === zsession
+      && this.transferGeneration === transferGen
+      && this.connectionGeneration === connGen
+    );
+  }
+
   private createSentry(): Sentry {
+    const boundSentryGen = ++this.sentryGeneration;
+    const boundConnGen = this.connectionGeneration;
     return new Sentry({
       to_terminal: (octets: number[]) => {
+        if (boundSentryGen !== this.sentryGeneration || boundConnGen !== this.connectionGeneration) {
+          return;
+        }
         this.callbacks.onTerminalData(new Uint8Array(octets));
       },
       sender: (octets: number[]) => {
-        this.queueSendToPeer(octets);
+        if (boundSentryGen !== this.sentryGeneration || boundConnGen !== this.connectionGeneration) {
+          return;
+        }
+        this.queueSendToPeer(octets, boundSentryGen, boundConnGen);
       },
       on_retract: () => {
+        if (boundSentryGen !== this.sentryGeneration || boundConnGen !== this.connectionGeneration) {
+          return;
+        }
         if (this.selectingSendFiles && !this.currentSession) {
           this.pendingSendDetection = null;
           return;
         }
         if (this.active) {
+          stopSessionKeepaliveLocally(this.currentSession);
           this.active = false;
           this.pendingSend = [];
           this.currentSession = null;
           this.pendingSendDetection = null;
           this.clearReceiveFinalizeTimer();
+          this.callbacks.onCancelPendingPrompts?.();
           this.callbacks.onStateChange("idle");
         }
       },
       on_detect: (detection) => {
+        if (boundSentryGen !== this.sentryGeneration || boundConnGen !== this.connectionGeneration) {
+          return;
+        }
         this.resetSendQueue();
         const role = detection.get_session_role();
         if (role === "send" && this.pendingSend.length === 0) {
-          this.doSelectThenConfirmSend(detection);
+          this.doSelectThenConfirmSend(detection, boundConnGen);
           return;
         }
 
         const zsession = detection.confirm();
+        const transferGen = ++this.transferGeneration;
         this.currentSession = zsession;
         if (zsession.type === "receive") {
-          this.doReceive(zsession);
+          runZmodemReceive(this.transferHost, zsession, transferGen, boundConnGen);
+        } else if (this.pendingSend.length > 0) {
+          const files = this.pendingSend;
+          this.pendingSend = [];
+          runZmodemSendAll(this.transferHost, zsession, files, transferGen, boundConnGen);
         } else {
-          if (this.pendingSend.length > 0) {
-            const files = this.pendingSend;
-            this.pendingSend = [];
-            this.doSendAll(zsession, files);
-          } else {
-            this.doSelectAndSend(zsession);
-          }
+          this.doSelectAndSend(zsession, transferGen, boundConnGen);
         }
       },
     });
@@ -157,12 +236,18 @@ export class ZmodemSession {
   }
 
   private resetProtocolState(): void {
+    stopSessionKeepaliveLocally(this.currentSession);
+    this.transferGeneration += 1;
+    this.sendSelectionId += 1;
+    const callbacks = Array.from(this.interrupted);
+    this.interrupted.clear();
+    for (const stop of callbacks) stop();
+    this.callbacks.onCancelPendingPrompts?.();
     this.clearReceiveFinalizeTimer();
     this.resetSendQueue();
     this.currentSession = null;
     this.pendingSendDetection = null;
     this.selectingSendFiles = false;
-    this.sendSelectionId++;
     this.active = false;
     this.pendingSend = [];
     this.sentry = this.createSentry();
@@ -176,28 +261,58 @@ export class ZmodemSession {
     }
   }
 
-  private finishSession(zsession: Session): void {
-    if (this.currentSession !== zsession) return;
+  private finishSession(zsession: Session, transferGen: number, connGen: number): void {
+    if (!this.isSessionCurrent(zsession, transferGen, connGen)) return;
+    stopSessionKeepaliveLocally(zsession);
     this.clearReceiveFinalizeTimer();
     this.currentSession = null;
     this.active = false;
+    this.callbacks.onCancelPendingPrompts?.();
     this.callbacks.onStateChange("idle");
   }
 
-  private scheduleReceiveFinalize(zsession: Session): void {
+  private scheduleReceiveFinalize(
+    zsession: Session,
+    transferGen: number,
+    connGen: number,
+    finalize: () => void,
+  ): void {
     this.clearReceiveFinalizeTimer();
     this.receiveFinalizeTimer = setTimeout(() => {
-      if (this.currentSession !== zsession || !this.active) return;
-      this.resetProtocolState();
+      if (!this.isSessionCurrent(zsession, transferGen, connGen) || !this.active) return;
+      finalize();
     }, RECEIVE_FINALIZE_GRACE_MS);
   }
 
-  private queueSendToPeer(octets: number[]): void {
+  private queueSendToPeer(
+    octets: number[],
+    boundSentryGen: number,
+    boundConnGen: number,
+  ): void {
+    if (boundSentryGen !== this.sentryGeneration || boundConnGen !== this.connectionGeneration) {
+      return;
+    }
     const bytes = new Uint8Array(octets);
+    const selection = this.sendSelectionId;
+    const transferGen = this.transferGeneration;
+    const allowAfterResetOnSameConn = this.abortingActiveTransfer;
+    const isStillOwned = () =>
+      allowAfterResetOnSameConn
+        ? boundConnGen === this.connectionGeneration
+        : (
+          boundSentryGen === this.sentryGeneration
+          && boundConnGen === this.connectionGeneration
+          && selection === this.sendSelectionId
+          && transferGen === this.transferGeneration
+        );
+
     this.sendChain = this.sendChain
-      .then(() => this.sender(bytes))
+      .then(() => {
+        if (!isStillOwned()) return;
+        return this.sender(bytes);
+      })
       .catch((err: unknown) => {
-        if (!this.sendErrorReported) {
+        if (isStillOwned() && !this.sendErrorReported) {
           this.sendErrorReported = true;
           this.callbacks.onError(err instanceof Error ? err.message : String(err));
           this.resetProtocolState();
@@ -207,137 +322,11 @@ export class ZmodemSession {
     void this.sendChain.catch(() => undefined);
   }
 
-  private doReceive(zsession: Session): void {
-    this.active = true;
-    this.callbacks.onStateChange("receiving");
-
-    void (async () => {
-      const saveDir = await this.callbacks.onSelectSaveDir();
-      if (!saveDir) {
-        zsession.abort();
-        this.resetProtocolState();
-        return;
-      }
-
-      const sep = saveDir.includes("\\") ? "\\" : "/";
-      const dirBase = saveDir.replace(/[/\\]+$/, "");
-
-      // Tracks a "apply to all" policy chosen by the user for conflict resolution.
-      let conflictPolicy: ConflictActionType | null = null;
-      // Counts pending offers so we can pass hasMore correctly.
-      let pendingOffers = 0;
-
-      zsession.on("offer", (offer: Offer) => {
-        pendingOffers++;
-        const details = offer.get_details();
-        const baseName = details.name;
-        const progress: ZmodemProgress = {
-          fileName: baseName,
-          fileSize: details.size ?? 0,
-          bytesTransferred: 0,
-        };
-        this.callbacks.onStateChange("receiving", progress);
-
-        void (async () => {
-          pendingOffers--;
-          let handleId: string | null = null;
-          let appendChain = Promise.resolve();
-          let appendError: unknown = null;
-
-          try {
-            const initialPath = dirBase + sep + baseName;
-            const exists = await this.callbacks.onCheckFileExists(initialPath);
-
-            let resolvedPath = initialPath;
-            let shouldSkip = false;
-
-            if (exists) {
-              let actionType = conflictPolicy;
-              if (actionType === null) {
-                const action = await this.callbacks.onFileConflict(baseName, pendingOffers > 0);
-                if (action.applyToAll) {
-                  conflictPolicy = action.type;
-                }
-                actionType = action.type;
-              }
-
-              if (actionType === "skip") {
-                shouldSkip = true;
-              } else if (actionType === "rename") {
-                resolvedPath = await this.resolveRenamedPath(dirBase, sep, baseName);
-              }
-              // "overwrite" keeps resolvedPath = initialPath
-            }
-
-            if (shouldSkip) {
-              offer.skip();
-              return;
-            }
-
-            handleId = await this.callbacks.onOpenWriteStream(resolvedPath);
-
-            const onInput = (octets: number[]) => {
-              const chunk = new Uint8Array(octets);
-              progress.bytesTransferred += chunk.length;
-              this.callbacks.onProgress({ ...progress });
-
-              appendChain = appendChain
-                .then(() => {
-                  if (appendError || handleId == null) return undefined;
-                  return this.callbacks.onAppendWriteStream(handleId, chunk);
-                })
-                .catch((err: unknown) => {
-                  appendError = err;
-                });
-            };
-
-            await offer.accept({ on_input: onInput });
-            await appendChain;
-            if (appendError) throw appendError;
-            await this.callbacks.onCloseWriteStream(handleId);
-            handleId = null;
-            this.callbacks.onComplete(resolvedPath.replace(/.*[/\\]/, "") || baseName);
-          } catch (err: unknown) {
-            if (handleId) {
-              await this.callbacks.onAbortWriteStream(handleId).catch(() => undefined);
-            }
-            this.callbacks.onError(err instanceof Error ? err.message : String(err));
-          }
-        })();
-      });
-
-      zsession.on("session_end", () => {
-        this.finishSession(zsession);
-      });
-
-      zsession.on("receive", (payload: unknown) => {
-        if (isZfinHeader(payload)) {
-          this.scheduleReceiveFinalize(zsession);
-        }
-      });
-
-      zsession.start();
-    })();
-  }
-
-  private async resolveRenamedPath(dirBase: string, sep: string, name: string): Promise<string> {
-    const lastDot = name.lastIndexOf(".");
-    const stem = lastDot > 0 ? name.slice(0, lastDot) : name;
-    const ext = lastDot > 0 ? name.slice(lastDot) : "";
-
-    for (let i = 1; i <= 9999; i++) {
-      const candidate = dirBase + sep + stem + `(${i})` + ext;
-      const taken = await this.callbacks.onCheckFileExists(candidate);
-      if (!taken) return candidate;
-    }
-    // Fallback: append timestamp to guarantee uniqueness.
-    return dirBase + sep + stem + `(${Date.now()})` + ext;
-  }
-
-  private doSelectAndSend(zsession: Session): void {
+  private doSelectAndSend(zsession: Session, transferGen: number, connGen: number): void {
     const selectFiles = this.callbacks.onSelectSendFiles;
     if (!selectFiles) {
-      zsession.abort();
+      try { zsession.abort(); } catch { /* ignore */ }
+      stopSessionKeepaliveLocally(zsession);
       this.callbacks.onError("Unexpected ZMODEM send session (no file queued)");
       return;
     }
@@ -348,30 +337,35 @@ export class ZmodemSession {
     void (async () => {
       let delegatedToSender = false;
       try {
-        const files = await selectFiles();
+        const files = await this.waitForPeer(selectFiles());
+        if (!this.isSessionCurrent(zsession, transferGen, connGen)) return;
         if (!files || files.length === 0) {
-          zsession.abort();
+          try { zsession.abort(); } catch { /* ignore */ }
+          stopSessionKeepaliveLocally(zsession);
           return;
         }
         delegatedToSender = true;
-        this.doSendAll(zsession, files);
+        runZmodemSendAll(this.transferHost, zsession, files, transferGen, connGen);
       } catch (err) {
+        if (!this.isSessionCurrent(zsession, transferGen, connGen)) return;
         try {
           zsession.abort();
         } catch {
           /* session may already be closed */
         }
+        stopSessionKeepaliveLocally(zsession);
         this.callbacks.onError(err instanceof Error ? err.message : String(err));
       } finally {
-        if (!delegatedToSender) {
+        if (!delegatedToSender && this.isSessionCurrent(zsession, transferGen, connGen)) {
           this.active = false;
+          this.currentSession = null;
           this.callbacks.onStateChange("idle");
         }
       }
     })();
   }
 
-  private doSelectThenConfirmSend(detection: Detection): void {
+  private doSelectThenConfirmSend(detection: Detection, boundConnGen: number): void {
     this.pendingSendDetection = detection;
     if (this.selectingSendFiles) return;
 
@@ -390,8 +384,10 @@ export class ZmodemSession {
     void (async () => {
       let delegatedToSender = false;
       try {
-        const files = await selectFiles();
-        if (selectionId !== this.sendSelectionId) return;
+        const files = await this.waitForPeer(selectFiles());
+        if (selectionId !== this.sendSelectionId || boundConnGen !== this.connectionGeneration) {
+          return;
+        }
 
         if (!files || files.length === 0) {
           this.abortPendingSendDetection();
@@ -404,13 +400,17 @@ export class ZmodemSession {
           return;
         }
 
+        const transferGen = ++this.transferGeneration;
         delegatedToSender = true;
-        this.doSendAll(zsession, files);
+        runZmodemSendAll(this.transferHost, zsession, files, transferGen, boundConnGen);
       } catch (err) {
+        if (selectionId !== this.sendSelectionId || boundConnGen !== this.connectionGeneration) {
+          return;
+        }
         this.abortPendingSendDetection();
         this.callbacks.onError(err instanceof Error ? err.message : String(err));
       } finally {
-        if (selectionId === this.sendSelectionId) {
+        if (selectionId === this.sendSelectionId && boundConnGen === this.connectionGeneration) {
           this.selectingSendFiles = false;
           if (!delegatedToSender) {
             this.active = false;
@@ -442,143 +442,4 @@ export class ZmodemSession {
       /* detection may have become stale between the validity check and abort */
     }
   }
-
-  private doSendAll(zsession: Session, files: ZmodemSendFile[]): void {
-    if (files.length === 0) {
-      zsession.abort();
-      this.active = false;
-      this.callbacks.onStateChange("idle");
-      return;
-    }
-
-    this.active = true;
-    const first = files[0];
-    const progress: ZmodemProgress = {
-      fileName: first.name,
-      fileSize: 0,
-      bytesTransferred: 0,
-    };
-    this.callbacks.onStateChange("sending", progress);
-
-    void (async () => {
-      let sendConflictPolicy: SendConflictAction["type"] | null = null;
-
-      try {
-        for (let index = 0; index < files.length; index++) {
-          const { name, path } = files[index];
-          const hasMore = index < files.length - 1;
-          let handleId: string | null = null;
-
-          try {
-            const stream = await this.callbacks.onOpenReadStream(path);
-            handleId = stream.handleId;
-
-            progress.fileName = name;
-            progress.fileSize = stream.size;
-            progress.bytesTransferred = 0;
-            this.callbacks.onStateChange("sending", { ...progress });
-
-            let xfer: Transfer | undefined = await zsession.send_offer({
-              name,
-              size: stream.size,
-              mtime: stream.mtime,
-            });
-
-            if (!xfer) {
-              const onSendConflict = this.callbacks.onSendConflict;
-              if (!onSendConflict) {
-                this.callbacks.onError(`Remote skipped file: ${name}`);
-                await this.callbacks.onCloseReadStream(handleId);
-                handleId = null;
-                continue;
-              }
-
-              let actionType = sendConflictPolicy;
-              if (actionType === null) {
-                const action = await onSendConflict(name, hasMore);
-                if (action.applyToAll) sendConflictPolicy = action.type;
-                actionType = action.type;
-              }
-
-              if (actionType === "skip") {
-                await this.callbacks.onCloseReadStream(handleId);
-                handleId = null;
-                continue;
-              }
-
-              // rename: try name(1), name(2), ... until remote accepts
-              let accepted = false;
-              for (let n = 1; n <= 9999; n++) {
-                const newName = numberedName(name, n);
-                xfer = await zsession.send_offer({
-                  name: newName,
-                  size: stream.size,
-                  mtime: stream.mtime,
-                });
-                if (xfer) {
-                  progress.fileName = newName;
-                  this.callbacks.onStateChange("sending", { ...progress });
-                  accepted = true;
-                  break;
-                }
-              }
-
-              if (!accepted) {
-                this.callbacks.onError(`Could not send ${name}: remote rejected all rename attempts`);
-                await this.callbacks.onCloseReadStream(handleId);
-                handleId = null;
-                continue;
-              }
-            }
-
-            for (;;) {
-              const chunk = await this.callbacks.onReadStream(handleId, SEND_CHUNK);
-              if (chunk.length === 0) break;
-              xfer!.send(chunk);
-              progress.bytesTransferred += chunk.length;
-              this.callbacks.onProgress({ ...progress });
-            }
-
-            await this.callbacks.onCloseReadStream(handleId);
-            handleId = null;
-            await xfer!.end(new Uint8Array());
-            this.callbacks.onComplete(progress.fileName);
-          } catch (err) {
-            if (handleId) {
-              await this.callbacks.onCloseReadStream(handleId).catch(() => undefined);
-            }
-            throw err;
-          }
-        }
-
-        await zsession.close();
-      } catch (err) {
-        try {
-          zsession.abort();
-        } catch {
-          /* session may already be closed */
-        }
-        this.callbacks.onError(err instanceof Error ? err.message : String(err));
-      } finally {
-        this.active = false;
-        if (this.currentSession === zsession) this.currentSession = null;
-        this.callbacks.onStateChange("idle");
-      }
-    })();
-  }
-}
-
-function isZfinHeader(payload: unknown): boolean {
-  return (
-    typeof payload === "object" &&
-    payload !== null &&
-    (payload as { NAME?: unknown }).NAME === "ZFIN"
-  );
-}
-
-function numberedName(name: string, n: number): string {
-  const dot = name.lastIndexOf(".");
-  const stem = dot > 0 ? name.slice(0, dot) : name;
-  const ext = dot > 0 ? name.slice(dot) : "";
-  return `${stem}(${n})${ext}`;
 }

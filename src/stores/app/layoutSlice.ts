@@ -1,9 +1,10 @@
-import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
+import { isDocumentWorkspace, officeToolWorkspaces } from "../../lib/documentWorkspaces";
 import { type StateCreator } from "zustand";
 import { t as tr } from "../../lib/i18n";
 import { readMergeToolWindowRail, readSidebarCollapsedByGroup, sidebarRailGroup, writeMergeToolWindowRail } from "../sidebarRailPolicy";
 import { type AppState, type FloatingMfaWindowState } from "./types";
 import { readSidebarCollapsed, readWorkspaceSidebarCollapsed, writeWorkspaceSidebarCollapsed } from "./preferences";
+import { selectSurface } from "./tabSurface";
 import { rememberSidebarForActiveGroup } from "./policies";
 
 /** Default bottom-left placement of the floating MFA window (design DEC-03). */
@@ -47,7 +48,7 @@ function rememberSidebarChange(s: AppState, collapsed: boolean): Partial<AppStat
     writeWorkspaceSidebarCollapsed(collapsed);
     return { workspaceSidebarCollapsed: collapsed };
   }
-  return rememberSidebarForActiveGroup(s, collapsed);
+  return s.activeSideTab === "sessions" ? rememberSidebarForActiveGroup(s, collapsed) : {};
 }
 
 export const createLayoutSlice: StateCreator<AppState, [], [], Pick<AppState, "sidebarCollapsed" | "workspaceSidebarCollapsed" | "mergeToolWindowRail" | "sidebarCollapsedByGroup" | "activeSideTab" | "floatingMfa" | "statusMessage" | "toggleSidebar" | "setSidebarCollapsed" | "setActiveSideTab" | "toggleFloatingMfa" | "openFloatingMfa" | "closeFloatingMfa" | "setFloatingMfaPosition" | "setFloatingMfaPinned" | "setFloatingMfaSearch" | "setMergeToolWindowRail" | "applySidebarForActiveTab" | "setStatusMessage">> = (set, get) => ({
@@ -62,25 +63,20 @@ export const createLayoutSlice: StateCreator<AppState, [], [], Pick<AppState, "s
   toggleSidebar: () =>
     set((s) => {
       const sidebarCollapsed = !s.sidebarCollapsed;
-      return { sidebarCollapsed, sidebarCollapsedForNewTabId: undefined, ...rememberSidebarChange(s, sidebarCollapsed) };
+      return { sidebarCollapsed, ...(s.activeSideTab === "sessions" && { sidebarCollapsedForNewTabId: undefined }), ...rememberSidebarChange(s, sidebarCollapsed) };
     }),
   setSidebarCollapsed: (collapsed) => {
-    set((s) => ({ sidebarCollapsed: collapsed, sidebarCollapsedForNewTabId: undefined, ...rememberSidebarChange(s, collapsed) }));
+    set((s) => ({ sidebarCollapsed: collapsed, ...(s.activeSideTab === "sessions" && { sidebarCollapsedForNewTabId: undefined }), ...rememberSidebarChange(s, collapsed) }));
   },
   setActiveSideTab: (tab) => {
-    set((s) => ({
-      activeSideTab: tab,
-      sidebarCollapsedForNewTabId: undefined,
-      ...(tab === "sessions" && s.tabs.find((candidate) => candidate.id === s.activeTabId)?.type === "welcome"
-        ? { activeTabId: [...s.tabs].reverse().find((candidate) => candidate.type !== "welcome")?.id ?? s.activeTabId }
-        : {}),
-      // Explorer is a rail-only surface (no sidebar panel at all), so entering
-      // it must also mean "collapsed" at the store level; otherwise a later
-      // group-state application or resize callback can expand an empty panel.
-      sidebarCollapsed: tab === "home" || tab === "explorer" || isDocumentWorkspace(tab) || (tab === "workspaces" && s.workspaceSidebarCollapsed),
-      ...(tab === "home" || tab === "explorer" || isDocumentWorkspace(tab) || tab === "workspaces" || s.activeSideTab === "home" || s.activeSideTab === "workspaces" || isDocumentWorkspace(s.activeSideTab)
-        ? {} : rememberSidebarForActiveGroup(s, false)),
-    }));
+    const tool = officeToolWorkspaces.find(([id]) => id === tab);
+    if (tool) {
+      const app = get();
+      if (app.tabs.some((candidate) => candidate.id === tab)) app.setActiveTab(tab);
+      else app.addTab({ id: tab, type: "placeholder", title: tool[1], closable: true });
+      return;
+    }
+    set((s) => selectSurface(s, tab));
   },
   toggleFloatingMfa: () => set((s) => ({ floatingMfa: { ...s.floatingMfa, open: !s.floatingMfa.open } })),
   openFloatingMfa: () => set((s) => ({ floatingMfa: { ...s.floatingMfa, open: true } })),
@@ -98,7 +94,7 @@ export const createLayoutSlice: StateCreator<AppState, [], [], Pick<AppState, "s
     // Rail-only surfaces never consume a remembered group sidebar state: doing
     // so used to re-expand an empty Explorer panel after navigation/resize.
     if (!s.mergeToolWindowRail || s.sidebarCollapsedForNewTabId === s.activeTabId
-      || s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab)) return;
+      || s.activeSideTab !== "sessions") return;
     const active = s.tabs.find((tab) => tab.id === s.activeTabId);
     const collapsed = s.sidebarCollapsedByGroup[sidebarRailGroup(active?.type)];
     if (collapsed === s.sidebarCollapsed) return;

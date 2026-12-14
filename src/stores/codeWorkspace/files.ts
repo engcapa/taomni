@@ -4,7 +4,7 @@ import { createDefaultCodeWorkspaceUi, createEditorGroup } from "./defaults";
 import { type CodeWorkspaceInstanceUi, type CodeWorkspaceStoreState } from "./model";
 import { reconcileEditorGroupFiles, remapMarkdownModes, resolveUpdater } from "./updates";
 
-export function createWorkspaceFileActions(set: StoreApi<CodeWorkspaceStoreState>["setState"], get: StoreApi<CodeWorkspaceStoreState>["getState"]): Pick<CodeWorkspaceStoreState, "setMarkdownMode" | "replaceFileState" | "bumpLayoutRevision" | "updateOpenFiles" | "updateLspFiles" | "updateExpandedRootIds" | "updateExpandedDirKeys" | "seedTreeExpandIfEmpty"> {
+export function createWorkspaceFileActions(set: StoreApi<CodeWorkspaceStoreState>["setState"], get: StoreApi<CodeWorkspaceStoreState>["getState"]): Pick<CodeWorkspaceStoreState, "setMarkdownMode" | "replaceFileState" | "bumpLayoutRevision" | "updateOpenFiles" | "updateLspFiles" | "updateExpandedRootIds" | "updateExpandedDirKeys" | "seedTreeExpandIfEmpty" | "upsertWorkspaceEntry" | "removeWorkspaceEntry" | "setWorkspaceEntryEditor"> {
   return {
 
     setMarkdownMode: (instanceId, fileKey, mode) => {
@@ -27,7 +27,19 @@ export function createWorkspaceFileActions(set: StoreApi<CodeWorkspaceStoreState
       get().ensureInstance(instanceId);
       set((state) => {
         const current = state.byInstanceId[instanceId] ?? createDefaultCodeWorkspaceUi();
-        const validKeys = new Set(Object.keys(replacement.openFiles));
+        const nextEntries: CodeWorkspaceInstanceUi["workspaceEntries"] = {};
+        for (const [key, entry] of Object.entries(current.workspaceEntries)) {
+          const mapped = Object.prototype.hasOwnProperty.call(replacement.keyChanges, key)
+            ? replacement.keyChanges[key]
+            : key;
+          if (mapped) {
+            nextEntries[mapped] = mapped === key ? entry : { ...entry, entryKey: mapped };
+          }
+        }
+        const validKeys = new Set([
+          ...Object.keys(replacement.openFiles),
+          ...Object.keys(nextEntries),
+        ]);
         const editorGroups: CodeWorkspaceInstanceUi["editorGroups"] = {};
         for (const [gid, grp] of Object.entries(current.editorGroups)) {
           if (grp) {
@@ -53,6 +65,7 @@ export function createWorkspaceFileActions(set: StoreApi<CodeWorkspaceStoreState
               ...current,
               layoutRevision: current.layoutRevision + 1,
               openFiles: replacement.openFiles,
+              workspaceEntries: nextEntries,
               lspFiles: replacement.lspFiles,
               editorGroups,
               layoutTreeV2,
@@ -170,6 +183,78 @@ export function createWorkspaceFileActions(set: StoreApi<CodeWorkspaceStoreState
               ...current,
               expandedRootIds: rootIds,
               expandedDirKeys: dirKeys,
+            },
+          },
+        };
+      });
+    },
+
+    upsertWorkspaceEntry: (instanceId, entry) => {
+      get().ensureInstance(instanceId);
+      set((state) => {
+        const current = state.byInstanceId[instanceId] ?? createDefaultCodeWorkspaceUi();
+        const existing = current.workspaceEntries[entry.entryKey];
+        const mergedViewIds = {
+          ...(existing?.viewIdByGroup ?? {}),
+          ...(entry.viewIdByGroup ?? {}),
+        };
+        return {
+          byInstanceId: {
+            ...state.byInstanceId,
+            [instanceId]: {
+              ...current,
+              workspaceEntries: {
+                ...current.workspaceEntries,
+                [entry.entryKey]: {
+                  ...existing,
+                  ...entry,
+                  viewIdByGroup: mergedViewIds,
+                },
+              },
+            },
+          },
+        };
+      });
+    },
+
+    removeWorkspaceEntry: (instanceId, entryKey) => {
+      get().ensureInstance(instanceId);
+      set((state) => {
+        const current = state.byInstanceId[instanceId] ?? createDefaultCodeWorkspaceUi();
+        if (!current.workspaceEntries[entryKey]) return state;
+        const nextEntries = { ...current.workspaceEntries };
+        delete nextEntries[entryKey];
+        return {
+          byInstanceId: {
+            ...state.byInstanceId,
+            [instanceId]: {
+              ...current,
+              workspaceEntries: nextEntries,
+            },
+          },
+        };
+      });
+    },
+
+    setWorkspaceEntryEditor: (instanceId, entryKey, editor, explicit = true) => {
+      get().ensureInstance(instanceId);
+      set((state) => {
+        const current = state.byInstanceId[instanceId] ?? createDefaultCodeWorkspaceUi();
+        const existing = current.workspaceEntries[entryKey];
+        if (!existing) return state;
+        return {
+          byInstanceId: {
+            ...state.byInstanceId,
+            [instanceId]: {
+              ...current,
+              workspaceEntries: {
+                ...current.workspaceEntries,
+                [entryKey]: {
+                  ...existing,
+                  editor,
+                  explicitEditor: explicit ? editor : existing.explicitEditor,
+                },
+              },
             },
           },
         };

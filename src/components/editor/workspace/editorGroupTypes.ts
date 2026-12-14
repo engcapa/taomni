@@ -44,6 +44,8 @@ export interface OpenFileViewModel {
   loading: boolean;
   saving: boolean;
   dirty: boolean;
+  /** Unique per-open-instance identifier preserved across in-memory edits and refreshed on reopen. */
+  openInstanceId?: number;
   /**
    * N1.4: Monotonic revision counter, incremented on every buffer text change.
    * Used for save-transaction race detection instead of text.length,

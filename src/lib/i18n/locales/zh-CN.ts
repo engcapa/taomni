@@ -567,6 +567,7 @@ export const zhCN: DeepPartial<typeof en> = {
   },
   statusBar: {
     largeFileMode: "大文件模式",
+    unsaved: "未保存",
     sessions: "{count} 个会话",
     none: "未选择",
     networkOnline: "网络已连接",

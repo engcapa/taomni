@@ -1,3 +1,4 @@
+import { LiveWindow } from "../../components/detached/LiveWindow";
 import { PageZoomPanel } from "../../components/ui/PageZoomPanel";
 import { Suspense } from "react";
 import { ViewerShell } from "../../components/viewer/ViewerShell";
@@ -174,9 +175,9 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
     </PageZoomPanel>
 
     {viewProps.showHome === false && (!activeTab || activeTab.type === "welcome") && (
-      <div data-testid={viewProps.toolsView ? "tools-empty-state" : "sessions-empty-state"} className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-ui-body">
-        <span className="text-ui-title font-semibold">{t(viewProps.toolsView ? "platform.toolsEmpty" : "platform.sessionsEmpty")}</span>
-        {!viewProps.toolsView && <button type="button" data-testid="sessions-empty-new-session" className="taomni-btn" onClick={() => handleNewSession()}>{t("menu.newSession")}</button>}
+      <div data-testid={viewProps.mailView ? "taoffice-mail-empty" : viewProps.toolsView ? "tools-empty-state" : "sessions-empty-state"} className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-ui-body">
+        <span className="text-ui-title font-semibold">{t(viewProps.mailView ? "welcome.mailTitle" : viewProps.toolsView ? "platform.toolsEmpty" : "platform.sessionsEmpty")}</span>
+        {!viewProps.toolsView && <button type="button" data-testid={viewProps.mailView ? "taoffice-mail-new-session" : "sessions-empty-new-session"} className="taomni-btn" onClick={() => handleNewSession()}>{t("menu.newSession")}</button>}
       </div>
     )}
 
@@ -322,14 +323,14 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
           className="absolute inset-0"
           style={{ display: isActive ? "block" : "none" }}
         >
-          <CodeWorkspaceTab
+          <LiveWindow title={tab.title}>{(detached) => <CodeWorkspaceTab
             tabId={tab.id}
-            workspace={tab.codeWorkspace}
-            visible={isActive}
+            workspace={tab.codeWorkspace!}
+            visible={isActive || detached}
             onOpenGitManager={openWorkspaceGitManager}
             onSyncGitManager={syncWorkspaceGitManager}
             onCommandsChange={handleWorkspaceCommandsChange}
-          />
+          />}</LiveWindow>
         </div>
       );
     })}
@@ -415,12 +416,11 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
       );
     })}
 
-    {activeTab?.type === "nettools" && (
-      <TunnelManager
-        onStatusMessage={setStatusMessage}
-        onClose={() => removeTab(activeTab.id)}
-      />
-    )}
+    {tabs.filter((tab) => tab.type === "nettools").map((tab) => (
+      <div key={tab.id} className="absolute inset-0" hidden={activeTabId !== tab.id}>
+        <TunnelManager onStatusMessage={setStatusMessage} onClose={() => removeTab(tab.id)} />
+      </div>
+    ))}
 
     {/* Non-terminal, non-sftp, non-vnc, non-rdp, non-welcome, non-settings, non-nettools tabs */}
     {activeTab &&

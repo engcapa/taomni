@@ -264,20 +264,38 @@ export function useNotepadActions(deps: NotepadActionDeps) {
         hash: res.hash,
         size: res.size,
         mtime: res.mtime,
-      }, { encoding: doc.encoding, bom: doc.bom, eol: doc.eol, content: doc.content });
+      }, { encoding: doc.encoding, bom: doc.bom, eol: doc.eol, content: doc.content, skipBackupSync: true });
       viewerTabHost.rekeyDoc(oldKey, res.path);
       await deps.backupMgr.pruneDoc(oldKey);
       useRecentFilesStore.getState().recordRecent(res.path);
     },
     async handleRename(newName: string) {
       const doc = deps.document;
+      const oldKey = deps.docKey;
       const res = await viewerRename(doc.path, newName);
       useDocumentStore.getState().rekey(doc.path, res.newPath, {
         hash: doc.savedHash,
         size: doc.size,
         mtime: doc.mtime,
-      }, { encoding: doc.encoding, bom: doc.bom, eol: doc.eol, content: doc.content });
-      viewerTabHost.rekeyDoc(deps.docKey, res.newPath, res.name);
+      }, { encoding: doc.encoding, bom: doc.bom, eol: doc.eol, content: doc.content, preserveDirty: true, skipBackupSync: true });
+      viewerTabHost.rekeyDoc(oldKey, res.newPath, res.name);
+      await deps.backupMgr.rekeyDoc(
+        oldKey,
+        res.newPath,
+        doc.dirty
+          ? {
+            docId: res.newPath,
+            path: res.newPath,
+            name: res.name,
+            content: doc.content,
+            encoding: doc.encoding,
+            bom: doc.bom,
+            eol: doc.eol,
+            savedHash: doc.savedHash,
+            dirty: true,
+          }
+          : null,
+      );
       useRecentFilesStore.getState().recordRecent(res.newPath, res.name);
     },
     async handleTrash() {
@@ -298,7 +316,7 @@ export function useNotepadActions(deps: NotepadActionDeps) {
         hash: res.hash,
         size: res.size,
         mtime: res.mtime,
-      }, { encoding: doc.encoding, bom: doc.bom, eol: doc.eol, content: doc.content });
+      }, { encoding: doc.encoding, bom: doc.bom, eol: doc.eol, content: doc.content, skipBackupSync: true });
       await deps.backupMgr.pruneDoc(deps.docKey);
     },
     searchActions: {

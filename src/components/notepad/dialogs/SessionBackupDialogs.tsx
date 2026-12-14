@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArchiveRestore, Trash2 } from "lucide-react";
 import type { NotepadBackupEntry } from "../../../lib/notepad/ipc";
 import { listPendingBackups, loadPendingBackupContent } from "../../../lib/notepad/persistence/backupManager";
-import { notepadBackupPrune } from "../../../lib/notepad/ipc";
+import { getSharedNotepadBackupManager } from "../../../lib/notepad/persistence/sharedBackupCoordinator";
 import { useViewerLabels } from "../../viewer/viewerLabels";
 
 export type NotepadSessionModalKind = "sessionSave" | "sessionLoad" | "backups" | null;
@@ -118,7 +118,7 @@ export function SessionBackupDialogs({
                 type="button"
                 className="np-btn"
                 onClick={async () => {
-                  await notepadBackupPrune(item.docId);
+                  await getSharedNotepadBackupManager().pruneDoc(item.docId);
                   setEntries((prev) => prev.filter((e) => e.docId !== item.docId));
                 }}
                 label={label("丢弃快照", "Discard Snapshot")}

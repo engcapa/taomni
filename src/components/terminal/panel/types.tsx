@@ -122,6 +122,8 @@ export interface TerminalPanelProps {
     cwd: string | null;
     onOpen: () => void;
   };
+  /** When set, parent Explorer/Workspace owns the GitSidebar so TerminalPanel does not render a duplicate. */
+  hideGitSidebar?: boolean;
   /** Explorer is context-menu only; no terminal shortcut is reserved. */
   explorerToggle?: {
     onOpen: (forceNew: boolean) => void;

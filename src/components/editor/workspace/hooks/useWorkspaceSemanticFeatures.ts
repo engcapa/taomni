@@ -93,6 +93,7 @@ export function useWorkspaceSemanticFeatures(context: UseWorkspaceSemanticFeatur
     activeFile: editing.documentLanguage.activeFile,
   });
   const statusBridge = useWorkspaceStatusBridge({
+    workspaceInstanceId: session.workspaceInstanceId,
     lspClientEvents: session.lspClientEvents,
     codeStyle: project.codeStyle,
     activeFile: editing.documentLanguage.activeFile,
@@ -166,6 +167,7 @@ export function useWorkspaceSemanticFeatures(context: UseWorkspaceSemanticFeatur
     revealNonceRef: surfaceState.revealNonceRef,
     setRevealTarget: surfaceState.setRevealTarget,
     openFile: files.openFile,
+    openDocument: files.openDocument,
     toolWindowRouting: project.toolWindowRouting,
   });
 

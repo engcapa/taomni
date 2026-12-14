@@ -24,8 +24,11 @@ export function useMainUtilityTabs(context: UseMainUtilityTabsContext) {
   const { layout, workspaceOpening, connections, terminals, sessionActions } = context;
 
   const openPlaceholderTab = useCallback((title: string, message: string) => {
+    const id = "network-tools";
+    const app = useAppStore.getState();
+    if (app.tabs.some((tab) => tab.id === id)) return app.setActiveTab(id);
     layout.addTab({
-      id: `placeholder-${Date.now()}`,
+      id,
       type: "placeholder",
       title,
       closable: true,

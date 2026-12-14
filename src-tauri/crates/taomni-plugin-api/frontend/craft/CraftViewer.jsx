@@ -65,6 +65,8 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
   const [saveConflict, setSaveConflict] = useState(null);
   const [copyOnly, setCopyOnly] = useState(false);
   const [draftError, setDraftError] = useState("");
+  const [documentsError, setDocumentsError] = useState("");
+  const documentsVersionRef = useRef(0);
   useEffect(() => {
     const el = frame.current;
     const view = el.ownerDocument.defaultView;
@@ -507,6 +509,14 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           if (request) clearTimeout(request.timer);
           settle(await write(pending, request?.focus ?? el));
           clearCleanDraft();
+        } else if (data.type === "documentsSynced") {
+          if (live() && (typeof data.version !== "number" || data.version >= documentsVersionRef.current)) {
+            setDocumentsError("");
+          }
+        } else if (data.type === "documentsError") {
+          if (live() && (typeof data.version !== "number" || data.version >= documentsVersionRef.current)) {
+            setDocumentsError(data.message || label("文档列表同步失败，请重试。", "Failed to sync workspace documents. Retry."));
+          }
         } else if (data.type === "error") {
           if (data.saveId && data.saveId !== request?.id) return;
           throw new Error(data.message);
@@ -525,16 +535,25 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
       port.onmessage = receive;
       el.contentWindow.postMessage("taoffice-craft-connect", "*", [channel.port2]);
     }
+    const sendDocuments = (value) => {
+      const version = ++documentsVersionRef.current;
+      port?.postMessage({ type: "documents", version, documents: value });
+    };
     session.current = {
       openCopy,
       language: (value) => port?.postMessage({ type: "language", languages: value }),
-      documents: (value) => port?.postMessage({ type: "documents", documents: value }),
+      documents: sendDocuments,
+      retryDocuments: () => {
+        setDocumentsError("");
+        sendDocuments(currentDocuments.current ?? []);
+      },
       save,
       saveCopy: async (trigger) => (await save(true, trigger)) === true,
     };
     setSaveConflict(null);
     setCopyOnly(false);
     setDraftError("");
+    setDocumentsError("");
     setExportError("");
     setCopiedExportError(null);
     function forwardEditCommand(event) {
@@ -554,6 +573,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
       clearTimeout(openingTimer);
       view.removeEventListener("message", connect);
       view.removeEventListener("taoffice:craft-edit-command", forwardEditCommand);
+      try { port?.postMessage({ type: "disconnect" }); } catch { /* ignore */ }
       port?.close();
       settle(false);
       confirmation?.finish(false);
@@ -627,6 +647,15 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
         await session.current?.saveCopy(trigger);
       }} />}
     {openError && <p role="alert">{openError}</p>}
+    {documentsError && phase !== "failed" && <div className="fv-banner flex flex-wrap items-center gap-2"
+      data-testid="taoffice-craft-documents-error"
+      style={{ background: "var(--taomni-warning-bg)", color: "var(--taomni-warning-text)" }}>
+      <span role="alert">{label("文档列表未能同步。", "Could not sync workspace document list.")} {documentsError}</span>
+      <Button variant="ghost" data-testid="taoffice-craft-retry-documents" onClick={() => session.current?.retryDocuments()}>
+        {zh ? "重试同步" : "Retry sync"}
+      </Button>
+      <Button variant="ghost" onClick={() => setDocumentsError("")}>{label("关闭提示", "Dismiss")}</Button>
+    </div>}
     {exportError && <div className="fv-banner flex flex-wrap items-center gap-2"
       style={{ background: "var(--taomni-danger-bg)", color: "var(--taomni-danger-text)" }}>
       <span data-testid="taoffice-craft-export-error" role="alert">

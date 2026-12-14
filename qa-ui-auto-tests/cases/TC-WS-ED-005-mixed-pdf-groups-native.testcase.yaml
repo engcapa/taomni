@@ -1,0 +1,68 @@
+id: TC-WS-ED-005
+title: Show two independent signed PDF editors in a split Code Workspace
+description: Open different PDFs from the project tree, split the group and verify both visible frame owners and unchanged files.
+modes: [native]
+covers: [F-WS-2, F-FILEOPEN-1, F-Modules-1]
+tags: [workspace, file-open, taoffice, taoffice-pdf, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-SRF-01, UI-TAB-03]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-workspace-pdf
+- seed_storage:
+    key: taomni.platformWorkspaces.v1
+    value: ${fixture.file_open_workspace}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}', method: paste}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="report.pdf"]'
+- wait_for: {selector: '[data-testid="workspace-editor-view"][data-doc-key$="report.pdf"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="order-form.pdf"]'
+- wait_for: {selector: '[data-testid="workspace-editor-view"][data-doc-key$="order-form.pdf"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="titlebar-actions-more"]'
+- click: '[data-testid="workspace-layout-split"]'
+- wait_for: {selector: '[data-testid="code-workspace-editor-split"]', timeout_sec: 15}
+- wait_for: {selector: '[data-testid="workspace-editor-view"][data-doc-key$="report.pdf"] [data-testid="workspace-pdf-group-surface"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- wait_for: {selector: '[data-testid="workspace-editor-view"][data-doc-key$="order-form.pdf"] [data-testid="workspace-pdf-group-surface"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- eval_readonly:
+    expression: >-
+      document.querySelectorAll('.pdf-workspace-surface')[0].dataset.groupId !==
+      document.querySelectorAll('.pdf-workspace-surface')[1].dataset.groupId &&
+      Math.abs(document.querySelectorAll('.pdf-workspace-surface iframe')[0].getBoundingClientRect().y -
+      document.querySelectorAll('.pdf-workspace-surface iframe')[1].getBoundingClientRect().y) > 100
+- screenshot: workspace-pdf-pair.png
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: pdf-group-owners
+    ui_standard: [UI-SRF-01, UI-TAB-03]
+    requirement: Separate groups display both PDF frames simultaneously and preserve their original bytes.
+    actions: [12, 14, 16, 18, 20, 21]
+    results: [17, 19, 22, 23, 24, 25, 27, 28, 29]
+    checkpoints:
+    - {step: 17, expectation: The report opens in the first PDF editor.}
+    - {step: 19, expectation: The form opens in its own tab.}
+    - {step: 22, expectation: The workspace contains a split.}
+    - {step: 23, expectation: The report frame is visible and ready.}
+    - {step: 24, expectation: The form frame is visible and ready.}
+    - {step: 25, expectation: The two visible frames belong to different groups.}
+    - {step: 27, expectation: The report bytes are unchanged.}
+    - {step: 28, expectation: The form bytes are unchanged.}
+    - {step: 29, expectation: Neither frame raises a runtime error.}
+  visual:
+  - {check: Visible split, method: automated, reason: Measure both rendered frames and compare their group identities and vertical positions.}
+  native:
+  - {check: Signed PDF module, method: automated, reason: Install the module and verify both files on disk.}

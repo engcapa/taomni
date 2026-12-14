@@ -1,0 +1,105 @@
+id: TC-WS-ED-002
+title: Retain a dirty configuration while visiting Markdown and write only the original file
+description: Retain a dirty configuration while visiting Markdown and write only the original file
+modes:
+- native
+covers:
+- F25.1
+- F25.5
+- F-WS-2
+- F-FILEOPEN-1
+tags:
+- workspace
+- file-open
+- ui-contract
+fixtures:
+- reset_db
+- file_open_files
+ui_standard: &id001
+- UI-SRF-01
+- UI-TAB-03
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-atlas-editors
+- seed_storage:
+    key: taomni.platformWorkspaces.v1
+    value: ${fixture.file_open_workspace}
+- reload_window: null
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="package.json"]'
+- assert_text:
+    selector: '[data-testid="workspace-editor-view"][data-editor-kind="notepad"][data-active-group="true"] .cm-content'
+    contains: atlas
+    timeout_sec: 45
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="package.json"]'
+- assert_count:
+    selector: '[data-editor-tab-key$=":package.json"]'
+    equal: 1
+- click: '[data-testid="notepad-json-format"]'
+- wait_for: '[data-editor-tab-key$=":package.json"][data-dirty="true"]'
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="live.md"]'
+- wait_for: '[data-testid="workspace-editor-view"][data-editor-kind="markdown"][data-active-group="true"] [data-testid="markdown-editor"]'
+- click: '[data-editor-tab-key$=":package.json"]'
+- assert_text:
+    selector: '[data-testid="workspace-editor-view"][data-editor-kind="notepad"][data-active-group="true"] .cm-content'
+    contains: atlas
+    timeout_sec: 45
+- click: '[data-testid="workspace-editor-view"][data-editor-kind="notepad"][data-active-group="true"] .cm-content'
+- press: Mod+s
+- wait_for:
+    selector: '[data-editor-tab-key$=":package.json"][data-dirty="true"]'
+    state: hidden
+- assert_file_contains:
+    path: ${fixture.file_open_root}/package.json
+    contains: '"name": "atlas"'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: mixed-view
+    ui_standard: *id001
+    requirement: Retain a dirty configuration while visiting Markdown and write only the original file
+    actions:
+    - 7
+    - 9
+    - 11
+    - 13
+    - 15
+    - 17
+    - 18
+    results:
+    - 8
+    - 10
+    - 12
+    - 14
+    - 16
+    - 19
+    - 20
+    - 21
+    checkpoints:
+    - step: 8
+      expectation: Notepad shows real bytes.
+    - step: 10
+      expectation: Only one tab exists.
+    - step: 12
+      expectation: Formatting marks the file dirty.
+    - step: 14
+      expectation: Markdown is embedded.
+    - step: 16
+      expectation: The configuration survives the switch.
+    - step: 19
+      expectation: Save clears the dirty indicator.
+    - step: 20
+      expectation: The formatted name is on disk.
+    - step: 21
+      expectation: No unhandled renderer errors.
+  visual:
+  - check: Active editor contents
+    method: automated
+    reason: Assert visible content inside the selected group.
+  native:
+  - check: Local workspace files
+    method: automated
+    reason: Native coverage uses TC-WS-ED-002 and TC-WS-ED-003.

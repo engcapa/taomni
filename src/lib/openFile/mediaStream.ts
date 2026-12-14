@@ -45,6 +45,23 @@ export async function selectModuleProjectWorkbook(path: string, version: string,
   return new File([bytes], info.name, { type: info.mime });
 }
 
+const WINDOWS_RESERVED_STEM_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+export function isValidPdfExportName(exportName: unknown, sourceName: string): exportName is string {
+  if (typeof exportName !== "string") return false;
+  if (!exportName || exportName.length > 200) return false;
+  if (exportName === "." || exportName === "..") return false;
+  if (/[/\\:\x00-\x1f\x7f]/.test(exportName)) return false;
+  if (/[ .]$/.test(exportName) || /^\s/.test(exportName)) return false;
+  if (!/\.pdf$/i.test(exportName)) return false;
+  const stem = exportName.slice(0, -4);
+  if (!stem || !stem.trim()) return false;
+  const firstSegment = stem.split(".")[0];
+  if (WINDOWS_RESERVED_STEM_RE.test(firstSegment)) return false;
+  if (exportName.toLowerCase() === sourceName.toLowerCase()) return false;
+  return true;
+}
+
 export function saveModuleDocumentCopy(
   path: string, name: string, slug: string, version: string, bytes: Uint8Array, options?: ModuleSaveCopyOptions,
 ): Promise<string | null> {
@@ -54,8 +71,7 @@ export function saveModuleDocumentCopy(
   const outputExtension = options?.extension;
   const exportName = options?.pdfExportName;
   if (exportName !== undefined && (slug !== "taoffice-pdf" || outputExtension !== undefined ||
-      typeof exportName !== "string" || !/^[^/\\:\x00-\x1f]+\.pdf$/i.test(exportName) ||
-      exportName.toLowerCase() === name.toLowerCase())) {
+      !isValidPdfExportName(exportName, name))) {
     return Promise.reject(new Error("Invalid PDF export name."));
   }
   if (outputExtension !== undefined && (!moduleCopyExtensions(slug)?.includes(outputExtension)
@@ -63,7 +79,9 @@ export function saveModuleDocumentCopy(
     return Promise.reject(new Error("The requested document copy format is unavailable."));
   }
   if (isTauriRuntime()) {
-    const metadata = encodeURIComponent(JSON.stringify({ path, slug, version, outputExtension }));
+    const metadata = encodeURIComponent(
+      JSON.stringify({ path, slug, version, outputExtension, pdfExportName: exportName }),
+    );
     return invoke("viewer_document_save_copy_binary", bytes, { headers: { "x-document-copy": metadata } });
   }
   const filename = exportName ?? name.replace(/\.([^.]+)$/, (_suffix, extension: string) => {

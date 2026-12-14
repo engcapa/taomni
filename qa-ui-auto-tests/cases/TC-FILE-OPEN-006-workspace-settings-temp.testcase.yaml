@@ -17,6 +17,7 @@ tags:
 fixtures:
 - reset_db
 - file_open_files
+ui_standard: [UI-SRF-01, UI-TAB-03]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -38,7 +39,7 @@ steps:
 - click: '[data-testid="code-workspace-tree-open-taomni"]'
 - wait_for: '[data-testid="file-viewer"][data-kind="text"] [data-testid="viewer-editor"] .cm-content'
 - assert_count:
-    selector: '[data-testid="workspace-tab"][data-tab-kind="viewer"]'
+    selector: '[data-editor-tab-key$=":notes.txt"]'
     equal: 1
 - assert_items:
     selector: '[data-testid="viewer-editor"] .cm-line'
@@ -50,7 +51,7 @@ steps:
 - right_click: '[data-testid="code-workspace-tree-file"][data-path="notes.txt"]'
 - click: '[data-testid="code-workspace-tree-open-taomni"]'
 - assert_count:
-    selector: '[data-testid="workspace-tab"][data-tab-kind="viewer"]'
+    selector: '[data-editor-tab-key$=":notes.txt"]'
     equal: 1
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/notes.txt
@@ -164,6 +165,7 @@ verification:
     - {step: 63, expectation: Restore defaults displays 128 MiB.}
     results: [61, 63]
   - id: R1
+    ui_standard: [UI-SRF-01, UI-TAB-03]
     requirement: Project tree uses the shared workspace viewer and activates rather than duplicating it.
     actions:
     - 12

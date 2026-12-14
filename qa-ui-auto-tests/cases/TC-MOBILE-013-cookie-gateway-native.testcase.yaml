@@ -23,7 +23,7 @@ steps:
 - assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: Disabled}
 - assert_count: {selector: '[data-testid="tab-item"][data-tab-type="terminal"]', equal: 0}
 - fill: {selector: '[data-testid="mobile-settings-port"]', value: '0'}
-- click: '[data-testid="mobile-settings-toggle"]'
+- press: {selector: '[data-testid="mobile-settings-toggle"]:enabled', key: Enter}
 - assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: Running}
 - set_check: {selector: '[data-testid="mobile-settings-open-sessions"]', checked: true}
 - assert_count: {selector: '[data-testid="mobile-settings-open-sessions"]:checked', equal: 1}
@@ -41,7 +41,7 @@ steps:
 - assert_no_runtime_errors: null
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="mobile-settings"]'
-- click: '[data-testid="mobile-settings-toggle"]'
+- press: {selector: '[data-testid="mobile-settings-toggle"]:enabled', key: Enter}
 - assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: Disabled}
 - click: '[data-testid="tab-item"][data-tab-type="terminal"]'
 - wait_for: '[data-testid="terminal-pane"]'

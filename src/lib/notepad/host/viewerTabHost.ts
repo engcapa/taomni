@@ -1,12 +1,33 @@
 import { guardViewerClose } from "../../openFile/closeGuard";
+import { workspaceDocumentSessions } from "../../openFile/documentSessions";
+import { hasWorkspaceDocumentOpener, openWorkspaceDocument } from "../../openFile/editorRouting";
 import { documentPathKey, isUntitledKey } from "../../openFile/pathIdentity";
 import { openFile, openUntitledNotepadDocument } from "../../openFile";
+import { workspaceEditorInstanceId } from "../../workspaceRuntimeIdentity";
 import { useAppStore } from "../../../stores/appStore";
+import { groupsContainingEntry, pickEntryGroup } from "../../../stores/codeWorkspace/entryGroups";
+import { selectCodeWorkspaceUi, useCodeWorkspaceStore } from "../../../stores/codeWorkspaceStore";
 import { useDocumentStore } from "../../../stores/documentStore";
 import { useExplorerStore } from "../../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import { useNotepadStore } from "../../../stores/notepadStore";
 import type { HostedDocRef, NotepadHostAdapter, NotepadHostContext } from "./types";
+
+function workspaceEntryByDocKey(ctx: NotepadHostContext | undefined, key: string) {
+  const ws = useWorkspacePlatformStore.getState();
+  const space = ws.getWorkspace(ctx?.workspaceId ?? ws.activeWorkspaceId);
+  if (!space) return null;
+  const instanceId = workspaceEditorInstanceId(space);
+  const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
+  for (const entry of Object.values(ui.workspaceEntries)) {
+    if (entry.docKey === key) {
+      // Target the requesting view's group, then the active group (design §3.3 item 5).
+      const groupId = pickEntryGroup(ui, entry.entryKey, ctx?.groupId);
+      return { space, instanceId, entry, groupId };
+    }
+  }
+  return null;
+}
 
 function titleFromPath(path: string): string {
   if (isUntitledKey(path)) {
@@ -34,6 +55,31 @@ export const viewerTabHost: NotepadHostAdapter = {
   },
 
   openUntitled(ctx, initialContent, options) {
+    if (ctx.host === "workspace" && ctx.workspaceId && hasWorkspaceDocumentOpener(ctx.workspaceId)) {
+      const space = useWorkspacePlatformStore.getState().getWorkspace(ctx.workspaceId);
+      if (space) {
+        const docId = openUntitledNotepadDocument({
+          host: "main",
+          workspaceId: ctx.workspaceId,
+          content: initialContent,
+          title: options?.title,
+          encoding: options?.encoding,
+          bom: options?.bom,
+          eol: options?.eol,
+          dirty: options?.dirty,
+        });
+        void openWorkspaceDocument({
+          workspaceId: ctx.workspaceId,
+          workspaceInstanceId: workspaceEditorInstanceId(space),
+          target: { kind: "absolute", path: docId },
+          origin: "new",
+          editor: "notepad",
+          groupId: ctx.groupId,
+          preview: false,
+        });
+        return docId;
+      }
+    }
     return openUntitledNotepadDocument({
       host: ctx.host === "explorer" ? "explorer" : "main",
       workspaceId: ctx.workspaceId,
@@ -66,6 +112,14 @@ export const viewerTabHost: NotepadHostAdapter = {
       }
     }
     if (!ctx || ctx.host === "workspace") {
+      const mixed = workspaceEntryByDocKey(ctx, key);
+      if (mixed && mixed.groupId) {
+        const codeStore = useCodeWorkspaceStore.getState();
+        codeStore.setLeafActiveTab(mixed.instanceId, mixed.groupId, mixed.entry.entryKey);
+        codeStore.setActiveEditorGroup(mixed.instanceId, mixed.groupId);
+        useWorkspacePlatformStore.getState().setActiveWorkspace(mixed.space.id);
+        return true;
+      }
       const ws = useWorkspacePlatformStore.getState();
       const targetWsId = ctx?.workspaceId ?? ws.activeWorkspaceId;
       const space = ws.getWorkspace(targetWsId);
@@ -97,6 +151,34 @@ export const viewerTabHost: NotepadHostAdapter = {
       }
     }
     if (!ctx || ctx.host === "workspace") {
+      const mixed = workspaceEntryByDocKey(ctx, key);
+      if (mixed && mixed.groupId) {
+        const groupId = mixed.groupId;
+        const closeView = () => {
+          const codeStore = useCodeWorkspaceStore.getState();
+          codeStore.closeLayoutTabInLeaf(mixed.instanceId, groupId, mixed.entry.entryKey);
+          const afterUi = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), mixed.instanceId);
+          if (groupsContainingEntry(afterUi, mixed.entry.entryKey).length === 0) {
+            codeStore.removeWorkspaceEntry(mixed.instanceId, mixed.entry.entryKey);
+          }
+        };
+        // Another group still shows the document: only this view is released and
+        // the shared session keeps its edits. The last view goes through the guard.
+        const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), mixed.instanceId);
+        if (groupsContainingEntry(ui, mixed.entry.entryKey).some((id) => id !== groupId)) {
+          closeView();
+          return true;
+        }
+        const viewerInfo = {
+          path: mixed.entry.path,
+          kind: "text" as const,
+          mode: "notepad" as const,
+          source: mixed.entry.source ?? "local",
+          title: mixed.entry.title,
+        };
+        guardViewerClose([viewerInfo], closeView);
+        return true;
+      }
       const ws = useWorkspacePlatformStore.getState();
       const targetWsId = ctx?.workspaceId ?? ws.activeWorkspaceId;
       const space = ws.getWorkspace(targetWsId);
@@ -189,6 +271,25 @@ export const viewerTabHost: NotepadHostAdapter = {
     if (!ctx?.host || ctx.host === "workspace") {
       const ws = useWorkspacePlatformStore.getState();
       const space = ws.getWorkspace(ctx?.workspaceId ?? ws.activeWorkspaceId);
+      if (space) {
+        const instanceId = workspaceEditorInstanceId(space);
+        const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
+        for (const group of Object.values(ui.editorGroups)) {
+          for (const entryKey of group.openOrder) {
+            const entry = ui.workspaceEntries[entryKey];
+            if (!entry) continue;
+            pushRef({
+              tabId: entry.entryKey,
+              host: "workspace",
+              workspaceId: space.id,
+              docKey: entry.docKey,
+              path: entry.path,
+              title: entry.title || titleFromPath(entry.path),
+              pinned: group.pinnedKeys.includes(entryKey),
+            });
+          }
+        }
+      }
       for (const tab of space?.openTabs ?? []) {
         if (tab.kind === "viewer" && tab.fileViewer) {
           const docKey = documentPathKey(tab.fileViewer.path);
@@ -217,6 +318,10 @@ export const viewerTabHost: NotepadHostAdapter = {
     const ws = useWorkspacePlatformStore.getState();
     const space = ws.getWorkspace(ctx?.workspaceId ?? ws.activeWorkspaceId);
     if (space?.activeTabId) activeIds.add(space.activeTabId);
+    if (space) {
+      const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceEditorInstanceId(space));
+      if (ui.activeKey) activeIds.add(ui.activeKey);
+    }
     return all.find((r) => activeIds.has(r.tabId)) ?? null;
   },
 
@@ -226,6 +331,24 @@ export const viewerTabHost: NotepadHostAdapter = {
     const title = newTitle || newPath.split(/[\\/]/).pop() || newPath;
 
     useNotepadStore.getState().rekeyDoc(oldNorm, newNorm, title);
+    workspaceDocumentSessions.get(oldNorm)?.rekey(newPath, newNorm);
+
+    // Update mixed-group workspace entries holding this document so Save As / Rename
+    // refreshes the workspace tab title and path in-place.
+    const codeState = useCodeWorkspaceStore.getState();
+    for (const [instanceId, ui] of Object.entries(codeState.byInstanceId)) {
+      for (const entry of Object.values(ui.workspaceEntries)) {
+        if (entry.docKey === oldNorm) {
+          codeState.upsertWorkspaceEntry(instanceId, {
+            ...entry,
+            path: newPath,
+            docKey: newNorm,
+            title,
+            subtitle: newPath,
+          });
+        }
+      }
+    }
 
     useExplorerStore.setState((state) => ({
       tabs: state.tabs.map((t) =>
@@ -291,8 +414,16 @@ export const viewerTabHost: NotepadHostAdapter = {
   },
 };
 
-export function createHostContext(host?: "explorer" | "notepad", workspaceId?: string): NotepadHostContext {
+export function createHostContext(
+  host?: "explorer" | "notepad",
+  workspaceId?: string,
+  workspaceView?: { groupId: string; viewId: string },
+): NotepadHostContext {
   if (host) return { host };
-  if (workspaceId) return { host: "workspace", workspaceId };
+  if (workspaceId) {
+    return workspaceView
+      ? { host: "workspace", workspaceId, groupId: workspaceView.groupId, viewId: workspaceView.viewId }
+      : { host: "workspace", workspaceId };
+  }
   return { host: "main" };
 }

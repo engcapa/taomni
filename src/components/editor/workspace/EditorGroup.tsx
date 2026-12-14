@@ -15,6 +15,9 @@ import { ModeButton } from "./group/ModeButton";
 import { type EditorGroupProps } from "./group/types";
 import { useEditorGroupTabs } from "./group/useEditorGroupTabs";
 import { useEditorGroupBreadcrumbs } from "./group/useEditorGroupBreadcrumbs";
+import { useEditorGroupDropZone } from "./group/useEditorGroupDropZone";
+import { WorkspaceDocumentView } from "./documents/WorkspaceDocumentView";
+import { useDocumentStore } from "../../../stores/documentStore";
 import { mergeCompletionTriggers } from "./lspCompletion";
 import { computeStickyLines, StickyLinesOverlay } from "./stickyLines";
 import type { RegionFoldingProvenance } from "./workspaceEditorCommands";
@@ -32,6 +35,7 @@ export function EditorGroup({
   emptyHints,
   groupId,
   workspaceInstanceId,
+  workspaceId,
   visible,
   isActiveGroup = true,
   onClipboardUnavailable,
@@ -41,10 +45,12 @@ export function EditorGroup({
   lastUsedByKey,
   openOrder,
   openFiles,
+  workspaceEntries,
   activeKey,
   previewKey,
   pinnedKeys,
   activeFile,
+  activeWorkspaceEntry,
   activeMarkdownMode,
   activeDiagnostics,
   activeHighlights,
@@ -106,8 +112,15 @@ export function EditorGroup({
   onCloseAll,
   onSplitRight,
   onSplitDown,
+  onSplitDirection,
   onMoveTabToNextSplit,
   onMoveTabToPreviousSplit,
+  onDuplicateTabToNextSplit,
+  onMoveTabFromGroup,
+  onDuplicateTabFromGroup,
+  onSplitDropFromGroup,
+  onReorderTab,
+  onSwitchEntryEditor,
   onCopyPath,
   onRevealInTree,
   onRevealInSystem,
@@ -166,9 +179,27 @@ export function EditorGroup({
     content: breadcrumbContent, placement: breadcrumbsPlacement, visible, active: isActiveGroup,
     ownerId: `${workspaceInstanceId}:${groupId}`,
   });
+  const documentStoreDocuments = useDocumentStore((state) => state.documents);
+  const moduleDrafts = useDocumentStore((state) => state.moduleDrafts);
+  const mixedDirtyKeys = useMemo(() => {
+    if (!workspaceEntries) return undefined;
+    const set = new Set<string>();
+    for (const [entryKey, entry] of Object.entries(workspaceEntries)) {
+      if (documentStoreDocuments[entry.docKey]?.dirty || moduleDrafts[entry.docKey]) set.add(entryKey);
+    }
+    return set.size > 0 ? set : undefined;
+  }, [workspaceEntries, documentStoreDocuments, moduleDrafts]);
+  const drop = useEditorGroupDropZone({
+    groupId,
+    onMoveTab: onMoveTabFromGroup,
+    onDuplicateTab: onDuplicateTabFromGroup,
+    onSplitDrop: onSplitDropFromGroup,
+  });
   const tabs = useEditorGroupTabs({
     openOrder,
     openFiles,
+    workspaceEntries,
+    dirtyKeys: mixedDirtyKeys,
     pinnedKeys,
     previewKey,
     lastUsedByKey,
@@ -182,8 +213,11 @@ export function EditorGroup({
     onCopyPath,
     onSplitRight,
     onSplitDown,
+    onSplitDirection,
     onMoveTabToNextSplit,
     onMoveTabToPreviousSplit,
+    onDuplicateTabToNextSplit,
+    onSwitchEntryEditor,
     onPin,
     onRevealInTree,
     onRevealInSystem,
@@ -279,32 +313,87 @@ export function EditorGroup({
   useEffect(() => setGitDiffPeek(null), [activeKey]);
   const [activeFoldProvenance, setActiveFoldProvenance] = useState<RegionFoldingProvenance | null>(null);
   useEffect(() => setActiveFoldProvenance(null), [activeKey]);
+  const hasMixedNonCodeEntry = Boolean(activeWorkspaceEntry && activeWorkspaceEntry.editor !== "code");
+  const activeViewId = activeWorkspaceEntry?.viewIdByGroup?.[groupId]
+    ?? (activeFile ? `view:${activeFile.key}:${groupId}` : `view:${activeKey ?? "empty"}:${groupId}`);
+  const showMixedTabs = !workbenchHost || workbenchHost.showEditorTabs || split || (workspaceEntries && Object.keys(workspaceEntries).length > 0);
   return (
     <main
       ref={editorPaneRef}
       data-testid="code-workspace-editor-pane"
       data-editor-group-id={groupId}
+      data-active-group={isActiveGroup || undefined}
       onMouseDown={onActivateGroup}
-      className="h-full min-h-0 flex flex-col bg-[var(--taomni-code-bg)]"
+      onDragOver={drop.handleDragOver}
+      onDragLeave={drop.handleDragLeave}
+      onDrop={drop.handleDrop}
+      className={`relative h-full min-h-0 flex flex-col bg-[var(--taomni-code-bg)]${split && isActiveGroup ? " ring-1 ring-inset ring-[var(--taomni-accent)]" : ""}`}
       style={editorPaneStyle}
     >
-      {(!workbenchHost || workbenchHost.showEditorTabs || split) && <EditorGroupTabs
+      {showMixedTabs && <EditorGroupTabs
+        groupId={groupId}
         openOrder={openOrder}
         tabs={tabs}
         openFiles={openFiles}
+        workspaceEntries={workspaceEntries}
+        dirtyKeys={mixedDirtyKeys}
         activeKey={activeKey}
         previewKey={previewKey}
         onActivate={onActivate}
         onPromotePreview={onPromotePreview}
         onClose={onClose}
+        onReorderTab={onReorderTab}
         filesWithErrors={filesWithErrors}
       />}<div
         id={`code-workspace-editor-stack-${workspaceInstanceId}`}
         className="flex-1 min-h-0"
       >
         <div className="h-full min-h-0 relative">
-          {activeFile ? (
-            <div className="absolute inset-0 flex flex-col">
+          {drop.dropZone && (
+            <div
+              data-testid="workspace-editor-drop-overlay"
+              data-drop-zone={drop.dropZone}
+              className="pointer-events-none absolute z-[var(--taomni-z-sticky)] rounded border-2 border-[var(--taomni-accent)] bg-[var(--taomni-accent)]/15"
+              style={
+                drop.dropZone === "left" ? { top: 4, bottom: 4, left: 4, width: "45%" }
+                  : drop.dropZone === "right" ? { top: 4, bottom: 4, right: 4, width: "45%" }
+                  : drop.dropZone === "up" ? { top: 4, left: 4, right: 4, height: "45%" }
+                  : drop.dropZone === "down" ? { bottom: 4, left: 4, right: 4, height: "45%" }
+                  : { inset: 4 }
+              }
+            />
+          )}
+          {openOrder.map((key) => {
+            const entry = workspaceEntries?.[key];
+            if (!entry || entry.editor === "code") return null;
+            const selected = key === activeKey;
+            const viewId = entry.viewIdByGroup?.[groupId] ?? `view:${key}:${groupId}`;
+            return (
+              <div key={viewId} hidden={!selected} inert={!selected} className="absolute inset-0">
+                <WorkspaceDocumentView
+                  entry={entry}
+                  groupId={groupId}
+                  viewId={viewId}
+                  workspaceInstanceId={workspaceInstanceId}
+                  workspaceId={workspaceId}
+                  visible={visible && selected}
+                  isActiveGroup={isActiveGroup && selected}
+                  onActivateGroup={onActivateGroup}
+                  onSwitchToCode={onSwitchEntryEditor ? () => onSwitchEntryEditor(key, "code") : undefined}
+                  onDelegateSplit={onSplitDirection ? (direction) => onSplitDirection(key, direction) : undefined}
+                />
+              </div>
+            );
+          })}
+          {hasMixedNonCodeEntry ? null : activeFile ? (
+            <div
+              data-testid="workspace-editor-view"
+              data-group-id={groupId}
+              data-view-id={activeViewId}
+              data-editor-kind="code"
+              data-active-group={isActiveGroup || undefined}
+              className="absolute inset-0 flex flex-col"
+            >
               {breadcrumbsPlacement === "top" || (breadcrumbsPlacement === "status-bar" && !statusBarNavigation)
                 ? breadcrumbs
                 : null}
@@ -314,7 +403,7 @@ export function EditorGroup({
               {activeFile.error && (
                 <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 border-b border-ui-danger-border bg-ui-danger-surface text-ui-body text-ui-danger">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span className="min-w-0 truncate">{activeFile.error}</span>
+                  <span data-testid="code-workspace-file-error" className="min-w-0 truncate">{activeFile.error}</span>
                 </div>
               )}
               {activeFile.library?.decompiled && (

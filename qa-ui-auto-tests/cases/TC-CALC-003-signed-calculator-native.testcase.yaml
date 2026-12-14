@@ -104,9 +104,7 @@ steps:
 - assert_focus_on: '[data-testid="calculator-expression"]'
 - switch_window:
     selector: '[data-testid="status-bar"]'
-- press:
-    selector: '[data-testid="side-tab-tools"]'
-    key: Enter
+- assert_attribute: {selector: '[data-testid="side-tab-tools"]', name: aria-pressed, equals: 'true'}
 - press:
     selector: '[data-testid="sidebar-tool-calculator"]'
     key: Enter

@@ -38,6 +38,8 @@ export interface NotepadPreferences {
   showChangeHistory: boolean;
   syncZoomAcrossSplit: boolean;
   windowsTerminalApp: "powershell" | "cmd";
+  /** Local JSON/JSONC syntax check strip for config files (TASK-10). */
+  jsonCheck: boolean;
   printDefaults: NotepadPrintDefaults;
 }
 
@@ -67,6 +69,7 @@ export const DEFAULT_NOTEPAD_PREFERENCES: NotepadPreferences = {
   showChangeHistory: true,
   syncZoomAcrossSplit: false,
   windowsTerminalApp: "powershell",
+  jsonCheck: true,
   printDefaults: {
     range: "all",
     lineNumbers: true,
@@ -110,6 +113,7 @@ function validatePreferences(raw: Partial<NotepadPreferences>): NotepadPreferenc
     showChangeHistory: raw.showChangeHistory !== false,
     syncZoomAcrossSplit: raw.syncZoomAcrossSplit === true,
     windowsTerminalApp: raw.windowsTerminalApp === "cmd" ? "cmd" : "powershell",
+    jsonCheck: raw.jsonCheck !== false,
     printDefaults: {
       range: printRaw.range === "selection" ? "selection" : "all",
       lineNumbers: printRaw.lineNumbers !== false,

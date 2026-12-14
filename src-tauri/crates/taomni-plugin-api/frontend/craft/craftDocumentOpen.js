@@ -45,34 +45,89 @@ export function connectCraftDocumentOpen(port) {
 export function connectCraftPicturePicker(port, canvas) {
   let serial = 0;
   let pending;
-  function request(input) {
+  let disposed = false;
+  const settledInputs = new WeakSet();
+
+  function hideOverlay(input) {
+    const overlay = input?.closest?.("#rfd-overlay") ?? document.getElementById("rfd-overlay");
+    if (overlay) {
+      overlay.style.display = "none";
+      overlay.setAttribute("aria-hidden", "true");
+    }
+  }
+
+  function isPictureInput(input) {
     if (!input?.matches?.('#rfd-overlay input#rfd-input[type="file"]')) return false;
-    const accepts = input.accept.toLowerCase().split(",").map((ext) => ext.trim());
-    if (!accepts.includes(".png") || !accepts.includes(".jpg")) return false;
-    if (pending?.input !== input) {
+    const accepts = String(input.accept || "").toLowerCase().split(",").map((ext) => ext.trim());
+    return accepts.includes(".png") && accepts.includes(".jpg");
+  }
+
+  function request(input) {
+    if (disposed || !isPictureInput(input)) return false;
+    // Always suppress rfd's web overlay and native file dialog once taken over.
+    hideOverlay(input);
+    if (settledInputs.has(input)) return true;
+    if (pending && pending.input !== input && !pending.input.isConnected) {
+      // Previous rfd input was detached externally; allow the newly mounted node.
+      pending = undefined;
+    }
+    if (!pending) {
       pending = { input, id: ++serial };
       port.postMessage({ type: "choosePicture", id: pending.id });
     }
     return true;
   }
-  document.addEventListener("click", (event) => {
-    if (request(event.target)) event.preventDefault();
-  }, true);
+
+  function onClick(event) {
+    const target = event.target;
+    if (request(target)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }
+
+  document.addEventListener("click", onClick, true);
   // WKWebView can consume transient activation before the asynchronous
   // command runs. In that case rfd mounts the dialog without clicking it.
-  const observer = new MutationObserver(() => request(document.getElementById("rfd-input")));
-  observer.observe(document.body, { childList: true });
-  return ({ id, file }) => {
-    if (!pending || pending.id !== id) return;
+  const observer = new MutationObserver(() => {
+    if (disposed) return;
+    request(document.getElementById("rfd-input"));
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+
+  const reply = ({ id, file, error }) => {
+    if (disposed || !pending || pending.id !== id) return;
     const { input } = pending;
     pending = undefined;
-    if (!input.isConnected) return;
-    if (file) {
-      const transfer = new DataTransfer();
-      transfer.items.add(file);
-      input.files = transfer.files;
+    settledInputs.add(input);
+    if (input.isConnected) {
+      if (file && !error) {
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        input.dispatchEvent(new Event("cancel", { bubbles: true }));
+      }
     }
-    input.dispatchEvent(new Event(file ? "change" : "cancel", { bubbles: true }));
-    canvas.focus();
+    canvas?.focus?.({ preventScroll: true });
   };
+
+  reply.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    observer.disconnect();
+    document.removeEventListener("click", onClick, true);
+    if (pending) {
+      const { input } = pending;
+      pending = undefined;
+      settledInputs.add(input);
+      if (input.isConnected) {
+        input.dispatchEvent(new Event("cancel", { bubbles: true }));
+      }
+    }
+    canvas?.focus?.({ preventScroll: true });
+  };
+
+  return reply;
 }

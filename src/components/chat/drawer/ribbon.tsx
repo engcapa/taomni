@@ -5,9 +5,9 @@ import { useAppStore } from "../../../stores/appStore";
 import { useT } from "../../../lib/i18n";
 import { placementFromPoint, ribbonPositionStyle } from "../../../lib/tao/ribbonPlacement";
 import { useTaoHubStore } from "../../../stores/taoHubStore";
-import { useNotesStore } from "../../../stores/notesStore";
 import { useTaoAlertStore } from "../../../stores/taoAlertStore";
-import { alertColorBucket, buildTaoAlerts, topAlertKind } from "../../../lib/tao/taoAlerts";
+import { alertColorBucket, topAlertKind } from "../../../lib/tao/taoAlerts";
+import { useSharedTaoAlerts } from "../../../lib/tao/useSharedTaoAlerts";
 
 export const SIDE_RIBBON_HOVER_OPEN_DELAY_MS = 260;
 
@@ -22,11 +22,8 @@ export function ChatDrawerRibbon() {
   const openTabChat = useChatStore((s) => s.openTabChat);
   const setRibbonPlacement = useChatStore((s) => s.setRibbonPlacement);
   const setHubTab = useTaoHubStore((s) => s.setHubTab);
-  const noteAlerts = useNotesStore((s) => s.alerts);
-  const aiDoneAlerts = useTaoAlertStore((s) => s.aiDone);
-  const mailNewAlerts = useTaoAlertStore((s) => s.mailNew);
-  const recordAlertHistory = useTaoAlertStore((s) => s.recordHistory);
   const pruneMailTabs = useTaoAlertStore((s) => s.pruneMailTabs);
+  const { taoAlerts, alertBadgeCount } = useSharedTaoAlerts();
   const bumpRef = useRef(0);
   const [bumping, setBumping] = useState(false);
   const tabs = useAppStore((s) => s.tabs);
@@ -50,18 +47,6 @@ export function ChatDrawerRibbon() {
     };
   }, [drawerOpen, activeTabId, drawerPosition, drawerPinned]);
 
-  // Unified Tao alerts (notes due/overdue/reminder + chat ai_done + mail), priority-sorted.
-  const taoAlerts = useMemo(
-    () => buildTaoAlerts(noteAlerts, aiDoneAlerts, mailNewAlerts),
-    [noteAlerts, aiDoneAlerts, mailNewAlerts],
-  );
-  const alertBadgeCount = useMemo(
-    () => taoAlerts.reduce((sum, alert) => sum + (alert.count ?? 1), 0),
-    [taoAlerts],
-  );
-  useEffect(() => {
-    recordAlertHistory(taoAlerts);
-  }, [recordAlertHistory, taoAlerts]);
   const ribbonSignals = useMemo(() => {
     const next: Array<"mail" | "notes" | "chat"> = [];
     for (const alert of taoAlerts) {

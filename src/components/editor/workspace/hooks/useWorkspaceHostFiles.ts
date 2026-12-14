@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore } from "../../../../stores/codeWorkspaceStore";
 import type { WorkspaceHostIntegration } from "../workspaceHostIntegration";
 import { fileKey, type OpenFileState } from "../codeWorkspaceModel";
+import { useDocumentStore } from "../../../../stores/documentStore";
 import type { useWorkspaceSession } from "./useWorkspaceSession";
 import type { useWorkspaceProjectRuntime } from "./useWorkspaceProjectRuntime";
 import type { useWorkspaceFileOpening } from "./useWorkspaceFileOpening";
@@ -22,17 +23,51 @@ export interface WorkspaceHostFilesDependencies {
     recoveryState: Pick<Project["recoveryState"], "workspaceRecoveryEntries" | "pendingWorkspaceRecoveryKeysRef" | "setWorkspaceRecoveryEntries" | "diskEffectLedgerEntries" | "setWorkspaceRecoveryOpen">;
     lsp: Pick<Project["lsp"], "syncDocument">;
   };
-  files: Pick<ReturnType<typeof useWorkspaceFileOpening>, "openFile" | "restoreReady">;
+  files: Pick<ReturnType<typeof useWorkspaceFileOpening>, "openFile" | "restoreReady"> & Partial<Pick<ReturnType<typeof useWorkspaceFileOpening>, "openDocument">>;
   editing: { fileLifecycle: Pick<ReturnType<typeof useWorkspaceDocumentEditing>["fileLifecycle"], "closeFile"> };
 }
 
 function publishSnapshot(host: WorkspaceHostIntegration, workspaceInstanceId: string) {
   const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
   const keys = [...new Set(Object.values(ui.editorGroups).flatMap((group) => group.openOrder))];
-  const files = keys.map((key) => ui.openFiles[key])
-    .filter((file): file is OpenFileState => !!file);
+  const docs = useDocumentStore.getState().documents;
+  const files: (OpenFileState & { sharedViewer?: boolean })[] = [];
+  for (const key of keys) {
+    const codeFile = ui.openFiles[key];
+    if (codeFile && (!ui.workspaceEntries[key] || ui.workspaceEntries[key].editor === "code")) {
+      files.push(codeFile);
+      continue;
+    }
+    const entry = ui.workspaceEntries[key];
+    if (entry) {
+      const doc = docs[entry.docKey];
+      files.push({
+        key: entry.entryKey,
+        sharedViewer: true,
+        ref: entry.ref,
+        title: entry.title,
+        subtitle: entry.subtitle,
+        path: entry.path,
+        languagePath: entry.path,
+        text: "",
+        savedText: "",
+        eol: "LF",
+        hash: "",
+        mtime: 0,
+        size: 0,
+        loading: false,
+        saving: Boolean(doc?.saving),
+        dirty: Boolean(doc?.dirty),
+        error: doc?.error ?? null,
+        documentRevision: 0,
+      });
+    }
+  }
   if (files.some((file) => file.loading)) return;
-  host.onSnapshot({ files, activeFile: ui.openFiles[ui.activeKey ?? ""]?.ref ?? null });
+  const activeRef = ui.openFiles[ui.activeKey ?? ""]?.ref
+    ?? ui.workspaceEntries[ui.activeKey ?? ""]?.ref
+    ?? null;
+  host.onSnapshot({ files, activeFile: activeRef });
 }
 
 /** Host requests share the editor's normal buffer, close, recovery and LSP owners. */
@@ -71,7 +106,7 @@ export function useWorkspaceHostFiles(dependencies: WorkspaceHostFilesDependenci
       // stale layout entries through the normal close/recovery owner as well.
       const previous = previousWanted.current ?? new Set(Object.values(initialUi.editorGroups)
         .flatMap((group) => group.openOrder)
-        .filter((key) => !!initialUi.openFiles[key]));
+        .filter((key) => !!initialUi.openFiles[key] || !!initialUi.workspaceEntries[key]));
       previousWanted.current = new Set(previous);
       for (const ref of requested.files) {
         if (!isCurrent()) return;
@@ -80,12 +115,18 @@ export function useWorkspaceHostFiles(dependencies: WorkspaceHostFilesDependenci
         const groupId = Object.values(ui.editorGroups).find((group) => group.openOrder.includes(key))?.id;
         // Selection-only host updates must not reinsert a file closed inside
         // the editor while this reconciliation was queued. Its next snapshot
-        // will remove that outer tab. Existing buffers need no redundant open.
+        // will remove that outer tab. Existing buffers and mixed entries need no redundant open.
         if (!groupId && previous.has(key)) continue;
         if (groupId) previousWanted.current.add(key);
-        if (!groupId || !ui.openFiles[key] || ui.openFiles[key].loading) {
+        const hasMixedEntry = Boolean(ui.workspaceEntries[key] && ui.workspaceEntries[key].editor !== "code");
+        if (!hasMixedEntry && (!groupId || !ui.openFiles[key] || ui.openFiles[key].loading)) {
           try {
-            await current.files.openFile(ref, { preview: false, activate: false, restoring: true, groupId, isCurrent });
+            if (current.files.openDocument && !requested.recoverDraft(ref)) {
+              const result = await current.files.openDocument({ target: ref, origin: "restore", groupId, isCurrent });
+              if (result.kind === "failed" && isCurrent()) current.session.setStatusMessage(result.detail);
+            } else {
+              await current.files.openFile(ref, { preview: false, activate: false, restoring: true, groupId, isCurrent });
+            }
           } finally {
             // Retain a committed placeholder even if this request was replaced.
             // A cancelled read with no tab remains eligible for the next open.
@@ -143,7 +184,16 @@ export function useWorkspaceHostFiles(dependencies: WorkspaceHostFilesDependenci
         // a buffer in whichever editor group happened to have focus before.
         const groupId = ui.editorGroups[ui.activeEditorGroupId]?.openOrder.includes(key) ? ui.activeEditorGroupId
           : Object.values(ui.editorGroups).find((group) => group.openOrder.includes(key))?.id;
-        if (groupId && ui.activeKey !== key) await current.files.openFile(requested.activeFile, { preview: false, restoring: true, groupId, isCurrent });
+        if (groupId && ui.activeKey !== key) {
+          const mixedEntry = ui.workspaceEntries[key];
+          if (mixedEntry || ui.openFiles[key]) {
+            const store = useCodeWorkspaceStore.getState();
+            store.setLeafActiveTab(current.session.workspaceInstanceId, groupId, key);
+            store.setActiveEditorGroup(current.session.workspaceInstanceId, groupId);
+          } else {
+            await current.files.openFile(requested.activeFile, { preview: false, restoring: true, groupId, isCurrent });
+          }
+        }
       }
       if (isCurrent()) {
         current.project.buffers.flushPendingEditorText();
@@ -172,5 +222,5 @@ export function useWorkspaceHostFiles(dependencies: WorkspaceHostFilesDependenci
   useEffect(() => {
     if (!host || applying.current || settledRequest.current !== request) return;
     publishSnapshot(host, session.workspaceInstanceId);
-  }, [host, request, session.workspaceInstanceId, session.workspaceUi.openFiles, session.workspaceUi.editorGroups, session.workspaceUi.activeKey]);
+  }, [host, request, session.workspaceInstanceId, session.workspaceUi.openFiles, session.workspaceUi.workspaceEntries, session.workspaceUi.editorGroups, session.workspaceUi.activeKey]);
 }

@@ -13,7 +13,7 @@ export function registerHostNavigationCases(h: Pick<WorkspaceTestFixture, "docum
     { language: "java", source: "Main.java", target: "String.java", disk: false, uri: "jdt://contents/java.base/java.lang/String.class?=java.base" },
     { language: "csharp", source: "Main.cs", target: "String.cs", disk: false, uri: "csharp:/metadata/System/String.cs?assembly=System.Runtime" },
     { language: "typescript", source: "Main.ts", target: "String.ts", disk: true, uri: "file:///outside/String.ts" },
-  ])("keeps $language navigation in distinct, named outer tabs", async ({ language, source, target, uri, disk }) => {
+  ])("keeps $language navigation in distinct, named group tabs", async ({ language, source, target, uri, disk }) => {
     const platform = useWorkspacePlatformStore.getState();
     platform.reloadFromStorage();
     useAppStore.setState({ activeSideTab: "workspaces" });
@@ -45,12 +45,15 @@ export function registerHostNavigationCases(h: Pick<WorkspaceTestFixture, "docum
     await waitFor(() => expect(h.lspMocks.lspOpenDocument).toHaveBeenCalled());
     fireEvent.keyDown(contents(), { key: "b", code: "KeyB", ctrlKey: true });
     await waitFor(() => expect(contents().textContent).toContain("class String"));
-    const targetElement = () => document.querySelector<HTMLElement>(`[data-testid="workspace-tab"][data-tab-title="${target}"]`);
+    const groupedTab = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('[data-editor-tab-key] [role="tab"]'))
+      .find((element) => element.querySelector("span.truncate")?.textContent === name);
+    const targetElement = () => groupedTab(target);
+    expect(document.querySelectorAll('[data-testid="workspace-tab"]')).toHaveLength(1);
     await waitFor(() => expect(targetElement()).toHaveAttribute("aria-selected", "true"));
     expect(current().openTabs.map((tab) => tab.title)).toEqual([source, target]);
     await waitFor(() => expect(EditorView.findFromDOM(contents())?.state.readOnly).toBe(!disk));
     const libraryTabId = current().activeTabId;
-    fireEvent.click(document.querySelector(`[data-testid="workspace-tab"][data-tab-title="${source}"]`)!);
+    fireEvent.click(groupedTab(source)!);
     await waitFor(() => expect(contents().textContent).toContain("class Main"));
     fireEvent.keyDown(contents(), { key: "b", code: "KeyB", ctrlKey: true });
     await waitFor(() => expect(targetElement()).toHaveAttribute("aria-selected", "true"));

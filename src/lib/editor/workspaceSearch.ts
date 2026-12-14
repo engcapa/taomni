@@ -14,6 +14,7 @@ export interface WorkspaceSearchOptions {
   includeGlobs?: string[];
   excludeGlobs?: string[];
   searchIgnored?: boolean;
+  markdownOnly?: boolean;
   maxMatchesPerFile?: number;
   maxTotalMatches?: number;
 }

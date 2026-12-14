@@ -1,3 +1,5 @@
+import { workspaceEditorInstanceId } from "../../lib/workspaceRuntimeIdentity";
+import { useCodeWorkspaceStore } from "../../stores/codeWorkspaceStore";
 import { ChevronLeft, ChevronRight, FilePlus2, FolderPlus, GitBranch, MonitorSmartphone, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceTabContextMenu } from "./WorkspaceTabContextMenu";
@@ -75,7 +77,23 @@ export function WorkspaceTabStrip() {
   const [tabMenu, setTabMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
   const [keyboardNavigation, setKeyboardNavigation] = useState(false);
   const filter = filters[workspace?.id ?? ""] ?? EMPTY_WORKSPACE_TAB_FILTER;
-  const visibleTabs = useMemo(() => filterWorkspaceTabs(workspace?.openTabs ?? [], filter), [workspace?.openTabs, filter]);
+  const grouped = useCodeWorkspaceStore((state) => {
+    const ui = workspace && state.byInstanceId[workspaceEditorInstanceId(workspace)];
+    return !!ui && (ui.layoutTreeV2.type === "split" || Object.keys(ui.workspaceEntries).length > 0);
+  });
+  const visibleTabs = useMemo(() => {
+    const tabs = filterWorkspaceTabs(workspace?.openTabs ?? [], filter);
+    if (!grouped || !workspace || hasWorkspaceTabFilter(filter)) return tabs;
+    // The group strip owns document selection. Keep one workspace switch
+    // target alongside sessions so the editor remains reachable from tools.
+    const current = tabs.find((tab) => tab.id === workspace.activeTabId && (tab.kind === "file" || tab.kind === "code"))
+      ?? tabs.find((tab) => tab.kind === "code" || tab.kind === "file");
+    return tabs.flatMap((tab) => {
+      if (tab.kind !== "file" && tab.kind !== "code") return [tab];
+      if (tab !== current) return [];
+      return [{ ...tab, kind: "code" as const, title: workspace.name, closable: false }];
+    });
+  }, [workspace, filter, grouped]);
   const tabScroll = useWorkspaceTabScroll(workspace?.id, visibleTabs, workspace?.activeTabId);
   const previousActive = useRef({ workspaceId: workspace?.id, tabId: workspace?.activeTabId });
 
@@ -173,6 +191,7 @@ export function WorkspaceTabStrip() {
       onClick={() => setActiveTab(workspace.id, tab.id)}
       onContextMenu={(event) => {
         event.preventDefault();
+        if (grouped && tab.kind === "code" && !tab.closable) return;
         setMenu(null);
         setTabMenu({ tabId: tab.id, x: event.clientX, y: event.clientY });
       }}

@@ -4,7 +4,7 @@ import { openFile } from "../../../lib/openFile";
 import { sftpStat } from "../../../lib/sftp";
 import { fileOpenWorkspaceForTab } from "../../../lib/fileOpenContext";
 import { useAppStore } from "../../../stores/appStore";
-import { installTerminalFileLinks } from "./fileLinks";
+import { installTerminalFileLinks, terminalPathMenu } from "./fileLinks";
 import type { TerminalSessionLifecycleContext } from "./sessionContracts";
 
 vi.mock("../../../lib/openFile", () => ({ openFile: vi.fn(async () => "viewer") }));
@@ -24,9 +24,9 @@ function setup(local = true, mac = false) {
   const status = vi.fn();
   const context = { isMac: mac, isLocalRef: { current: local }, latestCwdRef: { current: "/tmp" }, tabId: "terminal", setStatusMessage: status } as unknown as TerminalSessionLifecycleContext;
   const registration = installTerminalFileLinks(terminal, context);
-  let links!: ILink[];
-  provider.provideLinks(1, (value) => { links = value!; });
-  return { links, status, registration, dispose };
+  let links: ILink[] | undefined;
+  provider.provideLinks(1, (value) => { links = value; });
+  return { terminal, links, status, registration, dispose };
 }
 
 beforeEach(() => {
@@ -37,23 +37,30 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("terminal local file links", () => {
-  it("requires the platform modifier, preserves line/workspace and disposes the provider", async () => {
-    const { links, registration, dispose } = setup();
-    expect(links[0].range).toEqual({ start: { x: 3, y: 1 }, end: { x: 20, y: 1 } });
-    links[0].activate(new MouseEvent("click"), links[0].text);
+  it("ignores click modifiers, suppresses pointer/underline decorations, preserves line/workspace and clears hover on dispose", async () => {
+    const { terminal, links, registration, dispose } = setup();
+    expect(links).toBeDefined();
+    expect(links![0].range).toEqual({ start: { x: 3, y: 1 }, end: { x: 20, y: 1 } });
+    expect(links![0].decorations).toEqual({ pointerCursor: false, underline: false });
+    links![0].activate(new MouseEvent("click"), links![0].text);
     expect(openFile).not.toHaveBeenCalled();
-    links[0].activate(new MouseEvent("click", { ctrlKey: true }), links[0].text);
-    await vi.waitFor(() => expect(openFile).toHaveBeenCalledWith({ path: "/tmp/report.html" }, { context: "terminal-link", workspaceId: "workspace", line: 9 }));
+    links![0].activate(new MouseEvent("click", { ctrlKey: true }), links![0].text);
+    expect(openFile).not.toHaveBeenCalled();
+    links![0].hover?.(new MouseEvent("mousemove"), links![0].text);
+    terminalPathMenu(terminal, "", "/tmp", "terminal", vi.fn())[0].onClick();
+    await vi.waitFor(() => expect(openFile).toHaveBeenCalledWith("/tmp/report.html", { mode: "taomni", context: "terminal-link", workspaceId: "workspace", line: 9 }));
     registration.dispose();
     expect(dispose).toHaveBeenCalledOnce();
+    // Disposing clears hover state so stale hovered links no longer appear in menus.
+    expect(terminalPathMenu(terminal, "", "/tmp", "terminal", vi.fn())).toEqual([]);
   });
   it("uses Command on macOS and never treats SSH output as a local file", async () => {
     const local = setup(true, true);
-    local.links[0].activate(new MouseEvent("click", { ctrlKey: true }), local.links[0].text);
+    local.links![0].activate(new MouseEvent("click", { ctrlKey: true }), local.links![0].text);
     expect(openFile).not.toHaveBeenCalled();
     const remote = setup(false, true);
-    remote.links[0].activate(new MouseEvent("click", { metaKey: true }), remote.links[0].text);
-    expect(remote.status).toHaveBeenCalled();
+    expect(remote.links).toBeUndefined();
+    expect(remote.status).not.toHaveBeenCalled();
     expect(sftpStat).not.toHaveBeenCalled();
   });
   it.each([0, 350])("preserves manual tab selection %d ms after initial and repeated link opens", async (returnAfterMs) => {
@@ -71,9 +78,9 @@ describe("terminal local file links", () => {
       useAppStore.getState().setActiveTab("viewer");
       return "viewer";
     });
-    const { links, registration } = setup();
+    const { terminal, registration } = setup();
     for (const callCount of [1, 2]) {
-      links[0].activate(new MouseEvent("click", { ctrlKey: true }), links[0].text);
+      terminalPathMenu(terminal, "report.html", "/tmp", "terminal", vi.fn())[0].onClick();
       await vi.advanceTimersByTimeAsync(returnAfterMs);
       expect(openFile).toHaveBeenCalledTimes(callCount);
       expect(useAppStore.getState().activeTabId).toBe("viewer");

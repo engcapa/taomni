@@ -244,10 +244,16 @@ pub fn run() {
             }
 
             if let Some(main_window_config) = app.config().app.windows.first().cloned() {
-                let builder = WebviewWindowBuilder::from_config(app.handle(), &main_window_config)?
-                    // Required on Linux/Windows for navigator.clipboard.readText().
-                    // Terminal right-click paste and Shift+Insert use that API.
-                    .enable_clipboard_access();
+                let live_registry = windowing::live_window::LiveWindowRegistry::default();
+                let builder = WebviewWindowBuilder::from_config(app.handle(), &main_window_config)?;
+                let builder = windowing::live_window::configure_main_window_live_detach(
+                    app.handle(),
+                    builder,
+                    live_registry.clone(),
+                )
+                // Required on Linux/Windows for navigator.clipboard.readText().
+                // Terminal right-click paste and Shift+Insert use that API.
+                .enable_clipboard_access();
                 let builder = webview_environment::configure(app.handle(), builder);
                 // On macOS use the native traffic-light controls with an overlay
                 // title bar so the window feels native (the frontend reserves a
@@ -261,6 +267,7 @@ pub fn run() {
                     .hidden_title(true);
                 let builder = qa_driver::configure(app.handle(), builder);
                 let main_window = builder.build()?;
+                windowing::live_window::install_main_window_cleanup(&main_window, live_registry);
                 webview_recovery::install(&main_window);
                 windowing::thread_delivery::install_window_cleanup(&main_window);
                 screenshot::prewarm(app.handle());

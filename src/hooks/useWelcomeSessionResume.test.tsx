@@ -106,7 +106,7 @@ describe("useWelcomeSessionResume (V-07)", () => {
 
   it("keeps the result when restored tabs are collected again and refreshes it for changed targets", async () => {
     const initial = record([savedEntry("a")], "saved:a");
-    const recollected = { ...initial, revision: 4, batchId: "batch-2", activeIdentity: null };
+    const recollected = { ...initial, entries: [{ ...savedEntry("a"), displayName: "updated" }], revision: 4, batchId: "batch-2", activeIdentity: null };
     const different = { ...recollected, revision: 5, entries: [savedEntry("b")] };
     for (const snapshot of [initial, recollected, different]) {
       resumeIpcMocks.getWelcomeRunSnapshot.mockResolvedValueOnce({ record: snapshot, legacyCandidate: null, issue: null });

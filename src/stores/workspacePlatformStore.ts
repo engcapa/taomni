@@ -1,3 +1,4 @@
+import { migrateLocalViewerTabs } from "./legacyWorkspaceViewers";
 /**
  * Workspace-first platform state (v6.1 TASK-01).
  *
@@ -56,6 +57,7 @@ export interface WorkspaceIsolatedTab {
   fileViewer?: import("../types").FileViewerTabInfo;
   rootFolderId?: string;
   editorFile?: CodeWorkspaceFileRef;
+  preferredEditor?: "notepad";
   /** Shared Tao Notes document; content remains owned by notes.db. */
   noteId?: string;
   /** Runtime-only library source owned by the editor/provider. */
@@ -290,7 +292,16 @@ export function readPersistedPlatformState(): Pick<PersistedPlatformState, "work
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedPlatformState>;
     const workspaces = Array.isArray(parsed.workspaces) ? parsed.workspaces.filter(isPlatformWorkspace) : [];
-    const ensured = ensureDefaultWorkspace(workspaces);
+    const normalized = ensureDefaultWorkspace(workspaces);
+    let ensured = normalized;
+    if (normalized.some((item) => item.openTabs.some((tab) => tab.kind === "viewer"))) {
+      // A failed backup must leave the old hosts usable and retryable.
+      try {
+        const backup = PLATFORM_WORKSPACES_STORAGE_KEY + ".beforeMixedEditors";
+        if (!window.localStorage.getItem(backup)) window.localStorage.setItem(backup, raw);
+        if (window.localStorage.getItem(backup)) ensured = normalized.map(migrateLocalViewerTabs);
+      } catch { /* Retain the intact original platform snapshot. */ }
+    }
     const activeWorkspaceId = ensured.some((workspace) => workspace.id === parsed.activeWorkspaceId)
       ? String(parsed.activeWorkspaceId)
       : DEFAULT_WORKSPACE_ID;

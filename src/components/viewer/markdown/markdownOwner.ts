@@ -10,6 +10,7 @@ export interface MarkdownAssets {
 }
 
 export interface MarkdownDocumentOwner extends MarkdownAssets {
+  openLink?: (file: string) => Promise<string>;
   onChange: (content: string) => void;
   onSave: () => Promise<unknown> | void;
   onExport?: (kind: MarkdownExportKind, content: string, settings: MarkdownExportSettings) => Promise<MarkdownExportResult>;

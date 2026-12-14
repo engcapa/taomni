@@ -98,10 +98,47 @@ export function connectPdfWorkspace(init, openWorkspacePdf, fonts = null) {
         port.postMessage({ type: "saveFailure", key, message: String(error) });
       });
     }, true);
+    canvas.addEventListener("pdfcraft:export-part", ({ detail }) => {
+      if (!detail || !(detail.bytes instanceof ArrayBuffer)) return;
+      const doc = Number(detail.doc);
+      const revision = Number(detail.revision);
+      const index = Number(detail.index);
+      const count = Number(detail.count);
+      const key = ids.get(doc);
+      if (
+        !key
+        || typeof detail.batchId !== "string"
+        || !detail.batchId
+        || !Number.isSafeInteger(doc)
+        || !Number.isSafeInteger(revision)
+        || !Number.isSafeInteger(index)
+        || !Number.isSafeInteger(count)
+        || index < 0
+        || count < 1
+        || index >= count
+      ) {
+        return;
+      }
+      port.postMessage(
+        {
+          type: "exportPdf",
+          batchId: detail.batchId,
+          key,
+          doc,
+          revision,
+          index,
+          count,
+          name: detail.name,
+          deleteAfter: detail.deleteAfter === true,
+          bytes: detail.bytes,
+        },
+        [detail.bytes],
+      );
+    });
     canvas.addEventListener("pdfcraft:save", ({ detail }) => {
-      // Split and Extract use the web file service, without a document revision.
+      // Legacy web file service export without batch metadata (never implies page deletion).
       if (detail.id == null && detail.saveAs === true && activeKey && detail.bytes instanceof ArrayBuffer) {
-        port.postMessage({ type: "exportPdf", key: activeKey, name: detail.name, bytes: detail.bytes }, [detail.bytes]);
+        port.postMessage({ type: "exportPdf", key: activeKey, name: detail.name, bytes: detail.bytes, legacy: true }, [detail.bytes]);
         return;
       }
       const [doc, revision] = String(detail.id).split(":").map(Number);
@@ -167,6 +204,16 @@ export function connectPdfWorkspace(init, openWorkspacePdf, fonts = null) {
       } else if (data.type === "saveAck") {
         const confirmed = await api().request("taoffice.confirmSave", { doc: data.doc, revision: data.revision });
         return confirmed?.clean === true;
+      } else if (data.type === "confirmExportDelete") {
+        const confirmed = await api().request("taoffice.confirmExportDelete", {
+          doc: data.doc,
+          revision: data.revision,
+          batchId: data.batchId,
+        });
+        return confirmed?.deleted === true;
+      } else if (data.type === "cancelExportBatch") {
+        await api().request("taoffice.cancelExportBatch", { batchId: data.batchId }).catch(() => {});
+        return true;
       } else if (data.type === "draftSnapshot") {
         let bytes;
         const capture = ({ detail }) => { if (detail.request === data.request) bytes = detail.bytes; };

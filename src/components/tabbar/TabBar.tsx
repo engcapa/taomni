@@ -1,3 +1,4 @@
+import { surfaceTabs } from "../../stores/app/tabSurface";
 import { IconButton } from "../ui/IconButton";
 import {
   ChevronDown,
@@ -21,6 +22,7 @@ import { listLocalShells, listWslDistros, type LocalShellOption } from "../../li
 import { getAppPlatform } from "../../lib/runtime";
 import { formatTabSessionInfo } from "../../lib/tabDetails";
 import { filterVisibleTabs, getFilterChipText } from "../../lib/tabFilter";
+import { isSingletonPlaceholderTab } from "../../stores/app/tabSurface";
 import { useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import type { LocalShellSelection, Tab } from "../../types";
@@ -36,10 +38,12 @@ export function TabBar({
   onConnectSession,
   onOpenSessionEditor,
   onDuplicateTab,
+  onDetachTab,
   detailsRevealExternal = false,
 }: TabBarProps) {
   const {
-    tabs,
+    tabs: allTabs,
+    activeSideTab,
     activeTabId,
     setActiveTab,
     removeTab,
@@ -57,6 +61,7 @@ export function TabBar({
     terminalRuntimeByTab,
     cwdByTab,
   } = useAppStore();
+  const tabs = useMemo(() => surfaceTabs(allTabs, activeSideTab), [allTabs, activeSideTab]);
   const sessions = useSessionStore((s) => s.sessions);
   const ctx = useContextMenu();
   const t = useT();
@@ -367,7 +372,7 @@ export function TabBar({
     const isLast = idx === sessionTabs.length - 1;
     const moveToSessionIndex = (index: number) => {
       const target = sessionTabs[index];
-      if (target) moveTabToIndex(tab.id, tabs.findIndex((item) => item.id === target.id));
+      if (target) moveTabToIndex(tab.id, allTabs.findIndex((item) => item.id === target.id));
     };
     ctx.show(e, buildTabContextMenu({
       labels: {
@@ -385,7 +390,7 @@ export function TabBar({
       state: {
         closable: tab.closable,
         canRename: tab.closable,
-        canDuplicate: tab.type !== "welcome" && tab.type !== "servers",
+        canDuplicate: !isSingletonPlaceholderTab(tab),
         pinned: false,
         first: isFirst,
         last: isLast,
@@ -437,6 +442,11 @@ export function TabBar({
       onActivate: () => {
         setDraggedId(tab.id);
         document.body.style.userSelect = "none";
+      },
+      onRelease: (x, y) => {
+        const strip = el.closest('[data-testid="tab-bar"]')?.getBoundingClientRect();
+        if (!strip || !strip.height || useAppStore.getState().activeTabId !== tab.id) return;
+        if (x < 0 || x >= window.innerWidth || y < 0 || y > strip.bottom + 48) onDetachTab?.(tab.id);
       },
       onEnd: () => {
         clearDragState();
@@ -603,7 +613,7 @@ export function TabBar({
         />
       )}
 
-      <div className="flex shrink-0 items-end" data-testid="new-tab-split">
+      {activeSideTab !== "tools" && activeSideTab !== "taoffice-mail" && <div className="flex shrink-0 items-end" data-testid="new-tab-split">
         <IconButton type="button"
           data-testid="new-local-terminal"
           className="taomni-tab"
@@ -625,7 +635,7 @@ export function TabBar({
         >
           <ChevronDown className="w-3 h-3" />
         </IconButton>
-      </div>
+      </div>}
 
       {/* Trailing draggable filler. The open-tabs `⋯` overflow now lives in the
           ControlBar to the right of the tab-action slot (see ControlBar). */}

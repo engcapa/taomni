@@ -17,7 +17,6 @@ import { terminalAtIdlePrompt } from "./buffer";
 import type { TerminalSessionLifetime } from "./sessionContracts";
 import { type TerminalSessionLifecycleContext } from "./sessionContracts";
 
-
 export interface CreateTerminalTransferContext {
   controllerContext: TerminalSessionLifecycleContext;
   lifetime: TerminalSessionLifetime;
@@ -27,21 +26,112 @@ export interface CreateTerminalTransferContext {
   syncAutomationState: () => void;
 }
 
-export function createTerminalTransfer(context: CreateTerminalTransferContext) {
-  const { controllerContext, lifetime, taskExitOscParser, sawEraseSavedLines, term, syncAutomationState } = context;
+export interface TerminalTransferController {
+  zmodem: ZmodemSession;
+  bindConnection: (sessionId: string) => void;
+  unbindConnection: () => void;
+  cancelPendingPrompts: () => void;
+}
+
+export function createTerminalTransfer(
+  context: CreateTerminalTransferContext,
+): TerminalTransferController {
+  const {
+    controllerContext,
+    lifetime,
+    taskExitOscParser,
+    sawEraseSavedLines,
+    term,
+    syncAutomationState,
+  } = context;
+
+  let connectionGeneration = 0;
+  let boundSessionId: string | null = null;
+  let nextConflictOperationId = 1;
+  let activeConflict: {
+    operationId: number;
+    reject: (reason: Error) => void;
+  } | null = null;
+
+  const cancelPendingPrompts = () => {
+    const pending = activeConflict;
+    activeConflict = null;
+    if (pending) {
+      const staleId = pending.operationId;
+      controllerContext.setConflictDialogState((current) =>
+        current?.operationId === staleId ? null : current,
+      );
+      pending.reject(new Error("Transfer interrupted"));
+    }
+  };
+
+  const openConflictDialog = <T extends ConflictAction | SendConflictAction>(
+    mode: "receive" | "send",
+    fileName: string,
+    hasMore: boolean,
+  ): Promise<T> => {
+    cancelPendingPrompts();
+    if (lifetime.destroyed) {
+      return Promise.reject(new Error("Transfer interrupted"));
+    }
+    const operationId = nextConflictOperationId++;
+    const capturedGen = connectionGeneration;
+    return new Promise<T>((resolve, reject) => {
+      let settled = false;
+      const settleReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        if (activeConflict?.operationId === operationId) {
+          activeConflict = null;
+        }
+        reject(err);
+      };
+      activeConflict = { operationId, reject: settleReject };
+      controllerContext.setConflictDialogState({
+        operationId,
+        fileName,
+        hasMore,
+        mode,
+        resolve: (action) => {
+          if (settled) return;
+          if (
+            lifetime.destroyed
+            || capturedGen !== connectionGeneration
+            || activeConflict?.operationId !== operationId
+          ) {
+            settleReject(new Error("Transfer interrupted"));
+            return;
+          }
+          settled = true;
+          activeConflict = null;
+          resolve(action as T);
+        },
+      });
+    });
+  };
 
   // Create the ZMODEM sentry before invoking the backend. The raw output
   // channel can receive early SSH banners before create*Terminal resolves.
   const zmodem = new ZmodemSession(
     (bytes) => {
-      let b64 = "";
-      for (let i = 0;i < bytes.length;i++) b64 += String.fromCharCode(bytes[i]);
+      const expectedGen = connectionGeneration;
+      const expectedSid = boundSessionId;
       const activeSid = controllerContext.sessionIdRef.current;
-      if (!activeSid || controllerContext.connectionStateRef.current !== "connected") {
+      if (
+        lifetime.destroyed
+        || !expectedSid
+        || !activeSid
+        || activeSid !== expectedSid
+        || controllerContext.connectionStateRef.current !== "connected"
+      ) {
         return Promise.reject(new Error("Terminal is not connected"));
       }
-      return writeTerminal(activeSid, btoa(b64)).catch((err) => {
-        console.error(err);
+      let b64 = "";
+      for (let i = 0; i < bytes.length; i++) b64 += String.fromCharCode(bytes[i]);
+      return writeTerminal(expectedSid, btoa(b64)).catch((err) => {
+        if (expectedGen === connectionGeneration && controllerContext.sessionIdRef.current === expectedSid) {
+          console.error(err);
+        }
         throw err;
       });
     },
@@ -52,10 +142,6 @@ export function createTerminalTransfer(context: CreateTerminalTransferContext) {
         let filtered = suppressor ? suppressor.filter(data) : data;
         if (suppressor?.done) controllerContext.injectedInputEchoSuppressorRef.current = null;
         if (filtered.length === 0) return;
-        // xterm normally consumes OSC 633, but PTY/WebView combinations can
-        // deliver a split marker before the parser handler is ready. Parse
-        // the raw stream as a fallback so task plans never wait forever for
-        // an exit event that is already visible in the terminal output.
         const taskExit = taskExitOscParser.feed(filtered);
         for (const exitCode of taskExit.exitCodes) controllerContext.onTaskExitRef.current?.(exitCode);
         filtered = taskExit.data;
@@ -76,9 +162,9 @@ export function createTerminalTransfer(context: CreateTerminalTransferContext) {
             if (lifetime.activityPromptTimer) clearTimeout(lifetime.activityPromptTimer);
             lifetime.activityPromptTimer = setTimeout(() => {
               if (
-                !lifetime.destroyed &&
-                controllerContext.connectionStateRef.current === "connected" &&
-                terminalAtIdlePrompt(term)
+                !lifetime.destroyed
+                && controllerContext.connectionStateRef.current === "connected"
+                && terminalAtIdlePrompt(term)
               ) {
                 if (controllerContext.tabId) {
                   controllerContext.setTerminalRuntime(controllerContext.tabId, {
@@ -90,8 +176,8 @@ export function createTerminalTransfer(context: CreateTerminalTransferContext) {
                 if (controllerContext.installSshCwdIntegrationRef.current) {
                   controllerContext.installSshCwdIntegrationRef.current();
                 } else if (
-                  controllerContext.automationInputSettlingRef.current &&
-                  !controllerContext.injectedInputEchoSuppressorRef.current
+                  controllerContext.automationInputSettlingRef.current
+                  && !controllerContext.injectedInputEchoSuppressorRef.current
                 ) {
                   controllerContext.automationInputSettlingRef.current = false;
                   syncAutomationState();
@@ -124,24 +210,18 @@ export function createTerminalTransfer(context: CreateTerminalTransferContext) {
           return null;
         }
         const names = files.map((f) => f.name).join(", ");
-        controllerContext.setStatusMessage(`Sending ${files.length === 1 ? files[0].name : `${files.length} files (${names})`} via ZMODEM…`);
+        controllerContext.setStatusMessage(
+          `Sending ${files.length === 1 ? files[0].name : `${files.length} files (${names})`} via ZMODEM…`,
+        );
         controllerContext.focusTerminal();
         return files;
       },
       onCheckFileExists: checkFileExists,
       onFileConflict: (fileName, hasMore) =>
-        new Promise<ConflictAction>((resolve) => {
-          controllerContext.setConflictDialogState({ fileName, hasMore, mode: "receive", resolve });
-        }),
+        openConflictDialog<ConflictAction>("receive", fileName, hasMore),
       onSendConflict: (fileName, hasMore) =>
-        new Promise<SendConflictAction>((resolve) => {
-          controllerContext.setConflictDialogState({
-            fileName,
-            hasMore,
-            mode: "send",
-            resolve: resolve as (action: ConflictAction | SendConflictAction) => void,
-          });
-        }),
+        openConflictDialog<SendConflictAction>("send", fileName, hasMore),
+      onCancelPendingPrompts: cancelPendingPrompts,
       onOpenReadStream: readStreamOpen,
       onReadStream: readStreamRead,
       onCloseReadStream: readStreamClose,
@@ -161,5 +241,20 @@ export function createTerminalTransfer(context: CreateTerminalTransferContext) {
       },
     },
   );
-  return { zmodem };
+
+  const bindConnection = (sessionId: string) => {
+    connectionGeneration += 1;
+    boundSessionId = sessionId;
+    cancelPendingPrompts();
+    zmodem.rebindConnection();
+  };
+
+  const unbindConnection = () => {
+    connectionGeneration += 1;
+    boundSessionId = null;
+    cancelPendingPrompts();
+    zmodem.cancel(true);
+  };
+
+  return { zmodem, bindConnection, unbindConnection, cancelPendingPrompts };
 }

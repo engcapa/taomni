@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeMarkdownJump, useMarkdownJump } from "../markdownLinks";
 import { openFile } from "./index";
 import { openPlatformCodeWorkspace } from "../openPlatformCodeWorkspace";
 import { useAppStore } from "../../stores/appStore";
@@ -21,9 +22,35 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("global open file routing", () => {
+  it("publishes a canonical heading before Explorer deactivates the link source", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    vi.mocked(explorerCanonicalPath).mockResolvedValue("/docs/actual.md");
+    let current = true;
+    const stop = useExplorerStore.subscribe((state) => {
+      if (state.activeTabId) current = false;
+    });
+    try {
+      await openFile("/docs/target.md", {
+        context: "markdown-link", mode: "taomni", stillCurrent: () => current,
+        location: { kind: "heading", fragment: "second" },
+      });
+      expect(current).toBe(false);
+      const jump = useMarkdownJump.getState().pending;
+      expect(jump).toMatchObject({ key: "/docs/actual.md", fragment: "second" });
+      expect(consumeMarkdownJump(jump!)).toBe(true);
+      await openFile("/docs/late.md", {
+        context: "markdown-link", mode: "taomni", stillCurrent: () => current,
+        location: { kind: "heading", fragment: "first" },
+      });
+      expect(useMarkdownJump.getState().pending).toBeUndefined();
+    } finally {
+      stop();
+    }
+  });
+
   it("deduplicates racing alias paths and activates the main viewer", async () => {
     vi.mocked(explorerCanonicalPath).mockResolvedValue("/real/document.md");
-    const ids = await Promise.all([openFile({ path: "/alias/a.md" }, { context: "explorer" }), openFile({ path: "/real/document.md" }, { context: "mail" })]);
+    const ids = await Promise.all([openFile({ path: "/alias/a.md" }, { context: "global" }), openFile({ path: "/real/document.md" }, { context: "mail" })]);
     expect(ids[0]).toBe(ids[1]); expect(useAppStore.getState().tabs).toHaveLength(1);
     expect(useAppStore.getState().activeSideTab).toBe("sessions");
   });
@@ -54,14 +81,15 @@ describe("global open file routing", () => {
     await openFile({ path: "/docs/a.txt" }, { context: "explorer" });
     expect(sftpOpenPath).toHaveBeenCalledWith("/docs/a.txt");
     await openFile({ path: "/docs/a.txt" }, { context: "explorer", alternate: true });
-    expect(useExplorerStore.getState().tabs[0].fileWorkspace).toBe("notepad");
+    expect(useExplorerStore.getState().tabs[0].fileWorkspace).toBeUndefined();
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
   });
   it("keeps unclaimed binaries external and opens PDF in a document tab", async () => {
     await openFile({ path: "/docs/a.pdf" }, { context: "explorer", mode: "taomni" });
     await openFile({ path: "/docs/a.bin" }, { context: "explorer", mode: "taomni" });
     expect(sftpOpenPath).toHaveBeenCalledTimes(1);
-    expect(useExplorerStore.getState().tabs[0]).toMatchObject({ fileWorkspace: "taoffice-pdf", fileViewer: { path: "/docs/a.pdf" } });
-    expect(useAppStore.getState().activeSideTab).toBe("taoffice-pdf");
+    expect(useExplorerStore.getState().tabs[0]).toMatchObject({ fileViewer: { path: "/docs/a.pdf", kind: "pdf" } });
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
   });
   it("treats remote text/source copies as read-only, never writable IDE documents", async () => {
     await openFile({ path: "/tmp/example.rs", source: "remote-temp" }, { context: "sftp", mode: "workspace" });
@@ -85,15 +113,15 @@ describe("global open file routing", () => {
     const source = await openFile("/docs/example.rs", { context: "explorer", host: "explorer", mode: "source" });
     const text = await openFile("/docs/notes.txt", { context: "explorer-command" });
     expect(source).not.toBe(text);
-    expect(useExplorerStore.getState().tabs.map((tab) => tab.fileWorkspace)).toEqual(["notepad", "notepad"]);
+    expect(useExplorerStore.getState().tabs.map((tab) => tab.fileWorkspace)).toEqual([undefined, undefined]);
     expect(useExplorerStore.getState().tabs[0].fileViewer).toMatchObject({ path: "/docs/example.rs", kind: "text", mode: "source" });
-    expect(useExplorerStore.getState().activeDocumentTabs.notepad).toBe(text);
-    expect(useAppStore.getState()).toMatchObject({ activeSideTab: "notepad", tabs: [] });
-    expect(await openFile("/docs/example.rs", { context: "recent", mode: "notepad" })).toBe(source);
+    expect(useExplorerStore.getState().activeTabId).toBe(text);
+    expect(useAppStore.getState()).toMatchObject({ activeSideTab: "explorer", tabs: [] });
+    expect(await openFile("/docs/example.rs", { context: "explorer", mode: "notepad" })).toBe(source);
     expect(useExplorerStore.getState().tabs).toHaveLength(2);
   });
   it("keeps independent active tabs for different TaOffice modules", async () => {
-    const excel = await openFile("/docs/budget.xlsx", { context: "explorer", mode: "taoffice" });
+    const excel = await openFile("/docs/budget.xlsx", { context: "global", mode: "taoffice" });
     const visio = await openFile("/docs/diagram.drawio", { context: "recent" });
     expect(useExplorerStore.getState().activeDocumentTabs).toEqual({ "taoffice-excel": excel, "taoffice-visio": visio });
     expect(useAppStore.getState().activeSideTab).toBe("taoffice-visio");
@@ -113,7 +141,7 @@ describe("global open file routing", () => {
     ]);
     expect(state.tabs[0].fileWorkspace).toBeUndefined();
     expect(state.activeDocumentTabs["taoffice-image"]).toBe(editor);
-    expect(useAppStore.getState().activeSideTab).toBe("taoffice-image");
+    expect(useAppStore.getState()).toMatchObject({ activeSideTab: "tools", activeTabId: "taoffice-image" });
   });
   it.each(["CSV", "tsv"])("keeps the %s table preview in Explorer and supports explicit Notepad", async (extension) => {
     const path = `/docs/table.${extension}`;
@@ -123,9 +151,9 @@ describe("global open file routing", () => {
     expect(useAppStore.getState().activeSideTab).toBe("explorer");
 
     const notepad = await openFile(path, { context: "explorer", mode: "notepad" });
-    expect(notepad).not.toBe(preview);
-    expect(useExplorerStore.getState().activeDocumentTabs.notepad).toBe(notepad);
-    expect(useAppStore.getState().activeSideTab).toBe("notepad");
+    expect(notepad).toBe(preview);
+    expect(useExplorerStore.getState().activeTabId).toBe(notepad);
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
   });
   it("does not reroute Explorer double-clicks through a saved workspace association", async () => {
     useAppStore.setState({ activeSideTab: "explorer" });
@@ -142,5 +170,30 @@ describe("global open file routing", () => {
     await openFile({ path: "/project/example.rs" }, { context: "explorer", mode: "workspace" });
     expect(useExplorerStore.getState().tabs).toHaveLength(0);
     expect(openPlatformCodeWorkspace).toHaveBeenCalled();
+  });
+  it("honors global system default for Explorer when no extension association overrides it, while preserving explicit and alternate opens", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    setFileOpenPreferences({ defaultHandler: "system", associations: { md: "taomni" } });
+
+    // No association for .txt -> follows global system default (external open once, zero internal tabs).
+    await openFile({ path: "/docs/plain.txt" }, { context: "explorer" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(sftpOpenPath).toHaveBeenLastCalledWith("/docs/plain.txt");
+    expect(useExplorerStore.getState().tabs).toHaveLength(0);
+
+    // Explicit extension association for .md -> overrides global system default and opens internally.
+    await openFile({ path: "/docs/guide.md" }, { context: "explorer" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(1);
+
+    // Inverse modifier (alternate) on .txt -> flips system default to internal taomni preview.
+    await openFile({ path: "/docs/plain.txt" }, { context: "explorer", alternate: true });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(2);
+
+    // Explicit mode="taomni" on .log -> opens internally despite global system default.
+    await openFile({ path: "/docs/app.log" }, { context: "explorer", mode: "taomni" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(3);
   });
 });

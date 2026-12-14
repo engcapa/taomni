@@ -67,16 +67,16 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - press: {selector: '[data-testid="module-action-disable-taoffice-image"]:enabled', key: Enter}
 - wait_for: '[data-testid="module-action-enable-taoffice-image"]'
-- click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-taoffice-image"]'
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="image-sample.dng"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"]'
 - assert_count: {selector: '[data-testid="taoffice-image-thumbnail"]', equal: 0}
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - press: {selector: '[data-testid="module-action-enable-taoffice-image"]:enabled', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-image"]'
-- click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-taoffice-image"]'
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="image-sample.dng"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="image-sample.dng"]', timeout_sec: 45}
 - eval_readonly:
     expression: >-
@@ -85,7 +85,7 @@ steps:
       document.querySelector('.taoffice-image-canvas').dataset.fit === "true"
     timeout_sec: 10
 - screenshot: image-preview-native.png
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-oversized.heic"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-image-error"]', contains: This HEIC photo exceeds the preview limits., timeout_sec: 45}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/image-damaged.heic', equals: This is not a HEIC image.}

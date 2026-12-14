@@ -1,5 +1,5 @@
-import { isDocumentWorkspace } from "../documentWorkspaces";
 import { useEffect } from "react";
+import { activeDocumentWorkspace } from "../../stores/app/tabSurface";
 import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { EXPLORER_RESTORE_EVENT, EXPLORER_RESTORE_KEY, EXPLORER_TABS_KEY, readExplorerRestoreEnabled, readExplorerTabSnapshot, writeExplorerTabSnapshot } from "./tabRecovery";
@@ -52,8 +52,9 @@ export function useExplorerTabRecovery(): void {
         const foreground = snapshot.foreground === undefined && snapshot.activeTabId
           ? { kind: "main" as const, tabId: snapshot.activeTabId } : snapshot.foreground;
         if (canRestoreForeground && foreground?.kind === "main" && recovered.some((tab) => tab.id === foreground.tabId)) {
+          const targetTab = recovered.find((tab) => tab.id === foreground.tabId);
           useExplorerStore.getState().setActiveTab(foreground.tabId);
-          useAppStore.getState().setActiveSideTab(recovered.find((tab) => tab.id === foreground.tabId)?.fileWorkspace ?? "explorer");
+          useAppStore.getState().setActiveSideTab(targetTab?.fileWorkspace ?? "explorer");
         }
       }
       migrateMainTabs();
@@ -73,7 +74,8 @@ export function useExplorerTabRecovery(): void {
       const explorer = useExplorerStore.getState();
       const app = useAppStore.getState();
       const recoveryId = explorer.tabs.some((tab) => tab.id === explorer.activeTabId) ? explorer.activeTabId : null;
-      const active = isDocumentWorkspace(app.activeSideTab) ? explorer.activeDocumentTabs[app.activeSideTab]
+      const docWs = activeDocumentWorkspace(app);
+      const active = docWs ? explorer.activeDocumentTabs[docWs]
         : app.activeSideTab === "explorer" ? recoveryId : null;
       const foreground = active ? { kind: "main" as const, tabId: active } : null;
       try {
@@ -87,7 +89,13 @@ export function useExplorerTabRecovery(): void {
     });
     const unsubscribeApp = useAppStore.subscribe((state, previous) => {
       if (state.tabs !== previous.tabs) migrateMainTabs();
-      if (state.tabs !== previous.tabs || state.activeSideTab !== previous.activeSideTab) schedule();
+      if (
+        state.tabs !== previous.tabs
+        || state.activeSideTab !== previous.activeSideTab
+        || state.activeTabId !== previous.activeTabId
+      ) {
+        schedule();
+      }
     });
     const preferenceChanged = () => {
       observed = rawSnapshot();

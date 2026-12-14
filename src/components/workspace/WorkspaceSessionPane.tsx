@@ -50,6 +50,8 @@ export interface WorkspaceSessionPaneProps {
   tab: WorkspaceIsolatedTab;
   visible: boolean;
   active?: boolean;
+  hideGitSidebar?: boolean;
+  onLocalCwdChange?: (cwd: string) => void;
   onEditSession?: (sessionId: string) => void;
 }
 
@@ -88,7 +90,7 @@ function SavedWorkspaceSession(props: WorkspaceSessionPaneProps & { session: Ses
   return <WorkspaceProtocolPane {...props} session={access.session} auth={access.auth} password={access.password} />;
 }
 
-function WorkspaceProtocolPane({ workspace, tab, visible, active = visible, session, auth, password, onEditSession }: WorkspaceSessionPaneProps & {
+function WorkspaceProtocolPane({ workspace, tab, visible, active = visible, hideGitSidebar = false, onLocalCwdChange, session, auth, password, onEditSession }: WorkspaceSessionPaneProps & {
   session?: SessionConfig;
   auth?: { method: string; data: string | null };
   password?: string;
@@ -115,7 +117,11 @@ function WorkspaceProtocolPane({ workspace, tab, visible, active = visible, sess
           localShell={session && (protocol === "Local" || protocol === "LocalShell") ? localShellSelectionFromSession(session) : undefined}
           terminalProfile={session ? getSessionTerminalProfile(session.options_json) ?? loadTerminalDefaultProfile() : undefined}
           preserveSessionOnUnmount={false}
-          onCwdChange={(cwd) => { terminalCwd.current = cwd; }}
+          hideGitSidebar={hideGitSidebar}
+          onCwdChange={(cwd) => {
+            terminalCwd.current = cwd;
+            onLocalCwdChange?.(cwd);
+          }}
           explorerToggle={!session || !commandTerminalFromSession(session) ? {
             onOpen: (forceNew) => { void openTerminalExplorer(async () => terminalCwd.current, forceNew, workspace.id); },
           } : undefined}

@@ -1,4 +1,7 @@
 import { useEffect } from "react";
+import { useSessionStore } from "../../stores/sessionStore";
+import { Button } from "../ui/Button";
+import { useT } from "../../lib/i18n";
 import { useAppStore } from "../../stores/appStore";
 import { useMainRailHostStore } from "../../stores/mainRailHostStore";
 import { useWorkspaceUiStore } from "../../stores/workspaceUiStore";
@@ -75,6 +78,8 @@ export function Sidebar({
         // Explorer is a rail-only surface (U6): the old side panel duplicated
         // the in-tab navigation tree and was removed.
         return null;
+      case "taoffice-mail":
+        return <MailSidebar onNewSession={onNewSession} onConnectSession={onConnectSession} onCommand={onCommand} />;
       case "tools":
         return <ToolsPanel onCommand={onCommand} />;
       case "sessions":
@@ -112,4 +117,21 @@ export function Sidebar({
       )}
     </div>
   );
+}
+
+function MailSidebar({ onNewSession, onConnectSession, onCommand }: SidebarProps) {
+  const sessions = useSessionStore((state) => state.sessions);
+  const t = useT();
+  return <nav data-testid="taoffice-mail-accounts" aria-label={t("welcome.mailTitle")}
+    className="flex flex-col gap-1 overflow-auto p-2">
+    <Button data-testid="taoffice-mail-add" onClick={() => onNewSession?.()}>{t("menu.newSession")}</Button>
+    <Button variant="ghost" data-testid="taoffice-mail-unified" onClick={() => onCommand?.("mail-unified")}>
+      {t("tabs.mailUnified")}
+    </Button>
+    {sessions.filter((session) => session.session_type === "Mail").map((session) =>
+      <Button key={session.id} variant="ghost" className="justify-start" title={session.name}
+        data-testid={`taoffice-mail-account-${session.id}`} onClick={() => onConnectSession?.(session)}>
+        <span className="truncate">{session.name}</span>
+      </Button>)}
+  </nav>;
 }

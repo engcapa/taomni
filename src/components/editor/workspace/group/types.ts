@@ -13,7 +13,8 @@ import type {
   LspSemanticToken,
 } from "../../../../lib/editor/lsp";
 import type { GitBlameLine } from "../../../../lib/git";
-import type { EditorGroupId } from "../../../../stores/codeWorkspaceStore";
+import type { EditorGroupId, WorkspaceGroupEntry } from "../../../../stores/codeWorkspaceStore";
+import type { EditorKind, WorkspaceSplitDirection } from "../../../../lib/openFile/editorRouting";
 import type { BreakpointGutterActions, GoToLineRequest } from "../CodeMirrorHost";
 import { type EditorCommandPortRegistration, type EditorContextMenuRequest, type EditorSelectionRange } from "../CodeMirrorHost";
 import type { ClipboardObservationRecord } from "../clipboardObservationContract";
@@ -70,6 +71,7 @@ export interface EditorGroupProps {
 
   groupId: EditorGroupId;
   workspaceInstanceId: string;
+  workspaceId?: string;
   visible: boolean;
   /**
    * ED-REPAIR-008: whether this editor group is the active editor group in the workspace.
@@ -82,10 +84,12 @@ export interface EditorGroupProps {
   lastUsedByKey?: ReadonlyMap<string, number>;
   openOrder: string[];
   openFiles: Record<string, OpenFileViewModel>;
+  workspaceEntries?: Record<string, WorkspaceGroupEntry>;
   activeKey: string | null;
   previewKey: string | null;
   pinnedKeys: string[];
   activeFile: OpenFileViewModel | null;
+  activeWorkspaceEntry?: WorkspaceGroupEntry | null;
   activeMarkdownMode: MarkdownViewMode;
   activeDiagnostics: LspDiagnostic[];
   activeHighlights: LspDocumentHighlight[];
@@ -163,9 +167,16 @@ export interface EditorGroupProps {
   onCloseAll: () => void;
   onSplitRight: (key: string) => void;
   onSplitDown: (key: string) => void;
+  onSplitDirection?: (key: string, direction: WorkspaceSplitDirection) => void;
   /** §8.19.6 move-tab-between-splits; provided only when another leaf exists. */
   onMoveTabToNextSplit?: (key: string) => void;
   onMoveTabToPreviousSplit?: (key: string) => void;
+  onDuplicateTabToNextSplit?: (key: string) => void;
+  onMoveTabFromGroup?: (sourceGroupId: string, key: string) => void;
+  onDuplicateTabFromGroup?: (sourceGroupId: string, key: string) => void;
+  onSplitDropFromGroup?: (sourceGroupId: string, key: string, direction: WorkspaceSplitDirection, duplicate: boolean) => void;
+  onReorderTab?: (key: string, targetIndex: number) => void;
+  onSwitchEntryEditor?: (key: string, targetEditor: EditorKind) => void;
   onCopyPath: (key: string, absolute: boolean) => void;
   onRevealInTree: (key: string) => void;
   onRevealInSystem: (key: string) => void;

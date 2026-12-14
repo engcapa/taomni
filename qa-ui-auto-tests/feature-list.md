@@ -1541,6 +1541,9 @@ components: [MainLayout, MenuBar, Ribbon, QuickConnect, Sidebar, TabBar, StatusB
 files:
 - src/layouts/MainLayout.tsx
 controls:
+- id: network-tools
+  selector: '[data-testid="sidebar-tool-network-tools"]'
+  kind: interactive
   # MainLayout owns layout-level chrome only; menu/ribbon/sidebar/quick-connect testids belong to their own features.
   # Ribbon and QuickConnect are hidden by default and can be enabled from View.
 - id: collapsed-sidebar-rail
@@ -9023,8 +9026,17 @@ files:
   - src/lib/mailUnified.ts
   - src/layouts/MainLayout.tsx
 controls:
+  - id: mail-workspace
+    selector: '[data-testid="taoffice-workspace-mail"]'
+    kind: interactive
+  - id: mail-accounts
+    selector: '[data-testid="taoffice-mail-accounts"]'
+    kind: display
+  - id: mail-add
+    selector: '[data-testid="taoffice-mail-add"]'
+    kind: interactive
   - id: open-unified
-    selector: '[data-testid="sidebar-tool-mail-unified"]'
+    selector: '[data-testid="taoffice-mail-unified"]'
     kind: interactive
   - id: open-unified-menu
     selector: '[data-testid="context-menu-item-mail-unified"]'
@@ -9825,6 +9837,9 @@ files:
   - src-tauri/src/test_results.rs
   - src-tauri/src/dap.rs
 controls:
+  - id: file-error
+    selector: '[data-testid="code-workspace-file-error"]'
+    kind: display
   - id: markdown-preview-surface
     selector: '[data-testid="code-workspace-markdown-preview"]'
     kind: interactive
@@ -9861,9 +9876,6 @@ controls:
   - id: markdown-preview-find-count
     selector: '[data-testid="markdown-search-count"]'
     kind: display
-  - id: sidebar-entry
-    selector: '[data-testid="sidebar-tool-code-workspace"]'
-    kind: interactive
   - id: workspace
     selector: '[data-testid="code-workspace-tab"]'
     kind: display
@@ -11085,6 +11097,27 @@ controls:
     selector: '[data-testid="code-workspace-editor"]'
     kind: display
     optional: true       # CodeMirror host container inside pane
+  - id: mixed-document-tab
+    selector: '[data-editor-tab-key][data-editor-kind]'
+    aliases: ['[data-editor-tab-key$=":quarterly.xlsx"]', '[data-editor-tab-key$=":quarterly.xlsx"][data-active="true"]', '[data-editor-tab-key$=":live.md"][data-active="true"]', '[data-editor-tab-key$=":package.json"]', '[data-editor-tab-key$=":notes.txt"]', '[data-editor-tab-key$=":guide.mdown"]', '[data-editor-tab-key$="repo-b/same.txt"]', '[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]']
+    kind: interactive
+    optional: true
+  - id: workspace-editor-view
+    selector: '[data-testid="workspace-editor-view"]'
+    kind: display
+    optional: true
+  - id: workspace-pdf-group-surface
+    selector: '[data-testid="workspace-pdf-group-surface"]'
+    kind: display
+    optional: true
+  - id: workspace-open-code
+    selector: '[data-testid="notepad-open-code-editor"]'
+    kind: interactive
+    optional: true
+  - id: workspace-json-format
+    selector: '[data-testid="notepad-json-format"]'
+    kind: interactive
+    optional: true
   - id: editor-tab-strip
     selector: '[data-testid="code-workspace-editor-tab-strip"]'
     kind: display
@@ -11093,7 +11126,7 @@ controls:
     selector: '[data-editor-tab-key][data-dirty="true"]'
     kind: display
     optional: true       # unsaved buffer marker (ED-PARITY-008/009 retained-state checks)
-    aliases: ['[data-editor-tab-key][data-active="true"][data-dirty="true"]']
+    aliases: ['[data-editor-tab-key$=":quarterly.xlsx"][data-dirty="true"]', '[data-editor-tab-key][data-active="true"][data-dirty="true"]', '[data-editor-tab-key$=":package.json"][data-dirty="true"]']
   - id: editor-split-layout
     selector: '[data-testid="code-workspace-editor-split"]'
     kind: display
@@ -14863,6 +14896,10 @@ files:
 - src/components/workspace/WorkspaceTabsFilter.tsx
 - src/lib/workspaceTabFilter.ts
 controls:
+- id: mixed-document-close
+  selector: '[data-editor-tab-key] [aria-label^="Close "]'
+  aliases: ['[data-editor-tab-key$="repo-b/same.txt"] [aria-label="Close same.txt"]']
+  kind: interactive
 - id: workspace-switcher-menu-delete
   selector: '[data-testid="workspace-switcher-menu-delete"]'
   kind: interactive
@@ -17201,7 +17238,7 @@ id: F-FILEOPEN-1
 title: Global File Opening and Shared Viewers
 status: implemented
 area: files/viewer
-components: [ViewerShell, TextEditor, ImageViewer, MarkdownEditor, HtmlPreview, FileOpenSettings]
+components: [ViewerShell, LiveWindow, GitSidebar, NotepadEditor, ImageViewer, MarkdownEditor, MarkdownImport, HtmlPreview, FileOpenSettings]
 files:
   - src/components/viewer/ModuleDocumentPane.tsx
   - src/components/viewer/DelimitedDocumentPane.tsx
@@ -17304,6 +17341,53 @@ files:
   - src/components/viewer/markdown/exportDocx.ts
   - src-tauri/src/viewer/mod.rs
 controls:
+  - id: live-window
+    selector: '[data-testid="live-window"]'
+    kind: display
+  - id: git-sidebar
+    selector: '[data-testid="git-sidebar"]'
+    kind: display
+  - id: explorer-terminal-dock
+    selector: '[data-testid="explorer-terminal-dock"]'
+    kind: display
+  - id: live-window-reattach
+    selector: '[data-testid="live-window-reattach"]'
+    kind: interactive
+  - id: live-window-detach
+    selector: '[data-testid="live-window-detach"]'
+    aliases:
+    - '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
+    kind: interactive
+  - id: explorer-context-import-markdown
+    selector: '[data-testid="explorer-context-import-markdown"]'
+    kind: interactive
+  - id: markdown-import
+    selector: '[data-testid="markdown-import"]'
+    kind: interactive
+  - id: git-sidebar-show
+    selector: '[data-testid="git-sidebar-show"]'
+    kind: interactive
+  - id: git-sidebar-hide
+    selector: '[data-testid="git-sidebar-hide"]'
+    kind: interactive
+  - id: terminal-context-sftp
+    selector: '[data-testid="terminal-context-sftp"]'
+    kind: interactive
+  - id: terminal-context-open-file
+    selector: '[data-testid="terminal-context-open-file"]'
+    kind: interactive
+  - id: explorer-terminal-hide
+    selector: '[data-testid="explorer-terminal-hide"]'
+    kind: interactive
+  - id: zmodem-cancel
+    selector: '[data-testid="zmodem-cancel"]'
+    kind: interactive
+  - id: markdown-backlinks
+    selector: '[data-testid="markdown-backlinks"]'
+    kind: interactive
+  - id: markdown-backlinks-list
+    selector: '[data-testid="markdown-backlinks-list"]'
+    kind: display
   - id: file-open-markdown-restrict-remote
     selector: '[data-testid="file-open-markdown-restrict-remote"]'
     kind: interactive

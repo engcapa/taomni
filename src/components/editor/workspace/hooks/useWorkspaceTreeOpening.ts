@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
 import type { CodeWorkspaceFileRef, CodeWorkspaceRootInfo } from "../../../../types";
 import { classifyFile, openFile as openSharedFile } from "../../../../lib/openFile";
+import type { OpenOutcome, WorkspaceOpenRequest } from "../../../../lib/openFile/editorRouting";
 import { fileOpenWorkspaceId } from "../../../../lib/fileOpenContext";
 import { useAppStore } from "../../../../stores/appStore";
 import { absoluteWorkspacePath, fileKey } from "../codeWorkspaceModel";
@@ -19,6 +20,7 @@ export interface UseWorkspaceTreeOpeningContext {
   buffers: ReturnType<typeof useWorkspaceBufferStore>;
   splitLayoutLeaf: ReturnType<typeof useCodeWorkspaceStore.getState>["splitLayoutLeaf"];
   openFile: (ref: CodeWorkspaceFileRef, options?: { preview?: boolean; groupId?: EditorGroupId; activate?: boolean; restoring?: boolean; isCurrent?: () => boolean; }) => Promise<{ canonicalFileKey: string; groupId: string; error: string | null; } | null>;
+  openDocument?: (request: Omit<WorkspaceOpenRequest, "workspaceId" | "workspaceInstanceId"> & { workspaceId?: string }) => Promise<OpenOutcome>;
 }
 
 export function useWorkspaceTreeOpening(context: UseWorkspaceTreeOpeningContext) {
@@ -108,18 +110,28 @@ export function useWorkspaceTreeOpening(context: UseWorkspaceTreeOpeningContext)
     const readScope = readScopeRef.current;
     const root = ref.kind === "root" ? context.rootsRef?.current.find((item) => item.id === ref.rootId) : undefined;
     const path = ref.kind === "loose" ? ref.path : root ? absoluteWorkspacePath(root, ref.path) : undefined;
-    // Text files stay in the workspace editor (IDEA parity: .txt/.json/.yaml
-    // open in the project editor, not a preview viewer). Only kinds the editor
-    // cannot host move to the shared viewer.
     const kind = path ? classifyFile(path) : null;
-    if (path && kind && kind !== "source" && kind !== "text") {
+    if (path && kind && kind !== "source") {
       // Viewer hosts own their own focus and draft lifecycle. Never leave an
       // editor-focus intent/split behind when this open changes host kind.
       treeFocus.pendingTreeOpenIntentRef.current = null;
       if (pendingFocusFrame.current) window.cancelAnimationFrame(pendingFocusFrame.current.id);
       pendingFocusFrame.current = null;
       try {
-        await openSharedFile({ path }, { context: "workspace-tree", workspaceId: fileOpenWorkspaceId(workspaceInstanceId) });
+        if (context.openDocument) {
+          const outcome = await context.openDocument({
+            target: ref,
+            origin: "tree",
+            groupId: options.targetGroupId,
+            split: options.split ? "right" : undefined,
+            preview: options.preview ?? false,
+          });
+          if (outcome.kind === "failed") {
+            useAppStore.getState().setStatusMessage(outcome.detail);
+          }
+        } else {
+          await openSharedFile({ path }, { context: "workspace-tree", workspaceId: fileOpenWorkspaceId(workspaceInstanceId) });
+        }
       } catch (error) {
         useAppStore.getState().setStatusMessage(error instanceof Error ? error.message : String(error));
       }

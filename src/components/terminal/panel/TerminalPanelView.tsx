@@ -347,6 +347,8 @@ export function TerminalPanelView(props: TerminalPanelViewProps) {
           <span className="font-semibold">
             {panel.zmodemState === "receiving" ? panel.t("terminal.zmodemReceiving") : panel.t("terminal.zmodemSending")} {panel.t("terminal.zmodemViaZmodem")}
           </span>
+          <button type="button" className="taomni-btn" data-testid="zmodem-cancel"
+            onClick={() => panel.zmodemRef.current?.cancel()}>{panel.t("common.cancel")}</button>
           {panel.zmodemProgress && (
             <>
               <span className="text-[var(--taomni-text)] taomni-mono">{panel.zmodemProgress.fileName}</span>
@@ -358,7 +360,7 @@ export function TerminalPanelView(props: TerminalPanelViewProps) {
                 <div className="w-32 h-2 rounded bg-[var(--taomni-divider)] overflow-hidden">
                   <div
                     className="h-full bg-[var(--taomni-accent)] motion-safe:transition-[width]"
-                    style={{ width: `${Math.min(100, Math.round(panel.zmodemProgress.bytesTransferred / panel.zmodemProgress.fileSize * 100))}%` }}
+                    style={{ width: `${Math.min(99, Math.floor(panel.zmodemProgress.bytesTransferred / panel.zmodemProgress.fileSize * 100))}%` }}
                   />
                 </div>
               )}
@@ -396,7 +398,8 @@ export function TerminalPanelView(props: TerminalPanelViewProps) {
           hasMore={conflictDialogState.hasMore}
           mode={conflictDialogState.mode}
           onResolve={(action) => {
-            panel.setConflictDialogState(null);
+            const opId = conflictDialogState.operationId;
+            panel.setConflictDialogState((current) => (current?.operationId === opId ? null : current));
             conflictDialogState.resolve(action);
           }}
         />

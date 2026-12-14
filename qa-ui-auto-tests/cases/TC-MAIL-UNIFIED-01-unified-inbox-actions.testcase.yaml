@@ -4,7 +4,7 @@ description: 'TASK-16 (docs-feature/mail-thunderbird-parity-design.md AC-48, DEC
 
   Opens a mail account, delivers a message, opens the separate Unified mail
 
-  tab from the sidebar tools, uses Get mail, and requires the new message in
+  tab from the TaOffice Mail, uses Get mail, and requires the new message in
 
   the unified list with its account badge; opening it and deleting it must
 
@@ -50,8 +50,8 @@ steps:
 - mail_server_deliver:
     count: 1
     prefix: Unified
-- click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-mail-unified"]'
+- wait_for: '[data-testid="taoffice-mail-accounts"]'
+- click: '[data-testid="taoffice-mail-unified"]'
 - wait_for: '[data-testid="mail-unified-tab"]'
 - click: '[data-testid="mail-unified-refresh"]'
 - wait_for:
@@ -74,7 +74,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: 独立的“Unified mail”标签从侧边栏工具打开；Get mail 拉取账户新邮件后，统一列表最上方显示该新邮件（AC-48，DEC-12）。
+    requirement: 独立的“Unified mail”标签从TaOffice Mail打开；Get mail 拉取账户新邮件后，统一列表最上方显示该新邮件（AC-48，DEC-12）。
     actions:
     - 1
     - 2

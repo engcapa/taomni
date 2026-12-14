@@ -14,5 +14,5 @@ export function WorkspaceTerminalTool({ terminalRef, workspaceInstanceId, roots,
   const host = useWorkspaceHost();
   const active = host?.terminalTool?.external ? host.terminalTool.visible : editorActive && (!host || host.editorVisible);
   return <TerminalDockPanel ref={terminalRef} workspaceInstanceId={workspaceInstanceId}
-    roots={roots} defaultCwd={defaultCwd} active={active} />;
+    roots={roots} defaultCwd={defaultCwd} active={active} hideGitSidebar={Boolean(host)} />;
 }

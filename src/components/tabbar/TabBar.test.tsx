@@ -148,6 +148,7 @@ describe("TabBar overflow navigation", () => {
   beforeEach(() => {
     useSessionStore.setState({ sessions: [] });
     useAppStore.setState({
+      activeSideTab: "sessions",
       tabs: Array.from({ length: 12 }, (_, index) => makeTab(index)),
       activeTabId: "tab-0",
       multiExecActive: false,
@@ -450,6 +451,7 @@ describe("TabBar overflow navigation", () => {
         { id: "welcome", type: "welcome", title: "Welcome", closable: false },
         { id: "servers", type: "servers", title: "Local servers", closable: true },
       ],
+      activeSideTab: "tools",
       activeTabId: "servers",
     });
     renderTabBar();

@@ -92,7 +92,7 @@ export function HistoryPopover(props: Props) {
       </div>
     </>}
     {deleteError ? <p role="alert">{deleteError}</p> : null}
-    <div className="tao-home-history-footer"><button type="button" onClick={() => closeAfter(props.onNewThread)}>{tr("＋ 新 Tao 对话")}</button><button type="button" data-testid="tao-home-history-restore" disabled={!props.onRestore} onClick={() => closeAfter(() => props.onRestore?.())}>{tr("↺ 恢复上次会话")}</button></div>
+    <div className="tao-home-history-footer"><button type="button" onClick={() => closeAfter(props.onNewThread)}>{tr("＋ 新 Tao 对话")}</button>{props.onRestore && <button type="button" data-testid="tao-home-history-restore" onClick={() => closeAfter(() => props.onRestore?.())}>{tr("↺ 恢复上次会话")}</button>}</div>
     {deleteTarget ? <ConfirmDialog title={tr("删除对话")} message={tr("确定删除对话“{title}”及其消息吗？此操作无法撤销。", { title: title(deleteTarget.title, threads.indexOf(deleteTarget), "对话") })} confirmLabel={tr("删除")} cancelLabel={tr("取消")} danger onCancel={() => { setDeleteTarget(null); deleteTrigger.current?.focus(); }} onConfirm={() => void confirmDelete()} /> : null}
   </div>;
 }

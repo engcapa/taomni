@@ -1,0 +1,56 @@
+id: TC-SURFACE-003
+title: Explorer opens an address as an embedded editable document and reattaches its live window
+covers: [F-FILEOPEN-1]
+tags: [p1, explorer, ui-contract]
+ui_standard: [UI-PAT-15, UI-WIN-01]
+modes: [native]
+fixtures: [reset_db, file_open_files]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-local-document
+- host_write_file:
+    path: ${fixture.file_open_root}/draft.txt
+    text: Unsaved test document
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}/draft.txt'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-platform-view"] [data-testid="notepad-workbench"] .cm-content'
+- click: '[data-testid="notepad-workbench"] .cm-content'
+- press: {selector: '[data-testid="notepad-workbench"] .cm-content', key: x}
+- wait_for: '[data-testid="file-viewer"][data-dirty="true"]'
+- click: '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
+- switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="file-viewer"][data-dirty="true"] [data-testid="notepad-workbench"]'
+- switch_window: {selector: '[data-testid="side-tab-explorer"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-dirty="true"] [data-testid="notepad-workbench"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: DOCUMENT
+    ui_standard: [UI-PAT-15]
+    requirement: Enter a local file path and edit it in Explorer.
+    actions: [3, 4, 6, 7, 8, 10, 11]
+    checkpoints:
+    - {step: 9, expectation: Explorer hosts the Notepad editor.}
+    - {step: 12, expectation: Typing marks the document dirty.}
+    results: [9, 12]
+  - id: DETACH
+    ui_standard: [UI-WIN-01]
+    requirement: Move an edited document to another window and back without saving or dropping changes.
+    actions: [13, 14, 16]
+    checkpoints:
+    - {step: 15, expectation: The child has the unsaved document.}
+    - {step: 17, expectation: Explorer has the same dirty editor after reattachment.}
+    results: [15, 17]
+  visual:
+  - check: Inspect editor and toolbar in each window.
+    method: manual
+    reason: Desktop appearance depends on platform.
+  native:
+  - check: Switch real windows with a local document.
+    method: automated
+    reason: Exercises native file and window ownership.

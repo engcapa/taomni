@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, Save } from "lucide-react";
+import { stripMarkdownExtension } from "../../lib/markdownLinks";
+import { listNotes } from "../../lib/notes";
+import { openNoteWorkspace } from "../../lib/notes/notesWorkspaceNavigation";
 import { useNotesContentStore } from "../../stores/notesContentStore";
 import { useWorkspacePlatformStore, type WorkspaceIsolatedTab } from "../../stores/workspacePlatformStore";
 import { useAppStore } from "../../stores/appStore";
@@ -52,10 +55,10 @@ export function NotesWorkspaceDocument({ tab, visible, onCommandsChange }: { tab
     saving: doc.saving, dirty: doc.dirty, revision: 0, readOnly: doc.error === "missing",
     large: false, truncated: false, chunkOffset: 0, nextOffset: 0, eof: true,
   } : null, [doc, noteId, path, t]);
-  const markdownOwner = useMemo(() => createNoteMarkdownOwner({ filename: () => {
+  const markdownOwner = useMemo(() => ({ openLink: openLinkedNote, ...createNoteMarkdownOwner({ filename: () => {
     const title = useNotesContentStore.getState().documents[noteId]?.title || "note";
     return `${title.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")}.md`;
-  }, onChange: changeBody, onSave: save }), [noteId, changeBody, save]);
+  }, onChange: changeBody, onSave: save }) }), [noteId, changeBody, save]);
   const markdownMode: MarkdownMode = mode === "edit" ? "source" : mode === "preview" ? "live" : "split";
   const onMarkdownMode = (value: MarkdownMode) => {
     const next = value === "source" ? "edit" : value === "live" ? "preview" : "split";
@@ -101,11 +104,24 @@ export function NotesWorkspaceDocument({ tab, visible, onCommandsChange }: { tab
     <NoteContentStatus noteId={noteId} />
     {!doc && <p className="p-3 text-xs">{t("notes.loading")}</p>}
     {doc && file && <div data-testid="notes-workspace-editor" className="fv min-h-0 flex-1">
-      <MarkdownEditor document={file} owner={markdownOwner} requestedMode={markdownMode} onModeChange={onMarkdownMode} onError={report} />
+      <MarkdownEditor active={visible} document={file} owner={markdownOwner} requestedMode={markdownMode} onModeChange={onMarkdownMode} onError={report} />
     </div>}
     <div data-testid="notes-workspace-status" className="flex shrink-0 gap-3 border-t border-[var(--taomni-divider)] px-2 py-1 text-ui-small text-[var(--taomni-text-muted)]">
       <span>Markdown</span><span>{t(doc?.saving ? "notes.savingContent" : doc?.dirty ? "notes.modifiedContent" : "notes.savedContent")}</span>
       <span>{t("notes.sharedContent")}</span>
     </div>
   </div>;
+}
+
+async function openLinkedNote(file: string) {
+  const normalized = file.replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!normalized || normalized.includes("/") || normalized.includes("..")) {
+    throw new Error("Invalid note link " + file);
+  }
+  const name = stripMarkdownExtension(normalized);
+  const notes = await listNotes({ limit: 1000 });
+  const matches = notes.filter((note) => note.id === name || note.title === name);
+  if (matches.length !== 1) throw new Error((matches.length ? "Ambiguous note " : "Note not found ") + name);
+  await openNoteWorkspace(matches[0]);
+  return "note:" + matches[0].id;
 }

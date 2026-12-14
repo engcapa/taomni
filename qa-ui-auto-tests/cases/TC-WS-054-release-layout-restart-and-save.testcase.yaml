@@ -28,6 +28,7 @@ fixtures:
 - workspace_explorer
 - release_build_required
 timeout_sec: 300
+ui_standard: [UI-TAB-03]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-canvas-crash
@@ -107,7 +108,7 @@ steps:
 - assert_count:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 1
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":README.md"]'
 - press:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     key: Mod+a
@@ -353,9 +354,10 @@ steps:
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-file-editor"]'
-- assert_count:
-    selector: '[data-testid="workspace-tab"]'
-    equal: 4
+- eval_readonly:
+    timeout_sec: 20
+    expression: >-
+      document.querySelectorAll('[data-testid\u003d"code-workspace-editor-tab-strip"] [data-editor-tab-key]').length === 4
 - assert_no_runtime_errors: null
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="platform-layout-grid"]'
@@ -401,7 +403,7 @@ steps:
 - assert_count:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 1
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":README.md"]'
 - assert_text_equals:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     equals: QA_RELEASE_CANVAS_SAVED
@@ -414,6 +416,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-TAB-03]
     requirement: Release toolbar Grid/Split/Single works on four real files and saving writes the exact draft bytes.
     actions:
     - 21
@@ -597,7 +600,7 @@ verification:
     - 143
     checkpoints:
     - step: 124
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-tab\"]", "equal": 4}}'
+      expectation: All four editor tabs are restored inside the workspace.
     - step: 125
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 128

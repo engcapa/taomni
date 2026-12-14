@@ -83,6 +83,7 @@ requires_plugin:
   TC-MODULES-102: mfa
   TC-TAOFFICE-033: taoffice-pdf
   TC-TAOFFICE-034: taoffice-pdf
+  TC-WS-ED-005: taoffice-pdf
   TC-TAOFFICE-039: taoffice-ppt
   TC-TAOFFICE-040: taoffice-ppt
   TC-TAOFFICE-068: taoffice-ppt
@@ -252,6 +253,11 @@ opt_in:
         - TAOMNI_QA_AGNES_KEY
         reason: Agnes key is not provisioned; the Agnes regression is opt-in
 cases:
+- TC-SURFACE-001
+- TC-SURFACE-002
+- TC-SURFACE-003
+- TC-SURFACE-004
+- TC-MD-911
 - TC-CALC-001
 - TC-CALC-002
 - TC-CALC-003
@@ -656,6 +662,11 @@ cases:
 - TC-FILE-OPEN-005
 - TC-FILE-OPEN-006
 - TC-FILE-OPEN-052
+- TC-WS-ED-001
+- TC-WS-ED-002
+- TC-WS-ED-003
+- TC-WS-ED-004
+- TC-WS-ED-005
 - TC-FILE-OPEN-053
 - TC-TAO-HOME-001
 - TC-TAO-HOME-002

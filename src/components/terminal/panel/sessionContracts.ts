@@ -29,6 +29,7 @@ export interface TerminalSessionLifecycleContext {
   compositionBufferRef: import("react").RefObject<Uint8Array<ArrayBufferLike>[]>;
   isMac: boolean;
   latestCwdRef: import("react").RefObject<string | null>;
+  setObservedCwd?: (cwd: string | null) => void;
   cwdCallbackRef: import("react").RefObject<((cwd: string) => void) | undefined>;
   tabId: string | undefined;
   setTerminalRuntime: (tabId: string, patch: Partial<import("../../../stores/appStore").TerminalRuntimeInfo> | null) => void;
@@ -72,7 +73,7 @@ export interface TerminalSessionLifecycleContext {
   zmodemSaveDirRef: import("react").RefObject<string | undefined>;
   selectZmodemSendFiles: () => Promise<ZmodemSendFile[]>;
   focusTerminal: () => void;
-  setConflictDialogState: import("react").Dispatch<import("react").SetStateAction<{ fileName: string; hasMore: boolean; mode: "receive" | "send"; resolve: (action: ConflictAction | SendConflictAction) => void; } | null>>;
+  setConflictDialogState: import("react").Dispatch<import("react").SetStateAction<{ operationId: number; fileName: string; hasMore: boolean; mode: "receive" | "send"; resolve: (action: ConflictAction | SendConflictAction) => void; } | null>>;
   pendingMfaRequestIdRef: import("react").RefObject<string | null>;
   setMfaPrompt: import("react").Dispatch<import("react").SetStateAction<SshAuthPromptPayload | null>>;
   setRegisteredSessionId: import("react").Dispatch<import("react").SetStateAction<string | null>>;

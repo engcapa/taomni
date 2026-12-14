@@ -35,6 +35,7 @@ export {
   type EditorSplitOrientation,
   type RightPaneTabId,
   type ShellChromeState,
+  type WorkspaceGroupEntry,
 } from "./codeWorkspace/model";
 
 export { createDefaultCodeWorkspaceUi, createEditorGroup } from "./codeWorkspace/defaults";

@@ -1,14 +1,12 @@
 import {
   Calculator,
   GitBranch,
-  Inbox,
   Image,
   Film,
   KeyRound,
   Network,
   Server,
   Shield,
-  FileText,
   Wrench,
 } from "lucide-react";
 import { officeToolWorkspaces } from "../../lib/documentWorkspaces";
@@ -18,11 +16,6 @@ import type { ReactNode } from "react";
 import { useT } from "../../lib/i18n";
 import type { AppCommand } from "../menubar/commands";
 
-/**
- * Tools mode list. Every entry mirrors a main-menu Tools item and its
- * `data-testid` (`sidebar-tool-code-workspace` opens Workspaces mode with the
- * legacy Code Workspace surface so existing TC-064/065 navigation still works).
- */
 export function ToolsPanel({ onCommand }: { onCommand?: (command: AppCommand) => void }) {
   const t = useT();
   const items: Array<{
@@ -54,18 +47,6 @@ export function ToolsPanel({ onCommand }: { onCommand?: (command: AppCommand) =>
       label: t("menu.gitRepository"),
       icon: <GitBranch className="w-4 h-4 shrink-0" />,
       testId: "sidebar-tool-git",
-    },
-    {
-      id: "code-workspace",
-      label: t("menu.codeWorkspace"),
-      icon: <FileText className="w-4 h-4 shrink-0" />,
-      testId: "sidebar-tool-code-workspace",
-    },
-    {
-      id: "mail-unified",
-      label: t("tabs.mailUnified"),
-      icon: <Inbox className="w-4 h-4 shrink-0" />,
-      testId: "sidebar-tool-mail-unified",
     },
     {
       id: "mfa",

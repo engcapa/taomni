@@ -89,6 +89,24 @@ class NativeFileDialogTests(unittest.TestCase):
 
 
 class GlobalEntryContracts(unittest.TestCase):
+    def test_terminal_context_click_carries_its_own_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = SimpleNamespace(
+                execute=Mock(return_value={"x": 20, "y": 40, "hit": True}),
+                request=Mock(), endpoint=lambda path: path,
+            )
+            ctx = SimpleNamespace(case_dir=Path(tmp), session=session)
+            with patch("qa_ui_auto.deadline.budget_time.sleep"):
+                terminal_file_link.native(ctx, {"selector": "#terminal", "action": "context"})
+            calls = session.request.call_args_list
+            self.assertEqual(calls[-2].args[2]["actions"][0]["actions"], [
+                {"type": "pointerMove", "origin": "viewport", "x": 20, "y": 40, "duration": 0},
+                {"type": "pointerDown", "button": 2},
+                {"type": "pointerUp", "button": 2},
+            ])
+            self.assertEqual(calls[-1].args, ("DELETE", "/actions"))
+
+
     def test_native_terminal_click_uses_one_synchronized_pointer_with_modifier_and_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             session=SimpleNamespace(execute=Mock(return_value={'x':20,'y':40,'width':800,'height':400,'hit':True}),request=Mock(),endpoint=lambda path:path)
@@ -153,6 +171,18 @@ class GlobalEntryContracts(unittest.TestCase):
                 client.close.assert_called_once()
 
 
+def math_paragraph():
+    return (
+        '<w:p><w:r><w:t>Math: </w:t></w:r>'
+        '<m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e>'
+        '<m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath>'
+        '<w:r><w:t> and </w:t></w:r>'
+        '<m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num>'
+        '<m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath>'
+        '<w:r><w:t>.</w:t></w:r></w:p>'
+    )
+
+
 class MarkdownNativeArtifactsTests(unittest.TestCase):
     def setUp(self):
         temporary=tempfile.TemporaryDirectory();self.addCleanup(temporary.cleanup)
@@ -184,7 +214,7 @@ class MarkdownNativeArtifactsTests(unittest.TestCase):
         drawing.rectangle((10,10,120,80),fill=(219,234,254));drawing.rectangle((160,10,280,80),fill=(220,252,231));drawing.rectangle((320,10,470,80),fill=(254,243,199));diagram.save(diagram_png,format='PNG')
         from qa_ui_auto.markdown_docx_quality import NS
         namespaces = ' '.join(f'xmlns:{key}="{uri}"' for key, uri in NS.items())
-        document = f'''<w:document {namespaces}><w:body><w:p><w:r><w:t>File open Markdown Rendered bold</w:t></w:r></w:p>
+        document = f'''<w:document {namespaces}><w:body>{math_paragraph()}<w:p><w:r><w:t>File open Markdown Rendered bold</w:t></w:r></w:p>
           <w:p><w:r><w:drawing><wp:inline><wp:extent cx="1371600" cy="285750"/><wp:docPr title="Diagram"/>
           <a:graphic><a:blip r:embed="diagram"/></a:graphic></wp:inline></w:drawing></w:r></w:p></w:body></w:document>'''
         with zipfile.ZipFile(docx,'w') as archive:
@@ -223,7 +253,10 @@ class MarkdownNativeArtifactsTests(unittest.TestCase):
 
         docx = self.exports / 'normalized.docx'
         with zipfile.ZipFile(docx, 'w') as archive:
-            archive.writestr('word/document.xml', '<document>File open Markdown Rendered bold</document>')
+            from qa_ui_auto.markdown_docx_quality import NS
+            namespaces = ' '.join(f'xmlns:{key}="{uri}"' for key, uri in NS.items())
+            archive.writestr('word/document.xml', f'<w:document {namespaces}><w:body>{math_paragraph()}'
+                             '<w:p><w:r><w:t>File open Markdown Rendered bold</w:t></w:r></w:p></w:body></w:document>')
             archive.writestr('word/media/original.png', (self.source.parent / 'assets/pixel.png').read_bytes())
             archive.writestr('word/media/pasted.png', asset.read_bytes())
         artifacts.check_artifact('docx', docx, self.source, self.manifest)

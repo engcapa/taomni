@@ -18,8 +18,7 @@ export function looseIdForPath(path: string): string {
 }
 
 export function basename(path: string): string {
-  const parts = path.split("/");
-  return parts[parts.length - 1] || path;
+  return pathName(path, path);
 }
 
 export function parentPath(path: string): string {

@@ -373,9 +373,24 @@
 - `[data-testid="code-workspace-flat-file"]` — interactive [optional] — F25.5.tree-flat-file-row
 - `[data-testid="code-workspace-editor-pane"]` — display — F25.5.editor-pane
 - `[data-testid="code-workspace-editor"]` — display [optional] — F25.5.editor-host
+- `[data-editor-tab-key][data-editor-kind]` — interactive [optional] — F25.5.mixed-document-tab
+  ↳ `[data-editor-tab-key$=":quarterly.xlsx"]` — alias
+  ↳ `[data-editor-tab-key$=":quarterly.xlsx"][data-active="true"]` — alias
+  ↳ `[data-editor-tab-key$=":live.md"][data-active="true"]` — alias
+  ↳ `[data-editor-tab-key$=":package.json"]` — alias
+  ↳ `[data-editor-tab-key$=":notes.txt"]` — alias
+  ↳ `[data-editor-tab-key$=":guide.mdown"]` — alias
+  ↳ `[data-editor-tab-key$="repo-b/same.txt"]` — alias
+  ↳ `[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]` — alias
+- `[data-testid="workspace-editor-view"]` — display [optional] — F25.5.workspace-editor-view
+- `[data-testid="workspace-pdf-group-surface"]` — display [optional] — F25.5.workspace-pdf-group-surface
+- `[data-testid="notepad-open-code-editor"]` — interactive [optional] — F25.5.workspace-open-code
+- `[data-testid="notepad-json-format"]` — interactive [optional] — F25.5.workspace-json-format
 - `[data-testid="code-workspace-editor-tab-strip"]` — display [optional] — F25.5.editor-tab-strip
 - `[data-editor-tab-key][data-dirty="true"]` — display [optional] — F25.5.editor-tab-dirty
+  ↳ `[data-editor-tab-key$=":quarterly.xlsx"][data-dirty="true"]` — alias
   ↳ `[data-editor-tab-key][data-active="true"][data-dirty="true"]` — alias
+  ↳ `[data-editor-tab-key$=":package.json"][data-dirty="true"]` — alias
 - `[data-testid="code-workspace-editor-split"]` — display [optional] — F25.5.editor-split-layout
 - `[data-editor-group-id="primary"] [data-testid="code-workspace-editor-tab-strip"]` — interactive [optional] — F25.5.editor-leaf-primary-tab-strip
 - `[data-editor-group-id="secondary"]` — display [optional] — F25.5.editor-leaf-secondary-pane
@@ -681,6 +696,7 @@
 
 ## code-workspace/execution (F25.1)
 
+- `[data-testid="code-workspace-file-error"]` — display — F25.1.file-error
 - `[data-testid="code-workspace-markdown-preview"]` — interactive — F25.1.markdown-preview-surface
 - `button[title="Edit"]` — interactive — F25.1.markdown-preview-mode-edit
 - `button[title="Preview"]` — interactive — F25.1.markdown-preview-mode-preview
@@ -693,7 +709,6 @@
 - `[aria-label="Previous match"]` — interactive — F25.1.markdown-preview-find-previous
 - `[aria-label="Close preview search"]` — interactive — F25.1.markdown-preview-find-close
 - `[data-testid="markdown-search-count"]` — display — F25.1.markdown-preview-find-count
-- `[data-testid="sidebar-tool-code-workspace"]` — interactive — F25.1.sidebar-entry
 - `[data-testid="code-workspace-tab"]` — display — F25.1.workspace
 - `[data-testid="code-workspace-git-panel-toggle"]` — interactive [optional] — F25.1.git-panel-toggle
   ↳ `[data-testid="code-workspace-tool-rail-git"]` — alias
@@ -1514,6 +1529,22 @@
 
 ## files/viewer (F-FILEOPEN-1)
 
+- `[data-testid="live-window"]` — display — F-FILEOPEN-1.live-window
+- `[data-testid="git-sidebar"]` — display — F-FILEOPEN-1.git-sidebar
+- `[data-testid="explorer-terminal-dock"]` — display — F-FILEOPEN-1.explorer-terminal-dock
+- `[data-testid="live-window-reattach"]` — interactive — F-FILEOPEN-1.live-window-reattach
+- `[data-testid="live-window-detach"]` — interactive — F-FILEOPEN-1.live-window-detach
+  ↳ `[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]` — alias
+- `[data-testid="explorer-context-import-markdown"]` — interactive — F-FILEOPEN-1.explorer-context-import-markdown
+- `[data-testid="markdown-import"]` — interactive — F-FILEOPEN-1.markdown-import
+- `[data-testid="git-sidebar-show"]` — interactive — F-FILEOPEN-1.git-sidebar-show
+- `[data-testid="git-sidebar-hide"]` — interactive — F-FILEOPEN-1.git-sidebar-hide
+- `[data-testid="terminal-context-sftp"]` — interactive — F-FILEOPEN-1.terminal-context-sftp
+- `[data-testid="terminal-context-open-file"]` — interactive — F-FILEOPEN-1.terminal-context-open-file
+- `[data-testid="explorer-terminal-hide"]` — interactive — F-FILEOPEN-1.explorer-terminal-hide
+- `[data-testid="zmodem-cancel"]` — interactive — F-FILEOPEN-1.zmodem-cancel
+- `[data-testid="markdown-backlinks"]` — interactive — F-FILEOPEN-1.markdown-backlinks
+- `[data-testid="markdown-backlinks-list"]` — display — F-FILEOPEN-1.markdown-backlinks-list
 - `[data-testid="file-open-markdown-restrict-remote"]` — interactive — F-FILEOPEN-1.file-open-markdown-restrict-remote
 - `[data-testid="markdown-image-proxy-mode"]` — interactive — F-FILEOPEN-1.markdown-image-proxy-mode
 - `[data-testid="markdown-image-custom-proxy-panel"] input[aria-label="Proxy host"]` — interactive — F-FILEOPEN-1.markdown-image-proxy-host
@@ -3001,7 +3032,10 @@
 
 ## mail/unified (F-MAIL-20)
 
-- `[data-testid="sidebar-tool-mail-unified"]` — interactive — F-MAIL-20.open-unified
+- `[data-testid="taoffice-workspace-mail"]` — interactive — F-MAIL-20.mail-workspace
+- `[data-testid="taoffice-mail-accounts"]` — display — F-MAIL-20.mail-accounts
+- `[data-testid="taoffice-mail-add"]` — interactive — F-MAIL-20.mail-add
+- `[data-testid="taoffice-mail-unified"]` — interactive — F-MAIL-20.open-unified
 - `[data-testid="context-menu-item-mail-unified"]` — interactive [optional] — F-MAIL-20.open-unified-menu
 - `[data-testid="mail-unified-tab"]` — display — F-MAIL-20.unified-tab
   ↳ `[data-plugin-slug="mail"][data-plugin-kind="unified"] [data-testid="mail-unified-tab"]` — alias
@@ -3025,6 +3059,7 @@
 
 ## main (F1.2)
 
+- `[data-testid="sidebar-tool-network-tools"]` — interactive — F1.2.network-tools
 - `[data-testid="collapsed-sidebar-rail"]` — interactive [optional] — F1.2.collapsed-sidebar-rail
 - `[data-testid="expanded-sidebar-panel"]` — display [optional] — F1.2.expanded-sidebar-panel
 - `[data-testid="sidebar-tool-window-rail"]` — display [optional] — F1.2.sidebar-tool-window-rail
@@ -3276,6 +3311,8 @@
 
 ## main/workspace-platform (F-WS-2)
 
+- `[data-editor-tab-key] [aria-label^="Close "]` — interactive — F-WS-2.mixed-document-close
+  ↳ `[data-editor-tab-key$="repo-b/same.txt"] [aria-label="Close same.txt"]` — alias
 - `[data-testid="workspace-switcher-menu-delete"]` — interactive [optional] — F-WS-2.workspace-switcher-menu-delete
 - `[data-testid="workspace-root-current"]` — interactive [optional] — F-WS-2.workspace-root-current
 - `[data-testid="workspace-root-new"]` — interactive [optional] — F-WS-2.workspace-root-new

@@ -125,7 +125,14 @@ export async function invokeViewer(command: string, args: Record<string, unknown
         invokeViewer("viewer_create_temp", { fileName, bytes: new Uint8Array(data) }));
     }
     case "viewer_stat": {
+      const root = typeof args?.root === "string" && args.root.trim() ? args.root.replace(/\\/g, "/").replace(/\/+$/, "") : "";
       const stat = await vfsStat(path);
+      if (root) {
+        const normPath = stat.path.replace(/\\/g, "/").replace(/\/+$/, "");
+        if (normPath !== root && !normPath.startsWith(root + "/")) {
+          throw new Error("permission: Link outside workspace");
+        }
+      }
       return { path: stat.path, size: stat.size, mtime: stat.mtime, mime: mime(path), isFile: stat.fileType === "file" };
     }
     case "viewer_read_text": return read(path, Number(args.maxBytes ?? VIEWER_TEXT_EDIT_LIMIT), args.encoding as string | undefined);

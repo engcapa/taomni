@@ -17,7 +17,7 @@ export function useWorkspaceHostCanvas(host: WorkspaceHostIntegration | undefine
     const currentUi = () => selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
     const ui = currentUi();
     const keys = requested.paneFiles.map(fileKey);
-    if (keys.some((key) => !ui.openFiles[key] || ui.openFiles[key].loading)) return;
+    if (keys.some((key) => !ui.workspaceEntries[key] && !ui.openFiles[key] || ui.openFiles[key]?.loading)) return;
     lastRequest.current = request;
     const layoutChanged = previousLayout.current !== requested.canvasLayout;
     previousLayout.current = requested.canvasLayout;

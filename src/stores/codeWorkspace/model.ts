@@ -6,6 +6,9 @@ import { type LayoutNode } from "../../components/editor/workspace/recursiveLayo
 import type { QuickDocContent } from "../../components/editor/workspace/referenceDocumentation";
 import type { AnyWorkspaceTabPolicy } from "../../components/editor/workspace/workspaceTabPolicy";
 import type { LspDocumentSymbol } from "../../lib/editor/lsp";
+import type { FileKind } from "../../lib/openFile/classifyFile";
+import type { EditorKind, Location, WorkspaceSplitDirection } from "../../lib/openFile/editorRouting";
+import type { CodeWorkspaceFileRef } from "../../types";
 
 export type BottomDockTabId =
   | "problems"
@@ -57,6 +60,33 @@ export interface CodeWorkspaceEditorGroupState {
   activeKey: string | null;
   previewKey: string | null;
   pinnedKeys: string[];
+}
+
+/**
+ * Mixed-editor entry metadata for documents in any editor group (§3.1).
+ * Code entries pair with `openFiles[entryKey]`; non-code entries (Notepad,
+ * Markdown, TaOffice module, table, image, html, archive) live here without
+ * manufacturing empty `OpenFileState` buffers.
+ */
+export interface WorkspaceGroupEntry {
+  entryKey: string;
+  ref: CodeWorkspaceFileRef;
+  path: string;
+  docKey: string;
+  title: string;
+  subtitle: string;
+  editor: EditorKind;
+  explicitEditor?: EditorKind;
+  providerSlug?: string;
+  providerUnavailableReason?: string;
+  readOnlyReason?: string;
+  source?: "local" | "remote-temp" | "mail-attachment";
+  fileKind?: FileKind;
+  unsupportedBinary?: boolean;
+  /** Stable viewId per leaf group so moving tabs preserves view identity. */
+  viewIdByGroup?: Record<string, string>;
+  /** Pending location jump requested by search, backlink, or navigation; applied once then cleared. */
+  pendingLocation?: Location & { seq?: number };
 }
 
 export type CodeWorkspaceFileKeyChanges = Record<string, string | null>;
@@ -118,6 +148,8 @@ export interface CodeWorkspaceInstanceUi {
   /** Monotonic layout revision (§8.26.3 AA2 / ED-TABS-001) incremented on every layout mutation. */
   layoutRevision: number;
   openFiles: Record<string, OpenFileState>;
+  /** Mixed-editor group entries keyed by entryKey (§3.1 / TASK-04). */
+  workspaceEntries: Record<string, WorkspaceGroupEntry>;
   /** Per-open-file LSP sync/diagnostics map. */
   lspFiles: Record<string, LspFileState>;
 }
@@ -156,6 +188,13 @@ export interface CodeWorkspaceStoreState {
     leafId: string,
     orientation: "horizontal" | "vertical",
     newFileKey?: string,
+    placement?: "before" | "after",
+  ) => void;
+  splitLayoutLeafDirection: (
+    instanceId: string,
+    leafId: string,
+    direction: WorkspaceSplitDirection,
+    newFileKey?: string,
   ) => void;
   closeLayoutLeaf: (instanceId: string, leafId: string) => void;
   moveLayoutTab: (
@@ -164,6 +203,18 @@ export interface CodeWorkspaceStoreState {
     targetLeafId: string,
     fileKey: string,
   ) => void;
+  duplicateLayoutTab: (
+    instanceId: string,
+    sourceLeafId: string,
+    targetLeafId: string,
+    fileKey: string,
+  ) => void;
+  reorderLayoutTab: (
+    instanceId: string,
+    leafId: string,
+    fileKey: string,
+    targetIndex: number,
+  ) => void;
   setLeafActiveTab: (instanceId: string, leafId: string, fileKey: string | null) => void;
   closeLayoutTabInLeaf: (
     instanceId: string,
@@ -171,6 +222,14 @@ export interface CodeWorkspaceStoreState {
     fileKey: string,
     policy?: AnyWorkspaceTabPolicy,
     lastUsedByKey?: ReadonlyMap<string, number>,
+  ) => void;
+  upsertWorkspaceEntry: (instanceId: string, entry: WorkspaceGroupEntry) => void;
+  removeWorkspaceEntry: (instanceId: string, entryKey: string) => void;
+  setWorkspaceEntryEditor: (
+    instanceId: string,
+    entryKey: string,
+    editor: EditorKind,
+    explicit?: boolean,
   ) => void;
   setMarkdownMode: (instanceId: string, fileKey: string, mode: "edit" | "preview" | "split") => void;
   replaceFileState: (instanceId: string, replacement: CodeWorkspaceFileStateReplacement) => void;

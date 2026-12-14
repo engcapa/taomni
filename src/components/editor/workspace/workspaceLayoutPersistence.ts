@@ -1,3 +1,4 @@
+import { mixedLayoutKey, readMixedLayout, writeMixedLayout, type LayoutEntries } from "./documents/mixedLayout";
 import type { CodeWorkspaceFileRef, CodeWorkspaceLooseFileInfo } from "../../../types";
 import type {
   BottomDockTabId,
@@ -130,6 +131,7 @@ export interface WorkspaceLayoutSnapshotV1 {
 
 export interface WorkspaceLayoutSnapshotV2 {
   version: 2;
+  entries?: LayoutEntries;
   bottomDockOpen: boolean;
   bottomDockTab: BottomDockTabId;
   rightPaneOpen: boolean;
@@ -522,13 +524,20 @@ export function normalizeWorkspaceLayoutSnapshot(value: unknown): WorkspaceLayou
 export function readWorkspaceLayoutSnapshot(workspaceInstanceId: string): WorkspaceLayoutSnapshotV2 | null {
   if (!workspaceInstanceId || typeof window === "undefined") return null;
   try {
+    let recovered = false;
+    try {
+      const mixed = readMixedLayout(workspaceInstanceId);
+      if (mixed) return { ...normalizeWorkspaceLayoutSnapshot(mixed), entries: mixed.entries, layoutRecovered: mixed.layoutRecovered };
+    } catch { recovered = true; }
     const rawV2 = window.localStorage.getItem(storageKeyV2(workspaceInstanceId));
     if (rawV2) {
-      return normalizeWorkspaceLayoutSnapshot(JSON.parse(rawV2));
+      const snapshot = normalizeWorkspaceLayoutSnapshot(JSON.parse(rawV2));
+      return recovered ? { ...snapshot, layoutRecovered: true } : snapshot;
     }
     const rawV1 = window.localStorage.getItem(storageKeyV1(workspaceInstanceId));
     if (rawV1) {
-      return normalizeWorkspaceLayoutSnapshot(JSON.parse(rawV1));
+      const snapshot = normalizeWorkspaceLayoutSnapshot(JSON.parse(rawV1));
+      return recovered ? { ...snapshot, layoutRecovered: true } : snapshot;
     }
     return null;
   } catch {
@@ -539,7 +548,7 @@ export function readWorkspaceLayoutSnapshot(workspaceInstanceId: string): Worksp
 export function writeWorkspaceLayoutSnapshot(
   workspaceInstanceId: string,
   snapshot: WorkspaceLayoutSnapshot,
-  options?: { onIssue?: (message: string) => void },
+  options?: { onIssue?: (message: string) => void; entries?: LayoutEntries },
 ): void {
   if (!workspaceInstanceId || typeof window === "undefined") return;
   try {
@@ -562,9 +571,16 @@ export function writeWorkspaceLayoutSnapshot(
       );
       return;
     }
-    window.localStorage.setItem(storageKeyV2(workspaceInstanceId), JSON.stringify(normalized));
+    const entries = options?.entries ?? snapshot.entries;
+    if (entries || window.localStorage.getItem(mixedLayoutKey(workspaceInstanceId))) {
+      const saved = entries ?? readMixedLayout(workspaceInstanceId)?.entries ?? {};
+      const keys = new Set(Object.values(normalized.editorGroups).flatMap((group) => group.openOrder));
+      writeMixedLayout(workspaceInstanceId, normalized, Object.fromEntries(Object.entries(saved).filter(([key]) => keys.has(key))));
+    } else {
+      window.localStorage.setItem(storageKeyV2(workspaceInstanceId), JSON.stringify(normalized));
+    }
   } catch {
-    // localStorage may be unavailable in restricted webviews.
+    options?.onIssue?.("Editor layout could not be saved. The previous snapshot was retained.");
   }
 }
 

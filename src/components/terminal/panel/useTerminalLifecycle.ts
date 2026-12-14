@@ -18,6 +18,7 @@ export interface UseTerminalLifecycleContext {
   commands: ReturnType<typeof useTerminalCommands>;
   interaction: ReturnType<typeof useTerminalInteraction>;
   gitToggle: { cwd: string | null; onOpen: () => void; } | undefined;
+  sftpToggle?: import("./types").TerminalPanelProps["sftpToggle"];
   explorerToggle?: import("./types").TerminalPanelProps["explorerToggle"];
   tabId: string | undefined;
   initialCwd: string | undefined;
@@ -39,6 +40,7 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
     commands,
     interaction,
     gitToggle,
+    sftpToggle,
     explorerToggle,
     tabId,
     initialCwd,
@@ -97,7 +99,9 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
     effectiveReadOnly,
     openSearch: interaction.openSearch,
     gitToggle,
+    sftpToggle,
     explorerToggle,
+    localCwd: panel.isLocal ? panel.latestCwdRef : undefined,
     gitState: interaction.gitState,
     increaseFontSize: commands.increaseFontSize,
     decreaseFontSize: commands.decreaseFontSize,
@@ -163,8 +167,10 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
   }, [effectiveReadOnly]);
 
   useEffect(() => {
-    if (initialCwd) panel.latestCwdRef.current = initialCwd;
-  }, [initialCwd]);
+    if (initialCwd) {
+      panel.setObservedCwd(initialCwd);
+    }
+  }, [initialCwd, panel.setObservedCwd]);
 
   useEffect(() => {
     if (cwdRequestToken === 0 || cwdRequestToken === panel.lastCwdRequestTokenRef.current) return;
@@ -248,6 +254,7 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
     compositionBufferRef: panel.compositionBufferRef,
     isMac,
     latestCwdRef: panel.latestCwdRef,
+    setObservedCwd: panel.setObservedCwd,
     cwdCallbackRef: panel.cwdCallbackRef,
     tabId,
     setTerminalRuntime: panel.setTerminalRuntime,

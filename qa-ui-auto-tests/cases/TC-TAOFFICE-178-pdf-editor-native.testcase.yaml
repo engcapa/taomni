@@ -23,12 +23,12 @@ steps:
 - wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
-- click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
-- press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-pdf"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"]'
+- assert_visible: '[data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, title: Open file, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/report.pdf'}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="report.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - pdfcraft_insert_page: null

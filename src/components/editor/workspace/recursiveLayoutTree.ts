@@ -21,6 +21,8 @@ export {
   splitLeafNode,
   closeLeafNode,
   moveTabBetweenLeaves,
+  duplicateTabBetweenLeaves,
+  reorderTabInLeaf,
   setLeafActiveTab,
   equalizeLeafParentSplit,
   stretchLeafInTree,
@@ -29,6 +31,6 @@ export {
 
 export { validateLayoutTree, validateTreeGroupConsistency } from "./layoutTree/validation";
 
-export { atomicSplitLeaf, commitLayoutMutation, atomicCloseLeaf, atomicMoveTab, atomicSetLeafActiveTab, atomicCloseTabInLeaf } from "./layoutTree/transactions";
+export { atomicSplitLeaf, commitLayoutMutation, atomicCloseLeaf, atomicMoveTab, atomicDuplicateTab, atomicReorderTab, atomicSetLeafActiveTab, atomicCloseTabInLeaf } from "./layoutTree/transactions";
 
 export { migrateLayoutV1toV2, remapLayoutTreeKeys } from "./layoutTree/persistence";

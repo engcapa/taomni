@@ -1,3 +1,4 @@
+import { entryProtected } from "../documents/entryProtection";
 import { workspaceReadFile, workspaceReadLooseFile } from "../../../../lib/editor/workspace";
 import { lspReadUriContents, type LspDocumentDescriptor } from "../../../../lib/editor/lsp";
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type CodeWorkspaceEditorGroupState, type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
@@ -6,6 +7,7 @@ import { workspaceFileIdentity } from "../workspaceRecovery";
 import { enforceTabPolicy, pushClosedTab, buildReopenTreeRoute, type ClosedTabEntry, type WorkspaceTabPolicyV3 } from "../workspaceTabPolicy";
 import { findLeafNode } from "../recursiveLayoutTree";
 import { confirmAppDialog } from "../../../../lib/appDialogs";
+import { guardWorkspaceViewerClose } from "../documents/workspaceViewer";
 import { WorkspaceResourceRecoveryCoordinator, type ResourceCleanupHandlers, type ResourceCleanupOutcome } from "../workspaceResourceRecoveryCoordinator";
 import type { CodeWorkspaceFileRef, CodeWorkspaceLooseFileInfo, CodeWorkspaceRootInfo } from "../../../../types";
 import { type LibraryBufferInfo, type LspFileState, type MarkdownViewMode, type OpenFileState, errorMessage, fileKey, fileMeta, makeLibraryFile, makeLoadingFile, normalizeEditorText } from "../codeWorkspaceModel";
@@ -102,7 +104,7 @@ export function createOpenFile(controllerContext: OpenFileContext) {
           let previewKey = group.previewKey;
           const effectivePreview = options.preview && controllerContext.tabPolicyRef.current.previewMode;
           if (!alreadyOpen) {
-            if (effectivePreview && controllerContext.tabPolicyRef.current.reusePreview && previewKey && previewKey !== key && !group.pinnedKeys.includes(previewKey)) {
+            if (effectivePreview && controllerContext.tabPolicyRef.current.reusePreview && previewKey && previewKey !== key && !group.pinnedKeys.includes(previewKey) && !entryProtected(latestUi, previewKey)) {
               nextOrder = nextOrder.filter((entry) => entry !== previewKey);
             }
             if (controllerContext.tabPolicyRef.current.openPosition === "after-active") {
@@ -138,7 +140,7 @@ export function createOpenFile(controllerContext: OpenFileContext) {
               entryKey,
               {
                 key: entryKey,
-                dirty: !!controllerContext.openFilesRef.current[entryKey]?.dirty,
+                dirty: entryProtected(latestUi, entryKey),
                 pinned: groupAfter.pinnedKeys.includes(entryKey),
                 preview: groupAfter.previewKey === entryKey,
                 lastUsedAt: 1_000_000 - controllerContext.mruFileKeysRef.current.indexOf(entryKey),
@@ -338,12 +340,13 @@ export function createCloseFile(controllerContext: CloseFileContext) {
     ) => {
       const currentUi = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), controllerContext.workspaceInstanceId);
       const group = currentUi.editorGroups[groupId];
-      if (!group.openOrder.includes(key)) return;
+      if (!group?.openOrder.includes(key)) return;
       const file = controllerContext.openFilesRef.current[key];
+      const entry = currentUi.workspaceEntries[key];
       const usedByOtherGroup = Object.values(currentUi.editorGroups).some(
         (candidate) => candidate.id !== groupId && candidate.openOrder.includes(key),
       );
-      if (file?.dirty && !usedByOtherGroup && !options.discard) {
+      if ((!entry || entry.editor === "code") && file?.dirty && !usedByOtherGroup && !options.discard) {
         const confirmed = await confirmAppDialog({
           title: "Close file",
           message: `Discard unsaved changes in ${file.subtitle}?`,
@@ -351,10 +354,20 @@ export function createCloseFile(controllerContext: CloseFileContext) {
           danger: true,
         });
         if (!confirmed) return;
+      } else if (entry && entry.editor !== "code" && !options.discard) {
+        const decision = guardWorkspaceViewerClose(entry, controllerContext.workspaceInstanceId, groupId, usedByOtherGroup);
+        if (decision && !(await decision)) return;
       }
+      const live = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), controllerContext.workspaceInstanceId);
+      if (!live.editorGroups[groupId]?.openOrder.includes(key)
+        || live.workspaceEntries[key]?.docKey !== entry?.docKey
+        || live.workspaceEntries[key]?.editor !== entry?.editor
+        || live.workspaceEntries[key]?.viewIdByGroup?.[groupId] !== entry?.viewIdByGroup?.[groupId]
+        || (file && controllerContext.openFilesRef.current[key]?.documentRevision !== file.documentRevision)) return;
       const lastUsedMap = new Map(controllerContext.mruFileKeysRef.current.map((k, idx) => [k, 1_000_000 - idx]));
       controllerContext.closeLayoutTabInLeaf(controllerContext.workspaceInstanceId, groupId, key, controllerContext.tabPolicyRef.current, lastUsedMap);
-      if (usedByOtherGroup) return;
+      if (Object.values(live.editorGroups).some((candidate) =>
+        candidate.id !== groupId && candidate.openOrder.includes(key))) return;
 
       const coordinator = controllerContext.resourceRecoveryCoordinatorRef.current;
       const closedTree = currentUi.layoutTreeV2;
@@ -362,12 +375,13 @@ export function createCloseFile(controllerContext: CloseFileContext) {
       const pendingClosedFile: PendingClosedFile | null = file
         ? { cleanup: null, didCloseCompleted: false }
         : null;
-      const closedTabEntry: ClosedTabEntry | null = file
+      const closedRef = file?.ref ?? entry?.ref;
+      const closedTabEntry: ClosedTabEntry | null = closedRef
         ? {
-            fileIdentity: workspaceFileIdentity(file.ref),
-            ref: file.ref,
-            title: file.title,
-            subtitle: file.subtitle,
+            fileIdentity: workspaceFileIdentity(closedRef),
+            ref: closedRef,
+            title: file?.title ?? entry?.title ?? key,
+            subtitle: file?.subtitle ?? entry?.subtitle ?? key,
             leafPath: [groupId],
             closedAt: Date.now(),
             location: {
@@ -430,6 +444,7 @@ export function createCloseFile(controllerContext: CloseFileContext) {
             delete next[key];
             return next;
           });
+          useCodeWorkspaceStore.getState().removeWorkspaceEntry(controllerContext.workspaceInstanceId, key);
         },
         history: () => {
           // History was published with the committed layout above. Keeping

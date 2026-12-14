@@ -3,10 +3,14 @@ import { useContextMenu } from "../../../ContextMenu";
 import { useElementResizeFrame } from "../../../../hooks/useElementResizeFrame";
 import { computeEditorTabScrollState, editorTabScrollStep, ensureChildVisibleScrollLeft, setScrollLeft, type EditorTabScrollState } from "../editorTabScroll";
 import { DEFAULT_WORKSPACE_TAB_POLICY_V3, orderTabsForDisplay, type TabEvictionMeta } from "../workspaceTabPolicy";
+import type { WorkspaceGroupEntry } from "../../../../stores/codeWorkspaceStore";
+import { canSwitchEditorToCode, type EditorKind, type WorkspaceSplitDirection } from "../../../../lib/openFile/editorRouting";
 
 export interface UseEditorGroupTabsContext {
   openOrder: string[];
   openFiles: Record<string, import("../editorGroupTypes").OpenFileViewModel>;
+  workspaceEntries?: Record<string, WorkspaceGroupEntry>;
+  dirtyKeys?: ReadonlySet<string>;
   pinnedKeys: string[];
   previewKey: string | null;
   lastUsedByKey: ReadonlyMap<string, number> | undefined;
@@ -20,8 +24,11 @@ export interface UseEditorGroupTabsContext {
   onCopyPath: (key: string, absolute: boolean) => void;
   onSplitRight: (key: string) => void;
   onSplitDown: (key: string) => void;
+  onSplitDirection?: (key: string, direction: WorkspaceSplitDirection) => void;
   onMoveTabToNextSplit: ((key: string) => void) | undefined;
   onMoveTabToPreviousSplit: ((key: string) => void) | undefined;
+  onDuplicateTabToNextSplit?: ((key: string) => void) | undefined;
+  onSwitchEntryEditor?: ((key: string, targetEditor: EditorKind) => void) | undefined;
   onPin: (key: string, pinned: boolean) => void;
   onRevealInTree: (key: string) => void;
   onRevealInSystem: (key: string) => void;
@@ -33,6 +40,8 @@ export function useEditorGroupTabs(context: UseEditorGroupTabsContext) {
   const {
     openOrder,
     openFiles,
+    workspaceEntries,
+    dirtyKeys,
     pinnedKeys,
     previewKey,
     lastUsedByKey,
@@ -46,8 +55,11 @@ export function useEditorGroupTabs(context: UseEditorGroupTabsContext) {
     onCopyPath,
     onSplitRight,
     onSplitDown,
+    onSplitDirection,
     onMoveTabToNextSplit,
     onMoveTabToPreviousSplit,
+    onDuplicateTabToNextSplit,
+    onSwitchEntryEditor,
     onPin,
     onRevealInTree,
     onRevealInSystem,
@@ -68,14 +80,14 @@ export function useEditorGroupTabs(context: UseEditorGroupTabsContext) {
     for (const key of openOrder) {
       map.set(key, {
         key,
-        dirty: !!openFiles[key]?.dirty,
+        dirty: Boolean(openFiles[key]?.dirty || dirtyKeys?.has(key)),
         pinned: pinnedKeys.includes(key),
         preview: previewKey === key,
         lastUsedAt: lastUsedByKey?.get(key) ?? 0,
       });
     }
     return map;
-  }, [openOrder, openFiles, pinnedKeys, previewKey, lastUsedByKey]);
+  }, [openOrder, openFiles, dirtyKeys, pinnedKeys, previewKey, lastUsedByKey]);
 
   const pinnedSet = useMemo(() => new Set(pinnedKeys), [pinnedKeys]);
 
@@ -157,7 +169,13 @@ export function useEditorGroupTabs(context: UseEditorGroupTabsContext) {
       { label: "Copy Path", onClick: () => onCopyPath(key, true) },
       { label: "Copy Relative Path", onClick: () => onCopyPath(key, false) },
       { separator: true, label: "" },
+      ...(onSplitDirection ? [
+        { label: "Split Left", onClick: () => onSplitDirection(key, "left") },
+      ] : []),
       { label: "Split Right", onClick: () => onSplitRight(key) },
+      ...(onSplitDirection ? [
+        { label: "Split Up", onClick: () => onSplitDirection(key, "up") },
+      ] : []),
       { label: "Split Down", onClick: () => onSplitDown(key) },
       ...(onMoveTabToNextSplit ? [
         { label: "Move Tab to Next Split", onClick: () => onMoveTabToNextSplit(key) },
@@ -165,6 +183,27 @@ export function useEditorGroupTabs(context: UseEditorGroupTabsContext) {
       ...(onMoveTabToPreviousSplit ? [
         { label: "Move Tab to Previous Split", onClick: () => onMoveTabToPreviousSplit(key) },
       ] : []),
+      ...(onDuplicateTabToNextSplit ? [
+        { label: "Duplicate Tab to Next Split", onClick: () => onDuplicateTabToNextSplit(key) },
+      ] : []),
+      ...(() => {
+        const entry = workspaceEntries?.[key];
+        if (!entry || !onSwitchEntryEditor) return [];
+        const canCode = entry.fileKind ? canSwitchEditorToCode(entry.fileKind) : false;
+        if (entry.editor !== "code" && canCode && !entry.readOnlyReason) {
+          return [
+            { separator: true, label: "" },
+            { label: "Open with Code Editor", onClick: () => onSwitchEntryEditor(key, "code") },
+          ];
+        }
+        if (entry.editor === "code" && entry.fileKind === "text") {
+          return [
+            { separator: true, label: "" },
+            { label: "Open with Tao Notepad", onClick: () => onSwitchEntryEditor(key, "notepad") },
+          ];
+        }
+        return [];
+      })(),
       { separator: true, label: "" },
       { label: pinned ? "Unpin Tab" : "Pin Tab", onClick: () => onPin(key, !pinned) },
       { separator: true, label: "" },
