@@ -30,7 +30,9 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_visible: '[data-testid="taoffice-craft-copy-only"]'
-- craft_canvas_point: {x: 55, y: 190}
+# The iframe can report ready before the worksheet accepts its first click.
+- click_craft_canvas_text: {name: excel-sort-initial-row, contains: Monitor}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_paste: 'Totals!B2'
 - craft_canvas_keys: {keys: [Enter, F10, a, s, s, Escape]}
@@ -70,20 +72,21 @@ verification:
   - id: native-table-sort-roundtrip
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04]
     requirement: Signed native GridCraft dismisses Custom Sort on Escape, sorts QuarterlyTotals ascending by Q4 with Undo and Redo, writes an independent sorted copy with rewritten formulas while preserving quarterly.xlsx, and reopens cleanly.
-    actions: [23, 24, 25, 26, 28, 30, 32, 35, 36, 40, 44]
-    results: [22, 27, 29, 31, 33, 34, 37, 38, 39, 45, 46]
+    actions: [23, 25, 26, 27, 29, 31, 33, 36, 37, 41, 45]
+    results: [22, 24, 28, 30, 32, 34, 35, 38, 39, 40, 46, 47]
     checkpoints:
     - {step: 22, expectation: Opening quarterly.xlsx displays copy-only protection.}
-    - {step: 27, expectation: Cancelling Custom Sort with Escape keeps focus in the GridCraft frame.}
-    - {step: 29, expectation: Sort Ascending marks the workbook dirty.}
-    - {step: 31, expectation: Undo restores the clean state.}
-    - {step: 33, expectation: Redo reapplies the sorted row order.}
-    - {step: 34, expectation: Original quarterly.xlsx remains untouched before Save.}
-    - {step: 37, expectation: Saving writes quarterly-sorted.xlsx and clears dirty state.}
-    - {step: 38, expectation: "Independent OOXML readback confirms B2=8, C2=B2*2 (16), B3=12, C3=B3*2 (24)."}
-    - {step: 39, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
-    - {step: 45, expectation: Reopening quarterly-sorted.xlsx loads cleanly in signed GridCraft.}
-    - {step: 46, expectation: Reopened sheet displays Monitor.}
+    - {step: 24, expectation: Clicking the rendered Monitor row focuses the signed GridCraft frame.}
+    - {step: 28, expectation: Cancelling Custom Sort with Escape keeps focus in the GridCraft frame.}
+    - {step: 30, expectation: Sort Ascending marks the workbook dirty.}
+    - {step: 32, expectation: Undo restores the clean state.}
+    - {step: 34, expectation: Redo reapplies the sorted row order.}
+    - {step: 35, expectation: Original quarterly.xlsx remains untouched before Save.}
+    - {step: 38, expectation: Saving writes quarterly-sorted.xlsx and clears dirty state.}
+    - {step: 39, expectation: "Independent OOXML readback confirms B2=8, C2=B2*2 (16), B3=12, C3=B3*2 (24)."}
+    - {step: 40, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
+    - {step: 46, expectation: Reopening quarterly-sorted.xlsx loads cleanly in signed GridCraft.}
+    - {step: 47, expectation: Reopened sheet displays Monitor.}
   visual:
   - {check: "Reopened sorted workbook", method: automated, reason: "OCR artifact captures the reopened sorted worksheet."}
   native:
