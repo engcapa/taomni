@@ -74,8 +74,7 @@ def click(ctx, args):
 
 def verify(ctx, args, *, click_text=False):
     allowed = {"contains", "name", "language", "region", "action", "occurrence", "offset"} if click_text else {"contains", "pattern", "name", "language", "region"}
-    if not click_text:
-        allowed.add("relative_region")
+    allowed.add("relative_region")
     if not isinstance(args, dict) or set(args) - allowed:
         raise StepError("assert_craft_canvas_text expects contains or pattern, name and optional language and region")
     expected, pattern_text, name = args.get("contains"), args.get("pattern"), args.get("name")

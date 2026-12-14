@@ -64,7 +64,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly-filtered.xlsx"]', timeout_sec: 12}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly-filtered.xlsx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: excel-filtered-reopen, contains: Monitor}
+- assert_craft_canvas_text: {name: excel-filtered-reopen, contains: Monitor, relative_region: {x: 0, y: 0.16, width: 0.28, height: 0.28}}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
