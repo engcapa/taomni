@@ -355,6 +355,9 @@ export function NotepadEditor({
     }
   };
 
+  // EditorView.observer.win can contain sandboxed Office frames. Keep that
+  // object graph out of React's prop inspection and resolve the live pane on click.
+  const getPrimaryView = useCallback(() => viewsRef.current[0], []);
   const focusActiveEditor = useCallback(() => {
     const active = viewsRef.current[useNotepadStore.getState().docs[docKey]?.activePane ?? 0] ?? viewsRef.current[0];
     active?.focus();
@@ -450,7 +453,7 @@ export function NotepadEditor({
       <FloatingPanels
         activeDocKey={docKey}
         content={document.content}
-        primaryView={viewsRef.current[0]}
+        getPrimaryView={getPrimaryView}
         onInsertChar={(ch) => void actions.sessionAndMacroHelpers.insertChar(ch)}
         onSelectDoc={(doc) => viewerTabHost.activateDoc(doc.docKey, { host: doc.host, workspaceId: doc.workspaceId })}
         onCloseDoc={(doc) => viewerTabHost.closeDoc(doc.docKey, { host: doc.host, workspaceId: doc.workspaceId })}
@@ -596,7 +599,7 @@ export function NotepadEditor({
             side="bottom"
             activeDocKey={docKey}
             content={document.content}
-            primaryView={viewsRef.current[0]}
+            getPrimaryView={getPrimaryView}
             onInsertChar={(ch) => void actions.sessionAndMacroHelpers.insertChar(ch)}
             onSelectDoc={(doc) => viewerTabHost.activateDoc(doc.docKey, { host: doc.host, workspaceId: doc.workspaceId })}
             onCloseDoc={(doc) => viewerTabHost.closeDoc(doc.docKey, { host: doc.host, workspaceId: doc.workspaceId })}
@@ -608,7 +611,7 @@ export function NotepadEditor({
           side="right"
           activeDocKey={docKey}
           content={document.content}
-          primaryView={viewsRef.current[0]}
+          getPrimaryView={getPrimaryView}
           onInsertChar={(ch) => void actions.sessionAndMacroHelpers.insertChar(ch)}
           onSelectDoc={(doc) => viewerTabHost.activateDoc(doc.docKey, { host: doc.host, workspaceId: doc.workspaceId })}
           onCloseDoc={(doc) => viewerTabHost.closeDoc(doc.docKey, { host: doc.host, workspaceId: doc.workspaceId })}

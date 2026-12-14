@@ -59,11 +59,13 @@ verification:
   - id: workspace-file-tab-ownership
     ui_standard: [UI-SRF-01, UI-TAB-03]
     requirement: The workspace restores the same worksheet tab alongside ordinary files. A standalone view opened through Explorer can close while the original workspace editor keeps its unsaved changes and can save them.
-    actions: [11, 14, 27, 30, 38, 42]
-    results: [12, 16, 28, 29, 31, 39, 44, 45]
+    actions: [11, 14, 17, 19, 20, 27, 30, 38, 42]
+    results: [12, 16, 18, 21, 28, 29, 31, 39, 44, 45]
     checkpoints:
     - {step: 12, expectation: A repeat double-click activates the same worksheet tab.}
     - {step: 16, expectation: Edited workbook is dirty in Workspace.}
+    - {step: 18, expectation: The text document opens beside the dirty workbook.}
+    - {step: 21, expectation: Markdown activates after focusing Notepad while the worksheet frame stays mounted.}
     - {step: 28, expectation: Explorer opens the same workbook in standalone Excel.}
     - {step: 29, expectation: The standalone view carries no dirty indicator.}
     - {step: 31, expectation: Closing the standalone view leaves the workspace draft alone.}

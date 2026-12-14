@@ -14,7 +14,7 @@ import { SearchResultsPanel } from "./SearchResultsPanel";
 export interface PanelHostProps {
   activeDocKey: string;
   content: string;
-  primaryView: EditorView | null;
+  getPrimaryView: () => EditorView | null;
   onInsertChar: (ch: string) => void;
   onSelectDoc: (doc: HostedDocRef) => void;
   onCloseDoc: (doc: HostedDocRef) => void;
@@ -85,10 +85,10 @@ interface PanelBodyProps extends PanelHostProps {
   id: NotepadPanelId;
 }
 
-function PanelBody({ id, activeDocKey, content, primaryView, onInsertChar, onSelectDoc, onCloseDoc, onJumpHit }: PanelBodyProps) {
+function PanelBody({ id, activeDocKey, content, getPrimaryView, onInsertChar, onSelectDoc, onCloseDoc, onJumpHit }: PanelBodyProps) {
   const label = useViewerLabels();
   const { results, resultsTitle, setSearchResults } = useNotepadStore();
-  if (id === "minimap") return <DocumentMapPanel content={content} view={primaryView} />;
+  if (id === "minimap") return <DocumentMapPanel content={content} getView={getPrimaryView} />;
   if (id === "doclist") {
     return <DocumentListPanel activeDocKey={activeDocKey} onSelectDoc={onSelectDoc} onCloseDoc={onCloseDoc} />;
   }
