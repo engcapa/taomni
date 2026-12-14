@@ -248,6 +248,22 @@ class CraftCanvasTextTests(unittest.TestCase):
                         "region": {"x": 0, "y": -28, "width": 135, "height": 28},
                     })
 
+    def test_relative_assertion_retries_tinted_form_value_with_automatic_segmentation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = MagicMock(case_dir=Path(tmp), dry_run=False)
+            ctx.session.execute.return_value = dict(
+                left=0, top=0, right=800, bottom=600, width=800, height=600,
+            )
+            ctx.session.screenshot.side_effect = lambda path: Image.new("RGB", (800, 600)).save(path)
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output",
+                       side_effect=["Contact", "Contact", "Contact\nFirst revision"]) as ocr:
+                craft_canvas_text.verify(ctx, {
+                    "name": "contact", "contains": "First revision",
+                    "relative_region": dict(x=0.28, y=0.20, width=0.45, height=0.32),
+                })
+            self.assertEqual(ocr.call_args.args[0][6], "3")
+            ctx.session.screenshot.assert_called_once()
+
     def test_click_region_retries_with_automatic_segmentation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case_dir = Path(tmp)

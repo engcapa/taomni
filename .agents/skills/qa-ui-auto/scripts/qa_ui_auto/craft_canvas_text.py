@@ -214,7 +214,7 @@ def verify(ctx, args, *, click_text=False):
                 resized.point(lambda value: 0 if value < 220 else 255).save(binary)
                 fallback_text = recognize(binary, "6")
                 found = match(fallback_text)
-            if found is None and click_text:
+            if found is None and (click_text or relative is not None):
                 # Automatic segmentation can separate a form value or menu item that sparse OCR joins to adjacent chrome.
                 fallback_text = recognize(fallback_crop, "3")
                 found = match(fallback_text)
