@@ -36,9 +36,9 @@ steps:
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: ppt-master-open, contains: Office Theme Slide Master}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_keys: {keys: [m, a, s, t, e, r]}
+- craft_canvas_keys: {keys: [c, l, o]}
 - assert_craft_canvas_text: {name: ppt-master-close-command, contains: Close Master View}
-- craft_canvas_keys: {keys: [ArrowDown, ArrowDown, ArrowDown, Enter]}
+- click_craft_canvas_text: {name: ppt-master-close-select, contains: Close Master View, relative_region: {x: 0.18, y: 0.14, width: 0.42, height: 0.58}}
 - assert_craft_canvas_text: {name: ppt-return-to-slide, contains: Quarterly review}
 - click_craft_canvas_text: {name: ppt-home-layout, contains: Layout, region: {x: 0, y: 28, width: 380, height: 115}}
 - click_craft_canvas_text: {name: ppt-layout-board, contains: Board report}
