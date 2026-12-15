@@ -48,7 +48,9 @@ export function registerHostNavigationCases(h: Pick<WorkspaceTestFixture, "docum
     const groupedTab = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('[data-editor-tab-key] [role="tab"]'))
       .find((element) => element.querySelector("span.truncate")?.textContent === name);
     const targetElement = () => groupedTab(target);
-    expect(document.querySelectorAll('[data-testid="workspace-tab"]')).toHaveLength(1);
+    const strip = screen.getByTestId("workspace-tab-strip");
+    expect(strip.querySelectorAll('[data-testid="workspace-tab"]')).toHaveLength(0);
+    await waitFor(() => expect(strip.querySelectorAll('[data-editor-tab-key] [role="tab"]')).toHaveLength(2));
     await waitFor(() => expect(targetElement()).toHaveAttribute("aria-selected", "true"));
     expect(current().openTabs.map((tab) => tab.title)).toEqual([source, target]);
     await waitFor(() => expect(EditorView.findFromDOM(contents())?.state.readOnly).toBe(!disk));
