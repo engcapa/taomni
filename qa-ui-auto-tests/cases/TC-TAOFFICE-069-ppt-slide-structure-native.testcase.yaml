@@ -76,9 +76,9 @@ steps:
 - assert_craft_canvas_text: {name: reopened-speaker-notes, contains: speaker notes}
 - screenshot: saved-independent-slide.png
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_keys: {keys: [b, o, x]}
+- craft_canvas_keys: {keys: [t, e, x, t, ArrowDown]}
 - assert_craft_canvas_text: {name: deckcraft-text-box-command, contains: Text Box}
-- click_craft_canvas_text: {name: deckcraft-text-box-command-select, contains: Text Box, relative_region: {x: 0.18, y: 0.14, width: 0.64, height: 0.58}, occurrence: first}
+- craft_canvas_keys: {keys: [ArrowUp, Enter]}
 - craft_canvas_paste: 实机交付文本框
 - craft_canvas_keys: {keys: [Escape]}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'

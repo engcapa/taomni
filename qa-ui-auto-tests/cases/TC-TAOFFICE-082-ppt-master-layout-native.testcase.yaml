@@ -33,7 +33,7 @@ steps:
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
 - craft_canvas_keys: {keys: [m, a, s, t, e, r]}
 - assert_craft_canvas_text: {name: ppt-master-command, contains: Slide Master}
-- click_craft_canvas_text: {name: ppt-master-command-select, contains: Slide Master, relative_region: {x: 0.18, y: 0.14, width: 0.64, height: 0.58}, occurrence: first}
+- craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: ppt-master-open, contains: Office Theme Slide Master}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
 - craft_canvas_keys: {keys: [m, a, s, t, e, r]}
