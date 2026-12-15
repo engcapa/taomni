@@ -76,9 +76,9 @@ steps:
 - assert_craft_canvas_text: {name: reopened-speaker-notes, contains: speaker notes}
 - screenshot: saved-independent-slide.png
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Text Box
+- craft_canvas_keys: {keys: [b, o, x]}
 - assert_craft_canvas_text: {name: deckcraft-text-box-command, contains: Text Box}
-- craft_canvas_keys: {keys: [Enter]}
+- click_craft_canvas_text: {name: deckcraft-text-box-command-select, contains: Text Box, relative_region: {x: 0.18, y: 0.14, width: 0.64, height: 0.58}, occurrence: first}
 - craft_canvas_paste: 实机交付文本框
 - craft_canvas_keys: {keys: [Escape]}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'
@@ -133,7 +133,7 @@ verification:
     requirement: Text Box in the command palette starts editing a new shape. The original title and the new box are both saved and reopened.
     actions: [54, 55, 57, 58, 59, 61, 66, 69]
     checkpoints:
-    - {step: 56, expectation: The command palette shows the Text Box command before Enter.}
+    - {step: 56, expectation: The command palette shows the Text Box command before selection.}
     - {step: 60, expectation: Escape keeps focus within the editor.}
     - {step: 62, expectation: The second save commits the new text box.}
     - {step: 63, expectation: 'The file contains the independent text box, original title, chart and notes.'}
