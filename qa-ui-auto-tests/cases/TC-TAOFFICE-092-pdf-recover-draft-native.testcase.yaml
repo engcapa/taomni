@@ -30,6 +30,7 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
 - wait_for: {selector: &password '[data-testid="taoffice-pdf-password"]', timeout_sec: 75}
 - assert_focus_on: *password
@@ -105,35 +106,35 @@ verification:
   - id: vault-gates-encrypted-pdf-recovery
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
     requirement: Keeping edits preserves the protected original, and the recovery prompt gates PDF draft access on Vault.
-    actions: [28, 33, 34, 36, 38, 43, 46, 49, 51, 53, 55]
-    results: [25, 35, 37, 39, 40, 48, 50, 52, 54, 56]
+    actions: [29, 34, 35, 37, 39, 44, 47, 50, 52, 54, 56]
+    results: [26, 36, 38, 40, 41, 49, 51, 53, 55, 57]
     checkpoints:
-    - {step: 25, expectation: The PDF password field receives focus.}
-    - {step: 35, expectation: Committing the Contact change marks the PDF dirty.}
-    - {step: 37, expectation: The close decision focuses Cancel.}
-    - {step: 39, expectation: Keeping the draft closes the signed editor.}
-    - {step: 40, expectation: The original protected file retains its digest.}
-    - {step: 48, expectation: The recovery prompt focuses the read-only preview action.}
-    - {step: 50, expectation: The locked Vault refuses draft recovery and explains how to proceed.}
-    - {step: 52, expectation: Copy error details reports completion.}
-    - {step: 54, expectation: Escape dismisses recovery.}
-    - {step: 56, expectation: Dismissing the password prompt returns focus to Enter password.}
+    - {step: 26, expectation: The PDF password field receives focus.}
+    - {step: 36, expectation: Committing the Contact change marks the PDF dirty.}
+    - {step: 38, expectation: The close decision focuses Cancel.}
+    - {step: 40, expectation: Keeping the draft closes the signed editor.}
+    - {step: 41, expectation: The original protected file retains its digest.}
+    - {step: 49, expectation: The recovery prompt focuses the read-only preview action.}
+    - {step: 51, expectation: The locked Vault refuses draft recovery and explains how to proceed.}
+    - {step: 53, expectation: Copy error details reports completion.}
+    - {step: 55, expectation: Escape dismisses recovery.}
+    - {step: 57, expectation: Dismissing the password prompt returns focus to Enter password.}
   - id: recover-protected-pdf-and-save-original
     ui_standard: [UI-DLG-06, UI-FBK-03, UI-PAT-15, UI-KEY-02]
     requirement: The resumed snapshot still requires the PDF password and an original-path save commits the recovered field.
-    actions: [62, 65, 67, 71, 75, 78, 80, 84, 88]
-    results: [72, 73, 76, 77, 79, 81, 82, 86, 90, 91]
+    actions: [63, 66, 68, 72, 76, 79, 81, 85, 89]
+    results: [73, 74, 77, 78, 80, 82, 83, 87, 91, 92]
     checkpoints:
-    - {step: 72, expectation: The recovered snapshot rejects a wrong PDF password.}
-    - {step: 73, expectation: The rejected password keeps the canvas hidden.}
-    - {step: 76, expectation: The correct password opens the recovered revision as dirty.}
-    - {step: 77, expectation: The canvas displays the recovered Contact value.}
-    - {step: 79, expectation: The close decision focuses Cancel.}
-    - {step: 81, expectation: Successful original-path save closes the recovered editor.}
-    - {step: 82, expectation: "Independent readback confirms retained encryption, permissions and the recovered field."}
-    - {step: 86, expectation: The saved revision no longer needs recovery.}
-    - {step: 90, expectation: Reopening the original PDF displays the committed value.}
-    - {step: 91, expectation: The workflow reports no runtime errors.}
+    - {step: 73, expectation: The recovered snapshot rejects a wrong PDF password.}
+    - {step: 74, expectation: The rejected password keeps the canvas hidden.}
+    - {step: 77, expectation: The correct password opens the recovered revision as dirty.}
+    - {step: 78, expectation: The canvas displays the recovered Contact value.}
+    - {step: 80, expectation: The close decision focuses Cancel.}
+    - {step: 82, expectation: Successful original-path save closes the recovered editor.}
+    - {step: 83, expectation: "Independent readback confirms retained encryption, permissions and the recovered field."}
+    - {step: 87, expectation: The saved revision no longer needs recovery.}
+    - {step: 91, expectation: Reopening the original PDF displays the committed value.}
+    - {step: 92, expectation: The workflow reports no runtime errors.}
   visual:
   - {check: Password focus and recovered field, method: automated, reason: The signed editor paints the actual recovered and saved values.}
   native:

@@ -111,6 +111,7 @@ def insert_page(ctx):
     edit = window.label("pdfcraft-edit", "Edit", lambda x, y: y > 42)
     pages = _pdf_submenu(window, edit, "pages", "Pages")
     insert = _pdf_submenu(window, pages, "insert", "Insert blank page")
+    window.input(*insert, "hover")
     window.input(*insert)
     return "Switched to single-page fit, navigated to the last page and chose Insert blank page from Edit → Pages"
 
