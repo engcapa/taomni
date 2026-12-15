@@ -43,12 +43,12 @@ steps:
 - assert_wordcraft_state: {selection_text: owner}
 - press: Enter
 - assert_wordcraft_state: {selection_text: Owner}
-- press: Tab
+- press: &next_control {key: Tab, delay_ms: 180}
 - compose_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
     text: '审核人'
 - assert_wordcraft_state: {find_replacement: '审核人'}
-- press: &next_control {key: Tab, delay_ms: 180}
+- press: *next_control
 - press: *next_control
 - press: *next_control
 - press: *next_control

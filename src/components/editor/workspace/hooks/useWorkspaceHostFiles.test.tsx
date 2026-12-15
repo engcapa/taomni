@@ -101,11 +101,17 @@ describe("workspace host request ownership", () => {
     const ports = dependencies(request);
     renderHook(() => useWorkspaceHostFiles(ports));
     await act(async () => undefined);
-    expect(ports.files.openFile).toHaveBeenCalledTimes(1);
+    expect(ports.files.openFile).not.toHaveBeenCalled();
+    expect(ui().activeKey).toBe(keys[1]);
     expect(request.onSnapshot).toHaveBeenLastCalledWith({ files: Object.values(ui().openFiles), activeFile: refs[1] });
   });
 
   it("drops a superseded pending open and publishes only the newer request", async () => {
+    // A resident tab activates synchronously. Leave the second tab out of
+    // the restored group so the request really has a pending read.
+    useCodeWorkspaceStore.getState().updateEditorGroup(instanceId, "primary", (group) => ({
+      ...group, openOrder: [keys[0]],
+    }));
     const first = host(1);
     const ports = dependencies(first);
     let finish = () => {};
@@ -113,11 +119,14 @@ describe("workspace host request ownership", () => {
     open.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(null); }));
     const { rerender } = renderHook(({ request }) => useWorkspaceHostFiles({ ...ports, host: request }), { initialProps: { request: first } });
     await act(async () => undefined);
-    const latest = host(0);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(refs[1], expect.objectContaining({ restoring: true }));
+    const latest = { ...host(0), files: [refs[0]] };
     rerender({ request: latest });
     await act(async () => finish());
+    expect(open).toHaveBeenCalledTimes(1);
     expect(first.onSnapshot).not.toHaveBeenCalled();
-    expect(latest.onSnapshot).toHaveBeenLastCalledWith({ files: Object.values(ui().openFiles), activeFile: refs[0] });
+    expect(latest.onSnapshot).toHaveBeenLastCalledWith({ files: [ui().openFiles[keys[0]]], activeFile: refs[0] });
   });
 
   it("closes a root tab committed by an interrupted request without closing a later editor open", async () => {

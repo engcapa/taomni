@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useWorkspaceUiStore } from "../../../stores/workspaceUiStore";
 import { EditorView } from "@codemirror/view";
+import { WorkspaceTabStrip } from "../WorkspaceTabStrip";
 import { WorkspaceMainPanel } from "../WorkspaceMainPanel";
 import { useWorkspacePlatformStore, DEFAULT_WORKSPACE_ID } from "../../../stores/workspacePlatformStore";
 import { useWorkspaceEditorStore } from "../../../stores/workspaceEditorStore";
@@ -29,7 +30,10 @@ vi.mock("../../../lib/editor/workspace", async (importOriginal) => ({
       writtenHash: result.hash, writtenByteLength: text.length, atomicReplaceUsed: true };
   },
 }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (command: string, args?: { path: string }) =>
+    command === "explorer_canonical_path" ? args?.path : null),
+}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn(async () => {}) }));
 vi.mock("../WorkspaceGitPanel", () => ({ WorkspaceGitPanel: () => null }));
 const runtime = vi.hoisted(() => ({ mounted: vi.fn(), released: vi.fn(), composed: vi.fn() }));
@@ -205,36 +209,46 @@ async function editor() {
 }
 
 it("reconciles an outer file selection before recomposing the editor and retains its dirty undo owner", async () => {
-  render(<Panel />);
+  render(<><WorkspaceTabStrip /><Panel /></>);
+  const selectFile = (path: string) => {
+    const strip = screen.getByTestId("workspace-tab-strip");
+    fireEvent.click(strip.querySelector<HTMLElement>(`[data-editor-tab-key="root:${root.id}:${path}"] [role="tab"]`)!);
+  };
   const view = await editor();
   const platform = useWorkspacePlatformStore.getState();
   const workspace = platform.getWorkspace()!;
   const first = workspace.openTabs[0];
   const root = workspace.rootFolders[0];
+  vi.mocked(readWorkspaceText).mockResolvedValueOnce({
+    path: "second.ts", text: "const second = 1;\n", hash: "h2", size: 18, mtime: 0, encoding: "utf-8", bom: false,
+  });
   let second = first;
-  act(() => { second = platform.openFileInWorkspace(workspace.id, { rootId: root.id, path: "second.txt" }); });
-  await waitFor(() => expect(screen.getByTestId("workspace-file-editor")).toHaveAttribute("data-path", "second.txt"));
-  await waitFor(() => expect(view.state.doc.toString()).toBe("const original = 1;\n"));
+  act(() => { second = platform.openFileInWorkspace(workspace.id, { rootId: root.id, path: "second.ts" }); });
+  await waitFor(() => expect(screen.getByTestId("workspace-file-editor")).toHaveAttribute("data-path", "second.ts"));
+  await waitFor(() => expect(view.state.doc.toString()).toBe("const second = 1;\n"));
   act(() => view.dispatch({ userEvent: "input.type", changes: { from: 0, insert: "dirty " } }));
   await waitFor(() => expect(screen.getByTestId("workspace-file-editor")).toHaveAttribute("data-dirty", "true"));
-  act(() => platform.setActiveWorkspaceTab(workspace.id, first.id));
+  selectFile("index.ts");
+  await waitFor(() => expect(view.state.doc.toString()).toBe("const original = 1;\n"));
+  expect(platform.getWorkspace()!.activeTabId).toBe(first.id);
   await waitFor(() => expect(screen.getByTestId("workspace-file-editor")).toHaveAttribute("data-path", "index.ts"));
   // Drain the existing after-paint metadata publications before observing the
   // next selection. Neither buffer needs an IPC read or a loading transition.
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
   const reads = vi.mocked(readWorkspaceText).mock.calls.length;
   runtime.composed.mockClear();
-  await act(async () => platform.setActiveWorkspaceTab(workspace.id, second.id));
-  await waitFor(() => expect(screen.getByTestId("workspace-file-editor")).toHaveAttribute("data-path", "second.txt"));
-  const secondKey = `root:${root.id}:second.txt`;
+  selectFile("second.ts");
+  await waitFor(() => expect(platform.getWorkspace()!.activeTabId).toBe(second.id));
+  await waitFor(() => expect(screen.getByTestId("workspace-file-editor")).toHaveAttribute("data-path", "second.ts"));
+  const secondKey = `root:${root.id}:second.ts`;
   expect(runtime.composed).toHaveBeenCalled();
   expect(runtime.composed.mock.calls.map(([key]) => key)).toEqual(expect.arrayContaining([secondKey]));
   expect(runtime.composed.mock.calls.every(([key]) => key === secondKey)).toBe(true);
   expect(await editor()).toBe(view);
-  expect(view.state.doc.toString()).toBe("dirty const original = 1;\n");
+  expect(view.state.doc.toString()).toBe("dirty const second = 1;\n");
   expect(vi.mocked(readWorkspaceText).mock.calls.length).toBe(reads);
   await act(async () => { expect((await activeCommands().executeAction("workspace.undo")).kind).toBe("applied"); });
-  await waitFor(() => expect(view.state.doc.toString()).toBe("const original = 1;\n"));
+  await waitFor(() => expect(view.state.doc.toString()).toBe("const second = 1;\n"));
 });
 
 it("loads under StrictMode and retains the same editor, unsaved text and undo across workspace/mode switches", async () => {

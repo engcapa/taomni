@@ -2,7 +2,7 @@ id: TC-SURFACE-004
 title: Browse a Git repository and merge different document formats in Explorer
 covers: [F-FILEOPEN-1, F26.1]
 tags: [p1, explorer, git, markdown, ui-contract]
-ui_standard: [UI-PNL-02, UI-PNL-03, UI-SRF-03, UI-PNL-01, UI-MNU-01, UI-WIN-01]
+ui_standard: [UI-PNL-02, UI-PNL-03, UI-SRF-03, UI-PNL-01, UI-MNU-01, UI-WIN-01, UI-BTN-07]
 modes: [native]
 fixtures: [reset_db, git_diff_repo]
 timeout_sec: 150
@@ -41,6 +41,21 @@ steps:
     text: git rev-parse --is-inside-work-tree
     submit: true
 - assert_pattern: {selector: '[data-testid="explorer-terminal-dock"] [data-testid="terminal-pane"]', regex: '(?m)^true\s*$'}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.ex-shell .lucide-chevron-down:is(button:has(> .lucide-plus) + button > svg)').closest('button').textContent === '' &&
+      document.querySelector('.ex-shell button:has(> .lucide-plus) + button').getBoundingClientRect().top -
+      document.querySelector('.ex-terminal-resize').getBoundingClientRect().bottom < 10
+    expect_truthy: true
+- drag_to: {from: '[data-explorer-terminal-resize="true"]', by: {dx: 0, dy: -95, steps: 12}}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.ex-terminal-resize + [data-panel]').offsetHeight >
+      document.querySelector('.ex-body').offsetHeight * 0.69
+    expect_truthy: true
+- press: {selector: '[data-explorer-terminal-resize="true"]', key: ArrowUp}
+- assert_localstorage: {key: taomni.resizable-panels.v4.explorer-terminal, contains: '"localTerminal"'}
+- screenshot: resized-local-terminal.png
 - click: '[data-testid="explorer-terminal-hide"]'
 - assert_not_visible: '[data-testid="explorer-terminal-dock"]'
 - click: '[data-testid="explorer-cmd-local-terminal"]'
@@ -90,23 +105,33 @@ verification:
   - id: LOCAL-TERMINAL
     ui_standard: [UI-PNL-03, UI-SRF-03]
     requirement: Open the repository in the local Explorer terminal and keep the PTY output when hiding and reopening the dock.
-    actions: [26, 27, 28, 30, 32, 34]
+    actions: [26, 27, 28, 30, 38, 40]
     checkpoints:
     - {step: 31, expectation: Git detects the working directory of the new local terminal.}
-    - {step: 33, expectation: The terminal panel is hidden.}
-    - {step: 35, expectation: The previous command output is still visible after reopening.}
-    results: [31, 33, 35]
+    - {step: 39, expectation: The terminal panel is hidden.}
+    - {step: 41, expectation: The previous command output is still visible after reopening.}
+    results: [31, 39, 41]
   - id: GIT-SIDEBAR
     ui_standard: [UI-PNL-02, UI-PNL-03]
     requirement: Change the Git sidebar width and reposition its terminal entry without activating it.
-    actions: [36, 37, 39, 41, 43, 46, 49]
+    actions: [42, 43, 45, 47, 49, 52, 55]
     checkpoints:
-    - {step: 40, expectation: The Explorer layout stores the Git panel size.}
-    - {step: 42, expectation: The panel closes from its header.}
-    - {step: 47, expectation: The terminal stores the dragged Git position.}
-    - {step: 48, expectation: Dragging leaves the sidebar closed.}
-    - {step: 50, expectation: A separate click opens the Git changes panel.}
-    results: [40, 42, 47, 48, 50]
+    - {step: 46, expectation: The Explorer layout stores the Git panel size.}
+    - {step: 48, expectation: The panel closes from its header.}
+    - {step: 53, expectation: The terminal stores the dragged Git position.}
+    - {step: 54, expectation: Dragging leaves the sidebar closed.}
+    - {step: 56, expectation: A separate click opens the Git changes panel.}
+    results: [46, 48, 53, 54, 56]
+  - id: DOCK-HEIGHT
+    ui_standard: [UI-PNL-02, UI-BTN-07]
+    requirement: Resize the terminal vertically without an extra title row or restarting the shell.
+    actions: [28, 33, 35, 38, 40]
+    checkpoints:
+    - {step: 32, expectation: An icon button sits directly beside Plus on the first row.}
+    - {step: 34, expectation: Dragging up grows the terminal above its initial 36 percent.}
+    - {step: 36, expectation: The terminal layout is persisted.}
+    - {step: 41, expectation: The command output survives resizing and reopening.}
+    results: [32, 34, 36, 41]
   visual:
   - check: Inspect Git and editor layouts.
     method: manual

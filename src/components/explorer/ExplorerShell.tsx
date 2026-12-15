@@ -1,5 +1,8 @@
 import { GitSidebar } from "../git/GitSidebar";
-import { AlertCircle } from "lucide-react";
+import { IconButton } from "../ui/IconButton";
+import { Group, Panel, Separator } from "react-resizable-panels";
+import { loadResizableLayout, saveResizableLayout } from "../../lib/resizableLayout";
+import { AlertCircle, ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { sftpLocalHome, formatBytes } from "../../lib/sftp";
 import { openExplorer } from "../../lib/explorer/openExplorer";
@@ -91,6 +94,7 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
   const [terminalPath, setTerminalPath] = useState("");
   const [gitToolbar, setGitToolbar] = useState<HTMLSpanElement | null>(null);
   const [terminalVisible, setTerminalVisible] = useState(false);
+  const [dockLayout] = useState(() => loadResizableLayout("explorer-terminal", ["directory", "localTerminal"]));
   const openDock = useCallback((target: string) => {
     if (!target) return;
     if (dock.current && (terminalVisible || terminalPath !== target)) dock.current.openAt(target);
@@ -165,43 +169,61 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
         onToggleDock={() => terminalVisible ? setTerminalVisible(false) : openDock(pane?.path ?? initialPath)}
         path={pane?.path ?? ""} workspaceId={workspaceId} selected={selected} operations={operations} onOpenTerminal={terminal} onOpenExplorer={openExplorerAt} previewVisible={previewVisible} onTogglePreview={togglePreview}
         navigationId={navigationId} onToggleNavigation={() => setExplorerPreferences({ navVisible: !preferences.navVisible })} />
-      <div className="ex-body relative">
-        <GitSidebar surface="explorer" toolbar={gitToolbar} path={pane?.path} active={active}
-          previewActive={previewVisible} onPreview={togglePreview} onShow={previewVisible ? closePreview : undefined}>
-        <ExplorerNavTree id={navigationId} hidden={!preferences.navVisible} home={home} path={pane?.path ?? initialPath} dropPath={dropPath} onNavigate={(path) => void useSftpStore.getState().navigate(tabId, "local", path)} onOpenExplorer={openExplorerAt} onOpenTerminal={terminal} />
-        {preferences.navVisible && <div className="ex-split" data-testid="explorer-nav-resize" role="separator"
-          aria-orientation="vertical" aria-label={label("调整导航宽度", "Resize navigation")} onPointerDown={(event) => resize(event, "nav")} />}
-        <div className={`ex-main ${preferences.previewPosition === "bottom" && !narrow ? "bottom" : ""}`}>
-          <LocalFileBrowserPanel tabId={tabId} initialPath={initialPath} explorer={{
-            renderView: ExplorerFileList,
-            sortState: { key: preferences.sortKey, dir: preferences.sortDir, onChange: (sortKey, sortDir) => setExplorerPreferences({ sortKey, sortDir }) },
-            entriesOverride: search.active ? search.results : undefined,
-            filterText: search.active ? "" : search.query, onFilterTextChange: search.setQuery,
-            onItemDoubleClick: (entry) => void operations.open(entry),
-            onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId),
-            onEmptyContext: () => explorerEmptyMenu(pane?.path ?? initialPath, operations, label, () => void useSftpStore.getState().refreshPane(tabId, "local")),
-          }} />
-          {previewVisible && !narrow && preferences.previewPosition === "right" && <div className="ex-split" role="separator" aria-orientation="vertical" aria-label={label("调整预览宽度", "Resize preview")} onPointerDown={(event) => resize(event, "preview")} />}
-          {narrow && previewOverlay ? <div className="ex-preview-overlay" data-position={preferences.previewPosition}>{preview}</div> : preview}
-        </div>
-        </GitSidebar>
-      </div>
-      {operations.renamePath && operations.renameError && <div id={operations.renameErrorId}
-        data-testid="explorer-rename-error" role="alert" className="flex items-center gap-2 bg-ui-danger-surface px-3 py-1 text-ui-danger select-text">
-        <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
-        {t("feedback.renameFailed", { detail: operations.renameError })}
-      </div>}
-      {terminalPath && <div data-testid="explorer-terminal-dock" className="min-h-0 shrink-0 flex-col border-t border-[var(--taomni-divider)]"
-        style={{ height: "36%", display: terminalVisible ? "flex" : "none" }}
-        onKeyDown={(event) => event.stopPropagation()}>
-        <div className="flex items-center justify-between px-2">
-          {label("本地终端", "Local terminal")}
-          <button className="taomni-btn" type="button" data-testid="explorer-terminal-hide" onClick={() => setTerminalVisible(false)}>
-            {label("收起", "Collapse")}
-          </button>
-        </div>
-        <TerminalDockPanel ref={dock} workspaceInstanceId={tabId} roots={[]} defaultCwd={terminalPath} active={active && terminalVisible} hideGitSidebar />
-      </div>}
+      <Group orientation="vertical" className="min-h-0 flex-1" defaultLayout={dockLayout}
+        onLayoutChanged={(layout) => {
+          if (terminalVisible && layout.localTerminal != null) saveResizableLayout("explorer-terminal")(layout);
+        }}>
+        <Panel id="directory" minSize="20%" className="flex min-h-0 flex-col" style={{ overflow: "hidden" }}>
+          <div className="ex-body relative">
+            <GitSidebar surface="explorer" toolbar={gitToolbar} path={pane?.path} active={active}
+              previewActive={previewVisible} onPreview={togglePreview} onShow={previewVisible ? closePreview : undefined}>
+            <ExplorerNavTree id={navigationId} hidden={!preferences.navVisible} home={home} path={pane?.path ?? initialPath} dropPath={dropPath} onNavigate={(path) => void useSftpStore.getState().navigate(tabId, "local", path)} onOpenExplorer={openExplorerAt} onOpenTerminal={terminal} />
+            {preferences.navVisible && <div className="ex-split" data-testid="explorer-nav-resize" role="separator"
+              aria-orientation="vertical" aria-label={label("调整导航宽度", "Resize navigation")} onPointerDown={(event) => resize(event, "nav")} />}
+            <div className={`ex-main ${preferences.previewPosition === "bottom" && !narrow ? "bottom" : ""}`}>
+              <LocalFileBrowserPanel tabId={tabId} initialPath={initialPath} explorer={{
+                renderView: ExplorerFileList,
+                sortState: { key: preferences.sortKey, dir: preferences.sortDir, onChange: (sortKey, sortDir) => setExplorerPreferences({ sortKey, sortDir }) },
+                entriesOverride: search.active ? search.results : undefined,
+                filterText: search.active ? "" : search.query, onFilterTextChange: search.setQuery,
+                onItemDoubleClick: (entry) => void operations.open(entry),
+                onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId),
+                onEmptyContext: () => explorerEmptyMenu(pane?.path ?? initialPath, operations, label, () => void useSftpStore.getState().refreshPane(tabId, "local")),
+              }} />
+              {previewVisible && !narrow && preferences.previewPosition === "right" && <div className="ex-split" role="separator" aria-orientation="vertical" aria-label={label("调整预览宽度", "Resize preview")} onPointerDown={(event) => resize(event, "preview")} />}
+              {narrow && previewOverlay ? <div className="ex-preview-overlay" data-position={preferences.previewPosition}>{preview}</div> : preview}
+            </div>
+            </GitSidebar>
+          </div>
+          {operations.renamePath && operations.renameError && <div id={operations.renameErrorId}
+            data-testid="explorer-rename-error" role="alert" className="flex items-center gap-2 bg-ui-danger-surface px-3 py-1 text-ui-danger select-text">
+            <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
+            {t("feedback.renameFailed", { detail: operations.renameError })}
+          </div>}
+        </Panel>
+        {terminalPath && <>
+          <Separator data-explorer-terminal-resize="true" className="ex-terminal-resize"
+            aria-label={label("调整本地终端高度", "Resize local terminal")}
+            disabled={!terminalVisible} hidden={!terminalVisible} />
+          <Panel id="localTerminal" defaultSize="36%" minSize="20%" hidden={!terminalVisible}>
+            <div data-testid="explorer-terminal-dock" className="h-full min-h-0"
+              onKeyDown={(event) => event.stopPropagation()}>
+              <TerminalDockPanel ref={dock} workspaceInstanceId={tabId} roots={[]} defaultCwd={terminalPath}
+                active={active && terminalVisible} hideGitSidebar actions={
+                  <IconButton type="button" data-testid="explorer-terminal-hide"
+                    label={label("收起本地终端", "Hide local terminal")}
+                    className="taomni-platform-toolbar-button shrink-0"
+                    onClick={() => {
+                      setTerminalVisible(false);
+                      root.current?.querySelector<HTMLElement>('[data-testid="explorer-cmd-local-terminal"]')?.focus();
+                    }}>
+                    <ChevronDown className="size-3.5" />
+                  </IconButton>
+                } />
+            </div>
+          </Panel>
+        </>}
+      </Group>
       <ExplorerStatusBar entries={visible} selected={selected} />
       {operations.busy && <div className="ex-progress" role="status" data-testid="explorer-progress"><span>{operations.progress ? `${operations.progress.items} ${label("项", "items")} · ${formatBytes(operations.progress.bytes)}` : label("正在处理…", "Working…")}</span><button type="button" onClick={operations.cancel}>{label("取消", "Cancel")}</button></div>}
       <ToastStack entries={operations.toasts} dismiss={operations.dismiss} closeLabel={t("feedback.dismiss")}

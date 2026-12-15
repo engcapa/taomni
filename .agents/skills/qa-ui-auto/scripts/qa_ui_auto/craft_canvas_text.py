@@ -214,6 +214,17 @@ def verify(ctx, args, *, click_text=False):
                 resized.point(lambda value: 0 if value < 220 else 255).save(binary)
                 fallback_text = recognize(binary, "6")
                 found = match(fallback_text)
+            if (found is None and relative is not None and not click_text and language == "eng"
+                    and sample.height <= 64 and sample.width <= 640):
+                # Fit-page footers can have only five pixels of x-height. Give
+                # the stems more vertical samples without changing the region
+                # or text match. Never use this transform to locate clicks.
+                tall = path.with_suffix(".tall.png")
+                enlarged = sample.resize((round(sample.width * 6.5), sample.height * 10),
+                                         Image.Resampling.BILINEAR)
+                ImageOps.expand(enlarged, border=pad, fill=255).save(tall)
+                fallback_text = recognize(tall, "6")
+                found = match(fallback_text)
             if found is None and (click_text or relative is not None):
                 # Automatic segmentation can separate a form value or menu item that sparse OCR joins to adjacent chrome.
                 fallback_text = recognize(fallback_crop, "3")

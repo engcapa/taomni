@@ -5,6 +5,8 @@ import Vision
 let handler = VNImageRequestHandler(url: URL(fileURLWithPath: CommandLine.arguments[1]))
 let request = VNRecognizeTextRequest()
 request.recognitionLevel = .accurate
+// Small menu labels can occupy less than 1% of a full WebView capture.
+request.minimumTextHeight = 0.006
 request.recognitionLanguages = ["en-US"]
 request.usesLanguageCorrection = false
 try handler.perform([request])

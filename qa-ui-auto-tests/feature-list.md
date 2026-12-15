@@ -17384,6 +17384,9 @@ controls:
   - id: terminal-context-open-file
     selector: '[data-testid="terminal-context-open-file"]'
     kind: interactive
+  - id: explorer-terminal-resize
+    selector: '[data-explorer-terminal-resize="true"]'
+    kind: interactive
   - id: explorer-terminal-hide
     selector: '[data-testid="explorer-terminal-hide"]'
     kind: interactive
@@ -20691,7 +20694,8 @@ controls:
     kind: interactive
 -->
 
-- 文件管理器内的记事本和 Office 文档使用标签栏的分离按钮。TC-SURFACE-003 检查独立窗口中的菜单、焦点和编辑，以及并回后在原文件管理器内新建和打开。
+- 文件管理器内的记事本和 Office 文档使用标签栏的分离按钮。TC-SURFACE-003 检查分离按钮与相邻按钮的尺寸、独立窗口中的菜单、焦点和编辑、连续两次并回后子窗口关闭，以及在原文件管理器内新建和打开。
+- TC-SURFACE-004 检查文件管理器本地终端可上下拖动和键盘调整高度，收起图标紧邻新建按钮，重新展开保留会话输出。
 - TC-SURFACE-005 至 008 分别用签名的 Word、Excel、PPT、PDF 模块验证首次新建、分离编辑、并回和打开另一份文件。
 
 TC-FILE-OPEN-001..006 是可执行行为用例并纳入 crash-regression；当前仅静态/单元验证，浏览器与原生执行待匹配构建证据。002 原生文本保存/冲突、003 SVG 原始字节、005 HTML 自定义协议资源/隔离、006 IMAP 附件受控临时副本/清理由各自独立字节或桥接结果验证。004 浏览器剪贴板与下载不作为原生磁盘/剪贴板/打印证据。尚缺：完整入口矩阵运行、SFTP 暂停/取消/重启续传、Markdown 原生图片/打印及各导出格式产物、OS 菜单/快捷键与视觉保真；详见各 case verification.native。

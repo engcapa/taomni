@@ -609,7 +609,11 @@ class RestartVerbContractTest(unittest.TestCase):
         cases = root / "qa-ui-auto-tests" / "cases"
         case = load_case(cases / "TC-EXPLORER-005-native-entries-clipboard.testcase.yaml")
         self.assertEqual([step["native_restart_app"] for step in case.steps if "native_restart_app" in step],
-                         [{"expect_exit_confirmation": self.expected}])
+                         [{"expect_exit_confirmation": {
+                             "title": "Exit",
+                             "message": "There are 3 open tabs, including 2 terminal sessions. Exit Taomni and close them?",
+                             "confirm_label": "Exit",
+                         }}])
         rows = [step["click"] for step in case.steps if "explorer-file-row" in str(step.get("click", ""))]
         self.assertEqual(len(rows), 4)
         self.assertTrue(all(selector.endswith(" .ex-name") for selector in rows))

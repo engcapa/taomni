@@ -165,7 +165,7 @@ describe("ControlBar shared toolbar (TASK-03)", () => {
       sessions: ["tab-more", "global-search-trigger", "tab-overview-trigger", "titlebar-actions-more"],
       workspaces: ["workspace-tabs-filter-trigger", "global-search-trigger", "tab-overview-trigger", "titlebar-actions-more"],
       explorer: ["explorer-tabs-filter-trigger", "global-search-trigger", "tab-overview-trigger"],
-      tools: ["tools-toolbar-workspaces", "global-search-trigger", "tab-overview-trigger"],
+      tools: ["tools-toolbar-workspaces", "tab-more", "global-search-trigger", "tab-overview-trigger"],
       agents: ["global-search-trigger", "tab-overview-trigger"],
     };
     useExplorerStore.setState({

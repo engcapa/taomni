@@ -97,7 +97,6 @@ pub(crate) fn configure_main_window_live_detach<'a>(
             };
 
             let child_label = label.clone();
-            let cleanup_registry = open_registry.clone();
             let child_builder =
                 WebviewWindowBuilder::new(&live_app, &label, WebviewUrl::External(url))
                     .window_features(features)
@@ -108,8 +107,14 @@ pub(crate) fn configure_main_window_live_detach<'a>(
                     .on_new_window(|_sub_url, _sub_features| NewWindowResponse::Deny)
                     .on_document_title_changed(move |window, title| {
                         if title == LIVE_WINDOW_REATTACHED_TITLE {
-                            cleanup_registry.unregister(window.label());
-                            let _ = window.destroy();
+                            // Keep the child registered until Destroyed so teardown can
+                            // retry if this request fails or window destruction is deferred.
+                            if let Err(error) = window.destroy() {
+                                log::warn!(
+                                    "Failed to destroy reattached child {}: {error}",
+                                    window.label()
+                                );
+                            }
                         } else {
                             let _ = window.set_title(&title);
                         }

@@ -6,6 +6,8 @@ describe("LiveWindow", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     document.documentElement.removeAttribute("data-custom-theme");
     document.head.querySelectorAll("link[data-test-sheet],style[data-test-style]").forEach((node) => node.remove());
   });
@@ -91,6 +93,36 @@ describe("LiveWindow", () => {
     fireEvent(window, new Event("pagehide"));
     expect(closeSpy).toHaveBeenCalledTimes(2);
     expect(screen.getByLabelText("field")).toBeInTheDocument();
+    frame.remove();
+  });
+
+  it.each(["Win32", "MacIntel", "Linux"])("releases the native child on %s from either window", (platform) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    const popup = frame.contentWindow!;
+    vi.spyOn(window, "open").mockReturnValue(popup);
+    const close = vi.spyOn(popup, "close").mockImplementation(() => {});
+    render(<LiveWindow title="Draft">{() => <textarea aria-label="draft" />}</LiveWindow>);
+    const draft = screen.getByLabelText("draft");
+    for (const fromMain of [true, false]) {
+      const detach = screen.getByTestId("live-window-detach");
+      expect(detach).toHaveClass("taomni-platform-toolbar-button");
+      expect(detach.querySelector("svg")).toHaveClass("w-3.5", "h-3.5");
+      fireEvent.click(detach);
+      const back = fromMain ? screen.getByTestId("live-window-return-here")
+        : popup.document.querySelector('[data-testid="live-window-reattach"]')!;
+      fireEvent.click(back);
+      expect(screen.getByLabelText("draft")).toBe(draft);
+      expect(popup.document.title).toBe("taomni-live-window-reattached");
+      expect(close).not.toHaveBeenCalled();
+      Object.defineProperty(popup, "closed", { configurable: true, value: fromMain });
+      vi.advanceTimersByTime(1000);
+      expect(close).toHaveBeenCalledTimes(fromMain ? 0 : 1);
+      Object.defineProperty(popup, "closed", { configurable: true, value: false });
+    }
     frame.remove();
   });
 

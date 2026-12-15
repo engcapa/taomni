@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { isTauriRuntime, getAppPlatform } from "../../lib/runtime";
+import { isTauriRuntime } from "../../lib/runtime";
 import { createPortal } from "react-dom";
 import { LiveWindowContext, type BeforeWindowMove } from "./liveWindowContext";
 import { ExternalLink, PanelsTopLeft } from "lucide-react";
@@ -236,18 +236,26 @@ export function LiveWindow({ title, children, detachHost }: {
     let cleaned = false;
 
     const closeChildWindow = (popup: Window | null) => {
-      if (!popup || popup.closed) return;
-      try {
-        // WebKit leaves an empty native shell after window.close(). Release
-        // that specific child after the portal has returned to its owner.
-        if (isTauriRuntime() && getAppPlatform() !== "windows") {
-          popup.document.title = "taomni-live-window-reattached";
-        } else {
-          popup.close();
+      if (!popup) return;
+      const closePopup = () => {
+        try {
+          if (!popup.closed) popup.close();
+        } catch {
+          // The native child can disappear before the WindowProxy is invalidated.
         }
-      } catch {
-        // Child may already be closing or cross-realm torn down.
+      };
+      if (isTauriRuntime()) {
+        try {
+          // Closing the WebView alone can leave its native frame behind.
+          // Notify the owner of this specific child on every desktop platform.
+          popup.document.title = "taomni-live-window-reattached";
+          window.setTimeout(closePopup, 750);
+          return;
+        } catch {
+          // A partially mounted popup may not have a writable document.
+        }
       }
+      closePopup();
     };
 
     const cleanup = (origin: "reattach" | "child-closed" | "host-unload" | "mount-error") => {
@@ -321,12 +329,13 @@ export function LiveWindow({ title, children, detachHost }: {
 
   const button = (back: boolean, source = false) => <IconButton type="button"
     disabled={busy} aria-busy={busy || undefined}
-    className={!back && detachHost ? "inline-flex h-6 w-6 shrink-0 items-center justify-center"
-      : "live-window-floating-action absolute bottom-1 right-2 z-[var(--taomni-z-sticky)] bg-[var(--taomni-quick-bg)]"}
+    className={`taomni-platform-toolbar-button live-window-action shrink-0 ${
+      !back && detachHost ? "" : "live-window-floating-action absolute bottom-1 right-2 z-[var(--taomni-z-sticky)] bg-[var(--taomni-quick-bg)]"
+    }`}
     data-testid={source ? "live-window-return-here" : back ? "live-window-reattach" : "live-window-detach"}
     label={back ? label("还原到主窗口", "Reattach to main window") : label("分离窗口", "Detach window")}
     onClick={() => void move(back)}>
-    {back ? <PanelsTopLeft /> : <ExternalLink />}
+    {back ? <PanelsTopLeft className="h-3.5 w-3.5" /> : <ExternalLink className="h-3.5 w-3.5" />}
   </IconButton>;
   return <div className="relative h-full min-h-0 w-full min-w-0 flex-1" data-testid="live-window" data-detached={detached}>
     <div className="h-full min-h-0" ref={home} />

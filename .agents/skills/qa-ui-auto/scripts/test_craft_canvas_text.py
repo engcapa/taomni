@@ -36,6 +36,24 @@ class CraftCanvasTextTests(unittest.TestCase):
                 with self.assertRaises(StepError):
                     craft_canvas_text.verify(ctx, args)
 
+    def test_small_footer_keeps_the_exact_text_expectation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = MagicMock(dry_run=False, case_dir=Path(tmp))
+            ctx.session.execute.return_value = dict(left=0, top=0, right=320, bottom=40,
+                                                    width=320, height=40)
+            ctx.session.screenshot.side_effect = Image.new("L", (320, 40)).save
+            args = dict(name="footer", contains="Section page v of 6",
+                        relative_region=dict(x=0, y=0, width=1, height=1))
+            with patch.object(craft_canvas_text.subprocess, "check_output",
+                              side_effect=["", "", "Section page v of 6"]):
+                craft_canvas_text.verify(ctx, args)
+            with Image.open(ctx.case_dir / "footer.tall.png") as crop:
+                self.assertEqual(crop.size, (2112, 432))
+            with (patch.object(craft_canvas_text.subprocess, "check_output", return_value="Section page w of 6"),
+                  patch.object(craft_canvas_text.time, "sleep"),
+                  self.assertRaises(StepError)):
+                craft_canvas_text.verify(ctx, args)
+
     def test_relative_region_tracks_frame_and_rejects_out_of_bounds(self):
         with tempfile.TemporaryDirectory() as tmp:
             ctx = MagicMock(dry_run=False, case_dir=Path(tmp))
@@ -292,9 +310,10 @@ class CraftCanvasTextTests(unittest.TestCase):
         from qa_ui_auto import craft_menu_input
 
         session = MagicMock()
-        session.execute.return_value = True
+        session.execute.side_effect = [True, False, True, False, False]
+        explorer = '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"] '
+        self.assertEqual(craft_menu_input._visible_selector(session), explorer + craft_menu_input.SELECTOR)
         self.assertEqual(craft_menu_input._visible_selector(session), craft_menu_input.ACTIVE_SELECTOR)
-        session.execute.return_value = False
         self.assertEqual(craft_menu_input._visible_selector(session), craft_menu_input.SELECTOR)
 
 

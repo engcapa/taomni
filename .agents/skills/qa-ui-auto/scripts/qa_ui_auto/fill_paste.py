@@ -5,6 +5,8 @@ import hashlib
 import json
 import platform
 
+from .deadline import budget_time as time
+
 from .steps import StepError
 
 
@@ -39,6 +41,22 @@ def browser(ctx, selector: str, text: str) -> None:
     loc.press("ControlOrMeta+v")
 
 
+def _wait_for_form_paste(session, selector, text):
+    # AppKit can acknowledge Cmd+V before WebKit consumes it. Keep the same
+    # focus and clipboard until plain form fields have accepted the contents.
+    query = (f"const el = document.querySelector({json.dumps(selector)});"
+             "return el?.matches('input,textarea') ? el.value : null;")
+    deadline = time.monotonic() + 5
+    expected = text.replace("\r\n", "\n").replace("\r", "\n")
+    while True:
+        value = session.execute(query)
+        if value is None or value == expected:
+            return
+        if time.monotonic() >= deadline:
+            raise StepError(f"OS Paste did not reach the requested field: {selector}")
+        time.sleep(.05)
+
+
 def native(ctx, selector: str, text: str) -> str:
     if getattr(ctx, "dry_run", False):
         return "dry-run; no clipboard write or OS Paste"
@@ -61,6 +79,8 @@ def native(ctx, selector: str, text: str) -> str:
         if host_clipboard.get_text() != text:
             raise StepError("fill with method paste: OS clipboard read-back differs from the requested text")
         native_paste.run(ctx, {"selector": selector})
+        if ctx.session.transport == "macOS WKWebView bridge":
+            _wait_for_form_paste(ctx.session, selector, text)
         observation["passed"] = True
         return "Whole-source replacement sent through one real OS Paste; case verifies editor/disk contents"
     except Exception as error:

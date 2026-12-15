@@ -31,14 +31,16 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - craft_canvas_point: {x: 123, y: 175}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_keys: {keys: [s, l, i, d, e, Space, m, a, s, t, e, r]}
+- craft_canvas_keys: {keys: [m, a, s, t, e, r]}
 - assert_craft_canvas_text: {name: ppt-master-command, contains: Slide Master}
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: ppt-master-open, contains: Office Theme Slide Master}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_keys: {keys: [c, l, o, s, e, Space, m, a, s, t, e, r, Space, v, i, e, w]}
+- wait: 0.5
+- craft_canvas_keys: {keys: [Shift+c, l, o, s, e, ArrowDown]}
 - assert_craft_canvas_text: {name: ppt-master-close-command, contains: Close Master View}
 - craft_canvas_keys: {keys: [Enter]}
+- assert_craft_canvas_text: {name: ppt-return-to-slide, contains: Quarterly review}
 - click_craft_canvas_text: {name: ppt-home-layout, contains: Layout, region: {x: 0, y: 28, width: 380, height: 115}}
 - click_craft_canvas_text: {name: ppt-layout-board, contains: Board report}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
@@ -71,19 +73,20 @@ verification:
   - id: native-ppt-master-layout-roundtrip
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-03]
     requirement: Signed native DeckCraft opens and closes Slide Master view, applies Board report from Home Layout with Undo/Redo, writes slideLayout2.xml relationship in place, and reopens cleanly.
-    actions: [22, 23, 24, 26, 28, 29, 31, 32, 33, 35, 37, 40, 43, 46]
-    results: [27, 34, 36, 38, 39, 41, 42, 44, 47, 48]
+    actions: [22, 23, 24, 26, 28, 30, 32, 34, 35, 37, 39, 42, 45, 48]
+    results: [27, 33, 36, 38, 40, 41, 43, 44, 46, 49, 50]
     checkpoints:
     - {step: 27, expectation: Slide Master view displays the Office Theme Slide Master.}
-    - {step: 34, expectation: Applying Board report marks the presentation dirty.}
-    - {step: 36, expectation: Undo restores the clean Status report state.}
-    - {step: 38, expectation: Redo reapplies Board report.}
-    - {step: 39, expectation: Original ppt-master-layout.pptx stays intact prior to Save.}
-    - {step: 41, expectation: Shortcut save commits the layout change.}
-    - {step: 42, expectation: Independent OOXML inspection verifies slideLayout2.xml relationship and Quarterly review.}
-    - {step: 44, expectation: Closing detaches the DeckCraft editor cleanly.}
-    - {step: 47, expectation: Reopening ppt-master-layout.pptx loads cleanly.}
-    - {step: 48, expectation: Reopened Slide 1 renders Quarterly review.}
+    - {step: 33, expectation: Closing Master View restores the Quarterly review slide.}
+    - {step: 36, expectation: Applying Board report marks the presentation dirty.}
+    - {step: 38, expectation: Undo restores the clean Status report state.}
+    - {step: 40, expectation: Redo reapplies Board report.}
+    - {step: 41, expectation: Original ppt-master-layout.pptx stays intact prior to Save.}
+    - {step: 43, expectation: Shortcut save commits the layout change.}
+    - {step: 44, expectation: Independent OOXML inspection verifies slideLayout2.xml relationship and Quarterly review.}
+    - {step: 46, expectation: Closing detaches the DeckCraft editor cleanly.}
+    - {step: 49, expectation: Reopening ppt-master-layout.pptx loads cleanly.}
+    - {step: 50, expectation: Reopened Slide 1 renders Quarterly review.}
   visual:
   - {check: "Slide Master view and reopened Slide 1", method: automated, reason: "OCR artifacts confirm the Office Theme Slide Master and reopened Quarterly review."}
   native:

@@ -264,10 +264,10 @@ export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace 
       onClick={() => useExplorerUiStore.getState().clearTabFilter()}>
       <span className="truncate">{filterChipText}</span><span aria-hidden="true"> ×</span>
     </button>}
-    {!workspace && <IconButton type="button" data-testid="explorer-tab-new-home" label={label("新建主目录标签", "New home tab")} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-[var(--taomni-hover)]" onClick={() => {
+    {!workspace && <IconButton type="button" data-testid="explorer-tab-new-home" label={label("新建主目录标签", "New home tab")} className="taomni-platform-toolbar-button shrink-0" onClick={() => {
       void openExplorer(undefined, { forceNew: true }).catch((error) => useAppStore.getState().setStatusMessage(String(error)));
     }}><Plus className="h-3.5 w-3.5" /></IconButton>}
-    {(!workspace || workspace === "notepad") && <IconButton type="button" data-testid="explorer-tab-new-notepad" label={label("新建文本文档", "New Notepad document")} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-[var(--taomni-hover)]" onClick={() => {
+    {(!workspace || workspace === "notepad") && <IconButton type="button" data-testid="explorer-tab-new-notepad" label={label("新建文本文档", "New Notepad document")} className="taomni-platform-toolbar-button shrink-0" onClick={() => {
       openUntitledNotepadDocument({ host: workspace ? "main" : "explorer" });
     }}><NpFilePlus className="h-3.5 w-3.5" /></IconButton>}
     <span className="inline-flex shrink-0 items-center" ref={registerExplorerDetachHost} />

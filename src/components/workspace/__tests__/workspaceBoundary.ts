@@ -8,6 +8,7 @@ export const workspaceBoundary = {
   },
   async invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
     const path = String(args.path ?? "");
+    if (command === "explorer_canonical_path") return path;
     const file = (text: string) => ({ path, text, hash: "hash", size: text.length, mtime: 0, encoding: "utf-8", bom: false });
     if (command === "workspace_read_file") {
       const text = workspaceBoundary.files.get(path);

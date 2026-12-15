@@ -36,6 +36,13 @@ steps:
 - seed_storage:
     key: taomni.fileOpen.preferences.v1
     value: '{"associations":{"md":"workspace","txt":"workspace"}}'
+# Do not restore a previous native case's unsaved Notepad tab over the empty workspace.
+- seed_storage:
+    key: taomni.notepad.preferences.v1
+    value: '{"restoreSessionOnStartup":false}'
+- seed_storage:
+    key: taomni.explorer.restoreTabs.v1
+    value: 'false'
 - reload_window: null
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="nav-mode-workspaces"]'
@@ -247,218 +254,218 @@ verification:
     ui_standard: [UI-TAB-03]
     requirement: Empty and one-file layouts create no phantom file panes; two/three-file grids show the requested distinct files.
     actions:
-    - 8
-    - 9
-    - 13
-    - 14
-    - 18
-    - 19
-    - 23
-    - 24
-    - 26
-    - 27
-    - 30
-    - 31
-    - 35
-    - 36
-    - 40
-    - 41
-    - 45
-    - 47
-    - 48
-    - 53
-    - 54
-    - 59
-    - 60
-    - 64
-    - 66
-    - 67
-    checkpoints:
-    - step: 10
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 11
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
-    - step: 12
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 0}}'
-    - step: 15
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 16
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
-    - step: 17
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 0}}'
-    - step: 20
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 21
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
-    - step: 22
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 0}}'
-    - step: 29
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"][data-path=\"README.md\"] .cm-content", "equals": "QA_BOUNDARY_DRAFT"}}'
-    - step: 32
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 33
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
-    - step: 34
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
-    - step: 37
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 38
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
-    - step: 39
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
-    - step: 42
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 43
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
-    - step: 44
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
-    - step: 49
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 50
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
-    - step: 51
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
-    - step: 52
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
-    - step: 55
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 56
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
-    - step: 57
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
-    - step: 58
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
-    - step: 61
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 62
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
-    - step: 63
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
-    - step: 68
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 69
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
-    - step: 70
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 3}}'
-    - step: 71
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft10.txt", "root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
-    results:
     - 10
     - 11
-    - 12
     - 15
     - 16
-    - 17
     - 20
     - 21
-    - 22
+    - 25
+    - 26
+    - 28
     - 29
     - 32
     - 33
-    - 34
     - 37
     - 38
-    - 39
     - 42
     - 43
-    - 44
+    - 47
     - 49
     - 50
-    - 51
-    - 52
     - 55
     - 56
-    - 57
-    - 58
     - 61
     - 62
-    - 63
+    - 66
     - 68
     - 69
+    checkpoints:
+    - step: 12
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 13
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
+    - step: 14
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 0}}'
+    - step: 17
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 18
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
+    - step: 19
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 0}}'
+    - step: 22
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 23
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
+    - step: 24
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 0}}'
+    - step: 31
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"][data-path=\"README.md\"] .cm-content", "equals": "QA_BOUNDARY_DRAFT"}}'
+    - step: 34
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 35
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
+    - step: 36
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
+    - step: 39
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 40
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
+    - step: 41
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
+    - step: 44
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 45
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
+    - step: 46
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
+    - step: 51
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 52
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
+    - step: 53
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
+    - step: 54
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
+    - step: 57
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 58
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
+    - step: 59
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
+    - step: 60
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
+    - step: 63
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 64
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
+    - step: 65
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
+    - step: 70
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 71
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
+    - step: 72
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 3}}'
+    - step: 73
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft10.txt", "root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
+    results:
+    - 12
+    - 13
+    - 14
+    - 17
+    - 18
+    - 19
+    - 22
+    - 23
+    - 24
+    - 31
+    - 34
+    - 35
+    - 36
+    - 39
+    - 40
+    - 41
+    - 44
+    - 45
+    - 46
+    - 51
+    - 52
+    - 53
+    - 54
+    - 57
+    - 58
+    - 59
+    - 60
+    - 63
+    - 64
+    - 65
     - 70
     - 71
+    - 72
+    - 73
   - id: R2
     requirement: Closing a file in grid and combining inner/outer split controls preserves the remaining draft and a healthy editor.
     actions:
-    - 72
     - 74
-    - 75
-    - 79
-    - 80
-    - 84
-    - 87
-    - 88
-    - 91
-    - 92
-    - 97
-    - 98
-    - 102
-    checkpoints:
-    - step: 73
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 76
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 77
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
-    - step: 78
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
-    - step: 81
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 82
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
-    - step: 83
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
-    - step: 85
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "QA_BOUNDARY_DRAFT"}}'
-    - step: 86
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 89
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
-    - step: 90
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 93
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 94
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
-    - step: 95
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
-    - step: 96
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt"]}}'
-    - step: 99
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 100
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
-    - step: 101
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
-    - step: 103
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "QA_BOUNDARY_DRAFT"}}'
-    - step: 104
-      expectation: '{"assert_no_runtime_errors": null}'
-    results:
-    - 73
     - 76
     - 77
-    - 78
     - 81
     - 82
-    - 83
-    - 85
     - 86
     - 89
     - 90
     - 93
     - 94
-    - 95
-    - 96
     - 99
     - 100
-    - 101
-    - 103
     - 104
+    checkpoints:
+    - step: 75
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 78
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 79
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
+    - step: 80
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
+    - step: 83
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 84
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
+    - step: 85
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
+    - step: 87
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "QA_BOUNDARY_DRAFT"}}'
+    - step: 88
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 91
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
+    - step: 92
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 95
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 96
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
+    - step: 97
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
+    - step: 98
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt"]}}'
+    - step: 101
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 102
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
+    - step: 103
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
+    - step: 105
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "QA_BOUNDARY_DRAFT"}}'
+    - step: 106
+      expectation: '{"assert_no_runtime_errors": null}'
+    results:
+    - 75
+    - 78
+    - 79
+    - 80
+    - 83
+    - 84
+    - 85
+    - 87
+    - 88
+    - 91
+    - 92
+    - 95
+    - 96
+    - 97
+    - 98
+    - 101
+    - 102
+    - 103
+    - 105
+    - 106
   visual:
   - check: Pane topology, selected files and preserved editor content
     method: automated
