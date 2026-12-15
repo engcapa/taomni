@@ -63,6 +63,8 @@ class FillPasteTest(unittest.TestCase):
         with TemporaryDirectory() as directory:
             ctx = SimpleNamespace(session=Mock(transport="macOS WKWebView bridge"),
                                   case_dir=Path(directory))
+            # CodeMirror is contenteditable. The form-value probe returns null for it.
+            ctx.session.execute.return_value = None
             calls = Mock()
             with patch.object(host_clipboard, "set_text"), \
                     patch.object(host_clipboard, "get_text", return_value=SOURCE), \
