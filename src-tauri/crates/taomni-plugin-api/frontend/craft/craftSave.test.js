@@ -18,3 +18,13 @@ it.each(["docx", "xlsx", "pptx"])("saves the opened %s through its document leas
   source.saveOriginal.mockResolvedValue({ revision: 1, requestId: "other" });
   await expect(writeCraftSnapshot(source, snapshot)).rejects.toThrow("confirm");
 });
+
+it("recognizes buffers from a detached window but rejects typed views and spoofed tags", async () => {
+  const { isCraftBuffer } = await import("./craftSave.js");
+  const { runInNewContext } = await import("node:vm");
+  const buffer = runInNewContext("new ArrayBuffer(16)");
+  expect(buffer instanceof ArrayBuffer).toBe(false);
+  expect(isCraftBuffer(buffer)).toBe(true);
+  expect(isCraftBuffer(new Uint8Array(16))).toBe(false);
+  expect(isCraftBuffer({ [Symbol.toStringTag]: "ArrayBuffer", byteLength: 16 })).toBe(false);
+});

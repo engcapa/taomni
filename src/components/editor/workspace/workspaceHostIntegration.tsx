@@ -16,6 +16,7 @@ export interface WorkspaceHostIntegration {
   active: boolean;
   editorVisible: boolean;
   leftToolAreaVisible: boolean;
+  tabHost?: HTMLElement;
   showEditorTabs: boolean;
   navigationItems: ToolWindowRailItem[];
   files: CodeWorkspaceFileRef[];
@@ -55,6 +56,7 @@ export function useWorkspaceHostPresentation(host: WorkspaceHostIntegration | un
     leftToolAreaVisible: host.leftToolAreaVisible,
     leftToolAreaHost: host.leftToolAreaHost,
     terminalTool: host.terminalTool,
+    tabHost: host.tabHost,
     showEditorTabs: host.showEditorTabs,
     navigationItems: host.navigationItems,
     onActivateFile: host.onActivateFile,
@@ -64,7 +66,7 @@ export function useWorkspaceHostPresentation(host: WorkspaceHostIntegration | un
     onLeftToolAreaChange: host.onLeftToolAreaChange,
     registerFileMenu: host.registerFileMenu,
   } : null, [!!host, host?.active, host?.editorVisible, host?.leftToolAreaVisible,
-    host?.leftToolAreaHost, host?.terminalTool, host?.showEditorTabs, host?.navigationItems,
+    host?.tabHost, host?.leftToolAreaHost, host?.terminalTool, host?.showEditorTabs, host?.navigationItems,
     host?.onActivateFile, host?.onOpenGitDiff, host?.onFolderOpened,
     host?.onActivateToolWindow, host?.onLeftToolAreaChange, host?.registerFileMenu]);
 }

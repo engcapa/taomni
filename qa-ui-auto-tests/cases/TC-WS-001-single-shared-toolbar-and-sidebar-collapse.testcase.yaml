@@ -15,6 +15,7 @@ tags:
 - p0
 - workspace-redesign
 - main
+ui_standard: [UI-WIN-03]
 fixtures:
 - reset_db
 timeout_sec: 90
@@ -28,7 +29,7 @@ steps:
     selector: '[data-testid="control-bar"]'
     equal: 1
 - assert_visible: '[data-testid="toggle-left-sidebar"]'
-- assert_visible: '[data-testid="window-drag-handle"]'
+- assert_visible: '[data-testid="main-window-top-drag-region"]'
 - assert_visible: '[data-testid="global-search-trigger"]'
 - assert_not_visible: '[data-testid="toggle-right-sidebar"]'
 - assert_visible: '[data-testid="titlebar-actions-more"]'
@@ -60,6 +61,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-WIN-03]
     requirement: Home 与 Sessions 按原型独立呈现；共享工具栏、对应模式的左栏控制、保留启动入口均满足断言；右侧上下文面板及其收缩按钮在所有主视图被移除且不再挂载任何 DOM。
     actions:
     - 1
@@ -77,7 +79,7 @@ verification:
     - step: 7
       expectation: '{"assert_visible": "[data-testid=\"toggle-left-sidebar\"]"}'
     - step: 8
-      expectation: '{"assert_visible": "[data-testid=\"window-drag-handle\"]"}'
+      expectation: '{"assert_visible": "[data-testid=\"main-window-top-drag-region\"]"}'
     - step: 9
       expectation: '{"assert_visible": "[data-testid=\"global-search-trigger\"]"}'
     - step: 10

@@ -5,12 +5,22 @@ import type { WorkspaceFileMenu } from "../components/editor/workspace/workspace
 export const useWorkspaceEditorHostStore = create<{
   hosts: Record<string, HTMLElement>;
   setHost: (workspaceId: string, element: HTMLElement | null) => void;
+  tabHosts: Record<string, HTMLElement>;
+  setTabHost: (workspaceId: string, element: HTMLElement | null) => void;
   terminalHosts: Record<string, HTMLElement>;
   setTerminalHost: (workspaceId: string, element: HTMLElement | null) => void;
   fileMenus: Record<string, Record<string, WorkspaceFileMenu>>;
   setFileMenu: (workspaceId: string, groupId: string, menu: WorkspaceFileMenu | null) => void;
 }>((set) => ({
   hosts: {},
+  tabHosts: {},
+  setTabHost: (workspaceId, element) => set((state) => {
+    if ((state.tabHosts[workspaceId] ?? null) === element) return state;
+    const tabHosts = { ...state.tabHosts };
+    if (element) tabHosts[workspaceId] = element;
+    else delete tabHosts[workspaceId];
+    return { tabHosts };
+  }),
   terminalHosts: {},
   setTerminalHost: (workspaceId, element) => set((state) => {
     if (state.terminalHosts[workspaceId] === element || !element && !state.terminalHosts[workspaceId]) return state;

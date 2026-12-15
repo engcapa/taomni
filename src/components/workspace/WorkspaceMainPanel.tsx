@@ -124,6 +124,12 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
   return (
     <div data-workspace-id={workspace.id} className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col" style={{ display: visible ? "flex" : "none" }}>
       <div className="relative flex min-h-0 flex-1">
+      <GitSidebar surface="workspace" active={visible}
+        path={activeTab?.kind === "explorer" ? undefined :
+          (activeTab?.kind === "terminal" ? (terminalCwdByTab[activeTab.id] ?? activeTab.terminalInitialCwd) : undefined)
+          ?? workspace.rootFolders.find((root) => root.id === activeTab?.rootFolderId)?.path
+          ?? workspace.rootFolders[0]?.path
+        }>
       <div data-testid="workspace-canvas-panes" data-layout={canvasLayout} className="relative grid min-h-0 flex-1 gap-px" style={{ gridTemplateColumns: canvasLayout === "single" || surfaceCount < 2 ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gridTemplateRows: canvasLayout === "grid" && surfaceCount > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", background: "var(--taomni-divider)" }}>
         {(() => {
           const editorTab = ordered.find((tab) => (tab.kind === "file" || tab.kind === "code") && paneIds.has(tab.id));
@@ -190,12 +196,7 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
 
       </div>
 
-      {activeTab?.kind !== "explorer" && <GitSidebar active={visible}
-        path={
-          (activeTab?.kind === "terminal" ? (terminalCwdByTab[activeTab.id] ?? activeTab.terminalInitialCwd) : undefined)
-          ?? workspace.rootFolders.find((root) => root.id === activeTab?.rootFolderId)?.path
-          ?? workspace.rootFolders[0]?.path
-        } />}
+      </GitSidebar>
       </div>
       <WorkspaceBottomDock workspace={workspace} />
 

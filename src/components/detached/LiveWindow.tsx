@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { isTauriRuntime, getAppPlatform } from "../../lib/runtime";
 import { createPortal } from "react-dom";
-import { AppWindow, PanelsTopLeft } from "lucide-react";
+import { LiveWindowContext, type BeforeWindowMove } from "./liveWindowContext";
+import { ExternalLink, PanelsTopLeft } from "lucide-react";
 import { IconButton } from "../ui/IconButton";
 import { useViewerLabels } from "../viewer/viewerLabels";
 
@@ -210,6 +211,9 @@ export function LiveWindow({ title, children, detachHost }: {
   });
   const [childBody, setChildBody] = useState<HTMLElement | null>(null);
   const detached = childBody !== null;
+  const [guards] = useState(() => new Set<BeforeWindowMove>());
+  const moving = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const returning = useRef<(() => void) | null>(null);
   const mountedRef = useRef(true);
@@ -294,19 +298,43 @@ export function LiveWindow({ title, children, detachHost }: {
     }
   };
 
+  const move = async (back: boolean) => {
+    if (moving.current) return;
+    moving.current = true;
+    setBusy(true);
+    setError("");
+    const previous = host.ownerDocument;
+    try {
+      // Adopting an iframe destroys its browsing context. Let its owning
+      // renderer checkpoint the current edit before moving any DOM nodes.
+      for (const guard of guards) await guard();
+      if (!mountedRef.current || host.ownerDocument !== previous) return;
+      if (back) returning.current?.();
+      else detach();
+    } catch (reason) {
+      if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      moving.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const button = (back: boolean, source = false) => <IconButton type="button"
+    disabled={busy} aria-busy={busy || undefined}
     className={!back && detachHost ? "inline-flex h-6 w-6 shrink-0 items-center justify-center"
       : "live-window-floating-action absolute bottom-1 right-2 z-[var(--taomni-z-sticky)] bg-[var(--taomni-quick-bg)]"}
     data-testid={source ? "live-window-return-here" : back ? "live-window-reattach" : "live-window-detach"}
     label={back ? label("还原到主窗口", "Reattach to main window") : label("分离窗口", "Detach window")}
-    onClick={back ? () => returning.current?.() : detach}>
-    {back ? <PanelsTopLeft /> : <AppWindow />}
+    onClick={() => void move(back)}>
+    {back ? <PanelsTopLeft /> : <ExternalLink />}
   </IconButton>;
   return <div className="relative h-full min-h-0 w-full min-w-0 flex-1" data-testid="live-window" data-detached={detached}>
     <div className="h-full min-h-0" ref={home} />
     {detached && <div data-testid="live-window-away">{button(true, true)}</div>}
-    {error && <div role="alert" className="absolute inset-x-0 bottom-8 text-ui-danger">{error}</div>}
-    {createPortal(children(detached), host)}
+    {error && createPortal(<div role="alert" className="absolute inset-x-0 bottom-8 z-[var(--taomni-z-toast)] bg-[var(--taomni-panel-bg)] text-ui-danger">{error}</div>, childBody ?? host)}
+    {createPortal(<LiveWindowContext.Provider value={{ child: childBody, guards }}>
+      {children(detached)}
+    </LiveWindowContext.Provider>, host)}
     {createPortal(button(detached), childBody ?? detachHost ?? host)}
   </div>;
 }

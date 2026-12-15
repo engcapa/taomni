@@ -64,12 +64,19 @@ html[data-app-theme="dark"] .taomni-main-window {
   min-height: 33px;
   background: var(--taomni-panel-bg);
 }
-.taomni-main-window .taomni-window-drag-handle {
-  width: 14px;
-  border: 0;
+/* Editor groups share the top row with terminal and other workspace tabs. */
+.taomni-workspace-editor-tabs {
+  --taomni-code-editor-tab-height: 100%;
+  --taomni-code-editor-ui-small-font-size: var(--taomni-fs-body);
 }
-.taomni-main-window .taomni-window-drag-handle svg {
-  width: 10px;
+.taomni-workspace-editor-tabs > [role="tablist"] {
+  min-width: 0;
+  flex: 1 1 auto;
+  background: transparent;
+  border-bottom: none;
+}
+.taomni-workspace-editor-tabs > [role="tablist"] + [role="tablist"] {
+  border-left: 1px solid var(--taomni-divider);
 }
 .taomni-platform-resizer {
   width: 6px;
@@ -93,6 +100,12 @@ html[data-app-theme="dark"] .taomni-main-window {
 }
 .taomni-main-window [data-testid="sidebar-rail"] {
   padding: 2px 0 4px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+/* Keep the workspace tools reachable when localized labels fill a short rail. */
+.taomni-main-window [data-testid="sidebar-rail"] > div:has(> .taomni-ide-tool-group:not(:empty)) {
+  min-height: 108px;
 }
 .taomni-main-window [data-testid="rail-app-menu-host"]:not(:empty) {
   height: 36px;

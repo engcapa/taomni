@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { IconButton } from "../../../ui/IconButton";
 import { ChevronDown, ChevronLeft, ChevronRight, File, Pin, X } from "lucide-react";
 import { FileTypeIcon } from "../fileTypeIcon";
@@ -10,6 +11,7 @@ import {
 } from "./useEditorGroupDropZone";
 
 export interface EditorGroupTabsProps {
+  host?: HTMLElement;
   groupId?: string;
   openOrder: string[];
   tabs: ReturnType<typeof useEditorGroupTabs>;
@@ -53,7 +55,7 @@ export function EditorGroupTabs(props: EditorGroupTabsProps) {
       editorKind: entry?.editor ?? "code",
     };
   };
-  return (<>{openOrder.length > 0 && tabs.isSeparatePinnedRow && tabs.separatePinnedKeys.length > 0 && (
+  const strip = (<>{openOrder.length > 0 && tabs.isSeparatePinnedRow && tabs.separatePinnedKeys.length > 0 && (
     <div
       data-testid="code-workspace-editor-pinned-tab-strip"
       role="tablist"
@@ -262,4 +264,5 @@ export function EditorGroupTabs(props: EditorGroupTabsProps) {
       </div>
     )}
   </>);
+  return props.host ? createPortal(strip, props.host) : strip;
 }

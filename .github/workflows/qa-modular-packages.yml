@@ -12,6 +12,11 @@ on:
         type: choice
         options: [hello-plugin, calculator, mfa, mail, vnc-client, vnc-server, rdp-client, rdp-server, screenshot, servers, ai-voice-local, sockscap, taoffice-video, taoffice-pdf, taoffice-excel, taoffice-word, taoffice-project, taoffice-ppt, taoffice-visio, taoffice-image]
         default: hello-plugin
+      package_target:
+        description: Build and sign a single QA package target or the full matrix
+        type: choice
+        options: [all, linux-x86_64, windows-x86_64, darwin-x86_64, darwin-aarch64]
+        default: all
       macos_runner:
         description: Hosted macOS package builder (both Darwin targets remain explicit)
         type: choice
@@ -111,6 +116,7 @@ jobs:
         name: Validate hosted package builders and selected targets
         env:
           PACKAGE_MACOS_RUNNER: ${{ inputs.macos_runner || 'macos-15' }}
+          PACKAGE_TARGET: ${{ inputs.package_target || 'all' }}
           PACKAGE_NATIVE_BUILDS: ${{ inputs.native_builds }}
           PACKAGE_ARTIFACT_KEY: ${{ inputs.artifact_key || github.run_id }}
         run: |
@@ -158,6 +164,10 @@ jobs:
               if not requested:
                   raise SystemExit('No signed module target selected')
               targets = [target for target in targets if target['platform'] in requested]
+          elif os.environ.get('PACKAGE_TARGET', 'all') != 'all':
+              targets = [target for target in targets if target['platform'] == os.environ['PACKAGE_TARGET']]
+              if len(targets) != 1:
+                  raise SystemExit('Unknown QA package target')
           for target in targets:
               target['legacy_roster'] = target['platform'] in roster
               target['lifecycle'] = capability == 'signed-module' or target['platform'] in lifecycle

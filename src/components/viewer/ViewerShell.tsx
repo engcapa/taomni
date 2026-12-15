@@ -64,7 +64,8 @@ export function ViewerShell(props: ViewerShellProps) {
     return <ViewerContents {...props} active={props.active ?? true} />;
   }
   return <LiveWindow title={props.viewer.path} detachHost={props.detachHost}>{(detached) =>
-    <ViewerContents {...props} active={detached || (props.active ?? true)} />
+    <ViewerContents {...props} active={detached || (props.active ?? true)}
+      visible={detached ? true : props.visible} pdfSurface={detached ? undefined : props.pdfSurface} />
   }</LiveWindow>;
 }
 
@@ -91,7 +92,7 @@ function ViewerContents(props: ViewerShellProps) {
   }
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
     return <CraftSandboxHost key={viewer.path} viewer={viewer} active={props.visible ?? active}>
-      <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} visible={props.visible} onLocateOriginalView={props.onLocateOriginalView} />
+      <ModuleDocumentPane host={explorerHost} pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} visible={props.visible} onLocateOriginalView={props.onLocateOriginalView} />
     </CraftSandboxHost>;
   }
   if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)

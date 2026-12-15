@@ -45,7 +45,7 @@ export function useViewerRecovery(): void {
             if (entry.docId.startsWith("untitled:") && !useDocumentStore.getState().documents[entry.docId]) {
               const loaded = await notepadBackupRead(entry.id);
               openUntitledNotepadDocument({
-                host: "explorer",
+                host: "main",
                 docId: entry.docId,
                 title: loaded.entry.name,
                 content: loaded.content,

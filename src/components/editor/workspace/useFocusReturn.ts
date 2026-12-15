@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { EditorView } from "@codemirror/view";
 
-function focusIsLost(): boolean {
+function focusIsLost(document: Document): boolean {
   const active = document.activeElement;
   return !active || active === document.body || !active.isConnected;
 }
@@ -26,7 +26,7 @@ function focusElement(element: HTMLElement): void {
  * popup opened, a newly opened file) keeps it: focus is only restored when it
  * would otherwise be lost.
  */
-export function useFocusReturn(active: boolean, fallback?: () => void): void {
+export function useFocusReturn(active: boolean, fallback?: () => void, owner?: React.RefObject<HTMLElement | null>): void {
   const fallbackRef = useRef(fallback);
   fallbackRef.current = fallback;
   // The opener survives an effect re-run: React StrictMode (dev) unmounts and
@@ -35,10 +35,11 @@ export function useFocusReturn(active: boolean, fallback?: () => void): void {
   const triggerRef = useRef<HTMLElement | null>(null);
   const liveRef = useRef(false);
   useLayoutEffect(() => {
-    if (!active || typeof document === "undefined") return undefined;
+    const document = owner?.current?.ownerDocument ?? globalThis.document;
+    if (!active || !document) return undefined;
     liveRef.current = true;
     if (!triggerRef.current) {
-      triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      triggerRef.current = document.activeElement as HTMLElement | null;
     }
     return () => {
       liveRef.current = false;
@@ -49,7 +50,7 @@ export function useFocusReturn(active: boolean, fallback?: () => void): void {
         if (liveRef.current) return;
         const trigger = triggerRef.current;
         triggerRef.current = null;
-        if (!focusIsLost()) return;
+        if (!focusIsLost(document)) return;
         const usable = trigger
           && trigger !== document.body
           && trigger.isConnected
@@ -63,5 +64,5 @@ export function useFocusReturn(active: boolean, fallback?: () => void): void {
       if (typeof queueMicrotask === "function") queueMicrotask(restore);
       else restore();
     };
-  }, [active]);
+  }, [active, owner]);
 }

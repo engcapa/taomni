@@ -189,6 +189,10 @@ requires_plugin:
   TC-TAOFFICE-171: taoffice-excel
   TC-TAOFFICE-172: taoffice-excel
   TC-TAOFFICE-173: taoffice-excel
+  TC-SURFACE-005: taoffice-word
+  TC-SURFACE-006: taoffice-excel
+  TC-SURFACE-007: taoffice-ppt
+  TC-SURFACE-008: taoffice-pdf
   TC-TAOFFICE-175: taoffice-word
   TC-TAOFFICE-176: taoffice-excel
   TC-TAOFFICE-177: taoffice-ppt
@@ -257,6 +261,10 @@ cases:
 - TC-SURFACE-002
 - TC-SURFACE-003
 - TC-SURFACE-004
+- TC-SURFACE-008
+- TC-SURFACE-007
+- TC-SURFACE-006
+- TC-SURFACE-005
 - TC-MD-911
 - TC-CALC-001
 - TC-CALC-002

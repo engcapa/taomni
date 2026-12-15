@@ -59,10 +59,10 @@ pub(crate) fn decide_new_window(url: &str, origin_is_main: bool) -> LiveWindowDe
     }
 }
 
-/// Detached live-window children host moved DOM portals on `about:blank` only;
-/// block subsequent navigation to external or arbitrary URLs.
+/// Keep the blank portal and permit its signed, sandboxed Office frame.
+/// WebKit delivers the iframe navigation through this callback as well.
 pub(crate) fn allow_child_navigation(url: &str) -> bool {
-    url.trim() == "about:blank"
+    url.trim() == "about:blank" || crate::plugin::protocol::is_office_sandbox(url)
 }
 
 pub(crate) fn destroy_registered_children(app: &AppHandle, registry: &LiveWindowRegistry) {
@@ -181,7 +181,33 @@ mod tests {
     }
 
     #[test]
-    fn restricts_child_navigation_strictly_to_about_blank() {
+    fn restricts_child_navigation_to_the_portal_and_office_sandbox() {
+        let path = "/__taomni_plugins__/taoffice-word/1.2.3/frontend/craft-editor.sandbox.html";
+        for origin in [
+            "tauri://localhost",
+            "http://tauri.localhost",
+            "https://tauri.localhost",
+        ] {
+            assert!(allow_child_navigation(&format!("{origin}{path}")));
+        }
+        let pdf = path.replace("taoffice-word", "taoffice-pdf");
+        assert!(allow_child_navigation(&format!(
+            "tauri://localhost{pdf}#workspace"
+        )));
+        for url in [
+            format!("tauri://localhost{path}#workspace"),
+            format!("tauri://localhost{pdf}#other"),
+            format!("https://example.com{path}"),
+            format!("tauri://localhost{path}?file=1"),
+            format!("tauri://localhost{path}#fragment"),
+            format!("tauri://localhost{}", path.replace("taoffice-word", "mail")),
+            format!(
+                "tauri://localhost{}",
+                path.replace("craft-editor.sandbox.html", "index.js")
+            ),
+        ] {
+            assert!(!allow_child_navigation(&url), "{url}");
+        }
         assert!(allow_child_navigation("about:blank"));
         assert!(!allow_child_navigation("https://example.com"));
         assert!(!allow_child_navigation("tauri://localhost"));

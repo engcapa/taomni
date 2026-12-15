@@ -1,3 +1,4 @@
+import { isCraftBuffer } from "./craftSave.js";
 import { createDocumentCheckpoint, createDraftTimer } from "../documentCheckpoint.js";
 import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
 
@@ -30,7 +31,7 @@ export function createCraftDrafts(source, send, report) {
       request.reject(failure);
     } else if (data.docUid !== request.engine.docUid || !Number.isSafeInteger(data.epoch)
       || (request.settle ? data.epoch < request.engine.epoch : data.epoch !== request.engine.epoch)
-      || !(data.bytes instanceof ArrayBuffer) || !data.bytes.byteLength || data.bytes.byteLength > MAX_OFFICE_BYTES) {
+      || !isCraftBuffer(data.bytes) || !data.bytes.byteLength || data.bytes.byteLength > MAX_OFFICE_BYTES) {
       request.reject(new Error("The editor returned an invalid draft snapshot."));
     } else {
       request.resolve(new Uint8Array(data.bytes));

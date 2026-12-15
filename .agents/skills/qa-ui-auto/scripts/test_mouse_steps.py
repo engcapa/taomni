@@ -204,6 +204,22 @@ class MouseStepsTest(TestCase):
         with self.assertRaisesRegex(StepError, "browser-only"):
             _do_click(ctx, {"selector": "#row", "force": True})
 
+    def test_detached_click_requires_a_visible_hit_and_sends_a_single_pointer_action(self):
+        from qa_ui_auto.native_click import native_click
+
+        session = Mock()
+        ctx = SimpleNamespace(session=session)
+        selector = 'body[data-live-window] [data-testid="notepad-main-menu"]'
+        with patch("qa_ui_auto.native_click.click_viewport_point") as click:
+            session.execute.return_value = None
+            with self.assertRaisesRegex(StepError, "not clickable"):
+                native_click(ctx, selector)
+            click.assert_not_called()
+            session.execute.return_value = {"x": 15, "y": 32}
+            native_click(ctx, selector)
+            click.assert_called_once_with(session, 15, 32)
+        session.click.assert_not_called()
+
     def test_terminal_drag_starts_in_the_gutter_and_reverses_the_same_endpoints(self):
         box = {"x": 108, "y": 40, "width": 120, "height": 18}
         forward = terminal_selection_points(box, "forward")

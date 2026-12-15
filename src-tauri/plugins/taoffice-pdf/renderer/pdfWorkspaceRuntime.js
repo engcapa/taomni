@@ -85,6 +85,11 @@ export function startPdfWorkspace(surface, receive) {
 
   function connect(event) {
     if (port || event.origin !== "null" || event.source !== frame.contentWindow || event.data !== "taoffice-craft-ready") return;
+    if (event.ports.length === 1) {
+      port = event.ports[0];
+      port.onmessage = message;
+      return;
+    }
     const channel = new MessageChannel();
     port = channel.port1;
     port.onmessage = message;

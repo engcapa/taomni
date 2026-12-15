@@ -75,7 +75,9 @@ def setup(ctx: Any) -> None:
     if ctx.case_id == "TC-TAOFFICE-204":
         for name in ("planning-notes.docx", "planning-reading.docx", "ppt-review.pptx", "54542_cropped_bitmap.pptx"):
             files[name] = (TAOFFICE_ASSETS / name).read_bytes()
-    craft_samples = {"TC-TAOFFICE-175": "VariousPictures.docx", "TC-TAOFFICE-176": "SalesTemplate.xlsx",
+    craft_samples = {"TC-SURFACE-005": "VariousPictures.docx", "TC-SURFACE-006": "SalesTemplate.xlsx",
+                     "TC-SURFACE-007": "54542_cropped_bitmap.pptx",
+                     "TC-TAOFFICE-175": "VariousPictures.docx", "TC-TAOFFICE-176": "SalesTemplate.xlsx",
                      "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx", "TC-TAOFFICE-189": "54542_cropped_bitmap.pptx"}
     if ctx.case_id in {"TC-TAOFFICE-125", "TC-TAOFFICE-180"}:
         files["VariousPictures.docx"] = (TAOFFICE_ASSETS / "VariousPictures.docx").read_bytes()
@@ -196,11 +198,11 @@ def setup(ctx: Any) -> None:
         files["Build.mppx"] = b'<Project xmlns="http://schemas.microsoft.com/project"><Name>Build</Name></Project>'
         files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
     if ctx.case_id in {
-        "TC-WS-ED-005", "TC-TAOFFICE-178", "TC-TAOFFICE-187", "TC-TAOFFICE-188", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
+        "TC-SURFACE-008", "TC-WS-ED-005", "TC-TAOFFICE-178", "TC-TAOFFICE-187", "TC-TAOFFICE-188", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
         "TC-TAOFFICE-145", "TC-TAOFFICE-146", "TC-TAOFFICE-147", "TC-TAOFFICE-148",
     }:
         files["report.pdf"] = pdf_fixture()
-        if ctx.case_id == "TC-TAOFFICE-178":
+        if ctx.case_id in {"TC-SURFACE-008", "TC-TAOFFICE-178"}:
             files["second/report.pdf"] = files["report.pdf"]
         files["locked.pdf"] = locked_pdf_fixture()
         files["damaged.pdf"] = b"This is not a PDF."

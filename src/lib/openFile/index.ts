@@ -190,7 +190,14 @@ export function openUntitledNotepadDocument(options: {
     untitled: true,
     title,
   };
-  openDocumentWorkspace("notepad", viewer, title);
+  if (options.host === "explorer") {
+    useExplorerStore.getState().openTab({
+      id: `explorer-viewer-${crypto.randomUUID()}`, type: "file-viewer", title, closable: true, fileViewer: viewer,
+    }, true);
+    useAppStore.getState().setActiveSideTab("explorer");
+  } else {
+    openDocumentWorkspace("notepad", viewer, title);
+  }
   return docId;
 }
 

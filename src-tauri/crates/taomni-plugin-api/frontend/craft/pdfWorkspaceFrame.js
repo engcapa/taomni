@@ -8,10 +8,7 @@ export function connectPdfWorkspace(init, openWorkspacePdf, fonts = null) {
     Japan1: ["Yu Mincho", "MS Mincho", "Hiragino Mincho ProN", "Hiragino Sans", "Noto Serif CJK JP", "Noto Sans CJK JP"],
     Korea1: ["Malgun Gothic", "Batang", "Apple SD Gothic Neo", "Noto Serif CJK KR", "Noto Sans CJK KR"],
   };
-  function connect(event) {
-    if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
-    window.removeEventListener("message", connect);
-    const port = event.ports[0];
+  function connect(port) {
     const enableDocumentOpen = connectCraftDocumentOpen(port);
     const api = () => window.pdfcraft;
     let ready, activeKey, queue = Promise.resolve();
@@ -260,6 +257,15 @@ export function connectPdfWorkspace(init, openWorkspacePdf, fonts = null) {
     };
     port.postMessage({ type: "connected" });
   }
-  window.addEventListener("message", connect);
+  if (parent.opener) {
+    offerCraftPort(connect);
+    return;
+  }
+  const accept = (event) => {
+    if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
+    window.removeEventListener("message", accept);
+    connect(event.ports[0]);
+  };
+  window.addEventListener("message", accept);
   parent.postMessage("taoffice-craft-ready", "*");
 }

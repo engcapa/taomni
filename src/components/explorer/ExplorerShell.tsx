@@ -89,8 +89,14 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
   }, [workspaceId, operations.notify]);
   const dock = useRef<TerminalDockHandle>(null);
   const [terminalPath, setTerminalPath] = useState("");
-  const [terminalActiveCwd, setTerminalActiveCwd] = useState<string | null>(null);
+  const [gitToolbar, setGitToolbar] = useState<HTMLSpanElement | null>(null);
   const [terminalVisible, setTerminalVisible] = useState(false);
+  const openDock = useCallback((target: string) => {
+    if (!target) return;
+    if (dock.current && (terminalVisible || terminalPath !== target)) dock.current.openAt(target);
+    setTerminalPath(target);
+    setTerminalVisible(true);
+  }, [terminalVisible, terminalPath]);
   const terminal = useCallback((path: string) => {
     const target = path || pane?.path || initialPath;
     if (onOpenTerminal) {
@@ -101,11 +107,8 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
       }
       return;
     }
-    if (dock.current && (terminalVisible || terminalPath !== target)) dock.current.openAt(target);
-    setTerminalPath(target);
-    setTerminalActiveCwd(target);
-    setTerminalVisible(true);
-  }, [onOpenTerminal, pane?.path, initialPath, operations.notify, terminalVisible, terminalPath]);
+    openDock(target);
+  }, [onOpenTerminal, pane?.path, initialPath, operations.notify, openDock]);
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || operations.deletePrompt || operations.properties || operations.newFile) return;
     const target = event.target as HTMLElement;
@@ -158,9 +161,13 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
     <div ref={root} className="ex-shell" data-testid="explorer-tab" data-tab-id={tabId} data-path={pane?.path ?? initialPath} data-active={active}
       data-preview-collapsed={preferences.preview && narrow && !previewOverlay ? "true" : "false"} tabIndex={0} onKeyDown={onKeyDown}>
       <ExplorerAddressBar tabId={tabId} pane={pane} home={home} search={search} addressRef={address} onFile={(entry) => void operations.open(entry)} />
-      <ExplorerCommandBar path={pane?.path ?? ""} workspaceId={workspaceId} selected={selected} operations={operations} onOpenTerminal={terminal} onOpenExplorer={openExplorerAt} previewVisible={previewVisible} onTogglePreview={togglePreview}
+      <ExplorerCommandBar gitToolbar={setGitToolbar} dockVisible={terminalVisible}
+        onToggleDock={() => terminalVisible ? setTerminalVisible(false) : openDock(pane?.path ?? initialPath)}
+        path={pane?.path ?? ""} workspaceId={workspaceId} selected={selected} operations={operations} onOpenTerminal={terminal} onOpenExplorer={openExplorerAt} previewVisible={previewVisible} onTogglePreview={togglePreview}
         navigationId={navigationId} onToggleNavigation={() => setExplorerPreferences({ navVisible: !preferences.navVisible })} />
       <div className="ex-body relative">
+        <GitSidebar surface="explorer" toolbar={gitToolbar} path={pane?.path} active={active}
+          previewActive={previewVisible} onPreview={togglePreview} onShow={previewVisible ? closePreview : undefined}>
         <ExplorerNavTree id={navigationId} hidden={!preferences.navVisible} home={home} path={pane?.path ?? initialPath} dropPath={dropPath} onNavigate={(path) => void useSftpStore.getState().navigate(tabId, "local", path)} onOpenExplorer={openExplorerAt} onOpenTerminal={terminal} />
         {preferences.navVisible && <div className="ex-split" data-testid="explorer-nav-resize" role="separator"
           aria-orientation="vertical" aria-label={label("调整导航宽度", "Resize navigation")} onPointerDown={(event) => resize(event, "nav")} />}
@@ -177,7 +184,7 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
           {previewVisible && !narrow && preferences.previewPosition === "right" && <div className="ex-split" role="separator" aria-orientation="vertical" aria-label={label("调整预览宽度", "Resize preview")} onPointerDown={(event) => resize(event, "preview")} />}
           {narrow && previewOverlay ? <div className="ex-preview-overlay" data-position={preferences.previewPosition}>{preview}</div> : preview}
         </div>
-        <GitSidebar path={(terminalVisible && terminalActiveCwd) || pane?.path} active={active} previewActive={previewVisible} onPreview={togglePreview} onShow={previewVisible ? closePreview : undefined} />
+        </GitSidebar>
       </div>
       {operations.renamePath && operations.renameError && <div id={operations.renameErrorId}
         data-testid="explorer-rename-error" role="alert" className="flex items-center gap-2 bg-ui-danger-surface px-3 py-1 text-ui-danger select-text">
@@ -193,7 +200,7 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
             {label("收起", "Collapse")}
           </button>
         </div>
-        <TerminalDockPanel ref={dock} workspaceInstanceId={tabId} roots={[]} defaultCwd={terminalPath} active={active && terminalVisible} hideGitSidebar onActiveCwdChange={setTerminalActiveCwd} />
+        <TerminalDockPanel ref={dock} workspaceInstanceId={tabId} roots={[]} defaultCwd={terminalPath} active={active && terminalVisible} hideGitSidebar />
       </div>}
       <ExplorerStatusBar entries={visible} selected={selected} />
       {operations.busy && <div className="ex-progress" role="status" data-testid="explorer-progress"><span>{operations.progress ? `${operations.progress.items} ${label("项", "items")} · ${formatBytes(operations.progress.bytes)}` : label("正在处理…", "Working…")}</span><button type="button" onClick={operations.cancel}>{label("取消", "Cancel")}</button></div>}

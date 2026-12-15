@@ -1,5 +1,6 @@
 import { useZoomTarget } from "../../hooks/useZoomTarget";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLiveWindow } from "../detached/liveWindowContext";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { extractMarkedMatchesText, type FindHighlightSpec } from "../../lib/notepad/cm6/marksAndTokens";
 import { isImeComposing, useNotepadKeymap } from "../../lib/notepad/commands/keymap";
@@ -91,6 +92,22 @@ export function NotepadEditor({
   const effectiveReadOnly = document.readOnly || (document.large && !docState.largeEditConfirmed);
 
   const viewsRef = useRef<[EditorView | null, EditorView | null]>([null, null]);
+  const child = useLiveWindow()?.child;
+  useLayoutEffect(() => {
+    // DOM adoption preserves the undo stack but CodeMirror caches its root
+    // for selection changes, caret painting and composition events.
+    let moved = false;
+    for (const view of viewsRef.current) {
+      if (!view || view.root === view.dom.ownerDocument) continue;
+      view.setRoot(view.dom.ownerDocument);
+      view.requestMeasure();
+      moved = true;
+    }
+    if (moved) {
+      const pane = useNotepadStore.getState().docs[docKey]?.activePane ?? 0;
+      (viewsRef.current[pane] ?? viewsRef.current[0])?.focus();
+    }
+  }, [child, docKey]);
   const [metrics, setMetrics] = useState<CursorMetrics>({
     line: 1,
     column: 1,

@@ -2,7 +2,7 @@ id: TC-SURFACE-004
 title: Browse a Git repository and merge different document formats in Explorer
 covers: [F-FILEOPEN-1, F26.1]
 tags: [p1, explorer, git, markdown, ui-contract]
-ui_standard: [UI-PNL-01, UI-MNU-01, UI-WIN-01]
+ui_standard: [UI-PNL-02, UI-PNL-03, UI-SRF-03, UI-PNL-01, UI-MNU-01, UI-WIN-01]
 modes: [native]
 fixtures: [reset_db, git_diff_repo]
 timeout_sec: 150
@@ -16,7 +16,7 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.git_diff_repo}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- click: '[data-testid="explorer-tab"] [data-testid="git-sidebar-show"]'
+- click: '[data-testid="explorer-command-bar"] [data-testid="git-sidebar-show"][aria-disabled="false"]'
 - wait_for: '[data-testid="git-sidebar"] [data-testid="git-changes-tab"]'
 - click: '[data-testid="git-sidebar-hide"]'
 - click: '[data-testid="explorer-file-row"][data-name="plain.txt"]'
@@ -31,6 +31,35 @@ steps:
 - wait_for: '[data-testid="workspace-canvas-panes"]'
 - switch_window: {selector: '[data-testid="nav-mode-workspaces"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 30}
 - wait_for: '[data-testid="workspace-main-panel"] [data-testid="workspace-canvas-panes"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="explorer-cmd-local-terminal"]'
+- wait_for: '[data-testid="explorer-terminal-dock"] [data-testid="terminal-pane"][data-terminal-ready="true"]'
+- terminal_input:
+    selector: '[data-testid="explorer-terminal-dock"] .xterm-helper-textarea'
+    text: git rev-parse --is-inside-work-tree
+    submit: true
+- assert_pattern: {selector: '[data-testid="explorer-terminal-dock"] [data-testid="terminal-pane"]', regex: '(?m)^true\s*$'}
+- click: '[data-testid="explorer-terminal-hide"]'
+- assert_not_visible: '[data-testid="explorer-terminal-dock"]'
+- click: '[data-testid="explorer-cmd-local-terminal"]'
+- assert_pattern: {selector: '[data-testid="explorer-terminal-dock"] [data-testid="terminal-pane"]', regex: '(?m)^true\s*$'}
+- click: '[data-testid="explorer-cmd-local-terminal"]'
+- click: '[data-testid="explorer-command-bar"] [data-testid="git-sidebar-show"][aria-disabled="false"]'
+- wait_for: '[data-git-sidebar-resize="true"]'
+- press: {selector: '[data-git-sidebar-resize="true"]', key: ArrowLeft}
+- assert_localstorage: {key: taomni.resizable-panels.v4.git-sidebar-explorer, contains: '"git"'}
+- click: '[data-testid="git-sidebar-hide"]'
+- assert_not_visible: '[data-testid="git-sidebar"]'
+- click: '[data-testid="explorer-cmd-terminal"]'
+- wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"][data-terminal-ready="true"]'
+- wait_for: '[data-testid="terminal"] [data-testid="git-sidebar-show"]'
+- drag_to: {from: '[data-testid="terminal"] [data-testid="git-sidebar-show"]', by: {dx: -110, dy: -35, steps: 12}}
+- assert_localstorage: {key: taomni.git.floatingPosition, contains: '"x"'}
+- assert_not_visible: '[data-testid="terminal"] [data-testid="git-sidebar"]'
+- click: '[data-testid="terminal"] [data-testid="git-sidebar-show"]'
+- wait_for: '[data-testid="terminal"] [data-testid="git-sidebar"] [data-testid="git-changes-tab"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -58,6 +87,26 @@ verification:
     - {step: 22, expectation: The child contains the workspace canvas.}
     - {step: 24, expectation: The main workspace has its canvas back.}
     results: [22, 24]
+  - id: LOCAL-TERMINAL
+    ui_standard: [UI-PNL-03, UI-SRF-03]
+    requirement: Open the repository in the local Explorer terminal and keep the PTY output when hiding and reopening the dock.
+    actions: [26, 27, 28, 30, 32, 34]
+    checkpoints:
+    - {step: 31, expectation: Git detects the working directory of the new local terminal.}
+    - {step: 33, expectation: The terminal panel is hidden.}
+    - {step: 35, expectation: The previous command output is still visible after reopening.}
+    results: [31, 33, 35]
+  - id: GIT-SIDEBAR
+    ui_standard: [UI-PNL-02, UI-PNL-03]
+    requirement: Change the Git sidebar width and reposition its terminal entry without activating it.
+    actions: [36, 37, 39, 41, 43, 46, 49]
+    checkpoints:
+    - {step: 40, expectation: The Explorer layout stores the Git panel size.}
+    - {step: 42, expectation: The panel closes from its header.}
+    - {step: 47, expectation: The terminal stores the dragged Git position.}
+    - {step: 48, expectation: Dragging leaves the sidebar closed.}
+    - {step: 50, expectation: A separate click opens the Git changes panel.}
+    results: [40, 42, 47, 48, 50]
   visual:
   - check: Inspect Git and editor layouts.
     method: manual

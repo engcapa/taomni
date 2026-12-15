@@ -1,3 +1,4 @@
+import { useModuleWindowTransfer } from "./useModuleWindowTransfer";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
 import type { FileViewerTabInfo, Tab } from "../../types";
@@ -94,7 +95,8 @@ export interface ModuleDocumentInput {
   };
 }
 
-export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, workspaceTab, workspaceId, onLocateOriginalView }: {
+export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, workspaceTab, workspaceId, onLocateOriginalView }: {
+  host?: "explorer";
   visible?: boolean;
   viewer: FileViewerTabInfo;
   active: boolean;
@@ -136,6 +138,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
     returnFocus: HTMLElement | null;
     entries?: DocumentDraftEntry[];
   }>();
+  const { destination, pending } = useModuleWindowTransfer(viewer, slug, editLease);
   const discovered = useRef<DocumentEditLease | null>(null);
   const macroReadOnly = extension === "docm" || extension === "xlsm";
   const intrinsicReadOnlyReason = viewer.readOnlyReason || (macroReadOnly
@@ -216,6 +219,15 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
       }
       if (!alive) return;
       const nativeEdit = editLease;
+      let restored: { blob: Blob; version: DocumentDraftVersion } | undefined;
+      const transfer = pending.current;
+      if (transfer?.path === path && nativeEdit?.drafts) {
+        const blob = await nativeEdit.drafts.read(transfer.version, true);
+        if (!alive) return;
+        restored = { blob, version: transfer.version };
+        discovered.current = nativeEdit;
+        pending.current = null;
+      }
       const original = canSaveOriginal && nativeEdit?.originalWrite !== false ? nativeEdit : undefined;
       let lastCopy: string | undefined;
       setEditLease(nativeEdit);
@@ -229,7 +241,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
                 if (!activePane.current || !trigger.isConnected) return false;
                 try { ensureCurrent(); return true; } catch { return false; }
               };
-              await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current, workspaceId);
+              await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current, workspaceId, host);
             } : undefined,
           // Editor "New" commands open a separate tab; they never replace this tab's document.
           createDocument: craftWorkspace && workspaceCreateType(craftWorkspace)
@@ -239,7 +251,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
                 try { ensureCurrent(); return true; } catch { return false; }
               };
               await createWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current,
-                { workspaceId, nearPath: originalPath });
+                { workspaceId, host, nearPath: originalPath });
             } : undefined,
           closeDocument: craftWorkspace && workspaceTabId && workspaceScope
             ? (trigger, all = false) => {
@@ -304,6 +316,15 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
           }),
           revealSaveConflict: conflictWorkspace && (() => {
             if (activePane.current) return;
+            if (host === "explorer") {
+              const explorer = useExplorerStore.getState();
+              const tab = explorer.tabs.find((entry) => entry.fileViewer === currentViewer.current);
+              if (tab) {
+                explorer.setActiveTab(tab.id);
+                useAppStore.getState().setActiveSideTab("explorer");
+              }
+              return;
+            }
             if (!workspaceId) {
               activateDocumentWorkspaceTab(conflictWorkspace, path);
               return;
@@ -341,7 +362,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
             if (!saved || !activePane.current) return;
             await openFile(saved, {
               context: workspaceId ? "workspace-file" : "document-workspace",
-              workspaceId, mode: "taoffice",
+              workspaceId, host, mode: "taoffice",
               stillCurrent: () => {
                 ensureCurrent();
                 return saved === lastCopy && activePane.current;
@@ -384,7 +405,10 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
             ensureCurrent();
             await sftpOpenPath(path);
           },
+          recovered: restored?.version,
+          readOriginal: restored && nativeEdit ? async () => nativeEdit.initial : undefined,
           read: async () => {
+            if (restored) return restored.blob;
             ensureCurrent();
             if (nativeEdit) return nativeEdit.initial;
             const data = await readModuleDocument(path, slug, version, maxBytes);
@@ -410,7 +434,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
         },
       });
     };
-    void initialize();
+    void initialize().catch((reason) => { if (alive) setError(editDocumentError(reason)); });
     return () => {
       alive = false;
       editLease?.close();
@@ -421,7 +445,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
       for (const token of transfers) void releasePluginTransfer(slug, token).catch(() => {});
       transfers.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, workspaceId, workspaceTabId, workspaceScope, epoch, version, ownsEditor, readOnly, declaredWrite, declaredDrafts, revision]);
+  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, host, workspaceId, workspaceTabId, workspaceScope, epoch, version, ownsEditor, readOnly, declaredWrite, declaredDrafts, revision, destination, pending]);
 
   const draftSignature = (entries: DocumentDraftEntry[]) =>
     entries
@@ -489,7 +513,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
         setRecovery(undefined);
       }} />}
     {enabled && input ? <div className="min-h-0 flex-1" inert={!intrinsicallyReadOnly && readOnly}>
-      <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
+      <PluginTabPane<ModuleDocumentInput> key={destination ? "child" : "home"} tab={{ id, plugin: { slug, kind: "document" } }}
       active={visible ?? active} componentProps={slug === "taoffice-pdf"
         ? {
           ...input,

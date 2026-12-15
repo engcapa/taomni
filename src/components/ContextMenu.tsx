@@ -70,8 +70,8 @@ export function ContextMenu({
 }: ContextMenuProps) {
   // ED-PARITY-021 A3 / DEC-ALIGN-11: closing (Esc, outside click, an action
   // that moves no focus) gives focus back to the element that opened the menu.
-  useFocusReturn(true);
   const ref = useRef<HTMLDivElement>(null);
+  useFocusReturn(true, undefined, ref);
   const [position, setPosition] = useState({ left: x, top: y });
 
   useLayoutEffect(() => {
@@ -79,6 +79,7 @@ export function ContextMenu({
     if (!el) return;
 
     const rect = el.getBoundingClientRect();
+    const window = el.ownerDocument.defaultView!;
     const maxLeft = Math.max(MENU_MARGIN, window.innerWidth - rect.width - MENU_MARGIN);
     const maxTop = Math.max(MENU_MARGIN, window.innerHeight - rect.height - MENU_MARGIN);
 
@@ -93,11 +94,15 @@ export function ContextMenu({
     // start rubber-band selection; the browser then never dispatches the
     // compatibility mousedown. Listen in capture phase to both events so an
     // outside press always dismisses even if a target widget calls stopPropagation.
+    const document = ref.current!.ownerDocument;
+    const window = document.defaultView!;
     let closed = false;
     const isInside = (target: EventTarget | null) => {
-      if (!(target instanceof Node)) return false;
-      if (target instanceof Element && target.closest("[data-taomni-context-menu]")) return true;
-      return !!anchorRef?.current?.contains(target);
+      // Adopted nodes can retain the constructor of the opener's realm.
+      const node = target as Node | null;
+      if (!node?.nodeType) return false;
+      if (node.nodeType === 1 && (node as Element).closest("[data-taomni-context-menu]")) return true;
+      return !!anchorRef?.current?.contains(node);
     };
     const handler = (e: Event) => {
       if (closed) return;
@@ -296,6 +301,7 @@ export const MenuSurface = forwardRef<HTMLDivElement, ContextMenuAppearance & {
       }
     };
 
+    const window = innerRef.current!.ownerDocument.defaultView!;
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [activeIndex, closeOnTab, handleKeyboard, isSubmenu, items, onBack, onClose, openSubmenuIndex, selectableIndices]);
@@ -360,6 +366,7 @@ function PortalFlyout({
     const trigger = triggerRef.current;
     const el = ref.current;
     if (!trigger || !el) return;
+    const window = trigger.ownerDocument.defaultView!;
     const tRect = trigger.getBoundingClientRect();
     const rect = el.getBoundingClientRect();
 
@@ -396,7 +403,7 @@ function PortalFlyout({
     >
       {children}
     </div>,
-    triggerRef.current?.closest("dialog[open]") ?? document.body,
+    triggerRef.current?.closest("dialog[open]") ?? triggerRef.current?.ownerDocument.body ?? document.body,
   );
 }
 

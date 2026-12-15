@@ -1,3 +1,18 @@
+import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
+
+// MessagePorts offered by detached frames deliver buffers from another realm.
+// The built-in byteLength accessor checks the internal slot, even across windows.
+const bufferLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
+
+export function isCraftBuffer(value) {
+  try {
+    bufferLength.call(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Each save belongs to the document handle supplied by the host. A name from
 // the sandbox can select Save As, but never supplies a native write path.
 export function craftSaveTarget(source, editor, message, copyOnly = false) {
@@ -22,15 +37,13 @@ export async function writeCraftSnapshot(source, snapshot) {
   }
   return source.name;
 }
-import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
-
 
 export async function writeCraftExport(source, { name, bytes }) {
   if (source.readOnly || !source.saveCopy || !source.copyExtensions?.includes("pdf") ||
     typeof name !== "string" || !/\.pdf$/i.test(name)) {
     throw new Error("PDF export is unavailable for this document.");
   }
-  if (!(bytes instanceof ArrayBuffer) || bytes.byteLength < 5 || bytes.byteLength > MAX_OFFICE_BYTES ||
+  if (!isCraftBuffer(bytes) || bytes.byteLength < 5 || bytes.byteLength > MAX_OFFICE_BYTES ||
     new TextDecoder().decode(new Uint8Array(bytes, 0, 5)) !== "%PDF-") {
     throw new Error("The editor did not return a valid PDF.");
   }

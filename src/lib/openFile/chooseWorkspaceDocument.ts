@@ -15,6 +15,7 @@ export async function chooseWorkspaceDocument(
   current: () => boolean,
   label: (zh: string, en: string) => string,
   workspaceId?: string,
+  host?: "explorer",
 ): Promise<void> {
   const document = trigger.ownerDocument;
   if (!current() || pending.has(document)) return;
@@ -34,7 +35,7 @@ export async function chooseWorkspaceDocument(
     if (documentProvider(path, projectXml, workspace === "taoffice-image")?.slug !== workspace) {
       throw new Error(label("此工作区不支持所选文件。", "This workspace does not support the selected file."));
     }
-    await openFile(path, { context: workspaceId ? "workspace-file" : "document-workspace", workspaceId, mode: "taoffice" });
+    await openFile(path, { context: workspaceId ? "workspace-file" : "document-workspace", workspaceId, host, stillCurrent: current, mode: "taoffice" });
   } finally {
     pending.delete(document);
     document.defaultView?.requestAnimationFrame(() => {

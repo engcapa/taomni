@@ -54,6 +54,14 @@ describe("createWorkspaceDocument", () => {
     trigger.remove();
   });
 
+  it("routes a blank Office file back to the invoking Explorer viewer", async () => {
+    selectNewFilePath.mockResolvedValue("/work/book.xlsx");
+    const trigger = document.createElement("button");
+    await createWorkspaceDocument("taoffice-excel", trigger, () => true, label, { host: "explorer" });
+    expect(openFile).toHaveBeenCalledWith("/work/book.xlsx",
+      expect.objectContaining({ host: "explorer", mode: "taoffice", stillCurrent: expect.any(Function) }));
+  });
+
   it("retries the actual published path without creating a second file", async () => {
     selectNewFilePath.mockResolvedValue("/w/New Word document.docx");
     localCreateEntry.mockResolvedValue("/w/New Word document (2).docx");
