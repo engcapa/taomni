@@ -37,7 +37,7 @@ steps:
 - assert_craft_canvas_text: {name: ppt-master-open, contains: Office Theme Slide Master}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
 - wait: 0.5
-- craft_canvas_paste: Close Master View
+- craft_canvas_keys: {keys: [Shift+c, l, o, s, e, ArrowDown]}
 - assert_craft_canvas_text: {name: ppt-master-close-command, contains: Close Master View}
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: ppt-return-to-slide, contains: Quarterly review}
