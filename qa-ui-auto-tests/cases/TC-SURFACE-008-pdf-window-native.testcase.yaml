@@ -43,7 +43,12 @@ steps:
 - switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 35}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 100}
 - click: 'body[data-live-window] [data-testid="taoffice-craft"] iframe'
-- pdfcraft_insert_page: null
+- craft_canvas_point: {x: 375, y: 200}
+- craft_canvas_keys: {keys: [Control+Shift+ArrowDown], macos_keys: [Meta+Shift+ArrowDown]}
+- craft_canvas_keys: {keys: [Control+k], macos_keys: [Meta+k]}
+- craft_canvas_paste: Insert blank page
+- screenshot: detached-pdf-insert-command.png
+- craft_canvas_keys: {keys: [Enter]}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - screenshot: detached-pdfcraft.png
 - switch_window: {selector: '[data-testid="side-tab-explorer"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 40}
@@ -68,21 +73,21 @@ verification:
   - id: TRANSFER
     ui_standard: [UI-WIN-01]
     requirement: Move a signed document editor to a real child window and keep the edit when returning to Explorer.
-    actions: [25, 27, 28, 29, 31, 32, 34, 35, 38]
+    actions: [25, 27, 28, 29, 31, 32, 34, 35, 36, 37, 38, 40, 43]
     checkpoints:
     - {step: 30, expectation: Explorer renders the sample.}
     - {step: 33, expectation: The child has a ready sandbox.}
-    - {step: 36, expectation: Editing inside the detached sandbox marks it dirty.}
-    - {step: 39, expectation: The returned sandbox has the unsaved edit.}
-    results: [30, 33, 36, 39]
+    - {step: 41, expectation: Editing inside the detached sandbox marks it dirty.}
+    - {step: 44, expectation: The returned sandbox has the unsaved edit.}
+    results: [30, 33, 41, 44]
   - id: OPEN
     ui_standard: [UI-TAB-03]
     requirement: Keep the second document in the same Explorer.
-    actions: [40, 41]
+    actions: [45, 46]
     checkpoints:
-    - {step: 42, expectation: The selected file is active inside Explorer.}
-    - {step: 43, expectation: The first and second documents have distinct tabs.}
-    results: [42, 43]
+    - {step: 47, expectation: The selected file is active inside Explorer.}
+    - {step: 48, expectation: The first and second documents have distinct tabs.}
+    results: [47, 48]
   visual:
   - {check: Inspect the editor in the child window., method: manual, reason: Engine controls differ between formats.}
   native:

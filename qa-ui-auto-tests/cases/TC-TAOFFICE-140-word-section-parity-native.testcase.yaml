@@ -35,7 +35,7 @@ steps:
 - craft_canvas_paste: view.onePage
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-parity-section-a, contains: Section A scope}
-- assert_craft_canvas_text: {name: word-parity-footer-a, contains: Section page v of 6, relative_region: {x: 0.33, y: 0.839, width: 0.32, height: 0.067}}
+- assert_craft_canvas_text: {name: word-parity-footer-a, contains: Section page v of 6, relative_region: {x: 0.37, y: 0.84, width: 0.25, height: 0.06}}
 - screenshot: word-parity-reading.png
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.zoom100
