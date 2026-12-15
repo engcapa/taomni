@@ -1,6 +1,7 @@
 import { vi } from "vitest";
+vi.unmock("react-resizable-panels");
 vi.mock("../editor/workspace/panels/TerminalDockPanel", () => ({
-  TerminalDockPanel: () => null,
+  TerminalDockPanel: ({ actions }: { actions: React.ReactNode }) => <div>{actions}</div>,
 }));
 import { installShellHarness, mountShell, row, rows, selection, native, filesystem, file, TAB } from "./tests/explorerShellHarness";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
@@ -46,7 +47,14 @@ describe("Explorer mounted context and command workflows", () => {
     fireEvent.click(toggle);
     const dock = screen.getByTestId("explorer-terminal-dock");
     expect(dock).toBeVisible();
-    fireEvent.click(toggle);
+    const separator = screen.getByRole("separator", { name: "Resize local terminal" });
+    expect(separator).toHaveAttribute("aria-orientation", "horizontal");
+    const hide = screen.getByTestId("explorer-terminal-hide");
+    expect(hide).toHaveAccessibleName("Hide local terminal");
+    expect(hide).toHaveTextContent(/^$/);
+    fireEvent.click(hide);
+    expect(toggle).toHaveFocus();
+    expect(separator).not.toBeVisible();
     expect(dock).not.toBeVisible();
     fireEvent.click(toggle);
     expect(screen.getByTestId("explorer-terminal-dock")).toBe(dock);

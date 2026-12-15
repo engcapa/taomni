@@ -1551,6 +1551,7 @@
 - `[data-testid="git-sidebar-hide"]` — interactive — F-FILEOPEN-1.git-sidebar-hide
 - `[data-testid="terminal-context-sftp"]` — interactive — F-FILEOPEN-1.terminal-context-sftp
 - `[data-testid="terminal-context-open-file"]` — interactive — F-FILEOPEN-1.terminal-context-open-file
+- `[data-explorer-terminal-resize="true"]` — interactive — F-FILEOPEN-1.explorer-terminal-resize
 - `[data-testid="explorer-terminal-hide"]` — interactive — F-FILEOPEN-1.explorer-terminal-hide
 - `[data-testid="zmodem-cancel"]` — interactive — F-FILEOPEN-1.zmodem-cancel
 - `[data-testid="markdown-backlinks"]` — interactive — F-FILEOPEN-1.markdown-backlinks

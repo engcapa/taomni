@@ -1,5 +1,6 @@
 import { openExplorer } from "../../../../lib/explorer/openExplorer";
 import {
+  type ReactNode,
   forwardRef,
   useCallback,
   useEffect,
@@ -78,6 +79,7 @@ interface TerminalDockPanelProps {
   active: boolean;
   /** Set when an enclosing parent (e.g. ExplorerShell or Workspace) already renders a GitSidebar. */
   hideGitSidebar?: boolean;
+  actions?: ReactNode;
   onActiveCwdChange?: (cwd: string | null) => void;
 }
 
@@ -86,7 +88,7 @@ function terminalId(workspaceInstanceId: string, sequence: number): string {
 }
 
 export const TerminalDockPanel = forwardRef<TerminalDockHandle, TerminalDockPanelProps>(
-  function TerminalDockPanel({ workspaceInstanceId, roots, defaultCwd, active, hideGitSidebar = false, onActiveCwdChange }, ref) {
+  function TerminalDockPanel({ workspaceInstanceId, roots, defaultCwd, active, actions, hideGitSidebar = false, onActiveCwdChange }, ref) {
     const [instances, setInstances] = useState<WorkspaceTerminalInstance[]>([]);
     const [activeId, setActiveId] = useState<string | null>(null);
     const [selectedRootId, setSelectedRootId] = useState(roots[0]?.id ?? "");
@@ -242,33 +244,34 @@ export const TerminalDockPanel = forwardRef<TerminalDockHandle, TerminalDockPane
         data-workspace-focus="terminal"
         className="flex h-full min-h-0 flex-col bg-[var(--taomni-code-bg)]"
       >
-        <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--taomni-code-border)] px-1">
-          {instances.map((instance) => (
-            <div
-              key={instance.id}
-              data-active={instance.id === activeId || undefined}
-              className="flex h-7 shrink-0 items-center rounded data-[active=true]:bg-[var(--taomni-code-selection-match-bg)]"
-            >
-              <button
-                type="button"
-                className="inline-flex h-full max-w-44 items-center gap-1 px-2 text-ui-small"
-                onClick={() => setActiveId(instance.id)}
-                title={instance.cwd || instance.initialCwd}
+        <div className="flex h-8 shrink-0 items-center gap-1 border-b border-[var(--taomni-code-border)] px-1">
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            {instances.map((instance) => (
+              <div
+                key={instance.id}
+                data-active={instance.id === activeId || undefined}
+                className="flex h-7 shrink-0 items-center rounded data-[active=true]:bg-[var(--taomni-code-selection-match-bg)]"
               >
-                <TerminalSquare className="h-3.5 w-3.5" />
-                <span className="truncate">{instance.title}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={`Close ${instance.title}`}
-                className="inline-flex h-full w-6 items-center justify-center"
-                onClick={() => closeInstance(instance.id)}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
-          <div className="flex-1" />
+                <button
+                  type="button"
+                  className="inline-flex h-full max-w-44 items-center gap-1 px-2 text-ui-small"
+                  onClick={() => setActiveId(instance.id)}
+                  title={instance.cwd || instance.initialCwd}
+                >
+                  <TerminalSquare className="h-3.5 w-3.5" />
+                  <span className="truncate">{instance.title}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Close ${instance.title}`}
+                  className="inline-flex h-full w-6 items-center justify-center"
+                  onClick={() => closeInstance(instance.id)}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
           {roots.length > 1 && (
             <select
               aria-label="Terminal root directory"
@@ -282,7 +285,7 @@ export const TerminalDockPanel = forwardRef<TerminalDockHandle, TerminalDockPane
           <button
             type="button"
             aria-label="New workspace terminal"
-            className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-[var(--taomni-code-active-line-bg)]"
+            className="taomni-platform-toolbar-button shrink-0"
             onClick={() => createInstance(
               selectedRoot?.path || defaultCwd,
               selectedRoot?.name || undefined,
@@ -290,6 +293,7 @@ export const TerminalDockPanel = forwardRef<TerminalDockHandle, TerminalDockPane
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
+          {actions}
         </div>
         <div className="relative min-h-0 flex-1">
           {instances.length === 0 ? (
