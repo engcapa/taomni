@@ -2,7 +2,7 @@ id: TC-SURFACE-003
 title: Explorer opens an address as an embedded editable document and reattaches its live window
 covers: [F-FILEOPEN-1, F-NOTEPAD-1]
 tags: [p1, explorer, ui-contract]
-ui_standard: [UI-PAT-15, UI-WIN-01, UI-MNU-05, UI-PAT-01]
+ui_standard: [UI-PAT-15, UI-WIN-01, UI-MNU-05, UI-PAT-01, UI-ICO-02, UI-BTN-07]
 modes: [native]
 fixtures: [reset_db, file_open_files]
 timeout_sec: 150
@@ -37,6 +37,17 @@ steps:
 - switch_window: {selector: '[data-testid="side-tab-explorer"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 30}
 - wait_for: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-dirty="true"] [data-testid="notepad-workbench"]'
 - assert_text: {selector: '[data-testid="explorer-platform-view"] .cm-content', contains: z}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.live-window-action > svg').parentElement.offsetHeight === 24 &&
+      document.querySelector('.live-window-action').offsetWidth === 24 &&
+      document.querySelector('.live-window-action > svg').getBoundingClientRect().width === 14
+    expect_truthy: true
+- click: '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
+- switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 30}
+- assert_text: {selector: '[data-testid="notepad-workbench"] .cm-content', contains: z}
+- switch_window: {selector: '[data-testid="side-tab-explorer"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-dirty="true"] [data-testid="notepad-workbench"]'
 - click: '[data-testid="notepad-tool-new"]'
 - wait_for: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-path^="untitled:"][data-active="true"]'
 - native_file_dialog: {kind: open, action: choose, title: Select file to open, trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="notepad-tool-open"]', path: '${fixture.file_open_root}/notes.txt'}
@@ -69,12 +80,21 @@ verification:
   - id: ROUTING
     ui_standard: [UI-PAT-01]
     requirement: Keep the next new and opened document in Explorer.
-    actions: [29, 31]
+    actions: [35, 37]
     checkpoints:
-    - {step: 30, expectation: The new draft belongs to Explorer.}
-    - {step: 32, expectation: The selected file becomes the active Explorer document.}
-    - {step: 33, expectation: All three viewers retain separate tabs.}
-    results: [30, 32, 33]
+    - {step: 36, expectation: The new draft belongs to Explorer.}
+    - {step: 38, expectation: The selected file becomes the active Explorer document.}
+    - {step: 39, expectation: All three viewers retain separate tabs.}
+    results: [36, 38, 39]
+  - id: REPEAT
+    ui_standard: [UI-WIN-01, UI-ICO-02, UI-BTN-07]
+    requirement: Match the adjacent toolbar action and destroy the native child on each return.
+    actions: [26, 30, 31, 33]
+    checkpoints:
+    - {step: 29, expectation: The detach button and glyph match the new tab button and glyph.}
+    - {step: 32, expectation: The second child has the current draft.}
+    - {step: 34, expectation: The child handle disappeared and the dirty editor returned.}
+    results: [29, 32, 34]
   visual:
   - check: Inspect editor and toolbar in each window.
     method: manual
