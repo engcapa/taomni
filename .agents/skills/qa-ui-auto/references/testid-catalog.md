@@ -442,10 +442,6 @@
 - `[data-testid="browser-local-html-migration"]` — display [optional] — F-BROWSER-1.browser-local-html-migration
 - `[data-testid="browser-local-html-migration-retry"]` — interactive [optional] — F-BROWSER-1.browser-local-html-migration-retry
 - `[data-testid="browser-restore-session-inline"]` — interactive [optional] — F-BROWSER-1.browser-restore-session-inline
-- `[data-testid="file-open-html-network"]` — interactive [optional] — F-BROWSER-1.legacy-file-open-html-network
-- `[data-testid="file-open-html-scripts"]` — interactive [optional] — F-BROWSER-1.legacy-file-open-html-scripts
-- `[data-testid="html-preview-proxy-mode"]` — interactive [optional] — F-BROWSER-1.legacy-html-preview-proxy-mode
-- `[data-testid="html-preview-custom-proxy-panel"]` — display [optional] — F-BROWSER-1.legacy-html-preview-custom-proxy-panel
 - `[data-testid="browser-local-proxy-modal"]` — display [optional] — F-BROWSER-1.browser-local-proxy-modal
 - `[data-testid="browser-local-proxy-mode-session"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-mode-session
 - `[data-testid="browser-local-proxy-host"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-host
@@ -453,6 +449,60 @@
 - `[data-testid="browser-local-proxy-save"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-save
 - `[data-testid="browser-local-proxy-cancel"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-cancel
 - `[data-testid="browser-local-proxy-test"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-test
+- `[data-testid="browser-close-dialog"]` — display — F-BROWSER-1.browser-close-dialog
+- `[data-testid="browser-close-meta"]` — display — F-BROWSER-1.browser-close-meta
+- `[data-testid="browser-close-path"]` — display — F-BROWSER-1.browser-close-path
+- `[data-testid="browser-close-progress"]` — display — F-BROWSER-1.browser-close-progress
+- `[data-testid="browser-close-cancel"]` — interactive — F-BROWSER-1.browser-close-cancel
+- `[data-testid="browser-close-discard"]` — interactive — F-BROWSER-1.browser-close-discard
+- `[data-testid="browser-close-save"]` — interactive — F-BROWSER-1.browser-close-save
+- `[data-testid="browser-close-readonly"]` — display [optional] — F-BROWSER-1.browser-close-readonly
+- `[data-testid="browser-close-conflict"]` — display [optional] — F-BROWSER-1.browser-close-conflict
+- `[data-testid="browser-close-error"]` — display [optional] — F-BROWSER-1.browser-close-error
+- `[data-testid="browser-close-error-detail"]` — display [optional] — F-BROWSER-1.browser-close-error-detail
+- `[data-testid="browser-leave-dialog"]` — display [optional] — F-BROWSER-1.browser-leave-dialog
+- `[data-testid="browser-leave-meta"]` — display [optional] — F-BROWSER-1.browser-leave-meta
+- `[data-testid="browser-leave-sources"]` — display [optional] — F-BROWSER-1.browser-leave-sources
+- `[data-testid="browser-leave-source"]` — display [optional] — F-BROWSER-1.browser-leave-source
+- `[data-testid="browser-leave-generic"]` — display [optional] — F-BROWSER-1.browser-leave-generic
+- `[data-testid="browser-leave-reload-count"]` — display [optional] — F-BROWSER-1.browser-leave-reload-count
+- `[data-testid="browser-leave-cancel"]` — interactive [optional] — F-BROWSER-1.browser-leave-cancel
+- `[data-testid="browser-leave-confirm"]` — interactive [optional] — F-BROWSER-1.browser-leave-confirm
+- `[data-testid="browser-content"]` — display — F-BROWSER-1.browser-content
+- `[data-testid="browser-notices"]` — display — F-BROWSER-1.browser-notices
+- `[data-testid="browser-workspace-error"]` — display — F-BROWSER-1.browser-workspace-error
+- `[data-testid="browser-settings-panel"]` — display — F-BROWSER-1.browser-settings-panel
+- `[data-testid="browser-download-progress"]` — display — F-BROWSER-1.browser-download-progress
+- `[data-testid="browser-download-restart-required"]` — display — F-BROWSER-1.browser-download-restart-required
+- `[data-testid="browser-download-restarted"]` — display — F-BROWSER-1.browser-download-restarted
+- `[data-testid="browser-download-route-changed"]` — display [optional] — F-BROWSER-1.browser-download-route-changed
+- `[data-testid="browser-download-needs-source"]` — display [optional] — F-BROWSER-1.browser-download-needs-source
+- `[data-testid="browser-download-needs-source-action"]` — interactive [optional] — F-BROWSER-1.browser-download-needs-source-action
+- `[data-testid="browser-download-cleanup-confirm"]` — interactive [optional] — F-BROWSER-1.browser-download-cleanup-confirm
+- `[data-testid="browser-download-cleanup-cancel"]` — interactive [optional] — F-BROWSER-1.browser-download-cleanup-cancel
+- `[data-testid="browser-download-cancel-keep"]` — interactive [optional] — F-BROWSER-1.browser-download-cancel-keep
+- `[data-testid="browser-download-cancel-delete"]` — interactive [optional] — F-BROWSER-1.browser-download-cancel-delete
+- `[data-testid="browser-download-cancel-stay"]` — interactive [optional] — F-BROWSER-1.browser-download-cancel-stay
+- `[data-testid="browser-local-html-migration-done"]` — display — F-BROWSER-1.browser-local-html-migration-done
+- `[data-testid="browser-local-html-proxy-summary"]` — display — F-BROWSER-1.browser-local-html-proxy-summary
+- `[data-testid="browser-local-html-migration-corrupt"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-corrupt
+- `[data-testid="browser-local-html-migration-proxy-missing"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-proxy-missing
+- `[data-testid="browser-local-html-migration-failed"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-failed
+- `[data-testid="browser-local-html-migration-reason"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-reason
+- `[data-testid="browser-local-html-migration-detail"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-detail
+- `[data-testid="browser-tab-menu-close"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-close
+- `[data-testid="browser-tab-menu-close-others"]` — interactive — F-BROWSER-1.browser-tab-menu-close-others
+- `[data-testid="browser-tab-menu-close-right"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-close-right
+- `[data-testid="browser-tab-menu-close-all"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-close-all
+- `[data-testid="browser-tab-menu-pin"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-pin
+- `[data-testid="browser-tab-menu-move-left"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-move-left
+- `[data-testid="browser-tab-menu-move-right"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-move-right
+- `[data-testid="browser-tab-menu-copy-url"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-copy-url
+- `[data-testid="browser-tab-menu-open-system"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-open-system
+- `[data-testid="browser-tab-menu"]` — display [optional] — F-BROWSER-1.browser-tab-menu
+- `[data-search-id="app-proxy"] section > div > div:nth-child(2)` — interactive — F-BROWSER-1.browser-app-proxy-enable-row
+- `[data-search-id="app-proxy"] input[aria-label="Proxy host"]` — interactive — F-BROWSER-1.browser-app-proxy-host
+- `[data-search-id="app-proxy"] input[aria-label="Port"]` — interactive — F-BROWSER-1.browser-app-proxy-port
 
 ## code-workspace/appearance-and-actions (F25.3)
 
@@ -1789,6 +1839,7 @@
 - `[data-testid="markdown-backlinks-list"]` — display — F-FILEOPEN-1.markdown-backlinks-list
 - `[data-testid="file-open-markdown-restrict-remote"]` — interactive — F-FILEOPEN-1.file-open-markdown-restrict-remote
 - `[data-testid="markdown-image-proxy-mode"]` — interactive — F-FILEOPEN-1.markdown-image-proxy-mode
+- `[data-testid="markdown-image-custom-proxy-panel"]` — display — F-FILEOPEN-1.markdown-image-custom-proxy-panel
 - `[data-testid="markdown-image-custom-proxy-panel"] input[aria-label="Proxy host"]` — interactive — F-FILEOPEN-1.markdown-image-proxy-host
 - `[data-testid="markdown-image-custom-proxy-panel"] input[type="number"]` — interactive — F-FILEOPEN-1.markdown-image-proxy-port
 - `[data-testid="markdown-live-context-menu"]` — display — F-FILEOPEN-1.markdown-live-context-menu

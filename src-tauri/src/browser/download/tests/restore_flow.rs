@@ -42,12 +42,23 @@ fn prepare_exit_flushes_paused_task_and_restore_waits_for_explicit_resume() {
     assert_eq!(paused.state, State::Paused);
     let paused_len = paused.received_bytes;
     assert!(paused_len >= 2048 && paused_len < 12_000);
-    assert_eq!(server.request_count(), 1, "prepare_exit performs no new request");
+    assert_eq!(
+        server.request_count(),
+        1,
+        "prepare_exit performs no new request"
+    );
 
     // The journal on disk is encrypted and records the paused task.
-    let raw = std::fs::read_to_string(paths.data.join("browser/private/downloads/tasks.json")).unwrap();
-    assert!(!raw.contains("SECRET"), "URL query must not be plaintext: {raw}");
-    assert!(!raw.contains("restart.bin"), "file names must not be plaintext");
+    let raw =
+        std::fs::read_to_string(paths.data.join("browser/private/downloads/tasks.json")).unwrap();
+    assert!(
+        !raw.contains("SECRET"),
+        "URL query must not be plaintext: {raw}"
+    );
+    assert!(
+        !raw.contains("restart.bin"),
+        "file names must not be plaintext"
+    );
     match Journal::new(&paths).load(&paths) {
         LoadOutcome::Loaded(entries) => {
             assert_eq!(entries.len(), 1);
@@ -72,19 +83,33 @@ fn prepare_exit_flushes_paused_task_and_restore_waits_for_explicit_resume() {
     assert_eq!(restored.restart_reason.as_deref(), Some("app-restarted"));
     assert!(restored.can_resume && restored.can_cancel);
     assert_eq!(h2.manager.owner_for_task(&task_id).as_deref(), Some("main"));
-    assert_eq!(server.request_count(), 1, "restore performs zero network requests");
+    assert_eq!(
+        server.request_count(),
+        1,
+        "restore performs zero network requests"
+    );
     std::thread::sleep(Duration::from_millis(160));
     assert_eq!(server.request_count(), 1);
-    assert_eq!(h2.task(&task_id).unwrap().state, State::Paused, "no auto resume");
+    assert_eq!(
+        h2.task(&task_id).unwrap().state,
+        State::Paused,
+        "no auto resume"
+    );
 
     // Only an explicit resume reaches the network.
     h2.manager.resume(&task_id).unwrap();
     let done = h2.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(done.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        done.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     assert_eq!(server.request_count(), 2);
     let requests = server.requests();
-    assert_eq!(requests[1].header("range"), Some(format!("bytes={paused_len}-").as_str()));
+    assert_eq!(
+        requests[1].header("range"),
+        Some(format!("bytes={paused_len}-").as_str())
+    );
     assert_eq!(requests[1].header("if-range"), Some("\"v1\""));
 }
 
@@ -114,13 +139,20 @@ fn restore_without_strong_validator_requires_explicit_restart_then_redownloads()
     h2.manager.restore().unwrap();
     let restored = h2.task(&task_id).unwrap();
     assert_eq!(restored.state, State::RestartRequired);
-    assert_eq!(restored.restart_reason.as_deref(), Some("no-strong-validator"));
+    assert_eq!(
+        restored.restart_reason.as_deref(),
+        Some("no-strong-validator")
+    );
     let error = restored.error.as_ref().unwrap();
     assert_eq!(error.code, ErrorCode::SourceChanged);
     assert_eq!(error.detail_id.as_deref(), Some("no-strong-validator"));
     assert!(restored.can_retry && restored.can_cleanup);
     assert!(!target.exists());
-    assert_eq!(server.request_count(), 1, "no network before explicit retry");
+    assert_eq!(
+        server.request_count(),
+        1,
+        "no network before explicit retry"
+    );
 
     server.set_default(Reply::resource_with(ResourceOptions {
         etag: None,
@@ -129,12 +161,18 @@ fn restore_without_strong_validator_requires_explicit_restart_then_redownloads()
     h2.manager.retry(&task_id).unwrap();
     let done = h2.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(done.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        done.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     assert_eq!(done.expected_sha256, None);
     assert_eq!(done.checksum_kind.as_deref(), Some("none"));
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
-    assert!(requests[1].header("range").is_none(), "restart retry starts from zero");
+    assert!(
+        requests[1].header("range").is_none(),
+        "restart retry starts from zero"
+    );
 }
 
 #[test]
@@ -154,17 +192,29 @@ fn restore_keeps_completed_tasks_listed_and_never_touches_them() {
     h2.manager.restore().unwrap();
     let restored = h2.task(&task_id).expect("completed task listed");
     assert_eq!(restored.state, State::Completed);
-    assert_eq!(restored.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        restored.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     assert_eq!(restored.completed_at.is_some(), true);
-    assert!(!restored.can_pause && !restored.can_resume && !restored.can_cancel && !restored.can_retry);
+    assert!(
+        !restored.can_pause && !restored.can_resume && !restored.can_cancel && !restored.can_retry
+    );
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(server.request_count(), 1, "completed tasks never trigger network on restore");
+    assert_eq!(
+        server.request_count(),
+        1,
+        "completed tasks never trigger network on restore"
+    );
     assert!(h2.events().is_empty());
     assert!(h2.manager.resume(&task_id).is_err());
     assert!(h2.manager.retry(&task_id).is_err());
     assert!(h2.manager.cancel(&task_id).is_err());
     h2.manager.remove_record(&task_id).unwrap();
-    assert!(target.exists(), "removing a record never deletes the published file");
+    assert!(
+        target.exists(),
+        "removing a record never deletes the published file"
+    );
     assert!(h2.task(&task_id).is_none());
 }
 
@@ -187,10 +237,8 @@ fn paused_before_any_bytes_restores_as_paused_and_resumes_fresh() {
     let paused = h1.task(&task_id).unwrap();
     assert_eq!(paused.state, State::Paused);
     assert_eq!(paused.received_bytes, 0);
-    let partial = super::super::publish::partial_path_for(
-        work.canonicalize().unwrap().as_path(),
-        &task_id,
-    );
+    let partial =
+        super::super::publish::partial_path_for(work.canonicalize().unwrap().as_path(), &task_id);
     assert!(!partial.exists(), "pause during connect creates no partial");
     h1.manager.prepare_exit().unwrap();
     drop(h1);
@@ -232,7 +280,10 @@ fn restore_reports_target_conflict_as_restart_required_and_keeps_intruder() {
     h2.manager.restore().unwrap();
     let restored = h2.task(&task_id).unwrap();
     assert_eq!(restored.state, State::RestartRequired);
-    assert_eq!(restored.restart_reason.as_deref(), Some("overwrite-required"));
+    assert_eq!(
+        restored.restart_reason.as_deref(),
+        Some("overwrite-required")
+    );
     let error = restored.error.as_ref().unwrap();
     assert_eq!(error.code, ErrorCode::OverwriteRequired);
     assert_eq!(error.detail_id.as_deref(), Some("overwrite-required"));
@@ -244,7 +295,10 @@ fn restore_reports_target_conflict_as_restart_required_and_keeps_intruder() {
     h2.manager.retry(&task_id).unwrap();
     let done = h2.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(done.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        done.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     assert_eq!(server.request_count(), 2);
 }
 
@@ -273,9 +327,16 @@ fn restore_reports_route_change_against_the_current_route_without_network() {
     h2.manager.restore().unwrap();
     let restored = h2.task(&task_id).unwrap();
     assert_eq!(restored.state, State::Paused);
-    assert!(restored.route_changed, "recorded route version differs from current route");
+    assert!(
+        restored.route_changed,
+        "recorded route version differs from current route"
+    );
     assert_eq!(restored.route, route.label);
-    assert_eq!(origin.request_count(), 1, "restore performs no network request");
+    assert_eq!(
+        origin.request_count(),
+        1,
+        "restore performs no network request"
+    );
     assert_eq!(proxy.request_count(), 0);
     h2.manager.resume(&task_id).unwrap();
     h2.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
@@ -294,7 +355,10 @@ fn offers_and_decisions_are_not_restored() {
     let existing = work.join("existing.bin");
     std::fs::write(&existing, b"old").unwrap();
     let offer = h1.make_offer("https://example.org/pending.bin", "pending.bin");
-    let decision_id = h1.choose(&offer.offer_id, &existing, false).decision_id.unwrap();
+    let decision_id = h1
+        .choose(&offer.offer_id, &existing, false)
+        .decision_id
+        .unwrap();
     assert_eq!(h1.manager.snapshot().2.len(), 1);
     h1.manager.prepare_exit().unwrap();
     drop(h1);
@@ -328,7 +392,10 @@ fn corrupt_journal_is_quarantined_and_service_starts_empty() {
         })
         .collect();
     assert_eq!(quarantined.len(), 1);
-    assert_eq!(std::fs::read(quarantined[0].path()).unwrap(), b"not-a-valid-journal");
+    assert_eq!(
+        std::fs::read(quarantined[0].path()).unwrap(),
+        b"not-a-valid-journal"
+    );
     // The active log is recreated as a clean empty journal.
     match Journal::new(&paths).load(&paths) {
         LoadOutcome::Loaded(entries) => assert!(entries.is_empty()),
@@ -340,7 +407,11 @@ fn corrupt_journal_is_quarantined_and_service_starts_empty() {
     let server = TestServer::start(body.clone());
     let work = dir.path().join("downloads");
     std::fs::create_dir_all(&work).unwrap();
-    let (task_id, target) = h.start(&server.url("/after-corrupt.bin"), &work, "after-corrupt.bin");
+    let (task_id, target) = h.start(
+        &server.url("/after-corrupt.bin"),
+        &work,
+        "after-corrupt.bin",
+    );
     h.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
     match Journal::new(&paths).load(&paths) {
@@ -393,7 +464,11 @@ fn key_unavailable_blocks_restore_and_prevents_plaintext_persistence() {
     assert!(h2.manager.snapshot().0.is_empty());
     assert_eq!(h2.manager.snapshot().1.len(), 1, "offer kept for retry");
     assert!(!new_target.exists());
-    assert_eq!(server.request_count(), 1, "no network request for a blocked task");
+    assert_eq!(
+        server.request_count(),
+        1,
+        "no network request for a blocked task"
+    );
     assert_eq!(std::fs::read(&journal_path).unwrap(), journal_bytes);
 }
 

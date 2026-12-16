@@ -352,6 +352,10 @@ fn download_offer_owner_binding_and_cancel_choose() {
         etag: Some("\"v1\"".into()),
         last_modified: None,
         digest_sha256: None,
+        transport: DownloadTransport::ManagedGet,
+        final_url: None,
+        status: Some(200),
+        engine_transfer_id: None,
     });
     let snapshot = h.snapshot("main", &lease);
     assert_eq!(snapshot.offers.len(), 1);
@@ -400,6 +404,10 @@ fn download_events_do_not_bump_session_revision() {
         etag: None,
         last_modified: None,
         digest_sha256: None,
+        transport: DownloadTransport::ManagedGet,
+        final_url: None,
+        status: Some(200),
+        engine_transfer_id: None,
     });
     assert_eq!(h.rev(), before);
     // Expiring/choosing the offer keeps the revision unchanged as well.

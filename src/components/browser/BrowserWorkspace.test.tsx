@@ -350,6 +350,27 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     expect(browserQa.navigations.filter((entry) => entry.url === `${ORIGIN}/a`)).toHaveLength(1);
   });
 
+  it("protects a web form with platform leave confirmation before closing", async () => {
+    seedScenario({ leave: [{ url: `${ORIGIN}/a`, source: "form.example" }] });
+    const { host } = renderWorkspace();
+    await ready(host);
+    await submitAddress(`${ORIGIN}/a`);
+    await waitFor(() => expect(screen.getByTestId("browser-site-page-a")).toBeInTheDocument());
+    fireEvent.click(within(host).getByTestId("browser-tab-close"));
+    await waitFor(() => expect(screen.getByTestId("browser-leave-dialog")).toBeInTheDocument());
+    expect(screen.getByTestId("browser-leave-source")).toHaveTextContent("form.example");
+    expect(screen.getByTestId("browser-leave-cancel")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("browser-leave-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("browser-leave-dialog")).toBeNull());
+    expect(within(host).getAllByTestId("browser-tab")).toHaveLength(1);
+
+    fireEvent.click(within(host).getByTestId("browser-tab-close"));
+    await waitFor(() => expect(screen.getByTestId("browser-leave-dialog")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("browser-leave-confirm"));
+    await waitFor(() => expect(screen.getByTestId("browser-home")).toBeInTheDocument());
+    expect(within(host).getByTestId("browser-tab-title")).toHaveTextContent("New tab");
+  });
+
   it("unmounts cleanly while the ControlBar host stays mounted and remounts into the same host", async () => {
     const host = document.createElement("div");
     host.setAttribute("data-testid", "browser-tab-strip-host");

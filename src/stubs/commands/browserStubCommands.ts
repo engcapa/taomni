@@ -68,10 +68,20 @@ function requestTarget(state: BrowserStubState, resource: BrowserOpenResource, s
       }
     }
   }
-  if (main) return { label: "main", disposition: "opened", existing: true };
+  // R06 parity with Core request_open: only prefer the main window when it
+  // actually owns pages; an emptied main group must not capture links away
+  // from the most recent detached browser window.
+  const mainHasPages = main?.tabs.some((tab) => !(
+    tab.kind === "web" && tab.phase === "blank" && !tab.committedUrl && !tab.pendingUrl
+  )) ?? false;
+  if (main && mainHasPages) return { label: "main", disposition: "opened", existing: true };
   const detached = Object.keys(state.groups).filter((label) => label !== "main");
   if (detached.length > 0) {
-    const label = state.activeWindow && detached.includes(state.activeWindow) ? state.activeWindow : detached[detached.length - 1];
+    const populated = detached.filter((label) => (state.groups[label]?.tabs.length ?? 0) > 0);
+    const candidates = populated.length > 0 ? populated : detached;
+    const label = state.activeWindow && candidates.includes(state.activeWindow)
+      ? state.activeWindow
+      : candidates[candidates.length - 1];
     return { label, disposition: "focused", existing: true };
   }
   return { label: "main", disposition: "opened", existing: false };
@@ -103,8 +113,11 @@ async function requestOpen(args: { request?: { requestId?: string; source?: stri
     tabId = tab.id;
     bumpRevision(state);
     saveState(state);
-    emitSnapshot(state, label);
     startNavigation(state, label, tab, validated.url.href, { kind: "push" });
+    // Emit the active-tab snapshot after the navigation has claimed the tab:
+    // a blank-phase snapshot would let a receiving detached window auto-focus
+    // its address bar with an empty draft before the pending URL arrives.
+    emitSnapshot(state, label);
     mode = target.disposition === "opened" ? "open" : "focus";
   } else {
     const grant = state.grants[resource.grantId];

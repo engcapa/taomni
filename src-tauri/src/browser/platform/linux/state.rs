@@ -12,6 +12,7 @@ use super::super::decide::effective_layout;
 use super::super::proxy::AUTH_REALM;
 use super::super::site::SitePaths;
 use super::PlatformInner;
+use super::cookies;
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::{BrowserError, ErrorCode};
 use gtk::prelude::*;
@@ -22,8 +23,8 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use webkit2gtk::{
     AuthenticationRequestExt, NetworkProxyMode, NetworkProxySettings, TLSErrorsPolicy, WebContext,
-    WebContextExt, WebView, WebsiteDataManager, WebsiteDataManagerExt, WebsiteDataManagerExtManual,
-    glib,
+    WebContextExt, WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt,
+    WebsiteDataManagerExtManual, glib,
 };
 
 thread_local! {
@@ -149,6 +150,9 @@ pub(super) struct MainState {
     pub context: Option<ContextState>,
     pub windows: HashMap<String, WindowEntry>,
     pub views: HashMap<String, ViewEntry>,
+    /// Set by `block_network`: while true no new view may be created and
+    /// existing views were stopped/terminated until `set_proxy` succeeds.
+    pub network_blocked: bool,
 }
 
 impl Default for MainState {
@@ -157,6 +161,7 @@ impl Default for MainState {
             context: None,
             windows: HashMap::new(),
             views: HashMap::new(),
+            network_blocked: false,
         }
     }
 }
@@ -445,9 +450,25 @@ pub(super) fn ensure_context(inner: &Arc<PlatformInner>) -> Result<(), BrowserEr
         }
         sites.ensure()?;
         let manager = WebsiteDataManager::builder()
+            .is_ephemeral(false)
             .base_data_directory(sites.data.to_string_lossy().to_string())
             .base_cache_directory(sites.cache.to_string_lossy().to_string())
             .build();
+        // WebKitGTK does not persist cookies unless the WebsiteDataManager's
+        // CookieManager is given explicit persistent storage. Point it at a
+        // private profile-scoped SQLite file under the isolated site dir
+        // before the first request. A failure is reported through caps
+        // (`persistent_sites: false` + limitation), never faked as success.
+        match cookies::configure_cookie_persistence(&manager, &sites) {
+            Ok(_) => inner.set_cookie_limitation(None),
+            Err(_) => {
+                inner.set_cookie_limitation(Some("cookie-storage"));
+                tracing::warn!(
+                    detail = "cookie-storage",
+                    "Browser persistent cookie storage could not be configured; persistent login disabled"
+                );
+            }
+        }
         apply_proxy_to_manager(&manager, inner.proxy_url().as_deref());
         manager.set_tls_errors_policy(TLSErrorsPolicy::Fail);
         let context = WebContext::with_website_data_manager(&manager);
@@ -481,6 +502,27 @@ pub(super) fn site_paths(inner: &Arc<PlatformInner>) -> SitePaths {
     SitePaths::for_profile(&inner.paths)
 }
 
+/// Fail closed on the GTK main thread: point WebKit at the loopback sink,
+/// stop every view and terminate its web process so timers, fetches and
+/// WebSockets stop immediately. Idempotent; `set_proxy` clears the flag.
+pub(super) fn block_network_on_main(inner: &Arc<PlatformInner>, sink_url: &str) {
+    let views: Vec<WebView> = with_state(inner.id, |state| {
+        state.network_blocked = true;
+        if let Some(context) = state.context.as_ref() {
+            apply_proxy_to_manager(&context.manager, Some(sink_url));
+        }
+        state
+            .views
+            .values()
+            .map(|entry| entry.view.clone())
+            .collect()
+    });
+    for view in views {
+        view.stop_loading();
+        view.terminate_web_process();
+    }
+}
+
 /// Clear cookies/local storage/IndexedDB/caches through WebKit. Must be called
 /// on the GTK main thread; returns the callback channel receiver so the caller
 /// can wait without blocking the main loop. `None` means no WebKit context was
@@ -493,6 +535,9 @@ pub(super) fn start_site_clear_on_main(
         let Some(context) = state.context.as_ref() else {
             return None;
         };
+        // Clear the in-memory jar and the persistent store through WebKit
+        // while the manager is alive; never unlink its backing file here.
+        cookies::clear_cookie_jar(&context.manager);
         let callback_tx = tx.clone();
         context.manager.clear(
             webkit2gtk::WebsiteDataTypes::ALL,

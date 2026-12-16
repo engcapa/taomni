@@ -1,13 +1,16 @@
 id: TC-FILE-OPEN-006
 title: Workspace file entries dedupe and global settings persist
-description: Project-tree context menu opens a workspace viewer and the second explicit action reuses it.
-  Global file-opening Settings use actual controls and persist across reload.
+description: Project-tree context menu opens a workspace viewer and the second explicit action reuses it. Global file-opening
+  Settings use actual controls and persist across reload. Legacy local HTML policy in `taomni.fileOpen.preferences.v1` is
+  migrated once into Settings -> Browser -> Local HTML; migrated values and later edits are read back after reopen while the
+  legacy key stays as rollback input and workspace viewer, Markdown proxy and File Open preferences keep working.
 modes:
 - browser
 - native
 covers:
 - F-FILEOPEN-1
 - F-EXPLORER-1
+- F-BROWSER-1
 tags:
 - p0
 - file-open
@@ -17,7 +20,9 @@ tags:
 fixtures:
 - reset_db
 - file_open_files
-ui_standard: [UI-SRF-01, UI-TAB-03]
+ui_standard:
+- UI-SRF-01
+- UI-TAB-03
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -28,6 +33,9 @@ steps:
 - seed_storage:
     key: taomni.quickConnectVisible
     value: 'true'
+- seed_storage:
+    key: taomni.fileOpen.preferences.v1
+    value: '{"htmlScripts":false,"htmlNetwork":"ask","htmlProxyMode":"custom","htmlCustomProxy":{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":18080,"username":"","password_ref":"","session_id":""}}'
 - reload_window: null
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="nav-mode-workspaces"]'
@@ -82,33 +90,85 @@ steps:
     selector: '[data-testid="file-open-font-size"]'
     value: '16'
 - select_option:
-    selector: '[data-testid="file-open-html-network"]'
-    value: ask
-- select_option:
-    selector: '[data-testid="html-preview-proxy-mode"]'
-    value: custom
-- assert_visible: '[data-testid="html-preview-custom-proxy-panel"]'
-- select_option:
-    selector: '[data-testid="html-preview-proxy-mode"]'
+    selector: '[data-testid="markdown-image-proxy-mode"]'
     value: none
+- assert_not_visible: '[data-testid="markdown-image-custom-proxy-panel"]'
+- wait_for: '[data-testid="file-open-local-html-settings"]'
+- eval_readonly:
+    expression: document.getElementById("file-open-html-network") === null && document.getElementById("file-open-html-scripts")
+      === null && document.getElementById("html-preview-proxy-mode") === null && document.querySelector("[data-testid\u003d\"html-preview-custom-proxy-panel\"]")
+      === null
+    expect_truthy: true
+- click: '[data-testid="file-open-local-html-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: ''
+- wait_for: '[data-testid="browser-local-html-network"]'
+- wait_for: '[data-testid="browser-local-html-migration-done"]'
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-migration"]'
+    name: data-status
+    equals: migrated
+- assert_visible: '[data-testid="browser-settings-panel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-scripts"]'
+    name: aria-checked
+    equals: 'false'
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-network"]'
+    name: value
+    equals: ask
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-proxy-mode"]'
+    name: value
+    equals: custom
+- assert_visible: '[data-testid="browser-local-html-proxy-summary"]'
+- click: '[data-testid="browser-local-html-custom"]'
+- wait_for: '[data-testid="browser-local-proxy-modal"]'
+- assert_attribute:
+    selector: '[data-testid="browser-local-proxy-host"]'
+    name: value
+    equals: 127.0.0.1
+- assert_attribute:
+    selector: '[data-testid="browser-local-proxy-port"]'
+    name: value
+    equals: '18080'
+- assert_focus_on: '[data-testid="browser-local-proxy-mode-session"]'
+- press:
+    selector: '[data-testid="browser-local-proxy-mode-session"]'
+    key: Escape
+- assert_not_visible: '[data-testid="browser-local-proxy-modal"]'
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-proxy-mode"]'
+    name: value
+    equals: custom
+- click: '[data-testid="browser-local-html-scripts"]'
+- wait_for: '[data-testid="browser-local-html-scripts"][aria-checked="true"]'
+- select_option:
+    selector: '[data-testid="browser-local-html-network"]'
+    value: block
+- eval_readonly:
+    expression: document.getElementById("browser-local-html-network").value === "block" && !document.getElementById("browser-local-html-network").disabled
+    expect_truthy: true
+    timeout_sec: 10
+- select_option:
+    selector: '[data-testid="browser-local-html-proxy-mode"]'
+    value: none
+- eval_readonly:
+    expression: document.getElementById("browser-local-html-proxy-mode").value === "none" && !document.getElementById("browser-local-html-proxy-mode").disabled
+      && document.querySelector("[data-testid\u003d\"browser-local-html-custom\"]") === null
+    expect_truthy: true
+    timeout_sec: 10
+- eval_readonly:
+    expression: JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"null").status === "migrated" && JSON.parse(localStorage.getItem("taomni.fileOpen.preferences.v1")||"{}").htmlScripts
+      === false
+    expect_truthy: true
 - assert_localstorage:
     key: taomni.fileOpen.preferences.v1
-    contains: '"htmlProxyMode":"none"'
-- assert_not_visible: '[data-testid="html-preview-custom-proxy-panel"]'
-- set_check:
-    selector: '[data-testid="file-open-html-scripts"]'
-    checked: false
-- assert_localstorage:
-    key: taomni.fileOpen.preferences.v1
-    contains: '"defaultHandler":"system"'
-- assert_localstorage:
-    key: taomni.fileOpen.preferences.v1
-    contains: '"svg":"taomni"'
-- assert_localstorage:
-    key: taomni.fileOpen.preferences.v1
-    contains: '"markdownImageDir":"images"'
+    contains: '"htmlProxyMode":"custom"'
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
 - fill:
     selector: '[data-testid="settings-search-input"]'
     value: files and opening
@@ -118,12 +178,11 @@ steps:
     name: aria-checked
     equals: 'true'
 - eval_readonly:
-    expression: document.getElementById("html-preview-proxy-mode").value === "none"
-    expect_truthy: true
-- eval_readonly:
     expression: document.getElementById("file-open-image-dir").value === "images" && document.getElementById("file-open-font-size").value
-      === "16" && document.getElementById("file-open-html-network").value === "ask"
+      === "16" && document.getElementById("markdown-image-proxy-mode").value === "none" && document.querySelector("[data-testid\u003d\"markdown-image-custom-proxy-panel\"]")
+      === null
     expect_truthy: true
+    timeout_sec: 10
 - click: '[data-testid="file-open-default-taomni"]'
 - assert_attribute:
     selector: '[data-testid="file-open-default-taomni"]'
@@ -134,9 +193,6 @@ steps:
     selector: '[data-testid="file-open-default-system"]'
     name: aria-checked
     equals: 'true'
-- eval_readonly:
-    expression: document.getElementById("html-preview-proxy-mode").value === "none"
-    expect_truthy: true
 - click: '[data-testid="file-open-settings-reset"]'
 - assert_attribute:
     selector: '[data-testid="file-open-default-taomni"]'
@@ -148,50 +204,97 @@ steps:
 - assert_localstorage:
     key: taomni.fileOpen.preferences.v1
     contains: '"associations":{}'
+- assert_localstorage:
+    key: taomni.fileOpen.preferences.v1
+    contains: '"markdownProxyMode":"app"'
+- assert_localstorage:
+    key: taomni.fileOpen.preferences.v1
+    contains: '"htmlScripts":false'
+- click: '[data-testid="file-open-local-html-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: ''
+- wait_for: '[data-testid="browser-local-html-network"]'
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-migration"]'
+    name: data-status
+    equals: migrated
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-scripts"]'
+    name: aria-checked
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-network"]'
+    name: value
+    equals: block
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-proxy-mode"]'
+    name: value
+    equals: none
+- assert_not_visible: '[data-testid="browser-local-html-custom"]'
+- assert_localstorage:
+    key: taomni.fileOpen.preferences.v1
+    contains: '"htmlProxyMode":"custom"'
 - assert_no_runtime_errors: null
 - screenshot: global-file-settings-reset.png
-- fill: {selector: '[data-testid="file-open-office-limit"]', value: '192'}
-- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"officeOpenMiB":192'}
+- fill:
+    selector: '[data-testid="file-open-office-limit"]'
+    value: '192'
+- assert_localstorage:
+    key: taomni.fileOpen.preferences.v1
+    contains: '"officeOpenMiB":192'
 - click: '[data-testid="file-open-settings-reset"]'
-- assert_attribute: {selector: '[data-testid="file-open-office-limit"]', name: value, equals: '128'}
+- assert_attribute:
+    selector: '[data-testid="file-open-office-limit"]'
+    name: value
+    equals: '128'
 verification:
-  review: reviewed
+  review: pending
   requirements:
   - id: document-open-limit
     requirement: File open settings persist the selected TaOffice limit and reset to 128 MiB.
-    actions: [60, 62]
-    checkpoints:
-    - {step: 61, expectation: The selected 192 MiB limit is persisted.}
-    - {step: 63, expectation: Restore defaults displays 128 MiB.}
-    results: [61, 63]
-  - id: R1
-    ui_standard: [UI-SRF-01, UI-TAB-03]
-    requirement: Project tree uses the shared workspace viewer and activates rather than duplicating it.
     actions:
-    - 12
+    - 91
+    - 93
+    checkpoints:
+    - step: 92
+      expectation: The selected 192 MiB limit is persisted.
+    - step: 94
+      expectation: Restore defaults displays 128 MiB.
+    results:
+    - 92
+    - 94
+  - id: R1
+    ui_standard:
+    - UI-SRF-01
+    - UI-TAB-03
+    requirement: Project tree uses the shared workspace viewer and activates rather than duplicating it while preserving source
+      bytes.
+    actions:
     - 13
-    - 17
+    - 14
     - 18
+    - 19
     checkpoints:
     - step: 15
       expectation: First open creates one workspace viewer.
     - step: 16
       expectation: Workspace host contains exact original text.
-    - step: 19
-      expectation: Second entry activates the same tab.
     - step: 20
+      expectation: Second entry activates the same tab.
+    - step: 21
       expectation: Opening does not modify actual source bytes.
     results:
     - 15
     - 16
-    - 19
     - 20
-  - id: R2
-    requirement: All global preference fields persist across reload and Restore defaults clears overrides immediately.
-    actions:
     - 21
-    - 23
-    - 25
+  - id: R2
+    requirement: File-open preferences persist across reload and Restore defaults clears overrides while the Markdown image
+      proxy control remains independent and persisted.
+    actions:
+    - 22
+    - 24
     - 26
     - 27
     - 28
@@ -199,64 +302,169 @@ verification:
     - 30
     - 31
     - 32
+    - 33
+    - 64
+    - 66
+    - 70
+    - 72
+    - 74
+    - 91
+    - 93
+    checkpoints:
+    - step: 25
+      expectation: Files and opening settings open from search.
+    - step: 34
+      expectation: The Markdown custom proxy panel is hidden when Markdown proxy mode is none.
+    - step: 35
+      expectation: FileOpenSettings still exposes the link to Browser local HTML settings.
+    - step: 36
+      expectation: Legacy file-open HTML network control is gone from FileOpenSettings.
+    - step: 36
+      expectation: Legacy file-open HTML script control is gone from FileOpenSettings.
+    - step: 36
+      expectation: Legacy HTML proxy mode control is gone from FileOpenSettings.
+    - step: 36
+      expectation: Legacy HTML custom proxy panel is gone from FileOpenSettings.
+    - step: 67
+      expectation: Remounted FileOpenSettings reads the saved default system choice.
+    - step: 68
+      expectation: The saved system default radio state reads back after reload.
+    - step: 69
+      expectation: Image directory, font size and Markdown proxy mode restore their persisted values.
+    - step: 71
+      expectation: Switching back to Taomni updates the radio state.
+    - step: 73
+      expectation: Selecting system again updates the radio state.
+    - step: 75
+      expectation: Reset switches the default handler back to Taomni.
+    - step: 76
+      expectation: Reset restores the assets image directory.
+    - step: 77
+      expectation: Reset clears associations.
+    - step: 78
+      expectation: Reset restores the Markdown proxy mode to app.
+    - step: 79
+      expectation: Reset preserves legacy local HTML policy fields for migration and rollback.
+    - step: 92
+      expectation: The selected 192 MiB limit is persisted.
+    - step: 94
+      expectation: Reset restores the 128 MiB limit.
+    results:
+    - 25
+    - 34
+    - 35
+    - 36
+    - 67
+    - 68
+    - 69
+    - 71
+    - 73
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 92
+    - 94
+  - id: R4
+    requirement: Legacy local HTML policy is migrated once into Settings -> Browser -> Local HTML; migrated and later-saved
+      values read back after reload and the legacy key stays as rollback input without re-migrating.
+    actions:
+    - 37
     - 38
-    - 42
-    - 43
-    - 44
-    - 54
+    - 47
+    - 52
+    - 55
+    - 57
+    - 59
+    - 63
+    - 64
+    - 80
+    - 81
     checkpoints:
     - step: 39
-      expectation: Default handler is persisted separately from application settings.
+      expectation: Browser Local HTML controls appear after following the FileOpenSettings link.
     - step: 40
-      expectation: Extension-specific override persists.
+      expectation: The migration completion notice appears.
     - step: 41
-      expectation: Markdown image directory persists.
+      expectation: The migration marker records a committed migration.
+    - step: 42
+      expectation: Browser settings render below the migration notice.
+    - step: 43
+      expectation: Legacy htmlScripts=false is migrated to scripts off.
+    - step: 44
+      expectation: Legacy htmlNetwork=ask is migrated to ask per tab.
+    - step: 45
+      expectation: Legacy htmlProxyMode=custom is migrated to custom proxy mode.
     - step: 46
-      expectation: Remounted Settings reads the saved default choice.
+      expectation: The migrated custom proxy is reported as configured.
     - step: 48
-      expectation: Image path/font/network controls restore actual persisted values.
-    - step: 55
-      expectation: Reset switches default back to Taomni.
+      expectation: The custom proxy editor opens from the migrated state.
+    - step: 49
+      expectation: The proxy host field holds the migrated legacy host.
+    - step: 50
+      expectation: The proxy port field holds the migrated legacy port.
+    - step: 51
+      expectation: The proxy editor focuses its first session control.
+    - step: 53
+      expectation: Escape closes the proxy editor without saving.
+    - step: 54
+      expectation: Cancelling the editor leaves the committed custom mode intact.
     - step: 56
-      expectation: Reset restores assets directory.
-    - step: 57
-      expectation: Reset clears associations.
+      expectation: Toggling page scripts saves the new script policy and the switch reports enabled.
+    - step: 58
+      expectation: Choosing block persists the new network policy and the control reads back block.
+    - step: 60
+      expectation: Choosing none saves the no-proxy mode, hides the custom entry and reads back none.
+    - step: 61
+      expectation: The migration marker stays committed while the legacy key still holds htmlScripts=false.
+    - step: 62
+      expectation: Legacy htmlProxyMode still holds the original custom value for rollback.
+    - step: 82
+      expectation: Browser local HTML settings reopen after reload.
+    - step: 83
+      expectation: The committed migration marker is still reported after reload.
+    - step: 84
+      expectation: Saved scripts=true is read back rather than the legacy false value.
+    - step: 85
+      expectation: Saved network policy block is read back rather than the legacy ask value.
+    - step: 86
+      expectation: Saved proxy mode none is read back rather than the legacy custom value.
+    - step: 87
+      expectation: The custom proxy entry is absent for the persisted none mode.
+    - step: 88
+      expectation: The legacy key still preserves the original htmlProxyMode=custom value.
     results:
     - 39
     - 40
     - 41
+    - 42
+    - 43
+    - 44
+    - 45
     - 46
     - 48
-    - 55
-    - 56
-    - 57
-  - id: R4
-    requirement: HTML proxy mode has app/custom/none choices, custom panel is feature-local, and none persists across reload
-      without opening network by default.
-    actions:
-    - 33
-    - 35
-    checkpoints:
-    - step: 34
-      expectation: Custom proxy panel visibility or persisted no-proxy mode matches the actual control lifecycle.
-    - step: 36
-      expectation: Custom proxy panel visibility or persisted no-proxy mode matches the actual control lifecycle.
-    - step: 37
-      expectation: Custom proxy panel visibility or persisted no-proxy mode matches the actual control lifecycle.
-    - step: 47
-      expectation: Custom proxy panel visibility or persisted no-proxy mode matches the actual control lifecycle.
-    - step: 53
-      expectation: Custom proxy panel visibility or persisted no-proxy mode matches the actual control lifecycle.
-    results:
-    - 34
-    - 36
-    - 37
-    - 47
+    - 49
+    - 50
+    - 51
     - 53
+    - 54
+    - 56
+    - 58
+    - 60
+    - 61
+    - 62
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
   visual:
   - check: Prototype scene 7 labels and settings density
     method: manual
-    reason: Controls are real and unit-tested bilingually; pixel/layout review remains unrun.
+    reason: Controls are real and unit-tested bilingually; pixel and layout review remains unrun.
   native:
   - check: SFTP cancel/resume, AI/terminal/Git entries, Save-as-local and OS system handler
     method: manual

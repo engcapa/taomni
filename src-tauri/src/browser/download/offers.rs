@@ -1,20 +1,23 @@
 //! Short-lived download offers, save-path choices, overwrite decisions and
 //! de-duplication against active/paused tasks.
 
-use super::http::normalize_digest_hint;
-use super::publish::{self, ResolvedTarget};
 use super::DownloadManager;
+use super::engine;
+use super::http::normalize_digest_hint;
+pub(crate) use super::offer_gc::{emit_removals, prune_expired, removal_delta};
+use super::publish::{self, ResolvedTarget};
 use super::state::{
-    DecisionEntry, DEFAULT_OWNER, Inner, ManagerState, OfferEntry, PreparedOffer, TaskEntry,
+    DEFAULT_OWNER, DecisionEntry, Inner, ManagerState, OfferEntry, PreparedOffer, TaskEntry,
     TaskRecord, now_ms, owner_label, touch,
 };
 use super::transfer::WorkerMode;
 use crate::browser::model::{
-    BrowserError, DownloadDecision, DownloadDelta, DownloadOffer, DownloadState, ErrorCode,
+    BrowserError, DownloadDecision, DownloadDelta, DownloadOffer, DownloadState, DownloadTransport,
+    ErrorCode,
 };
 use crate::browser::policy;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// Request metadata handed to `create_offer`. Mirrors the native driver's
 /// `DownloadRequested` event without coupling the download service to the
@@ -30,6 +33,17 @@ pub struct DownloadRequest {
     pub etag: Option<String>,
     pub last_modified: Option<String>,
     pub digest_sha256: Option<String>,
+    /// R08 transfer classification from the native driver.
+    pub transport: DownloadTransport,
+    /// Final response URI after native redirects (`Some` for replay-safe
+    /// public GETs from the Linux driver; `None` for legacy callers).
+    pub final_url: Option<String>,
+    /// Native response status code when available.
+    pub status: Option<u16>,
+    /// Opaque engine transfer id; required iff `transport` is `EngineManaged`.
+    pub engine_transfer_id: Option<String>,
+    /// Route version in effect when the request was intercepted.
+    pub route_version: Option<String>,
 }
 
 /// Result of `choose`/`answer`: which task/decision now owns the user's choice.
@@ -57,14 +71,6 @@ fn unsupported(detail: &str) -> BrowserError {
 
 fn shutting_down() -> BrowserError {
     BrowserError::new(ErrorCode::Unavailable, false).detail("shutting-down")
-}
-
-fn removal_delta(removed_offer: Option<String>, removed_decision: Option<String>) -> DownloadDelta {
-    DownloadDelta {
-        removed_offer_id: removed_offer,
-        removed_decision_id: removed_decision,
-        ..Default::default()
-    }
 }
 
 fn take_offer(state: &mut ManagerState, offer_id: &str) -> Option<OfferEntry> {
@@ -97,76 +103,11 @@ fn take_decision(state: &mut ManagerState, decision_id: &str) -> Option<Decision
     Some(state.decisions.remove(index))
 }
 
-/// Remove an expired offer (and any decisions bound to it), emitting one
-/// removal delta to the owner window. Returns the removed offer ids.
-pub(crate) fn prune_expired(inner: &Arc<Inner>) -> Vec<String> {
-    let now = now_ms();
-    let mut state = inner.lock_state();
-    let mut expired = Vec::new();
-    let mut remaining = Vec::new();
-    for offer in state.offers.drain(..) {
-        if offer.offer.expires_at <= now {
-            expired.push(offer);
-        } else {
-            remaining.push(offer);
-        }
-    }
-    state.offers = remaining;
-    if expired.is_empty() {
-        return Vec::new();
-    }
-    let expired_ids: Vec<&str> = expired
-        .iter()
-        .map(|entry| entry.offer.offer_id.as_str())
-        .collect();
-    let mut removed_decisions: Vec<DecisionEntry> = Vec::new();
-    let mut keep = Vec::with_capacity(state.decisions.len());
-    for decision in state.decisions.drain(..) {
-        if expired_ids.contains(&decision.offer_id.as_str()) {
-            removed_decisions.push(decision);
-        } else {
-            keep.push(decision);
-        }
-    }
-    state.decisions = keep;
-    let mut ids = Vec::with_capacity(expired.len());
-    for offer in &expired {
-        let decision_ids: Vec<String> = removed_decisions
-            .iter()
-            .filter(|decision| decision.offer_id == offer.offer.offer_id)
-            .map(|decision| decision.decision.decision_id.clone())
-            .collect();
-        let first = decision_ids.first().cloned();
-        inner.emit(
-            removal_delta(Some(offer.offer.offer_id.clone()), first),
-            Some(&offer.owner_window),
-        );
-        for extra in decision_ids.iter().skip(1) {
-            inner.emit(removal_delta(None, Some(extra.clone())), Some(&offer.owner_window));
-        }
-        ids.push(offer.offer.offer_id.clone());
-    }
-    ids
-}
-
-/// Emit removal deltas for an offer and any decisions that were bound to it.
-pub(crate) fn emit_removals(
-    inner: &Arc<Inner>,
-    owner: &str,
-    offer_id: Option<String>,
-    decision_ids: Vec<String>,
-) {
-    let mut first = Some(decision_ids.first().cloned()).flatten();
-    inner.emit(removal_delta(offer_id, first.take()), Some(owner));
-    for extra in decision_ids.into_iter().skip(1) {
-        inner.emit(removal_delta(None, Some(extra)), Some(owner));
-    }
-}
-
 impl DownloadManager {
-    /// Create a short-lived offer for a replayable HTTP(S) GET. Non-GET or
-    /// non-replayable requests are rejected before any offer/state exists so
-    /// the caller can explain that the user must return to the site.
+    /// Create a short-lived offer. Only `ManagedGet` requires an HTTP(S) GET
+    /// proven replay-safe by the driver; `EngineManaged` offers accept any
+    /// method (including unknown) and bind the opaque engine transfer id.
+    /// Invalid/non-replayable requests are rejected before any offer exists.
     pub fn create_offer(
         &self,
         request: DownloadRequest,
@@ -176,19 +117,104 @@ impl DownloadManager {
         if self.inner.shutdown.load(Ordering::Acquire) {
             return Err(shutting_down());
         }
-        if !request.method.trim().eq_ignore_ascii_case("GET") {
+        let transport = request.transport;
+        let raw_method = request.method.trim();
+        let method = if raw_method.is_empty() {
+            "UNKNOWN".to_string()
+        } else if raw_method.eq_ignore_ascii_case("GET") {
+            "GET".to_string()
+        } else {
+            raw_method.to_ascii_uppercase().chars().take(16).collect()
+        };
+        if transport == DownloadTransport::ManagedGet && method != "GET" {
             return Err(unsupported("non-replayable-download"));
         }
         let mut parsed = policy::validate_web_url(&request.url)?;
         parsed.set_fragment(None);
         let url = parsed.to_string();
+        if policy::is_reserved_address(&parsed) {
+            return Err(BrowserError::policy_denied("reserved-address"));
+        }
+        // Validate the native final response URI; it is bound to the offer and
+        // checked again for every managed replay.
+        let final_url = match request
+            .final_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            Some(raw) => {
+                let mut resolved = policy::validate_web_url(raw)?;
+                if policy::is_reserved_address(&resolved) {
+                    return Err(BrowserError::policy_denied("reserved-address"));
+                }
+                resolved.set_fragment(None);
+                Some(resolved.to_string())
+            }
+            None => None,
+        };
+        let expected_final_url = match transport {
+            DownloadTransport::ManagedGet => {
+                if let Some(final_url) = &final_url {
+                    if final_url != &url {
+                        // A redirected request depends on redirect/site
+                        // identity; it may never replay as a plain GET.
+                        return Err(unsupported("redirected-download"));
+                    }
+                }
+                final_url
+            }
+            DownloadTransport::EngineManaged => final_url,
+        };
+        let engine_transfer_id = match transport {
+            DownloadTransport::ManagedGet => {
+                if request.engine_transfer_id.is_some() {
+                    return Err(unsupported("transport-mismatch"));
+                }
+                None
+            }
+            DownloadTransport::EngineManaged => {
+                // Engine capture requires a live engine and an opaque,
+                // path-safe transfer id (never a URL/filename).
+                if self.inner.engine_hooks().is_none() {
+                    return Err(unsupported("engine-unavailable"));
+                }
+                let id = request
+                    .engine_transfer_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|id| engine::valid_transfer_id(id))
+                    .ok_or_else(|| unsupported("engine-transfer-id"))?;
+                if let Some(status) = request.status {
+                    if !(200..=299).contains(&status) {
+                        let detail = if matches!(status, 401 | 403) {
+                            "auth-required"
+                        } else {
+                            "unsupported-response"
+                        };
+                        return Err(
+                            BrowserError::new(ErrorCode::PolicyDenied, false).detail(detail)
+                        );
+                    }
+                }
+                Some(id.to_owned())
+            }
+        };
+        if transport == DownloadTransport::ManagedGet
+            && request.status.is_some_and(|status| status != 200)
+        {
+            return Err(unsupported("non-200-response"));
+        }
         let display_host = policy::display_host(&url);
         let suggested_name = policy::sanitize_download_filename(&request.suggested_name);
         let digest_sha256 = request
             .digest_sha256
             .as_deref()
             .and_then(normalize_digest_hint);
-        if request.digest_sha256.as_deref().is_some_and(|raw| !raw.trim().is_empty())
+        if request
+            .digest_sha256
+            .as_deref()
+            .is_some_and(|raw| !raw.trim().is_empty())
             && digest_sha256.is_none()
         {
             tracing::warn!("ignoring unparseable driver digest hint for browser download");
@@ -200,13 +226,17 @@ impl DownloadManager {
             .mime
             .map(|value| value.trim().chars().take(255).collect::<String>())
             .filter(|value| !value.is_empty());
+        let route_version = request
+            .route_version
+            .map(|value| value.trim().chars().take(128).collect::<String>())
+            .filter(|value| !value.is_empty());
         let offer = DownloadOffer {
             offer_id: uuid::Uuid::new_v4().to_string(),
             tab_id,
             suggested_name,
             size: request.size,
-            mime,
-            kind: "managed-get".into(),
+            mime: mime.clone(),
+            kind: transport.offer_kind().into(),
             created_at: now,
             expires_at: now.saturating_add(ttl),
         };
@@ -215,11 +245,17 @@ impl DownloadManager {
             offer: offer.clone(),
             owner_window: owner.clone(),
             prepared: PreparedOffer {
+                transport,
                 url,
+                expected_final_url,
+                expected_mime: mime,
+                origin_method: Some(method),
                 digest_sha256,
                 etag: clean_header(request.etag, 1024),
                 last_modified: clean_header(request.last_modified, 512),
                 display_host,
+                engine_transfer_id,
+                route_version,
             },
         };
         let mut state = self.inner.lock_state();
@@ -242,7 +278,8 @@ impl DownloadManager {
         path: Option<&str>,
         overwrite: bool,
     ) -> Result<(), BrowserError> {
-        self.choose_with_outcome(offer_id, path, overwrite).map(|_| ())
+        self.choose_with_outcome(offer_id, path, overwrite)
+            .map(|_| ())
     }
 
     /// Same as [`choose`] but reports the created/reused task id or the
@@ -272,6 +309,9 @@ impl DownloadManager {
         let Some(path) = cleaned_path else {
             // Cancel without writing anything.
             let offer = take_offer(&mut state, offer_id);
+            let engine_transfer = offer
+                .as_ref()
+                .and_then(|entry| entry.prepared.engine_transfer_id.clone());
             let decisions = take_decisions_for_offer(&mut state, offer_id);
             state.remember_consumed(offer_id);
             let decision_ids: Vec<String> = decisions
@@ -279,7 +319,10 @@ impl DownloadManager {
                 .map(|entry| entry.decision.decision_id.clone())
                 .collect();
             emit_removals(&self.inner, &owner, Some(offer_id.to_owned()), decision_ids);
-            let _ = offer;
+            drop(state);
+            // Cancel at path choice creates no task/artifact; an engine-managed
+            // capture is aborted and its private temp removed.
+            self.inner.cancel_engine(engine_transfer.as_deref());
             return Ok(ChooseOutcome {
                 cancelled: true,
                 ..Default::default()
@@ -341,7 +384,10 @@ impl DownloadManager {
                         return Ok(outcome);
                     }
                     "cancel" => {
-                        let _offer = take_offer(&mut state, &offer_id);
+                        let offer = take_offer(&mut state, &offer_id);
+                        let engine_transfer = offer
+                            .as_ref()
+                            .and_then(|entry| entry.prepared.engine_transfer_id.clone());
                         let decisions = take_decisions_for_offer(&mut state, &offer_id);
                         state.remember_consumed(&offer_id);
                         let decision_ids: Vec<String> = decisions
@@ -349,6 +395,8 @@ impl DownloadManager {
                             .map(|entry| entry.decision.decision_id.clone())
                             .collect();
                         emit_removals(&self.inner, &owner, Some(offer_id.clone()), decision_ids);
+                        drop(state);
+                        self.inner.cancel_engine(engine_transfer.as_deref());
                         return Ok(ChooseOutcome {
                             cancelled: true,
                             ..Default::default()
@@ -428,14 +476,23 @@ impl DownloadManager {
                 )
             });
         if let Some((task, task_id, task_owner)) = existing {
-            let _ = take_offer(state, offer_id);
+            let offer = take_offer(state, offer_id);
+            let engine_transfer = offer
+                .as_ref()
+                .and_then(|entry| entry.prepared.engine_transfer_id.clone());
             let decisions = take_decisions_for_offer(state, offer_id);
             if let Some(decision_id) = &answered_decision {
-                if !decisions.iter().any(|d| &d.decision.decision_id == decision_id) {
+                if !decisions
+                    .iter()
+                    .any(|d| &d.decision.decision_id == decision_id)
+                {
                     let _ = take_decision(state, decision_id);
                 }
             }
             state.remember_consumed(offer_id);
+            // De-duplicating onto an existing task must abort this offer's
+            // engine capture and remove its unused private temp.
+            self.inner.cancel_engine(engine_transfer.as_deref());
             let decision_ids: Vec<String> = decisions
                 .iter()
                 .filter(|d| Some(&d.decision.decision_id) != answered_decision.as_ref())
@@ -474,7 +531,12 @@ impl DownloadManager {
                 .decisions
                 .iter()
                 .find(|entry| entry.offer_id == offer_id)
-                .map(|entry| (entry.decision.decision_id.clone(), entry.target_path.clone()));
+                .map(|entry| {
+                    (
+                        entry.decision.decision_id.clone(),
+                        entry.target_path.clone(),
+                    )
+                });
             if let Some((decision_id, path)) = existing_decision {
                 if path == resolved.target {
                     return Ok(ChooseOutcome {
@@ -541,6 +603,7 @@ impl DownloadManager {
         let expected_digest = offer.prepared.digest_sha256.clone();
         let record = TaskRecord {
             id: task_id.clone(),
+            transport: offer.prepared.transport,
             file_name: resolved.file_name.clone(),
             target_path: resolved.target.clone(),
             target_display: resolved.target.to_string_lossy().into_owned(),
@@ -548,6 +611,9 @@ impl DownloadManager {
             tab_id: offer.offer.tab_id.clone(),
             display_host: offer.prepared.display_host.clone(),
             url: offer.prepared.url.clone(),
+            expected_final_url: offer.prepared.expected_final_url.clone(),
+            origin_method: offer.prepared.origin_method.clone(),
+            engine_transfer_id: offer.prepared.engine_transfer_id.clone(),
             dedupe_key,
             etag: offer.prepared.etag.clone(),
             strong_etag: offer
@@ -556,7 +622,7 @@ impl DownloadManager {
                 .clone()
                 .filter(|value| super::http::is_strong_etag(value)),
             last_modified: offer.prepared.last_modified.clone(),
-            content_type: None,
+            content_type: offer.prepared.expected_mime.clone(),
             content_encoding: None,
             expected_sha256: expected_digest.clone(),
             digest_source: expected_digest.as_ref().map(|_| "request".to_owned()),
@@ -574,7 +640,7 @@ impl DownloadManager {
             restarted: false,
             route_changed: false,
             route: "pending".into(),
-            route_version: String::new(),
+            route_version: offer.prepared.route_version.clone().unwrap_or_default(),
             overwrite,
             target_identity: Some(resolved.target_identity.clone()),
             dir_identity: Some(resolved.dir_identity.clone()),
@@ -625,58 +691,6 @@ impl DownloadManager {
             task_id: Some(task_id),
             ..Default::default()
         })
-    }
-
-    pub fn owner_for_offer(&self, offer_id: &str) -> Option<String> {
-        let state = self.inner.lock_state();
-        state
-            .offer(offer_id)
-            .map(|entry| entry.owner_window.clone())
-    }
-
-    pub fn owner_for_task(&self, task_id: &str) -> Option<String> {
-        let state = self.inner.lock_state();
-        state
-            .task(task_id)
-            .map(|entry| entry.owner_window.clone())
-    }
-
-    pub fn owner_for_decision(&self, decision_id: &str) -> Option<String> {
-        let state = self.inner.lock_state();
-        state
-            .decision(decision_id)
-            .map(|entry| entry.owner_window.clone())
-    }
-
-    /// Re-home pending offers/decisions and tasks when a window is closed or
-    /// merged into another window. Returns the number of re-homed records.
-    pub fn transfer_owner(&self, from_window: &str, to_window: &str) -> usize {
-        let from = owner_label(Some(from_window));
-        let to = owner_label(Some(to_window));
-        if from == to {
-            return 0;
-        }
-        let mut state = self.inner.lock_state();
-        let mut moved = 0usize;
-        for offer in &mut state.offers {
-            if offer.owner_window == from {
-                offer.owner_window = to.clone();
-                moved += 1;
-            }
-        }
-        for decision in &mut state.decisions {
-            if decision.owner_window == from {
-                decision.owner_window = to.clone();
-                moved += 1;
-            }
-        }
-        for task in &mut state.tasks {
-            if task.owner_window == from {
-                task.owner_window = to.clone();
-                moved += 1;
-            }
-        }
-        moved
     }
 }
 

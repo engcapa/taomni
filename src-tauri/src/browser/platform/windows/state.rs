@@ -1,0 +1,200 @@
+//! Main-thread view/environment registry for the Windows WebView2 adapter.
+//!
+//! COM objects are `!Send`: environments and views live in thread-local maps
+//! owned by the UI thread. Driver methods marshal to that thread (`mod.rs`),
+//! and callbacks run on it, so every access is a short `RefCell` borrow that
+//! never crosses a callback boundary.
+
+use super::super::decide::WindowLayout;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    ICoreWebView2, ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2Find,
+};
+use windows::Win32::Foundation::HWND;
+
+#[derive(Debug, Clone)]
+pub(super) struct PendingNav {
+    pub uri: String,
+    pub method: Option<String>,
+    pub user_gesture: bool,
+    pub is_redirect: bool,
+}
+
+pub(super) struct ViewRuntime {
+    pub crashed: bool,
+    pub uri: String,
+    pub zoom: f64,
+    pub pending_nav: Option<PendingNav>,
+    pub failed_load: bool,
+    pub last_title: String,
+    pub blocked_nav: bool,
+}
+
+impl ViewRuntime {
+    pub fn new(zoom: f64) -> Self {
+        Self {
+            crashed: false,
+            uri: String::new(),
+            zoom,
+            pending_nav: None,
+            failed_load: false,
+            last_title: String::new(),
+            blocked_nav: false,
+        }
+    }
+}
+
+pub(super) struct FindState {
+    pub find: ICoreWebView2Find,
+    pub query: String,
+}
+
+pub(super) struct ViewEntry {
+    pub tab_id: String,
+    pub window_label: String,
+    pub parent: HWND,
+    pub container: HWND,
+    pub controller: ICoreWebView2Controller,
+    pub webview: ICoreWebView2,
+    pub runtime: ViewRuntime,
+    pub find: Option<FindState>,
+}
+
+pub(super) struct EnvEntry {
+    pub env: ICoreWebView2Environment,
+    pub key: String,
+}
+
+/// Stored window layout record (thread-safe; read by the UI thread only when
+/// applying visibility, written by `set_window_layout` from any thread).
+pub(super) fn layout_for(
+    layouts: &std::sync::Mutex<HashMap<String, WindowLayout>>,
+    label: &str,
+) -> Option<WindowLayout> {
+    layouts.lock().ok().and_then(|map| map.get(label).cloned())
+}
+
+thread_local! {
+    static ENVS: RefCell<HashMap<u64, EnvEntry>> = RefCell::new(HashMap::new());
+    static VIEWS: RefCell<HashMap<(u64, String), ViewEntry>> = RefCell::new(HashMap::new());
+}
+
+pub(super) fn env_get(driver_id: u64) -> Option<(ICoreWebView2Environment, String)> {
+    ENVS.with(|envs| {
+        envs.borrow()
+            .get(&driver_id)
+            .map(|entry| (entry.env.clone(), entry.key.clone()))
+    })
+}
+
+pub(super) fn env_set(driver_id: u64, env: ICoreWebView2Environment, key: String) {
+    ENVS.with(|envs| {
+        envs.borrow_mut().insert(driver_id, EnvEntry { env, key });
+    });
+}
+
+pub(super) fn drop_env(driver_id: u64) {
+    ENVS.with(|envs| {
+        envs.borrow_mut().remove(&driver_id);
+    });
+}
+
+pub(super) fn insert_view(driver_id: u64, entry: ViewEntry) {
+    VIEWS.with(|views| {
+        views
+            .borrow_mut()
+            .insert((driver_id, entry.tab_id.clone()), entry);
+    });
+}
+
+pub(super) fn remove_view(driver_id: u64, tab_id: &str) -> Option<ViewEntry> {
+    VIEWS.with(|views| views.borrow_mut().remove(&(driver_id, tab_id.to_string())))
+}
+
+pub(super) fn with_view<R>(
+    driver_id: u64,
+    tab_id: &str,
+    f: impl FnOnce(&mut ViewEntry) -> R,
+) -> Option<R> {
+    VIEWS.with(|views| {
+        views
+            .borrow_mut()
+            .get_mut(&(driver_id, tab_id.to_string()))
+            .map(f)
+    })
+}
+
+pub(super) fn view_tabs(driver_id: u64) -> Vec<String> {
+    VIEWS.with(|views| {
+        views
+            .borrow()
+            .keys()
+            .filter(|(id, _)| *id == driver_id)
+            .map(|(_, tab)| tab.clone())
+            .collect()
+    })
+}
+
+pub(super) fn window_tabs(driver_id: u64, window_label: &str) -> Vec<String> {
+    VIEWS.with(|views| {
+        views
+            .borrow()
+            .iter()
+            .filter(|((id, _), entry)| *id == driver_id && entry.window_label == window_label)
+            .map(|(_, entry)| entry.tab_id.clone())
+            .collect()
+    })
+}
+
+pub(super) fn first_webview(driver_id: u64) -> Option<ICoreWebView2> {
+    VIEWS.with(|views| {
+        views
+            .borrow()
+            .iter()
+            .find(|((id, _), _)| *id == driver_id)
+            .map(|(_, entry)| entry.webview.clone())
+    })
+}
+
+pub(super) fn is_our_container(hwnd: HWND) -> bool {
+    VIEWS.with(|views| views.borrow().values().any(|entry| entry.container == hwnd))
+}
+
+/// Remove and return every view belonging to a window (in stable tab order).
+pub(super) fn take_window_views(driver_id: u64, window_label: &str) -> Vec<ViewEntry> {
+    VIEWS.with(|views| {
+        let mut map = views.borrow_mut();
+        let keys: Vec<(u64, String)> = map
+            .iter()
+            .filter(|((id, _), entry)| *id == driver_id && entry.window_label == window_label)
+            .map(|(key, _)| key.clone())
+            .collect();
+        let mut removed = Vec::with_capacity(keys.len());
+        for key in keys {
+            if let Some(entry) = map.remove(&key) {
+                removed.push(entry);
+            }
+        }
+        removed
+    })
+}
+
+/// Reap and drop every view/environment of a driver on the UI thread.
+pub(super) fn drain_driver(driver_id: u64) -> Vec<ViewEntry> {
+    let removed = VIEWS.with(|views| {
+        let mut map = views.borrow_mut();
+        let keys: Vec<(u64, String)> = map
+            .keys()
+            .filter(|(id, _)| *id == driver_id)
+            .cloned()
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| map.remove(&key))
+            .collect()
+    });
+    ENVS.with(|envs| {
+        envs.borrow_mut().remove(&driver_id);
+    });
+    removed
+}

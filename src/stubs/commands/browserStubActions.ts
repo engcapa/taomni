@@ -3,12 +3,10 @@
  * only; see `browserStubEngine.ts` for navigation/download simulation.
  */
 import {
-  BROWSER_OPEN_REQUEST_EVENT,
   type BrowserAction,
   type BrowserApplyResult,
   type BrowserDownloadTask,
   type BrowserFindDelta,
-  type BrowserOpenRequestEvent,
   type BrowserTab,
 } from "../../lib/ipc/browser";
 import {
@@ -37,7 +35,6 @@ import {
   type StubGrant,
   type StubLease,
 } from "./browserStubState";
-import { emitTo } from "../tauri-event";
 import {
   isStubDownloadUrl,
   readBrowserQaScenario,
@@ -45,7 +42,6 @@ import {
 } from "../../lib/browser/stubPage";
 import { applyLibrary, readHistory } from "./browserStubData";
 import { validateSearchTemplate, validateWebUrl } from "../../lib/browser/url";
-import { browserDetachedPreviewUrl, browserWindowLabel } from "../../lib/browser/browserWindow";
 import { openBrowserLocalPreview } from "./browserLocalBridge";
 import {
   applyLocalOpen,
@@ -53,7 +49,6 @@ import {
   clearBrowsingData,
   clearDownloadTimer,
   clearLocalTab,
-  emitEmptySnapshot,
   mapLocalError,
   offerDownload,
   pruneOffers,
@@ -62,6 +57,16 @@ import {
   startNavigation,
   stopTab,
 } from "./browserStubEngine";
+import {
+  closeGuardForLabel,
+  resetStubCloseStateForTests,
+  stubCloseCancel,
+  stubCloseCommit,
+  stubClosePrepare,
+  stubTransferAbort,
+  stubTransferConfirm,
+  stubTransferPrepare,
+} from "./browserStubClose";
 
 const TERMINAL_DOWNLOAD_STATES = new Set(["completed", "cancelled", "failed"]);
 
@@ -247,10 +252,17 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       emitFindDelta(state, label, { tabId: tab.id, navId: tab.navId, query: text, matches, current, failed });
       return ok();
     }
+    case "close.prepare":
+      return stubClosePrepare(state, group, label, action, requestId);
+    case "close.commit":
+      return stubCloseCommit(state, group, label, action, requestId);
+    case "close.cancel":
+      return stubCloseCancel(state, label, action, requestId);
     case "close":
     case "closeOthers":
     case "closeRight":
     case "closeAll": {
+      if (closeGuardForLabel(label)) throw browserError("STALE_OWNER", false, "close-busy");
       const activeBefore = group.activeTabId;
       const activeIndex = sortedTabs(group).findIndex((item) => item.id === activeBefore);
       let removed: BrowserTab[] = [];
@@ -435,90 +447,13 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       emitPreferencesChanged(state);
       return ok(state.preferences.network);
     }
-    case "transfer.prepare": {
-      const sourceTabs = action.tabIds.map((id) => group.tabs.find((item) => item.id === id)).filter((item): item is BrowserTab => !!item);
-      if (sourceTabs.length === 0 || sourceTabs.length !== action.tabIds.length) throw browserError("NOT_FOUND", false);
-      const transferId = nextId(state, "transfer");
-      const oldActive = group.activeTabId;
-      const oldIndex = sortedTabs(group).findIndex((item) => item.id === oldActive);
-      const movedActive = sourceTabs.find((item) => item.id === oldActive)?.id ?? sourceTabs[sourceTabs.length - 1].id;
-      if (action.target === "detached") {
-        const windowId = `b${nextId(state, "win").replace(/[^a-z0-9]/gi, "")}${Math.random().toString(36).slice(2, 8)}`;
-        const targetLabel = browserWindowLabel(windowId);
-        const targetGroup = ensureGroup(state, targetLabel);
-        const snapshotSource = group.tabs.filter((item) => !action.tabIds.includes(item.id));
-        group.tabs = snapshotSource;
-        for (const tab of sourceTabs) appendTab(targetGroup, tab);
-        targetGroup.activeTabId = movedActive;
-        if (group.tabs.length === 0) {
-          delete state.groups[label];
-        } else {
-          normalizeOrders(group);
-          if (!group.activeTabId || !group.tabs.some((item) => item.id === group.activeTabId)) {
-            group.activeTabId = pickActiveAfterRemoval(group.tabs, oldIndex, null);
-          }
-        }
-        bump();
-        saveState(state);
-        let opened: Window | null = null;
-        if (!label.startsWith("browser-")) {
-          try {
-            opened = window.open(browserDetachedPreviewUrl(windowId), `taomni_browser_${windowId}`, "width=1100,height=720,resizable=yes,scrollbars=yes");
-          } catch {
-            opened = null;
-          }
-          if (!opened) {
-            // Roll back: tabs stay in the source window.
-            const fresh = loadState();
-            const revertTarget = fresh.groups[targetLabel];
-            const revertSource = ensureGroup(fresh, label);
-            for (const tab of revertTarget?.tabs ?? []) revertSource.tabs.push(tab);
-            delete fresh.groups[targetLabel];
-            normalizeOrders(revertSource);
-            revertSource.activeTabId = revertSource.tabs.some((item) => item.id === oldActive) ? oldActive : (revertSource.tabs[0]?.id ?? null);
-            saveState(fresh);
-            emitSnapshot(fresh, label);
-            throw browserError("UNAVAILABLE", true, "popup-blocked");
-          }
-        }
-        if (state.groups[label]) emitSnapshot(state, label);
-        else emitEmptySnapshot(state, label, group.id);
-        return ok({ transferId, windowLabel: targetLabel, windowId, groupId: targetGroup.id });
-      }
-      // target === "main": merge into the main group.
-      const mainGroup = ensureGroup(state, "main");
-      group.tabs = group.tabs.filter((item) => !action.tabIds.includes(item.id));
-      for (const tab of sourceTabs) appendTab(mainGroup, tab);
-      normalizeOrders(mainGroup);
-      mainGroup.activeTabId = movedActive;
-      if (label !== "main") {
-        if (group.tabs.length === 0) {
-          delete state.groups[label];
-        } else {
-          normalizeOrders(group);
-          if (!group.activeTabId || !group.tabs.some((item) => item.id === group.activeTabId)) {
-            group.activeTabId = pickActiveAfterRemoval(group.tabs, oldIndex, null);
-          }
-        }
-      }
-      bump();
-      saveState(state);
-      if (label !== "main") {
-        if (state.groups[label]) emitSnapshot(state, label);
-        else emitEmptySnapshot(state, label, group.id);
-      }
-      emitSnapshot(state, "main");
-      const openRequest: BrowserOpenRequestEvent = {
-        operationId: nextId(state, "op"),
-        groupId: mainGroup.id,
-        resource: { kind: "home" },
-        mode: "open",
-      };
-      void emitTo("main", BROWSER_OPEN_REQUEST_EVENT, openRequest);
-      return ok({ transferId, windowLabel: "main", groupId: mainGroup.id });
-    }
-    case "transfer.ready":
+    case "transfer.prepare":
+      return stubTransferPrepare(state, group, label, action, requestId);
+    case "transfer.confirm":
+      return stubTransferConfirm(state, group, label, action, requestId);
     case "transfer.abort":
+      return stubTransferAbort(state, label, action, requestId);
+    case "transfer.ready":
       return ok();
     case "download.choose": {
       pruneOffers(state);
@@ -765,4 +700,5 @@ void useFindCurrent;
 /** Reset find-progress tracking between tests. */
 export function resetBrowserStubActionsForTests(): void {
   findCurrentByTab.clear();
+  resetStubCloseStateForTests();
 }

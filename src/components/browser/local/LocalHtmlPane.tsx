@@ -15,6 +15,7 @@ import { useDocumentStore } from "../../../stores/documentStore";
 import { useT } from "../../../lib/i18n";
 import { openWebLink, getDefaultLinkTarget, refreshDefaultLinkTarget } from "../../../lib/browser/openWebLink";
 import { localHtmlErrorDetail } from "../../../lib/browser/openLocalHtml";
+import { consumeLocalHtmlTransferRetention } from "../../../lib/browser/localHtmlTransferState";
 import { EditorSurface } from "../../viewer/EditorSurface";
 import { onBrowserUiEvent } from "../browserCommands";
 import {
@@ -101,6 +102,7 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
   const [externalBusy, setExternalBusy] = useState(false);
   const [externalError, setExternalError] = useState<string>();
   const [externalRetryable, setExternalRetryable] = useState(true);
+  const [transferLocked, setTransferLocked] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const consoleId = useRef(0);
@@ -124,6 +126,20 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
   const localError = sessionError || (tab.phase === "failed" && tab.error && !preview ? localHtmlErrorDetail(tab.error).detail : "");
   const stageError = localError || (actionError && !session ? actionError.message : "");
 
+  // R05: block source edits while a transfer containing this tab is in flight.
+  useEffect(() => {
+    const sync = () => setTransferLocked(Boolean(useBrowserStore.getState().transfer?.tabIds.includes(tab.id)));
+    sync();
+    return useBrowserStore.subscribe(sync);
+  }, [tab.id]);
+  useEffect(() => {
+    if (!transferLocked || readOnly) return undefined;
+    useDocumentStore.getState().setEditorReadOnly?.(path, true);
+    return () => {
+      useDocumentStore.getState().setEditorReadOnly?.(path, false);
+    };
+  }, [path, readOnly, transferLocked]);
+
   // Per-tab source document: restores drafts and preserves the dirty marker.
   useEffect(() => {
     if (!active) return;
@@ -141,7 +157,10 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
     };
   }, [active, path, readOnlyReason, docKey]);
 
-  // Release the in-memory draft (and a temporary copy) once the tab is gone.
+  // Release the in-memory draft (and a temporary copy) only once the live
+  // snapshot proves this tab is really gone. Unmounting because the surface
+  // left browser mode, a window merge or a transfer keeps tabs alive in Core,
+  // so drafts, view state and temporary copies must survive for the next owner.
   const hosts = useRef(new Map<string, number>());
   useEffect(() => {
     const counts = hosts.current;
@@ -151,16 +170,28 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
       queueMicrotask(() => {
         if (counts.get(docKey) !== 0) return;
         counts.delete(docKey);
-        const stillOpen = useBrowserStore.getState().snapshot?.group.tabs.some((item) => item.id === tab.id);
-        if (stillOpen) return;
+        const state = useBrowserStore.getState() as {
+          status?: string;
+          snapshot?: { group: { tabs: { id: string; kind?: string; local?: { path?: string } }[] } } | null;
+        };
+        if (!state.snapshot || (typeof state.status === "string" && state.status !== "ready")) return;
+        const tabs = state.snapshot.group.tabs;
+        if (tabs.some((item) => item.id === tab.id)) return;
+        const stillReferenced = tabs.some((item) =>
+          item.kind === "local" && !!item.local?.path && documentPathKey(item.local.path) === docKey);
+        if (stillReferenced) return;
         // Closing the tab drops its transient console/history/device state.
         resetLocalHtmlTabUiState(tab.id);
+        const transferred = consumeLocalHtmlTransferRetention(tab.id, path);
+        // A transferred read-only/temporary tab keeps its source copy for the
+        // target window; only the last owner releases it.
+        if (transferred && (temporary || readOnly)) return;
         const store = useDocumentStore.getState();
         if (store.documents[docKey]) store.release(path);
         else if (temporary) void import("../../../lib/viewer").then((mod) => mod.viewerReleaseTemp(path)).catch(() => undefined);
       });
     };
-  }, [docKey, path, tab.id, temporary]);
+  }, [docKey, path, readOnly, tab.id, temporary]);
 
   useEffect(() => {
     const onVisibility = () => setPageVisible(globalThis.document.visibilityState !== "hidden");

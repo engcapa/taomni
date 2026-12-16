@@ -5,18 +5,17 @@
 //! targeted events. `find` and `notice` carry the current session revision
 //! without bumping it; all other state changes bump it once.
 
-use super::download::DownloadRequest;
 use super::driver::DriverEvent;
 use super::model::*;
 use super::policy::validate_web_url;
-use super::service::Inner;
 use super::service::BrowserService;
+use super::service::Inner;
 use super::session::*;
 use super::session_tabs::{load_tab_view, sync_visible_tab};
 use super::store::now_ms;
 use std::sync::Arc;
 
-fn safe_notice_url(url: &str) -> Option<String> {
+pub(crate) fn safe_notice_url(url: &str) -> Option<String> {
     validate_web_url(url).ok().map(|parsed| parsed.to_string())
 }
 
@@ -56,6 +55,15 @@ impl BrowserService {
         let _ = window_hint;
         let mut inner = self.lock();
         if inner.down || inner.exiting {
+            return;
+        }
+        if matches!(
+            &event,
+            DriverEvent::DownloadRequested { .. } | DriverEvent::DownloadRejected { .. }
+        ) {
+            self.handle_download_event(&mut inner, event);
+            drop(inner);
+            self.flush();
             return;
         }
         match event {
@@ -214,7 +222,9 @@ impl BrowserService {
                     )
                 };
                 if should_record && !inner.vault_locked {
-                    if let Some(history_id) = self.record_visit(&mut inner, &window, &canonical, &title) {
+                    if let Some(history_id) =
+                        self.record_visit(&mut inner, &window, &canonical, &title)
+                    {
                         if let Some(tab) = inner.session.tab_mut(&tab_id) {
                             tab.last_history_id = Some(history_id);
                         }
@@ -350,7 +360,8 @@ impl BrowserService {
                             tab.title = fallback;
                         }
                         let title = tab.effective_title(Some(&canonical));
-                        let record = !same && tab.last_history_url.as_deref() != Some(canonical.as_str());
+                        let record =
+                            !same && tab.last_history_url.as_deref() != Some(canonical.as_str());
                         if record {
                             tab.last_history_url = Some(canonical.clone());
                         }
@@ -358,7 +369,9 @@ impl BrowserService {
                     }
                 };
                 if record && !inner.vault_locked {
-                    if let Some(history_id) = self.record_visit(&mut inner, &window, &canonical, &title) {
+                    if let Some(history_id) =
+                        self.record_visit(&mut inner, &window, &canonical, &title)
+                    {
                         if let Some(tab) = inner.session.tab_mut(&tab_id) {
                             tab.last_history_id = Some(history_id);
                         }
@@ -504,91 +517,11 @@ impl BrowserService {
                     None,
                 );
             }
-            DriverEvent::DownloadRequested {
+            DriverEvent::NewWindowBlocked {
                 tab_id,
                 url,
-                method,
-                suggested_name,
-                size,
-                mime,
-                etag,
-                last_modified,
-                digest_sha256,
+                reason,
             } => {
-                let owner = inner
-                    .session
-                    .tab_window(&tab_id)
-                    .unwrap_or_else(|| MAIN_WINDOW.to_string());
-                let safe_url = safe_notice_url(&url);
-                if !method.eq_ignore_ascii_case("GET") {
-                    let code = if method.eq_ignore_ascii_case("POST") {
-                        "download-post"
-                    } else {
-                        "download-blocked"
-                    };
-                    self.push_notice(
-                        &mut inner,
-                        &owner,
-                        Some(&tab_id),
-                        code,
-                        Some("non-get-download"),
-                        safe_url.as_ref().map(|_| "openExternal"),
-                        safe_url.as_deref(),
-                    );
-                    drop(inner);
-                    self.flush();
-                    return;
-                }
-                let Some(manager) = inner.download.clone() else {
-                    self.push_notice(
-                        &mut inner,
-                        &owner,
-                        Some(&tab_id),
-                        "download-blocked",
-                        Some("downloads-unavailable"),
-                        None,
-                        None,
-                    );
-                    drop(inner);
-                    self.flush();
-                    return;
-                };
-                // Non-GET / invalid URL requests are filtered by the driver
-                // before reaching here; manager still validates defensively.
-                let request = DownloadRequest {
-                    tab_id: tab_id.clone(),
-                    url,
-                    method,
-                    suggested_name,
-                    size,
-                    mime,
-                    etag,
-                    last_modified,
-                    digest_sha256,
-                };
-                match manager.create_offer(request, &owner) {
-                    Ok(_) => {}
-                    Err(error) => {
-                        let code = if error.code == ErrorCode::Unsupported {
-                            "download-blocked"
-                        } else if error.code == ErrorCode::ProxyFailed {
-                            "download-blocked"
-                        } else {
-                            "download-blocked"
-                        };
-                        self.push_notice(
-                            &mut inner,
-                            &owner,
-                            Some(&tab_id),
-                            code,
-                            error.detail_id.as_deref(),
-                            safe_url.as_ref().map(|_| "openExternal"),
-                            safe_url.as_deref(),
-                        );
-                    }
-                }
-            }
-            DriverEvent::NewWindowBlocked { tab_id, url, reason } => {
                 let owner = inner
                     .session
                     .tab_window(&tab_id)
@@ -616,7 +549,11 @@ impl BrowserService {
                 let Some(owner) = inner.session.tab_window(&tab_id) else {
                     return;
                 };
-                let nav_id = inner.session.tab(&tab_id).map(|tab| tab.nav_id).unwrap_or(0);
+                let nav_id = inner
+                    .session
+                    .tab(&tab_id)
+                    .map(|tab| tab.nav_id)
+                    .unwrap_or(0);
                 let delta = FindDelta {
                     tab_id: tab_id.clone(),
                     nav_id,
@@ -626,7 +563,14 @@ impl BrowserService {
                     failed,
                 };
                 let value = serde_json::to_value(&delta).unwrap_or(serde_json::Value::Null);
-                self.push_change(&mut inner, &owner, "find", Some(&tab_id), Some(nav_id), value);
+                self.push_change(
+                    &mut inner,
+                    &owner,
+                    "find",
+                    Some(&tab_id),
+                    Some(nav_id),
+                    value,
+                );
                 drop(inner);
                 self.flush();
                 return;
@@ -665,6 +609,7 @@ impl BrowserService {
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
             }
+            _ => {}
         }
         drop(inner);
         self.flush();

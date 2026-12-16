@@ -168,8 +168,10 @@ pub(crate) fn resolve_target(raw: &str) -> Result<ResolvedTarget, BrowserError> 
     if !parent_meta.is_dir() {
         return Err(storage("target-parent-not-directory"));
     }
-    let canonical_parent = std::fs::canonicalize(raw_parent).map_err(|_| storage("target-parent-inaccessible"))?;
-    let canonical_meta = std::fs::metadata(&canonical_parent).map_err(|_| storage("target-parent-inaccessible"))?;
+    let canonical_parent =
+        std::fs::canonicalize(raw_parent).map_err(|_| storage("target-parent-inaccessible"))?;
+    let canonical_meta =
+        std::fs::metadata(&canonical_parent).map_err(|_| storage("target-parent-inaccessible"))?;
     if !canonical_meta.is_dir() {
         return Err(storage("target-parent-not-directory"));
     }
@@ -211,7 +213,10 @@ pub(crate) fn verify_dir_identity(identity: &DirIdentity) -> Result<PathBuf, Bro
         return Err(storage("target-dir-changed"));
     }
     let (dev, ino) = file_identity(&meta);
-    if identity.dev.is_some() && identity.ino.is_some() && (identity.dev != dev || identity.ino != ino) {
+    if identity.dev.is_some()
+        && identity.ino.is_some()
+        && (identity.dev != dev || identity.ino != ino)
+    {
         return Err(storage("target-dir-changed"));
     }
     Ok(canonical)
@@ -222,9 +227,7 @@ pub(crate) fn partial_path_for(parent: &Path, task_id: &str) -> PathBuf {
 }
 
 pub(crate) fn expected_partial_path(target: &Path, task_id: &str) -> Result<PathBuf, BrowserError> {
-    let parent = target
-        .parent()
-        .ok_or_else(|| invalid("target-invalid"))?;
+    let parent = target.parent().ok_or_else(|| invalid("target-invalid"))?;
     Ok(partial_path_for(parent, task_id))
 }
 
@@ -298,11 +301,15 @@ pub(crate) fn open_partial_append(
     let mut options = OpenOptions::new();
     options.write(true);
     let mut file = open_no_follow(partial, &mut options).map_err(|_| storage("partial-open"))?;
-    let len = file.metadata().map_err(|_| storage("partial-inspect"))?.len();
+    let len = file
+        .metadata()
+        .map_err(|_| storage("partial-inspect"))?
+        .len();
     if len != offset {
         return Err(storage("partial-changed"));
     }
-    file.seek(SeekFrom::End(0)).map_err(|_| storage("partial-open"))?;
+    file.seek(SeekFrom::End(0))
+        .map_err(|_| storage("partial-open"))?;
     Ok(tokio::fs::File::from_std(file))
 }
 
@@ -383,9 +390,9 @@ pub(crate) async fn hash_file_async(path: &Path) -> Result<String, BrowserError>
 /// `Ok(false)`). Used to distinguish "already published before a crash".
 pub(crate) fn target_matches_digest(target: &Path, expected: &str) -> bool {
     match std::fs::symlink_metadata(target) {
-        Ok(meta) if meta.is_file() && !is_link_like(&meta) => {
-            hash_file_sync(target).map(|digest| digest == expected).unwrap_or(false)
-        }
+        Ok(meta) if meta.is_file() && !is_link_like(&meta) => hash_file_sync(target)
+            .map(|digest| digest == expected)
+            .unwrap_or(false),
         _ => false,
     }
 }
@@ -424,11 +431,7 @@ pub(crate) fn publish_partial(request: &PublishRequest<'_>) -> Result<(), Browse
         return Err(storage("target-dir-changed"));
     }
     let partial = request.partial;
-    let inspection = inspect_partial(
-        partial,
-        canonical_parent.as_path(),
-        request.task_id,
-    )?;
+    let inspection = inspect_partial(partial, canonical_parent.as_path(), request.task_id)?;
     if !inspection.exists {
         return Err(storage("partial-missing"));
     }
@@ -505,7 +508,12 @@ pub(crate) fn publish_partial(request: &PublishRequest<'_>) -> Result<(), Browse
 /// Best-effort provenance markers without any URL/query text. The encrypted
 /// task journal remains the authoritative source record; Linux gets xattrs,
 /// other platforms keep the journal record only.
-pub(crate) fn write_provenance(target: &Path, host: Option<&str>, sha256: &str, downloaded_at: u64) {
+pub(crate) fn write_provenance(
+    target: &Path,
+    host: Option<&str>,
+    sha256: &str,
+    downloaded_at: u64,
+) {
     #[cfg(target_os = "linux")]
     {
         use std::ffi::CString;
@@ -656,8 +664,10 @@ pub(crate) fn write_private_atomic(
     let temp_path = dir.join(format!("{file_name}.tmp"));
     let mut options = OpenOptions::new();
     options.create(true).write(true).truncate(true);
-    let mut file = open_no_follow(&temp_path, &mut options).map_err(|_| storage("journal-write"))?;
-    file.write_all(bytes).map_err(|_| storage("journal-write"))?;
+    let mut file =
+        open_no_follow(&temp_path, &mut options).map_err(|_| storage("journal-write"))?;
+    file.write_all(bytes)
+        .map_err(|_| storage("journal-write"))?;
     file.sync_all().map_err(|_| storage("journal-write"))?;
     drop(file);
     std::fs::rename(&temp_path, &final_path).map_err(|_| storage("journal-write"))?;

@@ -10,8 +10,16 @@
 //! - `linux`: the real WebKitGTK implementation (GTK overlay container,
 //!   independent WebContext/WebsiteDataManager/UserContentManager, policy,
 //!   download, permission, find, zoom, focus and live-move handlers).
-//! - `unsupported`: capability-limited placeholder for platforms without an
-//!   implemented native driver (Windows/macOS); it never fakes success.
+//! - `windows`: the native WebView2 implementation (independent Environment
+//!   and UserDataFolder per profile, child HWND per tab, no Wry/Tauri IPC or
+//!   initialization scripts; navigation/title/history/process-failure/
+//!   permission/new-window/download interception and explicit proxy args).
+//! - `macos`: the native WKWebView implementation (independent configuration
+//!   and data store, navigation/title/history/process-termination/permission/
+//!   new-window/download delegates, per-store proxy configurations on
+//!   macOS 14+ with explicit version-gated limitations on older systems).
+//! - `unsupported`: capability-limited placeholder for remaining targets
+//!   (Android/iOS); it never fakes success.
 //!
 //! `PlatformDriver` is `Send + Sync`. GTK objects never leave the main thread:
 //! the Linux driver keeps them in a main-thread-local registry keyed by driver
@@ -27,7 +35,17 @@ pub mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::PlatformDriver;
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+pub mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::PlatformDriver;
+
+#[cfg(target_os = "macos")]
+pub mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::PlatformDriver;
+
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 pub mod unsupported;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 pub use unsupported::PlatformDriver;

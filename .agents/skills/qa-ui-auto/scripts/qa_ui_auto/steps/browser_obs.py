@@ -1,9 +1,15 @@
-"""Browser-mode observations for the unified web-link dispatcher and browser stubs."""
+"""Browser-mode observations and simulated controls for browser QA cases.
+
+Native-only observers (real origin/proxy/identity logs and real OS pointer
+clicks) are registered for native runs in native_extensions.py; browser
+implementations here either read the stub projection or raise an explicit
+mode error rather than passing without evidence.
+"""
 from __future__ import annotations
 
 from typing import Any
 
-from . import StepContext, verb
+from . import StepContext, StepError, verb
 
 
 @verb("assert_system_open")
@@ -25,3 +31,48 @@ def step_assert_browser_download(ctx: StepContext, args: Any) -> None:
     from ..browser_observations import browser_download
 
     browser_download(ctx, args)
+
+
+@verb("assert_browser_requests")
+def step_assert_browser_requests(ctx: StepContext, args: Any) -> None:
+    from ..browser_probes import assert_browser_requests_browser
+
+    assert_browser_requests_browser(ctx, args)
+
+
+@verb("browser_site_click")
+def step_browser_site_click(ctx: StepContext, args: Any) -> None:
+    from ..browser_probes import browser_site_click_browser
+
+    browser_site_click_browser(ctx, args)
+
+
+def _native_only(verb_name: str):
+    def run(ctx: StepContext, args: Any) -> None:
+        if getattr(ctx, "dry_run", False):
+            return None
+        raise StepError(
+            f"{verb_name}: requires native mode and real controlled-origin evidence; "
+            "the browser stub cannot certify real network, identity, proxy or OS timing"
+        )
+
+    return run
+
+
+@verb("assert_site_requests")
+def step_assert_site_requests(ctx: StepContext, args: Any) -> None:
+    _native_only("assert_site_requests")(ctx, args)
+
+
+@verb("assert_site_events")
+def step_assert_site_events(ctx: StepContext, args: Any) -> None:
+    _native_only("assert_site_events")(ctx, args)
+
+
+@verb("assert_site_quiescent")
+def step_assert_site_quiescent(ctx: StepContext, args: Any) -> None:
+    if getattr(ctx, "dry_run", False):
+        return None
+    from ..browser_probes import assert_site_quiescent_browser
+
+    assert_site_quiescent_browser(ctx, args)

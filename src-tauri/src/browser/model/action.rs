@@ -111,6 +111,39 @@ pub struct BrowserPreferencesWriteResult {
     pub preferences: Option<BrowserPreferences>,
 }
 
+/// Frozen local-document snapshot supplied by the shell for a destructive
+/// close/transfer preflight (review R02/R05). Core validates the canonical
+/// path, read-only flag, dirty state and version against its local tab state.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalDocSnapshot {
+    pub tab_id: String,
+    pub path: String,
+    #[serde(default)]
+    pub edit_version: u64,
+    #[serde(default)]
+    pub dirty: bool,
+    #[serde(default)]
+    pub read_only: bool,
+    /// Pre-collected decision for destructive transfer preflight:
+    /// `"saved"` or `"discarded"`. Required when `dirty=true` in
+    /// `transfer.prepare`; absent/`none` for `close.prepare`.
+    #[serde(default)]
+    pub decision: Option<String>,
+}
+
+/// Per-document decision returned with `close.commit` after the shell resolved
+/// save/discard/cancel for every dirty local document.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalDocDecision {
+    pub tab_id: String,
+    #[serde(default)]
+    pub edit_version: u64,
+    /// `"saved"`, `"discarded"` or `"cancelled"`.
+    pub decision: String,
+}
+
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -179,6 +212,27 @@ pub enum BrowserAction {
         tab_id: String,
     },
     CloseAll,
+    #[serde(rename = "close.prepare")]
+    ClosePrepare {
+        /// `"tab"`, `"others"`, `"right"`, `"all"` or `"window"`.
+        kind: String,
+        #[serde(default)]
+        tab_id: Option<String>,
+        #[serde(default)]
+        docs: Vec<LocalDocSnapshot>,
+    },
+    #[serde(rename = "close.commit")]
+    CloseCommit {
+        operation_id: String,
+        #[serde(default)]
+        decisions: Vec<LocalDocDecision>,
+        #[serde(default)]
+        confirmed_leave: Vec<String>,
+    },
+    #[serde(rename = "close.cancel")]
+    CloseCancel {
+        operation_id: String,
+    },
     Reopen,
     Layout(LayoutAction),
     Focus {
@@ -255,6 +309,14 @@ pub enum BrowserAction {
     TransferPrepare {
         tab_ids: Vec<String>,
         target: String,
+        #[serde(default)]
+        docs: Vec<LocalDocSnapshot>,
+    },
+    #[serde(rename = "transfer.confirm")]
+    TransferConfirm {
+        transfer_id: String,
+        #[serde(default)]
+        confirmed_leave: Vec<String>,
     },
     #[serde(rename = "transfer.ready")]
     TransferReady {

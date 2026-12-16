@@ -269,7 +269,10 @@ impl BrowserService {
                     }
                     EmitJob::CloseWindow { window } => {
                         if let Some(target) = app.get_webview_window(&window) {
-                            let _ = target.close();
+                            // Core has already run the close protocol and
+                            // recorded the window as closing; destroying it
+                            // avoids a second JS close-request preflight.
+                            let _ = target.destroy();
                         }
                     }
                     EmitJob::Preferences { revision } => {

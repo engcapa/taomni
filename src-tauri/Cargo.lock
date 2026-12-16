@@ -11286,6 +11286,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-screen-capture-kit",
  "objc2-video-toolbox",
+ "objc2-web-kit",
  "oracle",
  "pbkdf2 0.13.0",
  "pdf-extract",

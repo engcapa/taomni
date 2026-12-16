@@ -4,7 +4,11 @@ use crate::browser::model::DownloadState;
 fn fixture(url: &str, owner: &str) -> PersistedTask {
     PersistedTask {
         id: "task-1".into(),
+        transport: crate::browser::model::DownloadTransport::ManagedGet,
         url: url.into(),
+        expected_final_url: None,
+        origin_method: Some("GET".into()),
+        engine_transfer_id: None,
         owner_window: owner.into(),
         target_path: "/tmp/private-report.pdf".into(),
         file_name: "private-report.pdf".into(),
@@ -56,17 +60,27 @@ fn journal_roundtrip_encrypts_and_never_leaks_url_or_owner() {
     let (_dir, paths) = paths();
     let journal = Journal::new(&paths);
     assert!(matches!(journal.load(&paths), LoadOutcome::Missing));
-    let tasks = vec![fixture("https://example.org/secret?token=TOPSECRET", "browser-window-1")];
+    let tasks = vec![fixture(
+        "https://example.org/secret?token=TOPSECRET",
+        "browser-window-1",
+    )];
     journal.save(&paths, &tasks).unwrap();
     let raw = std::fs::read_to_string(journal_file(&paths)).unwrap();
     assert!(!raw.contains("TOPSECRET"), "URL query must be encrypted");
-    assert!(!raw.contains("example.org"), "host must not be plaintext either");
+    assert!(
+        !raw.contains("example.org"),
+        "host must not be plaintext either"
+    );
     assert!(!raw.contains("browser-window-1"));
     assert!(!raw.contains("private-report.pdf"));
     assert!(!raw.contains("/tmp/"));
     let envelope: serde_json::Value = serde_json::from_str(&raw).unwrap();
     assert_eq!(envelope["schema"], 1);
-    assert!(envelope["ciphertext"].as_str().is_some_and(|text| text.len() > 32));
+    assert!(
+        envelope["ciphertext"]
+            .as_str()
+            .is_some_and(|text| text.len() > 32)
+    );
     match journal.load(&paths) {
         LoadOutcome::Loaded(restored) => {
             assert_eq!(restored.len(), 1);

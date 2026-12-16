@@ -3,6 +3,64 @@
 use super::BrowserError;
 use serde::{Deserialize, Serialize};
 
+/// How a native download request is fulfilled (R08).
+///
+/// Only a request proven to be an anonymous, replay-safe public `GET` may use
+/// the independent managed client. Everything whose identity depends on the
+/// native engine (cookies, authorization, redirects, one-time URLs, unknown or
+/// non-`GET` methods) is captured by the engine itself and never re-issued.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum DownloadTransport {
+    /// Replay-safe anonymous public `GET`: Core may re-issue it through the
+    /// independent managed client (`offer.kind = "managed-get"`).
+    #[default]
+    ManagedGet,
+    /// The native engine owns the response. Core must make no second request
+    /// and instead imports the engine-captured private temp file
+    /// (`offer.kind = "native-response"`).
+    EngineManaged,
+}
+
+impl DownloadTransport {
+    /// Wire value of `DownloadOffer.kind` for this transport.
+    pub fn offer_kind(self) -> &'static str {
+        match self {
+            Self::ManagedGet => "managed-get",
+            Self::EngineManaged => "native-response",
+        }
+    }
+
+    pub fn from_offer_kind(kind: &str) -> Self {
+        match kind {
+            "native-response" | "engine-managed" => Self::EngineManaged,
+            _ => Self::ManagedGet,
+        }
+    }
+}
+
+/// Lifecycle of an engine-owned download as reported by the native driver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EngineDownloadState {
+    Running,
+    Finished,
+    Failed,
+    Cancelled,
+    Unknown,
+}
+
+/// Snapshot of one engine-managed transfer. Carries no URLs, header values or
+/// paths: only progress and a stable failure detail id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineDownloadStatus {
+    pub state: EngineDownloadState,
+    pub received_bytes: u64,
+    pub total_bytes: Option<u64>,
+    /// Stable detail id (e.g. `cancelled`, `network`, `storage`), never raw
+    /// native error text, URLs or headers.
+    pub failure: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum DownloadState {
@@ -37,7 +95,11 @@ impl DownloadState {
     pub fn is_terminal(self) -> bool {
         matches!(
             self,
-            Self::Completed | Self::Cancelled | Self::Failed | Self::NeedsSource | Self::RestartRequired
+            Self::Completed
+                | Self::Cancelled
+                | Self::Failed
+                | Self::NeedsSource
+                | Self::RestartRequired
         )
     }
 }
@@ -72,6 +134,9 @@ pub struct DownloadTask {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_host: Option<String>,
     pub state: DownloadState,
+    /// Which transfer owner fulfils this task (`managed-get` vs engine capture).
+    #[serde(default)]
+    pub transport: DownloadTransport,
     pub received_bytes: u64,
     pub total_bytes: Option<u64>,
     pub percent: Option<f64>,
@@ -155,4 +220,3 @@ pub struct DownloadDelta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed_decision_id: Option<String>,
 }
-

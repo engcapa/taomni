@@ -5,18 +5,19 @@
 //! mutating, bump the session revision once per visible change and queue
 //! directed events; `apply_action` flushes the outbox afterwards.
 
+use super::close_guard::close_busy;
 use super::model::*;
 use super::policy::validate_web_url;
 use super::service::{BrowserService, Inner};
 use super::session::*;
 use super::session_ops::{
-    ActionCtx, ensure_not_vault_locked, ensure_unlocked, invalid, locate_owned_tab, not_found,
-    policy, require_route, stale,
+    ActionCtx, ensure_not_vault_locked, ensure_unlocked, locate_owned_tab, not_found, policy,
+    require_route, stale,
 };
-pub(crate) use super::session_tab_support::{load_tab_view, sync_visible_tab};
 use super::session_tab_support::{
     destroy_tab_resources, finish_after_tab_change, new_blank_tab, push_tab_state, record_closed,
 };
+pub(crate) use super::session_tab_support::{load_tab_view, sync_visible_tab};
 use std::sync::Arc;
 use tauri::AppHandle;
 
@@ -99,7 +100,9 @@ impl BrowserService {
                     return Err(not_found("tab"));
                 };
                 if tab.kind != TabKind::Web || !tab.view_ready {
-                    return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("tab-not-ready"));
+                    return Err(
+                        BrowserError::new(ErrorCode::Unavailable, true).detail("tab-not-ready")
+                    );
                 }
                 let id = tab.id.clone();
                 if let Some(driver) = driver {
@@ -170,7 +173,13 @@ impl BrowserService {
         };
         let make_active = active.unwrap_or(true) && !background;
         let mut tab = if let Some(url) = url.as_ref() {
-            let mut tab = TabState::web(Some(url.clone()), String::new(), TabPhase::Loading, pinned, 1.0);
+            let mut tab = TabState::web(
+                Some(url.clone()),
+                String::new(),
+                TabPhase::Loading,
+                pinned,
+                1.0,
+            );
             tab.begin_navigation(None);
             tab.pending_url = Some(url.clone());
             tab
@@ -190,7 +199,9 @@ impl BrowserService {
         }
         group.tabs.push(tab);
         if make_active {
-            inner.session.touch_active(&ctx.group_id, Some(tab_id.clone()));
+            inner
+                .session
+                .touch_active(&ctx.group_id, Some(tab_id.clone()));
         }
         inner.session.bump();
         let mut load_failed = false;
@@ -237,7 +248,9 @@ impl BrowserService {
                 .ok_or_else(|| stale("group"))?;
             group.active_tab_id = Some(tab_id.to_string());
         }
-        inner.session.touch_active(&ctx.group_id, Some(tab_id.to_string()));
+        inner
+            .session
+            .touch_active(&ctx.group_id, Some(tab_id.to_string()));
         let mut load_failed = false;
         if needs_load {
             if let Some(tab) = inner.session.tab_mut(tab_id) {
@@ -542,17 +555,17 @@ impl BrowserService {
         let _ = app;
         let (group_index, tab_index) = locate_owned_tab(inner, &ctx.group_id, tab_id)?;
         ensure_unlocked(inner, tab_id)?;
+        if close_busy(self, &ctx.window) {
+            return Err(stale("close-busy"));
+        }
         let window = ctx.window.clone();
         let tab_snapshot = inner.session.groups[group_index].tabs[tab_index].clone();
         record_closed(inner, &tab_snapshot);
         destroy_tab_resources(inner, tab_id, &window);
         let (active_after, group_len) = {
             let group = &mut inner.session.groups[group_index];
-            let successor = successor_after_close(
-                &group.tabs,
-                tab_index,
-                group.active_tab_id.as_deref(),
-            );
+            let successor =
+                successor_after_close(&group.tabs, tab_index, group.active_tab_id.as_deref());
             group.tabs.remove(tab_index);
             if group.tabs.is_empty() {
                 group.active_tab_id = None;
@@ -568,7 +581,9 @@ impl BrowserService {
             None => new_blank_tab(inner, &ctx.group_id),
         };
         if let Some(active) = active.as_ref() {
-            inner.session.touch_active(&ctx.group_id, Some(active.clone()));
+            inner
+                .session
+                .touch_active(&ctx.group_id, Some(active.clone()));
         }
         inner.session.bump();
         sync_visible_tab(inner, &window, &ctx.group_id, active.as_deref());
@@ -588,6 +603,9 @@ impl BrowserService {
     ) -> Result<BrowserApplyResult, BrowserError> {
         let (group_index, tab_index) = locate_owned_tab(inner, &ctx.group_id, tab_id)?;
         ensure_unlocked(inner, tab_id)?;
+        if close_busy(self, &ctx.window) {
+            return Err(stale("close-busy"));
+        }
         let window = ctx.window.clone();
         let tabs = inner.session.groups[group_index].tabs.clone();
         for (index, tab) in tabs.iter().enumerate() {
@@ -604,7 +622,9 @@ impl BrowserService {
             group.tabs = vec![keep];
             group.active_tab_id = Some(tab_id.to_string());
         }
-        inner.session.touch_active(&ctx.group_id, Some(tab_id.to_string()));
+        inner
+            .session
+            .touch_active(&ctx.group_id, Some(tab_id.to_string()));
         inner.session.bump();
         sync_visible_tab(inner, &window, &ctx.group_id, Some(tab_id));
         let revision = finish_after_tab_change(self, inner, &window);
@@ -623,6 +643,9 @@ impl BrowserService {
     ) -> Result<BrowserApplyResult, BrowserError> {
         let (group_index, tab_index) = locate_owned_tab(inner, &ctx.group_id, tab_id)?;
         ensure_unlocked(inner, tab_id)?;
+        if close_busy(self, &ctx.window) {
+            return Err(stale("close-busy"));
+        }
         let window = ctx.window.clone();
         let tabs = inner.session.groups[group_index].tabs.clone();
         for tab in tabs.iter().skip(tab_index + 1) {
@@ -670,6 +693,9 @@ impl BrowserService {
         let tabs = group.tabs.clone();
         for tab in &tabs {
             ensure_unlocked(inner, &tab.id)?;
+        }
+        if close_busy(self, &ctx.window) {
+            return Err(stale("close-busy"));
         }
         for tab in &tabs {
             record_closed(inner, tab);
@@ -731,13 +757,15 @@ impl BrowserService {
                 .ok_or_else(|| stale("group"))?;
             // Reopen in a window that only has blank new-tab pages replaces
             // them instead of accumulating an extra empty tab.
-            group
-                .tabs
-                .retain(|existing| !(existing.kind == TabKind::Web && existing.phase == TabPhase::Blank));
+            group.tabs.retain(|existing| {
+                !(existing.kind == TabKind::Web && existing.phase == TabPhase::Blank)
+            });
             group.active_tab_id = Some(tab_id.clone());
             group.tabs.push(tab);
         }
-        inner.session.touch_active(&ctx.group_id, Some(tab_id.clone()));
+        inner
+            .session
+            .touch_active(&ctx.group_id, Some(tab_id.clone()));
         inner.session.bump();
         let ok = load_tab_view(inner, app, &tab_id);
         sync_visible_tab(inner, &window, &ctx.group_id, Some(&tab_id));

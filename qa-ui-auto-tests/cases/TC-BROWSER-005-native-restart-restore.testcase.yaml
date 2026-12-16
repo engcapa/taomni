@@ -1,6 +1,13 @@
 id: TC-BROWSER-005
-title: 'Native browser restart: restore card, defer and zero old-site requests before confirmation'
-description: AC-05. Native-only. Opens Page A, a History-API page (committed URL /history/step2 without a server request) and Docs as the active tab, then restarts normally. Entering the browser shows the restore card; no request for the deferred /history/step2 URL reaches the controlled origin. Deferring leaves a dismissed note and the pending set survives a second restart. Restoring from the More menu loads the previously active Docs tab first, keeps the history tab deferred (still no request) until selected, and produces three deduplicated tabs. Abnormal termination, POST/auth non-replay, paused downloads and corrupt-record boundaries remain unverified.
+title: 'Native browser restart: restore card, defer, zero old-site/icon requests and deferred loads after restore'
+description: AC-05 / AC-R09 (native-only). Opens Site One (/one, with an image subresource), a History-API page (/history/step2
+  without a server request) and Site Three (/three, with an icon) as the active tab, then restarts normally. Entering the
+  browser shows the restore card; no old page, icon or history request reaches the controlled origin before confirmation.
+  Deferring leaves a dismissed note and the pending set survives a second restart with origin counts unchanged. Restoring
+  from the More menu loads the previously active Site Three plus its icon first, keeps Site One and the history tab deferred
+  until selected (their requests and icons stay at one until selection), deduplicates three tabs, and selecting each deferred
+  tab triggers its request once. Abnormal termination and transactional SQLite failure injection are Rust-test/manual gaps
+  recorded in qa-notes.
 modes:
 - native
 covers:
@@ -26,13 +33,22 @@ steps:
 - wait_for: '[data-testid="browser-address"]'
 - fill:
     selector: '[data-testid="browser-address"]'
-    value: ${fixture.browser_site_origin}/a
+    value: ${fixture.browser_site_origin}/one
 - press:
     selector: '[data-testid="browser-address"]'
     key: Enter
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
-    contains: Page A
+    contains: Site One
+    timeout_sec: 15
+- assert_site_requests:
+    path: /one
+    count: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /icons/one.png
+    count: 1
+    timeout_sec: 10
 - click: '[data-testid="browser-new-tab"]'
 - fill:
     selector: '[data-testid="browser-address"]'
@@ -47,61 +63,148 @@ steps:
 - click: '[data-testid="browser-new-tab"]'
 - fill:
     selector: '[data-testid="browser-address"]'
-    value: ${fixture.browser_site_origin}/docs
+    value: ${fixture.browser_site_origin}/three
 - press:
     selector: '[data-testid="browser-address"]'
     key: Enter
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
-    contains: Docs
+    contains: Site Three
+    timeout_sec: 15
+- assert_site_requests:
+    path: /three
+    count: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /icons/three.png
+    count: 1
+    timeout_sec: 10
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 3
-- assert_file_not_contains:
-    path: ${fixture.browser_site_log}
-    contains: /history/step2
-    timeout_sec: 3
+- assert_site_requests:
+    path: /history/step2
+    count: 0
+    timeout_sec: 1.2
+- assert_site_requests:
+    path: /one
+    count: 1
+    timeout_sec: 1
 - native_restart_app: null
 - wait_for: '[data-testid="sidebar-rail"]'
 - click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-restore-card"]'
-- assert_file_not_contains:
-    path: ${fixture.browser_site_log}
-    contains: /history/step2
-    timeout_sec: 3
+- wait_for:
+    selector: '[data-testid="browser-restore-card"]'
+    timeout_sec: 20
+- assert_site_requests:
+    path: /one
+    count: 1
+    timeout_sec: 1.5
+- assert_site_requests:
+    path: /three
+    count: 1
+    timeout_sec: 1
+- assert_site_requests:
+    path: /icons/three.png
+    count: 1
+    timeout_sec: 1
+- assert_site_quiescent:
+    path: /three
+    idle_ms: 900
+- assert_site_requests:
+    path: /history/step2
+    count: 0
+    timeout_sec: 1
 - click: '[data-testid="browser-restore-dismiss"]'
 - assert_not_visible: '[data-testid="browser-restore-card"]'
 - assert_visible: '[data-testid="browser-restore-dismissed-note"]'
-- assert_file_not_contains:
-    path: ${fixture.browser_site_log}
-    contains: /history/step2
-    timeout_sec: 3
+- assert_site_quiescent:
+    path: /three
+    idle_ms: 900
+- assert_site_requests:
+    path: /one
+    count: 1
+    timeout_sec: 1
 - native_restart_app: null
 - wait_for: '[data-testid="sidebar-rail"]'
 - click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-restore-card"]'
-- assert_file_not_contains:
-    path: ${fixture.browser_site_log}
-    contains: /history/step2
-    timeout_sec: 3
+- wait_for:
+    selector: '[data-testid="browser-restore-card"]'
+    timeout_sec: 20
+- assert_site_requests:
+    path: /three
+    count: 1
+    timeout_sec: 1.5
+- assert_site_requests:
+    path: /one
+    count: 1
+    timeout_sec: 1
+- assert_site_requests:
+    path: /icons/one.png
+    count: 1
+    timeout_sec: 1
+- assert_site_requests:
+    path: /history/step2
+    count: 0
+    timeout_sec: 1
 - click: '[data-testid="browser-more"]'
 - wait_for: '[data-testid="browser-restore-session"]'
 - click: '[data-testid="browser-restore-session"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
-    contains: Docs
+    contains: Site Three
+    timeout_sec: 20
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 3
-- assert_file_not_contains:
-    path: ${fixture.browser_site_log}
-    contains: /history/step2
-    timeout_sec: 3
-- click: '[data-testid="browser-tab"]:nth-child(2)'
-- assert_file_contains:
-    path: ${fixture.browser_site_log}
-    contains: /history/step2
+- assert_site_requests:
+    path: /three
+    count: 2
     timeout_sec: 15
+- assert_site_requests:
+    path: /icons/three.png
+    count: 2
+    timeout_sec: 10
+- assert_site_requests:
+    path: /one
+    count: 1
+    timeout_sec: 1.2
+- assert_site_requests:
+    path: /icons/one.png
+    count: 1
+    timeout_sec: 1
+- assert_site_requests:
+    path: /history/step2
+    count: 0
+    timeout_sec: 1.2
+- assert_site_quiescent:
+    path: /icons/one.png
+    idle_ms: 900
+- click: '[data-testid="browser-tab"]:nth-child(2)'
+- assert_site_requests:
+    path: /history/step2
+    count: 1
+    timeout_sec: 15
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: History
+    timeout_sec: 10
+- click: '[data-testid="browser-tab"]:nth-child(1)'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Site One
+    timeout_sec: 15
+- assert_site_requests:
+    path: /one
+    count: 2
+    timeout_sec: 15
+- assert_site_requests:
+    path: /icons/one.png
+    count: 2
+    timeout_sec: 10
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
 - assert_no_runtime_errors: null
 - screenshot: browser-restart-restore.png
 - assert_no_runtime_errors: null
@@ -112,74 +215,164 @@ verification:
     ui_standard:
     - UI-FBK-03
     - UI-DST-01
-    requirement: After a normal restart, entering the browser shows the restore card and the deferred pending set survives a dismiss-and-restart without any request to the previously open sites before confirmation.
+    requirement: After a normal restart the browser shows the restore card before any old site or icon request reaches the
+      origin; deferring keeps the pending set and survives a second restart with zero old-site or subresource requests.
     actions:
-    - 19
-    - 24
-    - 28
-    checkpoints:
-    - step: 17
-      expectation: Three tabs were open before the restart.
-    - step: 18
-      expectation: The History API URL /history/step2 was never requested during the first run.
-    - step: 22
-      expectation: Entering the browser after restart shows the restore card.
-    - step: 23
-      expectation: No request for the deferred History API URL occurred before any restore decision.
-    - step: 25
-      expectation: Deferring hides the restore card.
-    - step: 26
-      expectation: A dismissed note confirms the pending set is kept.
-    - step: 27
-      expectation: Deferring triggered no request to the old sites.
-    - step: 31
-      expectation: After a second restart the restore card still offers the pending set.
-    - step: 32
-      expectation: No old-site request occurred before the second confirmation step.
-    results:
+    - 6
+    - 7
+    - 11
+    - 12
+    - 13
+    - 15
+    - 16
     - 17
-    - 18
-    - 22
-    - 23
-    - 25
+    - 24
     - 26
+    - 33
+    - 38
+    - 40
+    checkpoints:
+    - step: 8
+      expectation: The first controlled page commits.
+    - step: 9
+      expectation: The first page request reaches the origin once.
+    - step: 10
+      expectation: The first page's image subresource request reaches the origin once.
+    - step: 14
+      expectation: The History API page commits to /history/step2 without a server request.
+    - step: 18
+      expectation: The active third controlled page commits.
+    - step: 19
+      expectation: The active page request reaches the origin once.
+    - step: 20
+      expectation: The active page's image subresource reaches the origin once.
+    - step: 22
+      expectation: No /history/step2 request reached the origin before restart.
+    - step: 27
+      expectation: The restore card is shown after the first restart.
+    - step: 28
+      expectation: No new /one request occurs before a restore decision.
+    - step: 29
+      expectation: No new /three request occurs before a restore decision.
+    - step: 30
+      expectation: No new /icons/three.png request occurs before a restore decision.
+    - step: 31
+      expectation: The origin stays quiescent for /three before confirmation.
+    - step: 34
+      expectation: Deferring hides the restore card.
+    - step: 35
+      expectation: The dismissed note confirms the pending set is kept.
+    - step: 36
+      expectation: Deferring triggers no request to the old active site.
+    - step: 37
+      expectation: Deferring triggers no request to the other old site.
+    - step: 41
+      expectation: After the second restart the restore card is shown again.
+    - step: 42
+      expectation: No /three request occurs before the second restore decision.
+    - step: 43
+      expectation: No /one request occurs before the second restore decision.
+    - step: 44
+      expectation: No icon request occurs before the second restore decision.
+    - step: 45
+      expectation: No history URL request occurs before the second restore decision.
+    results:
+    - 8
+    - 9
+    - 10
+    - 14
+    - 18
+    - 19
+    - 20
+    - 22
     - 27
+    - 28
+    - 29
+    - 30
     - 31
-    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
   - id: R2
     ui_standard:
     - UI-FBK-03
     - UI-DST-01
-    requirement: Restoring from the More menu loads the previously active page first, keeps the other tabs deferred until selected, and deduplicates the restored set.
+    requirement: Restoring from the More menu loads only the previously active page and its subresource, keeps the other pages
+      and their icons deferred until selected, deduplicates the restored tab set, and leaves runtime errors empty.
     actions:
-    - 33
-    - 35
-    - 39
+    - 46
+    - 48
+    - 57
+    - 60
     checkpoints:
-    - step: 34
+    - step: 47
       expectation: The More menu offers Restore session.
-    - step: 36
-      expectation: The previously active Docs page loads first after restore.
-    - step: 37
+    - step: 49
+      expectation: The previously active Site Three page loads first after restore.
+    - step: 50
       expectation: Restore produces exactly three deduplicated tabs.
-    - step: 38
-      expectation: The deferred history tab has not requested the server yet.
-    - step: 40
+    - step: 51
+      expectation: The active page request appears once more at the origin.
+    - step: 52
+      expectation: The active page icon is fetched once more.
+    - step: 53
+      expectation: The deferred Site One page has not requested the origin yet.
+    - step: 54
+      expectation: The deferred page's icon is not requested before selection.
+    - step: 55
+      expectation: The deferred History API URL is still not requested.
+    - step: 56
+      expectation: No icon activity arrives for deferred pages while they remain unselected.
+    - step: 58
       expectation: Selecting the history tab triggers its request at /history/step2.
-    - step: 43
+    - step: 59
+      expectation: The history tab becomes active with its page title.
+    - step: 61
+      expectation: Selecting the first tab loads Site One.
+    - step: 62
+      expectation: The deferred Site One page requests the origin only on selection.
+    - step: 63
+      expectation: The deferred Site One icon is fetched only on selection.
+    - step: 64
+      expectation: All three restored tabs remain deduplicated after loading the deferred pages.
+    - step: 65
       expectation: Restart and restore leave runtime errors empty.
     results:
-    - 34
-    - 36
-    - 37
-    - 38
-    - 40
-    - 43
+    - 47
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
   visual:
   - check: Restore card, dismissed note and restored tab strip remain legible in both themes.
     method: manual
-    reason: Screenshot supports visual review; server-log and DOM assertions own behavior.
+    reason: Screenshot supports visual review; server-log, subresource and DOM assertions own behavior.
   native:
-  - check: Abnormal termination (kill), POST/auth/callback non-replay, paused-download retention, corrupt/unknown-schema records, partial site failure and explicit discard remain unverified in this pass.
+  - check: Normal-exit restart, restore card, defer, second restart, More-menu restore and zero/subresource request boundaries
+      through real WebKitGTK and the independent origin.
+    method: automated
+    reason: 'Native-only case: real process restart and controlled-origin logs prove zero old-site and icon requests before
+      confirmation and deferred loads on selection.'
+  - check: Abnormal termination (kill) and mid-transaction failure injection; POST/auth non-replay, paused-download retention,
+      corrupt/unknown-schema records, partial site failure and explicit discard.
     method: manual
-    reason: This case automates the normal-exit restart, defer, second restart, More-menu restore and zero-request/deferred-request server log boundaries; fault injection and abnormal exit need additional native fixtures.
+    reason: QA has no kill/crash verb and no SQLite fault injection hook; Rust transaction/service tests (checkpoint faults,
+      restore, session) cover SQLite generation rollback and abnormal-exit semantics, and this checklist keeps native kill
+      evidence explicit rather than faking it.

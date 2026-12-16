@@ -17415,6 +17415,9 @@ controls:
   - id: markdown-image-proxy-mode
     selector: '[data-testid="markdown-image-proxy-mode"]'
     kind: interactive
+  - id: markdown-image-custom-proxy-panel
+    selector: '[data-testid="markdown-image-custom-proxy-panel"]'
+    kind: display
   - id: markdown-image-proxy-host
     selector: '[data-testid="markdown-image-custom-proxy-panel"] input[aria-label="Proxy host"]'
     kind: interactive
@@ -21349,7 +21352,7 @@ id: F-BROWSER-1
 title: Built-in Browser, Local HTML and Web Link Routing
 status: implemented
 area: browser
-components: [BrowserChrome, BrowserWorkspace, BrowserDetachedWindow, BrowserToolbar, BrowserAddressBar, BrowserTabStrip, BrowserHome, BrowserDownloadsPanel, BrowserBookmarksPanel, BrowserHistoryPanel, BrowserDialogs, LocalHtmlPane, LocalHtmlToolbar, LocalHtmlStage, LocalHtmlConsole, LocalHtmlExternalLinkDialog, HtmlThumbnail, BrowserSettingsPanel, BrowserLinkSearchSection, BrowserProxySection, BrowserDataSection, BrowserLocalHtmlSection]
+components: [BrowserChrome, BrowserWorkspace, BrowserDetachedWindow, BrowserToolbar, BrowserAddressBar, BrowserTabStrip, BrowserHome, BrowserDownloadsPanel, BrowserBookmarksPanel, BrowserHistoryPanel, BrowserDialogs, BrowserCloseDialog, BrowserNotice, BrowserErrorView, BrowserFindBar, BrowserPanels, LocalHtmlPane, LocalHtmlToolbar, LocalHtmlStage, LocalHtmlConsole, LocalHtmlExternalLinkDialog, LocalHtmlNeedsOpen, LocalHtmlPendingPanel, HtmlThumbnail, BrowserSettingsPanel, BrowserLinkSearchSection, BrowserProxySection, BrowserDataSection, BrowserLocalHtmlSection]
 files:
   - src/components/browser/**
   - src/components/browser/local/**
@@ -22123,22 +22126,6 @@ controls:
     optional: true
   # Legacy local-HTML settings selectors still referenced by TC-FILE-OPEN-006/009
   # until those cases are migrated to Settings -> Browser -> Local HTML.
-  - id: legacy-file-open-html-network
-    selector: '[data-testid="file-open-html-network"]'
-    kind: interactive
-    optional: true
-  - id: legacy-file-open-html-scripts
-    selector: '[data-testid="file-open-html-scripts"]'
-    kind: interactive
-    optional: true
-  - id: legacy-html-preview-proxy-mode
-    selector: '[data-testid="html-preview-proxy-mode"]'
-    kind: interactive
-    optional: true
-  - id: legacy-html-preview-custom-proxy-panel
-    selector: '[data-testid="html-preview-custom-proxy-panel"]'
-    kind: display
-    optional: true
   - id: browser-local-proxy-modal
     selector: '[data-testid="browser-local-proxy-modal"]'
     kind: display
@@ -22167,4 +22154,200 @@ controls:
     selector: '[data-testid="browser-local-proxy-test"]'
     kind: interactive
     optional: true
+  - id: browser-close-dialog
+    selector: '[data-testid="browser-close-dialog"]'
+    kind: display
+  - id: browser-close-meta
+    selector: '[data-testid="browser-close-meta"]'
+    kind: display
+  - id: browser-close-path
+    selector: '[data-testid="browser-close-path"]'
+    kind: display
+  - id: browser-close-progress
+    selector: '[data-testid="browser-close-progress"]'
+    kind: display
+  - id: browser-close-cancel
+    selector: '[data-testid="browser-close-cancel"]'
+    kind: interactive
+  - id: browser-close-discard
+    selector: '[data-testid="browser-close-discard"]'
+    kind: interactive
+  - id: browser-close-save
+    selector: '[data-testid="browser-close-save"]'
+    kind: interactive
+  - id: browser-close-readonly
+    selector: '[data-testid="browser-close-readonly"]'
+    kind: display
+    optional: true
+  - id: browser-close-conflict
+    selector: '[data-testid="browser-close-conflict"]'
+    kind: display
+    optional: true
+  - id: browser-close-error
+    selector: '[data-testid="browser-close-error"]'
+    kind: display
+    optional: true
+  - id: browser-close-error-detail
+    selector: '[data-testid="browser-close-error-detail"]'
+    kind: display
+    optional: true
+  - id: browser-leave-dialog
+    selector: '[data-testid="browser-leave-dialog"]'
+    kind: display
+    optional: true
+  - id: browser-leave-meta
+    selector: '[data-testid="browser-leave-meta"]'
+    kind: display
+    optional: true
+  - id: browser-leave-sources
+    selector: '[data-testid="browser-leave-sources"]'
+    kind: display
+    optional: true
+  - id: browser-leave-source
+    selector: '[data-testid="browser-leave-source"]'
+    kind: display
+    optional: true
+  - id: browser-leave-generic
+    selector: '[data-testid="browser-leave-generic"]'
+    kind: display
+    optional: true
+  - id: browser-leave-reload-count
+    selector: '[data-testid="browser-leave-reload-count"]'
+    kind: display
+    optional: true
+  - id: browser-leave-cancel
+    selector: '[data-testid="browser-leave-cancel"]'
+    kind: interactive
+    optional: true
+  - id: browser-leave-confirm
+    selector: '[data-testid="browser-leave-confirm"]'
+    kind: interactive
+    optional: true
+  - id: browser-content
+    selector: '[data-testid="browser-content"]'
+    kind: display
+  - id: browser-notices
+    selector: '[data-testid="browser-notices"]'
+    kind: display
+  - id: browser-workspace-error
+    selector: '[data-testid="browser-workspace-error"]'
+    kind: display
+  - id: browser-settings-panel
+    selector: '[data-testid="browser-settings-panel"]'
+    kind: display
+  - id: browser-download-progress
+    selector: '[data-testid="browser-download-progress"]'
+    kind: display
+  - id: browser-download-restart-required
+    selector: '[data-testid="browser-download-restart-required"]'
+    kind: display
+  - id: browser-download-restarted
+    selector: '[data-testid="browser-download-restarted"]'
+    kind: display
+  - id: browser-download-route-changed
+    selector: '[data-testid="browser-download-route-changed"]'
+    kind: display
+    optional: true
+  - id: browser-download-needs-source
+    selector: '[data-testid="browser-download-needs-source"]'
+    kind: display
+    optional: true
+  - id: browser-download-needs-source-action
+    selector: '[data-testid="browser-download-needs-source-action"]'
+    kind: interactive
+    optional: true
+  - id: browser-download-cleanup-confirm
+    selector: '[data-testid="browser-download-cleanup-confirm"]'
+    kind: interactive
+    optional: true
+  - id: browser-download-cleanup-cancel
+    selector: '[data-testid="browser-download-cleanup-cancel"]'
+    kind: interactive
+    optional: true
+  - id: browser-download-cancel-keep
+    selector: '[data-testid="browser-download-cancel-keep"]'
+    kind: interactive
+    optional: true
+  - id: browser-download-cancel-delete
+    selector: '[data-testid="browser-download-cancel-delete"]'
+    kind: interactive
+    optional: true
+  - id: browser-download-cancel-stay
+    selector: '[data-testid="browser-download-cancel-stay"]'
+    kind: interactive
+    optional: true
+  - id: browser-local-html-migration-done
+    selector: '[data-testid="browser-local-html-migration-done"]'
+    kind: display
+  - id: browser-local-html-proxy-summary
+    selector: '[data-testid="browser-local-html-proxy-summary"]'
+    kind: display
+  - id: browser-local-html-migration-corrupt
+    selector: '[data-testid="browser-local-html-migration-corrupt"]'
+    kind: display
+    optional: true
+  - id: browser-local-html-migration-proxy-missing
+    selector: '[data-testid="browser-local-html-migration-proxy-missing"]'
+    kind: display
+    optional: true
+  - id: browser-local-html-migration-failed
+    selector: '[data-testid="browser-local-html-migration-failed"]'
+    kind: display
+    optional: true
+  - id: browser-local-html-migration-reason
+    selector: '[data-testid="browser-local-html-migration-reason"]'
+    kind: display
+    optional: true
+  - id: browser-local-html-migration-detail
+    selector: '[data-testid="browser-local-html-migration-detail"]'
+    kind: display
+    optional: true
+  - id: browser-tab-menu-close
+    selector: '[data-testid="browser-tab-menu-close"]'
+    kind: interactive
+    optional: true
+  - id: browser-tab-menu-close-others
+    selector: '[data-testid="browser-tab-menu-close-others"]'
+    kind: interactive
+  - id: browser-tab-menu-close-right
+    selector: '[data-testid="browser-tab-menu-close-right"]'
+    kind: interactive
+    optional: true
+  - id: browser-tab-menu-close-all
+    selector: '[data-testid="browser-tab-menu-close-all"]'
+    kind: interactive
+    optional: true
+  - id: browser-tab-menu-pin
+    selector: '[data-testid="browser-tab-menu-pin"]'
+    kind: interactive
+    optional: true
+  - id: browser-tab-menu-move-left
+    selector: '[data-testid="browser-tab-menu-move-left"]'
+    kind: interactive
+    optional: true
+  - id: browser-tab-menu-move-right
+    selector: '[data-testid="browser-tab-menu-move-right"]'
+    kind: interactive
+    optional: true
+  - id: browser-tab-menu-copy-url
+    selector: '[data-testid="browser-tab-menu-copy-url"]'
+    kind: interactive
+    optional: true
+  - id: browser-tab-menu-open-system
+    selector: '[data-testid="browser-tab-menu-open-system"]'
+    kind: interactive
+    optional: true
+  - id: browser-tab-menu
+    selector: '[data-testid="browser-tab-menu"]'
+    kind: display
+    optional: true
+  - id: browser-app-proxy-enable-row
+    selector: '[data-search-id="app-proxy"] section > div > div:nth-child(2)'
+    kind: interactive
+  - id: browser-app-proxy-host
+    selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    kind: interactive
+  - id: browser-app-proxy-port
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    kind: interactive
 -->

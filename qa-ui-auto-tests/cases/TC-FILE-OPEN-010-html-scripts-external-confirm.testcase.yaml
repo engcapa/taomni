@@ -46,6 +46,9 @@ steps:
 - click_in_frame:
     frame: '[data-testid="html-frame"]'
     selector: '#spoof-invalid'
+    point:
+      x: 382
+      y: 25
 - assert_text:
     selector: '[data-testid="html-console"]'
     contains: HTML_QA SPOOF_INVALID SENT
@@ -53,6 +56,9 @@ steps:
 - click_in_frame:
     frame: '[data-testid="html-frame"]'
     selector: '#spoof-valid'
+    point:
+      x: 78
+      y: 69
 - assert_text:
     selector: '[data-testid="html-console"]'
     contains: HTML_QA SPOOF_VALID SENT
@@ -70,6 +76,9 @@ steps:
 - click_in_frame:
     frame: '[data-testid="html-frame"]'
     selector: '#external'
+    point:
+      x: 230
+      y: 25
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_text_equals:
     selector: '[data-testid="html-external-origin"]'
@@ -86,10 +95,7 @@ steps:
 - click: '[data-testid="settings-group-toggle-browser"]'
 - wait_for: '[data-testid="browser-local-html-scripts"]'
 - click: '[data-testid="browser-local-html-scripts"]'
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-scripts"]'
-    name: aria-checked
-    equals: 'false'
+- wait_for: '[data-testid="browser-local-html-scripts"][aria-checked="false"]'
 - click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="scripts.html"]'
@@ -107,6 +113,9 @@ steps:
 - click_in_frame:
     frame: '[data-testid="html-frame"]'
     selector: '#external'
+    point:
+      x: 230
+      y: 25
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_text_equals:
     selector: '[data-testid="html-external-origin"]'

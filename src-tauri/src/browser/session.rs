@@ -16,6 +16,7 @@ use super::model::{
     BrowserError, BrowserRect, ErrorCode, GroupSnapshot, LayoutAction, OpenResource, DEFAULT_ZOOM,
     MAX_ZOOM, MIN_ZOOM,
 };
+use super::session_load::LoadScheduler;
 
 mod tab;
 pub(crate) use tab::*;
@@ -171,6 +172,8 @@ pub(crate) struct SessionState {
     pub leases: Vec<LeaseState>,
     pub transfers: Vec<TransferState>,
     pub open_queue: Vec<OpenQueueEntry>,
+    /// Non-persisted R06 open-load scheduling claims and the ready queue.
+    pub load_schedule: LoadScheduler,
     pub seq: u64,
     pub last_active_group: Option<String>,
     pub last_active_tab: Option<String>,
@@ -185,6 +188,7 @@ impl SessionState {
             leases: Vec::new(),
             transfers: Vec::new(),
             open_queue: Vec::new(),
+            load_schedule: LoadScheduler::default(),
             seq: 0,
             last_active_group: None,
             last_active_tab: None,
@@ -208,6 +212,7 @@ impl SessionState {
         self.leases.clear();
         self.transfers.clear();
         self.open_queue.clear();
+        self.load_schedule.clear_pending();
     }
 
     pub fn group(&self, id: &str) -> Option<&GroupState> {

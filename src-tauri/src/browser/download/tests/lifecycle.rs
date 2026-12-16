@@ -22,7 +22,11 @@ fn cancel_then_retry_downloads_from_zero_without_range() {
     server.set_default(slow_reply());
     let dir = tempfile::tempdir().unwrap();
     let harness = Harness::new();
-    let (task_id, target) = harness.start(&server.url("/cancel-retry.bin"), dir.path(), "cancel-retry.bin");
+    let (task_id, target) = harness.start(
+        &server.url("/cancel-retry.bin"),
+        dir.path(),
+        "cancel-retry.bin",
+    );
     harness.wait_for_sync(&task_id, WAIT, |task| {
         task.state == State::Downloading && task.received_bytes >= 2048
     });
@@ -38,7 +42,10 @@ fn cancel_then_retry_downloads_from_zero_without_range() {
     harness.manager.retry(&task_id).unwrap();
     let done = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(done.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        done.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     assert_eq!(server.request_count(), 2);
     assert!(
         server.requests()[1].header("range").is_none(),
@@ -59,9 +66,15 @@ fn cancelling_a_failed_task_cleans_its_partial_and_keeps_old_target() {
     std::fs::write(&target, b"old-target").unwrap();
     let harness = Harness::new();
     let offer = harness.make_offer(&server.url("/failed-cancel.bin"), "failed-cancel.bin");
-    let task_id = harness.choose(&offer.offer_id, &target, true).task_id.unwrap();
+    let task_id = harness
+        .choose(&offer.offer_id, &target, true)
+        .task_id
+        .unwrap();
     let failed = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed);
-    assert_eq!(failed.error.as_ref().unwrap().code, ErrorCode::IntegrityFailed);
+    assert_eq!(
+        failed.error.as_ref().unwrap().code,
+        ErrorCode::IntegrityFailed
+    );
     let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
     assert!(partial.exists());
     harness.manager.cancel(&task_id).unwrap();
@@ -80,9 +93,16 @@ fn needs_source_retry_is_explicit_and_does_not_synthesise_another_request() {
     server.script(vec![Reply::fixed(401).body("login-required")]);
     let dir = tempfile::tempdir().unwrap();
     let harness = Harness::new();
-    let (task_id, target) = harness.start(&server.url("/needs-source.bin"), dir.path(), "needs-source.bin");
+    let (task_id, target) = harness.start(
+        &server.url("/needs-source.bin"),
+        dir.path(),
+        "needs-source.bin",
+    );
     let needs = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::NeedsSource);
-    assert_eq!(needs.error.as_ref().unwrap().detail_id.as_deref(), Some("auth-expired"));
+    assert_eq!(
+        needs.error.as_ref().unwrap().detail_id.as_deref(),
+        Some("auth-expired")
+    );
     std::thread::sleep(Duration::from_millis(80));
     assert_eq!(server.request_count(), 1, "needsSource never auto-retries");
 
@@ -90,7 +110,10 @@ fn needs_source_retry_is_explicit_and_does_not_synthesise_another_request() {
     harness.manager.retry(&task_id).unwrap();
     let done = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(done.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        done.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     assert_eq!(server.request_count(), 2);
 }
 
@@ -123,10 +146,12 @@ fn remove_record_requires_terminal_state_and_never_deletes_files() {
     assert!(harness.task(&task_id).is_none());
     assert_eq!(std::fs::read(&target).unwrap(), body);
     assert_eq!(harness.removed_task_ids(), vec![task_id.clone()]);
-    assert!(harness
-        .events()
-        .iter()
-        .all(|(delta, owner)| delta.removed_task_id.is_some() && owner == "main"));
+    assert!(
+        harness
+            .events()
+            .iter()
+            .all(|(delta, owner)| delta.removed_task_id.is_some() && owner == "main")
+    );
 }
 
 #[test]
@@ -199,10 +224,16 @@ fn shutdown_pauses_workers_blocks_new_work_and_preserves_partials() {
     h2.manager.resume(&task_id).unwrap();
     let done = h2.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(done.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        done.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
-    assert_eq!(requests[1].header("range"), Some(format!("bytes={paused_len}-").as_str()));
+    assert_eq!(
+        requests[1].header("range"),
+        Some(format!("bytes={paused_len}-").as_str())
+    );
 }
 
 #[test]
@@ -241,11 +272,18 @@ fn journal_is_owner_only_and_contains_no_plaintext_url_owner_or_filename() {
         ".taomni-",
         work_text.as_str(),
     ] {
-        assert!(!raw.contains(forbidden), "journal leaked {forbidden:?}: {raw}");
+        assert!(
+            !raw.contains(forbidden),
+            "journal leaked {forbidden:?}: {raw}"
+        );
     }
     let envelope: serde_json::Value = serde_json::from_str(&raw).unwrap();
     assert_eq!(envelope["schema"], 1);
-    assert!(envelope["ciphertext"].as_str().is_some_and(|value| value.len() > 64));
+    assert!(
+        envelope["ciphertext"]
+            .as_str()
+            .is_some_and(|value| value.len() > 64)
+    );
 
     // The decrypted payload still round-trips all sensitive fields.
     match Journal::new(&paths).load(&paths) {
@@ -257,9 +295,15 @@ fn journal_is_owner_only_and_contains_no_plaintext_url_owner_or_filename() {
             );
             assert_eq!(entries[0].owner_window, "browser-secret-window");
             let expected_target = work.canonicalize().unwrap().join("secret-file.bin");
-            assert_eq!(entries[0].target_path, expected_target.to_string_lossy().into_owned());
+            assert_eq!(
+                entries[0].target_path,
+                expected_target.to_string_lossy().into_owned()
+            );
         }
-        other => panic!("unexpected load outcome {}", matches!(&other, LoadOutcome::Missing)),
+        other => panic!(
+            "unexpected load outcome {}",
+            matches!(&other, LoadOutcome::Missing)
+        ),
     }
     // The delta delivered to the renderer never contains URL/owner internals.
     let serialized = serde_json::to_string(
@@ -276,7 +320,11 @@ fn journal_is_owner_only_and_contains_no_plaintext_url_owner_or_filename() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let file_mode = std::fs::metadata(&journal_path).unwrap().permissions().mode() & 0o777;
+        let file_mode = std::fs::metadata(&journal_path)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
         assert_eq!(file_mode, 0o600, "journal file must be owner-only");
         let dir_mode = std::fs::metadata(paths.data.join("browser/private/downloads"))
             .unwrap()

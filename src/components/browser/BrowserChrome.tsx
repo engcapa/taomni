@@ -19,6 +19,8 @@ import { BrowserToolbar } from "./BrowserToolbar";
 import { BrowserSurface } from "./BrowserSurface";
 import { BrowserPanels } from "./BrowserPanels";
 import { BrowserFindBar } from "./BrowserFindBar";
+import { BrowserCloseDialog } from "./BrowserCloseDialog";
+import { BrowserLeaveConfirmDialog } from "./BrowserLeaveConfirmDialog";
 import { BrowserNoticeStack, focusActivePage } from "./BrowserNotice";
 import { BrowserDialogs } from "./BrowserDialogs";
 import { BrowserTabStrip } from "./BrowserTabStrip";
@@ -262,7 +264,7 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
   }
 
   return (
-    <div className="browser-workspace" data-testid="browser-workspace" data-window-kind={windowKind} data-narrow={narrow || undefined}>
+    <div className="browser-workspace" data-testid="browser-workspace" data-status={status} data-window-kind={windowKind} data-narrow={narrow || undefined}>
       {windowKind === "main" && tabStripHost && tabStripHost.isConnected && createPortal(<BrowserTabStrip windowKind="main" />, tabStripHost)}
       {windowKind === "detached" && (
         <div className="browser-tab-row">
@@ -279,6 +281,8 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
       </div>
       <BrowserNoticeStack />
       <BrowserDialogs />
+      <BrowserCloseDialog />
+      <BrowserLeaveConfirmDialog />
     </div>
   );
 }

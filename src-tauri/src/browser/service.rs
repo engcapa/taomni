@@ -26,6 +26,7 @@ use crate::runtime::paths::ProfilePaths;
 use rusqlite::Connection;
 use std::collections::HashSet;
 use std::sync::mpsc::Sender;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -40,6 +41,9 @@ pub(crate) struct TestEvent {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum RouteState {
     Unresolved,
+    /// A route change/invalidation is in flight; no new request is admitted
+    /// until the driver confirms the new route.
+    Pending,
     Ready(ResolvedEgress),
     Failed(BrowserError),
 }
@@ -87,6 +91,16 @@ pub(crate) struct Inner {
     pub(crate) started: bool,
     pub(crate) generation: String,
     pub(crate) route: RouteState,
+    /// Monotonic network/gate version. Bumped on every lock, policy change,
+    /// route apply start and route failure so stale async results can never
+    /// overwrite a newer failure, lock or route.
+    pub(crate) network_version: u64,
+    /// The `network_version` whose driver `set_proxy` was confirmed. Only a
+    /// `Ready` route whose version matches is admitted.
+    pub(crate) route_applied_version: u64,
+    /// Test-only override for the application proxy config path. Production
+    /// always resolves `crate::proxy::default_app_proxy_path()`.
+    pub(crate) app_proxy_path: Option<PathBuf>,
     pub(crate) vault_locked: bool,
     pub(crate) exiting: bool,
     pub(crate) down: bool,
@@ -117,6 +131,9 @@ impl Inner {
             started: false,
             generation,
             route: RouteState::Unresolved,
+            network_version: 0,
+            route_applied_version: 0,
+            app_proxy_path: None,
             vault_locked: false,
             exiting: false,
             down: false,
@@ -144,6 +161,22 @@ pub(crate) struct BrowserService {
     pub(crate) paths: ProfilePaths,
     pub(crate) app: OnceLock<AppHandle>,
     pub(crate) inner: Mutex<Inner>,
+    #[cfg(test)]
+    pub(crate) test: Mutex<TestControl>,
+}
+
+/// Test fault injection / observation for driver-facing route operations.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct TestControl {
+    /// One-shot driver `set_proxy` failures consumed in order.
+    pub proxy_apply_failures: std::collections::VecDeque<BrowserError>,
+    pub block_error: Option<BrowserError>,
+    pub clear_site_error: Option<BrowserError>,
+    pub apply_calls: Vec<String>,
+    pub block_calls: u32,
+    pub destroy_calls: Vec<String>,
+    pub clear_site_calls: u32,
 }
 
 /// Owns the lazily created service for one profile.
@@ -225,9 +258,9 @@ impl BrowserRuntime {
     }
 
     pub(crate) fn on_vault_locked(&self) {
-        if let Some(service) = self.peek_service() {
-            service.on_vault_locked();
-        }
+        // Lazily create the in-memory service so a vault lock before the first
+        // browser use is remembered; creation does no disk/engine work.
+        self.service().on_vault_locked();
     }
 
     pub(crate) fn on_vault_unlocked(&self, db: &Connection, vault: &crate::vault::Vault, app: &AppHandle) {
@@ -270,6 +303,8 @@ impl BrowserService {
             paths,
             app: OnceLock::new(),
             inner: Mutex::new(Inner::new(generation)),
+            #[cfg(test)]
+            test: Mutex::new(TestControl::default()),
         }
     }
 
@@ -320,60 +355,6 @@ impl BrowserService {
         Ok(())
     }
 
-    /// Resolve and apply a route for the current preferences. A failure is
-    /// stored as `RouteState::Failed`; navigation then fails closed with
-    /// `PROXY_FAILED` and never falls back to a direct connection.
-    pub(crate) fn resolve_route_for_prefs(
-        prefs: &BrowserPreferences,
-        db: &Connection,
-        vault: &crate::vault::Vault,
-    ) -> Result<ResolvedEgress, BrowserError> {
-        let mode = EgressMode::parse(&prefs.network.mode)?;
-        let app_proxy = crate::proxy::default_app_proxy_path();
-        resolve_egress(mode, &prefs.network.custom, &app_proxy, Some(db), Some(vault))
-    }
-
-    /// Ensure the route is resolved (retrying after a generation change) and
-    /// pushed to the native driver. Returns the active route or the recorded
-    /// failure; an unresolved route is resolved from stored preferences.
-    pub(crate) fn prepare_route(
-        &self,
-        db: &Connection,
-        vault: &crate::vault::Vault,
-    ) -> Result<ResolvedEgress, BrowserError> {
-        {
-            let inner = self.lock();
-            match &inner.route {
-                RouteState::Ready(route) => return Ok(route.clone()),
-                RouteState::Failed(error) => return Err(error.clone()),
-                RouteState::Unresolved => {}
-            }
-        }
-        let prefs = preferences::read_preferences(db)?;
-        let resolved = Self::resolve_route_for_prefs(&prefs, db, vault);
-        let driver = self.lock().driver.clone();
-        let state = match resolved {
-            Ok(route) => {
-                if let Some(driver) = driver.as_ref() {
-                    match driver.set_proxy(route.clone()) {
-                        Ok(()) => RouteState::Ready(route.clone()),
-                        Err(error) => RouteState::Failed(error),
-                    }
-                } else {
-                    RouteState::Ready(route.clone())
-                }
-            }
-            Err(error) => RouteState::Failed(error),
-        };
-        let mut inner = self.lock();
-        inner.route = state.clone();
-        match state {
-            RouteState::Ready(route) => Ok(route),
-            RouteState::Failed(error) => Err(error),
-            RouteState::Unresolved => Err(BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unset")),
-        }
-    }
-
     /// Lazily create the local HTML service (no disk/network work).
     pub(crate) fn local_service(&self) -> Arc<LocalService> {
         let mut inner = self.lock();
@@ -385,16 +366,11 @@ impl BrowserService {
         local
     }
 
-    /// Current egress route for the managed download client.
+    /// Current egress route for the managed download client. Uses the unified
+    /// fail-closed admission: a locked vault or closed route returns an error
+    /// so download resume/retry never falls back to direct.
     pub(crate) fn download_proxy(&self) -> Result<ResolvedEgress, BrowserError> {
-        let inner = self.lock();
-        match &inner.route {
-            RouteState::Ready(route) => Ok(route.clone()),
-            RouteState::Failed(error) => Err(error.clone()),
-            RouteState::Unresolved => {
-                Err(BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unset"))
-            }
-        }
+        self.lock().admit_network()
     }
 }
 
@@ -407,7 +383,11 @@ pub(crate) fn is_trusted_shell_label(label: &str) -> bool {
 
 mod checkpointing;
 mod engine;
+mod gate;
 mod events;
 mod lifecycle;
 
+pub(crate) use gate::{
+    GatePlan, gate_tab_error, route_changed_error, route_changing_error, vault_locked_error,
+};
 pub(crate) use lifecycle::on_profile_restored;

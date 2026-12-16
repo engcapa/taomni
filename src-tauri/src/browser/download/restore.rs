@@ -5,11 +5,13 @@
 //! trusted), verified publish-pending tasks are reconciled with the target,
 //! and only the user's explicit `resume`/`retry` may contact the network.
 
+use super::engine;
 use super::journal::LoadOutcome;
 use super::publish::{self, TargetIdentity};
 use super::state::{DEFAULT_OWNER, Inner, TaskEntry, TaskRecord, now_ms, owner_label, touch};
-use crate::browser::model::{BrowserError, DownloadState, ErrorCode};
+use crate::browser::model::{BrowserError, DownloadState, DownloadTransport, ErrorCode};
 use crate::browser::network::ResolvedEgress;
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -28,6 +30,9 @@ pub(crate) fn restore(inner: &Arc<Inner>) -> Result<(), BrowserError> {
             state.tasks.clear();
             state.offers.clear();
             state.decisions.clear();
+            // No journal describes any capture; leftover private temps are
+            // unusable and must not accumulate.
+            engine::prune_engine_temps(&inner.paths, &HashSet::new());
             Ok(())
         }
         LoadOutcome::KeyUnavailable(error) => {
@@ -58,6 +63,8 @@ pub(crate) fn restore(inner: &Arc<Inner>) -> Result<(), BrowserError> {
             state.offers.clear();
             state.decisions.clear();
             inner.persist_best_effort(&state);
+            drop(state);
+            engine::prune_engine_temps(&inner.paths, &HashSet::new());
             Ok(())
         }
         LoadOutcome::Loaded(entries) => {
@@ -68,7 +75,7 @@ pub(crate) fn restore(inner: &Arc<Inner>) -> Result<(), BrowserError> {
             for entry in entries {
                 match TaskRecord::from_persisted(entry) {
                     Ok((record, _persisted_owner)) => {
-                        let record = reconcile(record, current_route.as_ref(), now);
+                        let record = reconcile(inner, record, current_route.as_ref(), now);
                         // Restored tasks are owned by the main window; the
                         // persisted owner label may refer to a closed window.
                         tasks.push(TaskEntry {
@@ -84,19 +91,48 @@ pub(crate) fn restore(inner: &Arc<Inner>) -> Result<(), BrowserError> {
                 }
             }
             if skipped > 0 {
-                tracing::warn!(skipped, "some persisted browser download tasks were unreadable");
+                tracing::warn!(
+                    skipped,
+                    "some persisted browser download tasks were unreadable"
+                );
             }
             let mut state = inner.lock_state();
             state.tasks = tasks;
             state.offers.clear();
             state.decisions.clear();
             inner.persist_best_effort(&state);
+            // Keep only the private engine captures that a paused/active task
+            // can still import; everything else (completed, publish-pending,
+            // needsSource, abandoned offers) is unreferenced temp.
+            let keep = state
+                .tasks
+                .iter()
+                .filter(|entry| {
+                    entry.record.transport == DownloadTransport::EngineManaged
+                        && ((entry.record.state == DownloadState::Paused
+                            && !entry.record.publish_pending)
+                            || (entry.record.state == DownloadState::Failed
+                                && entry
+                                    .record
+                                    .error
+                                    .as_ref()
+                                    .is_some_and(|error| error.retryable)))
+                })
+                .filter_map(|entry| entry.record.engine_transfer_id.clone())
+                .collect::<HashSet<_>>();
+            drop(state);
+            engine::prune_engine_temps(&inner.paths, &keep);
             Ok(())
         }
     }
 }
 
-fn reconcile(mut record: TaskRecord, current_route: Option<&ResolvedEgress>, now: u64) -> TaskRecord {
+fn reconcile(
+    inner: &Arc<Inner>,
+    mut record: TaskRecord,
+    current_route: Option<&ResolvedEgress>,
+    now: u64,
+) -> TaskRecord {
     record.bytes_per_second = None;
     record.eta_seconds = None;
     if let Some(route) = current_route {
@@ -104,6 +140,9 @@ fn reconcile(mut record: TaskRecord, current_route: Option<&ResolvedEgress>, now
             record.route_changed = true;
             record.route = route.label.clone();
         }
+    }
+    if record.transport == DownloadTransport::EngineManaged {
+        return reconcile_engine(inner, record, now);
     }
     let was_active = matches!(
         record.state,
@@ -141,13 +180,138 @@ fn reconcile(mut record: TaskRecord, current_route: Option<&ResolvedEgress>, now
     record
 }
 
+/// Restart reconciliation for an engine-managed capture. App restart destroys
+/// the native engine transfer, so resume is only possible from a private temp
+/// whose length matches the recorded evidence; otherwise the user must return
+/// to the site and generate a fresh download (never a silent second request).
+fn reconcile_engine(inner: &Arc<Inner>, mut record: TaskRecord, now: u64) -> TaskRecord {
+    match record.state {
+        DownloadState::Completed => {
+            record.can_cleanup = false;
+            record.publish_pending = false;
+            record.bytes_per_second = None;
+            record.eta_seconds = None;
+            if record.completed_at.is_none() {
+                record.completed_at = Some(now);
+            }
+        }
+        DownloadState::Failed
+        | DownloadState::Cancelled
+        | DownloadState::NeedsSource
+        | DownloadState::RestartRequired => {
+            record.can_cleanup = partial_exists(&record);
+            record.bytes_per_second = None;
+            record.eta_seconds = None;
+            record.publish_pending = false;
+            if record.state == DownloadState::RestartRequired && record.restart_reason.is_none() {
+                record.restart_reason = Some("app-restarted".into());
+            }
+        }
+        _ => reconcile_engine_unfinished(inner, &mut record, now),
+    }
+    touch(&mut record);
+    record
+}
+
+fn reconcile_engine_unfinished(inner: &Arc<Inner>, record: &mut TaskRecord, now: u64) {
+    // A verified partial only needs the existing local publish reconciliation.
+    if record.publish_pending && record.actual_sha256.is_some() {
+        let actual = record.actual_sha256.clone().unwrap_or_default();
+        if publish::target_matches_digest(&record.target_path, &actual) {
+            record.state = DownloadState::Completed;
+            record.completed_at = record.completed_at.or(Some(now));
+            record.publish_pending = false;
+            record.can_cleanup = false;
+            record.error = None;
+            record.restart_reason = None;
+            return;
+        }
+        let partial_ok = match partial_len(record) {
+            Ok(Some(len)) => publish::hash_file_sync(&record.partial_path)
+                .map(|digest| {
+                    digest == actual && record.expected_total.is_none_or(|total| total == len)
+                })
+                .unwrap_or(false),
+            _ => false,
+        };
+        if partial_ok {
+            record.state = DownloadState::Paused;
+            record.publish_pending = true;
+            record.can_cleanup = false;
+            record.error = None;
+            record.restart_reason = None;
+            record.received_bytes = partial_len(record)
+                .ok()
+                .flatten()
+                .unwrap_or(record.received_bytes);
+            return;
+        }
+        needs_source(
+            record,
+            "publish-interrupted",
+            source_changed("publish-interrupted"),
+        );
+        record.actual_sha256 = None;
+        record.publish_pending = false;
+        return;
+    }
+    if record.state == DownloadState::Verifying {
+        needs_source(
+            record,
+            "publish-interrupted",
+            source_changed("publish-interrupted"),
+        );
+        record.publish_pending = false;
+        return;
+    }
+    // Only a complete private temp (exact recorded length, or a length
+    // recorded when the engine finished before the pause) can be imported.
+    let hint = record.expected_total.or(record.offer_total);
+    let temp_len = record
+        .engine_transfer_id
+        .as_deref()
+        .and_then(|id| engine::engine_temp_len(&inner.paths, id));
+    if let (Some(temp_len), Some(hint)) = (temp_len, hint) {
+        if temp_len == hint {
+            record.state = DownloadState::Paused;
+            record.expected_total = Some(temp_len);
+            record.offer_total = None;
+            record.total_bytes = Some(temp_len);
+            record.received_bytes = temp_len;
+            record.error = None;
+            record.publish_pending = false;
+            record.can_cleanup = false;
+            record.restart_reason = Some("app-restarted".into());
+            return;
+        }
+    }
+    needs_source(
+        record,
+        "engine-transfer-interrupted",
+        source_changed("engine-transfer-interrupted"),
+    );
+}
+
+fn needs_source(record: &mut TaskRecord, reason: &str, error: BrowserError) {
+    record.state = DownloadState::NeedsSource;
+    record.restart_reason = Some(reason.to_owned());
+    record.error = Some(error);
+    record.publish_pending = false;
+    record.retry_restarts = false;
+    record.bytes_per_second = None;
+    record.eta_seconds = None;
+    record.can_cleanup = partial_exists(record);
+    record.received_bytes = partial_len(record)
+        .ok()
+        .flatten()
+        .unwrap_or(record.received_bytes);
+}
+
 fn partial_exists(record: &TaskRecord) -> bool {
     record
         .target_path
         .parent()
-        .and_then(|parent| {
-            publish::inspect_partial(&record.partial_path, parent, &record.id).ok()
-        })
+        .and_then(|parent| publish::inspect_partial(&record.partial_path, parent, &record.id).ok())
         .map(|inspection| inspection.exists)
         .unwrap_or(false)
 }
@@ -177,7 +341,9 @@ fn reconcile_unfinished(record: &mut TaskRecord, was_active: bool, now: u64) {
         }
         let partial_ok = match partial_len(record) {
             Ok(Some(len)) => publish::hash_file_sync(&record.partial_path)
-                .map(|digest| digest == actual && record.expected_total.is_none_or(|total| total == len))
+                .map(|digest| {
+                    digest == actual && record.expected_total.is_none_or(|total| total == len)
+                })
                 .unwrap_or(false),
             _ => false,
         };
@@ -187,7 +353,10 @@ fn reconcile_unfinished(record: &mut TaskRecord, was_active: bool, now: u64) {
             record.can_cleanup = false;
             record.error = None;
             record.restart_reason = None;
-            record.received_bytes = partial_len(record).ok().flatten().unwrap_or(record.received_bytes);
+            record.received_bytes = partial_len(record)
+                .ok()
+                .flatten()
+                .unwrap_or(record.received_bytes);
             record.bytes_per_second = None;
             record.eta_seconds = None;
             return;
@@ -215,7 +384,12 @@ fn reconcile_unfinished(record: &mut TaskRecord, was_active: bool, now: u64) {
     // The target directory must still resolve to the directory that was
     // recorded when the user chose the save path.
     let Some(parent) = record.target_path.parent().map(Path::to_path_buf) else {
-        mark_restart(record, "target-invalid", storage("target-invalid"), was_active);
+        mark_restart(
+            record,
+            "target-invalid",
+            storage("target-invalid"),
+            was_active,
+        );
         return;
     };
     let dir_identity = match &record.dir_identity {
@@ -246,7 +420,12 @@ fn reconcile_unfinished(record: &mut TaskRecord, was_active: bool, now: u64) {
         }
     };
     if canonical_parent != parent {
-        mark_restart(record, "target-dir-changed", storage("target-dir-changed"), was_active);
+        mark_restart(
+            record,
+            "target-dir-changed",
+            storage("target-dir-changed"),
+            was_active,
+        );
         return;
     }
     // Re-check the target file identity; a replaced/removed link or a new file
@@ -262,14 +441,20 @@ fn reconcile_unfinished(record: &mut TaskRecord, was_active: bool, now: u64) {
                 meta.file_attributes() & 0x400 == 0
             };
             if !plain_file {
-                mark_restart(record, "target-invalid", storage("target-invalid"), was_active);
+                mark_restart(
+                    record,
+                    "target-invalid",
+                    storage("target-invalid"),
+                    was_active,
+                );
                 return;
             }
             if !record.overwrite {
                 mark_restart(
                     record,
                     "overwrite-required",
-                    BrowserError::new(ErrorCode::OverwriteRequired, true).detail("overwrite-required"),
+                    BrowserError::new(ErrorCode::OverwriteRequired, true)
+                        .detail("overwrite-required"),
                     was_active,
                 );
                 return;
@@ -297,7 +482,12 @@ fn reconcile_unfinished(record: &mut TaskRecord, was_active: bool, now: u64) {
             }
         }
         Err(_) => {
-            mark_restart(record, "target-invalid", storage("target-inspect"), was_active);
+            mark_restart(
+                record,
+                "target-invalid",
+                storage("target-inspect"),
+                was_active,
+            );
             return;
         }
     }
@@ -327,14 +517,24 @@ fn reconcile_unfinished(record: &mut TaskRecord, was_active: bool, now: u64) {
     record.received_bytes = len;
     if let Some(total) = record.expected_total {
         if len > total {
-            mark_restart(record, "partial-too-large", source_changed("partial-too-large"), was_active);
+            mark_restart(
+                record,
+                "partial-too-large",
+                source_changed("partial-too-large"),
+                was_active,
+            );
             return;
         }
     }
     if len > 0 && record.strong_etag.is_none() {
         // Cross-restart appends require a strong validator; without one the
         // bytes already on disk cannot be proven to describe the same resource.
-        mark_restart(record, "no-strong-validator", source_changed("no-strong-validator"), was_active);
+        mark_restart(
+            record,
+            "no-strong-validator",
+            source_changed("no-strong-validator"),
+            was_active,
+        );
         return;
     }
     record.state = DownloadState::Paused;

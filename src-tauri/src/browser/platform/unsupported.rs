@@ -9,8 +9,10 @@
 //! `window.ipc`, and a WebView2/WKWebView path must be built and verified on
 //! its own target runner before it can be advertised.
 
-use crate::browser::driver::{DriverSink, ViewSpec};
-use crate::browser::model::{BrowserError, BrowserRect, Caps, ErrorCode};
+use crate::browser::driver::{DriverSink, LeaveProtection, ViewSpec};
+use crate::browser::model::{
+    BrowserError, BrowserRect, Caps, EngineDownloadState, EngineDownloadStatus, ErrorCode,
+};
 use crate::browser::network::ResolvedEgress;
 use crate::runtime::paths::ProfilePaths;
 use tauri::AppHandle;
@@ -58,6 +60,34 @@ impl PlatformDriver {
 
     pub fn set_proxy(&self, _route: ResolvedEgress) -> Result<(), BrowserError> {
         Err(unsupported())
+    }
+
+    pub fn block_network(&self) -> Result<(), BrowserError> {
+        Ok(())
+    }
+
+    pub fn engine_download_status(
+        &self,
+        _transfer_id: &str,
+    ) -> Result<EngineDownloadStatus, BrowserError> {
+        Ok(EngineDownloadStatus {
+            state: EngineDownloadState::Unknown,
+            received_bytes: 0,
+            total_bytes: None,
+            failure: None,
+        })
+    }
+
+    pub fn cancel_engine_download(&self, _transfer_id: &str) -> Result<(), BrowserError> {
+        Ok(())
+    }
+
+    pub fn probe_leave(&self, _tab_ids: &[String]) -> Result<Vec<LeaveProtection>, BrowserError> {
+        Err(BrowserError::new(ErrorCode::Unavailable, false).detail("leave-probe-unsupported"))
+    }
+
+    pub fn held_views(&self, _tab_ids: &[String]) -> Result<Vec<String>, BrowserError> {
+        Err(BrowserError::new(ErrorCode::Unavailable, false).detail("held-views-unsupported"))
     }
 
     pub fn ensure_view(&self, _app: &AppHandle, _spec: ViewSpec) -> Result<(), BrowserError> {

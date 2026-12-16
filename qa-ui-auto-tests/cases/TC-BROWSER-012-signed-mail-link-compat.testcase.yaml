@@ -1,15 +1,20 @@
 id: TC-BROWSER-012
 title: Signed Mail link handling keeps default link routing and never opens links while loading mail
 description: >-
-  AC-09 Mail compatibility path. Native-only and requires the trusted signed Mail
+  AC-09 / AC-R06 Mail compatibility path. Native-only and requires the trusted signed Mail
   package (module_signed_mail_archive). Installs and enables the signed Mail
   module, connects to the controlled local mail_server fixture, delivers a
   message containing an https link and confirms that loading and selecting the
   message never opens a browser tab or the built-in browser, while the reader
-  shows the message text. Actual link clicks, the shared internal/system/copy
-  menu, old-Mail external behavior and startup/reopen are recorded as unverified
-  here because this machine has no trusted signed package or QA binary; the case
-  must be run through the trusted signed dispatch on matching source.
+  shows the message text. New host with adapted Mail must follow the shared
+  default Link target and the shared internal/system/copy link menu (one-shot
+  override) without opening links during load/selection; an old signed Mail
+  package keeps its previous external-open behavior. Actual link clicks, the
+  shared menu, old-Mail external behavior and startup/reopen need the trusted
+  signed dispatch with matching source and are recorded as unverified here:
+  this machine has no trusted signed package or QA binary, and PR plans exclude
+  signed-mail capabilities. TC-BROWSER-009 owns the non-Mail mounted-window
+  link path (R06) with controlled-origin request counts.
 modes: [native]
 covers: [F-BROWSER-1, F-MAIL-5, F-Modules-1]
 tags: [p1, native, mail, links, signed-mail]
@@ -92,6 +97,9 @@ verification:
     method: manual
     reason: Requires the trusted signed Mail package on a native runner; screenshots are not produced without it.
   native:
-  - check: Actual body link click and shared internal/system/copy menu, old-Mail external behavior, startup/reopen without auto-open, and the system URL handler receipt must be recorded on a trusted signed dispatch with matching source and native QA binary.
+  - check: New host plus adapted Mail click uses the shared default/internal/system/copy menu with one-shot override and R06 request count; old signed Mail keeps prior external behavior; startup/reopen neither auto-opens links nor creates duplicate tabs; the system URL handler receipt is recorded.
     method: manual
-    reason: This machine has no trusted signed Mail package and no QA binary, so only the executable case is registered; no native result is claimed and the case is not run in PR plans that exclude signed-mail capability.
+    reason: This machine has no trusted signed Mail package and no QA binary, so only the executable case is registered; no native result is claimed and the case is not run in PR plans that exclude signed-mail capability. Run it through the trusted signed dispatch on matching source with native_release=true.
+  - check: Platform evidence matrix (Linux WebKitGTK, Windows WebView2, macOS WKWebView) for isolated Mail/browser tabs and real OS link dispatch.
+    method: manual
+    reason: R01 runtime evidence is unverified locally for Windows/macOS; Linux is covered by the signed dispatch when available. Compile/type-check evidence does not substitute for runtime results.

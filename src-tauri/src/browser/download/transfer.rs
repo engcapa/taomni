@@ -3,7 +3,9 @@
 //! Streaming, verification and publication live in `stream`/`verify`.
 
 use super::http::{self, RedirectGuard};
-use super::plan::{self, AttemptInput, AttemptPlan, PlannedIdentity, RecordedIdentity, ResponseFacts};
+use super::plan::{
+    self, AttemptInput, AttemptPlan, PlannedIdentity, RecordedIdentity, ResponseFacts,
+};
 use super::publish;
 use super::state::{Inner, TaskControl, TaskRecord};
 use super::stream::{
@@ -11,7 +13,9 @@ use super::stream::{
     stop_finalize, stream_and_finish, update_task, update_task_if_running,
 };
 use super::verify::run_local_publish;
-use crate::browser::model::{BrowserError, DownloadDelta, DownloadState, ErrorCode};
+use crate::browser::model::{
+    BrowserError, DownloadDelta, DownloadState, DownloadTransport, ErrorCode,
+};
 use crate::browser::network::ResolvedEgress;
 use reqwest::header::{ACCEPT_ENCODING, CONTENT_RANGE, IF_RANGE, RANGE};
 use std::sync::Arc;
@@ -36,9 +40,19 @@ pub(crate) async fn run_worker(
     control: Arc<TaskControl>,
     mode: WorkerMode,
 ) {
-    match mode {
-        WorkerMode::Normal => run_normal(&inner, &task_id, &control).await,
-        WorkerMode::LocalPublish => run_local_publish(&inner, &task_id, &control).await,
+    let transport = inner
+        .lock_state()
+        .task(&task_id)
+        .map(|entry| entry.record.transport)
+        .unwrap_or_default();
+    match (mode, transport) {
+        (WorkerMode::LocalPublish, _) => run_local_publish(&inner, &task_id, &control).await,
+        (WorkerMode::Normal, DownloadTransport::EngineManaged) => {
+            super::engine_transfer::run_engine(&inner, &task_id, &control).await
+        }
+        (WorkerMode::Normal, DownloadTransport::ManagedGet) => {
+            run_normal(&inner, &task_id, &control).await
+        }
     }
     finish_worker(&inner, &task_id, &control);
 }
@@ -80,9 +94,8 @@ fn finish_worker(inner: &Arc<Inner>, task_id: &str, control: &Arc<TaskControl>) 
             record.eta_seconds = None;
             record.publish_pending = false;
             if target == DownloadState::Failed {
-                record.error = Some(
-                    BrowserError::new(ErrorCode::Unavailable, true).detail("worker-stopped"),
-                );
+                record.error =
+                    Some(BrowserError::new(ErrorCode::Unavailable, true).detail("worker-stopped"));
             } else if target == DownloadState::Paused {
                 record.error = None;
                 record.restart_reason = None;
@@ -144,6 +157,22 @@ fn apply_identity(record: &mut TaskRecord, identity: &PlannedIdentity) {
     } else {
         None
     };
+}
+
+pub(super) fn source_error(detail: &str) -> BrowserError {
+    BrowserError::new(ErrorCode::SourceChanged, true).detail(detail)
+}
+
+pub(super) fn storage_error(detail: &str) -> BrowserError {
+    BrowserError::new(ErrorCode::StorageFailed, true).detail(detail)
+}
+
+/// Final URL of the response after redirects, in the same normalized form as
+/// `DownloadRequest.expected_final_url` (fragment removed).
+fn response_final_url(response: &reqwest::Response) -> String {
+    let mut url = response.url().clone();
+    url.set_fragment(None);
+    url.to_string()
 }
 
 /// Record the route label/version and the bytes already on disk at the start
@@ -245,9 +274,7 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
             return;
         }
     };
-    let mut request = client
-        .get(&initial.url)
-        .header(ACCEPT_ENCODING, "identity");
+    let mut request = client.get(&initial.url).header(ACCEPT_ENCODING, "identity");
     if offset > 0 {
         request = request.header(RANGE, format!("bytes={offset}-"));
         if let Some(strong) = &initial.strong_etag {
@@ -279,7 +306,22 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
             return;
         }
     };
-    // 5. Validate the response headers before writing anything.
+    // 5. Validate the final response identity before writing anything. A
+    // managed replay must end on the same final URL recorded from the native
+    // response; any redirect (for example an expired session redirecting to a
+    // login page) means the bytes no longer describe the same resource.
+    let final_url_key = response_final_url(&response);
+    if let Some(expected) = initial.expected_final_url.as_deref() {
+        if final_url_key != expected {
+            finalize_needs_source(
+                inner,
+                task_id,
+                source_error("final-url-changed"),
+                Some(offset),
+            );
+            return;
+        }
+    }
     let status = response.status().as_u16();
     let headers = http::read_headers(response.headers());
     let content_range = response
@@ -341,6 +383,9 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
             };
             let emitted = update_task_if_running(inner, task_id, control, true, |record| {
                 apply_identity(record, &identity);
+                if record.expected_final_url.is_none() {
+                    record.expected_final_url = Some(final_url_key.clone());
+                }
                 record.expected_total = identity.expected_total;
                 record.offer_total = None;
                 record.total_bytes = total;
@@ -391,6 +436,9 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
             };
             let emitted = update_task_if_running(inner, task_id, control, true, |record| {
                 apply_identity(record, &identity);
+                if record.expected_final_url.is_none() {
+                    record.expected_final_url = Some(final_url_key.clone());
+                }
                 record.expected_total = Some(total);
                 record.offer_total = None;
                 record.total_bytes = Some(total);

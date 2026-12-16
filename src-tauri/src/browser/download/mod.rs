@@ -15,12 +15,18 @@
 //! - `journal`: encrypted task log via `browser::crypto`
 //! - `restore`: crash/restart reconciliation without network I/O
 
+pub(crate) mod classify;
+pub(crate) mod engine;
+mod engine_transfer;
+mod exit;
 mod http;
 mod journal;
+mod offer_gc;
 mod offers;
 mod plan;
 mod publish;
 mod restore;
+mod session_events;
 mod state;
 mod stream;
 mod transfer;
@@ -33,8 +39,8 @@ mod tests;
 pub use offers::{ChooseOutcome, DownloadRequest};
 
 use crate::browser::model::{
-    BrowserError, DownloadDecision, DownloadDelta, DownloadOffer, DownloadState, DownloadTask,
-    ErrorCode, DOWNLOAD_OFFER_TTL_MS,
+    BrowserError, DOWNLOAD_OFFER_TTL_MS, DownloadDecision, DownloadDelta, DownloadOffer,
+    DownloadState, DownloadTask, DownloadTransport, ErrorCode,
 };
 use crate::browser::network::ResolvedEgress;
 use crate::runtime::paths::ProfilePaths;
@@ -92,7 +98,9 @@ impl DownloadManager {
     /// Test hook: shorten the offer TTL without changing production defaults.
     #[cfg(test)]
     pub(crate) fn set_offer_ttl_ms(&self, ttl_ms: u64) {
-        self.inner.offer_ttl_ms.store(ttl_ms.max(1), Ordering::Release);
+        self.inner
+            .offer_ttl_ms
+            .store(ttl_ms.max(1), Ordering::Release);
     }
 
     /// Attach Core callbacks and start the offer-expiry sweeper.
@@ -101,6 +109,13 @@ impl DownloadManager {
             *guard = Some(hooks);
         }
         self.start_expiry_sweeper();
+    }
+
+    /// Install the native engine hooks used for `engine-managed` captures
+    /// (status polling + cancel with private temp removal). Called by Core
+    /// once a driver exists; idempotent and safe to call per request event.
+    pub(crate) fn attach_engine(&self, hooks: engine::EngineHooks) {
+        self.inner.attach_engine(hooks);
     }
 
     fn start_expiry_sweeper(&self) {
@@ -139,7 +154,11 @@ impl DownloadManager {
             .iter()
             .map(|entry| entry.record.to_task())
             .collect();
-        let offers = state.offers.iter().map(|entry| entry.offer.clone()).collect();
+        let offers = state
+            .offers
+            .iter()
+            .map(|entry| entry.offer.clone())
+            .collect();
         let decisions = state
             .decisions
             .iter()
@@ -164,6 +183,12 @@ impl DownloadManager {
                     DownloadState::Paused => return Ok(()),
                     DownloadState::Pausing => None,
                     DownloadState::Connecting | DownloadState::Downloading => {
+                        if entry.record.transport == DownloadTransport::EngineManaged {
+                            // WebKitGTK has no download pause: an engine
+                            // capture can only be cancelled, never paused.
+                            return Err(BrowserError::new(ErrorCode::Unsupported, false)
+                                .detail("not-pausable"));
+                        }
                         let token = entry.control.as_ref().map(|control| control.pause.clone());
                         entry.record.state = DownloadState::Pausing;
                         entry.record.can_cleanup = false;
@@ -199,7 +224,10 @@ impl DownloadManager {
         if let Some(token) = token {
             token.cancel();
         }
-        if !self.inner.wait_until_settled(task_id, Duration::from_secs(15)) {
+        if !self
+            .inner
+            .wait_until_settled(task_id, Duration::from_secs(15))
+        {
             return Err(BrowserError::new(ErrorCode::Timeout, true).detail("pause-timeout"));
         }
         Ok(())
@@ -246,7 +274,11 @@ impl DownloadManager {
                 entry.record.bytes_per_second = None;
                 entry.record.eta_seconds = None;
                 state::touch(&mut entry.record);
-                (previous, (entry.record.to_task(), entry.owner_window.clone()), mode)
+                (
+                    previous,
+                    (entry.record.to_task(), entry.owner_window.clone()),
+                    mode,
+                )
             };
             if let Err(error) = self.inner.persist(&state) {
                 if let Some(entry) = state.task_mut(task_id) {
@@ -326,13 +358,23 @@ impl DownloadManager {
             (action, token)
         };
         if action == 2 {
+            let transfer = self
+                .inner
+                .lock_state()
+                .task(task_id)
+                .and_then(|entry| entry.record.engine_transfer_id.clone());
+            self.inner.cancel_engine(transfer.as_deref());
             stream::finalize_cancelled(&self.inner, task_id);
             return Ok(());
         }
         if let Some(token) = token {
             token.cancel();
         }
-        if action == 1 && !self.inner.wait_until_settled(task_id, Duration::from_secs(15)) {
+        if action == 1
+            && !self
+                .inner
+                .wait_until_settled(task_id, Duration::from_secs(15))
+        {
             return Err(BrowserError::new(ErrorCode::Timeout, true).detail("cancel-timeout"));
         }
         Ok(())
@@ -372,15 +414,43 @@ impl DownloadManager {
                 DownloadState::Failed => {
                     if record.publish_pending && record.actual_sha256.is_some() {
                         Plan::LocalPublish
+                    } else if record.transport == DownloadTransport::EngineManaged {
+                        // Engine-managed local import failures (e.g. a write
+                        // error while copying the verified capture) retry the
+                        // local import only; a non-retryable failure stays.
+                        if record.error.as_ref().is_some_and(|error| error.retryable) {
+                            Plan::Resume
+                        } else {
+                            return Err(invalid_state("not-retryable"));
+                        }
                     } else if record.retry_restarts {
                         Plan::ResetKeepExpectations
                     } else {
                         Plan::Resume
                     }
                 }
-                DownloadState::Cancelled => Plan::ResetKeepExpectations,
-                DownloadState::RestartRequired => Plan::ResetAll,
-                DownloadState::NeedsSource => Plan::Resume,
+                DownloadState::Cancelled => {
+                    if record.transport == DownloadTransport::EngineManaged {
+                        // A cancelled engine capture has no engine left to
+                        // continue; retry must not re-issue the request.
+                        return Err(invalid_state("not-retryable"));
+                    }
+                    Plan::ResetKeepExpectations
+                }
+                DownloadState::RestartRequired => {
+                    if record.transport == DownloadTransport::EngineManaged {
+                        return Err(invalid_state("needs-source"));
+                    }
+                    Plan::ResetAll
+                }
+                DownloadState::NeedsSource => {
+                    if record.transport == DownloadTransport::EngineManaged {
+                        // Identity cannot be proven from the captured bytes;
+                        // the user must return to the site (no auto re-GET).
+                        return Err(invalid_state("needs-source"));
+                    }
+                    Plan::Resume
+                }
                 DownloadState::Completed => return Err(invalid_state("already-completed")),
                 DownloadState::Connecting
                 | DownloadState::Downloading
@@ -431,6 +501,13 @@ impl DownloadManager {
                     record.digest_source = None;
                     record.actual_sha256 = None;
                     record.checksum_kind = None;
+                    // An explicit restart re-records the representation's
+                    // validators from the new response; the original MIME
+                    // type and final URL stay as identity guardrails so a
+                    // login page can never be accepted on retry.
+                    record.etag = None;
+                    record.strong_etag = None;
+                    record.last_modified = None;
                     record.restarted = false;
                     record.received_bytes = 0;
                     record.total_bytes = None;
@@ -474,7 +551,7 @@ impl DownloadManager {
     /// touches the published target. Idempotent when no partial exists.
     pub fn cleanup(&self, task_id: &str) -> Result<(), BrowserError> {
         let _ = offers::prune_expired(&self.inner);
-        let (partial, parent, owner) = {
+        let (partial, parent, owner, engine_transfer) = {
             let state = self.inner.lock_state();
             let Some(entry) = state.task(task_id) else {
                 return Err(not_found_task());
@@ -495,8 +572,12 @@ impl DownloadManager {
                 entry.record.partial_path.clone(),
                 parent,
                 entry.owner_window.clone(),
+                entry.record.engine_transfer_id.clone(),
             )
         };
+        // Cleanup also discards an unusable private engine capture; leftover
+        // partials and published targets follow the existing rules.
+        self.inner.cancel_engine(engine_transfer.as_deref());
         match publish::remove_partial(&partial, &parent, task_id) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -533,7 +614,11 @@ impl DownloadManager {
     pub fn remove_record(&self, task_id: &str) -> Result<(), BrowserError> {
         let _ = offers::prune_expired(&self.inner);
         let mut state = self.inner.lock_state();
-        let Some(index) = state.tasks.iter().position(|entry| entry.record.id == task_id) else {
+        let Some(index) = state
+            .tasks
+            .iter()
+            .position(|entry| entry.record.id == task_id)
+        else {
             return Err(not_found_task());
         };
         if state.tasks[index].record.state.is_active() {
@@ -545,6 +630,7 @@ impl DownloadManager {
             return Err(error);
         }
         let owner = entry.owner_window.clone();
+        let engine_transfer = entry.record.engine_transfer_id.clone();
         self.inner.emit(
             DownloadDelta {
                 removed_task_id: Some(task_id.to_owned()),
@@ -552,6 +638,8 @@ impl DownloadManager {
             },
             Some(&owner),
         );
+        drop(state);
+        self.inner.cancel_engine(engine_transfer.as_deref());
         Ok(())
     }
 
@@ -617,6 +705,19 @@ impl DownloadManager {
                 );
             }
         }
+        let engine_transfers: Vec<String> = removed_tasks
+            .iter()
+            .filter_map(|entry| entry.record.engine_transfer_id.clone())
+            .chain(
+                offers
+                    .iter()
+                    .filter_map(|offer| offer.prepared.engine_transfer_id.clone()),
+            )
+            .collect();
+        drop(state);
+        for transfer_id in engine_transfers {
+            self.inner.cancel_engine(Some(&transfer_id));
+        }
         Ok(removed_tasks.len())
     }
 
@@ -649,37 +750,8 @@ impl DownloadManager {
     pub fn reveal(&self, app: &tauri::AppHandle, task_id: &str) -> Result<(), BrowserError> {
         let _ = app;
         let parent = self.reveal_parent(task_id)?;
-        crate::filebrowser::local::open_path(&parent).map_err(|_| {
-            BrowserError::new(ErrorCode::StorageFailed, true).detail("reveal-failed")
-        })
-    }
-
-    /// Pause every active task and flush the journal, waiting for workers to
-    /// confirm (and for any in-flight verify/publish to finish). Called before
-    /// process exit; does not cancel or delete partials.
-    pub fn prepare_exit(&self) -> Result<(), BrowserError> {
-        transfer::pause_all_active(&self.inner, false);
-        let state = self.inner.lock_state();
-        self.inner.persist(&state)
-    }
-
-    /// Network settings changed: pause active tasks, mark `routeChanged` on
-    /// tasks that will resume on the new route and write the journal. Nothing
-    /// is resumed automatically.
-    pub fn on_network_changed(&self) -> Result<(), BrowserError> {
-        transfer::pause_all_active(&self.inner, true);
-        let state = self.inner.lock_state();
-        self.inner.persist(&state)
-    }
-
-    /// Stop the service: in-flight workers are paused (network stopped, partial
-    /// retained and journaled), no partial is deleted and no new task may be
-    /// created afterwards.
-    pub fn shutdown(&self) {
-        self.inner.shutdown.store(true, Ordering::Release);
-        transfer::pause_all_active(&self.inner, false);
-        let state = self.inner.lock_state();
-        self.inner.persist_best_effort(&state);
+        crate::filebrowser::local::open_path(&parent)
+            .map_err(|_| BrowserError::new(ErrorCode::StorageFailed, true).detail("reveal-failed"))
     }
 
     /// Route fingerprint recorded for a task, used by Core for resume

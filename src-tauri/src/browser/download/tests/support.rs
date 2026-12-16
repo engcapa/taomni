@@ -1,8 +1,13 @@
 //! Test harness: local scripted HTTP origin, in-memory hooks and helpers.
 
+#[path = "engine_support.rs"]
+mod engine_support;
+pub(crate) use engine_support::FakeEngine;
+
 use crate::browser::download::{ChooseOutcome, DownloadHooks, DownloadManager, DownloadRequest};
 use crate::browser::model::{
-    BrowserError, DownloadDelta, DownloadOffer, DownloadState, DownloadTask, ErrorCode,
+    BrowserError, DownloadDelta, DownloadOffer, DownloadState, DownloadTask, DownloadTransport,
+    ErrorCode,
 };
 use crate::browser::network::{EgressMode, ResolvedEgress};
 use crate::proxy::ResolvedProxy;
@@ -47,7 +52,9 @@ pub(crate) struct RequestRecord {
 
 impl RequestRecord {
     pub(crate) fn header(&self, name: &str) -> Option<&str> {
-        self.headers.get(&name.to_ascii_lowercase()).map(String::as_str)
+        self.headers
+            .get(&name.to_ascii_lowercase())
+            .map(String::as_str)
     }
 }
 
@@ -186,7 +193,9 @@ pub(crate) struct TestServer {
 impl TestServer {
     pub(crate) fn start(body: impl Into<Vec<u8>>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
-        listener.set_nonblocking(true).expect("nonblocking listener");
+        listener
+            .set_nonblocking(true)
+            .expect("nonblocking listener");
         let addr = listener.local_addr().expect("local addr");
         let state = Arc::new(Mutex::new(ServerState {
             body: body.into(),
@@ -316,7 +325,10 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
     let (reply, body) = {
         let mut state = state.lock().unwrap();
         state.requests.push(record.clone());
-        let reply = state.script.pop_front().unwrap_or_else(|| state.default.clone());
+        let reply = state
+            .script
+            .pop_front()
+            .unwrap_or_else(|| state.default.clone());
         let body = state.body.clone();
         (reply, body)
     };
@@ -431,7 +443,11 @@ fn write_resource(
         } else {
             status = 206;
             slice = &body[start..];
-            content_range = Some(format!("bytes {start}-{}/{}", total.saturating_sub(1), total));
+            content_range = Some(format!(
+                "bytes {start}-{}/{}",
+                total.saturating_sub(1),
+                total
+            ));
         }
     }
     let mut headers = vec![("Content-Type".to_owned(), options.content_type.clone())];
@@ -567,8 +583,47 @@ impl Harness {
                 etag: None,
                 last_modified: None,
                 digest_sha256: None,
+                transport: DownloadTransport::ManagedGet,
+                final_url: None,
+                status: Some(200),
+                engine_transfer_id: None,
+                route_version: None,
             },
             owner,
+        )
+    }
+
+    /// Offer with explicit native-response identity metadata (final URL,
+    /// ETag, MIME type, length, digest) as the Linux driver would provide.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn make_offer_with_identity(
+        &self,
+        url: &str,
+        name: &str,
+        final_url: Option<&str>,
+        mime: Option<&str>,
+        etag: Option<&str>,
+        size: Option<u64>,
+        digest_sha256: Option<&str>,
+    ) -> Result<Option<DownloadOffer>, BrowserError> {
+        self.manager.create_offer(
+            DownloadRequest {
+                tab_id: "tab-1".into(),
+                url: url.into(),
+                method: "GET".into(),
+                suggested_name: name.into(),
+                size,
+                mime: mime.map(str::to_owned),
+                etag: etag.map(str::to_owned),
+                last_modified: None,
+                digest_sha256: digest_sha256.map(str::to_owned),
+                transport: DownloadTransport::ManagedGet,
+                final_url: final_url.map(str::to_owned),
+                status: Some(200),
+                engine_transfer_id: None,
+                route_version: None,
+            },
+            "main",
         )
     }
 
@@ -655,11 +710,13 @@ impl Harness {
         state: DownloadState,
         timeout: Duration,
     ) -> DownloadTask {
-        self.wait_for(task_id, timeout, |task| task.state == state).await
+        self.wait_for(task_id, timeout, |task| task.state == state)
+            .await
     }
 
     pub(crate) async fn wait_terminal(&self, task_id: &str, timeout: Duration) -> DownloadTask {
-        self.wait_for(task_id, timeout, |task| task.state.is_terminal()).await
+        self.wait_for(task_id, timeout, |task| task.state.is_terminal())
+            .await
     }
 
     pub(crate) fn wait_for_sync(
@@ -700,7 +757,10 @@ pub(crate) fn http_proxy_route(port: u16) -> ResolvedEgress {
             password: String::new(),
         }),
         label: format!("http://127.0.0.1:{port}"),
-        version: format!("custom-{}", &sha256_hex(format!("127.0.0.1:{port}").as_bytes())[..16]),
+        version: format!(
+            "custom-{}",
+            &sha256_hex(format!("127.0.0.1:{port}").as_bytes())[..16]
+        ),
     }
 }
 

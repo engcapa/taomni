@@ -7,11 +7,17 @@ fn temp_dir() -> tempfile::TempDir {
 #[test]
 fn target_resolution_rejects_relative_traversal_and_links() {
     assert_eq!(
-        resolve_target("relative.txt").unwrap_err().detail_id.as_deref(),
+        resolve_target("relative.txt")
+            .unwrap_err()
+            .detail_id
+            .as_deref(),
         Some("target-relative")
     );
     assert_eq!(
-        resolve_target("/tmp/../etc/passwd").unwrap_err().detail_id.as_deref(),
+        resolve_target("/tmp/../etc/passwd")
+            .unwrap_err()
+            .detail_id
+            .as_deref(),
         Some("target-traversal")
     );
     let dir = temp_dir();
@@ -30,7 +36,10 @@ fn target_resolution_rejects_relative_traversal_and_links() {
         let link = dir.path().join("link.txt");
         std::os::unix::fs::symlink(&existing, &link).unwrap();
         assert_eq!(
-            resolve_target(link.to_str().unwrap()).unwrap_err().detail_id.as_deref(),
+            resolve_target(link.to_str().unwrap())
+                .unwrap_err()
+                .detail_id
+                .as_deref(),
             Some("target-symlink")
         );
     }
@@ -151,14 +160,20 @@ async fn partial_identity_rejects_wrong_name_and_links() {
     let wrong = parent.join("other.part");
     std::fs::write(&wrong, b"x").unwrap();
     assert_eq!(
-        inspect_partial(&wrong, &parent, "task-1").unwrap_err().detail_id.as_deref(),
+        inspect_partial(&wrong, &parent, "task-1")
+            .unwrap_err()
+            .detail_id
+            .as_deref(),
         Some("partial-identity")
     );
     let partial = partial_path_for(&parent, "task-1");
     std::fs::write(&partial, b"12345").unwrap();
     assert_eq!(
         inspect_partial(&partial, &parent, "task-1").unwrap(),
-        PartialInspection { exists: true, len: 5 }
+        PartialInspection {
+            exists: true,
+            len: 5
+        }
     );
     #[cfg(unix)]
     {
@@ -167,11 +182,17 @@ async fn partial_identity_rejects_wrong_name_and_links() {
         std::fs::remove_file(&partial).unwrap();
         std::os::unix::fs::symlink(&other, &partial).unwrap();
         assert_eq!(
-            inspect_partial(&partial, &parent, "task-1").unwrap_err().detail_id.as_deref(),
+            inspect_partial(&partial, &parent, "task-1")
+                .unwrap_err()
+                .detail_id
+                .as_deref(),
             Some("partial-invalid")
         );
         assert_eq!(
-            remove_partial(&partial, &parent, "task-1").unwrap_err().detail_id.as_deref(),
+            remove_partial(&partial, &parent, "task-1")
+                .unwrap_err()
+                .detail_id
+                .as_deref(),
             Some("partial-invalid")
         );
         assert_eq!(std::fs::read(&other).unwrap(), b"victim");
@@ -180,15 +201,24 @@ async fn partial_identity_rejects_wrong_name_and_links() {
 
 #[test]
 fn dedupe_key_is_stable_and_hides_url() {
-    let key = dedupe_key_for("https://example.org/a?token=secret", Path::new("/tmp/out.bin"));
+    let key = dedupe_key_for(
+        "https://example.org/a?token=secret",
+        Path::new("/tmp/out.bin"),
+    );
     assert_eq!(key.len(), 64);
     assert!(!key.contains("secret"));
     assert_eq!(
         key,
-        dedupe_key_for("https://example.org/a?token=secret", Path::new("/tmp/out.bin"))
+        dedupe_key_for(
+            "https://example.org/a?token=secret",
+            Path::new("/tmp/out.bin")
+        )
     );
     assert_ne!(
         key,
-        dedupe_key_for("https://example.org/a?token=secret", Path::new("/tmp/other.bin"))
+        dedupe_key_for(
+            "https://example.org/a?token=secret",
+            Path::new("/tmp/other.bin")
+        )
     );
 }

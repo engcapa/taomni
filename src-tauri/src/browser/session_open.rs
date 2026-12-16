@@ -137,6 +137,24 @@ impl BrowserService {
             result
         };
         self.flush();
+        // R06: load a tab added to an already-mounted target. The claim was
+        // recorded in the request mutation above; execution re-validates the
+        // tab/owner/lease/nav/route/expiry after that mutation was released.
+        {
+            let mut inner = self.lock();
+            if inner.down {
+                inner.session.load_schedule.queue.clear();
+            } else {
+                #[cfg(test)]
+                let defer = inner.session.load_schedule.defer_execution;
+                #[cfg(not(test))]
+                let defer = false;
+                if !defer {
+                    self.drain_scheduled_loads(&mut inner, app);
+                }
+            }
+        }
+        self.flush();
         Ok(result)
     }
 
@@ -255,8 +273,7 @@ impl BrowserService {
             OpenDisposition::Focused
         };
         let mut changed = false;
-        let mut tab_id: Option<String> = None;
-        let mut load_web: Option<String> = None;
+        let tab_id: Option<String>;
         let resource_for_event = match resource {
             PlannedResource::Home => {
                 if target_was_empty {
@@ -303,7 +320,6 @@ impl BrowserService {
                 group.active_tab_id = Some(tab.id.clone());
                 group.tabs.push(tab);
                 changed = true;
-                load_web = Some(url.clone());
                 OpenResource::Web { url: url.clone() }
             }
             PlannedResource::Local { grant_id, summary } => {
@@ -360,7 +376,7 @@ impl BrowserService {
             &target_window,
             OpenRequestEvent {
                 operation_id: operation_id.to_string(),
-                group_id: target_group_id,
+                group_id: target_group_id.clone(),
                 resource: resource_for_event,
                 mode: mode.into(),
             },
@@ -368,8 +384,20 @@ impl BrowserService {
         if changed {
             self.persist_checkpoint(inner, &target_window);
         }
+        if matches!(resource, PlannedResource::Web(_)) {
+            if let Some(tab_id) = tab_id.as_deref() {
+                self.schedule_open_load(
+                    inner,
+                    &target_group_id,
+                    &target_window,
+                    tab_id,
+                    request_id,
+                    operation_id,
+                    caller,
+                );
+            }
+        }
         let _ = target_is_new;
-        let _ = load_web;
         Ok(BrowserOpenResult {
             operation_id: operation_id.to_string(),
             disposition,

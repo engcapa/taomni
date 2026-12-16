@@ -250,6 +250,48 @@ describe("openWebLink target resolution", () => {
     expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
   });
+
+  it("dispatches one system open for an external authorization flow without an internal page", async () => {
+    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "system", revision: 7 });
+    const url = "https://accounts.example.test/oauth/authorize?client_id=qa&state=xyz";
+    const result = await openWebLink({ href: url, source: "settings", requestId: "auth-gesture" });
+    expect(result).toMatchObject({ ok: true, target: "system", requestId: "auth-gesture" });
+    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
+    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
+
+    // The same gesture cannot launch the external flow twice.
+    const duplicate = await openWebLink({ href: url, source: "settings", requestId: "auth-gesture" });
+    expect(duplicate).toMatchObject({ ok: true, target: "system", deduplicated: true });
+    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
+    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+  });
+
+  it("keeps external auth, mailto, file paths and credentials out of the internal browser", async () => {
+    const cases: Array<[string, string]> = [
+      ["https://user:secret@example.test/private", "credentials"],
+      ["mailto:dev@example.test?subject=hello", "unsupported-scheme"],
+      ["file:///tmp/report.html", "unsupported-scheme"],
+      ["/tmp/report.html", "invalid"],
+      ["./relative/report.html", "invalid"],
+      ["#section", "invalid"],
+    ];
+    for (const [href, reason] of cases) {
+      for (const target of ["internal", "system"] as const) {
+        const result = await openWebLink({ href, source: "mail", target });
+        expect(result.ok).toBe(false);
+        if (result.ok) continue;
+        expect(result.code).toBe("invalid-url");
+        expect(result.reason).toBe(reason);
+        expect(result.retryable).toBe(false);
+        expect(result.error).not.toContain("secret");
+      }
+    }
+    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
+  });
 });
 
 describe("openWebLink failure isolation and retry", () => {
@@ -405,6 +447,36 @@ describe("buildWebLinkMenuItems", () => {
     expect(mocks.browserLinkTargetRead).not.toHaveBeenCalled();
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ ok: true, target: "system" }));
+  });
+
+  it("one-shot internal override opens only the built-in browser once and keeps the system default", async () => {
+    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "system", revision: 11 });
+    const onOpen = vi.fn();
+    const items = buildWebLinkMenuItems({
+      ...baseArgs,
+      href: "https://example.test/override",
+      defaultTarget: "system",
+      requestId: "override-gesture",
+      onOpen,
+    });
+    const internal = items.find((item) => item.testId === WEB_LINK_MENU_TEST_IDS.openInternal)!;
+    internal.onClick?.();
+    await waitFor(() => expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1));
+    expect(mocks.browserRequestOpen.mock.calls[0]![0]).toMatchObject({
+      requestId: "override-gesture",
+      resource: { kind: "web", url: "https://example.test/override" },
+    });
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(mocks.applyBrowserOpenDisposition).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ ok: true, target: "internal" }));
+
+    // The one-time override did not rewrite the default: a later plain open
+    // still follows the committed system preference.
+    const next = await openWebLink({ href: "https://example.test/override", source: "markdown" });
+    expect(next).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
+    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+    expect(mocks.applyBrowserOpenDisposition).toHaveBeenCalledTimes(1);
   });
 
   it("closes without opening or substituting a selection when the source is no longer valid", async () => {

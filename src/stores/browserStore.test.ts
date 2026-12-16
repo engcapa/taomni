@@ -363,4 +363,103 @@ describe("browserStore", () => {
     await refreshBrowserSnapshot();
     expect(useBrowserStore.getState().snapshot?.group.tabs[0].title).toBe("Refreshed");
   });
+
+  it("keeps the new mount when the previous release finishes late", async () => {
+    const { browserRelease } = await import("../lib/ipc/browser");
+    await mountBrowser();
+    let finishRelease!: () => void;
+    vi.mocked(browserRelease).mockImplementationOnce(
+      () => new Promise<void>((resolve) => { finishRelease = resolve; }),
+    );
+    const leave = releaseBrowser();
+    harness.state.mount = { ...mount(), leaseId: "lease-2", epoch: 8 };
+    const enter = mountBrowser();
+    finishRelease();
+    await leave;
+    const next = await enter;
+    const current = useBrowserStore.getState();
+    expect({
+      returned: next?.leaseId,
+      current: current.leaseId,
+      status: current.status,
+    }).toEqual({ returned: "lease-2", current: "lease-2", status: "ready" });
+  });
+
+  it("completes release safely when the lease revoke is rejected", async () => {
+    const { browserRelease } = await import("../lib/ipc/browser");
+    await mountBrowser();
+    vi.mocked(browserRelease).mockRejectedValueOnce({ code: "STALE_OWNER", retryable: false });
+    await expect(releaseBrowser()).resolves.toBeUndefined();
+    expect(harness.handlers.change).toBeUndefined();
+    expect(harness.handlers.openRequest).toBeUndefined();
+    expect(useBrowserStore.getState().status).toBe("idle");
+    expect(useBrowserStore.getState().leaseId).toBeNull();
+  });
+
+  it("supports repeated leave and enter cycles without reusing stale state", async () => {
+    const first = await mountBrowser();
+    expect(first?.leaseId).toBe("lease-1");
+    await releaseBrowser();
+    harness.state.mount = { ...mount(), leaseId: "lease-2", epoch: 8 };
+    const second = await mountBrowser();
+    expect(second?.leaseId).toBe("lease-2");
+    expect(useBrowserStore.getState().epoch).toBe(8);
+    await releaseBrowser();
+    harness.state.mount = { ...mount(), leaseId: "lease-3", epoch: 9 };
+    const third = await mountBrowser();
+    expect(third?.leaseId).toBe("lease-3");
+    const state = useBrowserStore.getState();
+    expect({ status: state.status, leaseId: state.leaseId, epoch: state.epoch }).toEqual({
+      status: "ready",
+      leaseId: "lease-3",
+      epoch: 9,
+    });
+  });
+
+  it("drops a late browser_open from an old mount without clearing new listeners", async () => {
+    const { browserOpen, browserRelease } = await import("../lib/ipc/browser");
+    let finishOpen!: (value: BrowserMount) => void;
+    vi.mocked(browserOpen).mockImplementationOnce(
+      () => new Promise<BrowserMount>((resolve) => { finishOpen = resolve; }),
+    );
+    const firstMount = mountBrowser();
+    await vi.waitFor(() => expect(harness.order.filter((item) => item === "listen-open")).toHaveLength(1));
+    await releaseBrowser();
+    expect(useBrowserStore.getState().status).toBe("idle");
+    harness.state.mount = { ...mount(), leaseId: "lease-2", epoch: 8 };
+    const second = await mountBrowser();
+    expect(second?.leaseId).toBe("lease-2");
+    const releaseMock = vi.mocked(browserRelease);
+    releaseMock.mockClear();
+    finishOpen({ ...mount(), leaseId: "lease-old", epoch: 7 });
+    await expect(firstMount).resolves.toBeNull();
+    expect(releaseMock).toHaveBeenCalledWith("lease-old", 7);
+    expect(harness.handlers.change).toBeTypeOf("function");
+    expect(useBrowserStore.getState().leaseId).toBe("lease-2");
+    // The new subscription still updates the snapshot.
+    emitChange({ epoch: 8, revision: 6, delta: tab({ title: "After late open" }) });
+    expect(useBrowserStore.getState().snapshot?.group.tabs[0].title).toBe("After late open");
+  });
+
+  it("drops events from an old epoch while new epoch events still update content", async () => {
+    await mountBrowser();
+    const oldChange = harness.handlers.change;
+    await releaseBrowser();
+    harness.state.mount = {
+      ...mount(),
+      leaseId: "lease-2",
+      epoch: 8,
+      snapshot: snapshot({ revision: 12, group: { ...snapshot().group, tabs: [tab({ title: "Fresh mount" })] } }),
+    };
+    await mountBrowser();
+    const currentChange = harness.handlers.change;
+    expect(currentChange).toBeTypeOf("function");
+    expect(currentChange).not.toBe(oldChange);
+    // A late event delivered to the old subscription must not apply.
+    oldChange?.({ epoch: 7, groupId: "group-main", revision: 13, kind: "tab", tabId: "tab-1", navId: 3, delta: tab({ title: "Old epoch" }) });
+    expect(useBrowserStore.getState().snapshot?.group.tabs[0].title).toBe("Fresh mount");
+    emitChange({ epoch: 8, revision: 13, delta: tab({ title: "New epoch" }) });
+    expect(useBrowserStore.getState().snapshot?.group.tabs[0].title).toBe("New epoch");
+    expect(useBrowserStore.getState().revision).toBe(13);
+  });
 });

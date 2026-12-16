@@ -3,6 +3,7 @@ use super::*;
 fn record() -> TaskRecord {
     TaskRecord {
         id: "task-1".into(),
+        transport: crate::browser::model::DownloadTransport::ManagedGet,
         file_name: "report.pdf".into(),
         target_path: PathBuf::from("/tmp/report.pdf"),
         target_display: "/tmp/report.pdf".into(),
@@ -10,6 +11,9 @@ fn record() -> TaskRecord {
         tab_id: Some("tab-1".into()),
         display_host: Some("example.org".into()),
         url: "https://example.org/report.pdf?sig=secret".into(),
+        expected_final_url: Some("https://example.org/report.pdf?sig=secret".into()),
+        origin_method: Some("GET".into()),
+        engine_transfer_id: None,
         dedupe_key: "dedupe".into(),
         etag: Some("\"v1\"".into()),
         strong_etag: Some("\"v1\"".into()),
@@ -80,7 +84,8 @@ fn state_flags_match_lifecycle_table() {
     rec.can_cleanup = false;
     let task = rec.to_task();
     assert!(!task.can_retry);
-    rec.error = Some(BrowserError::new(ErrorCode::IntegrityFailed, true).detail("checksum-mismatch"));
+    rec.error =
+        Some(BrowserError::new(ErrorCode::IntegrityFailed, true).detail("checksum-mismatch"));
     assert!(rec.to_task().can_retry);
 }
 
@@ -91,7 +96,10 @@ fn persisted_roundtrip_preserves_sensitive_fields_inside_payload_only() {
     assert_eq!(persisted.owner_window, "browser-1");
     assert_eq!(persisted.url, original.url);
     let json = serde_json::to_string(&persisted).unwrap();
-    assert!(json.contains("sig=secret"), "payload itself is encrypted by journal");
+    assert!(
+        json.contains("sig=secret"),
+        "payload itself is encrypted by journal"
+    );
     let (restored, owner) = TaskRecord::from_persisted(persisted).unwrap();
     assert_eq!(owner, "browser-1");
     assert_eq!(restored.url, original.url);

@@ -15,8 +15,8 @@ tags:
 - preferences
 fixtures:
 - reset_db
-- file_open_files
 - browser_site
+- file_open_files
 ui_standard:
 - UI-MNU-08
 - UI-MNU-10
@@ -134,6 +134,120 @@ steps:
     equal: 2
 - screenshot: browser-link-target.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="browser-move-group"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-window"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- switch_window:
+    selector: '[data-testid="sidebar-rail"]'
+    timeout_sec: 20
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="browser-link.md"]'
+- assert_browser_requests:
+    path: /b
+    count: 0
+    timeout_sec: 1
+- dblclick: '[data-testid="explorer-file-row"][data-name="browser-link.md"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- right_click: '[data-testid="markdown-editor"] a[href="${fixture.browser_site_origin}/b"]'
+- wait_for: '[data-testid="context-menu-item-web-open-internal"]'
+- click: '[data-testid="context-menu-item-web-open-internal"]'
+- assert_browser_requests:
+    path: /b
+    count: 1
+    timeout_sec: 20
+- switch_window:
+    selector: '[data-testid="sidebar-rail"]'
+    timeout_sec: 20
+- assert_text:
+    selector: '[data-testid="markdown-editor"]'
+    contains: Controlled link
+- assert_system_open:
+    url: ${fixture.browser_site_origin}/b
+    log: ${fixture.browser_site_system_log}
+    count: 0
+    timeout_sec: 3
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 30
+- wait_for: '[data-testid="browser-tab"][data-active="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value === '${fixture.browser_site_origin}/b'
+    expect_truthy: true
+    timeout_sec: 10
+- assert_site_quiescent:
+    path: /b
+    idle_ms: 900
+- click: '[data-testid="browser-reattach"]'
+- switch_window:
+    selector: '[data-testid="sidebar-rail"]'
+    timeout_sec: 20
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- assert_text:
+    selector: '[data-testid="markdown-editor"]'
+    contains: Controlled link
+- assert_visible: '[data-testid="markdown-editor"] a[href="${fixture.browser_site_origin}/b"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="browser-link.html"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="browser-link.html"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- click_in_frame:
+    frame: '[data-testid="html-frame"]'
+    selector: a#external-public
+    point:
+      x: 300
+      y: 26
+- wait_for: '[data-testid="html-external-dialog"]'
+- assert_focus_on: '[data-testid="html-external-cancel"]'
+- click: '[data-testid="html-external-target-internal"]'
+- click: '[data-testid="html-external-open"]'
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- assert_browser_requests:
+    path: /b
+    count: 1
+    timeout_sec: 2
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 5
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-active="true"][data-kind="web"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_system_open:
+    url: ${fixture.browser_site_origin}/b
+    log: ${fixture.browser_site_system_log}
+    count: 0
+    timeout_sec: 3
+- assert_no_runtime_errors: null
+- screenshot: browser-r06-mounted-links.png
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
@@ -243,14 +357,123 @@ verification:
     - 60
     - 64
     - 66
+  - id: R4
+    ui_standard:
+    - UI-MNU-08
+    - UI-MNU-10
+    - UI-OTH-04
+    requirement: With only a mounted detached browser group, opening a controlled Markdown link adds one active tab in that detached window; after reattaching, a link in a mounted main-window local HTML tab opens one active web tab in the same group while keeping the local tab, and the loopback controlled link never requests the origin.
+    actions:
+    - 67
+    - 72
+    - 75
+    - 78
+    - 80
+    - 82
+    - 87
+    - 94
+    - 101
+    - 103
+    - 107
+    - 110
+    - 111
+    checkpoints:
+    - step: 69
+      expectation: The detached browser window is shown with the moved group.
+    - step: 71
+      expectation: Exactly two tabs were moved into the detached window.
+    - step: 76
+      expectation: The main window Explorer lists the controlled Markdown document.
+    - step: 77
+      expectation: No controlled /b request reaches the origin before the link click.
+    - step: 79
+      expectation: The controlled Markdown document opens in the main window.
+    - step: 81
+      expectation: The shared link context menu offers the internal-browser action.
+    - step: 83
+      expectation: The one-shot internal override sends exactly one /b request to the origin.
+    - step: 85
+      expectation: Opening the internal link in the detached window leaves the main window Markdown document mounted and intact (it still shows Controlled link).
+    - step: 86
+      expectation: The internal override sends no system-browser open for the controlled URL.
+    - step: 89
+      expectation: The detached window now owns exactly three tabs.
+    - step: 90
+      expectation: Exactly one detached-window tab is active after the link opens.
+    - step: 91
+      expectation: The new active tab shows Page B.
+    - step: 92
+      expectation: The detached address bar shows the controlled /b URL.
+    - step: 93
+      expectation: No duplicate /b request arrives after the mounted link opens.
+    - step: 98
+      expectation: Returning to the main window still shows the original Markdown editor.
+    - step: 99
+      expectation: The original controlled Markdown heading is intact.
+    - step: 100
+      expectation: The original controlled link is still present in the Markdown editor.
+    - step: 102
+      expectation: The Explorer lists the controlled local HTML document.
+    - step: 106
+      expectation: The controlled local HTML document opens as a local tab in the mounted main window and exactly one local tab exists before the local link is clicked.
+    - step: 108
+      expectation: Clicking the public link inside the local HTML frame opens the parent confirmation dialog.
+    - step: 109
+      expectation: The external-link confirmation focuses Cancel initially.
+    - step: 112
+      expectation: Confirming the internal target closes the dialog.
+    - step: 113
+      expectation: The controlled /b URL is requested exactly once in total; clicking the loopback link never reaches the origin.
+    - step: 114
+      expectation: The mounted main window now owns five tabs (three existing web tabs, the local tab plus the public web tab).
+    - step: 115
+      expectation: Exactly one main-window tab is active after the local link opens.
+    - step: 116
+      expectation: The active tab after the local link opens is the new web tab.
+    - step: 117
+      expectation: The local HTML tab remains alongside the new web tab.
+    - step: 118
+      expectation: The local HTML link confirmation dispatches no system-browser open.
+    - step: 121
+      expectation: Mounted-window link opening leaves runtime errors empty.
+    results:
+    - 69
+    - 71
+    - 76
+    - 77
+    - 79
+    - 81
+    - 83
+    - 85
+    - 86
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 98
+    - 99
+    - 100
+    - 102
+    - 106
+    - 108
+    - 109
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
+    - 121
   visual:
   - check: The Markdown table link, shared link menu and link-target radio remain legible in both themes.
     method: manual
     reason: Screenshots support visual review; DOM menu items and dispatch counts own behavior.
   native:
-  - check: In the packaged WebKitGTK shell, the normal link click opens a real browser page and the system target reaches the isolated $BROWSER recorder once per dispatch; native link-target persistence is stored by Core.
+  - check: In the packaged WebKitGTK shell, the normal link click opens a real browser page and the system target reaches the isolated $BROWSER recorder once per dispatch; native link-target persistence is stored by Core. The appended R06 flow also drives a real detached window and a mounted local HTML link with controlled-origin request counts.
     method: automated
-    reason: Native assertions use the same log-based assert_system_open, the browser_site $BROWSER recorder and setting state; the $BROWSER observer is validated when the native QA binary runs.
+    reason: Native assertions use the controlled browser_site origin request log, the isolated $BROWSER/xdg-open recorder and real WebKitGTK windows; browser mode projects the same preferences and stub request counts but cannot certify native window/WebView ownership.
   - check: mailto:, attachment authorization, relative file links and signed Mail combinations are not part of this case.
     method: manual
     reason: TC-BROWSER-012 and the existing terminal/Markdown cases own those preserved paths.

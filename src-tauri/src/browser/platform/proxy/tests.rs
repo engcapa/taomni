@@ -572,3 +572,32 @@ fn target_parsing_and_token_matching_are_strict() {
     assert!(!token.matches_basic(""));
     assert_ne!(token.username, ProxyToken::generate().username);
 }
+
+#[test]
+fn blocked_forwarder_accepts_and_closes_without_forwarding() {
+    let blocker = BlockedForwarder::start().unwrap();
+    assert!(blocker.addr().ip().is_loopback());
+    assert_eq!(blocker.url(), format!("http://{}", blocker.addr()));
+    for request in [
+        "CONNECT example.test:443 HTTP/1.1\r\nHost: example.test:443\r\n\r\n",
+        "GET http://example.test/a HTTP/1.1\r\nHost: example.test\r\n\r\n",
+    ] {
+        let mut stream = TcpStream::connect(blocker.addr()).expect("connect blocker");
+        stream.set_read_timeout(Some(IO_TIMEOUT)).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut buffer = [0u8; 64];
+        match stream.read(&mut buffer) {
+            Ok(0) => {}
+            // Closing a socket with unread request bytes may surface as a
+            // reset on Linux; either way no proxy response is returned.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::ConnectionReset
+                        | std::io::ErrorKind::BrokenPipe
+                        | std::io::ErrorKind::ConnectionAborted
+                ) => {}
+            other => panic!("blocker must close without a proxy response: {other:?}"),
+        }
+    }
+}

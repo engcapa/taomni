@@ -20,8 +20,10 @@ fixtures:
 - file_open_files
 ui_standard:
 - UI-TAB-03
+- UI-TAB-05
 - UI-DST-02
 - UI-DLG-04
+- UI-DLG-10
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -197,6 +199,80 @@ steps:
     equal: 1
 - screenshot: browser-local-html.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- R02_CLOSE_SAVE -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-intent
+    equals: close
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: report.html
+- click: '[data-testid="browser-close-save"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- wait_for: '[data-testid="browser-home"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 0
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- R02_DISCARD -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- click: '[data-testid="browser-close-cancel"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- click: '[data-testid="browser-close-discard"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- wait_for: '[data-testid="browser-home"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 0
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- assert_no_runtime_errors: null
+- screenshot: browser-r02-close-dialog.png
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
@@ -362,8 +438,103 @@ verification:
     - 82
     - 83
     - 85
+  - id: R5
+    ui_standard:
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    requirement: Closing a dirty local HTML tab uses the shared dialog; Cancel preserves the tab and draft, Save writes the draft then closes the tab, and Discard closes without writing the discarded draft.
+    actions:
+    - 86
+    - 88
+    - 89
+    - 90
+    - 92
+    - 97
+    - 105
+    - 107
+    - 111
+    - 113
+    - 114
+    - 115
+    - 117
+    - 118
+    - 120
+    - 125
+    - 126
+    - 127
+    checkpoints:
+    - step: 87
+      expectation: The reopened local tab exposes the source editor in split mode.
+    - step: 91
+      expectation: Editing the source shows the dirty banner.
+    - step: 93
+      expectation: Closing the dirty local tab opens the shared close dialog.
+    - step: 94
+      expectation: Cancel owns initial focus in the close dialog.
+    - step: 95
+      expectation: The close dialog metadata marks a close intent.
+    - step: 96
+      expectation: The close dialog names the dirty report.html path.
+    - step: 98
+      expectation: Save closes the dialog.
+    - step: 99
+      expectation: After saving, closing the last local tab shows the browser new-tab page.
+    - step: 100
+      expectation: No local tab remains after the save close.
+    - step: 101
+      expectation: Save wrote the draft bytes including the close-save marker to disk.
+    - step: 109
+      expectation: Reopening report.html loads the saved bytes in a single local tab.
+    - step: 116
+      expectation: The discarded draft edit shows the dirty banner again.
+    - step: 119
+      expectation: Cancel in the close dialog owns initial focus.
+    - step: 121
+      expectation: Cancel closes the dialog.
+    - step: 122
+      expectation: Cancelling keeps the local tab open.
+    - step: 123
+      expectation: Cancelling keeps the dirty draft and banner visible.
+    - step: 124
+      expectation: Cancelling leaves the saved fixture bytes unchanged.
+    - step: 128
+      expectation: Discard closes the dialog.
+    - step: 129
+      expectation: Discarding the last local tab returns to the browser new-tab page.
+    - step: 130
+      expectation: No local tab remains after discard.
+    - step: 131
+      expectation: Discarding leaves the saved bytes unchanged on disk.
+    - step: 132
+      expectation: Dirty close save/cancel/discard flows leave runtime errors empty.
+    results:
+    - 87
+    - 91
+    - 93
+    - 94
+    - 95
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 109
+    - 116
+    - 119
+    - 121
+    - 122
+    - 123
+    - 124
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
   visual:
-  - check: Local HTML toolbar, badge, banner, device widths and console layout remain legible in both themes.
+  - check: Local HTML toolbar, badge, banner, device widths, close dialog and console layout remain legible in both themes.
     method: manual
     reason: Screenshots support visual review; DOM geometry and byte assertions own behavior.
   native:
@@ -373,3 +544,6 @@ verification:
   - check: Read-only temporary copies (SFTP/mail attachment) and pending restore cards are exercised by TC-FILE-OPEN-049 and TC-BROWSER-005.
     method: manual
     reason: This case covers the normal local path; temporary ownership and restart boundaries live in their own cases.
+  - check: Real dirty-document close coordination (save before close, discard, cancel batch) and native window-exit protection with unsaved local HTML.
+    method: automated
+    reason: The appended R5 flow exercises the shared browser close dialog in both modes with real fixture bytes; window-exit escalation and batch second-doc cancel are covered by TC-BROWSER-002/014 and TC-BROWSER-005, with leave/reload protection tracked separately.

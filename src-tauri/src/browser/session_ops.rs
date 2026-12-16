@@ -12,7 +12,7 @@ use super::model::*;
 use super::network::{EgressMode, resolve_egress};
 use super::preferences;
 use super::policy::validate_web_url;
-use super::service::{BrowserService, EmitJob, Inner, RouteState};
+use super::service::{BrowserService, EmitJob, Inner};
 use super::session::*;
 use super::session_tabs::sync_visible_tab;
 use rusqlite::Connection;
@@ -146,16 +146,11 @@ pub(crate) fn resolve_local_route(
     )
 }
 
-/// Route guard used by navigation-like actions: the current route must be
-/// `Ready`; otherwise the action fails closed with the recorded error.
+/// Route guard used by navigation-like actions and scheduled/pending loads:
+/// delegates to the authoritative fail-closed network admission (vault lock,
+/// route gate version, pending/failed/unresolved routes).
 pub(crate) fn require_route(inner: &Inner) -> Result<super::network::ResolvedEgress, BrowserError> {
-    match &inner.route {
-        RouteState::Ready(route) => Ok(route.clone()),
-        RouteState::Failed(error) => Err(error.clone()),
-        RouteState::Unresolved => {
-            Err(BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unset"))
-        }
-    }
+    inner.admit_network()
 }
 
 fn target_lease_or_create(

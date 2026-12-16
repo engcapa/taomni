@@ -1,19 +1,12 @@
+//! Cross-window transfer Core tests (design §4.2, contract §2/§10.4).
+//!
+//! Original R05 coverage: target layout commit, exclusive ownership, abort,
+//! timeout, merge-back wait/system close, unexpected destruction recovery.
+
+use super::guard_support::*;
 use super::harness::{Harness, LeaseRef};
 use crate::browser::model::*;
 use crate::browser::store::now_ms;
-
-fn layout(width: f64, height: f64, seq: u64) -> BrowserAction {
-    BrowserAction::Layout(LayoutAction {
-        rect: BrowserRect {
-            x: 0.0,
-            y: 40.0,
-            width,
-            height,
-        },
-        visible: true,
-        layout_seq: seq,
-    })
-}
 
 struct DetachedFixture {
     h: Harness,
@@ -40,6 +33,7 @@ fn detached_fixture() -> DetachedFixture {
         BrowserAction::TransferPrepare {
             tab_ids: vec![t2.clone()],
             target: "detached".into(),
+            docs: vec![],
         },
     );
     assert!(prepared.accepted, "prepare failed: {prepared:?}");
@@ -77,6 +71,7 @@ fn detached_transfer_commits_on_target_layout_and_emits_both_windows() {
         BrowserAction::TransferPrepare {
             tab_ids: vec![t2.clone()],
             target: "detached".into(),
+            docs: vec![],
         },
     );
     assert!(prepared.accepted);
@@ -91,7 +86,10 @@ fn detached_transfer_commits_on_target_layout_and_emits_both_windows() {
     for action in [
         BrowserAction::Close { tab_id: t2.clone() },
         BrowserAction::Select { tab_id: t2.clone() },
-        BrowserAction::Navigate { tab_id: t2.clone(), url: "https://example.org/x".into() },
+        BrowserAction::Navigate {
+            tab_id: t2.clone(),
+            url: "https://example.org/x".into(),
+        },
     ] {
         let error = h.apply_err("main", &main_lease, action);
         assert_eq!(error.code, ErrorCode::StaleOwner);
@@ -102,10 +100,21 @@ fn detached_transfer_commits_on_target_layout_and_emits_both_windows() {
     let target_mount = h.open_window(&target_window, "mount-det", Some(&transfer_id));
     assert_eq!(target_mount.group_id, target_group);
     let target_lease = LeaseRef::from_mount(&target_mount);
-    assert!(h.snapshot(&target_window, &target_lease).group.tabs.is_empty());
+    assert!(
+        h.snapshot(&target_window, &target_lease)
+            .group
+            .tabs
+            .is_empty()
+    );
     assert!(h.tab("main", &main_lease, &t2).is_some());
     // Explicit ready before measurement still waits for layout.
-    let ready = h.apply(&target_window, &target_lease, BrowserAction::TransferReady { transfer_id: transfer_id.clone() });
+    let ready = h.apply(
+        &target_window,
+        &target_lease,
+        BrowserAction::TransferReady {
+            transfer_id: transfer_id.clone(),
+        },
+    );
     assert!(ready.accepted);
     assert_eq!(ready.result.unwrap()["committed"], false);
     assert!(h.tab("main", &main_lease, &t2).is_some());
@@ -115,17 +124,28 @@ fn detached_transfer_commits_on_target_layout_and_emits_both_windows() {
     let measured = h.apply(&target_window, &target_lease, layout(900.0, 600.0, 1));
     assert!(measured.accepted);
     let main_snapshot = h.snapshot("main", &main_lease);
-    let main_ids: Vec<&str> = main_snapshot.group.tabs.iter().map(|tab| tab.id.as_str()).collect();
+    let main_ids: Vec<&str> = main_snapshot
+        .group
+        .tabs
+        .iter()
+        .map(|tab| tab.id.as_str())
+        .collect();
     assert_eq!(main_ids.len(), 3); // blank + t1 + t3
     assert!(main_ids.contains(&t1.as_str()));
     assert!(main_ids.contains(&t3.as_str()));
     assert!(!main_ids.contains(&t2.as_str()));
     // Source active tab (t3) was not moved, so the main selection is unchanged.
-    assert_eq!(main_snapshot.group.active_tab_id.as_deref(), Some(t3.as_str()));
+    assert_eq!(
+        main_snapshot.group.active_tab_id.as_deref(),
+        Some(t3.as_str())
+    );
     let target_snapshot = h.snapshot(&target_window, &target_lease);
     assert_eq!(target_snapshot.group.tabs.len(), 1);
     assert_eq!(target_snapshot.group.tabs[0].id, t2);
-    assert_eq!(target_snapshot.group.active_tab_id.as_deref(), Some(t2.as_str()));
+    assert_eq!(
+        target_snapshot.group.active_tab_id.as_deref(),
+        Some(t2.as_str())
+    );
     assert_eq!(target_snapshot.group.tabs[0].phase, TabPhase::Ready);
     assert_eq!(
         target_snapshot.group.tabs[0].committed_url.as_deref(),
@@ -138,16 +158,26 @@ fn detached_transfer_commits_on_target_layout_and_emits_both_windows() {
     assert!(events.iter().any(|event| event.name == "browser://change"
         && event.target == target_window
         && event.payload["kind"] == "snapshot"));
-    assert!(events
-        .iter()
-        .all(|event| event.target == "main" || event.target == target_window));
+    assert!(
+        events
+            .iter()
+            .all(|event| event.target == "main" || event.target == target_window)
+    );
 
     // Ownership is exclusive: the source window cannot touch the moved tab; the
     // target window can.
-    let error = h.apply_err("main", &main_lease, BrowserAction::Close { tab_id: t2.clone() });
+    let error = h.apply_err(
+        "main",
+        &main_lease,
+        BrowserAction::Close { tab_id: t2.clone() },
+    );
     assert_eq!(error.code, ErrorCode::StaleOwner);
     assert_eq!(error.detail_id.as_deref(), Some("owner"));
-    let closed = h.apply(&target_window, &target_lease, BrowserAction::Close { tab_id: t2.clone() });
+    let closed = h.apply(
+        &target_window,
+        &target_lease,
+        BrowserAction::Close { tab_id: t2.clone() },
+    );
     assert!(closed.accepted);
     let target_snapshot = h.snapshot(&target_window, &target_lease);
     assert_eq!(target_snapshot.group.tabs.len(), 1);
@@ -167,29 +197,46 @@ fn transfer_abort_rolls_back_target_and_unlocks_tabs() {
         BrowserAction::TransferPrepare {
             tab_ids: vec![t2.clone()],
             target: "detached".into(),
+            docs: vec![],
         },
     );
     let value = prepared.result.unwrap();
     let transfer_id = value["transferId"].as_str().unwrap().to_string();
     let target_window = value["targetWindow"].as_str().unwrap().to_string();
     h.events();
-    let aborted = h.apply("main", &main_lease, BrowserAction::TransferAbort { transfer_id: transfer_id.clone() });
+    let aborted = h.apply(
+        "main",
+        &main_lease,
+        BrowserAction::TransferAbort {
+            transfer_id: transfer_id.clone(),
+        },
+    );
     assert_eq!(aborted.result.unwrap()["aborted"], true);
     // Source tabs remain and are unlocked; the target group is gone.
     assert!(h.tab("main", &main_lease, &t2).is_some());
     {
         let inner = h.service.lock();
         assert!(inner.session.transfers.is_empty());
-        assert!(inner
-            .session
-            .groups
-            .iter()
-            .all(|group| group.window_label != target_window));
+        assert!(
+            inner
+                .session
+                .groups
+                .iter()
+                .all(|group| group.window_label != target_window)
+        );
     }
-    let selected = h.apply("main", &main_lease, BrowserAction::Select { tab_id: t2.clone() });
+    let selected = h.apply(
+        "main",
+        &main_lease,
+        BrowserAction::Select { tab_id: t2.clone() },
+    );
     assert!(selected.accepted);
     let events = h.events();
-    assert!(events.iter().any(|event| event.name == "browser://close" && event.target == target_window));
+    assert!(
+        events
+            .iter()
+            .any(|event| event.name == "browser://close" && event.target == target_window)
+    );
     let notice = events
         .iter()
         .find(|event| event.payload["kind"] == "notice")
@@ -198,7 +245,11 @@ fn transfer_abort_rolls_back_target_and_unlocks_tabs() {
     assert_eq!(notice.payload["delta"]["code"], "CANCELLED");
     assert_eq!(notice.payload["delta"]["detailId"], "transfer-aborted");
     // Repeated abort is idempotent.
-    let again = h.apply("main", &main_lease, BrowserAction::TransferAbort { transfer_id });
+    let again = h.apply(
+        "main",
+        &main_lease,
+        BrowserAction::TransferAbort { transfer_id },
+    );
     assert_eq!(again.result.unwrap()["already"], true);
 }
 
@@ -215,6 +266,7 @@ fn transfer_timeout_rolls_back_and_notifies_source() {
         BrowserAction::TransferPrepare {
             tab_ids: vec![t2.clone()],
             target: "detached".into(),
+            docs: vec![],
         },
     );
     let value = prepared.result.unwrap();
@@ -232,15 +284,23 @@ fn transfer_timeout_rolls_back_and_notifies_source() {
     assert_eq!(notice.payload["delta"]["detailId"], "transfer-timeout");
     assert_eq!(notice.payload["delta"]["action"], "retry");
     assert!(h.tab("main", &main_lease, &t2).is_some());
-    assert!(h
-        .service
-        .lock()
-        .session
-        .groups
-        .iter()
-        .all(|group| group.window_label != target_window));
+    assert!(
+        h.service
+            .lock()
+            .session
+            .groups
+            .iter()
+            .all(|group| group.window_label != target_window)
+    );
     assert!(h.service.lock().session.transfers.is_empty());
-    assert!(h.apply("main", &main_lease, BrowserAction::Select { tab_id: t2.clone() }).accepted);
+    assert!(
+        h.apply(
+            "main",
+            &main_lease,
+            BrowserAction::Select { tab_id: t2.clone() }
+        )
+        .accepted
+    );
 }
 
 #[test]
@@ -261,6 +321,7 @@ fn merge_back_to_main_waits_for_main_measurement_then_closes_source_window() {
         BrowserAction::TransferPrepare {
             tab_ids: vec![t2.clone()],
             target: "main".into(),
+            docs: vec![],
         },
     );
     assert!(prepared.accepted);
@@ -270,26 +331,42 @@ fn merge_back_to_main_waits_for_main_measurement_then_closes_source_window() {
     // Not committed yet: main has to reveal the browser and measure first.
     assert!(h.tab(&target_window, &target_lease, &t2).is_some());
     let events = h.events();
-    assert!(events.iter().any(|event| event.name == "browser://open-request"
-        && event.target == "main"
-        && event.payload["mode"] == "open"
-        && event.payload["operationId"] == transfer_id.as_str()));
+    assert!(
+        events
+            .iter()
+            .any(|event| event.name == "browser://open-request"
+                && event.target == "main"
+                && event.payload["mode"] == "open"
+                && event.payload["operationId"] == transfer_id.as_str())
+    );
 
     // Main shell switches to browser mode and reports its page rectangle.
     h.events();
     let measured = h.apply("main", &main_lease, layout(1000.0, 650.0, 1));
     assert!(measured.accepted);
     let main_snapshot = h.snapshot("main", &main_lease);
-    let ids: Vec<&str> = main_snapshot.group.tabs.iter().map(|tab| tab.id.as_str()).collect();
+    let ids: Vec<&str> = main_snapshot
+        .group
+        .tabs
+        .iter()
+        .map(|tab| tab.id.as_str())
+        .collect();
     assert_eq!(ids.len(), 4); // blank + t1 + t3 preserved, moved t2 appended
     assert_eq!(ids[3], t2.as_str());
-    assert_eq!(main_snapshot.group.active_tab_id.as_deref(), Some(t2.as_str()));
+    assert_eq!(
+        main_snapshot.group.active_tab_id.as_deref(),
+        Some(t2.as_str())
+    );
     assert_eq!(main_snapshot.group.tabs[3].phase, TabPhase::Ready);
     let events = h.events();
     assert!(events.iter().any(|event| event.name == "browser://change"
         && event.target == "main"
         && event.payload["kind"] == "snapshot"));
-    assert!(events.iter().any(|event| event.name == "browser://close" && event.target == target_window));
+    assert!(
+        events
+            .iter()
+            .any(|event| event.name == "browser://close" && event.target == target_window)
+    );
     // The detached window's lease is stale after its group closed.
     let error = h
         .service
@@ -315,23 +392,38 @@ fn system_close_merges_back_when_main_already_visible() {
     // is already mounted and measured so it commits immediately.
     {
         let mut inner = h.service.lock();
-        let closing = h.service.start_merge_to_main_inner(&mut inner, None, &target_window);
+        let closing = h
+            .service
+            .start_merge_to_main_inner(&mut inner, None, &target_window);
         assert!(!closing);
     }
     h.service.flush();
     let main_snapshot = h.snapshot("main", &main_lease);
-    let ids: Vec<&str> = main_snapshot.group.tabs.iter().map(|tab| tab.id.as_str()).collect();
-    assert!(ids.contains(&t2.as_str()));
-    assert_eq!(main_snapshot.group.active_tab_id.as_deref(), Some(t2.as_str()));
-    let events = h.events();
-    assert!(events.iter().any(|event| event.name == "browser://close" && event.target == target_window));
-    assert!(h
-        .service
-        .lock()
-        .session
-        .groups
+    let ids: Vec<&str> = main_snapshot
+        .group
+        .tabs
         .iter()
-        .all(|group| group.window_label != target_window));
+        .map(|tab| tab.id.as_str())
+        .collect();
+    assert!(ids.contains(&t2.as_str()));
+    assert_eq!(
+        main_snapshot.group.active_tab_id.as_deref(),
+        Some(t2.as_str())
+    );
+    let events = h.events();
+    assert!(
+        events
+            .iter()
+            .any(|event| event.name == "browser://close" && event.target == target_window)
+    );
+    assert!(
+        h.service
+            .lock()
+            .session
+            .groups
+            .iter()
+            .all(|group| group.window_label != target_window)
+    );
 }
 
 #[test]
@@ -346,7 +438,8 @@ fn unexpected_window_destroy_recovers_tabs_as_pending_card() {
     h.events();
     {
         let mut inner = h.service.lock();
-        h.service.handle_window_destroyed(&mut inner, None, &target_window);
+        h.service
+            .handle_window_destroyed(&mut inner, None, &target_window);
     }
     h.service.flush();
     // The restorable page becomes a pending restore card, not a silent replay.
@@ -354,21 +447,33 @@ fn unexpected_window_destroy_recovers_tabs_as_pending_card() {
     let pending = snapshot.pending_restore.expect("recovery card");
     assert_eq!(pending.total_restorable, 1);
     assert_eq!(pending.entries[0].id, t2);
-    assert_eq!(pending.entries[0].url.as_deref(), Some("https://example.org/two"));
+    assert_eq!(
+        pending.entries[0].url.as_deref(),
+        Some("https://example.org/two")
+    );
     let events = h.events();
-    assert!(events.iter().any(|event| event.name == "browser://open-request" && event.target == "main"));
+    assert!(
+        events
+            .iter()
+            .any(|event| event.name == "browser://open-request" && event.target == "main")
+    );
     assert!(events.iter().any(|event| event.name == "browser://change"
         && event.target == "main"
         && event.payload["kind"] == "snapshot"));
-    assert!(h
-        .service
-        .lock()
-        .session
-        .groups
-        .iter()
-        .all(|group| group.window_label != target_window));
+    assert!(
+        h.service
+            .lock()
+            .session
+            .groups
+            .iter()
+            .all(|group| group.window_label != target_window)
+    );
     // Restoring consumes the recovery card and merges the tab into main.
-    let restored = h.apply("main", &main_lease, BrowserAction::SessionRestore { generation: None });
+    let restored = h.apply(
+        "main",
+        &main_lease,
+        BrowserAction::SessionRestore { generation: None },
+    );
     assert_eq!(restored.result.unwrap()["restored"], 1);
     assert!(h.tab("main", &main_lease, &t2).is_some());
     assert!(h.snapshot("main", &main_lease).pending_restore.is_none());
@@ -387,6 +492,7 @@ fn target_window_destroyed_during_prepare_rolls_back() {
         BrowserAction::TransferPrepare {
             tab_ids: vec![t2.clone()],
             target: "detached".into(),
+            docs: vec![],
         },
     );
     let value = prepared.result.unwrap();
@@ -394,7 +500,8 @@ fn target_window_destroyed_during_prepare_rolls_back() {
     h.events();
     {
         let mut inner = h.service.lock();
-        h.service.handle_window_destroyed(&mut inner, None, &target_window);
+        h.service
+            .handle_window_destroyed(&mut inner, None, &target_window);
     }
     h.service.flush();
     let events = h.events();
@@ -404,10 +511,20 @@ fn target_window_destroyed_during_prepare_rolls_back() {
         .expect("rollback notice");
     assert_eq!(notice.target, "main");
     assert_eq!(notice.payload["delta"]["code"], "CANCELLED");
-    assert_eq!(notice.payload["delta"]["detailId"], "transfer-target-closed");
+    assert_eq!(
+        notice.payload["delta"]["detailId"],
+        "transfer-target-closed"
+    );
     assert!(h.tab("main", &main_lease, &t2).is_some());
     assert!(h.service.lock().session.transfers.is_empty());
-    assert!(h.apply("main", &main_lease, BrowserAction::Select { tab_id: t2.clone() }).accepted);
+    assert!(
+        h.apply(
+            "main",
+            &main_lease,
+            BrowserAction::Select { tab_id: t2.clone() }
+        )
+        .accepted
+    );
 }
 
 #[test]
@@ -423,6 +540,7 @@ fn source_window_destroyed_during_prepare_recovers_tabs_and_aborts_target() {
         BrowserAction::TransferPrepare {
             tab_ids: vec![t2.clone()],
             target: "detached".into(),
+            docs: vec![],
         },
     );
     let value = prepared.result.unwrap();
@@ -435,14 +553,20 @@ fn source_window_destroyed_during_prepare_recovers_tabs_and_aborts_target() {
     let inner = h.service.lock();
     // Target transfer is rolled back and target group closed.
     assert!(inner.session.transfers.is_empty());
-    assert!(inner
-        .session
-        .groups
-        .iter()
-        .all(|group| group.window_label != target_window));
+    assert!(
+        inner
+            .session
+            .groups
+            .iter()
+            .all(|group| group.window_label != target_window)
+    );
     // Source tabs become a saved recovery pending set (main window is gone).
     let pending = inner.pending.as_ref().expect("saved recovery pending");
-    let ids: Vec<&str> = pending.entries.iter().map(|entry| entry.id.as_str()).collect();
+    let ids: Vec<&str> = pending
+        .entries
+        .iter()
+        .map(|entry| entry.id.as_str())
+        .collect();
     assert!(ids.contains(&t1.as_str()));
     assert!(ids.contains(&t2.as_str()));
     assert!(inner.session.groups.is_empty());

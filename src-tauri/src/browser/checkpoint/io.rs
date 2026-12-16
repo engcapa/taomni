@@ -3,12 +3,16 @@
 //! All sensitive payloads are sealed with the profile key (`CTX_*` contexts);
 //! only schema/generation/timestamps remain in clear. This module holds the
 //! `HistoryStore` methods; pure payload conversion lives in the parent module.
+//! Mutations that touch both the working row and the pending row run through
+//! the transaction helpers in `txn.rs`.
 
 use super::super::history::HistoryStore;
-use super::super::model::{
-    BrowserError, NoticeDelta, RestoreEntry, RestoreStatus, TabKind, CHECKPOINT_SCHEMA,
-};
+use super::super::model::{BrowserError, CHECKPOINT_SCHEMA};
 use super::super::store::now_ms;
+use super::txn::{
+    self, DecodedPending, DecodedWorking, PendingHeader, WorkingHeader, decode_pending,
+    decode_working, read_pending_header, read_working_header,
+};
 use super::*;
 use rusqlite::{OptionalExtension, params};
 
@@ -19,12 +23,12 @@ impl HistoryStore {
         &mut self,
         checkpoint: &WorkingCheckpoint,
     ) -> Result<SaveWorkingOutcome, BrowserError> {
-        let existing = self.load_working_header()?;
-        if let Some((schema, payload_enc)) = existing.as_ref() {
-            if *schema as u32 > CHECKPOINT_SCHEMA {
-                return Ok(SaveWorkingOutcome::PreservedNewerSchema);
-            }
-            let _ = payload_enc;
+        let existing = read_working_header(&self.conn)?;
+        if existing
+            .as_ref()
+            .is_some_and(|header| header.schema > CHECKPOINT_SCHEMA as i64)
+        {
+            return Ok(SaveWorkingOutcome::PreservedNewerSchema);
         }
         let (payload, extras) = build_working_payload(checkpoint);
         let payload_json =
@@ -42,15 +46,7 @@ impl HistoryStore {
                     // Keep an earlier valid (non-clean) generation if present;
                     // otherwise record a degraded marker for the next launch.
                     if existing.is_none() {
-                        self.write_working_row(
-                            &payload,
-                            "",
-                            "",
-                            Some(&reason),
-                            checkpoint.generation,
-                            true,
-                            now_ms(),
-                        )?;
+                        txn::write_degraded_marker_if_absent(self, checkpoint.generation, &reason)?;
                     }
                     return Ok(SaveWorkingOutcome::Degraded { reason });
                 }
@@ -59,80 +55,31 @@ impl HistoryStore {
         };
         let payload_enc = cipher.seal_text(CTX_WORKING, &payload_json)?;
         let extras_enc = cipher.seal_text(CTX_EXTRAS, &extras_json)?;
-        self.write_working_row(
-            &payload,
-            &payload_enc,
-            &extras_enc,
-            None,
-            checkpoint.generation,
-            checkpoint.clean_exit,
-            now_ms(),
-        )?;
-        Ok(SaveWorkingOutcome::Saved)
-    }
-
-    fn load_working_header(&self) -> Result<Option<(i64, String)>, BrowserError> {
-        self.conn
-            .query_row(
-                "SELECT schema, payload_enc FROM checkpoints WHERE id = 1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()
-            .map_err(|_| storage("checkpoint-read"))
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn write_working_row(
-        &self,
-        _payload: &WebCheckpoint,
-        payload_enc: &str,
-        extras_enc: &str,
-        degraded: Option<&str>,
-        generation: u64,
-        clean_exit: bool,
-        updated_at: u64,
-    ) -> Result<(), BrowserError> {
-        self.conn
-            .execute(
-                "INSERT INTO checkpoints (id, schema, generation, clean_exit, payload_enc, extras_enc, degraded, updated_at)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                 ON CONFLICT(id) DO UPDATE SET
-                    schema = excluded.schema,
-                    generation = excluded.generation,
-                    clean_exit = excluded.clean_exit,
-                    payload_enc = excluded.payload_enc,
-                    extras_enc = excluded.extras_enc,
-                    degraded = excluded.degraded,
-                    updated_at = excluded.updated_at",
-                params![
-                    CHECKPOINT_SCHEMA as i64,
-                    generation as i64,
-                    clean_exit as i64,
-                    payload_enc,
-                    extras_enc,
-                    degraded,
-                    updated_at as i64,
-                ],
-            )
-            .map_err(|_| storage("checkpoint-write"))?;
-        Ok(())
+        txn::save_working_tx(self, checkpoint, &cipher, &payload_enc, &extras_enc)
     }
 
     /// Read the previous working generation and any separately stored pending
-    /// restore records, merge them by page ID (and canonical target), and leave
-    /// at most one pending generation in the database.
+    /// restore records, merge them by page ID (and canonical target), and
+    /// atomically replace the pending row while deleting the consumed working
+    /// row in one SQLite transaction.
     pub fn load_startup(&mut self, now_ms: u64) -> Result<StartupRestore, BrowserError> {
-        let _ = now_ms;
         let mut notices = Vec::new();
         let mut key_blocked = false;
 
         // 1. Previously deferred restore set, if any.
-        let mut pending = match self.load_pending()? {
-            OkSome(data) => data,
-            KeyUnavailable => {
+        let (pending_lookup, pending_snapshot) = self.load_pending_with_snapshot()?;
+        let mut pending_newer_schema = false;
+        let mut pending = match pending_lookup {
+            PendingLookup::Ok(Some(data)) => Some(data),
+            PendingLookup::Ok(None) => None,
+            PendingLookup::KeyUnavailable => {
                 key_blocked = true;
                 notices.push(notice("STORAGE_FAILED", "key-unavailable", Some("retry")));
+                None
+            }
+            PendingLookup::NewerSchema => {
+                pending_newer_schema = true;
+                notices.push(notice("STORAGE_FAILED", "checkpoint-schema", Some("retry")));
                 None
             }
         };
@@ -142,42 +89,28 @@ impl HistoryStore {
         }
 
         // 2. Working generation from the previous run.
-        let row: Option<(i64, i64, i64, String, String, Option<String>)> = self
-            .conn
-            .query_row(
-                "SELECT schema, generation, clean_exit, payload_enc, extras_enc, degraded
-                 FROM checkpoints WHERE id = 1",
-                [],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        row.get(5)?,
-                    ))
-                },
-            )
-            .optional()
-            .map_err(|_| storage("checkpoint-read"))?;
+        let working_header = read_working_header(&self.conn)?;
         let mut consumed_generation = 0u64;
-        if let Some((schema, generation, _clean_exit, payload_enc, extras_enc, degraded)) = row {
-            consumed_generation = generation.max(0) as u64;
-            if schema as u32 > CHECKPOINT_SCHEMA {
+        let mut delete_working: Option<WorkingHeader> = None;
+        let mut write_pending: Option<PendingData> = None;
+        let mut clear_pending_row = false;
+
+        if let Some(header) = working_header {
+            consumed_generation = header.generation.max(0) as u64;
+            if header.schema > CHECKPOINT_SCHEMA as i64 {
                 // Newer version data is preserved untouched and not interpreted.
                 notices.push(notice("STORAGE_FAILED", "checkpoint-schema", None));
-            } else if let Some(reason) = degraded {
-                let _ = self.delete_working_row();
+            } else if let Some(reason) = header.degraded.clone() {
                 notices.push(notice("STORAGE_FAILED", &reason, Some("retry")));
+                delete_working = Some(header);
+            } else if pending_newer_schema {
+                // Never overwrite a newer-version pending row: keep both rows.
             } else if key_blocked {
                 // Keep the encrypted row for a later run once the key is fixed.
-                notices.push(notice("STORAGE_FAILED", "key-unavailable", Some("retry")));
             } else {
-                let opened = self.open_working(&payload_enc, &extras_enc);
-                match opened {
+                match self.open_working(&header, consumed_generation) {
                     Ok(Some(fresh)) => {
-                        let _ = self.delete_working_row();
+                        delete_working = Some(header);
                         let merged = match pending.take() {
                             Some(existing) if !fresh.entries.is_empty() => {
                                 Some(merge_pending(Some(existing), fresh))
@@ -187,42 +120,54 @@ impl HistoryStore {
                             None => None,
                         };
                         pending = merged.filter(|data| data.restorable_count() > 0);
-                        if let Some(data) = pending.as_ref() {
-                            if let Err(error) = self.save_pending(data) {
-                                notices.push(notice(
-                                    "STORAGE_FAILED",
-                                    error.detail_id.as_deref().unwrap_or("checkpoint-write"),
-                                    Some("retry"),
-                                ));
-                            }
-                        } else if self.has_pending_row() {
-                            let _ = self.clear_pending();
+                        if let Some(data) = pending.clone() {
+                            write_pending = Some(data);
                         }
                     }
                     Ok(None) => {
                         // Corrupt record was isolated; readable pending set survives.
                         notices.push(notice("STORAGE_FAILED", "checkpoint-corrupt", None));
+                        delete_working = Some(header);
                     }
-                    Err(error) => {
-                        if key_problem(&error) {
-                            notices.push(notice(
-                                "STORAGE_FAILED",
-                                error.detail_id.as_deref().unwrap_or("key-unavailable"),
-                                Some("retry"),
-                            ));
-                        } else {
-                            notices.push(notice("STORAGE_FAILED", "checkpoint-corrupt", None));
-                        }
+                    Err(error) if key_problem(&error) => {
+                        // Key unavailable while opening the working row: keep the
+                        // encrypted row and the readable pending set untouched.
+                        notices.push(notice(
+                            "STORAGE_FAILED",
+                            error.detail_id.as_deref().unwrap_or("key-unavailable"),
+                            Some("retry"),
+                        ));
+                    }
+                    Err(_) => {
+                        notices.push(notice("STORAGE_FAILED", "checkpoint-corrupt", None));
                     }
                 }
             }
         }
 
         // Drop pending sets that contain no restorable entry; nothing to prompt.
-        if pending.as_ref().is_some_and(|data| data.restorable_count() == 0) {
-            pending = None;
-            let _ = self.clear_pending();
+        // Rows belonging to a newer schema or an unavailable key stay untouched.
+        if !pending_newer_schema && !key_blocked {
+            let should_drop = pending
+                .as_ref()
+                .is_none_or(|data| data.restorable_count() == 0);
+            if should_drop {
+                pending = None;
+                if pending_snapshot.is_some() {
+                    clear_pending_row = true;
+                }
+            }
         }
+
+        txn::apply_startup_migration(
+            self,
+            pending_snapshot.as_ref(),
+            delete_working.as_ref(),
+            write_pending.as_ref(),
+            clear_pending_row,
+            now_ms,
+        )?;
+
         let working_generation = consumed_generation
             .max(pending.as_ref().map(|data| data.generation).unwrap_or(0))
             .saturating_add(1);
@@ -237,58 +182,25 @@ impl HistoryStore {
     /// corrupt record; `Err` with a key error leaves the row in place.
     fn open_working(
         &mut self,
-        payload_enc: &str,
-        extras_enc: &str,
+        header: &WorkingHeader,
+        expected_generation: u64,
     ) -> Result<Option<PendingData>, BrowserError> {
-        if payload_enc.is_empty() && extras_enc.is_empty() {
+        if header.payload_enc.is_empty() && header.extras_enc.is_empty() {
             return Ok(Some(PendingData::new(0, Vec::new(), None)));
         }
         let cipher = self.ensure_cipher(false)?.clone();
-        let payload_json = match cipher.open_text(CTX_WORKING, payload_enc) {
-            Ok(text) => text,
-            Err(error) if key_problem(&error) => return Err(error),
-            Err(_) => {
-                self.isolate_corrupt("checkpoint", payload_enc, "decrypt");
-                return Ok(None);
+        match decode_working(
+            &cipher,
+            &header.payload_enc,
+            &header.extras_enc,
+            expected_generation,
+        ) {
+            DecodedWorking::Data(data) => Ok(Some(data)),
+            DecodedWorking::Corrupt(reason) => {
+                txn::isolate_corrupt_on(&self.conn, "checkpoint", &header.payload_enc, reason)?;
+                Ok(None)
             }
-        };
-        let payload: WebCheckpoint = match serde_json::from_str(&payload_json) {
-            Ok(payload) => payload,
-            Err(_) => {
-                self.isolate_corrupt("checkpoint", payload_enc, "decode");
-                return Ok(None);
-            }
-        };
-        if payload.schema > CHECKPOINT_SCHEMA {
-            self.isolate_corrupt("checkpoint", payload_enc, "schema");
-            return Ok(None);
         }
-        let extras = if extras_enc.is_empty() {
-            CheckpointExtras::default()
-        } else {
-            match cipher.open_text(CTX_EXTRAS, extras_enc) {
-                Ok(text) => serde_json::from_str::<CheckpointExtras>(&text).unwrap_or_default(),
-                Err(error) if key_problem(&error) => return Err(error),
-                Err(_) => CheckpointExtras::default(),
-            }
-        };
-        Ok(Some(entries_from_working(&payload, &extras)))
-    }
-
-    fn delete_working_row(&self) -> Result<(), BrowserError> {
-        self.conn
-            .execute("DELETE FROM checkpoints WHERE id = 1", [])
-            .map_err(|_| storage("checkpoint-write"))?;
-        Ok(())
-    }
-
-    fn has_pending_row(&self) -> bool {
-        self.conn
-            .query_row("SELECT 1 FROM pending_restore WHERE id = 1", [], |_| Ok(()))
-            .optional()
-            .ok()
-            .flatten()
-            .is_some()
     }
 
     fn take_flag(&self, key: &str) -> Option<String> {
@@ -316,76 +228,59 @@ impl HistoryStore {
         let json = serde_json::to_string(pending).map_err(|_| storage("checkpoint-encode"))?;
         let cipher = self.ensure_cipher(true)?.clone();
         let payload_enc = cipher.seal_text(CTX_PENDING, &json)?;
-        self.conn
-            .execute(
-                "INSERT INTO pending_restore (id, schema, generation, payload_enc, updated_at)
-                 VALUES (1, ?1, ?2, ?3, ?4)
-                 ON CONFLICT(id) DO UPDATE SET
-                    schema = excluded.schema,
-                    generation = excluded.generation,
-                    payload_enc = excluded.payload_enc,
-                    updated_at = excluded.updated_at",
-                params![
-                    CHECKPOINT_SCHEMA as i64,
-                    pending.generation as i64,
-                    payload_enc,
-                    now_ms() as i64,
-                ],
-            )
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|_| storage("checkpoint-write"))?;
+        if read_pending_header(&tx)?.is_some_and(|header| header.schema > CHECKPOINT_SCHEMA as i64)
+        {
+            return Err(storage("checkpoint-schema"));
+        }
+        txn::write_pending_row(&tx, pending.generation, &payload_enc, now_ms())?;
+        tx.commit().map_err(|_| storage("checkpoint-write"))?;
         Ok(())
     }
 
     /// Load the pending restore set. Returns `KeyUnavailable` (without touching
     /// the row) when the local key cannot be used, so a later run can recover
-    /// it; corrupt records are isolated and returned as `Ok(None)`.
+    /// it; corrupt records are isolated and returned as `Ok(None)`; newer
+    /// schema rows are left untouched and reported as `NewerSchema`.
     pub fn load_pending(&mut self) -> Result<PendingLookup, BrowserError> {
-        let row: Option<(i64, i64, String)> = self
-            .conn
-            .query_row(
-                "SELECT schema, generation, payload_enc FROM pending_restore WHERE id = 1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .optional()
-            .map_err(|_| storage("checkpoint-read"))?;
-        let Some((schema, _generation, payload_enc)) = row else {
-            return Ok(PendingLookup::Ok(None));
+        let (lookup, _snapshot) = self.load_pending_with_snapshot()?;
+        Ok(lookup)
+    }
+
+    fn load_pending_with_snapshot(
+        &mut self,
+    ) -> Result<(PendingLookup, Option<PendingHeader>), BrowserError> {
+        let Some(header) = read_pending_header(&self.conn)? else {
+            return Ok((PendingLookup::Ok(None), None));
         };
-        if schema as u32 > CHECKPOINT_SCHEMA {
-            return Ok(PendingLookup::Ok(None));
+        if header.schema > CHECKPOINT_SCHEMA as i64 {
+            return Ok((PendingLookup::NewerSchema, Some(header)));
         }
         let cipher = match self.ensure_cipher(false) {
             Ok(cipher) => cipher.clone(),
-            Err(error) if key_problem(&error) => return Ok(PendingLookup::KeyUnavailable),
+            Err(error) if key_problem(&error) => {
+                return Ok((PendingLookup::KeyUnavailable, Some(header)));
+            }
             Err(error) => return Err(error),
         };
-        let json = match cipher.open_text(CTX_PENDING, &payload_enc) {
-            Ok(json) => json,
-            Err(error) if key_problem(&error) => return Ok(PendingLookup::KeyUnavailable),
-            Err(_) => {
-                self.isolate_corrupt("pending_restore", &payload_enc, "decrypt");
-                let _ = self.clear_pending();
-                let _ = self.set_flag("pending_notice", "checkpoint-corrupt");
-                return Ok(PendingLookup::Ok(None));
+        match decode_pending(&cipher, &header.payload_enc) {
+            DecodedPending::Data(data) => Ok((PendingLookup::Ok(Some(data)), Some(header))),
+            DecodedPending::Corrupt(reason) => {
+                self.record_pending_corrupt(&header.payload_enc, reason)?;
+                Ok((PendingLookup::Ok(None), None))
             }
-        };
-        let parsed: Result<PendingData, _> = serde_json::from_str(&json);
-        let data: PendingData = match parsed {
-            Ok(data) if data.schema <= CHECKPOINT_SCHEMA => data,
-            _ => {
-                self.isolate_corrupt("pending_restore", &payload_enc, "decode");
-                let _ = self.clear_pending();
-                let _ = self.set_flag("pending_notice", "checkpoint-corrupt");
-                return Ok(PendingLookup::Ok(None));
-            }
-        };
-        Ok(PendingLookup::Ok(Some(data)))
+        }
     }
 
     pub fn clear_pending(&mut self) -> Result<(), BrowserError> {
         self.conn
-            .execute("DELETE FROM pending_restore WHERE id = 1", [])
+            .execute(
+                "DELETE FROM pending_restore WHERE id = 1 AND schema <= ?1",
+                params![CHECKPOINT_SCHEMA as i64],
+            )
             .map_err(|_| storage("checkpoint-clear"))?;
         Ok(())
     }
@@ -418,7 +313,7 @@ impl HistoryStore {
         Ok(())
     }
 
-    pub fn site_clear_pending(&mut self) -> bool {
+    pub fn site_clear_pending(&self) -> bool {
         self.take_flag_peek("site_clear_pending").is_some()
     }
 
@@ -446,28 +341,29 @@ impl HistoryStore {
     }
 }
 
-/// Small wrapper so `load_startup` can distinguish a missing key (keep the
-/// encrypted row) from a genuinely absent pending set.
+/// Small wrapper so `load_startup` can distinguish a missing/newer key from a
+/// genuinely absent pending set.
 pub enum PendingLookup {
     Ok(Option<PendingData>),
     KeyUnavailable,
+    NewerSchema,
 }
 
 impl PendingLookup {
-    /// True only when no pending set exists; an unavailable key is not "none".
+    /// True only when no pending set exists; an unavailable key or newer schema
+    /// row is not "none".
     pub fn is_none(&self) -> bool {
         matches!(self, Self::Ok(None))
     }
 
-    /// Test convenience: unwrap the decrypted option, panicking on key loss.
+    /// Test convenience: unwrap the decrypted option, panicking on key loss or
+    /// a newer-schema row.
     #[cfg(test)]
     pub fn unwrap(self) -> Option<PendingData> {
         match self {
             Self::Ok(value) => value,
             Self::KeyUnavailable => panic!("pending key unavailable"),
+            Self::NewerSchema => panic!("pending schema newer than supported"),
         }
     }
 }
-
-use PendingLookup::{KeyUnavailable, Ok as OkSome};
-

@@ -1,23 +1,29 @@
 //! Cross-window transfer transactions and window lifecycle (design §4.2,
-//! contract §2/§10.4).
+//! contract §2/§10.4; review R05).
 //!
-//! Order: prepare (lock selected tabs, create/locate target group + window) →
-//! target mounts and measures → commit (move native views, update ownership,
-//! bump revision, emit snapshots to both windows, remove source projection) or
-//! rollback on failure/cancel/target-close/10 s timeout. System close of a
-//! detached window merges its tabs back to the main window; app exit never
-//! merges window by window.
+//! Order: prepare (validate + freeze selected tabs/docs, create/locate target
+//! group + window) → target mounts and measures → commit (see
+//! `transfer_ops.rs`: native-view subset move, logical ownership handoff,
+//! local-grant handoff, snapshot/focus updates) or rollback on
+//! failure/cancel/target-close/10 s timeout. System close of a detached window
+//! merges its tabs back to the main window; app exit never merges window by
+//! window.
 
 use super::checkpoint::CheckpointGroup;
+use super::close_guard::{
+    TransferGuard, close_busy, dirty_json, freeze_tabs, item_json, leave_json, probe_leave_for,
+    validate_transfer_docs, with_guards,
+};
 use super::model::*;
-use super::service::{BrowserService, EmitJob, Inner};
+use super::service::{BrowserService, Inner};
 use super::session::*;
-use super::session_ops::{ActionCtx, stale};
-use super::session_tabs::sync_visible_tab;
+use super::session_ops::{ActionCtx, ensure_unlocked, locate_owned_tab, stale};
 use super::store::now_ms;
+use super::transfer_ops::{current_plan, validate_transfer_frozen};
+use super::view_transport::LeaveItem;
+use super::view_transport::inner_transport;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
-
+use tauri::AppHandle;
 
 /// Recover a destroyed window's tabs as restore entries without replaying any
 /// request: blank tabs are dropped and unsafe/POST pages become unrestorable.
@@ -46,6 +52,9 @@ pub(crate) fn notice_for(reason: &str) -> NoticeDelta {
         "transfer-move-failed" => ("UNAVAILABLE", "transfer-failed", true),
         "transfer-target-closed" => ("CANCELLED", "transfer-target-closed", true),
         "transfer-restart-required" => ("UNSUPPORTED", "transfer-restart-required", false),
+        "transfer-missing-view" => ("UNAVAILABLE", "transfer-missing-view", true),
+        "transfer-stale" => ("CANCELLED", "transfer-stale", true),
+        "transfer-leave-changed" => ("CANCELLED", "transfer-leave-changed", true),
         other => ("CANCELLED", other, true),
     };
     NoticeDelta {
@@ -76,8 +85,8 @@ pub(crate) fn spawn_timeout(service: &Arc<BrowserService>, transfer_id: &str) {
     if service.app_handle().is_none() {
         return;
     }
+    let _ = transfer_id;
     let weak = Arc::downgrade(service);
-    let id = transfer_id.to_string();
     let _ = std::thread::Builder::new()
         .name("browser-transfer-timeout".into())
         .spawn(move || {
@@ -96,6 +105,7 @@ impl BrowserService {
         ctx: &ActionCtx,
         tab_ids: &[String],
         target: &str,
+        docs: &[LocalDocSnapshot],
     ) -> Result<BrowserApplyResult, BrowserError> {
         if tab_ids.is_empty() || tab_ids.len() > 64 {
             return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("transfer-tabs"));
@@ -103,14 +113,20 @@ impl BrowserService {
         let mut unique: Vec<String> = Vec::new();
         for id in tab_ids {
             if id.is_empty() || unique.contains(id) {
-                return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("transfer-tabs"));
+                return Err(
+                    BrowserError::new(ErrorCode::Unsupported, false).detail("transfer-tabs")
+                );
             }
             unique.push(id.clone());
         }
         let target_kind = match target {
             "detached" => GroupKind::Detached,
             "main" => GroupKind::Main,
-            _ => return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("transfer-target")),
+            _ => {
+                return Err(
+                    BrowserError::new(ErrorCode::Unsupported, false).detail("transfer-target")
+                );
+            }
         };
         let source_group = inner
             .session
@@ -121,8 +137,11 @@ impl BrowserService {
             return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("same-window"));
         }
         for tab_id in &unique {
-            super::session_ops::locate_owned_tab(inner, &ctx.group_id, tab_id)?;
-            super::session_ops::ensure_unlocked(inner, tab_id)?;
+            locate_owned_tab(inner, &ctx.group_id, tab_id)?;
+            ensure_unlocked(inner, tab_id)?;
+        }
+        if close_busy(self, &ctx.window) {
+            return Err(stale("close-busy"));
         }
         if inner
             .session
@@ -132,6 +151,30 @@ impl BrowserService {
         {
             return Err(stale("transfer-busy"));
         }
+        // Freeze and validate the logical set + shell document decisions before
+        // creating any target window/group so failure leaves no trace.
+        let frozen = freeze_tabs(inner, &ctx.group_id, &unique)?;
+        let frozen_docs = validate_transfer_docs(&frozen, docs)?;
+        let transport = inner_transport(self, inner);
+        let current: Vec<TabState> = frozen
+            .iter()
+            .filter_map(|tab| inner.session.tab(&tab.tab_id).cloned())
+            .collect();
+        let plan = current_plan(transport.as_ref(), &frozen, &current);
+        let destructive = plan.requires_reload_confirm;
+        let (leave, platform_leave_supported): (Vec<LeaveItem>, bool) =
+            if destructive && transport.engine_present() {
+                let reload_tabs: Vec<super::close_guard::FrozenTab> = frozen
+                    .iter()
+                    .filter(|tab| plan.reload_ids.iter().any(|id| id == &tab.tab_id))
+                    .cloned()
+                    .collect();
+                let probe = probe_leave_for(transport.as_ref(), &reload_tabs);
+                (probe.items, probe.supported)
+            } else {
+                (Vec::new(), true)
+            };
+        let created_at = now_ms();
         let transfer_id = new_id("xfer");
         let operation_id = transfer_id.clone();
         let (target_window, target_group_id, created_target_window, created_target_group) =
@@ -181,11 +224,10 @@ impl BrowserService {
             .active_tab_id
             .clone()
             .filter(|id| unique.contains(id));
-        let target_mounted = inner
-            .session
-            .leases
-            .iter()
-            .any(|lease| lease.window_label == target_window && lease.group_id == target_group_id);
+        let target_mounted =
+            inner.session.leases.iter().any(|lease| {
+                lease.window_label == target_window && lease.group_id == target_group_id
+            });
         inner.session.transfers.push(TransferState {
             id: transfer_id.clone(),
             operation_id: operation_id.clone(),
@@ -194,15 +236,36 @@ impl BrowserService {
             target_window: target_window.clone(),
             target_group_id: target_group_id.clone(),
             target_kind,
-            tab_ids: unique,
+            tab_ids: unique.clone(),
             source_active_id,
             phase: TransferPhase::Preparing,
             target_mounted,
             target_ready_signal: false,
-            created_at: now_ms(),
+            created_at,
             created_target_window,
             created_target_group,
             close_source_on_commit: false,
+        });
+        with_guards(self, |store| {
+            store.transfer_guards.push(TransferGuard {
+                transfer_id: transfer_id.clone(),
+                source_window: ctx.window.clone(),
+                target_window: target_window.clone(),
+                target_group_id: target_group_id.clone(),
+                tab_ids: unique.clone(),
+                frozen: frozen.clone(),
+                docs: frozen_docs.clone(),
+                requires_reload_confirm: plan.requires_reload_confirm,
+                reload_tab_ids: plan.reload_ids.clone(),
+                stay_tab_ids: plan.stay_ids.clone(),
+                confirmed_reload: false,
+                leave: leave.clone(),
+                platform_leave_supported,
+                confirmed_leave: Vec::new(),
+                merge_back: false,
+                moved_view_ids: Vec::new(),
+                created_at,
+            });
         });
         if target_kind == GroupKind::Main {
             self.push_open_request(
@@ -223,6 +286,11 @@ impl BrowserService {
         }
         spawn_timeout(self, &transfer_id);
         let revision = inner.session.revision;
+        let items: Vec<serde_json::Value> = frozen
+            .iter()
+            .enumerate()
+            .map(|(order, tab)| item_json(tab, order, &frozen_docs))
+            .collect();
         Ok(BrowserApplyResult::with_result(
             revision,
             serde_json::json!({
@@ -231,6 +299,15 @@ impl BrowserService {
                 "targetWindow": target_window,
                 "targetGroupId": target_group_id,
                 "target": target,
+                "tabIds": unique,
+                "items": items,
+                "dirty": dirty_json(&frozen_docs),
+                "requiresReloadConfirm": plan.requires_reload_confirm,
+                "reloadTabIds": plan.reload_ids,
+                "stayTabIds": plan.stay_ids,
+                "leave": leave_json(&leave),
+                "platformLeaveSupported": platform_leave_supported,
+                "destructive": destructive,
             }),
         ))
     }
@@ -252,7 +329,12 @@ impl BrowserService {
         if transfer.source_window != ctx.window && transfer.target_window != ctx.window {
             return Err(stale("transfer-owner"));
         }
-        if let Some(entry) = inner.session.transfers.iter_mut().find(|t| t.id == transfer_id) {
+        if let Some(entry) = inner
+            .session
+            .transfers
+            .iter_mut()
+            .find(|t| t.id == transfer_id)
+        {
             entry.target_ready_signal = true;
         }
         if let Some(current) = inner.session.transfer(transfer_id).cloned() {
@@ -291,6 +373,118 @@ impl BrowserService {
         Ok(BrowserApplyResult::with_result(
             revision,
             serde_json::json!({ "aborted": true }),
+        ))
+    }
+
+    /// Confirm destructive reload impact (and any reported leave protection)
+    /// for a prepared transfer; releases a commit that was waiting for it.
+    pub(crate) fn act_transfer_confirm(
+        self: &Arc<Self>,
+        inner: &mut Inner,
+        app: Option<&AppHandle>,
+        ctx: &ActionCtx,
+        transfer_id: &str,
+        confirmed_leave: &[String],
+    ) -> Result<BrowserApplyResult, BrowserError> {
+        let Some(transfer) = inner.session.transfer(transfer_id).cloned() else {
+            let revision = inner.session.revision;
+            return Ok(BrowserApplyResult::with_result(
+                revision,
+                serde_json::json!({
+                    "transferId": transfer_id,
+                    "confirmed": true,
+                    "blocked": false,
+                    "already": true,
+                    "committed": true,
+                }),
+            ));
+        };
+        if transfer.source_window != ctx.window && transfer.target_window != ctx.window {
+            return Err(stale("transfer-owner"));
+        }
+        let Some(guard) = with_guards(self, |store| {
+            store
+                .transfer_guards
+                .iter()
+                .find(|guard| guard.transfer_id == transfer_id)
+                .cloned()
+        }) else {
+            return Err(stale("transfer-stale"));
+        };
+        let current_tabs = match validate_transfer_frozen(inner, &transfer, &guard) {
+            Ok(tabs) => tabs,
+            Err(error) => {
+                self.rollback_transfer_locked(
+                    inner,
+                    app,
+                    transfer_id,
+                    "transfer-stale",
+                    Some(error),
+                );
+                return Err(stale("transfer-stale"));
+            }
+        };
+        let transport = inner_transport(self, inner);
+        let plan = current_plan(transport.as_ref(), &guard.frozen, &current_tabs);
+        let live = transport.live_move() || !transport.engine_present();
+        let mut leave = guard.leave.clone();
+        let mut platform_leave_supported = guard.platform_leave_supported;
+        if !live && !plan.reload_ids.is_empty() && transport.engine_present() {
+            let reload_tabs: Vec<super::close_guard::FrozenTab> = guard
+                .frozen
+                .iter()
+                .filter(|tab| plan.reload_ids.iter().any(|id| id == &tab.tab_id))
+                .cloned()
+                .collect();
+            let probe = probe_leave_for(transport.as_ref(), &reload_tabs);
+            if probe.supported && !super::close_guard::leave_covered(&probe, confirmed_leave) {
+                let revision = inner.session.revision;
+                return Ok(BrowserApplyResult::with_result(
+                    revision,
+                    serde_json::json!({
+                        "transferId": transfer_id,
+                        "confirmed": false,
+                        "blocked": true,
+                        "leave": leave_json(&probe.items),
+                        "platformLeaveSupported": true,
+                        "committed": false,
+                    }),
+                ));
+            }
+            if probe.supported {
+                leave = probe.items.clone();
+            }
+            platform_leave_supported = probe.supported;
+        }
+        with_guards(self, |store| {
+            if let Some(guard) = store
+                .transfer_guards
+                .iter_mut()
+                .find(|guard| guard.transfer_id == transfer_id)
+            {
+                guard.confirmed_reload = true;
+                guard.confirmed_leave = confirmed_leave.to_vec();
+                guard.leave = leave;
+                guard.platform_leave_supported = platform_leave_supported;
+                guard.requires_reload_confirm = plan.requires_reload_confirm;
+                guard.reload_tab_ids = plan.reload_ids.clone();
+                guard.stay_tab_ids = plan.stay_ids.clone();
+            }
+        });
+        if let Some(current) = inner.session.transfer(transfer_id).cloned() {
+            if transfer_ready_now(inner, &current) {
+                self.commit_transfer(inner, app, transfer_id);
+            }
+        }
+        let revision = inner.session.revision;
+        Ok(BrowserApplyResult::with_result(
+            revision,
+            serde_json::json!({
+                "transferId": transfer_id,
+                "confirmed": true,
+                "blocked": false,
+                "committed": inner.session.transfer(transfer_id).is_none(),
+            }),
         ))
     }
 
@@ -375,184 +569,7 @@ impl BrowserService {
         app: Option<&AppHandle>,
         transfer_id: &str,
     ) {
-        let Some(transfer) = inner.session.transfer(transfer_id).cloned() else {
-            return;
-        };
-        let Some(layout) = inner
-            .session
-            .group(&transfer.target_group_id)
-            .and_then(|group| group.layout.clone())
-        else {
-            return;
-        };
-        // Move native views. Without live move only safe replayable GET pages
-        // move; anything else stays in the source window with a notice.
-        let mut moved_ids: Vec<String> = Vec::new();
-        let driver = inner.driver.clone();
-        if let Some(driver) = driver.as_ref() {
-            if driver.caps().live_move {
-                match driver.move_views(
-                    &transfer.tab_ids,
-                    &transfer.target_window,
-                    layout.rect.clone(),
-                    layout.visible,
-                ) {
-                    Ok(()) => moved_ids = transfer.tab_ids.clone(),
-                    Err(error) => {
-                        self.rollback_transfer_locked(
-                            inner,
-                            app,
-                            transfer_id,
-                            "transfer-move-failed",
-                            Some(error),
-                        );
-                        return;
-                    }
-                }
-            } else {
-                for tab_id in &transfer.tab_ids {
-                    let moveable = inner.session.tab(tab_id).is_some_and(|tab| {
-                        tab.kind == TabKind::Web
-                            && is_get_method(tab.committed_method.as_deref())
-                            && (tab.committed_url.is_some() || tab.pending_url.is_some())
-                    });
-                    if moveable {
-                        driver.destroy_view(tab_id);
-                        moved_ids.push(tab_id.clone());
-                    }
-                }
-            }
-        } else {
-            moved_ids = transfer.tab_ids.clone();
-        }
-        if moved_ids.is_empty() {
-            self.rollback_transfer_locked(
-                inner,
-                app,
-                transfer_id,
-                "transfer-restart-required",
-                None,
-            );
-            return;
-        }
-        let Some(source) = inner.session.group(&transfer.source_group_id).cloned() else {
-            self.rollback_transfer_locked(inner, app, transfer_id, "transfer-aborted", None);
-            return;
-        };
-        let source_active_index = source.active_index();
-        let source_active_id = source.active_tab_id.clone();
-        let mut remaining: Vec<TabState> = Vec::new();
-        let mut moved_tabs: Vec<TabState> = Vec::new();
-        for tab in source.tabs.clone() {
-            if moved_ids.contains(&tab.id) {
-                moved_tabs.push(tab);
-            } else {
-                remaining.push(tab);
-            }
-        }
-        // Moving a local HTML tab to another window invalidates its old
-        // window-bound grant/session: the target requires a fresh grant.
-        for tab in &mut moved_tabs {
-            if tab.kind == TabKind::Local {
-                if let Some(local) = tab.local.as_mut() {
-                    if let Some(local_service) = inner.local.clone() {
-                        let _ = local_service.close_tab(&tab.id, &transfer.source_window);
-                    }
-                    local.preview = None;
-                    local.needs_open = true;
-                    local.allow_network = false;
-                    local.proxy_mode = None;
-                    local.identity_key = None;
-                    tab.phase = TabPhase::Deferred;
-                    tab.error = None;
-                    tab.nav_id = 0;
-                }
-            }
-        }
-        let moved_ordered: Vec<TabState> = transfer
-            .tab_ids
-            .iter()
-            .filter_map(|id| moved_tabs.iter().find(|tab| &tab.id == id).cloned())
-            .collect();
-        let new_source_active = source_active_id
-            .clone()
-            .filter(|id| remaining.iter().any(|tab| &tab.id == id))
-            .or_else(|| {
-                if remaining.is_empty() {
-                    None
-                } else {
-                    let index = source_active_index
-                        .unwrap_or(0)
-                        .min(remaining.len().saturating_sub(1));
-                    Some(remaining[index].id.clone())
-                }
-            });
-        let target_active = transfer
-            .source_active_id
-            .clone()
-            .filter(|id| moved_ordered.iter().any(|tab| &tab.id == id))
-            .or_else(|| moved_ordered.last().map(|tab| tab.id.clone()));
-        {
-            if let Some(group) = inner.session.group_mut(&transfer.source_group_id) {
-                group.tabs = remaining;
-                group.active_tab_id = new_source_active.clone();
-            }
-            if let Some(active) = new_source_active.as_ref() {
-                inner
-                    .session
-                    .touch_active(&transfer.source_group_id, Some(active.clone()));
-            }
-            if let Some(group) = inner.session.group_mut(&transfer.target_group_id) {
-                group.tabs.extend(moved_ordered);
-                if target_active.is_some() {
-                    group.active_tab_id = target_active.clone();
-                } else if group.active_tab_id.is_none() {
-                    group.active_tab_id = group.tabs.last().map(|tab| tab.id.clone());
-                }
-            }
-            if let Some(active) = target_active.as_ref() {
-                inner
-                    .session
-                    .touch_active(&transfer.target_group_id, Some(active.clone()));
-            }
-            inner.session.transfers.retain(|t| t.id != transfer.id);
-        }
-        inner.session.bump();
-        let target_window = transfer.target_window.clone();
-        let source_window = transfer.source_window.clone();
-        sync_visible_tab(
-            inner,
-            &target_window,
-            &transfer.target_group_id,
-            target_active.as_deref(),
-        );
-        self.push_snapshot(inner, &target_window);
-        let source_empty_detached = inner.session.group(&transfer.source_group_id).is_some_and(
-            |group| group.kind == GroupKind::Detached && group.tabs.is_empty(),
-        );
-        if source_empty_detached {
-            if let Some(local) = inner.local.clone() {
-                let _ = local.close_window(&source_window);
-            }
-            inner.session.remove_group(&transfer.source_group_id);
-            inner.closing_windows.insert(source_window.clone());
-            inner.outbox.push(EmitJob::CloseWindow {
-                window: source_window.clone(),
-            });
-            if let Some(download) = inner.download.clone() {
-                let _ = download.transfer_owner(&source_window, &target_window);
-            }
-        } else if inner.session.group(&transfer.source_group_id).is_some() {
-            sync_visible_tab(
-                inner,
-                &source_window,
-                &transfer.source_group_id,
-                new_source_active.as_deref(),
-            );
-            self.push_snapshot(inner, &source_window);
-        }
-        self.persist_checkpoint(inner, &target_window);
-        let _ = app;
+        self.commit_transfer_impl(inner, app, transfer_id);
     }
 
     /// Rollback implementation shared by abort/timeout/target-close/move error.
@@ -564,58 +581,6 @@ impl BrowserService {
         reason: &str,
         error: Option<BrowserError>,
     ) {
-        let Some(position) = inner
-            .session
-            .transfers
-            .iter()
-            .position(|transfer| transfer.id == transfer_id)
-        else {
-            return;
-        };
-        if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
-            eprintln!("[browser-debug] rollback xfer={transfer_id} reason={reason}");
-        }
-        let transfer = inner.session.transfers.remove(position);
-        if transfer.created_target_window {
-            inner.session.remove_group(&transfer.target_group_id);
-            inner
-                .session
-                .leases
-                .retain(|lease| lease.window_label != transfer.target_window);
-            inner.closing_windows.insert(transfer.target_window.clone());
-            inner.outbox.push(EmitJob::CloseWindow {
-                window: transfer.target_window.clone(),
-            });
-        } else if transfer.target_kind == GroupKind::Main && transfer.created_target_group {
-            let has_lease = inner
-                .session
-                .leases
-                .iter()
-                .any(|lease| lease.window_label == MAIN_WINDOW);
-            if has_lease {
-                self.push_snapshot(inner, MAIN_WINDOW);
-            } else {
-                inner.session.remove_group(&transfer.target_group_id);
-            }
-        }
-        if reason != "transfer-source-closed"
-            && inner.session.group(&transfer.source_group_id).is_some()
-        {
-            let window = transfer.source_window.clone();
-            let mut notice = notice_for(reason);
-            if let Some(error) = error {
-                notice.code = match error.code {
-                    ErrorCode::Timeout => "TIMEOUT".into(),
-                    ErrorCode::Cancelled => "CANCELLED".into(),
-                    ErrorCode::ProxyFailed => "PROXY_FAILED".into(),
-                    _ => "UNAVAILABLE".into(),
-                };
-                notice.detail_id = error.detail_id;
-                notice.action = Some("retry".into());
-            }
-            self.push_notice_delta(inner, &window, notice);
-            self.push_snapshot(inner, &window);
-        }
-        let _ = app;
+        self.rollback_transfer_impl(inner, app, transfer_id, reason, error);
     }
 }

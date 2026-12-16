@@ -6,10 +6,10 @@
 
 use super::journal::{Journal, PersistedTask};
 use super::publish::{DirIdentity, TargetIdentity};
-use super::{DownloadHooks, transfer::WorkerMode};
+use super::{DownloadHooks, engine, transfer::WorkerMode};
 use crate::browser::model::{
     BrowserError, DownloadDecision, DownloadDelta, DownloadOffer, DownloadState, DownloadTask,
-    DownloadVerifier, ErrorCode,
+    DownloadTransport, DownloadVerifier, EngineDownloadState, EngineDownloadStatus, ErrorCode,
 };
 use crate::browser::network::ResolvedEgress;
 use crate::runtime::paths::ProfilePaths;
@@ -69,6 +69,9 @@ impl TaskControl {
 #[derive(Debug, Clone)]
 pub(crate) struct TaskRecord {
     pub id: String,
+    /// Which transfer owner fulfils this task (`managed-get` replays with the
+    /// independent client; `engine-managed` imports the engine-captured temp).
+    pub transport: DownloadTransport,
     pub file_name: String,
     pub target_path: PathBuf,
     pub target_display: String,
@@ -76,6 +79,17 @@ pub(crate) struct TaskRecord {
     pub tab_id: Option<String>,
     pub display_host: Option<String>,
     pub url: String,
+    /// Final URL identity recorded from the native response: every managed
+    /// replay must end on this URL (any redirect is an identity mismatch), and
+    /// engine captures expose where the response came from. Never exposed to
+    /// the renderer; persisted only inside the encrypted journal.
+    pub expected_final_url: Option<String>,
+    /// Native request method as observed (`GET`, `POST`, `UNKNOWN`, ...). Never
+    /// used to replay a request; stored for audit only.
+    pub origin_method: Option<String>,
+    /// Opaque engine transfer id for `EngineManaged` tasks (private temp file
+    /// name); `None` for managed GET.
+    pub engine_transfer_id: Option<String>,
     pub dedupe_key: String,
     pub etag: Option<String>,
     pub strong_etag: Option<String>,
@@ -122,11 +136,23 @@ pub(crate) struct TaskEntry {
 }
 
 pub(crate) struct PreparedOffer {
+    pub transport: DownloadTransport,
     pub url: String,
+    /// Canonical final URL identity from the native response (`None` for
+    /// legacy callers that only supplied request metadata).
+    pub expected_final_url: Option<String>,
+    /// Original response MIME/Content-Type essence; a managed replay must
+    /// match it (a login/error HTML page is rejected before any write).
+    pub expected_mime: Option<String>,
+    pub origin_method: Option<String>,
     pub digest_sha256: Option<String>,
     pub etag: Option<String>,
     pub last_modified: Option<String>,
     pub display_host: Option<String>,
+    /// Opaque engine handle for `EngineManaged` offers.
+    pub engine_transfer_id: Option<String>,
+    /// Route version in effect when the native request was intercepted.
+    pub route_version: Option<String>,
 }
 
 pub(crate) struct OfferEntry {
@@ -211,6 +237,9 @@ pub(crate) struct Inner {
     pub state: Mutex<ManagerState>,
     pub cv: Condvar,
     pub hooks: RwLock<Option<DownloadHooks>>,
+    /// Native engine hooks for `engine-managed` transfers (attached by Core
+    /// once a driver exists; absent during restore/tests without an engine).
+    pub engine: RwLock<Option<engine::EngineHooks>>,
     pub journal: Journal,
     pub offer_ttl_ms: AtomicU64,
     pub shutdown: AtomicBool,
@@ -226,6 +255,7 @@ impl Inner {
             state: Mutex::new(ManagerState::default()),
             cv: Condvar::new(),
             hooks: RwLock::new(None),
+            engine: RwLock::new(None),
             journal,
             offer_ttl_ms: AtomicU64::new(offer_ttl_ms),
             shutdown: AtomicBool::new(false),
@@ -235,11 +265,53 @@ impl Inner {
     }
 
     pub(crate) fn lock_state(&self) -> std::sync::MutexGuard<'_, ManagerState> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub(crate) fn hooks(&self) -> Option<DownloadHooks> {
         self.hooks.read().ok().and_then(|guard| guard.clone())
+    }
+
+    /// Install (or replace) the native engine hooks. Idempotent; the most
+    /// recent driver attached to this service wins.
+    pub(crate) fn attach_engine(&self, hooks: engine::EngineHooks) {
+        if let Ok(mut guard) = self.engine.write() {
+            *guard = Some(hooks);
+        }
+    }
+
+    pub(crate) fn engine_hooks(&self) -> Option<engine::EngineHooks> {
+        self.engine.read().ok().and_then(|guard| guard.clone())
+    }
+
+    /// Query an engine-managed transfer. `Unknown` when no engine hooks are
+    /// attached or the id is not known; never performs network I/O.
+    pub(crate) fn engine_status(&self, transfer_id: &str) -> EngineDownloadStatus {
+        let unknown = EngineDownloadStatus {
+            state: EngineDownloadState::Unknown,
+            received_bytes: 0,
+            total_bytes: None,
+            failure: None,
+        };
+        match self.engine_hooks() {
+            Some(hooks) => (hooks.status)(transfer_id).unwrap_or(unknown),
+            None => unknown,
+        }
+    }
+
+    /// Cancel an engine-managed transfer (if still live) and remove its
+    /// private temp file. Idempotent; works without engine hooks (restart
+    /// cleanup paths) by removing the deterministic temp file directly.
+    pub(crate) fn cancel_engine(&self, transfer_id: Option<&str>) {
+        let Some(id) = transfer_id else {
+            return;
+        };
+        if let Some(hooks) = self.engine_hooks() {
+            let _ = (hooks.cancel)(id);
+        }
+        engine::discard_engine_temp(&self.paths, id);
     }
 
     /// Emit one delta to the window that owns the affected task/offer/decision.
@@ -253,7 +325,9 @@ impl Inner {
     pub(crate) fn proxy_route(&self) -> Result<ResolvedEgress, BrowserError> {
         match self.hooks() {
             Some(hooks) => (hooks.proxy)(),
-            None => Err(BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unavailable")),
+            None => {
+                Err(BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unavailable"))
+            }
         }
     }
 
@@ -372,7 +446,11 @@ impl Inner {
 
     /// Spawn a worker for `task_id`. The initial state and persistence are the
     /// caller's responsibility; a runtime failure marks the task failed.
-    pub(crate) fn spawn_worker(self: &Arc<Self>, task_id: &str, mode: WorkerMode) -> Result<(), BrowserError> {
+    pub(crate) fn spawn_worker(
+        self: &Arc<Self>,
+        task_id: &str,
+        mode: WorkerMode,
+    ) -> Result<(), BrowserError> {
         let control = Arc::new(TaskControl::new());
         {
             let mut state = self.lock_state();
@@ -475,27 +553,37 @@ impl TaskRecord {
     pub(crate) fn percent(&self) -> Option<f64> {
         let total = self.total_bytes?;
         if total == 0 {
-            return Some(if matches!(
-                self.state,
-                DownloadState::Completed | DownloadState::Verifying
-            ) {
-                100.0
-            } else {
-                0.0
-            });
+            return Some(
+                if matches!(
+                    self.state,
+                    DownloadState::Completed | DownloadState::Verifying
+                ) {
+                    100.0
+                } else {
+                    0.0
+                },
+            );
         }
         let value = (self.received_bytes.min(total) as f64) / (total as f64) * 100.0;
         Some((value * 10.0).round() / 10.0)
     }
 
     pub(crate) fn flags(&self) -> (bool, bool, bool, bool, bool) {
+        let managed = self.transport == DownloadTransport::ManagedGet;
         match self.state {
-            DownloadState::Connecting | DownloadState::Downloading => (true, false, true, false, false),
+            DownloadState::Connecting | DownloadState::Downloading => {
+                // Engine-managed captures cannot be paused (WebKitGTK has no
+                // download pause); they can only be cancelled. Managed GET
+                // keeps full pause/resume support.
+                (managed, false, true, false, false)
+            }
             DownloadState::Verifying => (false, false, false, false, false),
             DownloadState::Pausing => (false, false, true, false, false),
             DownloadState::Paused => (false, true, true, false, false),
             DownloadState::Cancelling => (false, false, false, false, false),
-            DownloadState::Cancelled => (false, false, false, true, self.can_cleanup),
+            // A cancelled engine-managed task has no engine left to continue;
+            // retrying must not re-issue a non-replayable request.
+            DownloadState::Cancelled => (false, false, false, managed, self.can_cleanup),
             DownloadState::Failed => (
                 false,
                 false,
@@ -503,9 +591,13 @@ impl TaskRecord {
                 self.error.as_ref().is_some_and(|error| error.retryable) || self.publish_pending,
                 self.can_cleanup,
             ),
-            DownloadState::NeedsSource => (false, false, false, true, self.can_cleanup),
-            DownloadState::RestartRequired => (false, false, false, true, self.can_cleanup),
-            DownloadState::Completed | DownloadState::Choosing => (false, false, false, false, false),
+            // Managed GET may retry from the site; engine-managed tasks must
+            // return to the site and generate a fresh download instead.
+            DownloadState::NeedsSource => (false, false, false, managed, self.can_cleanup),
+            DownloadState::RestartRequired => (false, false, false, managed, self.can_cleanup),
+            DownloadState::Completed | DownloadState::Choosing => {
+                (false, false, false, false, false)
+            }
         }
     }
 
@@ -518,6 +610,7 @@ impl TaskRecord {
             tab_id: self.tab_id.clone(),
             display_host: self.display_host.clone(),
             state: self.state,
+            transport: self.transport,
             received_bytes: self.received_bytes,
             total_bytes: self.total_bytes,
             percent: self.percent(),

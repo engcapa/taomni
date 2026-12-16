@@ -66,6 +66,11 @@ export async function listen<T>(
   event: string,
   callback: EventCallback<T>,
 ): Promise<UnlistenFn> {
+  // Browser preview windows must join the cross-window BroadcastChannel when
+  // they start listening: a detached window that has not emitted anything yet
+  // would otherwise miss targeted `browser://` changes from the main window
+  // (e.g. a link opened into the most recent detached group).
+  if (event.startsWith("browser://")) ensureBrowserChannel();
   if (!listeners.has(event)) {
     listeners.set(event, new Set());
   }

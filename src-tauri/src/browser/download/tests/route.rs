@@ -28,7 +28,9 @@ impl EnvProxyGuard {
             // client under test ignores environment proxies via `.no_proxy()`.
             unsafe { std::env::set_var(key, proxy_url) };
         }
-        Self { keys: keys.to_vec() }
+        Self {
+            keys: keys.to_vec(),
+        }
     }
 }
 
@@ -53,9 +55,20 @@ fn direct_route_ignores_environment_proxies() {
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), origin_body);
     assert_eq!(task.route, "direct");
-    assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&origin_body).as_str()));
-    assert_eq!(origin.request_count(), 1, "direct mode must reach the origin");
-    assert_eq!(proxy.request_count(), 0, "environment proxy must be bypassed");
+    assert_eq!(
+        task.actual_sha256.as_deref(),
+        Some(sha256_hex(&origin_body).as_str())
+    );
+    assert_eq!(
+        origin.request_count(),
+        1,
+        "direct mode must reach the origin"
+    );
+    assert_eq!(
+        proxy.request_count(),
+        0,
+        "environment proxy must be bypassed"
+    );
 }
 
 #[test]
@@ -72,12 +85,22 @@ fn explicit_proxy_is_used_and_origin_is_never_contacted() {
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), proxy_body);
     assert_eq!(task.route, route.label);
-    assert_eq!(origin.request_count(), 0, "origin must not be contacted directly");
+    assert_eq!(
+        origin.request_count(),
+        0,
+        "origin must not be contacted directly"
+    );
     assert_eq!(proxy.request_count(), 1);
     let proxied = &proxy.requests()[0];
     assert_eq!(proxied.method, "GET");
-    assert_eq!(proxied.target, url, "HTTP proxy receives the absolute request target");
-    assert_eq!(proxied.header("host"), Some(origin.base_url().trim_start_matches("http://")));
+    assert_eq!(
+        proxied.target, url,
+        "HTTP proxy receives the absolute request target"
+    );
+    assert_eq!(
+        proxied.header("host"),
+        Some(origin.base_url().trim_start_matches("http://"))
+    );
 }
 
 #[test]
@@ -98,7 +121,11 @@ fn unavailable_proxy_fails_proxy_failed_without_direct_fallback_and_retry_uses_n
     assert!(error.retryable);
     assert!(failed.can_retry);
     assert!(!target.exists());
-    assert_eq!(origin.request_count(), 0, "no silent direct fallback on proxy failure");
+    assert_eq!(
+        origin.request_count(),
+        0,
+        "no silent direct fallback on proxy failure"
+    );
 
     harness.set_route(direct_route());
     harness.manager.retry(&task_id).unwrap();
@@ -114,9 +141,8 @@ fn route_resolution_failure_is_proxy_failed_and_never_falls_back() {
     let origin = TestServer::start(origin_body.clone());
     let dir = tempfile::tempdir().unwrap();
     let harness = Harness::new();
-    harness.set_route_error(
-        BrowserError::new(ErrorCode::ProxyFailed, true).detail("vault-password"),
-    );
+    harness
+        .set_route_error(BrowserError::new(ErrorCode::ProxyFailed, true).detail("vault-password"));
     let (task_id, target) = harness.start(&origin.url("/gated.bin"), dir.path(), "gated.bin");
     let failed = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed);
     let error = failed.error.as_ref().unwrap();
@@ -160,16 +186,29 @@ fn resume_after_route_change_uses_the_current_route_and_marks_route_changed() {
     assert_eq!(std::fs::read(&target).unwrap(), body);
     assert!(task.route_changed, "route version changed across resume");
     assert_eq!(task.route, route.label);
-    assert_eq!(origin.request_count(), 1, "old route not reused for the resume");
-    assert_eq!(proxy.request_count(), 1, "resume uses the current explicit proxy");
+    assert_eq!(
+        origin.request_count(),
+        1,
+        "old route not reused for the resume"
+    );
+    assert_eq!(
+        proxy.request_count(),
+        1,
+        "resume uses the current explicit proxy"
+    );
     let proxied = &proxy.requests()[0];
-    assert_eq!(proxied.header("range"), Some(format!("bytes={paused_len}-").as_str()));
+    assert_eq!(
+        proxied.header("range"),
+        Some(format!("bytes={paused_len}-").as_str())
+    );
     assert_eq!(proxied.header("if-range"), Some("\"v1\""));
-    assert!(harness
-        .events()
-        .iter()
-        .filter_map(|(delta, _)| delta.task.clone())
-        .any(|task| task.route_changed && task.route == route.label));
+    assert!(
+        harness
+            .events()
+            .iter()
+            .filter_map(|(delta, _)| delta.task.clone())
+            .any(|task| task.route_changed && task.route == route.label)
+    );
 }
 
 #[test]
@@ -194,14 +233,20 @@ fn on_network_changed_pauses_active_tasks_marks_route_changed_and_never_auto_res
     let requests_after_pause = origin.request_count();
     std::thread::sleep(Duration::from_millis(150));
     let still = harness.task(&task_id).unwrap();
-    assert_eq!(still.state, State::Paused, "network change never auto-resumes");
+    assert_eq!(
+        still.state,
+        State::Paused,
+        "network change never auto-resumes"
+    );
     assert_eq!(origin.request_count(), requests_after_pause);
     assert_eq!(proxy.request_count(), 0);
-    assert!(harness
-        .events()
-        .iter()
-        .filter_map(|(delta, _)| delta.task.clone())
-        .any(|task| task.route_changed));
+    assert!(
+        harness
+            .events()
+            .iter()
+            .filter_map(|(delta, _)| delta.task.clone())
+            .any(|task| task.route_changed)
+    );
 
     harness.set_route(http_proxy_route(proxy.port()));
     harness.manager.resume(&task_id).unwrap();
@@ -210,7 +255,10 @@ fn on_network_changed_pauses_active_tasks_marks_route_changed_and_never_auto_res
     assert!(task.route_changed);
     assert_eq!(proxy.request_count(), 1);
     assert_eq!(origin.request_count(), requests_after_pause);
-    assert_eq!(proxy.requests()[0].header("range"), Some(format!("bytes={paused_len}-").as_str()));
+    assert_eq!(
+        proxy.requests()[0].header("range"),
+        Some(format!("bytes={paused_len}-").as_str())
+    );
 }
 
 #[test]
@@ -231,10 +279,12 @@ fn on_network_changed_marks_already_paused_tasks_route_changed() {
     let paused = harness.task(&task_id).unwrap();
     assert_eq!(paused.state, State::Paused);
     assert!(paused.route_changed);
-    assert!(harness
-        .events()
-        .iter()
-        .filter_map(|(delta, _)| delta.task.clone())
-        .any(|task| task.state == State::Paused && task.route_changed));
+    assert!(
+        harness
+            .events()
+            .iter()
+            .filter_map(|(delta, _)| delta.task.clone())
+            .any(|task| task.state == State::Paused && task.route_changed)
+    );
     assert_eq!(origin.request_count(), 1);
 }

@@ -198,6 +198,7 @@ export interface BrowserDownloadTask {
   expectedSha256?: string;
   actualSha256?: string;
   checksumKind?: string;
+  transport?: "managed-get" | "engine-managed";
   verifier: BrowserDownloadVerifier;
   canPause: boolean;
   canResume: boolean;
@@ -422,6 +423,9 @@ export type BrowserAction =
   | { type: "closeOthers"; tabId: string }
   | { type: "closeRight"; tabId: string }
   | { type: "closeAll" }
+  | { type: "close.prepare"; kind: "tab" | "others" | "right" | "all" | "window"; tabId?: string; docs: LocalDocSnapshot[] }
+  | { type: "close.commit"; operationId: string; decisions: LocalDocDecision[]; confirmedLeave?: string[] }
+  | { type: "close.cancel"; operationId: string }
   | { type: "reopen" }
   | { type: "layout"; rect: BrowserRect; visible: boolean; layoutSeq: number }
   | { type: "focus"; target: "page" | "chrome"; tabId?: string }
@@ -441,7 +445,8 @@ export type BrowserAction =
   | { type: "preferences.write"; expectedRevision: number; preferences: BrowserPreferences }
   | { type: "network.read" }
   | { type: "network.write"; network: BrowserNetworkPreferences }
-  | { type: "transfer.prepare"; tabIds: string[]; target: "detached" | "main" }
+  | { type: "transfer.prepare"; tabIds: string[]; target: "detached" | "main"; docs?: LocalDocSnapshot[] }
+  | { type: "transfer.confirm"; transferId: string; confirmedLeave?: string[] }
   | { type: "transfer.ready"; transferId: string }
   | { type: "transfer.abort"; transferId: string }
   | { type: "download.choose"; offerId: string; path?: string | null; overwrite?: boolean }
@@ -453,6 +458,21 @@ export type BrowserAction =
   | { type: "download.cleanup"; taskId: string }
   | { type: "download.reveal"; taskId: string }
   | { type: "download.answer"; decisionId: string; choice: "overwrite" | "cancel" | "restart" | "cleanup" | "keep" };
+
+export interface LocalDocSnapshot {
+  tabId: string;
+  path: string;
+  editVersion?: number;
+  dirty?: boolean;
+  readOnly?: boolean;
+  decision?: "saved" | "discarded" | "none" | string;
+}
+
+export interface LocalDocDecision {
+  tabId: string;
+  editVersion?: number;
+  decision: "saved" | "discarded" | "cancelled";
+}
 
 let requestCounter = 0;
 export function nextBrowserRequestId(prefix = "req"): string {

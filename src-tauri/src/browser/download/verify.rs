@@ -9,9 +9,10 @@
 use super::publish::{self, PublishRequest};
 use super::state::{Inner, TaskControl, TaskRecord, now_ms};
 use super::stream::{
-    finalize_failed, finalize_integrity_failure, finalize_restart, partial_parent, update_task,
+    finalize_failed, finalize_integrity_failure, finalize_integrity_needs_source,
+    finalize_needs_source, finalize_restart, partial_parent, update_task,
 };
-use crate::browser::model::{BrowserError, DownloadState, ErrorCode};
+use crate::browser::model::{BrowserError, DownloadState, DownloadTransport, ErrorCode};
 use std::sync::Arc;
 
 /// Verify the partial and publish it. `locked_digest` is used when the task
@@ -75,14 +76,13 @@ pub(super) async fn verify_publish(
             } else {
                 "length-mismatch"
             };
-            finalize_failed(
-                inner,
-                task_id,
-                BrowserError::new(ErrorCode::IntegrityFailed, true).detail(detail),
-                Some(actual_len),
-                false,
-                false,
-            );
+            let error = BrowserError::new(ErrorCode::IntegrityFailed, true).detail(detail);
+            if record.transport == DownloadTransport::EngineManaged {
+                inner.cancel_engine(record.engine_transfer_id.as_deref());
+                finalize_needs_source(inner, task_id, error, Some(actual_len));
+            } else {
+                finalize_failed(inner, task_id, error, Some(actual_len), false, false);
+            }
             return;
         }
     }
@@ -101,7 +101,14 @@ pub(super) async fn verify_publish(
         (None, None) => false,
     };
     if mismatch {
-        finalize_integrity_failure(inner, task_id, digest, actual_len);
+        if record.transport == DownloadTransport::EngineManaged {
+            // Engine-managed bytes are the single native response; retrying
+            // cannot produce a different body without a second request.
+            inner.cancel_engine(record.engine_transfer_id.as_deref());
+            finalize_integrity_needs_source(inner, task_id, digest, actual_len);
+        } else {
+            finalize_integrity_failure(inner, task_id, digest, actual_len);
+        }
         return;
     }
     let checksum_kind = if expected.is_some() || locked.is_some() {
@@ -122,6 +129,9 @@ pub(super) async fn verify_publish(
     if !marked {
         return;
     }
+    // The partial is verified and durable; the engine capture temp is no
+    // longer needed for this task (retries publish the partial locally).
+    inner.cancel_engine(record.engine_transfer_id.as_deref());
     let Some(marked_record) = inner
         .lock_state()
         .task(task_id)
@@ -240,16 +250,27 @@ pub(super) async fn run_local_publish(inner: &Arc<Inner>, task_id: &str, control
                     record.publish_pending = false;
                     record.can_cleanup = false;
                 });
+                inner.cancel_engine(record.engine_transfer_id.as_deref());
                 return;
             }
         }
-        finalize_restart(
-            inner,
-            task_id,
-            "partial-missing",
-            BrowserError::new(ErrorCode::SourceChanged, true).detail("partial-missing"),
-            None,
-        );
+        if record.transport == DownloadTransport::EngineManaged {
+            inner.cancel_engine(record.engine_transfer_id.as_deref());
+            finalize_needs_source(
+                inner,
+                task_id,
+                BrowserError::new(ErrorCode::SourceChanged, true).detail("partial-missing"),
+                None,
+            );
+        } else {
+            finalize_restart(
+                inner,
+                task_id,
+                "partial-missing",
+                BrowserError::new(ErrorCode::SourceChanged, true).detail("partial-missing"),
+                None,
+            );
+        }
         return;
     }
     let actual_len = inspection.len;

@@ -10,8 +10,8 @@ description: >-
 modes: [browser, native]
 covers: [F-BROWSER-1]
 tags: [p0, browser, navigation, regression]
-fixtures: [reset_db, browser_site]
-ui_standard: [UI-INP-06, UI-TAB-02, UI-TAB-05, UI-SRF-02]
+fixtures: [reset_db, browser_site, file_open_files]
+ui_standard: [UI-INP-06, UI-TAB-02, UI-TAB-03, UI-TAB-05, UI-SRF-02, UI-DLG-04, UI-DLG-10, UI-DST-02]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -191,6 +191,149 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: browser-navigation.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- QA_SAVE_MARKER -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="next.html"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="next.html"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- R02_BATCH_NEXT -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- R02_BATCH_THIRD -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 3
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- wait_for: '[data-testid="browser-tab-menu-close-others"]'
+- click: '[data-testid="browser-tab-menu-close-others"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-intent
+    equals: close
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-total
+    equals: '2'
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-index
+    equals: '0'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: report.html
+- click: '[data-testid="browser-close-save"]'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: next.html
+    timeout_sec: 10
+- assert_text:
+    selector: '[data-testid="browser-close-progress"]'
+    contains: 2 / 2
+    timeout_sec: 10
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- click: '[data-testid="browser-close-cancel"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 3
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_saved_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/next.html
+    sha256: ${fixture.file_open_next_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- wait_for: '[data-testid="browser-tab-menu-close-others"]'
+- click: '[data-testid="browser-tab-menu-close-others"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: next.html
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-total
+    equals: '1'
+- click: '[data-testid="browser-close-discard"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/next.html
+    sha256: ${fixture.file_open_next_sha}
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- click: '[data-testid="browser-close-discard"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- wait_for: '[data-testid="browser-home"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 0
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_saved_sha}
+- assert_no_runtime_errors: null
+- screenshot: browser-r02-batch-close.png
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
@@ -252,8 +395,164 @@ verification:
     - {step: 76, expectation: 'Plain Chinese text shows a search hint.'}
     - {step: 77, expectation: 'Plain Chinese text is not treated as an error.'}
     results: [68, 69, 70, 73, 76, 77]
+  - id: R5
+    ui_standard:
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    requirement: Batch closing dirty local HTML tabs prompts in order with the safe Cancel focus; cancelling the second document aborts the batch with no tab closed while the first saved document is written and the remaining drafts/bytes stay intact; later discard batches close only the confirmed tabs without writing discarded drafts.
+    actions:
+    - 88
+    - 91
+    - 94
+    - 96
+    - 97
+    - 98
+    - 103
+    - 106
+    - 108
+    - 109
+    - 110
+    - 115
+    - 118
+    - 120
+    - 121
+    - 122
+    - 125
+    - 127
+    - 134
+    - 138
+    - 145
+    - 147
+    - 151
+    - 156
+    - 158
+    checkpoints:
+    - step: 93
+      expectation: The first local HTML report opens with its preview loaded.
+    - step: 95
+      expectation: The report source editor is shown in split mode.
+    - step: 99
+      expectation: Editing the report source marks it dirty.
+    - step: 105
+      expectation: The second local HTML page opens with its preview loaded.
+    - step: 107
+      expectation: The second source editor is shown in split mode.
+    - step: 111
+      expectation: Editing the second source marks it dirty.
+    - step: 117
+      expectation: The third local HTML page opens with its preview loaded.
+    - step: 119
+      expectation: The third source editor is shown in split mode.
+    - step: 123
+      expectation: Editing the third source marks it dirty.
+    - step: 124
+      expectation: Three local browser tabs exist with three dirty documents.
+    - step: 128
+      expectation: Close Others on the active batch tab opens the shared close dialog.
+    - step: 129
+      expectation: The batch close dialog focuses Cancel initially.
+    - step: 130
+      expectation: The dialog metadata marks a close intent.
+    - step: 131
+      expectation: The batch has two dirty documents to decide.
+    - step: 132
+      expectation: The dialog starts at the first dirty document.
+    - step: 133
+      expectation: The first prompt names the report.html document.
+    - step: 135
+      expectation: After saving the first document the dialog advances to next.html.
+    - step: 136
+      expectation: The progress text shows the second of two documents.
+    - step: 137
+      expectation: Each new dirty decision restores Cancel focus.
+    - step: 139
+      expectation: Cancelling the second document closes the dialog.
+    - step: 140
+      expectation: Cancelling the batch leaves all three local tabs open.
+    - step: 141
+      expectation: The remaining dirty batch draft and banner are still shown.
+    - step: 142
+      expectation: The first confirmed Save wrote the report bytes to disk.
+    - step: 143
+      expectation: The cancelled second document was not written to disk.
+    - step: 144
+      expectation: The third dirty document was not written to disk.
+    - step: 146
+      expectation: The close-others context action is offered again on the active tab.
+    - step: 148
+      expectation: The second batch close opens the dialog again.
+    - step: 149
+      expectation: Only the still-dirty next.html document is prompted now.
+    - step: 150
+      expectation: The second batch prompts exactly one dirty document.
+    - step: 152
+      expectation: Discarding the batch closes the dialog.
+    - step: 153
+      expectation: Discarding the batch closes only the two other tabs, leaving the active batch tab.
+    - step: 154
+      expectation: The active batch tab keeps its dirty draft after discarding the other tabs.
+    - step: 155
+      expectation: Discarding next.html leaves its file bytes unchanged.
+    - step: 157
+      expectation: Closing the last dirty local tab opens the close dialog again.
+    - step: 159
+      expectation: Discarding closes the dialog.
+    - step: 160
+      expectation: Discarding the last local tab shows the browser new-tab page.
+    - step: 161
+      expectation: No local tabs remain after the batch discard flow.
+    - step: 162
+      expectation: Discarding batch.html leaves its file bytes unchanged.
+    - step: 163
+      expectation: The earlier saved report.html bytes remain on disk.
+    - step: 164
+      expectation: Batch close save/cancel/discard flows leave runtime errors empty.
+    results:
+    - 93
+    - 95
+    - 99
+    - 105
+    - 107
+    - 111
+    - 117
+    - 119
+    - 123
+    - 124
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 135
+    - 136
+    - 137
+    - 139
+    - 140
+    - 141
+    - 142
+    - 143
+    - 144
+    - 146
+    - 148
+    - 149
+    - 150
+    - 152
+    - 153
+    - 154
+    - 155
+    - 157
+    - 159
+    - 160
+    - 161
+    - 162
+    - 163
+    - 164
   visual:
-  - check: Address error, pop-up notice, loading/stop and tab strip remain legible in both themes.
+  - check: Address error, pop-up notice, loading/stop, tab strip and dirty close dialog remain legible in both themes.
     method: manual
     reason: Functional assertions own navigation; screenshots support visual review.
   native:

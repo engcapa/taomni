@@ -32,9 +32,14 @@ steps:
 - press:
     selector: '[data-testid="browser-address"]'
     key: Enter
-- wait_for: '[data-testid="browser-site-link-download"]'
-- click: '[data-testid="browser-site-link-download"]'
-- wait_for: '[data-testid="text-input-dialog-input"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Browser QA Home
+- browser_site_click:
+    browser_selector: '[data-testid="browser-site-link-download"]'
+    native_page: /
+    native_target: download
+- assert_visible: '[data-testid="browser-tab"][data-active="true"]'
 - save_download_path:
     action: cancel
 - assert_browser_download:
@@ -44,8 +49,11 @@ steps:
 - click: '[data-testid="browser-downloads"]'
 - wait_for: '[data-testid="browser-downloads-empty"]'
 - click: '[data-testid="browser-panel-close"]'
-- click: '[data-testid="browser-site-link-download"]'
-- wait_for: '[data-testid="text-input-dialog-input"]'
+- browser_site_click:
+    browser_selector: '[data-testid="browser-site-link-download"]'
+    native_page: /
+    native_target: download
+- assert_visible: '[data-testid="browser-tab"][data-active="true"]'
 - save_download_path:
     action: choose
     path: ${fixture.file_open_root}/download-qa.bin
@@ -96,7 +104,7 @@ verification:
     - 13
     checkpoints:
     - step: 10
-      expectation: Triggering the download opens the Save-as prompt.
+      expectation: Browser mode clicks the simulated stub link and native mode dispatches one real OS pointer click on the controlled fixture target without reading remote DOM.
     - step: 12
       expectation: Cancelling creates no task targeting the would-be path.
     - step: 14
@@ -152,9 +160,9 @@ verification:
     method: manual
     reason: Screenshot supports visual review; state and artifact assertions own behavior.
   native:
-  - check: In the packaged app the Save chooser, download transfer, real file bytes and SHA-256 are verified against the native_http origin; cancel writes no file.
+  - check: In the packaged app one real OS pointer click on the controlled fixture target opens the Save chooser, the download transfer writes real artifact bytes and assert_browser_download verifies host SHA-256; cancel writes no file.
     method: automated
-    reason: The shared save_download_path verb operates the real OS chooser natively and assert_browser_download hashes host bytes; native execution is pending the QA binary.
-  - check: Pause/resume, connection/read/write cancellation, Range/206/416 validation, overwrite refusal, restart recovery and proxy-failure downloads are not automated here.
+    reason: browser_site_click dispatches one X11 xdotool pointer click at the fixture-known controlled target, save_download_path operates the real OS chooser and assert_browser_download hashes host bytes. Browser mode only proves the stub projection and simulated link.
+  - check: Native authenticated/one-time/POST/unknown-length/changing-validator/login-redirect/pause-resume/restart/range flows are covered by TC-BROWSER-013; overwrite-decision and checksum-failure UI remain unit/native gap items.
     method: manual
-    reason: The local harness has no native fault-injection download origin or restart fixture for this first pass; browser mode only proves the state projection and user decisions.
+    reason: Engine-managed identity and range/restart behavior needs the independent origin and native driver; TC-BROWSER-013 holds those flows and records remaining gaps in qa-notes.

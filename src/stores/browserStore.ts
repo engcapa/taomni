@@ -437,8 +437,9 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     const windowLabel = currentBrowserWindowLabelSync();
     const mountId = `browser-mount-${windowLabel}-${++mountCounter}`;
     set({ status: "mounting", mountId, windowLabel, loadError: null, epoch: 0, leaseId: null, snapshot: null });
+    let listeners: { stop: () => void } | null = null;
     try {
-      const listeners = await registerListeners();
+      listeners = await registerListeners();
       if (generation !== mountGeneration) {
         listeners.stop();
         return null;
@@ -450,8 +451,13 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         ...(options.transferId ? { transferId: options.transferId } : {}),
       });
       if (generation !== mountGeneration) {
+        // Superseded while browser_open was in flight (unmount/release or a
+        // newer mount). Drop only this attempt's listeners and lease; never
+        // clear listeners or state owned by a newer mount.
+        const own = listeners;
+        if (listenerCleanup === own.stop) listenerCleanup = null;
+        own.stop();
         void browserRelease(mount.leaseId, mount.epoch).catch(() => undefined);
-        clearListeners();
         return null;
       }
       set({
@@ -469,29 +475,27 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       });
       flushBrowserLayout(true);
       await drainPendingLocalGrants();
-      return mount;
+      return generation === mountGeneration ? mount : null;
     } catch (error) {
+      if (listeners && listenerCleanup === listeners.stop) listenerCleanup = null;
+      listeners?.stop();
       if (generation !== mountGeneration) return null;
-      clearListeners();
       set({ status: "error", loadError: toBrowserError(error), leaseId: null, epoch: 0, snapshot: null });
       return null;
     }
   },
 
   async releaseBrowser() {
-    mountGeneration += 1;
+    // Detach the old lease, listeners and layout synchronously so a re-entrant
+    // mount during the release RPC never reuses the dying lease, and the
+    // release can only clean up what it captured here.
+    const generation = ++mountGeneration;
     const state = get();
     const leaseId = state.leaseId;
     const epoch = state.epoch;
-    if (leaseId) {
-      // Revoke the lease before dropping local callbacks/state.
-      try {
-        await browserRelease(leaseId, epoch);
-      } catch {
-        // A lease that is already gone needs no further cleanup.
-      }
-    }
-    clearListeners();
+    const cleanup = listenerCleanup;
+    listenerCleanup = null;
+    cleanup?.();
     resetBrowserLayoutReport();
     set({
       status: "idle",
@@ -510,6 +514,15 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       clearDialogOpen: false,
       restoreBusy: false,
     });
+    if (leaseId) {
+      // Revoke the captured lease; a failed revoke (already gone) is harmless.
+      try {
+        await browserRelease(leaseId, epoch);
+      } catch {
+        // A lease that is already gone needs no further cleanup.
+      }
+    }
+    if (generation !== mountGeneration) return;
   },
 
   async refreshBrowserSnapshot() {

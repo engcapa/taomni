@@ -267,6 +267,136 @@ impl LocalProxyForwarder {
     }
 }
 
+/// Running loopback sink used while the browser network gate is closed.
+///
+/// The gate closes on proxy failure, vault lock and route switch. WebKit is
+/// pointed at this listener (through the manager proxy settings) and every
+/// connection is accepted and immediately dropped without forwarding anywhere.
+/// Dropping this value stops the listener; existing tunnels are closed when
+/// the old [`LocalProxyForwarder`] is dropped. It creates no upstream sockets
+/// and never falls back to direct egress.
+pub struct BlockedForwarder {
+    addr: SocketAddr,
+    shutdown: Option<watch::Sender<bool>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    done: Option<std::sync::mpsc::Receiver<()>>,
+}
+
+impl BlockedForwarder {
+    pub fn start() -> Result<Self, BrowserError> {
+        let std_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .map_err(|_| proxy_failed("blocker-bind"))?;
+        std_listener
+            .set_nonblocking(true)
+            .map_err(|_| proxy_failed("blocker-bind"))?;
+        let addr = std_listener
+            .local_addr()
+            .map_err(|_| proxy_failed("blocker-bind"))?;
+        if !addr.ip().is_loopback() {
+            return Err(proxy_failed("blocker-bind"));
+        }
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<bool>(1);
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel::<()>(1);
+        let thread = std::thread::Builder::new()
+            .name("taomni-browser-blocker".into())
+            .spawn(move || {
+                let runtime = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(runtime) => runtime,
+                    Err(_) => {
+                        let _ = ready_tx.send(false);
+                        return;
+                    }
+                };
+                runtime.block_on(async move {
+                    let listener = match TcpListener::from_std(std_listener) {
+                        Ok(listener) => {
+                            let _ = ready_tx.send(true);
+                            listener
+                        }
+                        Err(_) => {
+                            let _ = ready_tx.send(false);
+                            return;
+                        }
+                    };
+                    block_loop(listener, shutdown_rx).await;
+                    let _ = done_tx.send(());
+                });
+            })
+            .map_err(|_| proxy_failed("blocker-thread"))?;
+        match ready_rx.recv_timeout(Duration::from_secs(3)) {
+            Ok(true) => {}
+            _ => {
+                let _ = shutdown_tx.send(true);
+                return Err(proxy_failed("blocker-bind"));
+            }
+        }
+        Ok(Self {
+            addr,
+            shutdown: Some(shutdown_tx),
+            thread: Some(thread),
+            done: Some(done_rx),
+        })
+    }
+
+    /// Proxy URI handed to WebKit while blocked (`http://127.0.0.1:<port>`).
+    pub fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    #[allow(dead_code)]
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    fn stop_inner(&mut self) {
+        if let Some(sender) = self.shutdown.take() {
+            let _ = sender.send(true);
+        }
+        if let Some(done) = self.done.take() {
+            let _ = done.recv_timeout(SHUTDOWN_WAIT);
+        }
+        if let Some(thread) = self.thread.take() {
+            if thread.is_finished() {
+                let _ = thread.join();
+            }
+        }
+    }
+}
+
+impl Drop for BlockedForwarder {
+    fn drop(&mut self) {
+        self.stop_inner();
+    }
+}
+
+/// Accept and immediately drop connections; nothing is read or forwarded.
+async fn block_loop(listener: TcpListener, mut shutdown: watch::Receiver<bool>) {
+    loop {
+        if *shutdown.borrow() {
+            break;
+        }
+        tokio::select! {
+            biased;
+            _ = shutdown.changed() => break,
+            accepted = listener.accept() => {
+                match accepted {
+                    Ok((stream, _peer)) => drop(stream),
+                    Err(_) => {
+                        if *shutdown.borrow() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl Drop for LocalProxyForwarder {
     fn drop(&mut self) {
         self.stop_inner();

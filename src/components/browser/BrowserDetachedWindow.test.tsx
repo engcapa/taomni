@@ -25,7 +25,7 @@ vi.mock("../../lib/ipc/browser", async () => {
 
 const ORIGIN = "http://127.0.0.1:41234";
 
-function seedScenario(): void {
+function seedScenario(extra: Record<string, unknown> = {}): void {
   localStorage.setItem(BROWSER_QA_SCENARIO_KEY, JSON.stringify({
     version: 1,
     origin: ORIGIN,
@@ -34,6 +34,7 @@ function seedScenario(): void {
       "/a": { title: "Page A", heading: "Page A", testid: "browser-site-page-a" },
       "/b": { title: "Page B", heading: "Page B", testid: "browser-site-page-b" },
     },
+    ...extra,
   }));
 }
 
@@ -108,6 +109,31 @@ describe("BrowserDetachedWindow", () => {
     });
     await waitFor(() => expect(screen.queryAllByTestId("browser-tab")).toHaveLength(0));
     view.unmount();
+  });
+
+  it("warns about reload impact before a non-live reattach and keeps tabs on cancel", async () => {
+    seedScenario({ transferRequiresReload: true });
+    render(<BrowserDetachedWindow id="win-1" />);
+    await waitFor(() => expect(screen.getByTestId("browser-reattach")).not.toBeDisabled());
+    await waitFor(() => expect(storedGroups()["browser-win-1"]?.tabs).toHaveLength(1));
+    // Let the new-tab address autofocus settle before opening the dialog.
+    await waitFor(() => expect(screen.getByTestId("browser-address")).toHaveFocus());
+    fireEvent.click(screen.getByTestId("browser-reattach"));
+    await waitFor(() => expect(screen.getByTestId("browser-leave-dialog")).toBeInTheDocument());
+    expect(screen.getByTestId("browser-leave-dialog")).toHaveTextContent("Some pages have to reload");
+    expect(screen.getByTestId("browser-leave-cancel")).toHaveTextContent("Keep here");
+    expect(screen.getByTestId("browser-leave-confirm")).toHaveTextContent("Move and reload");
+    expect(screen.getByTestId("browser-leave-cancel")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("browser-leave-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("browser-leave-dialog")).toBeNull());
+    expect(storedGroups()["browser-win-1"]?.tabs).toHaveLength(1);
+    await waitFor(() => expect(screen.getByTestId("browser-reattach")).not.toBeDisabled());
+
+    fireEvent.click(screen.getByTestId("browser-reattach"));
+    await waitFor(() => expect(screen.getByTestId("browser-leave-dialog")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("browser-leave-confirm"));
+    await waitFor(() => expect(storedGroups()["main"]?.tabs?.length ?? 0).toBe(1));
+    expect(storedGroups()["browser-win-1"]?.tabs?.length ?? 0).toBe(0);
   });
 
   it("shows a safe message for a mismatched window id", async () => {

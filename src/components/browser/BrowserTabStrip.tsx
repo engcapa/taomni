@@ -20,6 +20,7 @@ import { runBrowserAction, useBrowserStore } from "../../stores/browserStore";
 import { ContextMenu, type MenuItem } from "../ContextMenu";
 import { executeBrowserCommand } from "./browserCommands";
 import { tabDisplayTitle } from "./browserUi";
+import { requestBrowserClose } from "../../lib/browser/closeCoordinator";
 
 export interface BrowserTabStripProps {
   windowKind: "main" | "detached";
@@ -104,9 +105,13 @@ export function BrowserTabStrip({ windowKind }: BrowserTabStripProps) {
   };
 
   const closeTab = (tabId: string) => {
-    const wasActive = tabId === activeTabId;
     void executeBrowserCommand("closeTab", { source: "tab-strip", tabId }).then((handled) => {
-      if (handled && wasActive) useBrowserStore.getState().requestPageFocus();
+      if (!handled) return;
+      // Canceled closes keep the tab; do not steal focus from the decision dialog.
+      const snapshot = useBrowserStore.getState().snapshot;
+      if (!snapshot) return;
+      if (snapshot.group.tabs.some((tab) => tab.id === tabId)) return;
+      useBrowserStore.getState().requestPageFocus();
     });
   };
 
@@ -141,18 +146,18 @@ export function BrowserTabStrip({ windowKind }: BrowserTabStripProps) {
         label: t("browser.closeOtherTabs"),
         testId: "browser-tab-menu-close-others",
         disabled: tabs.length <= 1,
-        onClick: () => void runBrowserAction({ type: "closeOthers", tabId: tab.id }),
+        onClick: () => void requestBrowserClose("closeOthers", { tabId: tab.id, source: "tab-menu" }),
       },
       {
         label: t("browser.closeTabsRight"),
         testId: "browser-tab-menu-close-right",
         disabled: last,
-        onClick: () => void runBrowserAction({ type: "closeRight", tabId: tab.id }),
+        onClick: () => void requestBrowserClose("closeRight", { tabId: tab.id, source: "tab-menu" }),
       },
       {
         label: t("browser.closeAllTabs"),
         testId: "browser-tab-menu-close-all",
-        onClick: () => void runBrowserAction({ type: "closeAll" }),
+        onClick: () => void requestBrowserClose("closeAll", { source: "tab-menu" }),
       },
       { label: "", separator: true, onClick: () => undefined },
       {

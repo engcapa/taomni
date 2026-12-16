@@ -43,6 +43,7 @@ window.addEventListener("load", function () {
 </script></body></html>'''
 HTML_SAVE_MARKER = "<!-- QA_SAVE_MARKER -->"
 HTML_SAVED = HTML + HTML_SAVE_MARKER
+HTML_CLOSE_SAVED = HTML_SAVED + "<!-- R02_CLOSE_SAVE -->"
 MAIL_TEXT = "Mail attachment read-only fixture.\nSave locally before editing.\n"
 TAOFFICE_ASSETS = Path(__file__).resolve().parents[6] / "qa-ui-auto-tests/fixtures/taoffice"
 
@@ -66,9 +67,24 @@ def setup(ctx: Any) -> None:
         "binary.txt": b"\x00\xff\x00binary", "unsafe.svg": SVG.encode(), "live.md": MARKDOWN.encode(),
         "table.md": MARKDOWN_TABLE.encode(),
         "report.html": HTML.encode(), "next.html": b"<!doctype html><h1>Next local page</h1>",
+        "batch.html": b"<!doctype html><html><body><h1>Batch local HTML</h1></body></html>",
         "assets/local.css": b"#resource { color: rgb(12, 34, 56); }", "assets/pixel.png": PNG,
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
+    browser_origin = ctx.values.get("browser_site_origin") if isinstance(ctx.values, dict) else None
+    if isinstance(browser_origin, str) and browser_origin.startswith("http://127.0.0.1:"):
+        files["browser-link.md"] = (
+            "# Controlled link\n\n[Open controlled B](" + browser_origin + "/b)\n"
+        ).encode("utf-8")
+        files["browser-link.html"] = (
+            '<!doctype html><html><head><meta charset="utf-8"><title>Local controlled link</title>'
+            "<style>body{font:16px sans-serif;margin:24px}a{position:fixed;top:8px;width:220px;"
+            "height:36px;display:flex;align-items:center;border:1px solid #888}"
+            "a#controlled-b{left:8px}a#external-public{left:250px}</style></head>"
+            '<body><h1>Local controlled link</h1><a id="controlled-b" href="' + browser_origin + '/b">'
+            'Open controlled B</a><a id="external-public" href="https://example.test/from-local">'
+            "Open public link</a></body></html>"
+        ).encode("utf-8")
     if ctx.case_id.startswith("TC-WS-ED-"):
         files["package.json"] = b'{"name":"atlas","version":"1.0.0"}\n'
         files["guide.mdown"] = b"# Atlas guide\n\n[Configuration](package.json)\n"
@@ -441,6 +457,9 @@ def setup(ctx: Any) -> None:
         "file_open_png_sha": hashlib.sha256(PNG).hexdigest(),
         "file_open_html_sha": hashlib.sha256(HTML.encode()).hexdigest(),
         "file_open_html_saved_sha": hashlib.sha256(HTML_SAVED.encode()).hexdigest(),
+        "file_open_html_close_saved_sha": hashlib.sha256(HTML_CLOSE_SAVED.encode()).hexdigest(),
+        "file_open_next_sha": hashlib.sha256(b"<!doctype html><h1>Next local page</h1>").hexdigest(),
+        "file_open_batch_sha": hashlib.sha256(b"<!doctype html><html><body><h1>Batch local HTML</h1></body></html>").hexdigest(),
     })
     ctx.case_dir.mkdir(parents=True, exist_ok=True)
     (ctx.case_dir / "file-open-fixture.json").write_text(json.dumps({

@@ -6,6 +6,7 @@ import { listQueryTabs } from "../../lib/queryRegistry";
 import { t as tr } from "../../lib/i18n";
 import { saveBackupSettingsBeforeExit } from "../../stores/backupSettingsStore";
 import { confirmViewerExit } from "../../lib/openFile/closeGuard";
+import { guardBrowserCloseBeforeExit } from "../../lib/browser/closeCoordinator";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 
@@ -51,6 +52,7 @@ export function useApplicationExit(context: UseApplicationExitContext) {
     exitRequestInFlightRef.current = true;
     void (async () => {
       try {
+        if (!(await guardBrowserCloseBeforeExit())) return;
         const openTabs = [
           ...tabsRef.current,
           ...useExplorerStore.getState().tabs,

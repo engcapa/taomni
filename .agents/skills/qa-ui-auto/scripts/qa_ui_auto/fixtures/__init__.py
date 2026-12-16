@@ -72,7 +72,7 @@ from . import project_tree
 from . import workspace_search_large
 from . import workspace_explorer, workspace_hidden_entries, workspace_slow_lsp
 from . import workspace_drop_import, workspace_file_clipboard, explorer_files, file_open_files
-from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site
+from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy
 from . import workspace_language_files, workspace_slow_sdk
 from . import workspace_watch
 from . import workspace_large_directory, workspace_home_documents
@@ -239,6 +239,7 @@ REGISTRY: dict[str, Fixture] = {
     "file_open_entries": Fixture("file_open_entries", file_open_entries.setup, file_open_entries.teardown),
     "html_network_test": Fixture("html_network_test", html_network_test.setup, html_network_test.teardown),
     "browser_site": Fixture("browser_site", browser_site.setup, browser_site.teardown),
+    "browser_system_proxy": Fixture("browser_system_proxy", browser_system_proxy.setup, browser_system_proxy.teardown),
     "file_open_raster": Fixture("file_open_raster", raster_files.setup, raster_files.teardown),
     "taoffice_raster_edit": Fixture("taoffice_raster_edit", raster_files.setup_editor, raster_files.teardown),
     "explorer_large_directory": Fixture("explorer_large_directory", explorer_files.setup_large, explorer_files.teardown),

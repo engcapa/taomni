@@ -9,7 +9,11 @@ use super::model::*;
 use super::network::{EgressMode, ResolvedEgress};
 use super::paths;
 use super::preferences::{self, ClearOptions, PreferencesWriteOutcome};
-use super::service::{BrowserService, EmitJob, Inner, RouteState};
+use super::service::{
+    BrowserService, EmitJob, Inner, RouteState, gate_tab_error, route_changed_error,
+    route_changing_error,
+};
+use super::session::MAIN_WINDOW;
 use crate::runtime::paths::ProfilePaths;
 use rusqlite::Connection;
 use std::sync::Arc;
@@ -51,6 +55,10 @@ fn route_or_error(route: &RouteState) -> (serde_json::Value, Option<BrowserError
     match route {
         RouteState::Ready(resolved) => (route_json(resolved), None),
         RouteState::Failed(error) => (serde_json::Value::Null, Some(error.clone())),
+        RouteState::Pending => (
+            serde_json::Value::Null,
+            Some(BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-pending")),
+        ),
         RouteState::Unresolved => (
             serde_json::Value::Null,
             Some(BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unset")),
@@ -74,10 +82,88 @@ impl BrowserService {
         Ok(())
     }
 
+    fn notice_proxy_failed(error: &BrowserError) -> NoticeDelta {
+        NoticeDelta {
+            tab_id: None,
+            code: "PROXY_FAILED".into(),
+            detail_id: error.detail_id.clone(),
+            action: Some("retry".into()),
+            url: None,
+        }
+    }
+
+    /// Restore the last confirmed route after a failed/uncommitted browser
+    /// preference write. Runs under the state lock (caller already owns the
+    /// action critical section). If the old route was Ready the driver is
+    /// re-applied and the gate reopens; otherwise the gate stays blocked.
+    fn restore_old_route_locked(&self, inner: &mut Inner, old_route: &RouteState, old_ready: bool) {
+        inner.network_version = inner.network_version.wrapping_add(1).max(1);
+        let version = inner.network_version;
+        let driver = inner.driver.clone();
+        let restored_error = match old_route {
+            RouteState::Ready(route) if old_ready => {
+                match self.apply_route_to_driver(driver.as_ref(), route) {
+                    Ok(()) => {
+                        inner.route = RouteState::Ready(route.clone());
+                        inner.route_applied_version = version;
+                        let changed = inner.refresh_gate_failed_tab_errors(&route_changed_error());
+                        for (tab, window) in changed {
+                            self.push_tab_event(inner, &tab, &window);
+                        }
+                        inner.session.bump();
+                        self.push_snapshots_for_leases(inner);
+                        None
+                    }
+                    Err(error) => {
+                        let _ = self.block_driver(driver.as_ref());
+                        Some(gate_tab_error(&error))
+                    }
+                }
+            }
+            RouteState::Failed(error) => {
+                let _ = self.block_driver(driver.as_ref());
+                Some(gate_tab_error(error))
+            }
+            _ => {
+                let _ = self.block_driver(driver.as_ref());
+                Some(gate_tab_error(
+                    &BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unset"),
+                ))
+            }
+        };
+        if let Some(tab_error) = restored_error {
+            let route_error = match old_route {
+                RouteState::Failed(error) => error.clone(),
+                _ => tab_error.clone(),
+            };
+            inner.route = RouteState::Failed(route_error);
+            inner.route_applied_version = 0;
+            let changed = inner.refresh_gate_failed_tab_errors(&tab_error);
+            for (tab, window) in changed {
+                self.push_tab_event(inner, &tab, &window);
+            }
+            inner.session.bump();
+            self.push_snapshots_for_leases(inner);
+        }
+    }
+
     /// Locked core of the preference write; the caller holds the state lock.
     /// `browser_apply preferences.write` calls this directly so validation,
     /// route resolution, the CAS write and the revision bump are one critical
     /// section.
+    ///
+    /// R03 policy:
+    /// - An uncommitted browser-specific edit that fails validation, route
+    ///   resolution, CAS or persistence keeps the last confirmed config and
+    ///   old route untouched (conflicts/failures are rejected before any gate
+    ///   close; a driver refusal restores the old route).
+    /// - A confirmed browser route change closes old egress first (admission,
+    ///   native block, failed tabs with retry target, paused downloads) and
+    ///   only marks the route Ready after the driver confirms `set_proxy`.
+    /// - An allowed incomplete custom proxy saves but leaves the route Failed
+    ///   and the gate blocked (never direct).
+    /// - Local HTML network changes stay in their own proxy scope and are not
+    ///   applied to browser/download routes.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn write_preferences_locked(
         self: &Arc<Self>,
@@ -92,15 +178,32 @@ impl BrowserService {
         Self::ensure_accepting_locked(inner)?;
         preferences::validate_preferences(preferences)?;
         let current = preferences::read_preferences(db)?;
+        // Stale revision: an uncommitted edit is rejected before touching the
+        // confirmed route/old egress.
+        if expected_revision != current.revision {
+            return Ok(BrowserPreferencesWriteResult {
+                accepted: false,
+                conflict: true,
+                revision: current.revision,
+                preferences: Some(current),
+            });
+        }
         let browser_changed = current.network != preferences.network;
         let local_changed = current.local_html.network != preferences.local_html.network;
-        let egress_changed = browser_changed || local_changed;
+        // A browser egress change while the vault is locked cannot be applied
+        // or confirmed; reject it rather than reopening native egress. Unlock
+        // re-resolves the persisted policy explicitly.
+        if browser_changed && inner.vault_locked {
+            return Err(crate::browser::service::vault_locked_error());
+        }
+        let app_proxy_path = Self::app_proxy_path(inner);
 
-        // Resolve the new browser route before saving. A complete route that
-        // cannot resolve keeps the last confirmed preferences and fails closed.
+        // Resolve the new browser route before mutating anything. A complete
+        // route that cannot resolve keeps the last confirmed preferences and
+        // route; an incomplete custom proxy may be saved and fails closed.
         let mut new_route: Option<RouteState> = None;
         if browser_changed {
-            match Self::resolve_route_for_prefs(preferences, db, vault) {
+            match Self::resolve_route_for_prefs(&app_proxy_path, preferences, db, vault) {
                 Ok(route) => new_route = Some(RouteState::Ready(route)),
                 Err(error) => {
                     if incomplete_custom(&preferences.network) {
@@ -111,36 +214,62 @@ impl BrowserService {
                 }
             }
         }
-
-        let driver = inner.driver.clone();
-        let download = inner.download.clone();
         let old_route = inner.route.clone();
-        // Push the new route to the native engine before committing the row.
-        if let Some(state) = new_route.as_ref() {
-            if let (Some(driver), RouteState::Ready(route)) = (driver.as_ref(), state) {
-                if let Err(error) = driver.set_proxy(route.clone()) {
-                    if let RouteState::Ready(old) = old_route {
-                        let _ = driver.set_proxy(old);
-                    }
+        let old_ready = matches!(&old_route, RouteState::Ready(_))
+            && inner.route_applied_version == inner.network_version;
+        let route_changes = match &new_route {
+            Some(RouteState::Ready(new_route)) => {
+                !(old_ready
+                    && matches!(&old_route, RouteState::Ready(old) if old.version == new_route.version))
+            }
+            Some(_) => true,
+            None => false,
+        };
+
+        let mut gate_version: Option<u64> = None;
+        if browser_changed && route_changes {
+            let new_state = new_route.clone().expect("route state");
+            let tab_error = match &new_state {
+                RouteState::Failed(error) => gate_tab_error(error),
+                _ => gate_tab_error(&route_changing_error()),
+            };
+            // Close old egress first: no new admissions, native block, views
+            // torn down, tabs failed with retry target, downloads paused. Local
+            // HTML keeps its own proxy scope and is not revoked here.
+            let (version, mut plan) =
+                self.close_gate_locked(inner, RouteState::Pending, &tab_error, true, false);
+            plan.block_driver = true;
+            self.apply_gate_plan(plan);
+            gate_version = Some(version);
+            if let RouteState::Ready(route) = &new_state {
+                if let Err(error) = self.apply_route_to_driver(inner.driver.clone().as_ref(), route)
+                {
+                    // Driver refused the new route: restore the last confirmed
+                    // route (old egress) and report the failure; stored prefs
+                    // are unchanged.
+                    self.restore_old_route_locked(inner, &old_route, old_ready);
+                    self.push_notice_to_leases(inner, Self::notice_proxy_failed(&error));
                     return Err(error);
                 }
             }
         }
-        let restore_old = |driver: &Option<Arc<super::driver::Driver>>| {
-            if let (Some(driver), RouteState::Ready(old)) = (driver.as_ref(), old_route) {
-                let _ = driver.set_proxy(old);
-            }
-        };
+
+        // Persist the confirmed preferences (CAS was pre-checked under the DB
+        // lock; write_preferences re-checks atomically).
         let outcome = match preferences::write_preferences(db, expected_revision, preferences) {
             Ok(outcome) => outcome,
             Err(error) => {
-                restore_old(&driver);
+                if browser_changed && route_changes {
+                    self.restore_old_route_locked(inner, &old_route, old_ready);
+                }
                 return Err(error);
             }
         };
         match outcome {
             PreferencesWriteOutcome::Conflict(current) => {
-                restore_old(&driver);
+                if browser_changed && route_changes {
+                    self.restore_old_route_locked(inner, &old_route, old_ready);
+                }
                 Ok(BrowserPreferencesWriteResult {
                     accepted: false,
                     conflict: true,
@@ -149,16 +278,48 @@ impl BrowserService {
                 })
             }
             PreferencesWriteOutcome::Accepted(saved) => {
-                if let Some(state) = new_route {
-                    inner.route = state;
+                if let Some(version) = gate_version {
+                    match &new_route {
+                        Some(RouteState::Ready(route)) => {
+                            inner.route = RouteState::Ready(route.clone());
+                            inner.route_applied_version = version;
+                            let changed =
+                                inner.refresh_gate_failed_tab_errors(&route_changed_error());
+                            for (tab, window) in changed {
+                                self.push_tab_event(inner, &tab, &window);
+                            }
+                        }
+                        Some(RouteState::Failed(error)) => {
+                            inner.route = RouteState::Failed(error.clone());
+                            inner.route_applied_version = 0;
+                            let tab_error = gate_tab_error(error);
+                            let changed = inner.refresh_gate_failed_tab_errors(&tab_error);
+                            for (tab, window) in changed {
+                                self.push_tab_event(inner, &tab, &window);
+                            }
+                            self.push_notice_to_leases(inner, Self::notice_proxy_failed(error));
+                        }
+                        _ => {}
+                    }
+                }
+                // Local HTML egress is a separate scope: revoke only active
+                // local network previews holding the old local route; browser
+                // route, tabs and downloads are untouched.
+                if local_changed && inner.has_active_local_network() {
+                    let local = inner.local.clone();
+                    let affected = inner.mark_local_previews_revoked();
+                    if !affected.is_empty() {
+                        inner.session.bump();
+                        for window in &affected {
+                            self.push_snapshot(inner, window);
+                        }
+                        if let Some(local) = local {
+                            let _ = local.invalidate_all();
+                        }
+                    }
                 }
                 inner.session.bump();
                 self.push_snapshots_for_leases(inner);
-                if egress_changed {
-                    if let Some(manager) = download {
-                        let _ = manager.on_network_changed();
-                    }
-                }
                 inner.outbox.push(EmitJob::Preferences {
                     revision: saved.revision,
                 });
@@ -247,18 +408,12 @@ impl BrowserService {
         }
         let mut next = current.clone();
         next.network = network.clone();
-        let result = Self::write_preferences_locked(
-            self,
-            inner,
-            app,
-            db,
-            vault,
-            current.revision,
-            &next,
-        )?;
+        let result =
+            Self::write_preferences_locked(self, inner, app, db, vault, current.revision, &next)?;
         if !result.accepted {
-            return Err(BrowserError::new(ErrorCode::StaleOwner, true)
-                .detail("preferences-revision"));
+            return Err(
+                BrowserError::new(ErrorCode::StaleOwner, true).detail("preferences-revision")
+            );
         }
         let (route_value, route_error) = route_or_error(&inner.route);
         let saved = result.preferences.unwrap_or(next);
@@ -318,28 +473,32 @@ impl BrowserService {
         let _ = app;
         self.mark_site_clear_pending(inner, true);
         let driver = inner.driver.clone();
-        let engine_result = match driver {
-            Some(driver) => driver.clear_site_data(),
+        // The native driver owns both the WebKit-managed store (cookies,
+        // local storage, caches) and the isolated site directory. It clears
+        // through the live manager and only removes the directory once the
+        // profile context is idle, so a live manager's backing file is never
+        // deleted underneath it (R04). Without a native driver (unit tests /
+        // engine not attached) remove the stale directory directly.
+        let result = match driver {
+            Some(driver) => self.clear_driver_site_data(&driver),
             None if self.app_handle().is_some() => {
                 Err(BrowserError::unavailable("engine-unavailable"))
             }
-            None => Ok(()),
+            None => remove_site_dirs(&self.paths),
         };
-        let dir_result = remove_site_dirs(&self.paths);
-        let error = match (engine_result, dir_result) {
-            (Ok(()), Ok(())) => {
+        match result {
+            Ok(()) => {
                 self.mark_site_clear_pending(inner, false);
-                return Ok(());
+                Ok(())
             }
-            (Err(engine), Ok(())) => engine,
-            (Ok(()), Err(dir)) => dir,
-            (Err(engine), Err(_)) => engine,
-        };
-        tracing::warn!(
-            detail = error.detail_id.as_deref().unwrap_or("site-data"),
-            "Browser site data clear failed; retained retry marker"
-        );
-        Err(error)
+            Err(error) => {
+                tracing::warn!(
+                    detail = error.detail_id.as_deref().unwrap_or("site-data"),
+                    "Browser site data clear failed; retained retry marker"
+                );
+                Err(error)
+            }
+        }
     }
 
     /// Retry a previously failed site-data clear (startup/open path).
@@ -349,11 +508,33 @@ impl BrowserService {
         db: &Connection,
         vault: &crate::vault::Vault,
     ) {
+        self.retry_pending_site_clear_with(Some(app), db, vault);
+    }
+
+    /// Testable retry of a failed site-data clear (no `AppHandle` required).
+    pub(crate) fn retry_pending_site_clear_with(
+        self: &Arc<Self>,
+        app: Option<&AppHandle>,
+        db: &Connection,
+        vault: &crate::vault::Vault,
+    ) {
         if !self.lock().site_clear_pending {
             return;
         }
         let mut inner = self.lock();
-        let _ = self.clear_site_data_locked(&mut inner, Some(app), db, vault);
+        if let Err(error) = self.clear_site_data_locked(&mut inner, app, db, vault) {
+            self.push_notice(
+                &mut inner,
+                MAIN_WINDOW,
+                None,
+                "site-data-partial",
+                error.detail_id.as_deref(),
+                Some("open-settings"),
+                None,
+            );
+        }
+        drop(inner);
+        self.flush();
     }
 
     /// Clear engine for `browser_apply history.clear` and `browser_data_clear`.
@@ -429,10 +610,21 @@ impl BrowserService {
                     cleared.push("siteData".into());
                     any_success = true;
                 }
-                Err(error) => failed.push(ClearFailure {
-                    scope: "siteData".into(),
-                    error,
-                }),
+                Err(error) => {
+                    self.push_notice(
+                        inner,
+                        caller_window,
+                        None,
+                        "site-data-partial",
+                        error.detail_id.as_deref(),
+                        Some("open-settings"),
+                        None,
+                    );
+                    failed.push(ClearFailure {
+                        scope: "siteData".into(),
+                        error,
+                    });
+                }
             }
         }
         if any_success {

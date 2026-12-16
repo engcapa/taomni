@@ -26,7 +26,10 @@ fn fresh_200_completes_and_records_actual_sha_without_server_digest() {
         let (task_id, target) = harness.start(&server.url("/file.bin"), dir.path(), "file.bin");
         let task = harness.wait_state(&task_id, State::Completed, WAIT).await;
         assert_eq!(std::fs::read(&target).unwrap(), body);
-        assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+        assert_eq!(
+            task.actual_sha256.as_deref(),
+            Some(sha256_hex(&body).as_str())
+        );
         assert_eq!(task.expected_sha256, None);
         assert_eq!(task.checksum_kind.as_deref(), Some("none"));
         assert_eq!(task.received_bytes, 5000);
@@ -35,7 +38,13 @@ fn fresh_200_completes_and_records_actual_sha_without_server_digest() {
         assert_eq!(task.verifier.kind, "etag");
         assert_eq!(task.verifier.value.as_deref(), Some("\"v1\""));
         assert!(task.completed_at.is_some());
-        assert!(!task.can_pause && !task.can_resume && !task.can_cancel && !task.can_retry && !task.can_cleanup);
+        assert!(
+            !task.can_pause
+                && !task.can_resume
+                && !task.can_cancel
+                && !task.can_retry
+                && !task.can_cleanup
+        );
         assert!(task.error.is_none());
         assert_eq!(task.route, "direct");
         let partial = publish::partial_path_for(target.parent().unwrap(), &task_id);
@@ -76,7 +85,10 @@ fn fresh_200_with_legacy_digest_header_is_verified() {
     multi_thread().block_on(async {
         let body = body_of(1200);
         let digest = sha256_hex(&body);
-        let legacy = format!("sha-256={}", base64::engine::general_purpose::STANDARD.encode(Sha256::digest(&body)));
+        let legacy = format!(
+            "sha-256={}",
+            base64::engine::general_purpose::STANDARD.encode(Sha256::digest(&body))
+        );
         let server = TestServer::start(body.clone());
         server.script(vec![Reply::resource_with(ResourceOptions {
             digest: Some(legacy),
@@ -115,11 +127,21 @@ fn checksum_mismatch_fails_integrity_and_preserves_existing_target() {
         assert_eq!(error.detail_id.as_deref(), Some("checksum-mismatch"));
         assert!(task.can_retry);
         assert!(task.can_cleanup);
-        assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
-        assert_eq!(task.expected_sha256.as_deref(), Some(sha256_hex(b"different-body").as_str()));
+        assert_eq!(
+            task.actual_sha256.as_deref(),
+            Some(sha256_hex(&body).as_str())
+        );
+        assert_eq!(
+            task.expected_sha256.as_deref(),
+            Some(sha256_hex(b"different-body").as_str())
+        );
         assert_eq!(std::fs::read(&target).unwrap(), b"old-planned-content");
-        let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
-        assert!(partial.exists(), "failed verification keeps the partial for retry/cleanup");
+        let partial =
+            publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
+        assert!(
+            partial.exists(),
+            "failed verification keeps the partial for retry/cleanup"
+        );
         assert_eq!(std::fs::read(&partial).unwrap(), body);
     });
 }
@@ -152,12 +174,16 @@ fn http_401_marks_needs_source_with_auth_expired() {
         server.script(vec![Reply::fixed(401).body("login")]);
         let dir = tempfile::tempdir().unwrap();
         let harness = Harness::new();
-        let (task_id, target) = harness.start(&server.url("/private.bin"), dir.path(), "private.bin");
+        let (task_id, target) =
+            harness.start(&server.url("/private.bin"), dir.path(), "private.bin");
         let task = harness.wait_state(&task_id, State::NeedsSource, WAIT).await;
         let error = task.error.as_ref().unwrap();
         assert_eq!(error.code, ErrorCode::PolicyDenied);
         assert_eq!(error.detail_id.as_deref(), Some("auth-expired"));
-        assert!(task.can_retry, "needsSource exposes explicit retry after re-authorization");
+        assert!(
+            task.can_retry,
+            "needsSource exposes explicit retry after re-authorization"
+        );
         assert!(!target.exists());
         assert_eq!(server.request_count(), 1);
     });
@@ -182,7 +208,10 @@ fn http_500_fails_retryably_and_retry_completes() {
         harness.manager.retry(&task_id).unwrap();
         let task = harness.wait_state(&task_id, State::Completed, WAIT).await;
         assert_eq!(std::fs::read(&target).unwrap(), body);
-        assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+        assert_eq!(
+            task.actual_sha256.as_deref(),
+            Some(sha256_hex(&body).as_str())
+        );
         assert_eq!(server.request_count(), 2);
     });
 }
@@ -191,12 +220,42 @@ fn http_500_fails_retryably_and_retry_completes() {
 fn non_get_and_malformed_requests_never_create_an_offer() {
     let harness = Harness::new();
     let cases = [
-        ("POST", "https://example.org/x", ErrorCode::Unsupported, "non-replayable-download"),
-        ("HEAD", "https://example.org/x", ErrorCode::Unsupported, "non-replayable-download"),
-        ("GET", "file:///etc/passwd", ErrorCode::InvalidUrl, "unsupported-scheme"),
-        ("GET", "http://tauri.localhost/private", ErrorCode::PolicyDenied, "reserved-address"),
-        ("GET", "http://169.254.169.254/latest/meta-data", ErrorCode::PolicyDenied, "reserved-address"),
-        ("GET", "http://user:pass@example.org/x", ErrorCode::InvalidUrl, "credentials"),
+        (
+            "POST",
+            "https://example.org/x",
+            ErrorCode::Unsupported,
+            "non-replayable-download",
+        ),
+        (
+            "HEAD",
+            "https://example.org/x",
+            ErrorCode::Unsupported,
+            "non-replayable-download",
+        ),
+        (
+            "GET",
+            "file:///etc/passwd",
+            ErrorCode::InvalidUrl,
+            "unsupported-scheme",
+        ),
+        (
+            "GET",
+            "http://tauri.localhost/private",
+            ErrorCode::PolicyDenied,
+            "reserved-address",
+        ),
+        (
+            "GET",
+            "http://169.254.169.254/latest/meta-data",
+            ErrorCode::PolicyDenied,
+            "reserved-address",
+        ),
+        (
+            "GET",
+            "http://user:pass@example.org/x",
+            ErrorCode::InvalidUrl,
+            "credentials",
+        ),
     ];
     for (method, url, code, detail) in cases {
         let error = harness
@@ -212,12 +271,21 @@ fn non_get_and_malformed_requests_never_create_an_offer() {
                     etag: None,
                     last_modified: None,
                     digest_sha256: None,
+                    transport: crate::browser::model::DownloadTransport::ManagedGet,
+                    final_url: None,
+                    status: Some(200),
+                    engine_transfer_id: None,
+                    route_version: None,
                 },
                 "main",
             )
             .expect_err("must reject");
         assert_eq!(error.code, code, "url {url} method {method}");
-        assert_eq!(error.detail_id.as_deref(), Some(detail), "url {url} method {method}");
+        assert_eq!(
+            error.detail_id.as_deref(),
+            Some(detail),
+            "url {url} method {method}"
+        );
     }
     let (offers, tasks, decisions) = {
         let (tasks, offers, decisions) = harness.manager.snapshot();
@@ -237,7 +305,10 @@ fn choose_cancel_removes_the_offer_and_writes_nothing() {
     assert_eq!(offer.suggested_name, "file.bin");
     assert_eq!(offer.kind, "managed-get");
     let before = harness.events().len();
-    let outcome = harness.manager.choose_with_outcome(&offer.offer_id, None, false).unwrap();
+    let outcome = harness
+        .manager
+        .choose_with_outcome(&offer.offer_id, None, false)
+        .unwrap();
     assert!(outcome.cancelled);
     assert!(outcome.task_id.is_none());
     let (tasks, offers, decisions) = harness.manager.snapshot();
@@ -250,9 +321,19 @@ fn choose_cancel_removes_the_offer_and_writes_nothing() {
     assert!(harness.removed_offer_ids().contains(&offer.offer_id));
     // An empty string is also a cancellation, and a consumed offer cannot be reused.
     let offer2 = harness.make_offer("https://example.org/file.bin?sig=secret", "file.bin");
-    let outcome = harness.manager.choose_with_outcome(&offer2.offer_id, Some("   "), false).unwrap();
+    let outcome = harness
+        .manager
+        .choose_with_outcome(&offer2.offer_id, Some("   "), false)
+        .unwrap();
     assert!(outcome.cancelled);
-    let error = harness.manager.choose(&offer2.offer_id, Some(dir.path().join("x.bin").to_str().unwrap()), false).unwrap_err();
+    let error = harness
+        .manager
+        .choose(
+            &offer2.offer_id,
+            Some(dir.path().join("x.bin").to_str().unwrap()),
+            false,
+        )
+        .unwrap_err();
     assert_eq!(error.code, ErrorCode::StaleOwner);
     assert_eq!(error.detail_id.as_deref(), Some("offer-used"));
 }
@@ -268,7 +349,11 @@ fn expired_offer_is_rejected_as_stale_and_removed() {
         let dir = tempfile::tempdir().unwrap();
         let error = harness
             .manager
-            .choose(&offer.offer_id, Some(dir.path().join("x.bin").to_str().unwrap()), false)
+            .choose(
+                &offer.offer_id,
+                Some(dir.path().join("x.bin").to_str().unwrap()),
+                false,
+            )
             .unwrap_err();
         assert_eq!(error.code, ErrorCode::StaleOwner);
         assert_eq!(error.detail_id.as_deref(), Some("offer-expired"));
@@ -319,7 +404,10 @@ fn overwrite_decision_cancel_and_overwrite_flows() {
         assert_eq!(harness.manager.snapshot().2.len(), 1);
 
         // 3. Cancel removes both offer and decision, target untouched.
-        let outcome = harness.manager.answer_with_outcome(&decision_id, "cancel").unwrap();
+        let outcome = harness
+            .manager
+            .answer_with_outcome(&decision_id, "cancel")
+            .unwrap();
         assert!(outcome.cancelled);
         let (tasks, offers, decisions) = harness.manager.snapshot();
         assert!(tasks.is_empty() && offers.is_empty() && decisions.is_empty());
@@ -329,9 +417,17 @@ fn overwrite_decision_cancel_and_overwrite_flows() {
 
         // 4. Overwrite confirmation creates the task, replaces atomically.
         let offer = harness.make_offer(&server.url("/existing.bin"), "existing.bin");
-        let decision_id = harness.choose(&offer.offer_id, &target, false).decision_id.unwrap();
-        let outcome = harness.manager.answer_with_outcome(&decision_id, "overwrite").unwrap();
-        let task_id = outcome.task_id.expect("task created after overwrite answer");
+        let decision_id = harness
+            .choose(&offer.offer_id, &target, false)
+            .decision_id
+            .unwrap();
+        let outcome = harness
+            .manager
+            .answer_with_outcome(&decision_id, "overwrite")
+            .unwrap();
+        let task_id = outcome
+            .task_id
+            .expect("task created after overwrite answer");
         let task = harness.wait_state(&task_id, State::Completed, WAIT).await;
         assert!(task.error.is_none());
         assert_eq!(std::fs::read(&target).unwrap(), body);
@@ -364,7 +460,9 @@ fn duplicate_url_and_target_reuses_the_active_task_and_removes_the_new_offer() {
         let url = server.url("/dup.bin");
         let (task_id, target) = harness.start(&url, dir.path(), "dup.bin");
         harness
-            .wait_for(&task_id, WAIT, |task| task.state == State::Downloading && task.received_bytes > 0)
+            .wait_for(&task_id, WAIT, |task| {
+                task.state == State::Downloading && task.received_bytes > 0
+            })
             .await;
         let second = harness.make_offer(&url, "dup.bin");
         let outcome = harness.choose(&second.offer_id, &target, false);
@@ -403,10 +501,13 @@ fn cancel_stops_the_stream_leaves_no_target_and_removes_the_partial() {
                 task.state == State::Downloading && task.received_bytes >= 8192
             })
             .await;
-        let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
+        let partial =
+            publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
         assert!(partial.exists());
         harness.manager.cancel(&task_id).unwrap();
-        let task = harness.task(&task_id).expect("task kept as cancelled record");
+        let task = harness
+            .task(&task_id)
+            .expect("task kept as cancelled record");
         assert_eq!(task.state, State::Cancelled);
         assert!(task.can_retry);
         assert!(!task.can_cleanup, "partial removed cleanly");
@@ -445,7 +546,8 @@ fn pause_then_resume_in_session_uses_range_if_range_and_verifies() {
         assert!(paused.can_resume && paused.can_cancel && !paused.can_pause);
         let paused_len = paused.received_bytes;
         assert!(paused_len >= 2048 && paused_len < 60_000);
-        let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
+        let partial =
+            publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
         assert_eq!(std::fs::metadata(&partial).unwrap().len(), paused_len);
         assert!(!target.exists());
         assert_eq!(server.request_count(), 1);
@@ -454,13 +556,19 @@ fn pause_then_resume_in_session_uses_range_if_range_and_verifies() {
         harness.manager.resume(&task_id).unwrap();
         let task = harness.wait_state(&task_id, State::Completed, WAIT).await;
         assert_eq!(std::fs::read(&target).unwrap(), body);
-        assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+        assert_eq!(
+            task.actual_sha256.as_deref(),
+            Some(sha256_hex(&body).as_str())
+        );
         assert_eq!(task.received_bytes, 60_000);
         assert!(!partial.exists());
         let requests = server.requests();
         assert_eq!(requests.len(), 2);
         let resume = &requests[1];
-        assert_eq!(resume.header("range"), Some(format!("bytes={paused_len}-").as_str()));
+        assert_eq!(
+            resume.header("range"),
+            Some(format!("bytes={paused_len}-").as_str())
+        );
         assert_eq!(resume.header("if-range"), Some("\"v1\""));
 
         // Progress deltas include an initial Downloading(0), bytes+total+percent
@@ -470,7 +578,11 @@ fn pause_then_resume_in_session_uses_range_if_range_and_verifies() {
             .into_iter()
             .filter_map(|(delta, _)| delta.task)
             .collect();
-        assert!(deltas.iter().any(|task| task.state == State::Downloading && task.received_bytes == 0));
+        assert!(
+            deltas
+                .iter()
+                .any(|task| task.state == State::Downloading && task.received_bytes == 0)
+        );
         assert!(deltas.iter().any(|task| {
             task.state == State::Downloading
                 && task.received_bytes > 0
@@ -544,7 +656,8 @@ fn encoded_response_is_rejected_before_any_disk_write() {
         })]);
         let dir = tempfile::tempdir().unwrap();
         let harness = Harness::new();
-        let (task_id, target) = harness.start(&server.url("/encoded.bin"), dir.path(), "encoded.bin");
+        let (task_id, target) =
+            harness.start(&server.url("/encoded.bin"), dir.path(), "encoded.bin");
         let failed = harness.wait_state(&task_id, State::Failed, WAIT).await;
         let error = failed.error.as_ref().unwrap();
         assert_eq!(error.code, ErrorCode::IntegrityFailed);
@@ -572,15 +685,18 @@ fn unknown_total_completes_and_records_actual_size() {
         assert_eq!(task.total_bytes, Some(3000));
         assert_eq!(task.percent, Some(100.0));
         assert_eq!(task.checksum_kind.as_deref(), Some("none"));
-        assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+        assert_eq!(
+            task.actual_sha256.as_deref(),
+            Some(sha256_hex(&body).as_str())
+        );
         let deltas: Vec<_> = harness
             .events()
             .into_iter()
             .filter_map(|(delta, _)| delta.task)
             .collect();
-        assert!(deltas
-            .iter()
-            .any(|task| task.state == State::Downloading && task.total_bytes.is_none() && task.percent.is_none()));
+        assert!(deltas.iter().any(|task| task.state == State::Downloading
+            && task.total_bytes.is_none()
+            && task.percent.is_none()));
     });
 }
 
@@ -600,6 +716,11 @@ fn suggested_names_are_sanitized_and_mime_kept() {
                 etag: None,
                 last_modified: None,
                 digest_sha256: None,
+                transport: crate::browser::model::DownloadTransport::ManagedGet,
+                final_url: None,
+                status: Some(200),
+                engine_transfer_id: None,
+                route_version: None,
             },
             "browser-1",
         )
@@ -610,7 +731,10 @@ fn suggested_names_are_sanitized_and_mime_kept() {
     assert_eq!(offer.size, Some(42));
     assert_eq!(offer.mime.as_deref(), Some("text/plain"));
     assert_eq!(offer.kind, "managed-get");
-    assert_eq!(harness.manager.owner_for_offer(&offer.offer_id).as_deref(), Some("browser-1"));
+    assert_eq!(
+        harness.manager.owner_for_offer(&offer.offer_id).as_deref(),
+        Some("browser-1")
+    );
     let (_, offers, _) = harness.manager.snapshot();
     assert_eq!(offers.len(), 1);
     let _ = DownloadOffer::clone(&offer);

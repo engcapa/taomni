@@ -206,7 +206,8 @@
           "release_build_required",
           "rdp_baseline_required",
           "rdp_audio_required",
-          "xrdp_server_required"
+          "xrdp_server_required",
+          "browser_system_proxy"
         ]
       },
       "uniqueItems": true
@@ -5308,6 +5309,395 @@
                   "const": false
                 }
               }
+            }
+          ]
+        },
+        "assert_site_requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Native-only: assert counts of independent loopback origin/proxy request records by path/method/route/identity/cookie/status. Browser stub evidence is rejected.",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "query_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "route": {
+              "enum": [
+                "any",
+                "direct",
+                "app",
+                "custom",
+                "system"
+              ]
+            },
+            "role": {
+              "enum": [
+                "origin",
+                "proxy",
+                "any"
+              ]
+            },
+            "identity": {
+              "type": "string",
+              "minLength": 1
+            },
+            "auth": {
+              "type": "boolean"
+            },
+            "persist": {
+              "type": "boolean"
+            },
+            "session": {
+              "type": "boolean"
+            },
+            "cookie": {
+              "type": "boolean"
+            },
+            "stale_auth": {
+              "type": "boolean"
+            },
+            "authorization": {
+              "type": "boolean"
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "range_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "if_range_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_least": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_most": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "log": {
+              "type": "string",
+              "minLength": 1
+            },
+            "has_cookie": {
+              "type": "boolean"
+            },
+            "cookie_valid": {
+              "type": "boolean"
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "count"
+              ]
+            },
+            {
+              "required": [
+                "at_least"
+              ]
+            },
+            {
+              "required": [
+                "at_most"
+              ]
+            }
+          ]
+        },
+        "assert_site_events": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Native-only: assert counts of a named independent fixture log event (stream/ws/range/download/cookie/auth events) with optional filters.",
+          "required": [
+            "event"
+          ],
+          "properties": {
+            "event": {
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "route": {
+              "enum": [
+                "any",
+                "direct",
+                "app",
+                "custom",
+                "system"
+              ]
+            },
+            "role": {
+              "enum": [
+                "origin",
+                "proxy",
+                "any"
+              ]
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_least": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_most": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "log": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "count"
+              ]
+            },
+            {
+              "required": [
+                "at_least"
+              ]
+            },
+            {
+              "required": [
+                "at_most"
+              ]
+            }
+          ]
+        },
+        "assert_site_quiescent": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Native-only: require that no new matching origin/proxy log record arrives for idle_ms; used after route/vault/network boundaries.",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            },
+            "event": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "route": {
+              "enum": [
+                "any",
+                "direct",
+                "app",
+                "custom",
+                "system"
+              ]
+            },
+            "role": {
+              "enum": [
+                "origin",
+                "proxy",
+                "any"
+              ]
+            },
+            "idle_ms": {
+              "type": "number",
+              "minimum": 100
+            },
+            "settle_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "log": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "path"
+              ]
+            },
+            {
+              "required": [
+                "tag"
+              ]
+            },
+            {
+              "required": [
+                "event"
+              ]
+            },
+            {
+              "required": [
+                "route"
+              ]
+            },
+            {
+              "required": [
+                "role"
+              ]
+            }
+          ]
+        },
+        "assert_browser_requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Cross-mode request count: browser reads the stub request projection; native reads controlled-origin requests.",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_least": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_most": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          },
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "required": [
+                    "url_contains"
+                  ]
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "count"
+                  ]
+                },
+                {
+                  "required": [
+                    "at_least"
+                  ]
+                },
+                {
+                  "required": [
+                    "at_most"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "browser_site_click": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Mode-branching controlled-page click: browser mode clicks a simulated stub DOM control; native mode dispatches real OS pointer input at a fixture-known page target.",
+          "properties": {
+            "browser_selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "native_page": {
+              "type": "string",
+              "minLength": 1
+            },
+            "native_target": {
+              "type": "string",
+              "minLength": 1
+            },
+            "settle_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "browser_selector"
+              ]
+            },
+            {
+              "required": [
+                "native_page",
+                "native_target"
+              ]
             }
           ]
         }

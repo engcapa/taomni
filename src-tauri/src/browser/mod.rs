@@ -5,6 +5,8 @@
 //! never run inside the trusted shell webview.
 
 pub mod checkpoint;
+pub mod close_coordinator;
+pub mod close_guard;
 pub mod commands;
 pub mod crypto;
 pub mod download;
@@ -23,6 +25,7 @@ pub mod session;
 pub mod session_apply;
 pub mod session_data;
 pub mod session_driver;
+pub(crate) mod session_load;
 pub mod session_local;
 pub mod session_open;
 pub mod session_ops;
@@ -32,6 +35,9 @@ pub mod session_tabs;
 pub mod session_transfer;
 pub mod session_window;
 pub mod store;
+pub mod transfer_merge;
+pub mod transfer_ops;
+pub(crate) mod view_transport;
 pub mod windowing;
 
 pub(crate) use service::BrowserRuntime;

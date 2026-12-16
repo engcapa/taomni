@@ -214,6 +214,18 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_system_open")(assert_system_open)
     register_verb("save_download_path")(save_path_native)
     register_verb("assert_browser_download")(native_download)
+    from .browser_probes import (
+        assert_browser_requests_native,
+        assert_site_events,
+        assert_site_quiescent,
+        assert_site_requests,
+        browser_site_click_native,
+    )
+    register_verb("assert_browser_requests")(assert_browser_requests_native)
+    register_verb("assert_site_requests")(assert_site_requests)
+    register_verb("assert_site_events")(assert_site_events)
+    register_verb("assert_site_quiescent")(assert_site_quiescent)
+    register_verb("browser_site_click")(browser_site_click_native)
     from .explorer_preview_visibility import native as show_explorer_preview
     register_verb("show_explorer_preview")(show_explorer_preview)
     from .viewer_raster import native as viewer_raster

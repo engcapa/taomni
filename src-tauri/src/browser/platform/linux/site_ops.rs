@@ -49,14 +49,23 @@ impl PlatformDriver {
             rx.recv_timeout(SITE_CLEAR_TIMEOUT).unwrap_or(false)
         };
         if !cleared {
+            // The retry marker remains set by Core; never delete a live
+            // manager's store after a failed WebKit clear.
             return Err(BrowserError::storage("site-clear"));
         }
         let idle_inner = inner.clone();
-        let dropped =
-            run_on_main(&app, move || state::drop_context_if_idle(&idle_inner)).unwrap_or(false);
+        let dropped = run_on_main(&app, move || state::drop_context_if_idle(&idle_inner))
+            .map_err(|_| BrowserError::unavailable("main-thread"))?;
         if dropped {
+            // The context (and its CookieManager backing SQLite file) is gone;
+            // safe to remove the isolated profile directory now.
             sites.remove()?;
         }
+        // With views still mounted the WebKit-managed store is cleared through
+        // the live manager, but its backing file is intentionally not unlinked:
+        // deleting it underneath WebKit could let old in-memory state be
+        // flushed back and resurrect a login. A later clear (or restart) starts
+        // from the cleared store.
         Ok(())
     }
 }
@@ -69,6 +78,12 @@ pub(super) fn ensure_view_main(
 ) -> Result<(), BrowserError> {
     state::ensure_window(&inner, &app, &spec.window_label)?;
     state::ensure_context(&inner)?;
+    // Re-check the gate on the main thread: a concurrent `block_network` may
+    // have closed the route between the driver's entry check and this closure.
+    let blocked = with_state(inner.id, |state| state.network_blocked);
+    if blocked {
+        return Err(super::proxy_failed("route-blocked"));
+    }
     let tab_id = spec.tab_id.clone();
     let window_label = spec.window_label.clone();
     let url = spec.url.clone();

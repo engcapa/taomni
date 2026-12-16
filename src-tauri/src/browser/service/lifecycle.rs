@@ -1,80 +1,70 @@
 //! Vault lock, proxy change, exit and backup-restore lifecycle hooks.
+//!
+//! This module is the single entry point for network policy changes. Every
+//! transition closes the gate first (monotonic version + `Pending`/`Failed`,
+//! web tabs failed with a retry target), applies native blocking/pauses
+//! outside the state lock, then commits `Ready` only after the driver confirms
+//! `set_proxy`. Events are always flushed after releasing the state lock.
 
 use super::*;
 use tauri::Manager;
 
-impl BrowserService {
-    // ── Vault / proxy / lifecycle hooks ────────────────────────────────────
+/// Notice code/detail helper for a route gate failure.
+fn proxy_failed_notice(error: &BrowserError) -> NoticeDelta {
+    NoticeDelta {
+        tab_id: None,
+        code: "PROXY_FAILED".into(),
+        detail_id: error.detail_id.clone(),
+        action: Some("retry".into()),
+        url: None,
+    }
+}
 
+impl BrowserService {
+    // ── Vault / proxy lifecycle hooks ──────────────────────────────────────
+
+    /// Vault lock: hide all pages, terminate credential-dependent (and any
+    /// other) background networking, revoke local grants/transports and pause
+    /// downloads. Nothing is auto-replayed after unlock; the user retries
+    /// explicitly.
     pub(crate) fn on_vault_locked(&self) {
-        let (windows, local, download, route_has_proxy) = {
+        let error = vault_locked_error();
+        let tab_error = gate_tab_error(&error);
+        let plan = {
             let mut inner = self.lock();
+            if inner.down {
+                return;
+            }
+            if inner.vault_locked {
+                return;
+            }
             inner.vault_locked = true;
-            let windows: Vec<String> = inner
+            let (_version, mut plan) = self.close_gate_locked(
+                &mut inner,
+                RouteState::Failed(error),
+                &tab_error,
+                true,
+                true,
+            );
+            plan.hide_windows = inner
                 .session
                 .groups
                 .iter()
                 .map(|group| group.window_label.clone())
                 .collect();
-            let route_has_proxy = match &inner.route {
-                RouteState::Ready(route) => route.proxy.is_some(),
-                RouteState::Failed(_) => true,
-                RouteState::Unresolved => false,
-            };
-            (
-                windows,
-                inner.local.clone(),
-                inner.download.clone(),
-                route_has_proxy,
-            )
+            plan.hide_windows.sort();
+            plan.hide_windows.dedup();
+            plan.block_driver = true;
+            plan
         };
-        if let Some(app) = self.app_handle() {
-            if let Some(driver) = self.lock().driver.clone() {
-                for window in &windows {
-                    let _ = driver.hide_window_views(window);
-                }
-            }
-            let _ = app;
-        }
-        // Local previews are bound to grants that may carry proxy credentials;
-        // drop every preview and let the user re-open after unlock.
-        let invalidated = local.map(|service| service.invalidate_all()).unwrap_or(0);
-        if let Some(manager) = download {
-            if route_has_proxy {
-                let _ = manager.on_network_changed();
-            }
-        }
-        if invalidated > 0 {
-            let mut inner = self.lock();
-            let mut affected: Vec<String> = Vec::new();
-            for group in &mut inner.session.groups {
-                for tab in &mut group.tabs {
-                    if let Some(local) = tab.local.as_mut() {
-                        if local.preview.take().is_some() || !local.needs_open {
-                            local.needs_open = true;
-                            local.allow_network = false;
-                            local.proxy_mode = None;
-                            tab.phase = TabPhase::Deferred;
-                            affected.push(group.window_label.clone());
-                        }
-                    }
-                }
-            }
-            affected.sort();
-            affected.dedup();
-            if !affected.is_empty() {
-                inner.session.bump();
-                for window in affected {
-                    self.push_snapshot(&mut inner, &window);
-                }
-                self.persist_checkpoint(&mut inner, MAIN_WINDOW);
-            }
-        }
+        self.apply_gate_plan(plan);
         self.flush();
     }
 
-    /// Clear the lock state and refresh the route; tries to restore the hidden
-    /// views using the latest layouts once the user retries.
+    /// Clear the lock state and re-validate the route for the current policy.
+    /// Tabs stay failed with their previous retry target; nothing is reloaded,
+    /// shown or replayed until the user explicitly retries (no silent replay,
+    /// no direct fallback).
     pub(crate) fn on_vault_unlocked(
         &self,
         db: &Connection,
@@ -82,139 +72,278 @@ impl BrowserService {
         app: &AppHandle,
     ) {
         self.attach_app(app);
-        {
+        self.apply_vault_unlocked(db, vault, Some(app));
+    }
+
+    /// Testable vault-unlock path (no `AppHandle` required).
+    pub(crate) fn apply_vault_unlocked(
+        &self,
+        db: &Connection,
+        vault: &crate::vault::Vault,
+        app: Option<&AppHandle>,
+    ) {
+        if let Some(app) = app {
+            self.attach_app(app);
+        }
+        let (driver, app_proxy_path) = {
             let mut inner = self.lock();
-            if !inner.vault_locked {
+            if inner.down || !inner.vault_locked {
                 return;
             }
             inner.vault_locked = false;
             inner.route = RouteState::Unresolved;
+            inner.route_applied_version = 0;
+            inner.network_version = inner.network_version.wrapping_add(1).max(1);
+            (inner.driver.clone(), Self::app_proxy_path(&inner))
+        };
+        let resolution = match preferences::read_preferences(db) {
+            Ok(prefs) => Self::resolve_route_for_prefs(&app_proxy_path, &prefs, db, vault),
+            Err(error) => Err(error),
+        };
+        let result = self.transition_route(driver, resolution);
+        if let Err(error) = &result {
+            let tab_error = gate_tab_error(error);
+            let route_error = {
+                let mut inner = self.lock();
+                if inner.down {
+                    None
+                } else {
+                    let changed = inner.refresh_gate_failed_tab_errors(&tab_error);
+                    if !changed.is_empty() {
+                        inner.session.bump();
+                        for (tab, window) in &changed {
+                            self.push_tab_event(&mut inner, tab, window);
+                        }
+                    }
+                    match &inner.route {
+                        RouteState::Failed(route_error) => Some(route_error.clone()),
+                        _ => None,
+                    }
+                }
+            };
+            if let Some(route_error) = route_error {
+                let mut inner = self.lock();
+                if !inner.down {
+                    self.push_notice_to_leases(&mut inner, proxy_failed_notice(&route_error));
+                }
+            }
         }
-        let _ = self.prepare_route(db, vault);
-        self.restore_views_after_unlock();
         self.flush();
     }
 
-    fn restore_views_after_unlock(&self) {
-        let (driver, targets) = {
-            let inner = self.lock();
-            let Some(driver) = inner.driver.clone() else {
-                return;
-            };
-            let mut targets: Vec<(String, BrowserRect, String)> = Vec::new();
-            for group in &inner.session.groups {
-                let Some(layout) = group.layout.as_ref() else {
-                    continue;
-                };
-                if !layout.visible || layout.rect.is_empty() {
-                    continue;
-                }
-                if inner.session.active_lease_for(&group.window_label).is_none()
-                    && group.kind == GroupKind::Detached
-                {
-                    continue;
-                }
-                if let Some(active) = group.active_tab() {
-                    if active.kind == TabKind::Web && active.view_ready && active.phase != TabPhase::Crashed
-                    {
-                        targets.push((group.window_label.clone(), layout.rect.clone(), active.id.clone()));
-                    }
-                }
-            }
-            (driver, targets)
-        };
-        for (window, rect, tab_id) in targets {
-            let _ = driver.set_window_layout(&window, rect, true);
-            let _ = driver.show_tab(&window, &tab_id);
-        }
-    }
-
+    /// Application proxy settings changed globally. This is a *policy* change:
+    /// if the browser follows the app proxy (`network.mode == "app"`), old
+    /// egress is closed immediately and tabs fail with a retry target until a
+    /// new route is confirmed by the driver. A dedicated browser route
+    /// (`custom` / `none`) is never overwritten by the global setting. Local
+    /// HTML keeps its own proxy scope; only active local network previews in
+    /// `app` mode are revoked.
     pub(crate) fn on_app_proxy_changed(
         &self,
         db: &Connection,
         vault: &crate::vault::Vault,
         app: &AppHandle,
     ) {
-        self.attach_app(app);
-        if self.lock().down {
+        self.apply_app_proxy_changed(db, vault, Some(app));
+    }
+
+    /// Testable app-proxy change path (no `AppHandle` required). Never holds
+    /// the state lock while resolving, applying the driver, blocking native
+    /// views or flushing events (R10).
+    pub(crate) fn apply_app_proxy_changed(
+        &self,
+        db: &Connection,
+        vault: &crate::vault::Vault,
+        app: Option<&AppHandle>,
+    ) {
+        if let Some(app) = app {
+            self.attach_app(app);
+        }
+        let prefs_result = preferences::read_preferences(db);
+        let (driver, app_proxy_path, down) = {
+            let inner = self.lock();
+            (
+                inner.driver.clone(),
+                Self::app_proxy_path(&inner),
+                inner.down,
+            )
+        };
+        if down {
             return;
         }
-        let prefs = match preferences::read_preferences(db) {
+        let prefs = match prefs_result {
             Ok(prefs) => prefs,
             Err(error) => {
-                let mut inner = self.lock();
-                inner.route = RouteState::Failed(error);
+                // R10: do not hold the state lock while flushing. R03: an
+                // unreadable preference row could change either egress, so
+                // fail closed for browser and active local network.
+                let tab_error = gate_tab_error(&error);
+                let plan = {
+                    let mut inner = self.lock();
+                    if inner.down {
+                        return;
+                    }
+                    let revoke_local = inner.has_active_local_network();
+                    let (_version, mut plan) = self.close_gate_locked(
+                        &mut inner,
+                        RouteState::Failed(error.clone()),
+                        &tab_error,
+                        true,
+                        revoke_local,
+                    );
+                    plan.block_driver = true;
+                    self.push_notice_to_leases(&mut inner, proxy_failed_notice(&error));
+                    plan
+                };
+                self.apply_gate_plan(plan);
                 self.flush();
                 return;
             }
         };
+
+        // While the vault is locked the gate is already failed/blocked with
+        // the vault-locked error; a global proxy edit must not reopen native
+        // egress. Unlock re-checks the current policy explicitly.
+        if self.lock().vault_locked {
+            return;
+        }
+
+        let local_follows_app = prefs.local_html.network.mode == "app";
         if prefs.network.mode != "app" {
+            // Dedicated browser route: a global app proxy change must not
+            // overwrite it or close its gate. Only local previews that follow
+            // the app proxy and currently have network enabled are revoked.
+            if local_follows_app {
+                let plan = {
+                    let mut inner = self.lock();
+                    if inner.down || !inner.has_active_local_network() {
+                        None
+                    } else {
+                        let affected = inner.mark_local_previews_revoked();
+                        if affected.is_empty() {
+                            None
+                        } else {
+                            inner.session.bump();
+                            for window in &affected {
+                                self.push_snapshot(&mut inner, window);
+                            }
+                            self.persist_checkpoint(&mut inner, MAIN_WINDOW);
+                            Some(GatePlan {
+                                driver: None,
+                                download: None,
+                                local: inner.local.clone(),
+                                destroy_tabs: Vec::new(),
+                                hide_windows: Vec::new(),
+                                block_driver: false,
+                                pause_downloads: false,
+                                revoke_local: true,
+                            })
+                        }
+                    }
+                };
+                if let Some(plan) = plan {
+                    self.apply_gate_plan(plan);
+                    self.flush();
+                }
+            }
             return;
         }
-        if self.lock().route == RouteState::Unresolved && self.lock().driver.is_none() {
-            // Route is resolved lazily on first engine open.
-            return;
-        }
-        let resolved = Self::resolve_route_for_prefs(&prefs, db, vault);
-        let driver = self.lock().driver.clone();
-        let download = self.lock().download.clone();
-        let mut notices: Vec<(String, NoticeDelta)> = Vec::new();
-        {
+
+        // Global policy change that the browser follows: close old egress
+        // immediately (admission + native block + views + downloads + local in
+        // app mode) before resolving the new route.
+        let provisional = gate_tab_error(&route_changing_error());
+        let (version, plan) = {
             let mut inner = self.lock();
-            match resolved {
-                Ok(route) => {
-                    if let Some(driver) = driver.as_ref() {
-                        match driver.set_proxy(route.clone()) {
-                            Ok(()) => inner.route = RouteState::Ready(route),
-                            Err(error) => {
-                                notices.push((
-                                    MAIN_WINDOW.into(),
-                                    NoticeDelta {
-                                        tab_id: None,
-                                        code: "PROXY_FAILED".into(),
-                                        detail_id: error.detail_id.clone(),
-                                        action: Some("retry".into()),
-                                        url: None,
-                                    },
-                                ));
-                                inner.route = RouteState::Failed(error);
+            if inner.down {
+                return;
+            }
+            let revoke_local = local_follows_app && inner.has_active_local_network();
+            let (version, mut plan) = self.close_gate_locked(
+                &mut inner,
+                RouteState::Pending,
+                &provisional,
+                true,
+                revoke_local,
+            );
+            plan.block_driver = true;
+            (version, plan)
+        };
+        self.apply_gate_plan(plan);
+
+        let resolution = Self::resolve_route_for_prefs(&app_proxy_path, &prefs, db, vault);
+        let outcome = match resolution {
+            Ok(route) => self
+                .apply_route_to_driver(driver.as_ref(), &route)
+                .map(|()| route),
+            Err(error) => Err(error),
+        };
+        let stale = {
+            let mut inner = self.lock();
+            if inner.down || inner.network_version != version {
+                true
+            } else {
+                match outcome {
+                    Ok(route) => {
+                        inner.route = RouteState::Ready(route);
+                        inner.route_applied_version = version;
+                        let changed = inner.refresh_gate_failed_tab_errors(&route_changed_error());
+                        if !changed.is_empty() {
+                            inner.session.bump();
+                            for (tab, window) in &changed {
+                                self.push_tab_event(&mut inner, tab, window);
                             }
                         }
-                    } else {
-                        inner.route = RouteState::Ready(route);
+                        false
+                    }
+                    Err(error) => {
+                        let tab_error = gate_tab_error(&error);
+                        inner.route = RouteState::Failed(error.clone());
+                        inner.route_applied_version = 0;
+                        let changed = inner.refresh_gate_failed_tab_errors(&tab_error);
+                        if !changed.is_empty() {
+                            inner.session.bump();
+                            for (tab, window) in &changed {
+                                self.push_tab_event(&mut inner, tab, window);
+                            }
+                        }
+                        self.push_notice_to_leases(&mut inner, proxy_failed_notice(&error));
+                        false
                     }
                 }
-                Err(error) => {
-                    notices.push((
-                        MAIN_WINDOW.into(),
-                        NoticeDelta {
-                            tab_id: None,
-                            code: "PROXY_FAILED".into(),
-                            detail_id: error.detail_id.clone(),
-                            action: Some("retry".into()),
-                            url: None,
-                        },
-                    ));
-                    inner.route = RouteState::Failed(error);
+            }
+        };
+        if stale {
+            // A newer lock/failure/route superseded this attempt: never let a
+            // stale success open the driver; align native state and tab errors
+            // with the winning state without overwriting it.
+            self.reconcile_driver(driver.as_ref());
+            let mut inner = self.lock();
+            if !inner.down {
+                let (tab_error, notice) = if inner.vault_locked {
+                    (Some(vault_locked_error()), None)
+                } else {
+                    match &inner.route {
+                        RouteState::Ready(_) => (Some(route_changed_error()), None),
+                        RouteState::Failed(error) => {
+                            (Some(gate_tab_error(error)), Some(error.clone()))
+                        }
+                        _ => (Some(gate_tab_error(&route_changing_error())), None),
+                    }
+                };
+                if let Some(error) = tab_error {
+                    let changed = inner.refresh_gate_failed_tab_errors(&error);
+                    if !changed.is_empty() {
+                        inner.session.bump();
+                        for (tab, window) in &changed {
+                            self.push_tab_event(&mut inner, tab, window);
+                        }
+                    }
+                }
+                if let Some(error) = notice {
+                    self.push_notice_to_leases(&mut inner, proxy_failed_notice(&error));
                 }
             }
-            let windows: Vec<String> = inner
-                .session
-                .leases
-                .iter()
-                .map(|lease| lease.window_label.clone())
-                .collect();
-            for (_, notice) in &notices {
-                for window in &windows {
-                    self.push_notice_delta(&mut inner, window, notice.clone());
-                }
-                if !windows.contains(&MAIN_WINDOW.to_string()) {
-                    self.push_notice_delta(&mut inner, MAIN_WINDOW, notice.clone());
-                }
-            }
-        }
-        if let Some(manager) = download {
-            let _ = manager.on_network_changed();
         }
         self.flush();
     }
@@ -354,6 +483,9 @@ impl BrowserService {
         };
         let _ = already;
         if let Some(driver) = driver {
+            // Stop all native egress before tearing windows/views down so no
+            // background request survives into process exit.
+            let _ = driver.block_network();
             for window in &window_labels {
                 driver.destroy_window(window);
             }

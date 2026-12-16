@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tab } from "../../types";
 import type { ConfirmDialogOptions } from "../../components/sidebar/ConfirmDialog";
 import { confirmViewerExit } from "../../lib/openFile/closeGuard";
+import { guardBrowserCloseBeforeExit } from "../../lib/browser/closeCoordinator";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useApplicationExit } from "./useApplicationExit";
@@ -24,6 +25,10 @@ vi.mock("../../lib/queryRegistry", () => ({
 
 vi.mock("../../lib/openFile/closeGuard", () => ({
   confirmViewerExit: vi.fn(() => Promise.resolve(true)),
+}));
+
+vi.mock("../../lib/browser/closeCoordinator", () => ({
+  guardBrowserCloseBeforeExit: vi.fn(() => Promise.resolve(true)),
 }));
 
 vi.mock("../../stores/backupSettingsStore", () => ({
@@ -99,6 +104,27 @@ describe("useApplicationExit open-tab guard", () => {
     await act(async () => { await request(); });
     expect(confirmViewerExit).toHaveBeenCalledWith([fileViewer]);
     expect(vi.mocked(confirmViewerExit).mock.invocationCallOrder[0]).toBeLessThan(confirmAppExit.mock.invocationCallOrder[0]);
+    expect(exitApp).toHaveBeenCalledOnce();
+  });
+
+  it("aborts exit when the browser close guard cancels or fails to save", async () => {
+    vi.mocked(guardBrowserCloseBeforeExit).mockResolvedValueOnce(false);
+    const { confirmAppExit, request } = exitProbe([], true);
+    await act(async () => { await request(); });
+    expect(guardBrowserCloseBeforeExit).toHaveBeenCalledOnce();
+    expect(confirmViewerExit).not.toHaveBeenCalled();
+    expect(confirmAppExit).not.toHaveBeenCalled();
+    expect(exitApp).not.toHaveBeenCalled();
+  });
+
+  it("runs the browser close guard before exit confirmation and exitApp", async () => {
+    const { confirmAppExit, request } = exitProbe([terminalTab()], true);
+    await act(async () => { await request(); });
+    expect(guardBrowserCloseBeforeExit).toHaveBeenCalledOnce();
+    expect(vi.mocked(guardBrowserCloseBeforeExit).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(confirmViewerExit).mock.invocationCallOrder[0]);
+    expect(vi.mocked(guardBrowserCloseBeforeExit).mock.invocationCallOrder[0])
+      .toBeLessThan(confirmAppExit.mock.invocationCallOrder[0]);
     expect(exitApp).toHaveBeenCalledOnce();
   });
 });

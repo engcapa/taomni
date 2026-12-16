@@ -1,0 +1,270 @@
+id: TC-BROWSER-014
+title: Browser leave and reload confirmation dialogs guard web pages during transfer and close
+description: 'AC-R02 / AC-R05 (browser-mode stub projection). Seeds the browser_site scenario with a guarded
+  /guard page, platformLeaveSupported=true and transferRequiresReload=true. Moving a two-web-tab group opens
+  the shared leave dialog with transfer intent, two reload pages and the guarded source origin; Keep here
+  aborts without opening a detached window, while Move and reload moves the group. Closing the guarded tab
+  opens the same dialog with close intent and the source origin; Cancel keeps the tab, and Close and discard
+  closes only that tab. Native Linux beforeunload probing, unsupported-platform generic warnings and
+  native transfer reload warnings are covered by Rust tests and explicit native checklists; this case
+  claims browser-stub projection only.'
+modes:
+- browser
+covers:
+- F-BROWSER-1
+- F-WS-1
+tags:
+- p1
+- browser
+- dialog
+- transfer
+- safety
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-TAB-03
+- UI-TAB-05
+- UI-DLG-04
+- UI-DLG-10
+- UI-DST-02
+- UI-WIN-02
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-014
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/guard
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Guarded Form
+- click: '[data-testid="browser-new-tab"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- click: '[data-testid="browser-move-group"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- assert_focus_on: '[data-testid="browser-leave-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-intent
+    equals: transfer
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-reload-count
+    equals: '2'
+- assert_visible: '[data-testid="browser-leave-sources"]'
+- assert_visible: '[data-testid="browser-leave-source"]'
+- assert_text:
+    selector: '[data-testid="browser-leave-sources"]'
+    contains: ${fixture.browser_site_origin}
+- assert_not_visible: '[data-testid="browser-leave-generic"]'
+- click: '[data-testid="browser-leave-cancel"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_not_visible: '[data-testid="browser-window"]'
+- click: '[data-testid="browser-move-group"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- click: '[data-testid="browser-leave-confirm"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-window"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="browser-reattach"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- click: '[data-testid="browser-leave-confirm"]'
+- switch_window:
+    selector: '[data-testid="browser-workspace"]'
+    timeout_sec: 60
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- click: '[data-testid="browser-tab"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Guarded Form
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- assert_focus_on: '[data-testid="browser-leave-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-intent
+    equals: close
+- assert_visible: '[data-testid="browser-leave-sources"]'
+- assert_text:
+    selector: '[data-testid="browser-leave-sources"]'
+    contains: ${fixture.browser_site_origin}
+- assert_not_visible: '[data-testid="browser-leave-generic"]'
+- click: '[data-testid="browser-leave-cancel"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Guarded Form
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- click: '[data-testid="browser-leave-confirm"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- assert_no_runtime_errors: null
+- screenshot: browser-leave-reload-dialogs.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    - UI-WIN-02
+    requirement: Moving a two-web-tab group with a guarded page warns about reloading pages and lists the guarded source; Keep here cancels without opening a detached window, while Move and reload moves the group.
+    actions:
+    - 14
+    - 23
+    - 27
+    - 29
+    checkpoints:
+    - step: 15
+      expectation: The transfer reload warning dialog opens.
+    - step: 16
+      expectation: The leave dialog focuses its safe Keep here/Cancel action initially.
+    - step: 17
+      expectation: The leave metadata marks a transfer intent.
+    - step: 18
+      expectation: The leave metadata reports two web pages that will reload.
+    - step: 19
+      expectation: The dialog lists the affected page sources.
+    - step: 20
+      expectation: At least one guarded source entry is rendered.
+    - step: 21
+      expectation: The listed source names the controlled guarded origin.
+    - step: 22
+      expectation: No generic platform warning is shown when leave probes are supported.
+    - step: 24
+      expectation: Keep here closes the leave dialog.
+    - step: 25
+      expectation: Keeping here leaves both tabs in the source window.
+    - step: 26
+      expectation: No detached window appears after cancelling the transfer warning.
+    - step: 31
+      expectation: Confirming Move and reload opens the detached window.
+    - step: 32
+      expectation: The detached window owns both moved tabs.
+    - step: 33
+      expectation: The moved active Page A tab remains active.
+    - step: 39
+      expectation: Confirming the reattach reload warning restores both tabs to the main window.
+    results:
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 24
+    - 25
+    - 26
+    - 31
+    - 32
+    - 33
+    - 39
+  - id: R2
+    ui_standard:
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    requirement: Closing a guarded web tab asks for leave confirmation with its source listed; Cancel keeps the tab, and Close and discard closes only that tab.
+    actions:
+    - 40
+    - 42
+    - 49
+    - 53
+    - 55
+    checkpoints:
+    - step: 41
+      expectation: Selecting the guarded tab shows its page.
+    - step: 43
+      expectation: Closing the guarded tab opens the leave dialog.
+    - step: 44
+      expectation: Cancel owns initial focus in the close leave dialog.
+    - step: 45
+      expectation: The close leave dialog metadata marks a close intent.
+    - step: 46
+      expectation: The close dialog lists the affected source.
+    - step: 47
+      expectation: The listed source names the controlled guarded origin.
+    - step: 48
+      expectation: The close leave dialog does not fall back to a generic warning.
+    - step: 50
+      expectation: Cancel closes the leave dialog.
+    - step: 51
+      expectation: Cancelling keeps both tabs in the browser group.
+    - step: 52
+      expectation: Cancelling keeps the guarded page active.
+    - step: 56
+      expectation: Confirming Close and discard closes the leave dialog.
+    - step: 57
+      expectation: Only the guarded tab is closed.
+    - step: 58
+      expectation: The remaining Page A tab becomes active.
+    results:
+    - 41
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 50
+    - 51
+    - 52
+    - 56
+    - 57
+    - 58
+  visual:
+  - check: Leave/reload dialog title, source list and footer actions remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; dialog metadata and tab state own behavioral assertions.
+  native:
+  - check: Linux beforeunload leave probe, Windows/macOS unsupported-platform generic warning, non-live transfer reload warning and blocked-commit re-prompting.
+    method: manual
+    reason: This browser-mode case proves the shared dialog/coordinator layout against the honest stub projection (platformLeaveSupported/leave/transferRequiresReload knobs). Linux probe_leave and Core transfer/close guards are covered by Rust tests; hosted Windows/macOS native runs remain unverified locally and are listed as explicit gaps.

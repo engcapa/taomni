@@ -4,6 +4,8 @@ use crate::browser::model::*;
 use crate::browser::paths;
 use crate::browser::service::on_profile_restored;
 
+mod txn;
+
 #[test]
 fn clean_exit_restore_loads_only_last_active_and_keeps_others_deferred() {
     let mut h = Harness::new();

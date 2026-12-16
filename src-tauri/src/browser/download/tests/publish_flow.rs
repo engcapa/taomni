@@ -23,15 +23,20 @@ fn overwrite_keeps_old_target_until_the_atomic_publish_step() {
     std::fs::write(&target, b"old-version").unwrap();
     let harness = Harness::new();
     let offer = harness.make_offer(&server.url("/report.bin"), "report.bin");
-    let task_id = harness.choose(&offer.offer_id, &target, true).task_id.unwrap();
-    harness
-        .wait_for_sync(&task_id, WAIT, |task| {
-            task.state == State::Downloading && task.received_bytes >= 1024
-        });
+    let task_id = harness
+        .choose(&offer.offer_id, &target, true)
+        .task_id
+        .unwrap();
+    harness.wait_for_sync(&task_id, WAIT, |task| {
+        task.state == State::Downloading && task.received_bytes >= 1024
+    });
     assert_eq!(std::fs::read(&target).unwrap(), b"old-version");
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        task.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     assert!(task.error.is_none());
     assert_eq!(server.request_count(), 1);
     let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
@@ -47,10 +52,9 @@ fn target_created_during_download_refuses_publish_and_local_retry_publishes_with
     let target = dir.path().join("race.bin");
     let harness = Harness::new();
     let (task_id, _) = harness.start(&server.url("/race.bin"), dir.path(), "race.bin");
-    harness
-        .wait_for_sync(&task_id, WAIT, |task| {
-            task.state == State::Downloading && task.received_bytes >= 1024
-        });
+    harness.wait_for_sync(&task_id, WAIT, |task| {
+        task.state == State::Downloading && task.received_bytes >= 1024
+    });
     // A different file appears where the user chose a non-existing target.
     std::fs::write(&target, b"external-file").unwrap();
     let failed = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed);
@@ -62,7 +66,11 @@ fn target_created_during_download_refuses_publish_and_local_retry_publishes_with
     assert!(failed.can_cleanup);
     assert_eq!(std::fs::read(&target).unwrap(), b"external-file");
     let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
-    assert_eq!(std::fs::read(&partial).unwrap(), body, "verified partial kept intact");
+    assert_eq!(
+        std::fs::read(&partial).unwrap(),
+        body,
+        "verified partial kept intact"
+    );
     assert_eq!(server.request_count(), 1);
 
     // Resolve the conflict and retry: local verification + publish only.
@@ -71,12 +79,21 @@ fn target_created_during_download_refuses_publish_and_local_retry_publishes_with
     harness.manager.retry(&task_id).unwrap();
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
-    assert_eq!(server.request_count(), 1, "local publish retry must not hit the network again");
-    assert!(harness
-        .events()
-        .iter()
-        .any(|(delta, _)| delta.task.as_ref().is_some_and(|task| task.state == State::Verifying)));
+    assert_eq!(
+        task.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
+    assert_eq!(
+        server.request_count(),
+        1,
+        "local publish retry must not hit the network again"
+    );
+    assert!(harness.events().iter().any(|(delta, _)| {
+        delta
+            .task
+            .as_ref()
+            .is_some_and(|task| task.state == State::Verifying)
+    }));
     assert!(!partial.exists());
 }
 
@@ -90,18 +107,23 @@ fn changed_target_identity_refuses_overwrite_even_after_retry() {
     std::fs::write(&target, b"old-content").unwrap();
     let harness = Harness::new();
     let offer = harness.make_offer(&server.url("/identity.bin"), "identity.bin");
-    let task_id = harness.choose(&offer.offer_id, &target, true).task_id.unwrap();
-    harness
-        .wait_for_sync(&task_id, WAIT, |task| {
-            task.state == State::Downloading && task.received_bytes >= 1024
-        });
+    let task_id = harness
+        .choose(&offer.offer_id, &target, true)
+        .task_id
+        .unwrap();
+    harness.wait_for_sync(&task_id, WAIT, |task| {
+        task.state == State::Downloading && task.received_bytes >= 1024
+    });
     // The user-confirmed file is edited in place while the transfer runs.
     std::fs::write(&target, b"external-edit-that-changed-the-file").unwrap();
     let failed = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed);
     let error = failed.error.as_ref().unwrap();
     assert_eq!(error.code, ErrorCode::OverwriteRequired);
     assert_eq!(error.detail_id.as_deref(), Some("target-changed"));
-    assert_eq!(std::fs::read(&target).unwrap(), b"external-edit-that-changed-the-file");
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        b"external-edit-that-changed-the-file"
+    );
     assert_eq!(server.request_count(), 1);
 
     harness.manager.retry(&task_id).unwrap();
@@ -110,17 +132,30 @@ fn changed_target_identity_refuses_overwrite_even_after_retry() {
         failed_again.error.as_ref().unwrap().detail_id.as_deref(),
         Some("target-changed")
     );
-    assert_eq!(std::fs::read(&target).unwrap(), b"external-edit-that-changed-the-file");
-    assert_eq!(server.request_count(), 1, "no re-download for a local publish failure");
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        b"external-edit-that-changed-the-file"
+    );
+    assert_eq!(
+        server.request_count(),
+        1,
+        "no re-download for a local publish failure"
+    );
     // Cleanup removes only the partial, never the conflicting target.
     harness.manager.cleanup(&task_id).unwrap();
     let after = harness.task(&task_id).unwrap();
     assert!(!after.can_cleanup);
     let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
     assert!(!partial.exists());
-    assert_eq!(std::fs::read(&target).unwrap(), b"external-edit-that-changed-the-file");
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        b"external-edit-that-changed-the-file"
+    );
     harness.manager.remove_record(&task_id).unwrap();
-    assert_eq!(std::fs::read(&target).unwrap(), b"external-edit-that-changed-the-file");
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        b"external-edit-that-changed-the-file"
+    );
 }
 
 #[test]
@@ -134,11 +169,13 @@ fn replaced_parent_directory_is_detected_before_publish() {
     let target = target_dir.join("data.bin");
     let harness = Harness::new();
     let offer = harness.make_offer(&server.url("/data.bin"), "data.bin");
-    let task_id = harness.choose(&offer.offer_id, &target, false).task_id.unwrap();
-    harness
-        .wait_for_sync(&task_id, WAIT, |task| {
-            task.state == State::Downloading && task.received_bytes >= 1024
-        });
+    let task_id = harness
+        .choose(&offer.offer_id, &target, false)
+        .task_id
+        .unwrap();
+    harness.wait_for_sync(&task_id, WAIT, |task| {
+        task.state == State::Downloading && task.received_bytes >= 1024
+    });
     // Swap the whole directory behind the task's back (path replacement).
     let moved = root.path().join("out-old");
     std::fs::rename(&target_dir, &moved).unwrap();
@@ -169,7 +206,10 @@ fn cleanup_after_failed_verification_removes_partial_but_never_the_target() {
     let harness = Harness::new();
     let (task_id, _) = harness.start(&server.url("/bad.bin"), dir.path(), "bad.bin");
     let failed = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed);
-    assert_eq!(failed.error.as_ref().unwrap().code, ErrorCode::IntegrityFailed);
+    assert_eq!(
+        failed.error.as_ref().unwrap().code,
+        ErrorCode::IntegrityFailed
+    );
     let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
     assert!(partial.exists());
     assert!(!target.exists());

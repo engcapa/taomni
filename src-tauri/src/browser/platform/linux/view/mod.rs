@@ -94,6 +94,7 @@ pub(super) fn build_view(
     admission::connect_termination(&web_view, inner, &tab_id, &runtime, &intentional);
     input::connect_keyboard(&web_view, inner, &tab_id);
     input::connect_find(&web_view, inner, &tab_id, &runtime);
+    super::leave_probe::connect_leave_probe(&web_view, &tab_id);
     admission::connect_destroy(&web_view, inner, &tab_id, &intentional);
 
     web_view.set_zoom_level(zoom);

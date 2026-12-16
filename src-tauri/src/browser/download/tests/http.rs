@@ -63,7 +63,10 @@ fn digest_headers_parse_structured_legacy_base64_and_hex() {
     }
     let mut legacy = HeaderMap::new();
     legacy.insert(name("digest"), format!("SHA-256={b64}").parse().unwrap());
-    assert_eq!(read_digest_sha256(&legacy).unwrap().as_deref(), Some(hex.as_str()));
+    assert_eq!(
+        read_digest_sha256(&legacy).unwrap().as_deref(),
+        Some(hex.as_str())
+    );
 }
 
 #[test]
@@ -73,14 +76,27 @@ fn digest_headers_ignore_unknown_algorithms_and_reject_malformed_sha256() {
     assert_eq!(read_digest_sha256(&headers).unwrap(), None);
 
     let mut bad = HeaderMap::new();
-    bad.insert(name("content-digest"), "sha-256=:not-base64!".parse().unwrap());
+    bad.insert(
+        name("content-digest"),
+        "sha-256=:not-base64!".parse().unwrap(),
+    );
     let error = read_digest_sha256(&bad).unwrap_err();
     assert_eq!(error.code, ErrorCode::IntegrityFailed);
     assert_eq!(error.detail_id.as_deref(), Some("digest-invalid"));
 
     let mut conflict = HeaderMap::new();
-    conflict.insert(name("content-digest"), format!("sha-256=:{}:", STANDARD.encode([1u8; 32])).parse().unwrap());
-    conflict.insert(name("digest"), format!("sha-256={}", STANDARD.encode([2u8; 32])).parse().unwrap());
+    conflict.insert(
+        name("content-digest"),
+        format!("sha-256=:{}:", STANDARD.encode([1u8; 32]))
+            .parse()
+            .unwrap(),
+    );
+    conflict.insert(
+        name("digest"),
+        format!("sha-256={}", STANDARD.encode([2u8; 32]))
+            .parse()
+            .unwrap(),
+    );
     let error = read_digest_sha256(&conflict).unwrap_err();
     assert_eq!(error.detail_id.as_deref(), Some("digest-conflict"));
 }
@@ -101,7 +117,10 @@ fn driver_digest_hints_accept_hex_base64_or_prefixed_and_ignore_garbage() {
     let b64 = STANDARD.encode([0xcdu8; 32]);
     assert_eq!(normalize_digest_hint(&hex), Some(hex.clone()));
     assert_eq!(normalize_digest_hint(&b64), Some(hex.clone()));
-    assert_eq!(normalize_digest_hint(&format!("sha-256=:{b64}:")), Some(hex));
+    assert_eq!(
+        normalize_digest_hint(&format!("sha-256=:{b64}:")),
+        Some(hex)
+    );
     assert_eq!(normalize_digest_hint("not-a-digest"), None);
     assert_eq!(normalize_digest_hint(""), None);
 }
@@ -123,8 +142,14 @@ fn content_type_essence_comparison_ignores_parameters() {
 
 #[test]
 fn status_mapping_distinguishes_auth_gone_and_transient_errors() {
-    assert!(matches!(status_failure(401), Some(StatusFailure::NeedsSource(_))));
-    assert!(matches!(status_failure(403), Some(StatusFailure::NeedsSource(_))));
+    assert!(matches!(
+        status_failure(401),
+        Some(StatusFailure::NeedsSource(_))
+    ));
+    assert!(matches!(
+        status_failure(403),
+        Some(StatusFailure::NeedsSource(_))
+    ));
     let gone = match status_failure(404) {
         Some(StatusFailure::Failed(error)) => error,
         other => panic!("unexpected {other:?}"),

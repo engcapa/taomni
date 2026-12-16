@@ -28,7 +28,10 @@ fn paused_download(
         std::fs::write(&target, b"old-target").unwrap();
     }
     let offer = harness.make_offer(url, name);
-    let task_id = harness.choose(&offer.offer_id, &target, overwrite).task_id.unwrap();
+    let task_id = harness
+        .choose(&offer.offer_id, &target, overwrite)
+        .task_id
+        .unwrap();
     harness.wait_for_sync(&task_id, WAIT, |task| {
         task.state == State::Downloading && task.received_bytes >= 1024
     });
@@ -74,7 +77,11 @@ fn seed_partial(
     record.bytes_per_second = None;
     record.eta_seconds = None;
     state::touch(record);
-    harness.manager.inner.persist(&guard).expect("persist seeded state");
+    harness
+        .manager
+        .inner
+        .persist(&guard)
+        .expect("persist seeded state");
 }
 
 fn fixed_206(headers: &[(&str, &str)], body: &[u8]) -> Reply {
@@ -115,7 +122,10 @@ fn dropped_connection_keeps_partial_and_retry_resumes_with_range() {
     harness.manager.retry(&task_id).unwrap();
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        task.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[1].header("range"), Some("bytes=3000-"));
@@ -138,7 +148,15 @@ fn clean_short_read_at_stream_end_is_detected_and_retry_resumes_from_actual_leng
         "short.bin",
         false,
     );
-    seed_partial(&harness, &task_id, 8000, &body[..3000], None, Some("\"v1\""), Some("application/octet-stream"));
+    seed_partial(
+        &harness,
+        &task_id,
+        8000,
+        &body[..3000],
+        None,
+        Some("\"v1\""),
+        Some("application/octet-stream"),
+    );
     // 206 without Content-Length: the connection ends after only 500 of the
     // 5000 declared range bytes → clean short read at stream end.
     server.script(vec![fixed_206(
@@ -165,7 +183,10 @@ fn clean_short_read_at_stream_end_is_detected_and_retry_resumes_from_actual_leng
     harness.manager.retry(&task_id).unwrap();
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        task.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     let requests = server.requests();
     assert_eq!(requests.len(), 3);
     assert_eq!(requests[2].header("range"), Some("bytes=3500-"));
@@ -177,28 +198,47 @@ fn wrong_content_range_fields_are_rejected_without_polluting_partial_or_old_targ
     let cases: [(&str, Vec<(&str, &str)>, &str); 6] = [
         (
             "range-start-mismatch",
-            vec![("Content-Range", "bytes 3001-7999/8000"), ("Content-Length", "4999")],
+            vec![
+                ("Content-Range", "bytes 3001-7999/8000"),
+                ("Content-Length", "4999"),
+            ],
             "start",
         ),
         (
             "range-end-mismatch",
-            vec![("Content-Range", "bytes 3000-7000/8000"), ("Content-Length", "4001")],
+            vec![
+                ("Content-Range", "bytes 3000-7000/8000"),
+                ("Content-Length", "4001"),
+            ],
             "end",
         ),
         (
             "range-total-mismatch",
-            vec![("Content-Range", "bytes 3000-8999/9000"), ("Content-Length", "6000")],
+            vec![
+                ("Content-Range", "bytes 3000-8999/9000"),
+                ("Content-Length", "6000"),
+            ],
             "total",
         ),
         (
             "range-length-mismatch",
-            vec![("Content-Range", "bytes 3000-7999/8000"), ("Content-Length", "4000")],
+            vec![
+                ("Content-Range", "bytes 3000-7999/8000"),
+                ("Content-Length", "4000"),
+            ],
             "segment",
         ),
-        ("missing-content-range", vec![("Content-Length", "5000")], "missing"),
+        (
+            "missing-content-range",
+            vec![("Content-Length", "5000")],
+            "missing",
+        ),
         (
             "range-total-missing",
-            vec![("Content-Range", "bytes 3000-7999/*"), ("Content-Length", "5000")],
+            vec![
+                ("Content-Range", "bytes 3000-7999/*"),
+                ("Content-Length", "5000"),
+            ],
             "unknown-total",
         ),
     ];
@@ -215,23 +255,50 @@ fn wrong_content_range_fields_are_rejected_without_polluting_partial_or_old_targ
             "bad-range.bin",
             true,
         );
-        seed_partial(&harness, &task_id, 8000, &body[..3000], None, Some("\"v1\""), Some("application/octet-stream"));
+        seed_partial(
+            &harness,
+            &task_id,
+            8000,
+            &body[..3000],
+            None,
+            Some("\"v1\""),
+            Some("application/octet-stream"),
+        );
         let mut headers = headers;
         headers.push(("ETag", "\"v1\""));
         headers.push(("Content-Type", "application/octet-stream"));
-        let response_body = body[..headers.iter().find(|(name, _)| *name == "Content-Length").and_then(|(_, value)| value.parse::<usize>().ok()).unwrap_or(0)].to_vec();
+        let response_body = body[..headers
+            .iter()
+            .find(|(name, _)| *name == "Content-Length")
+            .and_then(|(_, value)| value.parse::<usize>().ok())
+            .unwrap_or(0)]
+            .to_vec();
         server.script(vec![fixed_206(&headers, &response_body)]);
         harness.manager.resume(&task_id).unwrap();
-        let restart = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::RestartRequired);
+        let restart =
+            harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::RestartRequired);
         let error = restart.error.as_ref().unwrap();
         assert_eq!(error.code, ErrorCode::SourceChanged, "case {label}");
         assert_eq!(error.detail_id.as_deref(), Some(reason), "case {label}");
-        assert_eq!(restart.restart_reason.as_deref(), Some(reason), "case {label}");
+        assert_eq!(
+            restart.restart_reason.as_deref(),
+            Some(reason),
+            "case {label}"
+        );
         assert!(restart.can_retry, "case {label}");
         assert!(restart.can_cleanup, "case {label}");
-        let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
-        assert_eq!(std::fs::read(&partial).unwrap(), body[..3000], "partial untouched for {label}");
-        assert_eq!(std::fs::read(&target).unwrap(), b"old-target", "old target preserved for {label}");
+        let partial =
+            publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
+        assert_eq!(
+            std::fs::read(&partial).unwrap(),
+            body[..3000],
+            "partial untouched for {label}"
+        );
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"old-target",
+            "old target preserved for {label}"
+        );
         assert_eq!(server.request_count(), 2);
         assert_eq!(std::fs::read(&partial).unwrap().len(), 3000);
     }
@@ -300,15 +367,43 @@ fn resume_206_rejects_changed_validator_encoding_and_content_type() {
             "identity.bin",
             true,
         );
-        seed_partial(&harness, &task_id, 8000, &body[..3000], None, Some("\"v1\""), Some("application/octet-stream"));
+        seed_partial(
+            &harness,
+            &task_id,
+            8000,
+            &body[..3000],
+            None,
+            Some("\"v1\""),
+            Some("application/octet-stream"),
+        );
         server.script(vec![fixed_206(&case.headers, &body[3000..])]);
         harness.manager.resume(&task_id).unwrap();
-        let restart = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::RestartRequired);
-        assert_eq!(restart.restart_reason.as_deref(), Some(case.reason), "case {}", case.label);
-        assert_eq!(restart.error.as_ref().unwrap().detail_id.as_deref(), Some(case.reason));
-        let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
-        assert_eq!(std::fs::read(&partial).unwrap(), body[..3000], "case {}", case.label);
-        assert_eq!(std::fs::read(&target).unwrap(), b"old-target", "case {}", case.label);
+        let restart =
+            harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::RestartRequired);
+        assert_eq!(
+            restart.restart_reason.as_deref(),
+            Some(case.reason),
+            "case {}",
+            case.label
+        );
+        assert_eq!(
+            restart.error.as_ref().unwrap().detail_id.as_deref(),
+            Some(case.reason)
+        );
+        let partial =
+            publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
+        assert_eq!(
+            std::fs::read(&partial).unwrap(),
+            body[..3000],
+            "case {}",
+            case.label
+        );
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"old-target",
+            "case {}",
+            case.label
+        );
     }
 }
 
@@ -328,7 +423,15 @@ fn resume_200_ignoring_range_restarts_from_zero_and_marks_restarted() {
         "restart.bin",
         false,
     );
-    seed_partial(&harness, &task_id, 8000, &body[..3000], Some(&digest), Some("\"v1\""), Some("application/octet-stream"));
+    seed_partial(
+        &harness,
+        &task_id,
+        8000,
+        &body[..3000],
+        Some(&digest),
+        Some("\"v1\""),
+        Some("application/octet-stream"),
+    );
     // Server ignores Range and answers with a full 200.
     server.set_default(Reply::resource_with(ResourceOptions {
         ignore_range: true,
@@ -338,7 +441,10 @@ fn resume_200_ignoring_range_restarts_from_zero_and_marks_restarted() {
     harness.manager.resume(&task_id).unwrap();
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
-    assert!(task.restarted, "200 to a Range request must be reported as a restart");
+    assert!(
+        task.restarted,
+        "200 to a Range request must be reported as a restart"
+    );
     assert_eq!(task.expected_sha256.as_deref(), Some(digest.as_str()));
     assert_eq!(task.actual_sha256.as_deref(), Some(digest.as_str()));
     assert_eq!(task.checksum_kind.as_deref(), Some("sha-256"));
@@ -351,9 +457,11 @@ fn resume_200_ignoring_range_restarts_from_zero_and_marks_restarted() {
         .into_iter()
         .filter_map(|(delta, _)| delta.task)
         .collect();
-    assert!(deltas
-        .iter()
-        .any(|task| task.state == State::Downloading && task.restarted));
+    assert!(
+        deltas
+            .iter()
+            .any(|task| task.state == State::Downloading && task.restarted)
+    );
     assert_eq!(deltas.last().unwrap().state, State::Completed);
     assert!(deltas.last().unwrap().restarted);
     let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
@@ -363,7 +471,10 @@ fn resume_200_ignoring_range_restarts_from_zero_and_marks_restarted() {
 #[test]
 fn resume_200_with_changed_etag_restarts_and_drops_stale_digest() {
     let old_body = body_of(8000);
-    let new_body = body_of(7000).into_iter().map(|byte| byte.wrapping_add(3)).collect::<Vec<_>>();
+    let new_body = body_of(7000)
+        .into_iter()
+        .map(|byte| byte.wrapping_add(3))
+        .collect::<Vec<_>>();
     let server = TestServer::start(old_body.clone());
     server.set_default(slow_reply(Some("\"v1\"")));
     let dir = tempfile::tempdir().unwrap();
@@ -398,8 +509,14 @@ fn resume_200_with_changed_etag_restarts_and_drops_stale_digest() {
     assert_eq!(std::fs::read(&target).unwrap(), new_body);
     assert!(task.restarted);
     assert_eq!(task.verifier.value.as_deref(), Some("\"v2\""));
-    assert_eq!(task.expected_sha256, None, "stale digest of the old representation is dropped");
-    assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&new_body).as_str()));
+    assert_eq!(
+        task.expected_sha256, None,
+        "stale digest of the old representation is dropped"
+    );
+    assert_eq!(
+        task.actual_sha256.as_deref(),
+        Some(sha256_hex(&new_body).as_str())
+    );
     assert_eq!(task.checksum_kind.as_deref(), Some("none"));
     assert_eq!(task.total_bytes, Some(7000));
     let requests = server.requests();
@@ -423,7 +540,15 @@ fn http_416_with_complete_partial_and_matching_digest_verifies_and_publishes() {
         "complete.bin",
         false,
     );
-    seed_partial(&harness, &task_id, 6000, &body, Some(&digest), Some("\"v1\""), None);
+    seed_partial(
+        &harness,
+        &task_id,
+        6000,
+        &body,
+        Some(&digest),
+        Some("\"v1\""),
+        None,
+    );
     server.set_default(Reply::resource());
     harness.clear_events();
     harness.manager.resume(&task_id).unwrap();
@@ -442,7 +567,10 @@ fn http_416_with_complete_partial_and_matching_digest_verifies_and_publishes() {
         .collect();
     assert!(deltas.iter().any(|task| task.state == State::Verifying));
     assert_eq!(deltas.last().unwrap().state, State::Completed);
-    assert!(deltas.iter().all(|task| task.state != State::Downloading), "416 verification never streams");
+    assert!(
+        deltas.iter().all(|task| task.state != State::Downloading),
+        "416 verification never streams"
+    );
 }
 
 #[test]
@@ -461,7 +589,15 @@ fn http_416_with_complete_partial_and_wrong_digest_fails_without_overwriting_old
         "corrupt.bin",
         true,
     );
-    seed_partial(&harness, &task_id, 6000, &body, Some(&wrong_digest), Some("\"v1\""), None);
+    seed_partial(
+        &harness,
+        &task_id,
+        6000,
+        &body,
+        Some(&wrong_digest),
+        Some("\"v1\""),
+        None,
+    );
     server.set_default(Reply::resource());
     harness.manager.resume(&task_id).unwrap();
     let failed = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed);
@@ -470,11 +606,25 @@ fn http_416_with_complete_partial_and_wrong_digest_fails_without_overwriting_old
     assert_eq!(error.detail_id.as_deref(), Some("checksum-mismatch"));
     assert!(failed.can_retry);
     assert!(failed.can_cleanup);
-    assert_eq!(failed.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
-    assert_eq!(failed.expected_sha256.as_deref(), Some(wrong_digest.as_str()));
-    assert_eq!(std::fs::read(&target).unwrap(), b"old-target", "old target is never overwritten");
+    assert_eq!(
+        failed.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
+    assert_eq!(
+        failed.expected_sha256.as_deref(),
+        Some(wrong_digest.as_str())
+    );
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        b"old-target",
+        "old target is never overwritten"
+    );
     let partial = publish::partial_path_for(dir.path().canonicalize().unwrap().as_path(), &task_id);
-    assert_eq!(std::fs::read(&partial).unwrap(), body, "partial kept for cleanup/retry");
+    assert_eq!(
+        std::fs::read(&partial).unwrap(),
+        body,
+        "partial kept for cleanup/retry"
+    );
 }
 
 #[test]
@@ -495,11 +645,15 @@ fn http_416_without_digest_requires_restart_and_retry_redownloads_from_zero() {
     seed_partial(&harness, &task_id, 6000, &body, None, Some("\"v1\""), None);
     server.set_default(Reply::resource());
     harness.manager.resume(&task_id).unwrap();
-    let restart = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::RestartRequired);
+    let restart =
+        harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::RestartRequired);
     let error = restart.error.as_ref().unwrap();
     assert_eq!(error.code, ErrorCode::IntegrityFailed);
     assert_eq!(error.detail_id.as_deref(), Some("digest-unavailable"));
-    assert_eq!(restart.restart_reason.as_deref(), Some("digest-unavailable"));
+    assert_eq!(
+        restart.restart_reason.as_deref(),
+        Some("digest-unavailable")
+    );
     assert!(restart.can_retry);
     assert!(restart.can_cleanup);
     assert!(!target.exists());
@@ -512,11 +666,17 @@ fn http_416_without_digest_requires_restart_and_retry_redownloads_from_zero() {
     assert_eq!(std::fs::read(&target).unwrap(), body);
     assert_eq!(task.expected_sha256, None);
     assert_eq!(task.checksum_kind.as_deref(), Some("none"));
-    assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&body).as_str()));
+    assert_eq!(
+        task.actual_sha256.as_deref(),
+        Some(sha256_hex(&body).as_str())
+    );
     assert!(!task.restarted);
     let requests = server.requests();
     assert_eq!(requests.len(), 3);
-    assert!(requests[2].header("range").is_none(), "restart retry sends no Range");
+    assert!(
+        requests[2].header("range").is_none(),
+        "restart retry sends no Range"
+    );
 }
 
 #[test]
@@ -534,13 +694,22 @@ fn http_416_after_resource_shrank_requires_restart_then_redownloads_new_length()
         "shrank.bin",
         true,
     );
-    seed_partial(&harness, &task_id, 8000, &body[..3000], None, Some("\"v1\""), Some("application/octet-stream"));
+    seed_partial(
+        &harness,
+        &task_id,
+        8000,
+        &body[..3000],
+        None,
+        Some("\"v1\""),
+        Some("application/octet-stream"),
+    );
     // The resource shrank to 2000 bytes; the recorded total is still 8000.
     let smaller = body[..2000].to_vec();
     server.set_body(smaller.clone());
     server.set_default(Reply::resource());
     harness.manager.resume(&task_id).unwrap();
-    let restart = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::RestartRequired);
+    let restart =
+        harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::RestartRequired);
     let error = restart.error.as_ref().unwrap();
     assert_eq!(error.code, ErrorCode::SourceChanged);
     assert_eq!(error.detail_id.as_deref(), Some("range-total-mismatch"));
@@ -553,7 +722,10 @@ fn http_416_after_resource_shrank_requires_restart_then_redownloads_new_length()
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), smaller);
     assert_eq!(task.total_bytes, Some(2000));
-    assert_eq!(task.actual_sha256.as_deref(), Some(sha256_hex(&smaller).as_str()));
+    assert_eq!(
+        task.actual_sha256.as_deref(),
+        Some(sha256_hex(&smaller).as_str())
+    );
     assert_eq!(task.expected_sha256, None);
     let requests = server.requests();
     assert_eq!(requests.len(), 3);

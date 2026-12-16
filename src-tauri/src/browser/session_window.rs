@@ -1,19 +1,27 @@
 //! Browser window lifecycle: close-request merge-back, system close and
-//! unexpected destruction recovery (design §4.2, contract §2/§10.4).
+//! unexpected destruction recovery (design §4.2, contract §2/§10.4; R02/R05).
+//!
+//! A native close request for a detached browser window with a mounted shell
+//! lease is held (native close prevented, no merge yet) so the shell's close
+//! coordinator can freeze the batch and resolve dirty local documents plus
+//! platform leave protection. `close.prepare(kind="window")` attaches to the
+//! hold; `close.commit` starts the guarded merge-back; `close.cancel` releases
+//! the hold. If the shell never starts preflight (old build/dead renderer) the
+//! 1.5 s fallback merges exactly like before. Windows without a mounted lease
+//! keep the immediate merge fallback.
 
-use super::model::*;
-use super::service::{BrowserService, EmitJob, Inner};
-use super::session::*;
-use super::store::now_ms;
-use super::session_transfer::{
-    notice_for, restore_entries_for_tabs, spawn_timeout, transfer_ready_now,
+use super::close_guard::{
+    clear_window_close_hold, hold_window_close, take_expired_window_close_hold, with_guards,
 };
+use super::service::{BrowserService, Inner};
+use super::session::*;
+use super::session_transfer::restore_entries_for_tabs;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 
 impl BrowserService {
-    /// `CloseRequested` for a detached browser window: merge tabs back to the
-    /// main window instead of closing. Exiting/closing windows close normally.
+    /// `CloseRequested` for a detached browser window: hold for R02 preflight
+    /// when a shell lease is mounted, otherwise merge-back as before.
     pub(crate) fn on_close_requested(
         self: &Arc<Self>,
         app: &AppHandle,
@@ -28,30 +36,34 @@ impl BrowserService {
                 return;
             }
         }
-        {
+        let (has_group, has_lease, involved) = {
             let inner = self.lock();
             if inner.down || inner.exiting || inner.closing_windows.contains(label) {
                 return;
             }
             let has_group = inner.session.group_for_window(label).is_some();
-            let involved = inner
-                .session
-                .transfers
-                .iter()
-                .any(|transfer| transfer.source_window == label || transfer.target_window == label);
+            let has_lease = inner.session.active_lease_for(label).is_some();
+            let involved =
+                inner.session.transfers.iter().any(|transfer| {
+                    transfer.source_window == label || transfer.target_window == label
+                });
             if !has_group && !involved {
                 return;
             }
-        }
+            (has_group, has_lease, involved)
+        };
+        let _ = (has_group, involved);
         api.prevent_close();
-        // Abort any pending transfer involving this window before merging.
+        // Abort any pending transfer involving this window before preflight.
         let pending: Vec<(String, bool)> = {
             let inner = self.lock();
             inner
                 .session
                 .transfers
                 .iter()
-                .filter(|transfer| transfer.source_window == label || transfer.target_window == label)
+                .filter(|transfer| {
+                    transfer.source_window == label || transfer.target_window == label
+                })
                 .map(|transfer| (transfer.id.clone(), transfer.target_window == label))
                 .collect()
         };
@@ -63,100 +75,59 @@ impl BrowserService {
             };
             self.rollback_transfer(&transfer_id, reason, None);
         }
+        // A transfer rollback may have already marked this created target
+        // window for closing (its own CloseWindow job follows).
+        {
+            let inner = self.lock();
+            if inner.down || inner.exiting || inner.closing_windows.contains(label) {
+                return;
+            }
+        }
+        if has_lease {
+            // Hold for R02 close preflight; the shell's `onCloseRequested`
+            // listener calls close.prepare(kind="window") and later commit or
+            // cancel. The fallback timer only fires if preflight never starts.
+            let inner = self.lock();
+            if inner.down || inner.exiting || inner.closing_windows.contains(label) {
+                return;
+            }
+            let _ = hold_window_close(self, label);
+            return;
+        }
+        // No mounted shell: nothing can hold unsaved drafts; keep the previous
+        // immediate merge behavior. Windows with no group/tabs are closed.
         {
             let mut inner = self.lock();
-            self.start_merge_to_main_inner(&mut inner, Some(app), label);
+            let _ = self.begin_merge_to_main(&mut inner, Some(app), label, None);
         }
         self.flush();
     }
 
-    /// Start the merge-to-main transfer for a detached window's tabs. Returns
-    /// `true` when the window was marked as closing because it had no tabs.
+    /// Fallback when a held close request never reached close.prepare in time.
+    pub(crate) fn expire_window_close_hold_at(self: &Arc<Self>, window: &str, created_at: u64) {
+        let mut inner = self.lock();
+        if inner.down || inner.exiting || inner.closing_windows.contains(window) {
+            return;
+        }
+        if !take_expired_window_close_hold(self, window, created_at) {
+            return;
+        }
+        let app = self.app_handle();
+        let _ = self.begin_merge_to_main(&mut inner, app.as_ref(), window, None);
+        drop(inner);
+        self.flush();
+    }
+
+    /// Start the legacy merge-to-main transfer for a detached window's tabs.
+    /// Returns `true` when the window was marked as closing because it had no
+    /// tabs/group left.
     pub(crate) fn start_merge_to_main_inner(
         self: &Arc<Self>,
         inner: &mut Inner,
         app: Option<&AppHandle>,
         label: &str,
     ) -> bool {
-        let Some(group) = inner.session.group_for_window(label).cloned() else {
-            inner.closing_windows.insert(label.to_string());
-            return true;
-        };
-        if group.kind != GroupKind::Detached {
-            return false;
-        }
-        if group.tabs.is_empty() {
-            inner.closing_windows.insert(label.to_string());
-            return true;
-        }
-        if inner
-            .session
-            .transfers
-            .iter()
-            .any(|transfer| transfer.source_window == label)
-        {
-            return false;
-        }
-        let existing_main = inner.session.main_group().map(|group| group.id.clone());
-        let (target_group_id, created_target_group) = match existing_main {
-            Some(id) => (id, false),
-            None => {
-                let id = new_id("grp");
-                let seq = inner.session.next_seq();
-                inner.session.groups.push(GroupState {
-                    id: id.clone(),
-                    window_label: MAIN_WINDOW.into(),
-                    kind: GroupKind::Main,
-                    active_tab_id: None,
-                    tabs: Vec::new(),
-                    created_seq: seq,
-                    layout: None,
-                });
-                (id, true)
-            }
-        };
-        let target_mounted = inner
-            .session
-            .leases
-            .iter()
-            .any(|lease| lease.window_label == MAIN_WINDOW && lease.group_id == target_group_id);
-        let transfer_id = new_id("xfer");
-        let tab_ids: Vec<String> = group.tabs.iter().map(|tab| tab.id.clone()).collect();
-        inner.session.transfers.push(TransferState {
-            id: transfer_id.clone(),
-            operation_id: transfer_id.clone(),
-            source_window: label.to_string(),
-            source_group_id: group.id.clone(),
-            target_window: MAIN_WINDOW.into(),
-            target_group_id: target_group_id.clone(),
-            target_kind: GroupKind::Main,
-            tab_ids,
-            source_active_id: group.active_tab_id.clone(),
-            phase: TransferPhase::Preparing,
-            target_mounted,
-            target_ready_signal: false,
-            created_at: now_ms(),
-            created_target_window: false,
-            created_target_group,
-            close_source_on_commit: true,
-        });
-        self.push_open_request(
-            inner,
-            MAIN_WINDOW,
-            OpenRequestEvent {
-                operation_id: transfer_id.clone(),
-                group_id: target_group_id.clone(),
-                resource: OpenResource::Home,
-                mode: "open".into(),
-            },
-        );
-        if let Some(pending) = inner.session.transfer(&transfer_id).cloned() {
-            if transfer_ready_now(inner, &pending) {
-                self.commit_transfer(inner, app, &transfer_id);
-            }
-        }
-        spawn_timeout(self, &transfer_id);
-        false
+        self.begin_merge_to_main(inner, app, label, None).no_tabs
     }
 
     /// `Destroyed` handler for browser windows (and the main window).
@@ -174,6 +145,13 @@ impl BrowserService {
         app: Option<&AppHandle>,
         label: &str,
     ) {
+        // A window destroyed while a close guard/hold is pending must not leave
+        // stale guards behind.
+        with_guards(self, |store| {
+            store.close_guards.retain(|guard| guard.owner != label);
+            store.window_holds.retain(|hold| hold.window != label);
+        });
+        let _ = clear_window_close_hold(self, label);
         let closing = inner.closing_windows.remove(label);
         let exiting = inner.down || inner.exiting;
         let local = inner.local.clone();
@@ -195,7 +173,10 @@ impl BrowserService {
             };
             self.rollback_transfer_locked(inner, app, &transfer_id, reason, None);
         }
-        inner.session.leases.retain(|lease| lease.window_label != label);
+        inner
+            .session
+            .leases
+            .retain(|lease| lease.window_label != label);
         let group = inner.session.group_for_window(label).cloned();
         if let Some(group) = group {
             let sourced: Vec<String> = inner
@@ -206,7 +187,13 @@ impl BrowserService {
                 .map(|transfer| transfer.id.clone())
                 .collect();
             for transfer_id in &sourced {
-                self.rollback_transfer_locked(inner, app, transfer_id, "transfer-source-closed", None);
+                self.rollback_transfer_locked(
+                    inner,
+                    app,
+                    transfer_id,
+                    "transfer-source-closed",
+                    None,
+                );
             }
             if exiting || closing {
                 inner.session.transfers.retain(|transfer| {

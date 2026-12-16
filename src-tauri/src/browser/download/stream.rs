@@ -8,7 +8,7 @@
 use super::http;
 use super::publish;
 use super::state::{
-    Inner, PROGRESS_CHUNK_BYTES, PROGRESS_INTERVAL_MS, PERSIST_INTERVAL_MS, TaskControl, TaskRecord,
+    Inner, PERSIST_INTERVAL_MS, PROGRESS_CHUNK_BYTES, PROGRESS_INTERVAL_MS, TaskControl, TaskRecord,
 };
 use crate::browser::model::{BrowserError, DownloadDelta, DownloadState, ErrorCode};
 use crate::browser::network::ResolvedEgress;
@@ -118,7 +118,9 @@ pub(super) fn update_task_if_running(
 pub(crate) fn finalize_paused(inner: &Arc<Inner>, task_id: &str) {
     let actual = {
         let state = inner.lock_state();
-        state.task(task_id).and_then(|entry| inspect_len(&entry.record))
+        state
+            .task(task_id)
+            .and_then(|entry| inspect_len(&entry.record))
     };
     update_task(inner, task_id, true, |record| {
         if let Some(actual) = actual {
@@ -207,13 +209,41 @@ pub(super) fn finalize_integrity_failure(
         } else {
             Some("none".into())
         };
-        record.error = Some(
-            BrowserError::new(ErrorCode::IntegrityFailed, true).detail("checksum-mismatch"),
-        );
+        record.error =
+            Some(BrowserError::new(ErrorCode::IntegrityFailed, true).detail("checksum-mismatch"));
         record.bytes_per_second = None;
         record.eta_seconds = None;
         record.publish_pending = false;
         record.retry_restarts = true;
+        record.can_cleanup = partial_present(record);
+    });
+}
+
+/// Integrity failure for an engine-managed capture: the bytes came from the
+/// engine's single native response, so a digest mismatch can never be fixed by
+/// re-issuing the request. Keep the old target and safe partial, record both
+/// digests and send the user back to the site (`needsSource`).
+pub(super) fn finalize_integrity_needs_source(
+    inner: &Arc<Inner>,
+    task_id: &str,
+    actual: String,
+    received: u64,
+) {
+    update_task(inner, task_id, true, |record| {
+        record.state = DownloadState::NeedsSource;
+        record.received_bytes = received;
+        record.actual_sha256 = Some(actual);
+        record.checksum_kind = if record.expected_sha256.is_some() {
+            Some("sha-256".into())
+        } else {
+            Some("none".into())
+        };
+        record.error =
+            Some(BrowserError::new(ErrorCode::IntegrityFailed, true).detail("checksum-mismatch"));
+        record.bytes_per_second = None;
+        record.eta_seconds = None;
+        record.publish_pending = false;
+        record.retry_restarts = false;
         record.can_cleanup = partial_present(record);
     });
 }
@@ -469,7 +499,8 @@ async fn stream_body(
         }
         downloaded = next_len;
         let now = Instant::now();
-        let due = now.duration_since(last_emit) >= Duration::from_millis(PROGRESS_INTERVAL_MS as u64)
+        let due = now.duration_since(last_emit)
+            >= Duration::from_millis(PROGRESS_INTERVAL_MS as u64)
             || downloaded.saturating_sub(last_emit_bytes) >= PROGRESS_CHUNK_BYTES
             || total == Some(downloaded)
             || segment.is_some_and(|segment| downloaded - offset == segment);

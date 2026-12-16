@@ -7,7 +7,7 @@ use super::network::EgressMode;
 use super::service::{BrowserService, Inner};
 use super::session::*;
 use super::session_ops::{
-    ActionCtx, ensure_unlocked, locate_owned_tab, not_found, resolve_local_route, stale,
+    ActionCtx, ensure_not_vault_locked, ensure_unlocked, locate_owned_tab, not_found, stale,
 };
 use super::session_tabs::sync_visible_tab;
 use rusqlite::Connection;
@@ -200,7 +200,10 @@ impl BrowserService {
             state.allow_network
         };
         let (proxy_mode, proxy) = if allow_network {
-            match resolve_local_route(prefs, db, vault) {
+            // Vault lock revokes local transports; re-enabling network requires
+            // an explicit retry after unlock (R03), never a silent direct path.
+            ensure_not_vault_locked(inner)?;
+            match self.resolve_local_route(inner, prefs, db, vault) {
                 Ok(route) => (route.mode.as_str().to_string(), route.proxy.clone()),
                 Err(error) => {
                     self.push_notice(
@@ -293,7 +296,8 @@ impl BrowserService {
             state.allow_scripts
         };
         let (proxy_mode, proxy) = if allow {
-            match resolve_local_route(prefs, db, vault) {
+            ensure_not_vault_locked(inner)?;
+            match self.resolve_local_route(inner, prefs, db, vault) {
                 Ok(route) => (route.mode.as_str().to_string(), route.proxy.clone()),
                 Err(error) => {
                     self.push_notice(

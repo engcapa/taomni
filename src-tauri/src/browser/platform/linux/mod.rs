@@ -11,13 +11,15 @@
 //! script, and never falls back to direct egress when an explicit proxy route
 //! cannot be established.
 
+mod cookies;
+mod leave_probe;
 mod site_ops;
 mod state;
 mod view;
 mod window_ops;
 
 use super::decide::{WindowLayout, clamp_zoom};
-use super::proxy::{LocalProxyForwarder, ProxyToken};
+use super::proxy::{BlockedForwarder, LocalProxyForwarder, ProxyToken};
 use crate::browser::driver::{DriverEvent, DriverSink, ViewSpec};
 use crate::browser::model::{BrowserError, CapabilityLimitation, Caps, ErrorCode};
 use crate::browser::network::ResolvedEgress;
@@ -39,9 +41,12 @@ pub(super) const SITE_CLEAR_TIMEOUT: Duration = Duration::from_secs(10);
 #[derive(Default)]
 struct RouteRuntime {
     forwarder: Option<LocalProxyForwarder>,
+    /// Loopback sink kept alive while the network gate is closed.
+    blocker: Option<BlockedForwarder>,
     proxy_url: Option<String>,
     token: Option<ProxyToken>,
     configured: bool,
+    blocked: bool,
 }
 
 /// Shared, `Send + Sync` driver data captured by main-thread closures.
@@ -54,6 +59,10 @@ pub(super) struct PlatformInner {
     app: Mutex<Option<AppHandle>>,
     sink: RwLock<Option<DriverSink>>,
     route: Mutex<RouteRuntime>,
+    /// `Some(detail)` when persistent cookie storage could not be configured;
+    /// `caps` reports `persistent_sites: false` + a limitation instead of
+    /// claiming persistent logins.
+    cookie_limitation: Mutex<Option<&'static str>>,
     pub layouts: Mutex<HashMap<String, WindowLayout>>,
     /// `WebView` raw pointer -> `tab_id`, used to attribute `download-started`
     /// (a context-level signal) to the initiating tab.
@@ -76,8 +85,18 @@ impl PlatformInner {
     fn route_configured(&self) -> bool {
         self.route
             .lock()
-            .map(|state| state.configured)
+            .map(|state| state.configured && !state.blocked)
             .unwrap_or(false)
+    }
+
+    pub(super) fn cookie_limitation(&self) -> Option<&'static str> {
+        self.cookie_limitation.lock().ok().and_then(|slot| *slot)
+    }
+
+    pub(super) fn set_cookie_limitation(&self, detail: Option<&'static str>) {
+        if let Ok(mut slot) = self.cookie_limitation.lock() {
+            *slot = detail;
+        }
     }
 
     fn route_is_proxy(&self) -> bool {
@@ -192,6 +211,7 @@ impl PlatformDriver {
                 app: Mutex::new(None),
                 sink: RwLock::new(None),
                 route: Mutex::new(RouteRuntime::default()),
+                cookie_limitation: Mutex::new(None),
                 layouts: Mutex::new(HashMap::new()),
                 view_keys: Mutex::new(HashMap::new()),
                 last_active_tab: Mutex::new(None),
@@ -211,28 +231,32 @@ impl PlatformDriver {
             });
             return caps;
         }
+        // Persistent cookies are advertised only while the CookieManager
+        // persistent storage actually initialized; otherwise report the
+        // login limitation honestly.
+        let cookie_limitation = inner.cookie_limitation();
+        let mut limitations = vec![CapabilityLimitation {
+            capability: "popup-opener".into(),
+            code: "UNSUPPORTED".into(),
+            detail_id: "new-window-opener-blocked".into(),
+        }];
+        if let Some(detail) = cookie_limitation {
+            limitations.push(CapabilityLimitation {
+                capability: "persistent-sites".into(),
+                code: "DEGRADED".into(),
+                detail_id: detail.into(),
+            });
+        }
         Caps {
             isolated: true,
             routes: vec!["app".into(), "custom".into(), "none".into()],
-            persistent_sites: true,
+            persistent_sites: cookie_limitation.is_none(),
             live_move: true,
             find: true,
-            // The engine download is cancelled immediately and only metadata is
-            // emitted; managed GET transfers are performed by Core/download.
-            download_kinds: vec!["managed-get".into()],
+            // Native engine captures plus Core/download managed GET transfers.
+            download_kinds: vec!["managed-get".into(), "native-response".into()],
             engine: inner.engine.clone(),
-            limitations: vec![
-                CapabilityLimitation {
-                    capability: "download-native-response".into(),
-                    code: "UNSUPPORTED".into(),
-                    detail_id: "download-managed-get-only".into(),
-                },
-                CapabilityLimitation {
-                    capability: "popup-opener".into(),
-                    code: "UNSUPPORTED".into(),
-                    detail_id: "new-window-opener-blocked".into(),
-                },
-            ],
+            limitations,
         }
     }
 
@@ -265,7 +289,8 @@ impl PlatformDriver {
     pub fn set_proxy(&self, route: ResolvedEgress) -> Result<(), BrowserError> {
         let inner = self.inner.clone();
         // Start the new forwarder (and validate the upstream) before changing
-        // anything. Direct routes create no listener and no socket.
+        // anything. Direct routes create no listener and no socket. On failure
+        // the old route is left untouched and the caller keeps the gate closed.
         let new_forwarder = LocalProxyForwarder::start(&route)?;
         let new_url = new_forwarder.as_ref().map(|forwarder| forwarder.url());
         let new_token = new_forwarder
@@ -274,9 +299,10 @@ impl PlatformDriver {
 
         // Swap the route state first so the WebKit `authenticate` handler for a
         // new forwarder challenge already sees the new token. The old forwarder
-        // is kept alive locally until WebKit has been switched, so in-flight
-        // requests can drain; it is then dropped (listener + tunnels closed).
-        let old_forwarder = {
+        // (and any network blocker) is kept alive locally until WebKit has been
+        // switched, so in-flight requests can drain; it is then dropped
+        // (listener + tunnels closed).
+        let (old_forwarder, old_blocker) = {
             let mut route_state = inner
                 .route
                 .lock()
@@ -284,23 +310,86 @@ impl PlatformDriver {
             route_state.proxy_url = new_url.clone();
             route_state.token = new_token;
             route_state.configured = true;
-            std::mem::replace(&mut route_state.forwarder, new_forwarder)
+            route_state.blocked = false;
+            (
+                std::mem::replace(&mut route_state.forwarder, new_forwarder),
+                route_state.blocker.take(),
+            )
         };
 
-        if let Some(app) = inner.app() {
+        let applied = if let Some(app) = inner.app() {
             let apply_inner = inner.clone();
             let apply_url = new_url.clone();
-            let result = run_on_main(&app, move || {
+            run_on_main(&app, move || {
                 with_state(apply_inner.id, |state| {
+                    state.network_blocked = false;
                     if let Some(context) = state.context.as_ref() {
                         state::apply_proxy_to_manager(&context.manager, apply_url.as_deref());
                     }
                 });
-            });
-            drop(old_forwarder);
-            result?;
+            })
         } else {
+            Ok(())
+        };
+        drop(old_forwarder);
+        drop(old_blocker);
+        if let Err(error) = applied {
+            // WebKit could not be switched: fail closed rather than leaving a
+            // half-applied route behind.
+            if let Ok(mut route_state) = inner.route.lock() {
+                route_state.proxy_url = None;
+                route_state.token = None;
+                route_state.configured = false;
+                route_state.blocked = true;
+                let forwarder = route_state.forwarder.take();
+                drop(route_state);
+                drop(forwarder);
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Fail closed immediately: point WebKit at a loopback sink, drop the old
+    /// forwarder so existing tunnels close, stop every view and terminate its
+    /// web process (timers, fetches and WebSockets stop). `set_proxy` is the
+    /// only operation that clears the blocked state. Works without an attached
+    /// GTK app (unit tests / never-opened browser) by swapping route state.
+    pub fn block_network(&self) -> Result<(), BrowserError> {
+        let inner = self.inner.clone();
+        let sink_url = {
+            let mut route_state = inner
+                .route
+                .lock()
+                .map_err(|_| BrowserError::unavailable("route"))?;
+            if route_state.blocker.is_none() {
+                // Prepared before mutating any state: if the sink cannot
+                // start, the old route state is left for the caller to fail
+                // closed via view destruction.
+                route_state.blocker = Some(BlockedForwarder::start()?);
+            }
+            let url = route_state
+                .blocker
+                .as_ref()
+                .map(BlockedForwarder::url)
+                .unwrap_or_default();
+            route_state.proxy_url = Some(url.clone());
+            route_state.token = None;
+            route_state.configured = false;
+            route_state.blocked = true;
+            let old_forwarder = route_state.forwarder.take();
+            drop(route_state);
+            // Closing the old forwarder closes every existing tunnel; new
+            // attempts to reach its closed listener are refused.
             drop(old_forwarder);
+            url
+        };
+        if let Some(app) = inner.app() {
+            let apply_inner = inner.clone();
+            let sink = sink_url.clone();
+            run_on_main(&app, move || {
+                state::block_network_on_main(&apply_inner, &sink)
+            })?;
         }
         Ok(())
     }
@@ -403,6 +492,9 @@ impl PlatformDriver {
 
     fn navigation_action(&self, tab_id: &str, action: &'static str) -> Result<(), BrowserError> {
         self.ensure_available()?;
+        if !self.inner.route_configured() {
+            return Err(proxy_failed("route-unset"));
+        }
         let app = self.app()?;
         let inner = self.inner.clone();
         let tab = tab_id.to_string();

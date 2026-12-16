@@ -217,6 +217,9 @@ function commitNavigation(tabId: string, navId: number): void {
   saveState(state);
   emitTab(state, label, tab);
   logNavigation(op.finalUrl);
+  // A redirect performs a second request for the final target; a normal
+  // navigation was already recorded once when the request started.
+  if (op.finalUrl !== op.requestedUrl) logRequest(op.finalUrl);
   schedulePageSideEffects(label, tab.id, navId, op.finalUrl);
 }
 

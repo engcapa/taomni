@@ -110,8 +110,12 @@ pub(crate) enum AttemptPlan {
         reason: &'static str,
         error: BrowserError,
     },
-    Failed { error: BrowserError },
-    NeedsSource { error: BrowserError },
+    Failed {
+        error: BrowserError,
+    },
+    NeedsSource {
+        error: BrowserError,
+    },
 }
 
 fn failure(code: ErrorCode, retryable: bool, detail: &str) -> BrowserError {
@@ -150,7 +154,9 @@ fn redirect_failure(reason: Option<&'static str>) -> BrowserError {
         Some(detail @ ("redirect-scheme" | "redirect-credentials" | "redirect-reserved")) => {
             BrowserError::new(ErrorCode::PolicyDenied, false).detail(detail)
         }
-        Some(detail @ "redirect-limit") => BrowserError::new(ErrorCode::InvalidUrl, false).detail(detail),
+        Some(detail @ "redirect-limit") => {
+            BrowserError::new(ErrorCode::InvalidUrl, false).detail(detail)
+        }
         Some(detail) => BrowserError::new(ErrorCode::InvalidUrl, false).detail(detail),
         None => BrowserError::new(ErrorCode::InvalidUrl, false).detail("redirect"),
     }
@@ -166,6 +172,24 @@ fn response_digest(headers: &HeaderMeta) -> Result<Option<String>, BrowserError>
 fn plan_full(input: &AttemptInput<'_>, facts: &ResponseFacts<'_>) -> AttemptPlan {
     if facts.content_range.is_some() {
         return restart("unexpected-content-range");
+    }
+    // Identity of the representation: the native response recorded a MIME
+    // type; a replay that returns a different one (for example an HTML login
+    // or error page for a binary download) must never write, truncate a safe
+    // partial, or replace the old target. Applies to both fresh transfers and
+    // 200 restarts of a ranged request. User-intended HTML downloads match
+    // their own recorded `text/html` and remain allowed.
+    if let Some(expected_mime) = input.recorded.content_type.as_deref() {
+        let matches = facts
+            .headers
+            .content_type
+            .as_deref()
+            .is_some_and(|current| http::same_content_type(expected_mime, current));
+        if !matches {
+            return AttemptPlan::NeedsSource {
+                error: failure(ErrorCode::SourceChanged, true, "content-type-changed"),
+            };
+        }
     }
     let resume = input.resume_offset > 0;
     if let Some(encoding) = &facts.headers.content_encoding {
@@ -190,6 +214,9 @@ fn plan_full(input: &AttemptInput<'_>, facts: &ResponseFacts<'_>) -> AttemptPlan
             if hint != length {
                 return restart("size-changed");
             }
+        }
+        if let Some(reason) = fresh_validator_conflict(recorded, facts.headers) {
+            return restart(reason);
         }
         let mut identity = PlannedIdentity::from_recorded(recorded);
         match (&recorded.expected_sha256, digest) {
@@ -245,11 +272,7 @@ fn plan_partial(input: &AttemptInput<'_>, facts: &ResponseFacts<'_>) -> AttemptP
         return restart("missing-content-range");
     };
     let range = match http::parse_content_range(raw_range) {
-        Some(ContentRange::Range {
-            start,
-            end,
-            total,
-        }) => (start, end, total),
+        Some(ContentRange::Range { start, end, total }) => (start, end, total),
         _ => return restart("invalid-content-range"),
     };
     let (start, end, total) = range;
@@ -307,6 +330,21 @@ fn plan_partial(input: &AttemptInput<'_>, facts: &ResponseFacts<'_>) -> AttemptP
     } else {
         // First request answered with a partial range: only a full 0..total-1
         // representation is acceptable.
+        if let Some(expected_mime) = recorded.content_type.as_deref() {
+            let matches = facts
+                .headers
+                .content_type
+                .as_deref()
+                .is_some_and(|current| http::same_content_type(expected_mime, current));
+            if !matches {
+                return AttemptPlan::NeedsSource {
+                    error: failure(ErrorCode::SourceChanged, true, "content-type-changed"),
+                };
+            }
+        }
+        if let Some(reason) = fresh_validator_conflict(recorded, facts.headers) {
+            return restart(reason);
+        }
         let hint = recorded.expected_total.or(input.offer_total);
         if let Some(hint) = hint {
             if hint != total {
@@ -450,6 +488,32 @@ fn validators_conflict(recorded: &RecordedIdentity, headers: &HeaderMeta) -> boo
         }
     }
     false
+}
+
+/// Strict validator identity for a fresh response against the native
+/// response's recorded validators: a different OR missing ETag when one was
+/// recorded means the representation cannot be proven identical (for example
+/// a login page or a regenerated file with a new ETag); last-modified is
+/// compared when both sides provide it.
+fn fresh_validator_conflict(
+    recorded: &RecordedIdentity,
+    headers: &HeaderMeta,
+) -> Option<&'static str> {
+    if let Some(expected) = recorded.etag.as_deref() {
+        match headers.etag.as_deref() {
+            Some(actual) if actual == expected => {}
+            _ => return Some("validator-changed"),
+        }
+    }
+    if let (Some(previous), Some(current)) = (
+        recorded.last_modified.as_deref(),
+        headers.last_modified.as_deref(),
+    ) {
+        if previous != current {
+            return Some("last-modified-changed");
+        }
+    }
+    None
 }
 
 #[cfg(test)]

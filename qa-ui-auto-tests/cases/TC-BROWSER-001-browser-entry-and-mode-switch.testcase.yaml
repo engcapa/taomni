@@ -9,8 +9,8 @@ description: >-
 modes: [browser, native]
 covers: [F-BROWSER-1, F-WS-1, F-EXPLORER-1]
 tags: [p0, browser, workspace-redesign]
-fixtures: [reset_db]
-ui_standard: [UI-PNL-03, UI-TAB-01, UI-TIP-02]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-PNL-03, UI-TAB-01, UI-TIP-02, UI-FOC-02, UI-INP-06]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -93,6 +93,56 @@ steps:
     equal: 1
 - screenshot: browser-entry.png
 - assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for:
+    selector: '[data-testid="browser-workspace"][data-status="ready"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-address"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
+    timeout_sec: 20
+- assert_count:
+    selector: '[data-testid="browser-tab-strip"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-address"]'
+    equal: 1
+- click: '[data-testid="browser-address"]'
+- assert_focus_on: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: "!document.querySelector('[data-testid\\u003d\"browser-address\"]').readOnly && !document.querySelector('[data-testid\\u003d\"browser-address\"]').disabled && document.querySelector('[data-testid\\u003d\"browser-address\"]').value.endsWith('/a')"
+    expect_truthy: true
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/b
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- assert_not_visible: '[data-testid="browser-workspace-error"]'
+- assert_not_visible: '[data-testid="browser-notices"]'
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
@@ -138,6 +188,38 @@ verification:
     - {step: 49, expectation: 'The app-menu entry reopens the same workspace.'}
     - {step: 51, expectation: 'The app-menu entry does not add a tab.'}
     results: [27, 29, 32, 34, 36, 37, 42, 44, 49, 51]
+  - id: R4
+    ui_standard: [UI-FOC-02, UI-INP-06]
+    requirement: Rapid browser/Explorer mode switching preserves one browser group, keeps the address bar focusable and editable, restores the committed page without mount errors or notices, and performs no duplicate navigation.
+    actions: [54, 55, 57, 59, 60, 61, 68, 71, 72]
+    checkpoints:
+    - step: 56
+      expectation: The controlled Page A commits before the rapid mode switches.
+    - step: 58
+      expectation: Switching to Explorer unmounts the browser surface and shows Explorer.
+    - step: 62
+      expectation: After rapid Explorer/browser switching the browser workspace is shown again.
+    - step: 63
+      expectation: Exactly one address bar is present after remount.
+    - step: 64
+      expectation: The restored active tab reaches the ready phase.
+    - step: 65
+      expectation: Only one browser tab strip exists after rapid switching.
+    - step: 66
+      expectation: The single browser tab survived the switch.
+    - step: 67
+      expectation: Only one address bar exists after the switch.
+    - step: 69
+      expectation: Clicking the address bar gives it real DOM focus.
+    - step: 70
+      expectation: The restored address bar is editable and still holds the committed /a URL.
+    - step: 73
+      expectation: Typing a new address and pressing Enter navigates the restored tab to Page B.
+    - step: 74
+      expectation: No browser mount error view is shown after the rapid switch.
+    - step: 75
+      expectation: No browser notice was raised by the rapid switch.
+    results: [56, 58, 62, 63, 64, 65, 66, 67, 69, 70, 73, 74, 75]
   visual:
   - check: Rail order, active state and rail-only browser layout remain legible in both themes.
     method: manual
@@ -145,4 +227,7 @@ verification:
   native:
   - check: Browser mode removes the expanded sidebar panel and keeps the real window controls usable.
     method: automated
-    reason: Native run asserts the same DOM/rail contract in the packaged application; OS window chrome and native input are covered by TC-BROWSER-011.
+    reason: Native run asserts the same DOM/rail contract in the packaged application; OS chrome, real focus and OS key delivery are covered by TC-BROWSER-011.
+  - check: R01 engine version, full capability/limitations record, isolated profile/site-data evidence and unique origin request count for the two entries and rapid switch.
+    method: manual
+    reason: Linux WebKitGTK evidence comes from this native run plus fixture origin logs and window screenshots. Windows WebView2 and macOS WKWebView version, capability table, isolated profile and window evidence require hosted runners on matching source and remain unverified locally.

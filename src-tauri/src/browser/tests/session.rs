@@ -1,6 +1,8 @@
 use super::harness::{Harness, LeaseRef, last_snapshot_event};
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::*;
+use crate::browser::session_tab_support::TestLoadRecord;
+use crate::browser::store::now_ms;
 
 #[test]
 fn open_is_idempotent_and_returns_one_blank_tab() {
@@ -682,6 +684,10 @@ fn new_tab_requests_from_driver_make_targeted_notices_and_tabs() {
         etag: None,
         last_modified: None,
         digest_sha256: None,
+        transport: DownloadTransport::ManagedGet,
+        final_url: None,
+        status: Some(200),
+        engine_transfer_id: None,
     });
     let events = h.events();
     let notice = events.iter().find(|event| event.payload["kind"] == "notice").unwrap();

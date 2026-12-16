@@ -9,6 +9,40 @@ use super::session::*;
 use std::sync::Arc;
 use tauri::AppHandle;
 
+/// Origin metadata for one Core-initiated load attempt. Tests use it to
+/// attribute driver-boundary observations to the R06 request/mount path.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Debug, Clone)]
+pub(crate) struct LoadTrace {
+    pub request_id: String,
+    pub operation_id: String,
+    pub source_window: String,
+    pub origin: &'static str,
+}
+
+impl Default for LoadTrace {
+    fn default() -> Self {
+        Self {
+            request_id: String::new(),
+            operation_id: String::new(),
+            source_window: String::new(),
+            origin: "direct",
+        }
+    }
+}
+
+#[cfg(test)]
+#[derive(Debug, Clone)]
+pub(crate) struct TestLoadRecord {
+    pub tab_id: String,
+    pub url: String,
+    pub nav_id: u64,
+    pub request_id: String,
+    pub operation_id: String,
+    pub source_window: String,
+    pub origin: &'static str,
+}
+
 /// Show the active tab's native view when the group layout is visible, or hide
 /// all native views when the active tab is a local page / blank / deferred.
 pub(crate) fn sync_visible_tab(
@@ -51,32 +85,71 @@ pub(crate) fn sync_visible_tab(
 /// Create the native view (if missing) and start loading the tab's pending or
 /// committed URL. Returns `true` when the view is ready or no engine exists
 /// (unit tests); on failure the tab is marked `failed` with the error.
-pub(crate) fn load_tab_view(
+pub(crate) fn load_tab_view(inner: &mut Inner, app: Option<&AppHandle>, tab_id: &str) -> bool {
+    load_tab_view_traced(inner, app, tab_id, LoadTrace::default())
+}
+
+/// Same as [`load_tab_view`], with origin metadata recorded by the test
+/// observer at the driver boundary. Failure keeps the pending target so Retry
+/// and the error view can re-request it instead of claiming the page loaded.
+pub(crate) fn load_tab_view_traced(
     inner: &mut Inner,
     app: Option<&AppHandle>,
     tab_id: &str,
+    trace: LoadTrace,
 ) -> bool {
+    let Some((group_index, tab_index)) = inner.session.locate_tab(tab_id) else {
+        return false;
+    };
+    let url = {
+        let tab = &inner.session.groups[group_index].tabs[tab_index];
+        tab.pending_url
+            .clone()
+            .or_else(|| tab.committed_url.clone())
+            .unwrap_or_default()
+    };
+    #[cfg(test)]
+    let nav_id = inner.session.groups[group_index].tabs[tab_index].nav_id;
+    #[cfg(not(test))]
+    let _ = &trace;
+    // Fail closed before the engine boundary: a locked vault or closed route
+    // gate marks the tab Failed with its error, keeps `pendingUrl` as the retry
+    // target and never reaches `driver.ensure_view`.
+    if let Err(error) = super::session_ops::require_route(inner) {
+        return mark_load_failed(inner, tab_id, error);
+    }
+    #[cfg(test)]
+    inner.session.load_schedule.test_loads.push(TestLoadRecord {
+        tab_id: tab_id.to_string(),
+        url: url.clone(),
+        nav_id,
+        request_id: trace.request_id.clone(),
+        operation_id: trace.operation_id.clone(),
+        source_window: trace.source_window.clone(),
+        origin: trace.origin,
+    });
+    #[cfg(test)]
+    if let Some(error) = inner.session.load_schedule.test_fail_next.take() {
+        return mark_load_failed(inner, tab_id, error);
+    }
     let Some(app) = app else {
         return true;
     };
     let Some(driver) = inner.driver.clone() else {
         return true;
     };
-    let Some((group_index, tab_index)) = inner.session.locate_tab(tab_id) else {
-        return false;
+    let (window_label, zoom) = {
+        let tab = &inner.session.groups[group_index].tabs[tab_index];
+        (
+            inner.session.groups[group_index].window_label.clone(),
+            tab.zoom,
+        )
     };
-    let group = &inner.session.groups[group_index];
-    let tab = &group.tabs[tab_index];
-    let url = tab
-        .pending_url
-        .clone()
-        .or_else(|| tab.committed_url.clone())
-        .unwrap_or_default();
     let spec = ViewSpec {
         tab_id: tab_id.to_string(),
-        window_label: group.window_label.clone(),
+        window_label,
         url,
-        zoom: tab.zoom,
+        zoom,
     };
     match driver.ensure_view(app, spec) {
         Ok(()) => {
@@ -85,20 +158,22 @@ pub(crate) fn load_tab_view(
             }
             true
         }
-        Err(error) => {
-            if let Some(tab) = inner.session.tab_mut(tab_id) {
-                tab.phase = if error.code == ErrorCode::EngineCrashed {
-                    TabPhase::Crashed
-                } else {
-                    TabPhase::Failed
-                };
-                tab.error = Some(error);
-                tab.pending_url = None;
-                tab.view_ready = false;
-            }
-            false
-        }
+        Err(error) => mark_load_failed(inner, tab_id, error),
     }
+}
+
+fn mark_load_failed(inner: &mut Inner, tab_id: &str, error: BrowserError) -> bool {
+    if let Some(tab) = inner.session.tab_mut(tab_id) {
+        tab.phase = if error.code == ErrorCode::EngineCrashed {
+            TabPhase::Crashed
+        } else {
+            TabPhase::Failed
+        };
+        tab.error = Some(error);
+        tab.view_ready = false;
+        // Keep pending_url as the retry target; never mark the page loaded.
+    }
+    false
 }
 
 pub(crate) fn record_closed(inner: &mut Inner, tab: &TabState) {
@@ -163,7 +238,7 @@ pub(crate) fn finish_after_tab_change(
 
 /// Process tabs created/deferred before their window mounted (request_open,
 /// restored active page). Loads each pending web page once the engine/window is
-/// available.
+/// available through the shared R06 scheduler/claim path.
 impl BrowserService {
     pub(crate) fn start_pending_loads(
         self: &Arc<Self>,
@@ -171,47 +246,6 @@ impl BrowserService {
         app: Option<&AppHandle>,
         group_id: &str,
     ) {
-        let Some(group) = inner.session.group(group_id) else {
-            return;
-        };
-        let window = group.window_label.clone();
-        let pending: Vec<String> = group
-            .tabs
-            .iter()
-            .filter(|tab| {
-                tab.kind == TabKind::Web
-                    && !tab.view_ready
-                    && tab.pending_url.is_some()
-                    && tab.phase == TabPhase::Loading
-            })
-            .map(|tab| tab.id.clone())
-            .collect();
-        if pending.is_empty() {
-            return;
-        }
-        let mut any_failed = false;
-        for tab_id in pending {
-            if !load_tab_view(inner, app, &tab_id) {
-                any_failed = true;
-            }
-        }
-        if any_failed {
-            inner.session.bump();
-            for id in inner
-                .session
-                .group(group_id)
-                .map(|g| {
-                    g.tabs
-                        .iter()
-                        .filter(|tab| tab.phase == TabPhase::Failed)
-                        .map(|tab| tab.id.clone())
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default()
-            {
-                self.push_tab_event(inner, &id, &window);
-            }
-            self.push_snapshot(inner, &window);
-        }
+        super::session_load::start_pending_loads_for_group(self, inner, app, group_id);
     }
 }

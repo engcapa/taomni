@@ -20,7 +20,9 @@
 //!
 //! The driver never logs URLs, query strings or proxy credentials.
 
-use crate::browser::model::{BrowserError, BrowserRect, Caps};
+use crate::browser::model::{
+    BrowserError, BrowserRect, Caps, DownloadTransport, EngineDownloadStatus,
+};
 use crate::browser::network::ResolvedEgress;
 use crate::browser::platform::PlatformDriver;
 use crate::browser::policy;
@@ -38,6 +40,15 @@ pub struct ViewSpec {
     pub url: String,
     /// Zoom factor in the 0.5–2.0 range (clamped by the driver).
     pub zoom: f64,
+}
+
+/// A web tab whose page reported an active `beforeunload`/leave guard during
+/// a non-destructive probe. `source` is a sanitized scheme+host origin only
+/// (never path, query, userinfo or credentials).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaveProtection {
+    pub tab_id: String,
+    pub source: String,
 }
 
 /// Events emitted to the Core browser service. Signatures are frozen by the
@@ -106,6 +117,21 @@ pub enum DriverEvent {
         etag: Option<String>,
         last_modified: Option<String>,
         digest_sha256: Option<String>,
+        transport: DownloadTransport,
+        /// Response URI after native redirects (None when unavailable).
+        final_url: Option<String>,
+        /// Native response status code when available.
+        status: Option<u16>,
+        /// Opaque transfer id; Some iff `transport == EngineManaged`.
+        engine_transfer_id: Option<String>,
+    },
+    /// Interception-time rejection before any offer/task exists (R08).
+    /// `reason` is a stable detail id such as `auth-required`, `login-page`,
+    /// `engine-unavailable` or `unsupported-response`.
+    DownloadRejected {
+        tab_id: String,
+        url: String,
+        reason: String,
     },
     NewWindowBlocked {
         tab_id: String,
@@ -169,6 +195,51 @@ impl Driver {
     /// driver; Core decides when to navigate or reload.
     pub fn set_proxy(&self, route: ResolvedEgress) -> Result<(), BrowserError> {
         self.inner.set_proxy(route)
+    }
+
+    /// Fail closed: immediately stop all network egress from existing and
+    /// future native views until a subsequent successful `set_proxy`. Linux
+    /// points WebKit at a loopback sink, drops the old forwarder (closing
+    /// tunnels), stops every view and terminates its web process. Returns an
+    /// error if the block could not be confirmed; callers still treat the
+    /// network gate as closed.
+    pub fn block_network(&self) -> Result<(), BrowserError> {
+        self.inner.block_network()
+    }
+
+    /// Current state/bytes of an engine-managed download transfer (R08).
+    /// Unknown ids report `EngineDownloadState::Unknown`.
+    pub fn engine_download_status(
+        &self,
+        transfer_id: &str,
+    ) -> Result<EngineDownloadStatus, BrowserError> {
+        self.inner.engine_download_status(transfer_id)
+    }
+
+    /// Abort an engine-managed download transfer; idempotent for unknown ids.
+    pub fn cancel_engine_download(&self, transfer_id: &str) -> Result<(), BrowserError> {
+        self.inner.cancel_engine_download(transfer_id)
+    }
+
+    /// Non-destructively ask each listed native view whether leaving would be
+    /// blocked by a `beforeunload`/unsaved-form guard. MUST NOT close,
+    /// destroy, navigate, reload or hide any view. Tabs without a native view
+    /// are skipped. Platforms that cannot probe return `UNAVAILABLE` with
+    /// detail `leave-probe-unsupported`; Core then reports
+    /// `platformLeaveSupported=false`.
+    pub fn probe_leave(
+        &self,
+        tab_ids: &[String],
+    ) -> Result<Vec<LeaveProtection>, BrowserError> {
+        self.inner.probe_leave(tab_ids)
+    }
+
+    /// Native views actually held by the driver for the given tab ids. Used
+    /// by R05 to distinguish expected no-view tabs from a missing view before
+    /// `move_views`. Platforms that cannot answer return `UNAVAILABLE` with
+    /// detail `held-views-unsupported`.
+    pub fn held_views(&self, tab_ids: &[String]) -> Result<Vec<String>, BrowserError> {
+        self.inner.held_views(tab_ids)
     }
 
     /// Create (or ensure) the native view for a tab in its owning window and

@@ -22,8 +22,12 @@ const CTX_WORKING: &str = "checkpoint.working";
 const CTX_EXTRAS: &str = "checkpoint.extras";
 const CTX_PENDING: &str = "checkpoint.pending";
 
+#[cfg(test)]
+pub(crate) mod faults;
 mod io;
+mod txn;
 pub(crate) use io::PendingLookup;
+pub(crate) use txn::{PendingDeleteOutcome, RestoreCommitOutcome};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

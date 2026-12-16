@@ -439,9 +439,7 @@ export function emitPreferencesChanged(state: BrowserStubState): void {
 
 export function logNavigation(url: string): void {
   browserQa.navigations.push({ url, ts: Date.now() });
-  browserQa.requests.push({ url, ts: Date.now() });
   if (browserQa.navigations.length > 256) browserQa.navigations.shift();
-  if (browserQa.requests.length > 256) browserQa.requests.shift();
 }
 
 export function logRequest(url: string): void {

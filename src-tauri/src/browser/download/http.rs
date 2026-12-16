@@ -83,7 +83,10 @@ fn tls_config() -> Result<rustls::ClientConfig, BrowserError> {
 }
 
 fn user_agent() -> String {
-    format!("Mozilla/5.0 (compatible; Taomni/{}; managed-download)", env!("CARGO_PKG_VERSION"))
+    format!(
+        "Mozilla/5.0 (compatible; Taomni/{}; managed-download)",
+        env!("CARGO_PKG_VERSION")
+    )
 }
 
 fn redirect_target_allowed(url: &reqwest::Url) -> Result<(), &'static str> {
@@ -134,7 +137,10 @@ pub(crate) struct HeaderMeta {
 
 pub(crate) fn read_headers(headers: &HeaderMap) -> HeaderMeta {
     let etag = header_text(headers, &ETAG);
-    let strong_etag = etag.as_deref().filter(|tag| is_strong_etag(tag)).map(str::to_owned);
+    let strong_etag = etag
+        .as_deref()
+        .filter(|tag| is_strong_etag(tag))
+        .map(str::to_owned);
     HeaderMeta {
         etag,
         strong_etag,
@@ -365,7 +371,11 @@ pub(crate) fn normalize_digest_hint(raw: &str) -> Option<String> {
         return None;
     }
     if let Some((algorithm, value)) = trimmed.split_once('=') {
-        if algorithm.trim().trim_matches('"').eq_ignore_ascii_case("sha-256") {
+        if algorithm
+            .trim()
+            .trim_matches('"')
+            .eq_ignore_ascii_case("sha-256")
+        {
             let value = value.trim().trim_matches('"').trim();
             let value = value
                 .strip_prefix(':')

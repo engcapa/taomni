@@ -5,6 +5,14 @@ use super::*;
 impl BrowserService {
     /// Attach the native driver on first browser use. Idempotent; never touches
     /// WebKit until a view is actually ensured.
+    ///
+    /// The initial route always goes through the same versioned admission as
+    /// later changes: only a driver-confirmed `set_proxy` marks the route
+    /// `Ready`. A preference-read, resolution or driver failure records
+    /// `RouteState::Failed` and blocks native egress; the engine still attaches
+    /// so the browser UI can show the retryable error and recovery hooks can
+    /// re-resolve a new route later. Any stale result never overwrites a newer
+    /// lock or route.
     pub(crate) fn ensure_engine(
         self: &Arc<Self>,
         app: &AppHandle,
@@ -25,31 +33,81 @@ impl BrowserService {
         let _guard = init_lock.lock().unwrap_or_else(|e| e.into_inner());
         {
             let inner = self.lock();
+            if inner.down {
+                return Err(BrowserError::unavailable("shutting-down"));
+            }
             if inner.driver.is_some() {
                 return Ok(());
             }
         }
-        let prefs = preferences::read_preferences(db);
+        let app_proxy_path = {
+            let inner = self.lock();
+            Self::app_proxy_path(&inner)
+        };
+        let resolution = match preferences::read_preferences(db) {
+            Ok(prefs) => Self::resolve_route_for_prefs(&app_proxy_path, &prefs, db, vault),
+            Err(error) => Err(error),
+        };
         let driver = Arc::new(Driver::new(self.paths.clone()));
         let sender = self.ensure_worker();
         let sink: DriverSink = Arc::new(move |event: DriverEvent| {
             let _ = sender.send(ServiceEvent::Driver(event));
         });
-        let route = match prefs {
-            Ok(prefs) => match Self::resolve_route_for_prefs(&prefs, db, vault) {
-                Ok(resolved) => {
-                    let _ = driver.set_proxy(resolved.clone());
-                    RouteState::Ready(resolved)
-                }
-                Err(error) => RouteState::Failed(error),
-            },
-            Err(error) => RouteState::Failed(error),
-        };
         driver.attach(app.clone(), sink);
-        {
+        let version = {
             let mut inner = self.lock();
-            inner.driver = Some(driver);
-            inner.route = route;
+            if inner.down {
+                return Err(BrowserError::unavailable("shutting-down"));
+            }
+            if inner.driver.is_some() {
+                return Ok(());
+            }
+            inner.driver = Some(driver.clone());
+            self.begin_route_apply_locked(&mut inner)
+        };
+        let locked_now = self.lock().vault_locked;
+        let outcome = if locked_now {
+            // A pending vault lock wins over initial route resolution: the
+            // engine attaches but stays fail-closed until unlock re-checks.
+            Err(vault_locked_error())
+        } else {
+            match resolution {
+                Ok(route) => self
+                    .apply_route_to_driver(Some(&driver), &route)
+                    .map(|()| route),
+                Err(error) => Err(error),
+            }
+        };
+        let failed = outcome.is_err();
+        let stale = {
+            let mut inner = self.lock();
+            if inner.network_version != version {
+                true
+            } else if inner.vault_locked {
+                inner.route = RouteState::Failed(vault_locked_error());
+                inner.route_applied_version = 0;
+                false
+            } else {
+                match outcome {
+                    Ok(route) => {
+                        inner.route = RouteState::Ready(route);
+                        inner.route_applied_version = version;
+                    }
+                    Err(error) => {
+                        inner.route = RouteState::Failed(error);
+                        inner.route_applied_version = 0;
+                    }
+                }
+                false
+            }
+        };
+        if stale {
+            // A concurrent vault lock or policy change superseded init.
+            self.reconcile_driver(Some(&driver));
+        } else if failed {
+            // Never leave the engine on a default/old route after a failed
+            // init: block native egress and keep the recorded failure.
+            let _ = self.block_driver(Some(&driver));
         }
         Ok(())
     }

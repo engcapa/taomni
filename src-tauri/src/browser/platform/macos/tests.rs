@@ -1,0 +1,56 @@
+use super::*;
+use crate::browser::network::EgressMode;
+
+#[test]
+fn profile_identifier_is_deterministic_16_bytes() {
+    let a = environment::identifier_from_profile_id("0123456789abcdef");
+    let b = environment::identifier_from_profile_id("0123456789abcdef");
+    let c = environment::identifier_from_profile_id("fedcba9876543210");
+    assert_eq!(a.len(), 16);
+    assert_eq!(a, b);
+    assert_ne!(a, c);
+    assert_eq!(&a[..8], &a[8..]);
+    assert_eq!(&a[..4], &[0x01, 0x23, 0x45, 0x67]);
+}
+
+#[test]
+fn invalid_hex_profile_id_is_zero_padded_not_panicking() {
+    let bytes = environment::identifier_from_profile_id("xyz");
+    assert_eq!(bytes, [0u8; 16]);
+}
+
+#[test]
+fn proxy_route_spec_rejects_credentials_and_unknown_kinds() {
+    let route = |kind: &str, user: &str, pass: &str| ResolvedEgress {
+        mode: EgressMode::Custom,
+        proxy: Some(crate::proxy::ResolvedProxy {
+            kind: kind.into(),
+            host: "127.0.0.1".into(),
+            port: 8080,
+            username: user.into(),
+            password: pass.into(),
+        }),
+        label: "custom".into(),
+        version: "v1".into(),
+    };
+    let auth = environment::build_route(&route("http", "u", "p"));
+    // On macOS <14 build_route fails earlier with routes unavailable; on 14+
+    // the credentialed route is rejected. Both are fail-closed errors.
+    assert!(auth.is_err());
+    let kind = environment::build_route(&route("ftp", "", ""));
+    assert!(kind.is_err());
+    let direct = ResolvedEgress::direct(EgressMode::None);
+    // Direct is only accepted when routes are available and no system proxy
+    // is enabled; never silently treated as direct otherwise.
+    let spec = environment::build_route(&direct);
+    if environment::routes_available() {
+        if let Err(error) = spec {
+            assert_eq!(error.detail_id.as_deref(), Some("system-proxy-present"));
+        }
+    } else {
+        assert_eq!(
+            spec.unwrap_err().detail_id.as_deref(),
+            Some("proxy-routes-unavailable")
+        );
+    }
+}

@@ -8,8 +8,8 @@
 
 use super::publish::{DirIdentity, TargetIdentity, ensure_private_dir, write_private_atomic};
 use super::state::{TaskRecord, now_ms, owner_label};
-use crate::browser::model::{BrowserError, DownloadState, ErrorCode};
 use crate::browser::crypto::{open_text, seal_text};
+use crate::browser::model::{BrowserError, DownloadState, DownloadTransport, ErrorCode};
 use crate::runtime::paths::ProfilePaths;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -53,11 +53,7 @@ pub(crate) struct Journal {
 impl Journal {
     pub(crate) fn new(paths: &ProfilePaths) -> Self {
         Self {
-            root: paths
-                .data
-                .join("browser")
-                .join("private")
-                .join("downloads"),
+            root: paths.data.join("browser").join("private").join("downloads"),
         }
     }
 
@@ -137,7 +133,8 @@ impl Journal {
             schema: PAYLOAD_SCHEMA,
             tasks: tasks.to_vec(),
         };
-        let plaintext = serde_json::to_string(&payload).map_err(|_| storage("journal-serialize"))?;
+        let plaintext =
+            serde_json::to_string(&payload).map_err(|_| storage("journal-serialize"))?;
         let ciphertext = seal_text(paths, CONTEXT, &plaintext)?;
         let envelope = Envelope {
             schema: ENVELOPE_SCHEMA,
@@ -189,7 +186,15 @@ pub(crate) fn journal_file(paths: &ProfilePaths) -> PathBuf {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PersistedTask {
     pub id: String,
+    #[serde(default)]
+    pub transport: DownloadTransport,
     pub url: String,
+    #[serde(default)]
+    pub expected_final_url: Option<String>,
+    #[serde(default)]
+    pub origin_method: Option<String>,
+    #[serde(default)]
+    pub engine_transfer_id: Option<String>,
     pub owner_window: String,
     pub target_path: String,
     pub file_name: String,
@@ -271,7 +276,11 @@ impl TaskRecord {
     pub(crate) fn to_persisted(&self, owner_window: &str) -> PersistedTask {
         PersistedTask {
             id: self.id.clone(),
+            transport: self.transport,
             url: self.url.clone(),
+            expected_final_url: self.expected_final_url.clone(),
+            origin_method: self.origin_method.clone(),
+            engine_transfer_id: self.engine_transfer_id.clone(),
             owner_window: owner_label(Some(owner_window)),
             target_path: self.target_display.clone(),
             file_name: self.file_name.clone(),
@@ -335,7 +344,9 @@ impl TaskRecord {
         }
         let partial_path = PathBuf::from(&entry.partial_path);
         let expected_partial = super::publish::partial_path_for(
-            target.parent().ok_or_else(|| "invalid-target".to_string())?,
+            target
+                .parent()
+                .ok_or_else(|| "invalid-target".to_string())?,
             &entry.id,
         );
         if partial_path != expected_partial {
@@ -344,8 +355,16 @@ impl TaskRecord {
         if entry.dedupe_key.trim().is_empty() {
             return Err("missing-dedupe-key".into());
         }
+        let transport = entry.transport;
+        let engine_transfer_id = entry
+            .engine_transfer_id
+            .filter(|id| super::engine::valid_transfer_id(id));
+        if transport == DownloadTransport::EngineManaged && engine_transfer_id.is_none() {
+            return Err("invalid-engine-transfer".into());
+        }
         let record = Self {
             id: entry.id,
+            transport,
             file_name: entry.file_name,
             target_path: target,
             target_display,
@@ -353,6 +372,9 @@ impl TaskRecord {
             tab_id: entry.tab_id,
             display_host: entry.display_host,
             url: entry.url,
+            expected_final_url: entry.expected_final_url,
+            origin_method: entry.origin_method,
+            engine_transfer_id,
             dedupe_key: entry.dedupe_key,
             etag: entry.etag,
             strong_etag: entry.strong_etag,

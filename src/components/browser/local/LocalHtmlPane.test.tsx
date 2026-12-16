@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserLocalTab, BrowserTab } from "../../../lib/ipc/browser";
 import { setLocale } from "../../../lib/i18n";
 import { resetLocalHtmlTabUiState } from "./localHtmlTabState";
+import { resetLocalHtmlTransferStateForTests, retainLocalHtmlForTransfer } from "../../../lib/browser/localHtmlTransferState";
 // @ts-expect-error node builtin is test-only; production compiler uses DOM globals
 import { readFileSync } from "node:fs";
 const localHtmlCss = readFileSync("src/components/browser/local/localHtml.css", "utf8") as string;
@@ -29,7 +30,12 @@ const mocks = vi.hoisted(() => {
     releaseDocument: vi.fn(),
     reloadDocument: vi.fn(),
     keepMine: vi.fn(),
-    browserState: { snapshot: { group: { tabs: [{ id: "tab-1" }] } } as { group: { tabs: { id: string }[] } } | null },
+    browserState: {
+      status: "ready",
+      snapshot: { group: { tabs: [{ id: "tab-1" }] } } as {
+        group: { tabs: { id: string; kind?: string; local?: { path?: string } }[] };
+      } | null,
+    },
     docs: {} as Record<string, Record<string, unknown>>,
   };
 });
@@ -132,7 +138,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   setLocale("en");
   resetLocalHtmlTabUiState();
+  resetLocalHtmlTransferStateForTests();
   mocks.docs = { "/docs/report.html": doc() as Record<string, unknown> };
+  mocks.browserState.status = "ready";
   mocks.browserState.snapshot = { group: { tabs: [{ id: "tab-1" }] } };
   mocks.applyBrowserAction.mockResolvedValue({ accepted: true, revision: 2 });
   mocks.browserPreferencesRead.mockResolvedValue({ localHtml: { networkPolicy: "block" } });
@@ -147,7 +155,7 @@ beforeEach(() => {
   mocks.checkExternal.mockResolvedValue(undefined);
   mocks.reopenLocalHtmlTab.mockResolvedValue({ kind: "reused", tabId: "tab-1", reference: "browser:tab-1", disposition: "focused", path: "/docs/report.html", source: "local" });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); resetLocalHtmlTransferStateForTests(); });
 
 describe("LocalHtmlPane preview and layout", () => {
   it("preserves the prototype full-bleed desktop, device insets, pill address and pane dimensions", () => {
@@ -524,6 +532,60 @@ describe("LocalHtmlPane network, saving and errors", () => {
     expect(mocks.save).not.toHaveBeenCalled();
     act(() => { mocks.listeners.forEach((listener) => listener({ type: "localSave", tabId: "tab-1" })); });
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith("/docs/report.html"));
+  });
+  it("releases a closed tab only when the live snapshot no longer references its canonical path", async () => {
+    mocks.browserState.snapshot = { group: { tabs: [{ id: "tab-3", kind: "local", local: { path: "/docs/report.html" } }] } };
+    const first = render(<LocalHtmlPane tab={makeTab()} active />);
+    await readyFrame();
+    first.unmount();
+    await Promise.resolve();
+    expect(mocks.releaseDocument).not.toHaveBeenCalled();
+
+    mocks.browserState.snapshot = { group: { tabs: [] } };
+    const second = render(<LocalHtmlPane tab={makeTab()} active />);
+    await readyFrame();
+    second.unmount();
+    await waitFor(() => expect(mocks.releaseDocument).toHaveBeenCalledWith("/docs/report.html"));
+  });
+
+  it("keeps drafts when the surface is released without an authoritative snapshot", async () => {
+    mocks.browserState.status = "idle";
+    mocks.browserState.snapshot = null;
+    const view = render(<LocalHtmlPane tab={makeTab()} active />);
+    await readyFrame();
+    view.unmount();
+    await Promise.resolve();
+    expect(mocks.releaseDocument).not.toHaveBeenCalled();
+  });
+
+  it("does not release a path still referenced by another local tab", async () => {
+    mocks.browserState.snapshot = {
+      group: { tabs: [{ id: "tab-2", kind: "local", local: { path: "/docs/report.html" } }] },
+    };
+    const view = render(<LocalHtmlPane tab={makeTab()} active />);
+    await readyFrame();
+    view.unmount();
+    await Promise.resolve();
+    expect(mocks.releaseDocument).not.toHaveBeenCalled();
+  });
+
+  it("retains a temporary transferred local tab for the target owner", async () => {
+    mocks.docs["/docs/report.html"] = doc({ readOnly: true, readOnlyReason: "Remote temporary copy" }) as Record<string, unknown>;
+    mocks.browserState.snapshot = { group: { tabs: [] } };
+    const releaseRetention = retainLocalHtmlForTransfer([{ id: "tab-1", path: "/docs/report.html" }]);
+    const transferred = makeTab({ source: "remote-temp", readOnlyReason: "Remote temporary copy" }, { id: "tab-1" });
+    const view = render(<LocalHtmlPane tab={transferred} active />);
+    await readyFrame();
+    view.unmount();
+    await Promise.resolve();
+    expect(mocks.releaseDocument).not.toHaveBeenCalled();
+    releaseRetention();
+
+    // A later unmount without transfer retention releases the last owner.
+    const owner = render(<LocalHtmlPane tab={transferred} active />);
+    await readyFrame();
+    owner.unmount();
+    await waitFor(() => expect(mocks.releaseDocument).toHaveBeenCalledWith("/docs/report.html"));
   });
 });
 

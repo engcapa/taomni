@@ -69,6 +69,9 @@ impl BrowserService {
                 | BrowserAction::LocalNetwork { .. }
                 | BrowserAction::SessionRestore { .. }
                 | BrowserAction::TransferReady { .. }
+                | BrowserAction::TransferPrepare { .. }
+                | BrowserAction::TransferConfirm { .. }
+                | BrowserAction::CloseCommit { .. }
                 | BrowserAction::NetworkRead
                 | BrowserAction::NetworkWrite { .. }
         );
@@ -111,6 +114,9 @@ impl BrowserService {
                 | BrowserAction::DownloadCleanup { .. }
                 | BrowserAction::DownloadReveal { .. }
                 | BrowserAction::DownloadAnswer { .. }
+                | BrowserAction::CloseCommit { .. }
+                | BrowserAction::CloseCancel { .. }
+                | BrowserAction::TransferConfirm { .. }
         );
         let outcome = {
             let mut inner = self.lock();
@@ -199,6 +205,33 @@ impl BrowserService {
                     self.act_close_right(&mut inner, app, &ctx, &tab_id)
                 }
                 BrowserAction::CloseAll => self.act_close_all(&mut inner, app, &ctx),
+                BrowserAction::ClosePrepare {
+                    kind,
+                    tab_id,
+                    docs,
+                } => self.act_close_prepare(
+                    &mut inner,
+                    app,
+                    &ctx,
+                    &kind,
+                    tab_id.as_deref(),
+                    &docs,
+                ),
+                BrowserAction::CloseCommit {
+                    operation_id,
+                    decisions,
+                    confirmed_leave,
+                } => self.act_close_commit(
+                    &mut inner,
+                    app,
+                    &ctx,
+                    &operation_id,
+                    &decisions,
+                    &confirmed_leave,
+                ),
+                BrowserAction::CloseCancel { operation_id } => {
+                    self.act_close_cancel(&mut inner, &ctx, &operation_id)
+                }
                 BrowserAction::Reopen => self.act_reopen(&mut inner, app, &ctx),
                 BrowserAction::LocalOpen(action) => self.act_local_open(
                     &mut inner,
@@ -314,8 +347,12 @@ impl BrowserService {
                     let revision = inner.session.revision;
                     Ok(BrowserApplyResult::with_result(revision, value))
                 }
-                BrowserAction::TransferPrepare { tab_ids, target } => {
-                    self.act_transfer_prepare(&mut inner, app, &ctx, &tab_ids, &target)
+                BrowserAction::TransferPrepare {
+                    tab_ids,
+                    target,
+                    docs,
+                } => {
+                    self.act_transfer_prepare(&mut inner, app, &ctx, &tab_ids, &target, &docs)
                 }
                 BrowserAction::TransferReady { transfer_id } => {
                     self.act_transfer_ready(&mut inner, app, &ctx, &transfer_id)
@@ -323,6 +360,16 @@ impl BrowserService {
                 BrowserAction::TransferAbort { transfer_id } => {
                     self.act_transfer_abort(&mut inner, app, &ctx, &transfer_id)
                 }
+                BrowserAction::TransferConfirm {
+                    transfer_id,
+                    confirmed_leave,
+                } => self.act_transfer_confirm(
+                    &mut inner,
+                    app,
+                    &ctx,
+                    &transfer_id,
+                    &confirmed_leave,
+                ),
                 BrowserAction::DownloadChoose {
                     offer_id,
                     path,

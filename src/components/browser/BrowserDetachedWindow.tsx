@@ -1,8 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useT } from "../../lib/i18n";
 import { getAppPlatform, isTauriRuntime } from "../../lib/runtime";
 import { closeCurrentBrowserWindow, detectBrowserRoute } from "../../lib/browser/browserWindow";
+import {
+  isBrowserWindowCloseApproved,
+  requestBrowserWindowClose,
+  resetBrowserWindowCloseApproval,
+} from "../../lib/browser/closeCoordinator";
+import { useBrowserStore } from "../../stores/browserStore";
 import { startWindowDrag } from "../../lib/windowDrag";
 import { Button } from "../ui/Button";
 import { WindowControls } from "../window/WindowControls";
@@ -26,6 +32,8 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
   const isMac = platform === "macos";
   const route = detectBrowserRoute();
   const validRoute = !!route && route.id === id;
+  const status = useBrowserStore((state) => state.status);
+  const closingRef = useRef(false);
 
   useEffect(() => {
     const previous = document.title;
@@ -35,12 +43,68 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
     };
   }, [t]);
 
+  // R02/R05: Core holds a system close request for a mounted browser window
+  // until the shell freezes the batch and resolves dirty local documents plus
+  // platform leave protection. Only listen once a lease is ready; an unmounted
+  // window keeps Core's immediate merge fallback.
+  useEffect(() => {
+    if (!isTauriRuntime() || status !== "ready") return undefined;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const stopNoticeWatch = useBrowserStore.subscribe((state, previous) => {
+      if (!isBrowserWindowCloseApproved()) return;
+      const latest = state.notices.at(-1);
+      const prior = previous.notices.at(-1);
+      if (!latest || latest === prior) return;
+      if (latest.detailId?.startsWith("transfer-")) resetBrowserWindowCloseApproval();
+    });
+    void getCurrentWindow().onCloseRequested(async (event) => {
+      if (isBrowserWindowCloseApproved()) {
+        // Core already committed the merge/close and asked the window to
+        // close; let Tauri destroy it. Fall back to the native destroy command
+        // if the wrapper's destroy IPC is unavailable.
+        window.setTimeout(() => {
+          void closeCurrentBrowserWindow().catch(() => undefined);
+        }, 150);
+        return;
+      }
+      event.preventDefault();
+      if (closingRef.current) return;
+      closingRef.current = true;
+      try {
+        await requestBrowserWindowClose();
+      } catch {
+        /* commit can tear down the renderer during the IPC flush */
+      } finally {
+        closingRef.current = false;
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      stopNoticeWatch();
+      unlisten?.();
+    };
+  }, [status]);
+
   const closeWindow = () => {
     if (isTauriRuntime()) {
       // Core intercepts close-requested and merges the tabs back to main.
       void getCurrentWindow().close().catch(() => void closeCurrentBrowserWindow().catch(() => undefined));
     } else {
-      void closeCurrentBrowserWindow().catch(() => undefined);
+      if (closingRef.current) return;
+      closingRef.current = true;
+      void requestBrowserWindowClose()
+        .then((result) => {
+          if (result.approved) return closeCurrentBrowserWindow().catch(() => undefined);
+          return undefined;
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          closingRef.current = false;
+        });
     }
   };
 

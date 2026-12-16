@@ -20,6 +20,8 @@ import type { BrowserAction, BrowserTab } from "../ipc/browser";
 import { validateWebUrl } from "./url";
 import { closeCurrentBrowserWindow, detectBrowserRoute } from "./browserWindow";
 import { isTauriRuntime } from "../runtime";
+import { confirmBrowserTransfer, prepareBrowserTransfer, requestBrowserClose, type BrowserTransferPrepareResult } from "./closeCoordinator";
+import { retainLocalHtmlForTransfer, stashLocalHtmlTransferUiState } from "./localHtmlTransferState";
 
 export const BROWSER_COMMAND_IDS = [
   "location",
@@ -134,33 +136,99 @@ async function zoomActive(mode: "in" | "out" | "reset"): Promise<boolean> {
   return !!result;
 }
 
+const TRANSFER_SETTLE_TIMEOUT_MS = 12_000;
+const TRANSFER_PREPARING_MIN_MS = 350;
+
+/** Watch a prepared transfer until its tabs leave this window or it fails. */
+function watchTransferSettlement(tabIds: string[], onSettled: (succeeded: boolean) => void): () => void {
+  const moved = new Set(tabIds);
+  let done = false;
+  let unsubscribe: (() => void) | null = null;
+  let timer: number | undefined;
+  const finish = (succeeded: boolean) => {
+    if (done) return;
+    done = true;
+    if (timer !== undefined) window.clearTimeout(timer);
+    unsubscribe?.();
+    onSettled(succeeded);
+  };
+  const check = () => {
+    const snapshot = useBrowserStore.getState().snapshot;
+    if (!snapshot) return;
+    if (!snapshot.group.tabs.some((tab) => moved.has(tab.id))) finish(true);
+  };
+  unsubscribe = useBrowserStore.subscribe(check);
+  timer = window.setTimeout(() => finish(false), TRANSFER_SETTLE_TIMEOUT_MS);
+  check();
+  return () => finish(false);
+}
+
 async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<boolean> {
   if (tabIds.length === 0) return false;
   const store = useBrowserStore.getState();
-  if (store.status !== "ready") return false;
-  store.setTransfer({ direction: target, tabIds, startedAt: Date.now() });
+  if (store.status !== "ready" || store.transfer) return false;
+  // R05: resolve unsaved local HTML source before Core starts the transaction.
+  const preflight = await prepareBrowserTransfer(tabIds, target);
+  if (!preflight.ok) return false;
+  const current = useBrowserStore.getState();
+  if (current.status !== "ready") return false;
+  const moved = new Set(preflight.tabIds);
+  const localTabs = (current.snapshot?.group.tabs ?? [])
+    .filter((tab) => moved.has(tab.id) && tab.kind === "local" && tab.local?.path)
+    .map((tab) => ({ id: tab.id, path: tab.local!.path }));
+  // Retain temporary copies and hand view state over before `transfer.prepare`,
+  // because Core may commit the move before the invoke resolves.
+  const releaseRetention = retainLocalHtmlForTransfer(localTabs);
+  stashLocalHtmlTransferUiState(localTabs.map((tab) => tab.id));
+  const transferKey = preflight.tabIds.join(",");
+  const clearTransferNow = () => {
+    const latest = useBrowserStore.getState();
+    if (latest.transfer?.tabIds.join(",") === transferKey) latest.setTransfer(null);
+  };
+  const clearTransfer = (delayMs: number) => {
+    window.setTimeout(clearTransferNow, delayMs);
+  };
+  current.setTransfer({ direction: target, tabIds: preflight.tabIds, startedAt: Date.now() });
   try {
-    const result = await applyBrowserAction({ type: "transfer.prepare", tabIds, target });
+    const result = await applyBrowserAction(
+      { type: "transfer.prepare", tabIds: preflight.tabIds, target, docs: preflight.docs },
+      { baseRevision: preflight.baseRevision },
+    );
     if (!result.accepted) {
-      store.setTransfer(null);
+      releaseRetention();
+      clearTransferNow();
       return false;
     }
-    // Keep the preparing state briefly so the tab strip can show progress.
-    window.setTimeout(() => {
-      if (useBrowserStore.getState().transfer?.tabIds.join(",") === tabIds.join(",")) {
-        useBrowserStore.getState().setTransfer(null);
-      }
-    }, 700);
-    if (target === "main" && detectBrowserRoute() && !isTauriRuntime()) {
-      // Preview windows cannot rely on Core to close the empty shell window.
-      window.setTimeout(() => {
-        const tabs = useBrowserStore.getState().snapshot?.group.tabs ?? [];
-        if (tabs.length === 0) void closeCurrentBrowserWindow().catch(() => undefined);
-      }, 200);
+    const prepareResult = result.result as BrowserTransferPrepareResult | undefined;
+    if (!prepareResult?.transferId) {
+      releaseRetention();
+      clearTransferNow();
+      return false;
     }
+    if (prepareResult.requiresReloadConfirm) {
+      // Non-live moves warn about reload/leave impact before Core commits.
+      const confirmed = await confirmBrowserTransfer(prepareResult);
+      if (!confirmed.ok) {
+        releaseRetention();
+        clearTransferNow();
+        return false;
+      }
+    }
+    watchTransferSettlement(preflight.tabIds, (succeeded) => {
+      if (!succeeded) releaseRetention();
+      clearTransfer(TRANSFER_PREPARING_MIN_MS);
+      if (succeeded && target === "main" && detectBrowserRoute() && !isTauriRuntime()) {
+        // Preview windows cannot rely on Core to close the empty shell window.
+        window.setTimeout(() => {
+          const tabs = useBrowserStore.getState().snapshot?.group.tabs ?? [];
+          if (tabs.length === 0) void closeCurrentBrowserWindow().catch(() => undefined);
+        }, 200);
+      }
+    });
     return true;
   } catch {
-    store.setTransfer(null);
+    releaseRetention();
+    clearTransferNow();
     return false;
   }
 }
@@ -247,8 +315,8 @@ export async function executeBrowserCommand(
     case "closeTab": {
       const tab = findTab(options.tabId);
       if (!tab) return false;
-      const result = await runBrowserAction({ type: "close", tabId: tab.id });
-      return !!result;
+      const result = await requestBrowserClose("close", { tabId: tab.id, source: options.source });
+      return result.handled;
     }
     case "reopen": {
       const result = await runBrowserAction({ type: "reopen" });

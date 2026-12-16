@@ -405,8 +405,9 @@ describe("browser preview IPC stub", () => {
     const opened = vi.spyOn(window, "open").mockReturnValue({} as Window);
     const prepared = await apply(mount, { type: "transfer.prepare", tabIds: [tabId], target: "detached" });
     expect(opened).toHaveBeenCalled();
-    const result = prepared.result as { windowLabel: string; windowId: string };
-    expect(result.windowLabel).toMatch(/^browser-/);
+    const result = prepared.result as { targetWindow: string; windowId?: string };
+    expect(result.targetWindow).toMatch(/^browser-/);
+    expect(result.windowId).toBeTruthy();
     opened.mockRestore();
     void detachedUrl;
 
