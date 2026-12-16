@@ -15,6 +15,7 @@ import { folderLabel, visibleFolders } from "../../../../src/lib/mailFolders";
 import { mailHtmlHasRemoteImages } from "../../../../src/lib/mailHtml";
 import { MailMutationSession } from "../../../../src/lib/mailMutations";
 import { openMailTabChat, sendMailContextToAi } from "../../../../src/lib/mail/rendererServices";
+import { openMailWebLink, type MailWebLinkTarget } from "../../../../src/lib/mail/webLinks";
 import { useContextMenu } from "../../../../src/components/ContextMenu";
 import { useConfirmDialog, useTextInputDialog } from "../../../../src/components/sidebar/ConfirmDialog";
 import { aiPrompt } from "./client/ai";
@@ -591,13 +592,19 @@ export function MailClientTab({ tabId, info, visible, onEditSession }: MailClien
     retryAfterTrustRef,
   });
 
-  const openExternalUrl = async (url: string) => {
-    try {
-      const { open } = await import("@tauri-apps/plugin-shell");
-      await open(url);
-    } catch (e) {
-      setError(mailClientErrorMessage(e));
+  const openExternalUrl = async (url: string, target: MailWebLinkTarget = "default") => {
+    if (!/^https?:/i.test(url.trim())) {
+      // Keep non-web anchors (for example mailto:) on the previous external path.
+      try {
+        const { open } = await import("@tauri-apps/plugin-shell");
+        await open(url);
+      } catch (e) {
+        setError(mailClientErrorMessage(e));
+      }
+      return;
     }
+    const result = await openMailWebLink(url, "mail", target);
+    if (!result.ok) setError(result.error ?? "Could not open the link.");
   };
 
   const dragTargetsFor = (message: MailMessageHeader): MailMessageHeader[] =>
@@ -661,6 +668,7 @@ export function MailClientTab({ tabId, info, visible, onEditSession }: MailClien
     preferDarkReader: appearanceOwner.preferDarkReader,
     mailFontSize: appearanceOwner.mailFontSize,
     openComposeFromMailto: composerOwner.openComposeFromMailto,
+    onWebLinkError: setError,
   });
 
   const rowActions: MailRowActions = {
@@ -732,6 +740,7 @@ export function MailClientTab({ tabId, info, visible, onEditSession }: MailClien
     loadMoreMessages={loadMoreMessages}
     showReaderMenu={showReaderMenu}
     handleAiAction={handleAiAction}
+    onWebLinkError={setError}
     selectedBody={selectedBody}
     selectedHasRemoteImages={selectedHasRemoteImages}
     selectedMessageRemoteKey={selectedMessageRemoteKey}

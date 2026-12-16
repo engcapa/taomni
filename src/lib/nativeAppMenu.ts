@@ -16,6 +16,7 @@ export function buildAppMenuSpec(params: BuildAppMenuParams): AppMenuSpec {
     hasSessions,
     quickConnectVisible,
     workspaceCommands = [],
+    browserActive = false,
     t = translate,
   } = params;
 
@@ -110,6 +111,25 @@ export function buildAppMenuSpec(params: BuildAppMenuParams): AppMenuSpec {
     { type: "item", id: "toggle-xserver", label: t("menu.toggleXServer"), action: "toggle-xserver" },
   ];
 
+  // Browser accelerator menu (design §3.3/§9). It exists only while the main
+  // window shows the browser so CmdOrCtrl+T/W/L/F/D/J/+ /- /0 never steal
+  // strokes from editors, terminals or other surfaces.
+  const browserMenu: MenuNodeSpec[] = browserActive ? [
+    { type: "item", id: "browser-new-tab", label: t("browser.newTab"), action: "browser:newTab", accelerator: "CmdOrCtrl+T" },
+    { type: "item", id: "browser-close-tab", label: t("browser.closeTab"), action: "browser:closeTab", accelerator: "CmdOrCtrl+W", enabled: activeTabClosable },
+    { type: "item", id: "browser-reopen-closed-tab", label: t("browser.reopenClosedTab"), action: "browser:reopen", accelerator: "CmdOrCtrl+Shift+T" },
+    { type: "separator" },
+    { type: "item", id: "browser-focus-address", label: t("browser.focusAddress"), action: "browser:location", accelerator: "CmdOrCtrl+L" },
+    { type: "item", id: "browser-find", label: t("browser.find"), action: "browser:find", accelerator: "CmdOrCtrl+F" },
+    { type: "item", id: "browser-add-bookmark", label: t("browser.addBookmark"), action: "browser:bookmark", accelerator: "CmdOrCtrl+D" },
+    { type: "item", id: "browser-downloads", label: t("browser.downloads"), action: "browser:downloads", accelerator: "CmdOrCtrl+Shift+J" },
+    { type: "item", id: "browser-history", label: t("browser.history"), action: "browser:history" },
+    { type: "separator" },
+    { type: "item", id: "browser-zoom-in", label: t("browser.zoomIn"), action: "browser:zoomIn", accelerator: "CmdOrCtrl+=" },
+    { type: "item", id: "browser-zoom-out", label: t("browser.zoomOut"), action: "browser:zoomOut", accelerator: "CmdOrCtrl+-" },
+    { type: "item", id: "browser-zoom-reset", label: t("browser.zoomReset"), action: "browser:zoomReset", accelerator: "CmdOrCtrl+0" },
+  ] : [];
+
   const toolsMenu: MenuNodeSpec[] = [
     { type: "item", id: "servers", label: t("servers.dialogTitle"), action: "servers" },
     { type: "item", id: "tunneling", label: t("menu.tunneling"), action: "tunneling" },
@@ -120,6 +140,7 @@ export function buildAppMenuSpec(params: BuildAppMenuParams): AppMenuSpec {
     { type: "item", id: "mail-unified", label: t("tabs.mailUnified"), action: "mail-unified" },
     { type: "item", id: "mfa", label: t("menu.mfa"), action: "mfa" },
     { type: "item", id: "calculator", label: t("menu.calculator"), action: "calculator" },
+    { type: "item", id: "browser", label: t("menu.browser"), action: "browser" },
     { type: "item", id: "network-tools", label: t("menu.networkTools"), action: "tools" },
     { type: "separator" },
     { type: "item", id: "settings", label: t("menu.settings"), action: "settings", accelerator: "CmdOrCtrl+," },
@@ -164,6 +185,7 @@ export function buildAppMenuSpec(params: BuildAppMenuParams): AppMenuSpec {
       { id: "sessions", label: t("menu.sessions"), items: sessionsMenu },
       { id: "edit", label: t("menu.edit"), items: editMenu },
       { id: "view", label: t("menu.view"), items: viewMenu },
+      ...(browserActive ? [{ id: "browser", label: t("menu.browser"), items: browserMenu }] : []),
       { id: "x-server", label: t("menu.xserver"), items: xServerMenu },
       { id: "tools", label: t("menu.tools"), items: toolsMenu },
       { id: "window", label: t("menu.window"), items: windowMenu },

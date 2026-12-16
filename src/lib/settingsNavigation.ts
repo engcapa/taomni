@@ -1,6 +1,12 @@
 /** Cross-component navigation into a Settings section (status bar, menus, etc.). */
 
 export const OPEN_SETTINGS_SECTION_EVENT = "taomni:open-settings-section";
+/**
+ * DOM event rebroadcast by the main-window browser integration when Core
+ * reports a preference revision change (`browser://preferences`). Settings and
+ * link consumers inside this WebView refresh from it.
+ */
+export const BROWSER_PREFERENCES_CHANGED_EVENT = "taomni:browser-preferences";
 
 export interface OpenSettingsSectionDetail {
   id: string;

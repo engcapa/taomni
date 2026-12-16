@@ -10,6 +10,7 @@ import { useMainMenuBridge } from "./useMainMenuBridge";
 import { useMainSessionActions } from "./useMainSessionActions";
 import { useMainUtilityTabs } from "./useMainUtilityTabs";
 import { useMainWorkspaceOpening } from "./useMainWorkspaceOpening";
+import { executeBrowserCommand } from "../../components/browser/browserCommands";
 
 
 export interface UseMainMenuActionsContext {
@@ -94,6 +95,10 @@ export function useMainMenuActions(context: UseMainMenuActionsContext) {
   const dispatchMenuAction = useCallback((action: MenuActionId) => {
     if (action.startsWith("workspace-command:")) {
       layout.getActiveWorkspaceCommands()?.executeAction(action.slice("workspace-command:".length));
+      return;
+    }
+    if (action.startsWith("browser:")) {
+      void executeBrowserCommand(action.slice("browser:".length), { source: "menu" });
       return;
     }
     switch (action) {

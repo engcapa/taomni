@@ -350,11 +350,21 @@ pub async fn get_app_proxy_config(_state: State<'_, AppState>) -> Result<AppProx
 #[tauri::command]
 pub async fn save_app_proxy_config(
     config: AppProxyConfig,
-    _state: State<'_, AppState>,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
 ) -> Result<(), String> {
     config
         .save(&default_app_proxy_path())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // A browser route set to "app" follows the Settings proxy: refresh it now
+    // (no direct fallback; failures are reported as PROXY_FAILED by the browser).
+    if let Ok(db) = state.core.db.lock() {
+        state
+            .core
+            .browser
+            .on_app_proxy_changed(&db, &state.core.vault, &app);
+    }
+    Ok(())
 }
 
 /// Resolved proxy URL for the frontend updater (and any JS-side consumer).

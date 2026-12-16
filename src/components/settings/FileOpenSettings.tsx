@@ -3,6 +3,7 @@ import { MAX_OFFICE_OPEN_MIB, validOfficeOpenMiB } from "../../../src-tauri/crat
 import { FileText, RotateCcw } from "lucide-react";
 import { AppProxyPanel } from "./AppProxyPanel";
 import { useLocale } from "../../lib/i18n";
+import { openSettingsSection } from "../../lib/settingsNavigation";
 import { isOfficeExtension } from "../../lib/openFile/handlers";
 import {
   resetFileOpenPreferences,
@@ -18,7 +19,7 @@ const GROUPS: Array<{ id: string; extensions: string[]; zh: string; en: string; 
   { id: "data", extensions: ["json", "yaml", "toml", "xml"], zh: "结构化文本", en: "Structured text", handler: "notepad" },
   { id: "delimited", extensions: ["csv", "tsv"], zh: "分隔文本", en: "Delimited text", handler: "taomni" },
   { id: "markdown", extensions: ["md", "markdown"], zh: "Markdown 编辑器（实时渲染）", en: "Markdown editor (live rendering)", handler: "taomni" },
-  { id: "html", extensions: ["html", "htm"], zh: "HTML 预览", en: "HTML preview", handler: "taomni" },
+  { id: "html", extensions: ["html", "htm"], zh: "内置浏览器（本地文件）", en: "Built-in browser (local file)", handler: "taomni" },
   { id: "source", extensions: ["ts", "tsx", "js", "jsx", "rs", "py", "java", "go", "c", "cpp"], zh: "Code editor (Code Workspace)", en: "Code editor (Code Workspace)", handler: "workspace" },
   { id: "binary", extensions: ["pdf", "docx", "xlsx", "pptx", "mpx", "vsdx"], zh: "文档", en: "Documents", handler: "taoffice", officeEligible: true },
 ];
@@ -183,23 +184,22 @@ export function FileOpenSettings() {
         <label className="flex items-center gap-2"><input type="checkbox" data-testid="file-open-convert-tables" checked={preferences.convertTables} onChange={(event) => update({ convertTables: event.target.checked })} />{label("自动转为 Markdown 表格", "Convert to Markdown tables automatically")}</label>
       </div>
 
-      <h3 className="mb-3 mt-5 text-ui-body font-semibold">{label("HTML 预览", "HTML preview")}</h3>
-      <div className="grid grid-cols-[minmax(120px,170px)_minmax(0,1fr)] items-center gap-3">
-        <label htmlFor="file-open-html-network">{label("网络请求", "Network requests")}</label>
-        <select id="file-open-html-network" data-testid="file-open-html-network" className="taomni-input h-8 w-full max-w-sm" value={preferences.htmlNetwork} onChange={(event) => update({ htmlNetwork: event.target.value as "block" | "ask" })}>
-          <option value="block">{label("默认阻止（每标签可临时允许）", "Block by default (allow per tab temporarily)")}</option>
-          <option value="ask">{label("每次询问", "Ask each time")}</option>
-        </select>
-        <label htmlFor="html-preview-proxy-mode">{label("允许网络时的代理", "Proxy when network is allowed")}</label>
-        <select id="html-preview-proxy-mode" data-testid="html-preview-proxy-mode" className="taomni-input h-8 w-full max-w-sm" value={preferences.htmlProxyMode} onChange={(event) => update({ htmlProxyMode: event.target.value as "app" | "custom" | "none" })}>
-          <option value="app">{label("使用应用代理（默认）", "Application proxy (default)")}</option>
-          <option value="custom">{label("使用独立代理", "Independent proxy")}</option>
-          <option value="none">{label("不使用代理（绕过系统代理）", "No proxy (bypass system/environment)")}</option>
-        </select>
-        {preferences.htmlProxyMode === "custom" && <div className="col-span-2" data-testid="html-preview-custom-proxy-panel"><AppProxyPanel value={preferences.htmlCustomProxy} onSave={async (config) => update({ htmlCustomProxy: config })} /></div>}
-        <span className="col-span-2 text-ui-small text-[var(--taomni-text-muted)]">{label("仅本次允许的页面资源通过受限后端通道读取；代理失败不会回落直连。页面不能直接访问网络。", "Allowed page resources use a restricted backend channel. Proxy errors never fall back to direct connections; pages cannot access the network directly.")}</span>
-        <span>{label("运行脚本", "Run scripts")}</span>
-        <label className="flex items-center gap-2"><input type="checkbox" data-testid="file-open-html-scripts" checked={preferences.htmlScripts} onChange={(event) => update({ htmlScripts: event.target.checked })} />{label("在隔离沙盒中运行", "Run in an isolated sandbox")}</label>
+      <h3 className="mb-3 mt-5 text-ui-body font-semibold">{label("本地 HTML", "Local HTML")}</h3>
+      <div className="flex flex-wrap items-center gap-3 rounded border border-[var(--taomni-divider)] bg-[var(--taomni-bg)] p-3">
+        <p className="min-w-0 flex-1 text-ui-small text-[var(--taomni-text-muted)]">
+          {label(
+            "本地 .html / .htm 文件在浏览器的隔离本地标签中打开。脚本、联网与独立代理现在由「设置 → 浏览器 → 本地 HTML」统一管理。",
+            "Local .html/.htm files open in an isolated browser local tab. Scripts, network access and the dedicated proxy now live in Settings → Browser → Local HTML.",
+          )}
+        </p>
+        <button
+          type="button"
+          data-testid="file-open-local-html-settings"
+          className="taomni-btn h-8 shrink-0 px-3 text-ui-small"
+          onClick={() => openSettingsSection("browser-local-html")}
+        >
+          {label("打开浏览器本地 HTML 设置", "Open browser local HTML settings")}
+        </button>
       </div>
 
       <h3 className="mb-3 mt-5 text-ui-body font-semibold">{label("编辑器偏好", "Editor preferences")}</h3>

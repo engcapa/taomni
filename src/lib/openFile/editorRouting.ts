@@ -54,6 +54,7 @@ export interface WorkspaceOpenRequest {
 
 export type OpenOutcome =
   | { kind: "opened" | "reused"; docKey: string; viewId: string; groupId: string }
+  | { kind: "browser"; docKey: string; tabId: string; reference: string; disposition?: "opened" | "focused" | "queued" }
   | { kind: "cancelled" | "stale" }
   | { kind: "failed"; code: string; detail: string; retryable: boolean };
 

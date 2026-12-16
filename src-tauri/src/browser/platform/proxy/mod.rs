@@ -1,0 +1,318 @@
+//! Loopback-only local proxy forwarder for explicit browser egress routes.
+//!
+//! WebKitGTK can only be pointed at a single HTTP proxy URI
+//! (`NetworkProxyMode::Custom`), and it does not use credentials embedded in
+//! that URI (verified against WebKitGTK 2.52). To support HTTP proxies with
+//! Basic auth, SOCKS5 proxies with username/password auth, and per-request
+//! upstream switching without leaking traffic directly, the driver starts a
+//! short-lived forwarder bound to `127.0.0.1:0` and configures WebKit as
+//! `Custom(Some("http://127.0.0.1:<port>"), ignore_hosts=[])`.
+//!
+//! Design properties (design §6.2):
+//! - Loopback only (`127.0.0.1`), current user only: every request must carry
+//!   a per-forwarder random token in `Proxy-Authorization: Basic ...`. The
+//!   WebKit view answers the forwarder's 407 challenge through the
+//!   `authenticate` signal with the in-memory token, so other local processes
+//!   cannot use the listener as an open proxy. The token never appears in a
+//!   URL, log or error message.
+//! - No TLS interception: HTTPS and `wss://` are tunnelled byte-for-byte after
+//!   CONNECT; plain HTTP is forwarded either as an absolute-URI request to an
+//!   HTTP upstream proxy or through a SOCKS5 tunnel.
+//! - Upstream HTTP proxies receive `Proxy-Authorization: Basic` when
+//!   credentials are configured; SOCKS5 upstreams use RFC 1929
+//!   username/password auth and send target hostnames as domains (DNS is
+//!   resolved by the proxy, not locally).
+//! - Reserved/application-internal targets are refused before any upstream
+//!   connection is attempted (defense in depth for subresource requests that
+//!   never reach navigation policy).
+//! - The listener and all tunnels are destroyed on drop / route switch; a new
+//!   route starts a new forwarder before WebKit is switched and stops the old
+//!   one afterwards, so stale tunnels cannot keep the previous egress alive.
+//!
+//! The module logs nothing about targets, URLs or credentials.
+
+//!
+//! Module layout: this file owns the public surface and listener lifecycle;
+//! `forward` implements the client-facing HTTP proxy protocol and relay;
+//! `upstream` implements upstream HTTP CONNECT and SOCKS5 handshakes; `tests`
+//! covers the forwarder with local mock upstreams.
+
+mod forward;
+mod upstream;
+
+use forward::*;
+
+use crate::browser::model::{BrowserError, ErrorCode};
+use crate::browser::network::ResolvedEgress;
+use base64::Engine;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+
+/// Realm advertised by the forwarder's 407 challenge. The WebKit `authenticate`
+/// handler only supplies the forwarder token for proxy challenges that carry
+/// this realm; upstream proxy or site challenges with another realm are
+/// cancelled and reported to Core.
+pub const AUTH_REALM: &str = "taomni-browser";
+
+const MAX_HEAD_BYTES: usize = 64 * 1024;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const HEAD_TIMEOUT: Duration = Duration::from_secs(20);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const CLIENT_GRACE: Duration = Duration::from_secs(30);
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(2);
+
+fn proxy_failed(detail: &str) -> BrowserError {
+    BrowserError::new(ErrorCode::ProxyFailed, true).detail(detail)
+}
+
+/// In-memory credentials WebKit presents to the forwarder. Random per route.
+#[derive(Debug, Clone)]
+pub struct ProxyToken {
+    pub username: String,
+    pub password: String,
+}
+
+impl ProxyToken {
+    pub fn generate() -> Self {
+        Self {
+            username: uuid::Uuid::new_v4().simple().to_string(),
+            password: uuid::Uuid::new_v4().simple().to_string(),
+        }
+    }
+
+    fn matches_basic(&self, header_value: &str) -> bool {
+        let Some((scheme, encoded)) = header_value.trim().split_once(' ') else {
+            return false;
+        };
+        if !scheme.eq_ignore_ascii_case("basic") {
+            return false;
+        }
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded.trim()) else {
+            return false;
+        };
+        let Ok(text) = String::from_utf8(bytes) else {
+            return false;
+        };
+        text == format!("{}:{}", self.username, self.password)
+    }
+}
+
+/// Upstream proxy kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpstreamKind {
+    Http,
+    Socks5,
+}
+
+/// Resolved upstream proxy endpoint (credentials stay in memory only).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpstreamProxy {
+    pub kind: UpstreamKind,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+}
+
+impl UpstreamProxy {
+    /// Build an upstream description from a resolved egress route. Returns
+    /// `Ok(None)` for an explicit direct route. Invalid endpoints fail with
+    /// `PROXY_FAILED` and never fall back to direct.
+    pub fn from_resolved(route: &ResolvedEgress) -> Result<Option<Self>, BrowserError> {
+        let Some(proxy) = &route.proxy else {
+            return Ok(None);
+        };
+        let kind = match proxy.kind.as_str() {
+            "http" => UpstreamKind::Http,
+            "socks5" => UpstreamKind::Socks5,
+            _ => return Err(proxy_failed("proxy-kind")),
+        };
+        let host = proxy.host.trim();
+        if host.is_empty()
+            || proxy.port == 0
+            || host
+                .chars()
+                .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '/' || ch == '@')
+        {
+            return Err(proxy_failed("proxy-endpoint"));
+        }
+        Ok(Some(Self {
+            kind,
+            host: host.to_string(),
+            port: proxy.port,
+            username: proxy.username.clone(),
+            password: proxy.password.clone(),
+        }))
+    }
+
+    fn has_credentials(&self) -> bool {
+        !self.username.is_empty() || !self.password.is_empty()
+    }
+}
+
+fn basic_header(username: &str, password: &str) -> String {
+    let token = base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
+    format!("Basic {token}")
+}
+
+/// Running loopback forwarder. Dropping it stops the listener and closes every
+/// tunnel.
+pub struct LocalProxyForwarder {
+    addr: SocketAddr,
+    token: ProxyToken,
+    shutdown: Option<watch::Sender<bool>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    done: Option<std::sync::mpsc::Receiver<()>>,
+}
+
+impl LocalProxyForwarder {
+    /// Start a forwarder for an explicit route. Returns `Ok(None)` for direct
+    /// routes (no listener is created at all).
+    pub fn start(route: &ResolvedEgress) -> Result<Option<Self>, BrowserError> {
+        let Some(upstream) = UpstreamProxy::from_resolved(route)? else {
+            return Ok(None);
+        };
+        let std_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .map_err(|_| proxy_failed("proxy-bind"))?;
+        std_listener
+            .set_nonblocking(true)
+            .map_err(|_| proxy_failed("proxy-bind"))?;
+        let addr = std_listener
+            .local_addr()
+            .map_err(|_| proxy_failed("proxy-bind"))?;
+        if !addr.ip().is_loopback() {
+            return Err(proxy_failed("proxy-bind"));
+        }
+        let token = ProxyToken::generate();
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<bool>(1);
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel::<()>(1);
+        let upstream = Arc::new(upstream);
+        let task_token = Arc::new(token.clone());
+        let thread = std::thread::Builder::new()
+            .name("taomni-browser-proxy".into())
+            .spawn(move || {
+                let runtime = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(runtime) => runtime,
+                    Err(_) => {
+                        let _ = ready_tx.send(false);
+                        return;
+                    }
+                };
+                runtime.block_on(async move {
+                    let listener = match TcpListener::from_std(std_listener) {
+                        Ok(listener) => {
+                            let _ = ready_tx.send(true);
+                            listener
+                        }
+                        Err(_) => {
+                            let _ = ready_tx.send(false);
+                            return;
+                        }
+                    };
+                    accept_loop(listener, upstream, task_token, shutdown_rx).await;
+                    let _ = done_tx.send(());
+                });
+            })
+            .map_err(|_| proxy_failed("proxy-thread"))?;
+        match ready_rx.recv_timeout(Duration::from_secs(3)) {
+            Ok(true) => {}
+            _ => {
+                let _ = shutdown_tx.send(true);
+                return Err(proxy_failed("proxy-bind"));
+            }
+        }
+        Ok(Some(Self {
+            addr,
+            token,
+            shutdown: Some(shutdown_tx),
+            thread: Some(thread),
+            done: Some(done_rx),
+        }))
+    }
+
+    /// Proxy URI to hand to WebKit (`http://127.0.0.1:<port>`). Never contains
+    /// credentials.
+    pub fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    #[allow(dead_code)]
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    pub fn token(&self) -> &ProxyToken {
+        &self.token
+    }
+
+    fn stop_inner(&mut self) {
+        if let Some(sender) = self.shutdown.take() {
+            let _ = sender.send(true);
+        }
+        if let Some(done) = self.done.take() {
+            let _ = done.recv_timeout(SHUTDOWN_WAIT);
+        }
+        if let Some(thread) = self.thread.take() {
+            if thread.is_finished() {
+                let _ = thread.join();
+            }
+        }
+    }
+}
+
+impl Drop for LocalProxyForwarder {
+    fn drop(&mut self) {
+        self.stop_inner();
+    }
+}
+
+async fn accept_loop(
+    listener: TcpListener,
+    upstream: Arc<UpstreamProxy>,
+    token: Arc<ProxyToken>,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    loop {
+        if *shutdown.borrow() {
+            break;
+        }
+        tokio::select! {
+            biased;
+            _ = shutdown.changed() => break,
+            accepted = listener.accept() => {
+                match accepted {
+                    Ok((stream, peer)) => {
+                        if !peer.ip().is_loopback() {
+                            drop(stream);
+                            continue;
+                        }
+                        let _ = stream.set_nodelay(true);
+                        let upstream = upstream.clone();
+                        let token = token.clone();
+                        let client_shutdown = shutdown.clone();
+                        tokio::spawn(async move {
+                            let _ = handle_client(stream, upstream, token, client_shutdown).await;
+                        });
+                    }
+                    Err(_) => {
+                        if *shutdown.borrow() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

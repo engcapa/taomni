@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle } from "react";
+import { createPortal } from "react-dom";
 import { vi } from "vitest";
 import { type SessionConfig } from "../../../lib/ipc";
 import { type TerminalProfile } from "../../../lib/terminalProfile";
@@ -42,6 +43,10 @@ const controlBarMock = vi.hoisted(() => ({
   }>,
 }));
 
+const browserWorkspaceMock = vi.hoisted(() => ({
+  props: [] as Array<{ tabStripHost: HTMLElement | null }>,
+}));
+
 const dbClientMock = vi.hoisted(() => ({
   props: [] as Array<{ tabId?: string; info?: Record<string, unknown>; visible?: boolean; }>,
 }));
@@ -74,7 +79,12 @@ vi.mock("@tauri-apps/api/window", () => ({
 
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => path,
-  invoke: vi.fn(async (command: string) => command === "plugin_list" ? [] : undefined),
+  invoke: vi.fn(async (command: string) => {
+    if (command === "plugin_list") return [];
+    if (command === "browser_link_target_read") return { linkTarget: "internal", revision: 1 };
+    if (command === "browser_request_open") return { operationId: "test-browser-open", disposition: "opened" };
+    return undefined;
+  }),
 }));
 
 vi.mock("@tauri-apps/api/event", () => import("../../../stubs/tauri-event"));
@@ -125,6 +135,7 @@ vi.mock("../../../components/tabbar/ControlBar", () => ({
     onDetachActiveTab,
     onToggleSidebar,
     slotRef,
+    onBrowserTabStripHost,
   }: {
     onCommand?: (command: string) => void;
     onCloseWindow?: () => void;
@@ -132,6 +143,7 @@ vi.mock("../../../components/tabbar/ControlBar", () => ({
     onDetachActiveTab?: () => void;
     onToggleSidebar?: () => void;
     slotRef?: (el: HTMLDivElement | null) => void;
+    onBrowserTabStripHost?: (el: HTMLDivElement | null) => void;
   }) => {
     controlBarMock.props.push({ onDuplicateTab, onDetachActiveTab });
     return (
@@ -146,6 +158,18 @@ vi.mock("../../../components/tabbar/ControlBar", () => ({
           Sidebar
         </button>
         <div ref={slotRef} data-testid="tab-action-slot" />
+        <div ref={onBrowserTabStripHost} data-testid="browser-tab-strip-host" />
+      </div>
+    );
+  },
+}));
+
+vi.mock("../../../components/browser/BrowserWorkspace", () => ({
+  BrowserWorkspace: ({ tabStripHost }: { tabStripHost: HTMLElement | null }) => {
+    browserWorkspaceMock.props.push({ tabStripHost });
+    return (
+      <div data-testid="browser-workspace" data-has-host={tabStripHost ? "true" : "false"}>
+        {tabStripHost ? createPortal(<div data-testid="browser-tab-strip-portal" />, tabStripHost) : null}
       </div>
     );
   },
@@ -498,6 +522,7 @@ export function setNavigatorPlatform(platform: string): () => void {
 }
 
 export {
+  browserWorkspaceMock,
   controlBarMock,
   dbClientMock,
   hbaseShellMock,

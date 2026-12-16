@@ -10,6 +10,10 @@ import { useDocumentStore } from "../../stores/documentStore";
 import { explorerCanonicalPath } from "../explorer";
 import { sftpOpenPath } from "../sftp";
 import { resetFileOpenPreferences, setFileOpenPreferences } from "./preferences";
+import { useRecentFilesStore } from "../../stores/app/recentFiles";
+import { registerWorkspaceDocumentOpener } from "./editorRouting";
+const htmlMock = vi.hoisted(() => ({ openLocalHtml: vi.fn() }));
+vi.mock("../browser/openLocalHtml", () => ({ openLocalHtml: htmlMock.openLocalHtml }));
 vi.mock("../explorer", () => ({ explorerCanonicalPath: vi.fn(async (path: string) => path) }));
 vi.mock("../sftp", async (original) => ({ ...await original<typeof import("../sftp")>(), sftpOpenPath: vi.fn(async () => {}) }));
 vi.mock("../openPlatformCodeWorkspace", () => ({ openPlatformCodeWorkspace: vi.fn(() => "code") }));
@@ -20,6 +24,11 @@ beforeEach(() => {
   useWorkspacePlatformStore.getState().reloadFromStorage();
   useDocumentStore.setState({ documents: {}, closeRequest: undefined });
   vi.mocked(explorerCanonicalPath).mockImplementation(async (path) => path);
+  useRecentFilesStore.setState({ recentFiles: [], closedStack: [] });
+  htmlMock.openLocalHtml.mockImplementation(async (request: { path: string; source: string; documentKey: string }) => ({
+    kind: "opened", tabId: "tab-html", reference: "browser:tab-html", disposition: "opened",
+    path: request.path, source: request.source,
+  }));
 });
 afterEach(() => vi.useRealTimers());
 describe("global open file routing", () => {
@@ -162,8 +171,13 @@ describe("global open file routing", () => {
     for (const path of ["/docs/example.rs", "/docs/readme.md", "/docs/page.html", "/docs/image.png"]) {
       await openFile({ path }, { context: "explorer" });
     }
-    expect(useExplorerStore.getState().tabs.map((tab) => tab.fileViewer?.kind)).toEqual(["source", "markdown", "html", "image"]);
-    expect(useExplorerStore.getState().tabs).toHaveLength(4);
+    // Non-HTML Explorer viewers still ignore the workspace association, while
+    // an explicit HTML workspace association opens the code editor (source edit).
+    expect(useExplorerStore.getState().tabs.map((tab) => tab.fileViewer?.kind)).toEqual(["source", "markdown", "image"]);
+    expect(useExplorerStore.getState().tabs).toHaveLength(3);
+    expect(openPlatformCodeWorkspace).toHaveBeenCalledTimes(1);
+    expect(openPlatformCodeWorkspace).toHaveBeenCalledWith(expect.objectContaining({ looseFiles: [makeLooseFile("/docs/page.html")] }));
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
     expect(useAppStore.getState()).toMatchObject({ activeSideTab: "explorer", tabs: [] });
   });
   it("honors only an explicit Code Workspace choice from the Explorer open-with menu", async () => {
@@ -200,5 +214,132 @@ describe("global open file routing", () => {
     await openFile({ path: "/docs/app.log" }, { context: "explorer", mode: "taomni" });
     expect(sftpOpenPath).toHaveBeenCalledTimes(1);
     expect(useExplorerStore.getState().tabs).toHaveLength(3);
+  });
+});
+
+describe("HTML browser local routing", () => {
+  it("routes Explorer preview opens to the browser local tab, keeps Explorer context and records recent", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    const reference = await openFile({ path: "/docs/page.html" }, { context: "explorer-preview", mode: "taomni" });
+    expect(reference).toBe("browser:tab-html");
+    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({
+      documentKey: "/docs/page.html", path: "/docs/page.html", originalPath: "/docs/page.html",
+      source: "local", readOnlyReason: undefined,
+    }));
+    expect(useExplorerStore.getState().tabs).toHaveLength(0);
+    expect(useAppStore.getState().tabs).toHaveLength(0);
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
+    expect(useRecentFilesStore.getState().recentFiles.map((entry) => entry.path)).toEqual(["/docs/page.html"]);
+  });
+
+  it("routes main-area, recent, Markdown export and terminal-link HTML opens through the same service", async () => {
+    await openFile("/docs/main.html", { context: "global" });
+    await openFile("/docs/export.htm", { context: "markdown-export", mode: "taomni" });
+    await openFile("/docs/terminal.html", { context: "terminal-link" });
+    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(3);
+    expect(htmlMock.openLocalHtml.mock.calls.map(([request]) => request.path)).toEqual([
+      "/docs/main.html", "/docs/export.htm", "/docs/terminal.html",
+    ]);
+    expect(useAppStore.getState().tabs).toHaveLength(0);
+  });
+
+  it("keeps source, Notepad and system intents on their original chains", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    await openFile({ path: "/docs/source.html" }, { context: "explorer", mode: "source" });
+    await openFile({ path: "/docs/notepad.html" }, { context: "explorer", mode: "notepad" });
+    await openFile({ path: "/docs/page.html" }, { context: "explorer", mode: "system" });
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(useExplorerStore.getState().tabs.map((tab) => tab.fileViewer)).toMatchObject([
+      { path: "/docs/source.html", kind: "text", mode: "source" },
+      { path: "/docs/notepad.html", kind: "text", mode: "notepad" },
+    ]);
+    expect(sftpOpenPath).toHaveBeenCalledWith("/docs/page.html");
+  });
+
+  it("honors saved HTML associations: taomni to browser, notepad to Notepad, workspace to code, system to OS", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    setFileOpenPreferences({ associations: { html: "notepad" } });
+    await openFile({ path: "/docs/a.html" }, { context: "explorer" });
+    expect(useExplorerStore.getState().tabs[0].fileViewer).toMatchObject({ kind: "text", mode: "notepad" });
+    setFileOpenPreferences({ associations: { html: "taomni" } });
+    await openFile({ path: "/docs/b.html" }, { context: "explorer" });
+    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
+    setFileOpenPreferences({ associations: { html: "workspace" } });
+    await openFile({ path: "/docs/c.html" }, { context: "explorer" });
+    expect(openPlatformCodeWorkspace).toHaveBeenCalledWith(expect.objectContaining({ looseFiles: [makeLooseFile("/docs/c.html")] }));
+    setFileOpenPreferences({ associations: { html: "system" } });
+    await openFile({ path: "/docs/d.html" }, { context: "explorer" });
+    expect(sftpOpenPath).toHaveBeenCalledWith("/docs/d.html");
+    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens explicit HTML Code Workspace mode in the code editor without touching the browser", async () => {
+    await openFile({ path: "/project/page.html" }, { context: "viewer", mode: "workspace" });
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(openPlatformCodeWorkspace).toHaveBeenCalledWith(expect.objectContaining({ looseFiles: [makeLooseFile("/project/page.html")] }));
+  });
+
+  it("keeps an unsaved HTML source draft in Notepad instead of discarding it for workspace mode", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    useDocumentStore.setState({ documents: { "/docs/draft.html": { dirty: true } as never } });
+    const id = await openFile({ path: "/docs/draft.html" }, { context: "viewer", mode: "workspace" });
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(openPlatformCodeWorkspace).not.toHaveBeenCalled();
+    expect(useExplorerStore.getState().tabs.find((tab) => tab.id === id)?.fileViewer).toMatchObject({ kind: "text", mode: "source" });
+  });
+
+  it("opens read-only temporary HTML copies in the browser without recent entries and passes the read-only reason", async () => {
+    await openFile({ path: "/tmp/attachment.html", source: "remote-temp" }, { context: "sftp" });
+    expect(htmlMock.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({
+      path: "/tmp/attachment.html", source: "remote-temp", readOnlyReason: expect.stringContaining("Read-only"),
+    }));
+    expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+  });
+
+  it("does not call the browser service or record recent when the request became stale", async () => {
+    const reference = await openFile({ path: "/docs/late.html" }, { context: "explorer", stillCurrent: () => false });
+    expect(reference).toBeUndefined();
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+  });
+
+  it("surfaces browser failures as errors without recording recent", async () => {
+    htmlMock.openLocalHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Access denied", retryable: false });
+    await expect(openFile({ path: "/docs/denied.html" }, { context: "explorer" })).rejects.toThrow("Access denied");
+    expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+    expect(useExplorerStore.getState().tabs).toHaveLength(0);
+  });
+
+  it("returns the stable browser reference for reused tabs and records recent", async () => {
+    htmlMock.openLocalHtml.mockResolvedValueOnce({ kind: "reused", tabId: "tab-html", reference: "browser:tab-html", disposition: "opened", path: "/docs/page.html", source: "local" });
+    const reference = await openFile("/docs/page.html", { context: "explorer" });
+    expect(reference).toBe("browser:tab-html");
+    expect(useRecentFilesStore.getState().recentFiles[0].path).toBe("/docs/page.html");
+    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the browser reference from workspace direct-open instead of a workspace viewId", async () => {
+    const unregister = registerWorkspaceDocumentOpener(DEFAULT_WORKSPACE_ID, async () => ({
+      kind: "browser", docKey: "/project/page.html", tabId: "tab-w", reference: "browser:tab-w", disposition: "opened",
+    }));
+    try {
+      const reference = await openFile({ path: "/project/page.html" }, { context: "workspace-tree", workspaceId: DEFAULT_WORKSPACE_ID });
+      expect(reference).toBe("browser:tab-w");
+      expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+      expect(useWorkspacePlatformStore.getState().getWorkspace(DEFAULT_WORKSPACE_ID)?.openTabs).toEqual([]);
+      expect(useRecentFilesStore.getState().recentFiles[0].path).toBe("/project/page.html");
+    } finally { unregister(); }
+  });
+
+  it("propagates a workspace browser failure without recording recent", async () => {
+    const unregister = registerWorkspaceDocumentOpener(DEFAULT_WORKSPACE_ID, async () => ({
+      kind: "failed", code: "POLICY_DENIED", detail: "Access denied", retryable: false,
+    }));
+    try {
+      await expect(openFile({ path: "/project/secret.html" }, { context: "workspace-tree", workspaceId: DEFAULT_WORKSPACE_ID }))
+        .rejects.toThrow("Access denied");
+      expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+    } finally { unregister(); }
   });
 });

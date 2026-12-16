@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Network, Loader2 } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import {
@@ -50,9 +50,17 @@ interface Props {
   testHost?: string;
   passwordKind?: string;
   passwordLabel?: string;
+  /** Optional test ids for the connection test button and its status. */
+  testButtonTestId?: string;
+  testLabel?: string;
+  /** Optional test id prefix for the embedded fields (UI contract cases). */
+  testIdPrefix?: string;
+  /** Reports the latest test/save feedback so host surfaces can show it in their own layer. */
+  onMessage?: (message: { ok: boolean; text: string } | null) => void;
 }
 export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
-  passwordKind = "app_proxy_password", passwordLabel = "Application Proxy Password" }: Props = {}) {
+  passwordKind = "app_proxy_password", passwordLabel = "Application Proxy Password",
+  testButtonTestId, testLabel, testIdPrefix, onMessage }: Props = {}) {
   const fieldGroup = useId();
   const embedded = !!onSave;
   const t = useT();
@@ -62,6 +70,11 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const onMessageRef = useRef(onMessage);
+  onMessageRef.current = onMessage;
+  useEffect(() => {
+    onMessageRef.current?.(msg);
+  }, [msg]);
 
   useEffect(() => {
     if (!embedded) getAppProxyConfig()
@@ -274,6 +287,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               <label key={m} className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-mode-${m}` : undefined}
                   name={`${fieldGroup}-mode`}
                   checked={cfg.mode === m}
                   onChange={() => persist({ mode: m })}
@@ -291,6 +305,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               <div>
                 <div className="text-ui-small text-[var(--taomni-text-muted)] mb-1">{t("settings.appProxySessionSelect")}</div>
                 <select
+                  data-testid={testIdPrefix ? `${testIdPrefix}-session` : undefined}
                   className="taomni-input h-8 w-full text-ui-body"
                   value={cfg.session_id}
                   onChange={(e) => persist({ session_id: e.target.value })}
@@ -315,6 +330,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
                   <label key={value} className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="radio"
+                      data-testid={testIdPrefix ? `${testIdPrefix}-kind-${value}` : undefined}
                       name={`${fieldGroup}-kind`}
                       checked={cfg.kind === value}
                       onChange={() => persist({ kind: value })}
@@ -327,6 +343,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               <div className="flex gap-2">
                 <input
                   type="text"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-host` : undefined}
                   className="taomni-input h-7 flex-1 text-ui-body"
                   aria-label={t("settings.appProxyHost")}
                   placeholder={t("settings.appProxyHost")}
@@ -335,6 +352,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
                 />
                 <input
                   type="number"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-port` : undefined}
                   className="taomni-input h-7 w-24 text-ui-body"
                   aria-label={t("settings.appProxyPort")}
                   placeholder={t("settings.appProxyPort")}
@@ -344,6 +362,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               </div>
               <input
                 type="text"
+                data-testid={testIdPrefix ? `${testIdPrefix}-username` : undefined}
                 className="taomni-input h-7 w-full text-ui-body"
                 aria-label={t("settings.appProxyUsername")}
                   placeholder={t("settings.appProxyUsername")}
@@ -354,6 +373,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               <div className="flex gap-2">
                 <input
                   type="password"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-password` : undefined}
                   className="taomni-input h-7 flex-1 text-ui-body"
                   placeholder={cfg.password_ref ? t("settings.appProxyPasswordStored") : t("settings.appProxyPassword")}
                   value={password}
@@ -361,6 +381,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
                 />
                 <button
                   type="button"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-password-store` : undefined}
                   className="taomni-btn h-7 px-2 text-ui-small shrink-0"
                   onClick={storePassword}
                   disabled={busy || !password}
@@ -370,6 +391,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
                 {cfg.password_ref && (
                   <button
                     type="button"
+                    data-testid={testIdPrefix ? `${testIdPrefix}-password-clear` : undefined}
                     className="taomni-btn h-7 px-2 text-ui-small shrink-0"
                     onClick={clearPassword}
                     disabled={busy}
@@ -380,6 +402,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               </div>
               <button
                 type="button"
+                data-testid={testIdPrefix ? `${testIdPrefix}-save-as-session` : undefined}
                 className="taomni-btn h-7 px-2.5 text-ui-small inline-flex items-center gap-1"
                 onClick={handleSaveAsSession}
                 disabled={busy}
@@ -392,12 +415,13 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
           <div className="flex items-center flex-wrap gap-2 gap-y-1">
             <button
               type="button"
+              data-testid={testButtonTestId}
               className="taomni-btn h-7 px-2.5 text-ui-small inline-flex items-center gap-1"
               onClick={handleTest}
               disabled={testing}
             >
               {testing ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-              {testing ? t("sessionEditor2.proxyTestTesting") : t("settings.appProxyTest")}
+              {testing ? t("sessionEditor2.proxyTestTesting") : testLabel ?? t("settings.appProxyTest")}
             </button>
             {msg && (
               <span className={`text-ui-small break-all max-w-full ${msg.ok ? "text-ui-success" : "text-ui-danger"}`}>{msg.text}</span>

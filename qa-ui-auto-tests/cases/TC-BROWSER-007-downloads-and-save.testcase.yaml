@@ -1,0 +1,160 @@
+id: TC-BROWSER-007
+title: 'Browser downloads: offer, save prompt cancel, completed task state and artifact integrity'
+description: 'AC-07. Triggers the browser_site /download link from the controlled origin: cancelling the Save-as prompt creates no task and writes nothing; choosing a path creates a managed task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, stays visible after switching to Explorer and back, and is present as the only task. Browser mode asserts the task-state projection and the stub''s recorded SHA-256; native mode uses the same steps, the real OS save chooser and host-byte SHA-256 via assert_browser_download. Pause/resume, transfer cancellation, Range/416 and restart recovery remain unverified in this pass.'
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- downloads
+fixtures:
+- reset_db
+- file_open_files
+- browser_site
+ui_standard:
+- UI-FBK-04
+- UI-PAT-09
+- UI-DLG-07
+- UI-OTH-03
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-007
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-site-link-download"]'
+- click: '[data-testid="browser-site-link-download"]'
+- wait_for: '[data-testid="text-input-dialog-input"]'
+- save_download_path:
+    action: cancel
+- assert_browser_download:
+    path: ${fixture.file_open_root}/cancelled-download.bin
+    absent: true
+    timeout_sec: 5
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-downloads-empty"]'
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="browser-site-link-download"]'
+- wait_for: '[data-testid="text-input-dialog-input"]'
+- save_download_path:
+    action: choose
+    path: ${fixture.file_open_root}/download-qa.bin
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="completed"]'
+- assert_text:
+    selector: '[data-testid="browser-download-task"][data-state="completed"]'
+    contains: download-qa.bin
+- assert_text:
+    selector: '[data-testid="browser-download-task"][data-state="completed"] [data-testid="browser-download-state"]'
+    contains: Completed
+- assert_text:
+    selector: '[data-testid="browser-download-task"][data-state="completed"] [data-testid="browser-download-percent"]'
+    contains: 100%
+- assert_text:
+    selector: '[data-testid="browser-download-task"][data-state="completed"] [data-testid="browser-download-bytes"]'
+    contains: KB
+- assert_browser_download:
+    path: ${fixture.file_open_root}/download-qa.bin
+    sha256: ${fixture.browser_site_download_sha256}
+    size: ${fixture.browser_site_download_size}
+    timeout_sec: 25
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-downloads"]'
+- assert_text:
+    selector: '[data-testid="browser-download-task"][data-state="completed"]'
+    contains: download-qa.bin
+- assert_count:
+    selector: '[data-testid="browser-download-task"]'
+    equal: 1
+- screenshot: browser-download-panel.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-07
+    - UI-OTH-03
+    requirement: Cancelling the save prompt for a download offer creates no task and writes nothing, while the empty downloads panel reports no tasks.
+    actions:
+    - 9
+    - 11
+    - 13
+    checkpoints:
+    - step: 10
+      expectation: Triggering the download opens the Save-as prompt.
+    - step: 12
+      expectation: Cancelling creates no task targeting the would-be path.
+    - step: 14
+      expectation: The downloads panel shows its empty state.
+    results:
+    - 10
+    - 12
+    - 14
+  - id: R2
+    ui_standard:
+    - UI-FBK-04
+    - UI-PAT-09
+    - UI-OTH-03
+    requirement: Choosing a save path creates one managed download task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, and stays visible after switching surfaces.
+    actions:
+    - 16
+    - 18
+    - 19
+    - 27
+    - 29
+    - 31
+    checkpoints:
+    - step: 20
+      expectation: The task reaches the completed state.
+    - step: 21
+      expectation: The task shows the chosen download-qa.bin name.
+    - step: 22
+      expectation: The state label reads Completed.
+    - step: 23
+      expectation: Progress reaches 100 percent.
+    - step: 24
+      expectation: Bytes received/total are shown.
+    - step: 25
+      expectation: Independent check confirms the completed task matches the fixture size and SHA-256 (browser stub projection; native reads real disk bytes).
+    - step: 32
+      expectation: Switching to Explorer and back keeps the same completed task visible.
+    - step: 33
+      expectation: Only the completed task exists (the cancelled offer made no task).
+    - step: 35
+      expectation: The download flow leaves runtime errors empty.
+    results:
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 32
+    - 33
+    - 35
+  visual:
+  - check: Download prompt, task row, progress and state labels remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; state and artifact assertions own behavior.
+  native:
+  - check: In the packaged app the Save chooser, download transfer, real file bytes and SHA-256 are verified against the native_http origin; cancel writes no file.
+    method: automated
+    reason: The shared save_download_path verb operates the real OS chooser natively and assert_browser_download hashes host bytes; native execution is pending the QA binary.
+  - check: Pause/resume, connection/read/write cancellation, Range/206/416 validation, overwrite refusal, restart recovery and proxy-failure downloads are not automated here.
+    method: manual
+    reason: The local harness has no native fault-injection download origin or restart fixture for this first pass; browser mode only proves the state projection and user decisions.

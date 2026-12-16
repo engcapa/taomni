@@ -128,6 +128,10 @@ export function useWorkspaceTreeOpening(context: UseWorkspaceTreeOpeningContext)
           });
           if (outcome.kind === "failed") {
             useAppStore.getState().setStatusMessage(outcome.detail);
+          } else if (outcome.kind === "browser") {
+            // The browser local tab owns focus; no editor buffer exists to grant
+            // tree focus to and no pending tree-open intent may be left behind.
+            treeFocus.pendingTreeOpenIntentRef.current = null;
           }
         } else {
           await openSharedFile({ path }, { context: "workspace-tree", workspaceId: fileOpenWorkspaceId(workspaceInstanceId) });

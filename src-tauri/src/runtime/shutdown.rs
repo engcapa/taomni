@@ -21,6 +21,9 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                 // fallible cleanup has succeeded, so a refused exit can be retried.
                 crate::backup::scheduler::prepare_exit(&app, restarting).await;
                 crate::sockscap::prepare_for_exit(&app, app.state::<AppState>()).await?;
+                // Pause downloads, flush the clean-exit checkpoint and revoke
+                // browser leases before any store is torn down (retryable).
+                app.state::<AppState>().core.browser.prepare_for_exit(&app)?;
                 crate::screenshot::wait_for_recovery_recording().await?;
                 // Keep this reversible barrier through commit. Confirmation
                 // failures reach the existing exit UI before other owners stop.
@@ -47,6 +50,7 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                         let _ = completion.send(Err(error));
                         return;
                     }
+                    app.state::<AppState>().core.browser.shutdown(&app);
                     crate::webview_recovery::closing_all(&app);
                     app.state::<crate::app_exit::ExitGate>()
                         .allow_platform_exit();
@@ -112,6 +116,7 @@ pub(crate) fn final_exit(app: &tauri::AppHandle) {
         app.try_state::<ApplicationRuntime>(),
         app.try_state::<AppState>(),
     ) {
+        state.core.browser.shutdown(app);
         if let Err(error) = tauri::async_runtime::block_on(runtime.shutdown(&state)) {
             tracing::warn!(%error, "Final plugin termination was not confirmed");
         }

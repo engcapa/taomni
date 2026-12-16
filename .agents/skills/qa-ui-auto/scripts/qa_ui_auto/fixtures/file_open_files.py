@@ -41,6 +41,8 @@ window.addEventListener("load", function () {
   fetch("https://example.invalid/file-open-blocked").then(function () { console.error("FILE_OPEN_NETWORK_BAD"); }).catch(function () { console.log("FILE_OPEN_NETWORK_BLOCKED"); });
 });
 </script></body></html>'''
+HTML_SAVE_MARKER = "<!-- QA_SAVE_MARKER -->"
+HTML_SAVED = HTML + HTML_SAVE_MARKER
 MAIL_TEXT = "Mail attachment read-only fixture.\nSave locally before editing.\n"
 TAOFFICE_ASSETS = Path(__file__).resolve().parents[6] / "qa-ui-auto-tests/fixtures/taoffice"
 
@@ -415,7 +417,7 @@ def setup(ctx: Any) -> None:
             destination.write_bytes(data)
         (Path(root) / "large.txt").write_bytes(b"Large file read-only\n" * 300_000)
     else:
-        ctx.page.evaluate("""async ({root, files}) => {
+        platform_workspace_root.browser_eval(ctx.page, """async ({root, files}) => {
           const vfs = await import('/src/stubs/localVfs.ts');
           await vfs.vfsMkdir(root);
           for (const dir of ['assets', 'src']) await vfs.vfsMkdir(root + '/' + dir);
@@ -438,6 +440,7 @@ def setup(ctx: Any) -> None:
         "file_open_table_sha": hashlib.sha256(MARKDOWN_TABLE.encode()).hexdigest(),
         "file_open_png_sha": hashlib.sha256(PNG).hexdigest(),
         "file_open_html_sha": hashlib.sha256(HTML.encode()).hexdigest(),
+        "file_open_html_saved_sha": hashlib.sha256(HTML_SAVED.encode()).hexdigest(),
     })
     ctx.case_dir.mkdir(parents=True, exist_ok=True)
     (ctx.case_dir / "file-open-fixture.json").write_text(json.dumps({

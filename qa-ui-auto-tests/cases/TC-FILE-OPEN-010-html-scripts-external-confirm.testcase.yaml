@@ -1,17 +1,26 @@
 id: TC-FILE-OPEN-010
 title: Opaque HTML author spoof cannot bypass parent external-link confirmation and script policy
-description: >-
-  AC16/17. Loads the actual local HTML fixture through the viewer, clicks known fixed fixture
-  controls with trusted browser/W3C pointer input, and observes only parent-owned controls and
-  the real console bridge. An invalid token is ignored; an author-generated valid-token external
-  message still requires parent confirmation and Cancel never dispatches open_external_url.
-  Browser uses explicit blob/VFS stubs and cannot prove native protocol/proxy boundaries;
-  TC-FILE-OPEN-009 owns those. Native observes forwarded IPC without replacing its result.
-modes: [browser, native]
-ui_standard: [UI-DLG-06, UI-DST-04]
-covers: [F-FILEOPEN-1, F-EXPLORER-1]
-tags: [p0, file-open, html, sandbox, security, crash-regression]
-fixtures: [reset_db, html_network_test]
+description: AC16/17. Opens html_network_test default.html from Explorer into a browser local tab, clicks known fixed fixture controls inside the local frame with trusted pointer input, and observes only parent-owned controls and the real console bridge. An invalid token is ignored; an author-generated valid-token external message still requires parent confirmation and Cancel never dispatches open_external_url. Browser uses explicit blob/VFS stubs and cannot prove native protocol/proxy boundaries; TC-BROWSER-009 owns those. Native observes forwarded IPC without replacing its result.
+modes:
+- browser
+- native
+ui_standard:
+- UI-DLG-06
+- UI-DST-04
+covers:
+- F-BROWSER-1
+- F-FILEOPEN-1
+- F-EXPLORER-1
+tags:
+- p0
+- file-open
+- html
+- local
+- security
+- crash-regression
+fixtures:
+- reset_db
+- html_network_test
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -32,13 +41,18 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="default.html"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - click: '[data-testid="html-console-toggle"]'
-- assert_html_network: {state: blocked}
-- html_preview_click: {target: spoof-invalid}
+- assert_html_network:
+    state: blocked
+- click_in_frame:
+    frame: '[data-testid="html-frame"]'
+    selector: '#spoof-invalid'
 - assert_text:
     selector: '[data-testid="html-console"]'
     contains: HTML_QA SPOOF_INVALID SENT
 - assert_not_visible: '[data-testid="html-external-dialog"]'
-- html_preview_click: {target: spoof-valid}
+- click_in_frame:
+    frame: '[data-testid="html-frame"]'
+    selector: '#spoof-valid'
 - assert_text:
     selector: '[data-testid="html-console"]'
     contains: HTML_QA SPOOF_VALID SENT
@@ -51,8 +65,11 @@ steps:
     equals: https://qa-author-spoof.invalid/${fixture.html_network_nonce}
 - assert_focus_on: '[data-testid="html-external-cancel"]'
 - click: '[data-testid="html-external-cancel"]'
-- assert_html_network: {state: external-cancelled}
-- html_preview_click: {target: external}
+- assert_html_network:
+    state: external-cancelled
+- click_in_frame:
+    frame: '[data-testid="html-frame"]'
+    selector: '#external'
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_text_equals:
     selector: '[data-testid="html-external-origin"]'
@@ -60,20 +77,19 @@ steps:
 - press:
     selector: '[data-testid="html-external-cancel"]'
     key: Escape
-- assert_html_network: {state: external-cancelled}
+- assert_html_network:
+    state: external-cancelled
 - assert_not_visible: '[data-testid="html-external-dialog"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
 - click: '[data-testid="ribbon-settings"]'
-- fill:
-    selector: '[data-testid="settings-search-input"]'
-    value: files and opening
-- wait_for: '[data-testid="file-open-settings"]'
-- set_check:
-    selector: '[data-testid="file-open-html-scripts"]'
-    checked: false
-- assert_localstorage:
-    key: taomni.fileOpen.preferences.v1
-    contains: '"htmlScripts":false'
+- wait_for: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- wait_for: '[data-testid="browser-local-html-scripts"]'
+- click: '[data-testid="browser-local-html-scripts"]'
+- assert_attribute:
+    selector: '[data-testid="browser-local-html-scripts"]'
+    name: aria-checked
+    equals: 'false'
 - click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="scripts.html"]'
@@ -86,8 +102,11 @@ steps:
 - assert_text:
     selector: '[data-testid="html-network-banner"]'
     contains: Page scripts are disabled
-- assert_html_network: {state: scripts-off}
-- html_preview_click: {target: external}
+- assert_html_network:
+    state: scripts-off
+- click_in_frame:
+    frame: '[data-testid="html-frame"]'
+    selector: '#external'
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_text_equals:
     selector: '[data-testid="html-external-origin"]'
@@ -100,36 +119,77 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    ui_standard: [UI-DLG-06, UI-DST-04]
+    ui_standard:
+    - UI-DLG-06
+    - UI-DST-04
     requirement: An invalid-token request is ignored and even an author-forged valid-token external request requires parent consent.
-    actions: [13, 16, 22]
+    actions:
+    - 13
+    - 16
+    - 22
     checkpoints:
-    - {step: 14, expectation: Actual iframe author handler ran after the trusted point click.}
-    - {step: 15, expectation: Wrong token did not create a parent-owned confirmation.}
-    - {step: 19, expectation: 'Parent displays the normalized destination origin, not author-provided HTML.'}
-    - {step: 20, expectation: Complete destination URL includes the run-specific nonce.}
-    - {step: 21, expectation: Cancel owns initial focus.}
-    - {step: 23, expectation: Cancel removes the dialog and no native external-open IPC was dispatched.}
-    results: [14, 15, 19, 20, 21, 23]
+    - step: 14
+      expectation: Actual iframe author handler ran after the trusted point click.
+    - step: 15
+      expectation: Wrong token did not create a parent-owned confirmation.
+    - step: 19
+      expectation: Parent displays the normalized destination origin, not author-provided HTML.
+    - step: 20
+      expectation: Complete destination URL includes the run-specific nonce.
+    - step: 21
+      expectation: Cancel owns initial focus.
+    - step: 23
+      expectation: Cancel removes the dialog and no native external-open IPC was dispatched.
+    results:
+    - 14
+    - 15
+    - 19
+    - 20
+    - 21
+    - 23
   - id: R2
     requirement: A real anchor click enters the same parent confirmation path and Escape cancels without external dispatch.
-    actions: [24, 27]
+    actions:
+    - 24
+    - 27
     checkpoints:
-    - {step: 26, expectation: Real anchor destination origin appears in the parent dialog.}
-    - {step: 28, expectation: No external-open command or independent outbound request follows Escape.}
-    - {step: 29, expectation: Dialog is absent after Escape.}
-    results: [26, 28, 29]
+    - step: 26
+      expectation: Real anchor destination origin appears in the parent dialog.
+    - step: 28
+      expectation: No external-open command or independent outbound request follows Escape.
+    - step: 29
+      expectation: Dialog is absent after Escape.
+    results:
+    - 26
+    - 28
+    - 29
   - id: R3
-    requirement: Disabling author scripts persists while the nonce bridge continues mediating external links in an opaque frame.
-    actions: [34, 38, 44, 47]
+    requirement: Disabling author scripts through Settings -> Browser -> Local HTML persists while the nonce bridge continues mediating external links in an opaque frame.
+    actions:
+    - 35
+    - 39
+    - 45
+    - 48
     checkpoints:
-    - {step: 35, expectation: Persisted preferences contain htmlScripts false.}
-    - {step: 41, expectation: Frame never gains allow-same-origin.}
-    - {step: 43, expectation: 'No author readiness/fetch marker and no independent scripts-phase request, held for a stable observation interval.'}
-    - {step: 46, expectation: Nonce bridge still routes an actual anchor click to parent confirmation with scripts disabled.}
-    - {step: 48, expectation: Cancel closes the confirmation.}
-    - {step: 49, expectation: Script-policy and confirmation transitions leave runtime healthy.}
-    results: [35, 41, 43, 46, 48, 49]
+    - step: 36
+      expectation: The browser Local HTML scripts switch is off after clicking it.
+    - step: 42
+      expectation: Frame never gains allow-same-origin.
+    - step: 44
+      expectation: No author readiness/fetch marker and no independent scripts-phase request, held for a stable observation interval.
+    - step: 47
+      expectation: Nonce bridge still routes an actual anchor click to parent confirmation with scripts disabled.
+    - step: 49
+      expectation: Cancel closes the confirmation.
+    - step: 50
+      expectation: Script-policy and confirmation transitions leave runtime healthy.
+    results:
+    - 36
+    - 42
+    - 44
+    - 47
+    - 49
+    - 50
   visual:
   - check: Parent origin/URL and Cancel focus
     method: automated

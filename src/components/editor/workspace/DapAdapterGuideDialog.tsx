@@ -2,6 +2,12 @@ import { ModalSurface } from "../../ui/ModalSurface";
 import { IconButton } from "../../ui/IconButton";
 import { useState } from "react";
 import {
+  isWebLinkMenuKeyEvent,
+  openWebLink,
+  useWebLinkMenu,
+  webLinkMenuPointForAnchor,
+} from "../../../lib/browser/openWebLink";
+import {
   Bug,
   Check,
   Code2,
@@ -178,6 +184,8 @@ export function DapAdapterGuideDialog({
 }: DapAdapterGuideDialogProps) {
   const [selectedLang, setSelectedLang] = useState<DapAdapterContractLanguage>(initialLanguage);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState("");
+  const linkMenu = useWebLinkMenu({ report: (message) => setLinkError(message) });
 
   if (!open) return null;
 
@@ -336,11 +344,34 @@ export function DapAdapterGuideDialog({
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-1 text-ui-success hover:underline"
+          onClick={(event) => {
+            event.preventDefault();
+            setLinkError("");
+            void openWebLink({ href: details.docsUrl, source: "reference" }).then((result) => {
+              if (!result.ok) setLinkError(result.error);
+            });
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const anchor = event.currentTarget;
+            linkMenu.showWebLink({ event, href: details.docsUrl, source: "reference", isValid: () => anchor.isConnected });
+          }}
+          onKeyDown={(event) => {
+            if (!isWebLinkMenuKeyEvent(event)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const anchor = event.currentTarget;
+            const point = webLinkMenuPointForAnchor(anchor);
+            linkMenu.showWebLinkAt(point.x, point.y, { href: details.docsUrl, source: "reference", isValid: () => anchor.isConnected });
+          }}
         >
           <span>Adapter Documentation</span>
           <ExternalLink className="h-3 w-3" />
         </a>
       </div>
+      {linkMenu.render}
+      {linkError && <p role="alert" className="px-4 pb-2 text-ui-small text-ui-danger">{linkError}</p>}
     </ModalSurface>
   );
 }

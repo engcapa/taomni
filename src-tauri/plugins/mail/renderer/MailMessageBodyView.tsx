@@ -1,6 +1,7 @@
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Code, FileText, Loader2, Minus, Plus, Search, X } from "lucide-react";
+import { openMailWebLink } from "../../../../src/lib/mail/webLinks";
 import { MailHtmlReader, type MailHtmlReaderHandle } from "./MailHtmlReader";
 import { MailTextReader } from "./MailTextReader";
 
@@ -17,6 +18,8 @@ interface MailMessageBodyViewProps {
   loading?: boolean;
   /** Open `mailto:` links in the in-app composer. */
   onMailtoLink?: (href: string) => void;
+  /** Surface failures from user-activated web links (never triggered by body loading). */
+  onWebLinkError?: (message: string) => void;
 }
 
 const BODY_ZOOM_MIN = 0.75;
@@ -36,6 +39,7 @@ export function MailMessageBodyView({
   title = "Message body",
   loading = false,
   onMailtoLink,
+  onWebLinkError,
 }: MailMessageBodyViewProps) {
   const hasHtml = !!html?.trim();
   const hasText = !!text?.trim();
@@ -72,6 +76,11 @@ export function MailMessageBodyView({
     () => Math.round(Math.max(8, Math.min(36, fontSize * bodyZoom))),
     [bodyZoom, fontSize],
   );
+  const openWebLink = (href: string) => {
+    void openMailWebLink(href, "mail").then((result) => {
+      if (!result.ok && result.error) onWebLinkError?.(result.error);
+    });
+  };
 
   const emptyHint = useMemo(
     () => snippet?.trim() || "No cached body content.",
@@ -119,12 +128,23 @@ export function MailMessageBodyView({
       data-testid="mail-message-body-view"
       onClickCapture={(event) => {
         // Plain-text links live in this DOM (HTML mail is handled in its iframe).
+        // Only an explicit click reaches this handler: loading a body or remote
+        // images never opens a link.
         const anchor = (event.target as Element | null)?.closest?.("a[href]");
         const href = anchor?.getAttribute("href") ?? "";
-        if (!onMailtoLink || !/^mailto:/i.test(href)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        onMailtoLink(href);
+        if (!href) return;
+        if (/^mailto:/i.test(href)) {
+          if (!onMailtoLink) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onMailtoLink(href);
+          return;
+        }
+        if (/^https?:/i.test(href)) {
+          event.preventDefault();
+          event.stopPropagation();
+          openWebLink(href);
+        }
       }}
     >
       <div className="flex flex-wrap items-center gap-1.5">
@@ -298,6 +318,7 @@ export function MailMessageBodyView({
         <MailHtmlReader
           ref={htmlReaderRef}
           onMailtoLink={onMailtoLink}
+          onWebLinkClick={openWebLink}
           html={html!}
           allowRemoteImages={allowRemoteImages}
           preferDark={preferDark}
@@ -310,6 +331,7 @@ export function MailMessageBodyView({
           preferDark={preferDark}
           fontSize={effectiveFontSize}
           highlightQuery={findOpen ? findQuery : undefined}
+          onWebLinkClick={openWebLink}
         />
       )}
     </div>

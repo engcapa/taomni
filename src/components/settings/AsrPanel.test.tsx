@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AsrPanel } from "./AsrPanel";
 import { useAiStore } from "../../stores/aiStore";
+import { resetWebLinkState } from "../../lib/browser/openWebLink";
 const ipc = vi.hoisted(() => vi.fn());
 const picker = vi.hoisted(() => vi.fn());
 const progressListeners = vi.hoisted(() => new Set<(event: { payload: unknown }) => void>());
@@ -17,6 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async (event, callback) 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: picker }));
 beforeEach(async () => {
   ipc.mockReset(); picker.mockReset(); progressListeners.clear(); localStorage.clear();
+  resetWebLinkState();
   ipc.mockResolvedValue(null);
   useAiStore.setState({ config: null });
   await useAiStore.getState().loadConfig();
@@ -117,32 +119,51 @@ it("keeps unsaved proxy edits and blocks download when saving fails", async () =
 const downloadUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin?download=true";
 const baseModel = { id: "whisper-base", filename: "ggml-base.bin", bytes: 100_000_000, installed: false, license: "MIT", download_url: downloadUrl };
 it("copies and opens the exact pinned download address", async () => {
-  ipc.mockImplementation(async (c) => c === "voice_models" ? [baseModel] : c === "voice_capture_supported" ? true : null);
+  ipc.mockImplementation(async (c) => c === "voice_models" ? [baseModel]
+    : c === "voice_capture_supported" ? true
+      : c === "browser_link_target_read" ? { linkTarget: "internal", revision: 1 }
+        : c === "browser_request_open" ? { operationId: "open-1", disposition: "focused" }
+          : null);
   render(<AsrPanel />);
   expect(await screen.findByTestId("asr-download-url-whisper-base")).toHaveAttribute("href", downloadUrl);
   fireEvent.click(screen.getByTestId("asr-copy-url-whisper-base"));
   expect(await screen.findByText("Copied")).toBeVisible();
   expect(ipc).toHaveBeenCalledWith("clipboard_write_text", { text: downloadUrl });
   fireEvent.click(screen.getByTestId("asr-open-url-whisper-base"));
-  await waitFor(() => expect(ipc).toHaveBeenCalledWith("open_external_url", { url: downloadUrl }));
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith("browser_request_open", {
+    request: expect.objectContaining({
+      source: "settings",
+      resource: { kind: "web", url: downloadUrl },
+    }),
+  }));
+  expect(ipc.mock.calls.some(([c]) => c === "open_external_url")).toBe(false);
   expect(ipc.mock.calls.some(([c]) => c === "voice_install_model")).toBe(false);
 });
 it("shows and copies the backend-provided Zipformer repository address", async () => {
   const current = useAiStore.getState().config!;
   useAiStore.setState({ config: { ...current, asr: { ...current.asr, active: "sherpa-zipformer-zh-en", mode: "local" } } });
   const downloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/tree/98590b7ed6443e77b714204da2757d75e1a642f4";
-  ipc.mockImplementation(async (c) => c === "voice_models" ? [] : c === "voice_capture_supported" ? true : c === "voice_sherpa_model_status" ? {
-    model_id: "sherpa-zipformer-zh-en", revision: "98590b7ed6443e77b714204da2757d75e1a642f4", download_url: downloadUrl,
-    available_version: "98590b7ed644", installed_version: null, update_available: false, integrity: "missing",
-    files: [], total_bytes: 199056205, downloaded_bytes: 0, installed: false,
-  } : null);
+  ipc.mockImplementation(async (c) => c === "voice_models" ? []
+    : c === "voice_capture_supported" ? true
+      : c === "browser_link_target_read" ? { linkTarget: "internal", revision: 1 }
+        : c === "browser_request_open" ? { operationId: "open-2", disposition: "focused" }
+          : c === "voice_sherpa_model_status" ? {
+            model_id: "sherpa-zipformer-zh-en", revision: "98590b7ed6443e77b714204da2757d75e1a642f4", download_url: downloadUrl,
+            available_version: "98590b7ed644", installed_version: null, update_available: false, integrity: "missing",
+            files: [], total_bytes: 199056205, downloaded_bytes: 0, installed: false,
+          } : null);
   render(<AsrPanel />);
   expect(await screen.findByTestId("asr-download-url-sherpa-zipformer-zh-en")).toHaveAttribute("href", downloadUrl);
   fireEvent.click(screen.getByTestId("asr-copy-url-sherpa-zipformer-zh-en"));
   expect(await screen.findByText("Copied")).toBeVisible();
   expect(ipc).toHaveBeenCalledWith("clipboard_write_text", { text: downloadUrl });
   fireEvent.click(screen.getByTestId("asr-open-url-sherpa-zipformer-zh-en"));
-  await waitFor(() => expect(ipc).toHaveBeenCalledWith("open_external_url", { url: downloadUrl }));
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith("browser_request_open", {
+    request: expect.objectContaining({
+      source: "settings",
+      resource: { kind: "web", url: downloadUrl },
+    }),
+  }));
 });
 const sherpaStatus = {
   model_id: "sherpa-zipformer-zh-en", revision: "fixture-v2", available_version: "fixture-v2",

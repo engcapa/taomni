@@ -119,12 +119,12 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
   }, [layout.refreshXServer]);
 
   useEffect(() => {
-    if (layout.activeTabId) layout.setTabHasNewOutput(layout.activeTabId, false);
-  }, [layout.activeTabId, layout.setTabHasNewOutput]);
+    if (layout.activeTabId && activeSideTab !== "browser") layout.setTabHasNewOutput(layout.activeTabId, false);
+  }, [activeSideTab, layout.activeTabId, layout.setTabHasNewOutput]);
 
   // A document workspace keeps the previous session mounted in the background.
   // Its drawer, terminal and query bindings belong to that session.
-  const sessionTab = isDocumentWorkspace(activeSideTab) ? undefined : layout.activeTab;
+  const sessionTab = isDocumentWorkspace(activeSideTab) || activeSideTab === "browser" ? undefined : layout.activeTab;
   useEffect(() => {
     setActiveTerminalTab(sessionTab?.type === "terminal" ? sessionTab.id : null);
     setActiveQueryTab(sessionTab?.type === "database" ? sessionTab.id : null);
@@ -184,7 +184,7 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
 
       if (event.shiftKey) {
         const app = useAppStore.getState();
-        if (isDocumentWorkspace(app.activeSideTab)) return;
+        if (isDocumentWorkspace(app.activeSideTab) || app.activeSideTab === "browser") return;
         event.preventDefault();
         const aiOff = useAiStore.getState().config?.fully_disabled === true;
         const current = app.tabs.find((tab) => tab.id === app.activeTabId);

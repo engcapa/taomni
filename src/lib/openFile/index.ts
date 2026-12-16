@@ -22,6 +22,7 @@ import { openDocumentWorkspace } from "./openDocumentWorkspace";
 import { documentProvider } from "./documentProvider";
 import { isProjectXml } from "./projectXml";
 import { workspaceEditorInstanceId } from "../workspaceRuntimeIdentity";
+import { openLocalHtml } from "../browser/openLocalHtml";
 import {
   hasWorkspaceDocumentOpener,
   openWorkspaceDocument,
@@ -222,7 +223,8 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         const location: Location | undefined = options.location
           ?? (options.line !== undefined ? { kind: "text", line: Math.max(1, options.line), column: 1 } : undefined);
         const explicitEditor: EditorKind | undefined = options.editor
-          ?? (options.mode === "notepad" || options.mode === "source" ? "notepad"
+          ?? (options.mode === "workspace" && classifyFile(input.path) === "html" ? "code"
+            : options.mode === "notepad" || options.mode === "source" ? "notepad"
             : options.mode === "taoffice" ? "module"
             : undefined);
         const outcome = await openWorkspaceDocument({
@@ -241,6 +243,12 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         });
         if (outcome.kind === "failed") {
           throw new Error(outcome.detail);
+        }
+        if (outcome.kind === "browser") {
+          if (!input.readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {
+            useRecentFilesStore.getState().recordRecent(input.path);
+          }
+          return outcome.reference;
         }
         if (outcome.kind !== "opened" && outcome.kind !== "reused") {
           return undefined;
@@ -263,13 +271,19 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
     const classified = classifyFile(input.path);
     const provider = documentProvider(input.path, projectXml, mode === "taoffice" || insideWorkspace);
     const kind = projectXml || ((classified === "binary" || classified === "image") && provider) ? "document" : classified;
+    // Explicit internal editor intent always bypasses the HTML preview route.
+    if (kind === "html" && options.editor) {
+      if (options.editor === "notepad") mode = "notepad";
+      else if (options.editor === "code") mode = "workspace";
+      else if (options.editor === "html") mode = "taomni";
+    }
 
     const descriptor = mode === "source" ? getFileHandler("notepad") : getFileHandler(mode);
     if (descriptor && !descriptor.available()) {
       throw new UnavailableFileHandlerError(descriptor.id, descriptor.labelEn, path);
     }
 
-    const explicitNotepad = mode === "notepad" || mode === "source";
+    let explicitNotepad = mode === "notepad" || mode === "source";
     if (mode === "system" || (!insideWorkspace && !explicitNotepad && !supportsFileViewer(kind) && kind !== "source")) {
       return sftpOpenPath(path);
     }
@@ -277,7 +291,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
 
     const key = documentPathKey(path);
     const readOnlyReason = input.readOnlyReason ?? (input.source && input.source !== "local" ? "只读副本 / Read-only copy" : undefined);
-    const resolvedViewerMode: FileViewerTabInfo["mode"] = mode === "source" ? "source" : mode === "notepad" ? "notepad" : "taomni";
+    let resolvedViewerMode: FileViewerTabInfo["mode"] = mode === "source" ? "source" : mode === "notepad" ? "notepad" : "taomni";
     const useNotepad = explicitNotepad || (
       mode === "taomni" && !provider && kind === "text" && !options.workspaceId && !isDelimitedFile(input.path)
     );
@@ -295,6 +309,50 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         readOnlyReason,
         source: input.source ?? "local",
       }, basename(path));
+    }
+    // Every in-app HTML preview entry goes to a browser local tab
+    // (html-migration §1). Source/Notepad, Code Workspace and system-app
+    // intents keep their own chains; no HTML viewer tab is created here.
+    const openHtmlInBrowser = async (): Promise<string | void> => {
+      const outcome = await openLocalHtml({
+        documentKey: key,
+        path,
+        originalPath: input.path,
+        source: input.source ?? "local",
+        readOnlyReason,
+        workspaceId: options.workspaceId,
+        stillCurrent: options.stillCurrent,
+      });
+      if (outcome.kind === "failed") throw new Error(outcome.detail);
+      if (outcome.kind !== "opened" && outcome.kind !== "reused") return undefined;
+      if (!readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {
+        useRecentFilesStore.getState().recordRecent(outcome.path || path);
+      }
+      return outcome.reference;
+    };
+    if (kind === "html" && !explicitNotepad && (!options.editor || options.editor === "html" || options.editor === "code")) {
+      if (mode === "taomni") return openHtmlInBrowser();
+      if (mode === "workspace") {
+        const hasDraft = Boolean(useDocumentStore.getState().documents[key]?.dirty || readViewerDrafts()[key]);
+        if (readOnlyReason && !hasDraft) return openHtmlInBrowser();
+        if (hasDraft) {
+          // Never discard an unsaved HTML source draft to open the code editor:
+          // keep editing the draft in Notepad/source mode.
+          const existing = existingViewer(key, options.workspaceId);
+          if (existing) return existing;
+          mode = "source";
+          explicitNotepad = true;
+          resolvedViewerMode = "source";
+        } else {
+          if (!useDocumentStore.getState().documents[key] && readViewerDrafts()[key]) {
+            await useDocumentStore.getState().open(path);
+          }
+          removeCleanViewerTabs(path);
+          const code = (insideWorkspace ? undefined : activateCodeDocument(path)) ?? openCode(path, options.workspaceId);
+          if (!readOnlyReason) useRecentFilesStore.getState().recordRecent(path);
+          return code;
+        }
+      }
     }
     // Opening the next tab deactivates the link source synchronously. Publish
     // its destination before activation so source cleanup cannot lose the jump.
@@ -342,7 +400,10 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
       if (dirty?.dirty) {
         const activated = existingViewer(key, options.workspaceId) ?? existingViewer(key);
         if (activated) return activated;
-        mode = "taomni";
+        // Keep an unsaved HTML source draft in the text editor instead of
+        // silently replacing it with a preview.
+        mode = kind === "html" ? "source" : "taomni";
+        if (mode === "source") explicitNotepad = true;
       } else {
         removeCleanViewerTabs(path);
         return (insideWorkspace ? undefined : activateCodeDocument(path)) ?? openCode(path, options.workspaceId);

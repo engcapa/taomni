@@ -18,6 +18,26 @@ from typing import Any
 
 BROWSER_ROOT = "/preview"
 
+
+def browser_eval(page: Any, script: str, arg: Any = None, *, attempts: int = 5):
+    """Evaluate a fixture seed script, retrying if the shell reloads mid-boot.
+
+    Fixtures run before the first case step; a Vite HMR reconnect or a slow
+    first mount can replace the execution context right after goto. Retrying
+    only on that explicit error keeps seed failures loud while avoiding a
+    spurious setup failure.
+    """
+    last: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            return page.evaluate(script, arg)
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            if "Execution context was destroyed" not in str(exc) or attempt == attempts - 1:
+                raise
+            page.wait_for_timeout(600)
+    raise last  # pragma: no cover
+
 SEED_FILES = {
     "README.md": "# platform workspace root\n\nSeeded by the qa-ui-auto platform_workspace_root fixture.\n",
     "src/index.ts": "export const platform = \"workspace\";\n",
@@ -34,7 +54,8 @@ def setup(ctx: Any) -> None:
         if page is None:
             raise RuntimeError("platform_workspace_root needs a browser page")
         page.goto(cfg["app"]["base_url"], wait_until="domcontentloaded")
-        page.evaluate(
+        browser_eval(
+            page,
             """async ({root, files}) => {
               const vfs = await import('/src/stubs/localVfs.ts');
               try { await vfs.vfsStat(root + '/src'); } catch { await vfs.vfsMkdir(root + '/src'); }

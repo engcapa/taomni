@@ -1,0 +1,40 @@
+//! Built-in desktop browser Core service (design docs-feature/desktop-browser-design.md).
+//!
+//! Owns the profile-scoped logical session, site/private storage, native view
+//! driver, local HTML migration, downloads and app-link admission. Remote pages
+//! never run inside the trusted shell webview.
+
+pub mod checkpoint;
+pub mod commands;
+pub mod crypto;
+pub mod download;
+pub mod driver;
+pub mod history;
+pub mod local;
+pub mod model;
+pub mod network;
+pub mod paths;
+pub mod platform;
+pub mod policy;
+pub mod preferences;
+pub mod service;
+pub mod service_prefs;
+pub mod session;
+pub mod session_apply;
+pub mod session_data;
+pub mod session_driver;
+pub mod session_local;
+pub mod session_open;
+pub mod session_ops;
+pub mod session_restore;
+pub mod session_tab_support;
+pub mod session_tabs;
+pub mod session_transfer;
+pub mod session_window;
+pub mod store;
+pub mod windowing;
+
+pub(crate) use service::BrowserRuntime;
+
+#[cfg(test)]
+mod tests;

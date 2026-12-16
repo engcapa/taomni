@@ -2,6 +2,7 @@ import { workspaceForViewer } from "../openFile/openDocumentWorkspace";
 import { isDocumentWorkspace, type DocumentWorkspace } from "../documentWorkspaces";
 import type { Tab } from "../../types";
 import { supportsFileViewer } from "../openFile/classifyFile";
+import { convertLegacyExplorerTabs, enqueuePendingLocalHtml, isDurableFileViewer } from "../browser/localHtmlRecovery";
 
 export const EXPLORER_TABS_KEY = "taomni.explorer.tabs.v1";
 export const EXPLORER_RESTORE_KEY = "taomni.explorer.restoreTabs.v1";
@@ -31,7 +32,8 @@ export function setExplorerRestoreEnabled(enabled: boolean): void {
 
 function durableTab(tab: Tab): boolean {
   if (tab.type === "file-browser") return !!tab.fileBrowser;
-  return tab.type === "file-viewer" && !!tab.fileViewer && (!tab.fileViewer.source || tab.fileViewer.source === "local");
+  return tab.type === "file-viewer" && !!tab.fileViewer && (!tab.fileViewer.source || tab.fileViewer.source === "local")
+    && isDurableFileViewer(tab.fileViewer);
 }
 
 /** Recovery metadata contains no credentials, copied files, selection or tasks. */
@@ -85,7 +87,28 @@ export function readExplorerTabSnapshot(): ExplorerTabSnapshot {
         activeDocumentTabs[workspace] = id;
       }
     }
-    return explorerTabSnapshot(migrated, typeof value?.activeTabId === "string" ? value.activeTabId : null, foreground, activeDocumentTabs);
+    const rawSnapshot: ExplorerTabSnapshot = {
+      tabs: migrated,
+      activeTabId: typeof value?.activeTabId === "string" ? value.activeTabId : null,
+      ...(foreground === undefined ? {} : { foreground }),
+      ...(activeDocumentTabs === undefined ? {} : { activeDocumentTabs }),
+    };
+    // Retired HTML preview tabs become explicit pending local references. The
+    // cleaned Explorer snapshot is written back only after that pending list
+    // committed; the old record stays intact for retry on storage failure.
+    const converted = convertLegacyExplorerTabs(rawSnapshot);
+    const snapshot = explorerTabSnapshot(
+      converted.snapshot.tabs,
+      converted.snapshot.activeTabId,
+      converted.snapshot.foreground,
+      converted.snapshot.activeDocumentTabs,
+    );
+    if (converted.pending.length || converted.changed) {
+      if (enqueuePendingLocalHtml(converted.pending)) {
+        try { localStorage.setItem(EXPLORER_TABS_KEY, JSON.stringify(snapshot)); } catch { /* Retry next launch. */ }
+      }
+    }
+    return snapshot;
   } catch { return { tabs: [], activeTabId: null }; }
 }
 

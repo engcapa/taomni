@@ -6,8 +6,13 @@ import { useNotesTaskStore } from "../../stores/notesTaskStore";
 import { useNotesContentStore } from "../../stores/notesContentStore";
 
 const invokeMock = vi.hoisted(() => vi.fn());
+const openWebLinkMock = vi.hoisted(() => vi.fn(async () => ({ ok: true, target: "internal", requestId: "test" })));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+vi.mock("../../lib/browser/openWebLink", async (original) => ({
+  ...await original<typeof import("../../lib/browser/openWebLink")>(),
+  openWebLink: openWebLinkMock,
+}));
 
 interface FakeNote {
   id: string;
@@ -268,11 +273,11 @@ describe("NotesPanel", () => {
     await waitFor(() => expect(store[0].title).toBe("renamed"));
   });
 
-  it("opens a body URL in the browser on ctrl click", async () => {
+  it("opens a body URL through the shared web-link boundary on ctrl click", async () => {
     const note = blank("link note");
     note.body = "See https://example.com/docs.";
     store.push(note);
-    const openSpy = vi.spyOn(window, "open").mockReturnValue({ opener: null } as Window);
+    openWebLinkMock.mockClear();
 
     render(<NotesPanel />);
     expect(await screen.findByText("https://example.com/docs")).toHaveClass("notes-rendered-link");
@@ -285,7 +290,9 @@ describe("NotesPanel", () => {
     body.setSelectionRange(note.body.indexOf("example"), note.body.indexOf("example"));
     fireEvent.click(body, { ctrlKey: true });
 
-    expect(openSpy).toHaveBeenCalledWith("https://example.com/docs", "_blank", "noopener,noreferrer");
-    openSpy.mockRestore();
+    await waitFor(() => expect(openWebLinkMock).toHaveBeenCalledWith({
+      href: "https://example.com/docs",
+      source: "notepad",
+    }));
   });
 });

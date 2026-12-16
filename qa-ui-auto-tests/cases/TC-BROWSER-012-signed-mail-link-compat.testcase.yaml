@@ -1,0 +1,97 @@
+id: TC-BROWSER-012
+title: Signed Mail link handling keeps default link routing and never opens links while loading mail
+description: >-
+  AC-09 Mail compatibility path. Native-only and requires the trusted signed Mail
+  package (module_signed_mail_archive). Installs and enables the signed Mail
+  module, connects to the controlled local mail_server fixture, delivers a
+  message containing an https link and confirms that loading and selecting the
+  message never opens a browser tab or the built-in browser, while the reader
+  shows the message text. Actual link clicks, the shared internal/system/copy
+  menu, old-Mail external behavior and startup/reopen are recorded as unverified
+  here because this machine has no trusted signed package or QA binary; the case
+  must be run through the trusted signed dispatch on matching source.
+modes: [native]
+covers: [F-BROWSER-1, F-MAIL-5, F-Modules-1]
+tags: [p1, native, mail, links, signed-mail]
+fixtures: [reset_db, mail_server, module_signed_mail_archive]
+ui_standard: [UI-MNU-01, UI-FOC-02]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-012
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: module store
+- fill:
+    selector: '[data-testid="module-offline-archive"]'
+    value: ${fixture.mail_signed_archive}
+- fill:
+    selector: '[data-testid="module-offline-signature"]'
+    value: ${fixture.mail_signed_signature}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for:
+    selector: '[data-testid="module-offline-install"][data-phase="completed"]'
+    timeout_sec: 65
+- click: '[data-testid="module-action-enable-mail"]'
+- wait_for: '[data-testid="module-action-disable-mail"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="qc-input"]'
+- fill:
+    selector: '[data-testid="qc-input"]'
+    value: ${fixture.mail_quick_connect}
+- click: '[data-testid="qc-submit"]'
+- wait_for:
+    selector: '[data-testid="plugin-tab-panel"][data-plugin-slug="mail"][data-plugin-kind="account"] [data-testid="mail-client-tab"][data-active="true"]'
+    timeout_sec: 60
+- mail_server_assert_list_matches:
+    timeout_sec: 60
+- mail_server_deliver:
+    count: 1
+    prefix: Link
+    body: 'Please review https://example.test/mail-link and reply.'
+- click: '[data-testid="mail-sync-button"]'
+- wait_for:
+    selector: '[data-testid="mail-message-row"][data-subject="Link 0001"]'
+    timeout_sec: 60
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 0
+- click: '[data-testid="mail-message-row"][data-subject="Link 0001"]'
+- wait_for: '[data-testid="mail-reader-text"]'
+- assert_text:
+    selector: '[data-testid="mail-reader-text"]'
+    contains: example.test/mail-link
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 0
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+- screenshot: browser-signed-mail-link-routing.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard: [UI-MNU-01, UI-FOC-02]
+    requirement: Loading and selecting a signed Mail message that contains an https link shows the reader text without opening a browser tab or the built-in browser surface.
+    actions: [3, 5, 7, 9, 13, 14, 17, 18, 21]
+    checkpoints:
+    - {step: 8, expectation: 'The signed Mail module offline install completes with a trusted package.'}
+    - {step: 10, expectation: 'Enabling Mail exposes its disable action.'}
+    - {step: 15, expectation: 'The connected signed Mail account renders its client tab.'}
+    - {step: 16, expectation: 'The controlled mail server message list matches the fixture.'}
+    - {step: 19, expectation: 'The delivered message containing the link appears in the list.'}
+    - {step: 20, expectation: 'No browser tab exists before selecting the message.'}
+    - {step: 23, expectation: 'The reader shows the message text with the destination URL.'}
+    - {step: 24, expectation: 'Selecting the message does not create a browser tab.'}
+    - {step: 25, expectation: 'The built-in browser surface stays closed while reading mail.'}
+    results: [8, 10, 15, 16, 19, 20, 23, 24, 25]
+  visual:
+  - check: Signed Mail reader and link appearance remain legible in both themes.
+    method: manual
+    reason: Requires the trusted signed Mail package on a native runner; screenshots are not produced without it.
+  native:
+  - check: Actual body link click and shared internal/system/copy menu, old-Mail external behavior, startup/reopen without auto-open, and the system URL handler receipt must be recorded on a trusted signed dispatch with matching source and native QA binary.
+    method: manual
+    reason: This machine has no trusted signed Mail package and no QA binary, so only the executable case is registered; no native result is claimed and the case is not run in PR plans that exclude signed-mail capability.

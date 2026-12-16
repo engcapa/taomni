@@ -1,0 +1,268 @@
+id: TC-BROWSER-010
+title: 'Browser library data: history, bookmarks, search and clear-with-cancel boundaries'
+description: AC-10. Visits three controlled pages, saves a bookmark, opens History from the overflow menu and checks the 30-day retention note, the three rows and text search filtering. Cancelling the history clear dialog leaves the rows intact; confirming the settings data clear removes history while the saved bookmark remains and the restore-list, site-data and download-record clear actions are exposed. Native DB persistence, re-login after site-data clear, partial-failure retry, 30-day time boundaries and backup exclusion remain unverified in this first pass.
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p1
+- browser
+- library
+- privacy
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-LST-07
+- UI-DLG-06
+- UI-DST-02
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-010
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/docs
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/b
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- click: '[data-testid="browser-bookmark"]'
+- wait_for: '[data-testid="browser-bookmark-dialog"]'
+- fill:
+    selector: '[data-testid="browser-bookmark-name"]'
+    value: QA Saved B
+- click: '[data-testid="browser-bookmark-save"]'
+- assert_visible: '[data-testid="browser-bookmark"][data-active="true"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-history"]'
+- click: '[data-testid="browser-menu-history"]'
+- wait_for: '[data-testid="browser-history-list"]'
+- assert_text:
+    selector: '[data-testid="browser-history-list"]'
+    contains: Page A
+- assert_text:
+    selector: '[data-testid="browser-history-list"]'
+    contains: Docs
+- assert_text:
+    selector: '[data-testid="browser-history-list"]'
+    contains: Page B
+- assert_text:
+    selector: '[data-testid="browser-history-retention"]'
+    contains: '30'
+- assert_count:
+    selector: '[data-testid="browser-history-row"]'
+    equal: 3
+- fill:
+    selector: '[data-testid="browser-history-search"]'
+    value: Page A
+- wait: 1.0
+- assert_count:
+    selector: '[data-testid="browser-history-row"]'
+    equal: 1
+- fill:
+    selector: '[data-testid="browser-history-search"]'
+    value: ''
+- wait: 1.0
+- assert_count:
+    selector: '[data-testid="browser-history-row"]'
+    equal: 3
+- click: '[data-testid="browser-history-clear"]'
+- wait_for: '[data-testid="browser-clear-dialog"]'
+- assert_focus_on: '[data-testid="browser-clear-cancel"]'
+- click: '[data-testid="browser-clear-cancel"]'
+- assert_not_visible: '[data-testid="browser-clear-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-history-row"]'
+    equal: 3
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- wait_for: '[data-testid="browser-data-clear"]'
+- assert_visible: '[data-testid="browser-data-retention"]'
+- assert_visible: '[data-testid="browser-restore-list-clear"]'
+- assert_visible: '[data-testid="browser-site-data-clear"]'
+- assert_visible: '[data-testid="browser-downloads-clear"]'
+- click: '[data-testid="browser-data-clear"]'
+- wait_for: '[data-testid="browser-data-clear-dialog"]'
+- assert_focus_on: '[data-testid="browser-data-clear-cancel"]'
+- click: '[data-testid="browser-data-clear-confirm"]'
+- wait_for: '[data-testid="browser-data-result"]'
+- assert_text:
+    selector: '[data-testid="browser-data-result"]'
+    contains: cleared
+    timeout_sec: 8
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-history"]'
+- click: '[data-testid="browser-menu-history"]'
+- wait_for: '[data-testid="browser-history-empty"]'
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-bookmarks"]'
+- click: '[data-testid="browser-menu-bookmarks"]'
+- wait_for: '[data-testid="browser-bookmark-list"]'
+- assert_text:
+    selector: '[data-testid="browser-bookmark-list"]'
+    contains: QA Saved B
+    timeout_sec: 8
+- assert_count:
+    selector: '[data-testid="browser-bookmark-row"]'
+    equal: 1
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- assert_no_runtime_errors: null
+- screenshot: browser-data-and-history.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-LST-07
+    - UI-DST-02
+    requirement: Local navigation history is retained with 30-day retention, lists the visited pages, and supports text search without losing entries.
+    actions:
+    - 6
+    - 9
+    - 12
+    - 22
+    - 29
+    - 32
+    checkpoints:
+    - step: 8
+      expectation: Page A commits in the browser tab.
+    - step: 11
+      expectation: Docs commits in the browser tab.
+    - step: 14
+      expectation: Page B commits and becomes active.
+    - step: 23
+      expectation: Opening History from the overflow menu shows the history list.
+    - step: 24
+      expectation: History includes Page A.
+    - step: 25
+      expectation: History includes Docs.
+    - step: 26
+      expectation: History includes Page B.
+    - step: 27
+      expectation: The panel states the 30-day retention window.
+    - step: 28
+      expectation: Three entries are listed.
+    - step: 31
+      expectation: Searching Page A narrows the list to one row.
+    - step: 34
+      expectation: Clearing the search restores all three rows.
+    results:
+    - 8
+    - 11
+    - 14
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 31
+    - 34
+  - id: R2
+    ui_standard:
+    - UI-DLG-06
+    requirement: Cancelling the clear-history dialog leaves history intact; confirming the settings clear removes history while keeping bookmarks.
+    actions:
+    - 35
+    - 38
+    - 50
+    - 53
+    checkpoints:
+    - step: 36
+      expectation: The history clear dialog opens.
+    - step: 37
+      expectation: Cancel owns initial focus.
+    - step: 39
+      expectation: Cancel closes the dialog.
+    - step: 40
+      expectation: Cancelling leaves all three history entries intact.
+    - step: 51
+      expectation: The settings clear dialog opens with a cancel-first focus.
+    - step: 52
+      expectation: The data-clear dialog focuses Cancel initially.
+    - step: 54
+      expectation: Confirming history clear reports a result.
+    - step: 61
+      expectation: The history panel now shows its empty state.
+    results:
+    - 36
+    - 37
+    - 39
+    - 40
+    - 51
+    - 52
+    - 54
+    - 61
+  - id: R3
+    ui_standard:
+    - UI-LST-07
+    - UI-DST-02
+    requirement: A bookmark saved from the toolbar survives the history clear, and the data section exposes the separate restore-list, site-data and download-record clear actions.
+    actions:
+    - 15
+    - 18
+    - 65
+    checkpoints:
+    - step: 19
+      expectation: Saving the bookmark marks the toolbar bookmark active.
+    - step: 47
+      expectation: A separate restore-list clear action is exposed.
+    - step: 48
+      expectation: A separate site-data clear action is exposed.
+    - step: 49
+      expectation: A separate download-record clear action is exposed.
+    - step: 67
+      expectation: The saved bookmark still appears after history clear.
+    - step: 68
+      expectation: Exactly one bookmark row exists.
+    - step: 71
+      expectation: History and clear flows leave runtime errors empty.
+    results:
+    - 19
+    - 47
+    - 48
+    - 49
+    - 67
+    - 68
+    - 71
+  visual:
+  - check: History rows, search, clear dialog and delete/result controls remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; count/state assertions own behavior.
+  native:
+  - check: Native history/bookmark persistence in the Core browsing store, site-data deletion requiring re-login, partial-failure retry, 30-day boundaries across clock changes, and backup exclusion are unverified in this pass.
+    method: manual
+    reason: This first pass runs the browser-mode data/clear projection; native DB/backup probes and time control need a native fixture that is not part of the current harness.

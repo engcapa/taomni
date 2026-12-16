@@ -1,0 +1,375 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { BrowserPanels } from "./BrowserPanels";
+import { BrowserDialogs, resetBrowserOfferPromptsForTests } from "./BrowserDialogs";
+import { resetBrowserStoreForTests, useBrowserStore } from "../../stores/browserStore";
+import { defaultBrowserPreferences, type BrowserAction, type BrowserDownloadTask, type BrowserTab } from "../../lib/ipc/browser";
+
+const mocks = vi.hoisted(() => ({
+  apply: vi.fn(),
+  selectSaveFilePath: vi.fn(),
+  bookmarks: [] as { id: string; title: string; url: string; createdAt: number }[],
+  history: [] as { id: string; title: string; url: string; visitedAt: number }[],
+  failLibrary: false,
+}));
+
+vi.mock("../../lib/ipc/files", () => ({ selectSaveFilePath: mocks.selectSaveFilePath }));
+
+vi.mock("../../lib/ipc/browser", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/ipc/browser")>();
+  return {
+    ...actual,
+    browserApply: mocks.apply,
+    browserOpen: vi.fn(),
+    browserRelease: vi.fn(),
+    browserSnapshot: vi.fn(),
+    listenBrowserChanges: vi.fn(async () => () => undefined),
+    listenBrowserOpenRequests: vi.fn(async () => () => undefined),
+    listenBrowserPreferences: vi.fn(async () => () => undefined),
+  };
+});
+
+const PREF = defaultBrowserPreferences();
+const NOW = Date.now();
+
+function task(overrides: Partial<BrowserDownloadTask> = {}): BrowserDownloadTask {
+  return {
+    id: "task-1",
+    fileName: "guide.zip",
+    targetPath: "/tmp/guide.zip",
+    displayHost: "docs.example.org",
+    state: "downloading",
+    receivedBytes: 12_000_000,
+    totalBytes: 30_000_000,
+    percent: 40,
+    bytesPerSecond: 1_500_000,
+    etaSeconds: 12,
+    verifier: { kind: "etag", value: "v1" },
+    canPause: true,
+    canResume: false,
+    canCancel: true,
+    canRetry: false,
+    canCleanup: false,
+    route: "app",
+    routeChanged: false,
+    restarted: false,
+    createdAt: NOW,
+    updatedAt: NOW,
+    version: 3,
+    ...overrides,
+  };
+}
+
+function tab(overrides: Partial<BrowserTab> = {}): BrowserTab {
+  return {
+    id: "tab-1",
+    kind: "web",
+    order: 0,
+    pinned: false,
+    title: "Page A",
+    committedUrl: "https://example.org/a",
+    pendingUrl: null,
+    navId: 2,
+    phase: "ready",
+    canGoBack: false,
+    canGoForward: false,
+    zoom: 1,
+    ...overrides,
+  };
+}
+
+function setStore(overrides: {
+  downloads?: BrowserDownloadTask[];
+  offers?: unknown[];
+  decisions?: unknown[];
+  tabs?: BrowserTab[];
+  bookmarkDialog?: unknown;
+  clearDialogOpen?: boolean;
+} = {}): void {
+  resetBrowserStoreForTests();
+  useBrowserStore.setState({
+    status: "ready",
+    leaseId: "lease-1",
+    epoch: 1,
+    groupId: "group-main",
+    windowLabel: "main",
+    revision: 5,
+    snapshot: {
+      revision: 5,
+      group: { id: "group-main", windowLabel: "main", activeTabId: "tab-1", tabs: overrides.tabs ?? [tab()] },
+      pendingRestore: null,
+      downloads: overrides.downloads ?? [],
+      offers: (overrides.offers ?? []) as never[],
+      decisions: (overrides.decisions ?? []) as never[],
+    },
+    addressDrafts: {},
+    notices: [],
+    panel: null,
+    bookmarkDialog: (overrides.bookmarkDialog ?? null) as never,
+    clearDialogOpen: overrides.clearDialogOpen ?? false,
+  });
+}
+
+function actionsOf(type: string): BrowserAction[] {
+  return mocks.apply.mock.calls
+    .map((call) => (call[0] as { action: BrowserAction }).action)
+    .filter((action) => action.type === type);
+}
+
+describe("browser panels and dialogs", () => {
+  beforeEach(() => {
+    mocks.apply.mockReset();
+    mocks.selectSaveFilePath.mockReset();
+    mocks.bookmarks = [
+      { id: "bm-1", title: "Docs guide", url: "https://docs.example.org/guide", createdAt: 1 },
+    ];
+    mocks.history = [
+      { id: "h-today", title: "Page A", url: "https://example.org/a", visitedAt: NOW - 60_000 },
+      { id: "h-yesterday", title: "Yesterday page", url: "https://example.org/y", visitedAt: NOW - 26 * 3600_000 },
+      { id: "h-old", title: "Old page", url: "https://other.example.org/old", visitedAt: NOW - 5 * 24 * 3600_000 },
+    ];
+    mocks.failLibrary = false;
+    mocks.apply.mockImplementation(async (args: { action: BrowserAction }) => {
+      const action = args.action;
+      if (action.type === "library.read") {
+        if (mocks.failLibrary) throw { code: "STORAGE_FAILED", retryable: true };
+        return { accepted: true, revision: 5, result: { bookmarks: mocks.bookmarks } };
+      }
+      if (action.type === "history.read") {
+        const query = (action.query ?? "").toLowerCase();
+        const site = action.site ?? "";
+        const entries = mocks.history.filter((entry) =>
+          (!query || entry.title.toLowerCase().includes(query) || entry.url.toLowerCase().includes(query))
+          && (!site || new URL(entry.url).hostname === site));
+        return { accepted: true, revision: 5, result: { entries, total: entries.length } };
+      }
+      if (action.type === "preferences.read") return { accepted: true, revision: 5, result: PREF };
+      if (action.type === "library.apply") {
+        const operation = action.operation;
+        if (operation.kind === "remove") {
+          const removeId = operation.id;
+          mocks.bookmarks = mocks.bookmarks.filter((item) => item.id !== removeId);
+        }
+        if (operation.kind === "add") {
+          mocks.bookmarks = [{ id: `bm-new-${mocks.bookmarks.length}`, title: operation.title, url: operation.url, createdAt: Date.now() }, ...mocks.bookmarks];
+        }
+      }
+      return { accepted: true, revision: 5 };
+    });
+    setStore();
+  });
+
+  afterEach(() => {
+    cleanup();
+    resetBrowserStoreForTests();
+    resetBrowserOfferPromptsForTests();
+  });
+
+  it("downloads: shows progress/bytes/rate/ETA and drives pause, cancel-with-cleanup, retry, reveal and remove", async () => {
+    setStore({
+      downloads: [
+        task(),
+        task({ id: "task-2", fileName: "failed.bin", state: "failed", receivedBytes: 10, totalBytes: 100, percent: 10, canPause: false, canCancel: false, canRetry: true, canCleanup: true, canResume: false, error: { code: "PROXY_FAILED", retryable: true }, targetPath: "/tmp/failed.bin" }),
+        task({ id: "task-3", fileName: "done.bin", state: "completed", receivedBytes: 100, totalBytes: 100, percent: 100, canPause: false, canCancel: false, canResume: false, canRetry: false, canCleanup: false, targetPath: "/tmp/done.bin" }),
+        task({ id: "task-4", fileName: "unknown.bin", state: "connecting", receivedBytes: 2048, totalBytes: null, percent: null, canPause: false, canCancel: true, canResume: false }),
+      ],
+    });
+    render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(screen.getByTestId("browser-panel-downloads")).toBeInTheDocument();
+    const rows = screen.getAllByTestId("browser-download-task");
+    expect(rows).toHaveLength(4);
+    const downloading = rows.find((row) => row.getAttribute("data-task-id") === "task-1")!;
+    expect(within(downloading).getByTestId("browser-download-bytes")).toHaveTextContent("MB");
+    expect(within(downloading).getByTestId("browser-download-bytes")).toHaveTextContent("of");
+    expect(within(downloading).getByTestId("browser-download-percent")).toHaveTextContent("40%");
+    expect(within(downloading).getByTestId("browser-download-rate")).toHaveTextContent("MB/s");
+    expect(within(downloading).getByTestId("browser-download-eta")).toBeInTheDocument();
+    expect(within(downloading).getByTestId("browser-download-progress")).toHaveAttribute("aria-valuenow", "40");
+    const unknown = rows.find((row) => row.getAttribute("data-task-id") === "task-4")!;
+    expect(within(unknown).getByTestId("browser-download-progress")).toHaveAttribute("data-indeterminate", "true");
+    expect(within(unknown).getByTestId("browser-download-progress")).not.toHaveAttribute("aria-valuenow");
+
+    // Pause sends the task action.
+    fireEvent.click(within(downloading).getByTestId("browser-download-pause"));
+    await waitFor(() => expect(actionsOf("download.pause")[0]).toMatchObject({ taskId: "task-1" }));
+
+    // Cancel opens a confirmation whose default focus is "keep downloading"; delete also cleans partials.
+    fireEvent.click(within(downloading).getByTestId("browser-download-cancel"));
+    await waitFor(() => expect(screen.getByTestId("browser-download-cancel-dialog")).toBeInTheDocument());
+    expect(screen.getByTestId("browser-download-cancel-stay")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("browser-download-cancel-delete"));
+    await waitFor(() => expect(actionsOf("download.cancel")[0]).toMatchObject({ taskId: "task-1" }));
+    await waitFor(() => expect(actionsOf("download.cleanup")[0]).toMatchObject({ taskId: "task-1" }));
+
+    // Failed task: error text, retry and cleanup-entry (cleanup opens its own confirm).
+    const failed = rows.find((row) => row.getAttribute("data-task-id") === "task-2")!;
+    expect(within(failed).getByTestId("browser-download-error")).toHaveTextContent("Proxy connection failed");
+    fireEvent.click(within(failed).getByTestId("browser-download-retry"));
+    await waitFor(() => expect(actionsOf("download.retry")[0]).toMatchObject({ taskId: "task-2" }));
+    fireEvent.click(within(failed).getByTestId("browser-download-cleanup"));
+    await waitFor(() => expect(screen.getByTestId("browser-download-cleanup-dialog")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("browser-download-cleanup-confirm"));
+    await waitFor(() => expect(actionsOf("download.cleanup")[1]).toMatchObject({ taskId: "task-2" }));
+
+    // Completed task: reveal in folder then remove record.
+    const done = rows.find((row) => row.getAttribute("data-task-id") === "task-3")!;
+    fireEvent.click(within(done).getByTestId("browser-download-reveal"));
+    await waitFor(() => expect(actionsOf("download.reveal")[0]).toMatchObject({ taskId: "task-3" }));
+    fireEvent.click(within(done).getByTestId("browser-download-remove"));
+    await waitFor(() => expect(actionsOf("download.removeRecord")[0]).toMatchObject({ taskId: "task-3" }));
+  });
+
+  it("downloads: surfaces restart/route/needsSource hints and the empty state", async () => {
+    setStore({ downloads: [task({ id: "task-1", state: "restartRequired", restarted: true, routeChanged: true, canPause: false, canCancel: false, canRetry: true, error: { code: "INTEGRITY_FAILED", retryable: true } })] });
+    const view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(screen.getByTestId("browser-download-restarted")).toBeInTheDocument();
+    expect(screen.getByTestId("browser-download-route-changed")).toBeInTheDocument();
+    expect(screen.getByTestId("browser-download-restart-required")).toBeInTheDocument();
+    view.unmount();
+    setStore({ downloads: [] });
+    render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(screen.getByTestId("browser-downloads-empty")).toBeInTheDocument();
+  });
+
+  it("bookmarks: opens, edits, removes with undo and handles empty/error states", async () => {
+    const onClose = vi.fn();
+    render(<BrowserPanels panel="bookmarks" narrow={false} onClose={onClose} />);
+    const row = await waitFor(() => screen.getByTestId("browser-bookmark-row"));
+    expect(row).toHaveTextContent("Docs guide");
+    expect(row).toHaveTextContent("docs.example.org");
+
+    fireEvent.click(within(row).getByTestId("browser-bookmark-edit"));
+    expect(useBrowserStore.getState().bookmarkDialog).toMatchObject({ mode: "edit", bookmarkId: "bm-1", title: "Docs guide" });
+    fireEvent.click(within(row).getByTestId("browser-bookmark-open"));
+    await waitFor(() => expect(actionsOf("create")[0]).toMatchObject({ url: "https://docs.example.org/guide", active: true }));
+    expect(onClose).toHaveBeenCalled();
+
+    fireEvent.click(within(row).getByTestId("browser-bookmark-remove"));
+    await waitFor(() => expect(actionsOf("library.apply")[0]).toMatchObject({ operation: { kind: "remove", id: "bm-1" } }));
+    await waitFor(() => expect(screen.getByTestId("browser-bookmark-removed")).toBeInTheDocument());
+    expect(screen.getByTestId("browser-bookmarks-empty")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("browser-bookmark-undo"));
+    await waitFor(() => expect(actionsOf("library.apply")[1]).toMatchObject({ operation: { kind: "add", title: "Docs guide", url: "https://docs.example.org/guide" } }));
+  });
+
+  it("bookmarks: reports load failures with retry", async () => {
+    mocks.failLibrary = true;
+    render(<BrowserPanels panel="bookmarks" narrow={false} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId("browser-bookmarks-error")).toBeInTheDocument());
+    mocks.failLibrary = false;
+    fireEvent.click(screen.getByTestId("browser-bookmarks-retry"));
+    await waitFor(() => expect(screen.getByTestId("browser-bookmark-row")).toBeInTheDocument());
+  });
+
+  it("history: groups by day, filters by query/site, opens in new/current tab, removes and opens the clear dialog", async () => {
+    render(<BrowserPanels panel="history" narrow={false} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getAllByTestId("browser-history-row").length).toBe(3));
+    const groups = screen.getAllByTestId("browser-history-group");
+    expect(groups[0]).toHaveAttribute("data-group", "today");
+    expect(groups[1]).toHaveAttribute("data-group", "yesterday");
+    expect(within(groups[0]).getByTestId("browser-history-open")).toHaveTextContent("Page A");
+
+    fireEvent.click(within(groups[0]).getByTestId("browser-history-open"));
+    await waitFor(() => expect(actionsOf("create")[0]).toMatchObject({ url: "https://example.org/a", active: true }));
+    fireEvent.click(within(groups[0]).getByTestId("browser-history-open-current"));
+    await waitFor(() => expect(actionsOf("navigate")[0]).toMatchObject({ url: "https://example.org/a" }));
+
+    const search = screen.getByTestId("browser-history-search");
+    fireEvent.change(search, { target: { value: "old" } });
+    await waitFor(() => expect(screen.getAllByTestId("browser-history-row")).toHaveLength(1));
+    expect(screen.getByTestId("browser-history-row")).toHaveTextContent("Old page");
+    fireEvent.change(search, { target: { value: "" } });
+    await waitFor(() => expect(screen.getAllByTestId("browser-history-row")).toHaveLength(3));
+
+    fireEvent.change(screen.getByTestId("browser-history-site"), { target: { value: "other.example.org" } });
+    await waitFor(() => expect(screen.getAllByTestId("browser-history-row")).toHaveLength(1));
+
+    fireEvent.click(within(screen.getByTestId("browser-history-row")).getByTestId("browser-history-remove"));
+    await waitFor(() => expect(actionsOf("history.remove")[0]).toMatchObject({ id: "h-old" }));
+    await waitFor(() => expect(screen.getByTestId("browser-history-empty")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId("browser-history-clear"));
+    expect(useBrowserStore.getState().clearDialogOpen).toBe(true);
+  });
+
+  it("bookmark editor validates input, saves add/edit and keeps failures in place", async () => {
+    setStore({ bookmarkDialog: { mode: "add", url: "https://docs.example.org/guide", title: "" } });
+    render(<BrowserDialogs />);
+    await waitFor(() => expect(screen.getByTestId("browser-bookmark-dialog")).toBeInTheDocument());
+    expect(screen.getByTestId("browser-bookmark-name")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("browser-bookmark-save"));
+    expect(screen.getByTestId("browser-bookmark-error")).toHaveTextContent("Enter a bookmark name");
+    expect(actionsOf("library.apply")).toHaveLength(0);
+
+    fireEvent.change(screen.getByTestId("browser-bookmark-name"), { target: { value: "Guide" } });
+    fireEvent.change(screen.getByTestId("browser-bookmark-url"), { target: { value: "javascript:alert(1)" } });
+    fireEvent.click(screen.getByTestId("browser-bookmark-save"));
+    expect(screen.getByTestId("browser-bookmark-error")).toHaveTextContent("valid http:// or https://");
+    expect(actionsOf("library.apply")).toHaveLength(0);
+
+    fireEvent.change(screen.getByTestId("browser-bookmark-url"), { target: { value: "https://docs.example.org/guide" } });
+    fireEvent.click(screen.getByTestId("browser-bookmark-save"));
+    await waitFor(() => expect(actionsOf("library.apply")[0]).toMatchObject({ operation: { kind: "add", title: "Guide", url: "https://docs.example.org/guide" } }));
+    await waitFor(() => expect(useBrowserStore.getState().bookmarkDialog).toBeNull());
+
+    // Edit mode updates the existing bookmark.
+    setStore({ bookmarkDialog: { mode: "edit", bookmarkId: "bm-1", url: "https://docs.example.org/guide", title: "Docs guide" } });
+    await waitFor(() => expect(screen.getByTestId("browser-bookmark-name")).toHaveValue("Docs guide"));
+    fireEvent.change(screen.getByTestId("browser-bookmark-name"), { target: { value: "Docs 2" } });
+    fireEvent.click(screen.getByTestId("browser-bookmark-save"));
+    await waitFor(() => expect(actionsOf("library.apply")[1]).toMatchObject({ operation: { kind: "update", id: "bm-1", title: "Docs 2" } }));
+  });
+
+  it("clear dialog defaults focus to cancel, sends the selected scopes and retries partial failures", async () => {
+    setStore({ clearDialogOpen: true });
+    mocks.apply.mockImplementationOnce(async (args: { action: BrowserAction }) => {
+      if (args.action.type === "history.clear") {
+        return { accepted: true, revision: 6, result: { cleared: ["history"], failed: [{ scope: "siteData", error: { code: "STORAGE_FAILED", retryable: true } }] } };
+      }
+      return { accepted: true, revision: 5 };
+    });
+    render(<BrowserDialogs />);
+    await waitFor(() => expect(screen.getByTestId("browser-clear-dialog")).toBeInTheDocument());
+    expect(screen.getByTestId("browser-clear-cancel")).toHaveFocus();
+    expect(screen.getByTestId("browser-clear-history")).toBeChecked();
+    expect(screen.getByTestId("browser-clear-history")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("browser-clear-restore"));
+    fireEvent.click(screen.getByTestId("browser-clear-site-data"));
+    mocks.apply.mockImplementation(async (args: { action: BrowserAction }) => {
+      if (args.action.type === "history.clear") return { accepted: true, revision: 7, result: { cleared: ["history", "restore", "siteData"], failed: [] } };
+      return { accepted: true, revision: 5 };
+    });
+    fireEvent.click(screen.getByTestId("browser-clear-confirm"));
+    await waitFor(() => expect(actionsOf("history.clear")[0]).toMatchObject({ type: "history.clear", clearRestore: true, clearSiteData: true, clearDownloadRecords: false }));
+    await waitFor(() => expect(screen.getByTestId("browser-clear-failed")).toBeInTheDocument());
+    expect(screen.getByTestId("browser-clear-failed")).toHaveTextContent("Website data");
+    fireEvent.click(screen.getByTestId("browser-clear-retry"));
+    await waitFor(() => expect(actionsOf("history.clear")).toHaveLength(2));
+    await waitFor(() => expect(useBrowserStore.getState().clearDialogOpen).toBe(false));
+  });
+
+  it("overwrite decision defaults to cancel and answers Core; keep re-prompts the save location", async () => {
+    setStore({
+      decisions: [{ decisionId: "dec-1", kind: "overwrite", offerId: "offer-1", fileName: "browser-qa.bin", targetPath: "/tmp/browser-qa.bin" }],
+      offers: [{ offerId: "offer-1", suggestedName: "browser-qa.bin", size: 4096, kind: "managed-get", createdAt: NOW, expiresAt: NOW + 1000 }],
+    });
+    render(<BrowserDialogs />);
+    await waitFor(() => expect(screen.getByTestId("browser-overwrite-dialog")).toBeInTheDocument());
+    expect(screen.getByTestId("browser-overwrite-cancel")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("browser-overwrite-keep"));
+    await waitFor(() => expect(actionsOf("download.answer")[0]).toMatchObject({ decisionId: "dec-1", choice: "keep" }));
+  });
+
+  it("offer picker asks for a save path and sends choose; cancelling the dialog cancels the offer", async () => {
+    setStore({ offers: [{ offerId: "offer-1", suggestedName: "browser-qa.bin", size: 4096, kind: "managed-get", createdAt: NOW, expiresAt: NOW + 1000 }] });
+    mocks.selectSaveFilePath.mockResolvedValueOnce("/tmp/browser-qa.bin");
+    render(<BrowserDialogs />);
+    await waitFor(() => expect(actionsOf("download.choose")[0]).toMatchObject({ offerId: "offer-1", path: "/tmp/browser-qa.bin" }));
+    cleanup();
+    resetBrowserOfferPromptsForTests();
+    setStore({ offers: [{ offerId: "offer-2", suggestedName: "second.bin", size: 10, kind: "managed-get", createdAt: NOW, expiresAt: NOW + 1000 }] });
+    mocks.selectSaveFilePath.mockResolvedValueOnce(null);
+    render(<BrowserDialogs />);
+    await waitFor(() => expect(actionsOf("download.choose")[1]).toMatchObject({ offerId: "offer-2", path: null }));
+  });
+});

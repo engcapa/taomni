@@ -26,7 +26,7 @@ export function DocumentationPane({
   onBack,
   onForward,
 }: DocumentationPaneProps) {
-  const { linkError, onClick: onBodyClick } = useReferenceBodyLinkHandler();
+  const { linkError, onClick: onBodyClick, onContextMenu: onBodyContextMenu, onKeyDown: onBodyKeyDown, renderLinkMenu } = useReferenceBodyLinkHandler();
   if (!content) {
     return (
       <div
@@ -99,8 +99,11 @@ export function DocumentationPane({
       <div
         className="taomni-chat-md min-h-0 flex-1 overflow-auto px-3 py-2 leading-relaxed text-[var(--taomni-code-text)]"
         onClick={onBodyClick}
+        onContextMenu={onBodyContextMenu}
+        onKeyDown={onBodyKeyDown}
         dangerouslySetInnerHTML={{ __html: html }}
       />
+      {renderLinkMenu}
       {linkError && <div role="status" className="px-2 pb-1 text-ui-caption text-ui-danger">{linkError}</div>}
       <ReferenceContentFooter content={content} onOpenSource={onOpenSource} />
     </div>

@@ -1,0 +1,350 @@
+//! Tauri IPC commands for the built-in browser (contract §1).
+//!
+//! Every command derives its caller identity from the real `WebviewWindow` and
+//! validates the window label against the trusted shell set plus the local
+//! application origin. Browser page views are native webviews, never Tauri
+//! webviews, so remote content cannot reach these commands. Commands run on
+//! blocking worker threads; nothing waits on disk/network on the UI thread.
+
+use super::model::*;
+use super::preferences::{self, ClearOptions};
+use super::service::{BrowserRuntime, is_trusted_shell_label};
+use super::service_prefs::ClearResult;
+use crate::state::AppState;
+use tauri::{AppHandle, Manager, WebviewWindow};
+
+fn policy(detail: &str) -> BrowserError {
+    BrowserError::new(ErrorCode::PolicyDenied, false).detail(detail)
+}
+
+fn stale(detail: &str) -> BrowserError {
+    BrowserError::stale_owner(detail)
+}
+
+/// Only the local application origin may call browser IPC. Remote pages never
+/// run in a Tauri webview; this additionally rejects remote/content origins.
+fn local_origin_allowed(window: &WebviewWindow) -> bool {
+    let Ok(url) = window.url() else {
+        return false;
+    };
+    match url.scheme() {
+        "tauri" => matches!(url.host_str(), Some("localhost") | None),
+        "http" | "https" => {
+            let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+            matches!(host.as_str(), "tauri.localhost" | "localhost" | "127.0.0.1")
+        }
+        _ => false,
+    }
+}
+
+/// Trusted shell window (`main`, `plugin-*`, `browser-*`) on the local origin.
+fn trusted_shell(app: &AppHandle, window: &WebviewWindow) -> Result<String, BrowserError> {
+    let label = window.label().to_string();
+    if !is_trusted_shell_label(&label) {
+        return Err(policy("untrusted-window"));
+    }
+    if !local_origin_allowed(window) {
+        return Err(policy("untrusted-origin"));
+    }
+    if app.get_webview_window(&label).is_none() {
+        return Err(stale("window"));
+    }
+    Ok(label)
+}
+
+/// A window that may hold a browser mount/lease: the main window or one of the
+/// detached `browser-*` windows.
+fn browser_mount_window(app: &AppHandle, window: &WebviewWindow) -> Result<String, BrowserError> {
+    let label = trusted_shell(app, window)?;
+    if label != "main" && !label.starts_with("browser-") {
+        return Err(policy("untrusted-window"));
+    }
+    Ok(label)
+}
+
+async fn run<T, F>(app: AppHandle, f: F) -> Result<T, BrowserError>
+where
+    T: Send + 'static,
+    F: FnOnce(&AppHandle, &AppState) -> Result<T, BrowserError> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        f(&app, &state)
+    })
+    .await
+    .map_err(|_| BrowserError::unavailable("task-join"))?
+}
+
+fn with_db<T>(
+    state: &AppState,
+    f: impl FnOnce(&rusqlite::Connection) -> Result<T, BrowserError>,
+) -> Result<T, BrowserError> {
+    let db = state
+        .core
+        .db
+        .lock()
+        .map_err(|_| BrowserError::storage("db-unavailable"))?;
+    f(&db)
+}
+
+#[tauri::command]
+pub async fn browser_request_open(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: BrowserOpenRequest,
+) -> Result<BrowserOpenResult, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    run(app, move |app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        with_db(state, |db| {
+            service.request_open(Some(app), db, &state.core.vault, &label, request)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_open(
+    app: AppHandle,
+    window: WebviewWindow,
+    mount_id: String,
+    group_id: Option<String>,
+    transfer_id: Option<String>,
+    protocol: Option<u32>,
+) -> Result<BrowserMount, BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    run(app, move |app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        with_db(state, |db| {
+            service.browser_open(
+                Some(app),
+                db,
+                &state.core.vault,
+                &label,
+                &mount_id,
+                group_id.as_deref(),
+                transfer_id.as_deref(),
+                protocol,
+            )
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn browser_apply(
+    app: AppHandle,
+    window: WebviewWindow,
+    lease_id: String,
+    epoch: u64,
+    request_id: Option<String>,
+    base_revision: u64,
+    action: BrowserAction,
+) -> Result<BrowserApplyResult, BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    run(app, move |app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        let request_id = request_id.unwrap_or_default();
+        with_db(state, |db| {
+            service.apply_action(
+                Some(app),
+                db,
+                &state.core.vault,
+                &label,
+                &lease_id,
+                epoch,
+                &request_id,
+                base_revision,
+                action,
+            )
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_snapshot(
+    app: AppHandle,
+    window: WebviewWindow,
+    lease_id: String,
+    epoch: u64,
+) -> Result<BrowserSnapshot, BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    run(app, move |_app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        service.browser_snapshot(&label, &lease_id, epoch)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_release(
+    app: AppHandle,
+    window: WebviewWindow,
+    lease_id: String,
+    epoch: u64,
+) -> Result<(), BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    run(app, move |app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let Some(service) = runtime.peek_service() else {
+            return Ok(());
+        };
+        service.browser_release(Some(app), &label, &lease_id, epoch)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_local_grant(
+    app: AppHandle,
+    window: WebviewWindow,
+    path: String,
+    source: String,
+    read_only_reason: Option<String>,
+    request_id: Option<String>,
+) -> Result<BrowserLocalGrant, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        service.local_grant(
+            &label,
+            &path,
+            &source,
+            read_only_reason.as_deref(),
+            request_id.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_preferences_read(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<BrowserPreferences, BrowserError> {
+    let _label = trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        with_db(state, preferences::read_preferences)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_preferences_write(
+    app: AppHandle,
+    window: WebviewWindow,
+    expected_revision: u64,
+    preferences: BrowserPreferences,
+) -> Result<BrowserPreferencesWriteResult, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    let _ = label;
+    run(app, move |app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        with_db(state, |db| {
+            service.write_preferences_flow(
+                Some(app),
+                db,
+                &state.core.vault,
+                expected_revision,
+                &preferences,
+            )
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_link_target_read(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<BrowserLinkTarget, BrowserError> {
+    let _label = trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        with_db(state, preferences::read_link_target)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_data_clear(
+    app: AppHandle,
+    window: WebviewWindow,
+    clear_history: Option<bool>,
+    clear_restore: Option<bool>,
+    clear_site_data: Option<bool>,
+    clear_download_records: Option<bool>,
+) -> Result<ClearResult, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    let options = ClearOptions {
+        clear_history: clear_history.unwrap_or(false),
+        clear_restore: clear_restore.unwrap_or(false),
+        clear_site_data: clear_site_data.unwrap_or(false),
+        clear_download_records: clear_download_records.unwrap_or(false),
+    };
+    if !options.any() {
+        return Ok(ClearResult {
+            cleared: Vec::new(),
+            failed: Vec::new(),
+        });
+    }
+    run(app, move |app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        with_db(state, |db| {
+            service.clear_data_flow(Some(app), db, &state.core.vault, options, &label)
+        })
+    })
+    .await
+}
+
+pub(crate) fn handles(command: &str) -> bool {
+    matches!(
+        command,
+        "browser_request_open"
+            | "browser_open"
+            | "browser_apply"
+            | "browser_snapshot"
+            | "browser_release"
+            | "browser_local_grant"
+            | "browser_preferences_read"
+            | "browser_preferences_write"
+            | "browser_link_target_read"
+            | "browser_data_clear"
+    )
+}
+
+pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
+    let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        browser_request_open,
+        browser_open,
+        browser_apply,
+        browser_snapshot,
+        browser_release,
+        browser_local_grant,
+        browser_preferences_read,
+        browser_preferences_write,
+        browser_link_target_read,
+        browser_data_clear,
+    ];
+    handler(invoke)
+}
+
+/// Exported for the browser runtime integration tests and `BrowserRuntime`
+/// references so the module is not dead code in non-test builds.
+pub(crate) type _Runtime = BrowserRuntime;

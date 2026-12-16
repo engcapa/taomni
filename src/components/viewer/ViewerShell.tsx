@@ -22,7 +22,6 @@ import type { FileViewerTabInfo } from "../../types";
 import "./viewer.css";
 
 const ImageViewer = lazy(() => import("./ImageViewer").then((module) => ({ default: module.ImageViewer })));
-const HtmlPreview = lazy(() => import("./HtmlPreview").then((module) => ({ default: module.HtmlPreview })));
 const MarkdownEditor = lazy(() => import("./markdown/MarkdownEditor").then((module) => ({ default: module.MarkdownEditor })));
 const hosts = new Map<string, number>();
 const ArchiveViewer = lazy(() => import("./ArchiveViewer").then((module) => ({ default: module.ArchiveViewer })));
@@ -52,7 +51,8 @@ export interface ViewerShellProps {
 
 /**
  * Embeddable shared document content host (Scheme B / DEC-01).
- * Renders Notepad, Markdown, TaOffice, Table, Image, HTML, or Archive content
+ * Renders Notepad, Markdown, TaOffice, Table, Image, or Archive content
+ * (local HTML previews live in the browser's local tab).
  * without an outer LiveWindow wrapper.
  */
 export function ViewerContent(props: ViewerShellProps) {
@@ -163,8 +163,9 @@ function BuiltinViewer({
   };
   const showError = !document || !!document.error && !document.savedHash && !document.content;
   // AC-48: text documents, source mode and chunked large files are edited by
-  // Notepad; Notepad supplies its own toolbar and status bar. Image, SVG render,
-  // Markdown live editor and HTML preview keep their existing viewers.
+  // Notepad; Notepad supplies its own toolbar and status bar. Image, SVG render
+  // and the Markdown live editor keep their existing viewers. Local HTML
+  // previews are never instantiated here: they open in browser local tabs.
   const notepadMode = viewer.mode === "source" || viewer.mode === "notepad" || viewer.kind === "text" || !!document?.large;
   const notepad = () => document && <NotepadEditor
     document={document}
@@ -201,8 +202,7 @@ function BuiltinViewer({
       : <Suspense fallback={<div className="fv-loading">{label("正在加载查看器…", "Loading viewer…")}</div>}>
         {notepadMode ? notepad()
           : viewer.kind === "image" || viewer.kind === "svg" ? <ImageViewer document={document} onError={setError} workspaceId={workspaceId} />
-            : viewer.kind === "markdown" ? <MarkdownEditor workspaceId={workspaceId} document={document} active={active} revealLocation={revealLocation} onRevealApplied={onRevealApplied} onError={setError} />
-              : viewer.kind === "html" ? <HtmlPreview document={document} onError={setError} visible={active} workspaceId={workspaceId} /> : notepad()}
+            : viewer.kind === "markdown" ? <MarkdownEditor workspaceId={workspaceId} document={document} active={active} revealLocation={revealLocation} onRevealApplied={onRevealApplied} onError={setError} /> : notepad()}
       </Suspense>}
     {document && !document.loading && !showError && !notepadMode && <div className="fv-status" data-testid="viewer-status"><span className={document.dirty ? "dirty" : ""}>{document.dirty ? label("● 未保存", "● Unsaved") : label("已保存", "Saved")}</span>{document.dirty && viewer.kind !== "text" && viewer.mode !== "source" && !document.large && <button type="button" className="fv-button" data-testid="viewer-save" disabled={document.readOnly || document.saving} onClick={() => run(() => useDocumentStore.getState().save(viewer.path))}><Save />{label("保存", "Save")}</button>}{(viewer.kind === "text" || viewer.mode === "source" || document.large) && <span data-testid="viewer-cursor">{label(`行 ${cursor.line}，列 ${cursor.column}`, `Ln ${cursor.line}, Col ${cursor.column}`)}</span>}<span>{document.content.length.toLocaleString()} {label("字符", "characters")}</span><span className="fv-spacer" /><span>{document.encoding} · {document.eol}</span><span>{viewer.kind}</span></div>}
     {compare && document?.external && <ViewerDiff disk={document.external.content} mine={document.content} onClose={() => setCompare(false)} />}

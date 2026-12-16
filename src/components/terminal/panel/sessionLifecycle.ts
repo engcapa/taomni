@@ -1,10 +1,7 @@
-import { open as tauriOpen } from "@tauri-apps/plugin-shell";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
-import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import { closeTerminal, createTerminalSessionId, recordLocalDirectoryUse, submitSshAuthResponse } from "../../../lib/ipc";
-import { isTauriRuntime } from "../../../lib/runtime";
 import { sockscapStopLaunchedApp } from "../../../lib/sockscap";
 import { getDefaultTerminalFontFamily, getPrimaryFontName, isMonospaceFont } from "../../../lib/systemFonts";
 import { consumeTerminalDetachPending } from "../../../lib/terminal/terminalRegistry";
@@ -21,6 +18,7 @@ import { type TerminalSessionLifecycleContext } from "./sessionContracts";
 import { installTerminalShellProtocols } from "./sessionProtocols";
 import { createTerminalTransfer } from "./sessionTransfer";
 import { installTerminalFileLinks } from "./fileLinks";
+import { installTerminalWebLinks } from "./webLinks";
 
 export function createTerminalSessionLifecycle(controllerContext: TerminalSessionLifecycleContext): import("react").EffectCallback {
   return () => setupTerminalSession(controllerContext);
@@ -116,20 +114,9 @@ function setupTerminalSession(controllerContext: TerminalSessionLifecycleContext
   const searchAddon = new SearchAddon();
   controllerContext.searchAddonRef.current = searchAddon;
   term.loadAddon(searchAddon);
-  term.loadAddon(
-    new WebLinksAddon((_event, uri) => {
-      if (isTauriRuntime()) {
-        tauriOpen(uri).catch((err) => {
-          console.error("Failed to open terminal link in system browser:", err);
-        });
-      } else {
-        const newWindow = window.open(uri, "_blank", "noopener,noreferrer");
-        if (newWindow) {
-          newWindow.opener = null;
-        }
-      }
-    })
-  );
+  const terminalWebLinks = installTerminalWebLinks(term, {
+    onOpenError: (message) => controllerContext.setStatusMessage(message),
+  });
   term.open(el);
   const fileLinks = installTerminalFileLinks(term, controllerContext);
   installTerminalComposition({
@@ -344,6 +331,7 @@ function setupTerminalSession(controllerContext: TerminalSessionLifecycleContext
       void sockscapStopLaunchedApp(lifetime.launchedSockscapPid).catch(() => { });
     }
     unregisterQaRendering?.();
+    terminalWebLinks.dispose();
     fileLinks.dispose();
     term.dispose();
     controllerContext.webglAddonRef.current = null;

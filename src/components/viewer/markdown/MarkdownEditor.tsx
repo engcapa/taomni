@@ -14,6 +14,16 @@ import { useDocumentStore } from "../../../stores/documentStore";
 import { useFileOpenPreferences } from "../../../lib/openFile/preferences";
 import { markdownDirectory, resolveMarkdownAsset } from "../../../lib/markdownAssets";
 import { markdownImagePolicy, readFileMarkdownImage } from "../../../lib/markdownRemoteImages";
+import {
+  isMailtoHref,
+  isWebLinkHref,
+  isWebLinkMenuKeyEvent,
+  openWebLink,
+  useWebLinkMenu,
+  webLinkAnchorFromSelection,
+  webLinkAnchorFromTarget,
+  webLinkMenuPointForAnchor,
+} from "../../../lib/browser/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { codeHighlightStyle } from "../../../lib/codeViewTheme";
@@ -109,6 +119,20 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
     .filter((dir) => pathContainedInRoot(notePath, dir))
     .sort((a, b) => b.length - a.length)[0] ?? markdownDirectory(current.path);
   const links = useMarkdownLinks(current, active !== false, headings, editor, root, report, label, owner?.openLink, !owner, workspaceId, noteRoot);
+  const linkMenu = useWebLinkMenu({ report });
+  const showAnchorMenu = (anchor: HTMLAnchorElement, x: number, y: number) => {
+    const href = anchor.getAttribute("href") ?? "";
+    if (!isWebLinkHref(href)) return false;
+    linkMenu.showWebLinkAt(x, y, {
+      href,
+      source: "markdown",
+      isValid: () => anchor.isConnected,
+      onError: (failure) => {
+        if (failure.code !== "source-changed") report(failure.error);
+      },
+    });
+    return true;
+  };
   const activeHeading = headings.filter((item) => item.from <= position).at(-1)?.from;
   const chooseImage = useCallback((from?: number, to?: number) => {
     const view = editor.current;
@@ -207,7 +231,26 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
     else if (action === "image") chooseImage();
     else formatMarkdown(view, action);
   };
-  return <div ref={root} onClickCapture={links.capture} className={`fv-markdown ${focus ? "fv-md-focus" : ""}`} data-testid="markdown-editor" data-mode={mode} data-editing={mode !== "live" || editing} onKeyDownCapture={handleFindKey}>
+  return <div ref={root} onClickCapture={links.capture} className={`fv-markdown ${focus ? "fv-md-focus" : ""}`} data-testid="markdown-editor" data-mode={mode} data-editing={mode !== "live" || editing} onKeyDownCapture={handleFindKey}
+    onContextMenu={(event) => {
+      if (event.defaultPrevented) return;
+      const anchor = webLinkAnchorFromTarget(event.target);
+      if (!anchor) return;
+      const href = anchor.getAttribute("href") ?? "";
+      if (!isWebLinkHref(href)) return;
+      linkMenu.showWebLink({ event, href, source: "markdown", isValid: () => anchor.isConnected,
+        onError: (failure) => { if (failure.code !== "source-changed") report(failure.error); } });
+    }}
+    onKeyDown={(event) => {
+      if (event.defaultPrevented || !isWebLinkMenuKeyEvent(event)) return;
+      const anchor = webLinkAnchorFromTarget(event.target) ?? webLinkAnchorFromSelection(document, root.current);
+      if (!anchor) return;
+      const point = webLinkMenuPointForAnchor(anchor);
+      if (showAnchorMenu(anchor, point.x, point.y)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }}>
     <div className="fv-bar fv-md-toolbar">
       <MarkdownToolbar view={() => editor.current} readOnly={effectiveReadOnly} mode={mode} focus={focus} outline={outline} heading={heading}
         onMode={changeMode} onFocus={() => setFocus(!focus)} onOutline={() => setOutline(!outline)} onImage={chooseImage}
@@ -251,6 +294,7 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
     </div>
     <MarkdownDiagramActions key={`visual:${current.key}`} root={root} docPath={current.path} sourceOnDisk={!owner} enabled={active !== false} onError={report} />
     <MarkdownLiveMenu key={`live-menu:${current.key}`} root={root} enabled={active !== false && mode === "live" && effectiveReadOnly} onError={report} />
+    {linkMenu.render}
     {pasteStatus && <div className="fv-md-paste-status" role="status" data-testid="markdown-paste-status">{pasteStatus}<button type="button" aria-label={label("关闭提示", "Dismiss")} onClick={() => setPasteStatus("")}>×</button></div>}
     <input ref={imageInput} type="file" accept="image/*" hidden data-testid="markdown-image-input" multiple onChange={(event) => {
       const files = Array.from(event.target.files || []);
@@ -276,6 +320,7 @@ function MarkdownPreviewPane({ content, path, onError, onWarning, theme, readIma
   label: MarkdownRenderLabel;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const linkMenu = useWebLinkMenu({ report: onError });
   const previous = useRef<{ content: string; path: string; readImage: typeof readImage } | null>(null);
   useEffect(() => {
     const container = root.current;
@@ -303,6 +348,34 @@ function MarkdownPreviewPane({ content, path, onError, onWarning, theme, readIma
     if (!anchor) return;
     event.preventDefault();
     const href = anchor.getAttribute("href") || "";
-    if (/^(https?:|mailto:)/i.test(href)) void openExternalUrl(href).catch((error: unknown) => onError(String(error)));
-  }}><div ref={root} className="fv-md-doc" /></div>;
+    if (isMailtoHref(href)) {
+      void openExternalUrl(href).catch((error: unknown) => onError(String(error)));
+      return;
+    }
+    if (isWebLinkHref(href)) {
+      void openWebLink({ href, source: "markdown" }).then((result) => {
+        if (!result.ok) onError(result.error);
+      });
+    }
+  }}
+  onContextMenu={(event) => {
+    const anchor = webLinkAnchorFromTarget(event.target);
+    if (!anchor) return;
+    const href = anchor.getAttribute("href") ?? "";
+    if (!isWebLinkHref(href)) return;
+    linkMenu.showWebLink({ event, href, source: "markdown", isValid: () => anchor.isConnected,
+      onError: (failure) => { if (failure.code !== "source-changed") onError(failure.error); } });
+  }}
+  onKeyDown={(event) => {
+    if (event.defaultPrevented || !isWebLinkMenuKeyEvent(event)) return;
+    const anchor = webLinkAnchorFromTarget(event.target) ?? webLinkAnchorFromSelection(document, root.current);
+    if (!anchor) return;
+    const href = anchor.getAttribute("href") ?? "";
+    if (!isWebLinkHref(href)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point = webLinkMenuPointForAnchor(anchor);
+    linkMenu.showWebLinkAt(point.x, point.y, { href, source: "markdown", isValid: () => anchor.isConnected,
+      onError: (failure) => { if (failure.code !== "source-changed") onError(failure.error); } });
+  }}><div ref={root} className="fv-md-doc" />{linkMenu.render}</div>;
 }

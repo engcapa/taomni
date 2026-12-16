@@ -1,6 +1,5 @@
 import type { LspRange } from "../../../lib/editor/lsp";
-import { open as tauriOpen } from "@tauri-apps/plugin-shell";
-import { isTauriRuntime } from "../../../lib/runtime";
+import { openWebLink } from "../../../lib/browser/openWebLink";
 
 export interface ReferenceDocLink {
   label: string;
@@ -76,14 +75,15 @@ export async function openExternalDocumentation(
   }
 }
 
+/**
+ * Default documentation opener. Despite the historical name, ordinary
+ * documentation links follow the unified web-link target (built-in by
+ * default, system when configured or chosen for one action). The URL policy
+ * above still rejects credentials, non-HTTP(S) schemes and unapproved http.
+ */
 export async function openSystemExternalUrl(url: string): Promise<void> {
-  if (isTauriRuntime()) {
-    await tauriOpen(url);
-    return;
-  }
-  const opened = window.open(url, "_blank", "noopener,noreferrer");
-  if (!opened) throw new Error("The browser blocked the documentation window");
-  opened.opener = null;
+  const result = await openWebLink({ href: url, source: "reference" });
+  if (!result.ok) throw new Error(result.error);
 }
 
 export function referenceHrefFromEventTarget(target: EventTarget | null): string | null {

@@ -394,7 +394,7 @@ export function registerMainLayoutLifecycle3Cases() {
     });
   });
 
-  it("opens Browser saved sessions with the system browser", async () => {
+  it("opens Browser saved sessions through the unified web-link target", async () => {
     render(<MainLayout />);
 
     const browserSession: SessionConfig = {
@@ -419,10 +419,14 @@ export function registerMainLayoutLifecycle3Cases() {
     });
 
     await waitFor(() => {
-      expect(tauriInvoke).toHaveBeenCalledWith("open_external_url", {
-        url: "https://docs.example.test:8443",
+      expect(tauriInvoke).toHaveBeenCalledWith("browser_request_open", {
+        request: expect.objectContaining({
+          source: "legacy-browser-session",
+          resource: { kind: "web", url: "https://docs.example.test:8443/" },
+        }),
       });
     });
+    expect(tauriInvoke).not.toHaveBeenCalledWith("open_external_url", expect.anything());
     await waitFor(() => expect(markSessionConnected).toHaveBeenCalledWith("browser-1"));
     expect(useAppStore.getState().tabs.some((tab) => tab.type === "placeholder")).toBe(false);
   });

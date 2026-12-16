@@ -1,0 +1,375 @@
+id: TC-BROWSER-008
+title: Local HTML opens as one browser local tab with migrated policy, console, devices and confirmed external links
+description: AC-03/AC-08. Opens report.html from Explorer through the passive sanitized thumbnail into exactly one browser local tab, proves the migrated legacy htmlScripts=false policy keeps author scripts disabled, records the default blocked network policy and console markers, clears the console, measures mobile 390 / tablet 768 / 75 percent zoom 576 and split source, saves a split edit back to the fixture bytes and refreshes, then cancels and confirms an external link (single system open, no new tab) and reopens the same path. Read-only temporary copies and restore/pending boundaries remain with TC-FILE-OPEN-049/TC-BROWSER-005 and are recorded as unverified in this harness.
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+- F-FILEOPEN-1
+- F-EXPLORER-1
+tags:
+- p0
+- browser
+- html
+- local
+- migration
+- crash-regression
+fixtures:
+- reset_db
+- file_open_files
+ui_standard:
+- UI-TAB-03
+- UI-DST-02
+- UI-DLG-04
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-008
+- seed_storage:
+    key: taomni.fileOpen.preferences.v1
+    value: '{"htmlScripts":false,"htmlNetwork":"block"}'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-html"]'
+- assert_attribute:
+    selector: '[data-testid="explorer-preview-html"]'
+    name: sandbox
+    equals: ''
+- eval_readonly:
+    expression: '!/<script|onerror|href/i.test(document.querySelector(''[data-testid\u003d"explorer-preview-html"]'').getAttribute(''srcdoc''))&&/Content-Security-Policy/.test(document.querySelector(''[data-testid\u003d"explorer-preview-html"]'').getAttribute(''srcdoc''))'
+    expect_truthy: true
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 0
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_visible: '[data-testid="html-local-badge"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"html-address"]').readOnly&&document.querySelector('[data-testid\u003d"html-address"]').value.endsWith('/report.html')
+    expect_truthy: true
+- assert_attribute:
+    selector: '[data-testid="html-frame"]'
+    name: sandbox
+    equals: allow-scripts
+- assert_text:
+    selector: '[data-testid="html-network-banner"]'
+    contains: Network requests blocked
+- assert_text:
+    selector: '[data-testid="html-network-banner"]'
+    contains: Page scripts are disabled
+- click: '[data-testid="html-console-toggle"]'
+- assert_text:
+    selector: '[data-testid="html-console"]'
+    contains: Local sandbox ready
+- eval_readonly:
+    expression: '!document.querySelector(''[data-testid\u003d"html-console"]'').textContent.includes(''FILE_OPEN_SCRIPT_OK'')&&!document.querySelector(''[data-testid\u003d"html-console"]'').textContent.includes(''FILE_OPEN_RESOURCES'')'
+    expect_truthy: true
+- eval_readonly:
+    expression: JSON.parse(localStorage.getItem('taomni.browser.localHtmlMigrated.v1')||'null').status==='migrated'
+    expect_truthy: true
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"html-network-banner"]').textContent.includes('Page scripts are disabled')&&document.querySelector('[data-testid\u003d"html-frame"]').getAttribute('sandbox')==='allow-scripts'
+    expect_truthy: true
+- click: '[data-testid="html-console-clear"]'
+- assert_text:
+    selector: '[data-testid="html-console-count"]'
+    contains: '0'
+- click: '[data-testid="html-device-mobile"]'
+- eval_readonly:
+    expression: Math.abs(document.querySelector('[data-testid\u003d"html-frame"]').getBoundingClientRect().width-390)<=1
+    expect_truthy: true
+    timeout_sec: 5
+- click: '[data-testid="html-device-tablet"]'
+- eval_readonly:
+    expression: Math.abs(document.querySelector('[data-testid\u003d"html-frame"]').getBoundingClientRect().width-768)<=1
+    expect_truthy: true
+    timeout_sec: 5
+- select_option:
+    selector: '[data-testid="html-zoom"]'
+    value: '75'
+- eval_readonly:
+    expression: Math.abs(document.querySelector('[data-testid\u003d"html-frame"]').getBoundingClientRect().width-576)<=1
+    expect_truthy: true
+    timeout_sec: 5
+- click: '[data-testid="html-device-desktop"]'
+- select_option:
+    selector: '[data-testid="html-zoom"]'
+    value: '100'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"]'
+- assert_visible: '[data-testid="html-source"]'
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: File open HTML
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- QA_SAVE_MARKER -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_text:
+    selector: '[data-testid="html-dirty-banner"]'
+    contains: Save and refresh
+- click: '[data-testid="html-save-refresh"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_not_visible: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_saved_sha}
+- assert_text:
+    selector: '[data-testid="html-console"]'
+    contains: Local sandbox ready
+- click: '[data-testid="html-mode-preview"]'
+- assert_not_visible: '[data-testid="html-source"]'
+- click: '[data-testid="html-console-toggle"]'
+- click_in_frame:
+    frame: '[data-testid="html-frame"]'
+    selector: a[href="https://example.invalid/external"]
+    point:
+      x: 210
+      y: 120
+- wait_for: '[data-testid="html-external-dialog"]'
+- assert_focus_on: '[data-testid="html-external-cancel"]'
+- assert_text:
+    selector: '[data-testid="html-external-origin"]'
+    contains: https://example.invalid
+- assert_text:
+    selector: '[data-testid="html-external-url"]'
+    contains: /external
+- click: '[data-testid="html-external-cancel"]'
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- eval_readonly:
+    expression: (window.__taomniExternalOpens||[]).length===0
+    expect_truthy: true
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- wait: 1.2
+- click_in_frame:
+    frame: '[data-testid="html-frame"]'
+    selector: a[href="https://example.invalid/external"]
+    point:
+      x: 210
+      y: 120
+- wait_for: '[data-testid="html-external-dialog"]'
+- click: '[data-testid="html-external-target-system"]'
+- click: '[data-testid="html-external-open"]'
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- eval_readonly:
+    expression: '!window.__taomniExternalOpens||(window.__taomniExternalOpens.length===1&&window.__taomniExternalOpens[0]===''https://example.invalid/external'')'
+    expect_truthy: true
+    timeout_sec: 10
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- screenshot: browser-local-html.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-TAB-03
+    requirement: Explorer shows a passive sanitized HTML thumbnail and opening it creates exactly one browser local tab without scripts, network or extra tabs.
+    actions:
+    - 11
+    - 16
+    checkpoints:
+    - step: 13
+      expectation: The Explorer thumbnail frame is sandboxed with no permissions.
+    - step: 14
+      expectation: The thumbnail srcdoc is sanitized (no script, event handler or href references) and carries a restrictive CSP.
+    - step: 15
+      expectation: Selecting the row creates no browser tab.
+    - step: 19
+      expectation: Exactly one browser local tab is created.
+    - step: 20
+      expectation: The local-file badge is visible.
+    - step: 21
+      expectation: The read-only html-address shows the report.html path.
+    - step: 22
+      expectation: The local preview frame is an opaque allow-scripts sandbox.
+    - step: 74
+      expectation: Thumbnail and local tab lifecycle raise no runtime errors.
+    results:
+    - 13
+    - 14
+    - 15
+    - 19
+    - 20
+    - 21
+    - 22
+    - 74
+  - id: R2
+    ui_standard:
+    - UI-DLG-04
+    requirement: 'The legacy htmlScripts=false preference is migrated into browser local HTML settings: author scripts do not run, the blocked-network banner and console markers reflect the migrated policy, and the console can be cleared.'
+    actions:
+    - 3
+    - 25
+    - 30
+    checkpoints:
+    - step: 23
+      expectation: Default network policy is blocked.
+    - step: 24
+      expectation: The banner reports page scripts disabled after migration.
+    - step: 26
+      expectation: The minimal nonce bridge still reports local sandbox ready.
+    - step: 27
+      expectation: No author script or resource marker runs with migrated scripts disabled.
+    - step: 28
+      expectation: The legacy preference migration marker records a completed migration.
+    - step: 29
+      expectation: The active local tab keeps scripts disabled and the sandboxed frame after migration.
+    - step: 31
+      expectation: Clearing removes console entries.
+    results:
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+  - id: R3
+    ui_standard:
+    - UI-TAB-03
+    - UI-DST-02
+    requirement: Device presets and zoom change the measured frame, split mode shows the real source, and saving an edit refreshes the preview and persists bytes.
+    actions:
+    - 32
+    - 34
+    - 36
+    - 40
+    - 44
+    - 46
+    - 49
+    - 54
+    checkpoints:
+    - step: 33
+      expectation: Mobile iframe measures 390 CSS px.
+    - step: 35
+      expectation: Tablet iframe measures 768 CSS px.
+    - step: 37
+      expectation: 75 percent zoom measures 576 CSS px.
+    - step: 42
+      expectation: Source split shows the document pane.
+    - step: 43
+      expectation: The source pane contains the real file text.
+    - step: 47
+      expectation: Editing marks the document dirty.
+    - step: 48
+      expectation: The dirty banner explains that preview shows the saved version.
+    - step: 51
+      expectation: Save and refresh clears the dirty banner.
+    - step: 52
+      expectation: Independent fixture byte read matches the saved report.html including the edit marker.
+    - step: 55
+      expectation: Preview-only mode hides the source pane.
+    results:
+    - 33
+    - 35
+    - 37
+    - 42
+    - 43
+    - 47
+    - 48
+    - 51
+    - 52
+    - 55
+  - id: R4
+    ui_standard:
+    - UI-DLG-04
+    requirement: 'An external link from the local page requires parent confirmation: Cancel dispatches nothing, and a confirmed system open dispatches exactly once without adding a tab; reopening the same path reuses the single local tab.'
+    actions:
+    - 57
+    - 62
+    - 67
+    - 69
+    - 70
+    - 79
+    checkpoints:
+    - step: 58
+      expectation: Clicking the external link opens the parent confirmation dialog.
+    - step: 59
+      expectation: Cancel owns initial focus.
+    - step: 60
+      expectation: The dialog shows the destination origin.
+    - step: 61
+      expectation: The dialog shows the full destination URL.
+    - step: 63
+      expectation: Cancel closes the dialog.
+    - step: 64
+      expectation: Cancel dispatched no external open.
+    - step: 65
+      expectation: Cancel created no browser tab.
+    - step: 71
+      expectation: Confirming closes the dialog.
+    - step: 72
+      expectation: A confirmed system open dispatches the URL exactly once in browser mode; the native OS receipt is recorded separately.
+    - step: 73
+      expectation: External confirmation does not add a browser tab.
+    - step: 82
+      expectation: Reopening report.html reuses the single local tab.
+    - step: 83
+      expectation: No duplicate browser tabs exist.
+    - step: 85
+      expectation: External confirmation and reuse leave runtime healthy.
+    results:
+    - 58
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+    - 71
+    - 72
+    - 73
+    - 82
+    - 83
+    - 85
+  visual:
+  - check: Local HTML toolbar, badge, banner, device widths and console layout remain legible in both themes.
+    method: manual
+    reason: Screenshots support visual review; DOM geometry and byte assertions own behavior.
+  native:
+  - check: The packaged WebKitGTK shell renders report.html through the native local protocol, writes the real fixture file and delivers the confirmed link to the OS browser once.
+    method: automated
+    reason: Native run reuses the same fixture bytes, assert_file_open_bytes and host-file checks plus the closedPort/link observers; the confirmed system-open OS receipt needs the native xdg-open observer.
+  - check: Read-only temporary copies (SFTP/mail attachment) and pending restore cards are exercised by TC-FILE-OPEN-049 and TC-BROWSER-005.
+    method: manual
+    reason: This case covers the normal local path; temporary ownership and restart boundaries live in their own cases.

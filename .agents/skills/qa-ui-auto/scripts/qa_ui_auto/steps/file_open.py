@@ -295,3 +295,17 @@ def reveal_tree(ctx: StepContext, args: Any) -> None:
     validate(args)
     if not ctx.dry_run:
         run(ctx, args)
+
+@verb("click_in_frame")
+def click_in_frame(ctx: StepContext, args: Any) -> None:
+    """One trusted pointer click inside a same-page cross-origin frame.
+
+    Browser mode uses Playwright's frame locator. Native uses pointer dispatch
+    at the fixture-known frame-relative `point` because the opaque-origin
+    document is not readable from the host WebView.
+    """
+    if not isinstance(args, dict) or not isinstance(args.get("frame"), str) or not isinstance(args.get("selector"), str):
+        raise StepError("click_in_frame: expected {frame, selector, point?}")
+    if ctx.dry_run:
+        return
+    ctx.page.frame_locator(args["frame"]).locator(args["selector"]).first.click()

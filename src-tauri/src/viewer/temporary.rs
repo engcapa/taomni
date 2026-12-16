@@ -5,7 +5,25 @@ use super::{HARD_BYTES, TempFile};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+
+/// Cleanup hooks run before owned temp dirs are removed. Feature owners such
+/// as the local HTML browser register here so their resource sessions and
+/// in-flight transports stop before their backing copies disappear.
+type ShutdownHook = Box<dyn Fn() + Send + Sync>;
+static SHUTDOWN_HOOKS: LazyLock<Mutex<Vec<ShutdownHook>>> =
+    LazyLock::new(|| Mutex::new(Vec::new()));
+
+pub(crate) fn register_shutdown_hook(hook: impl Fn() + Send + Sync + 'static) -> bool {
+    let mut hooks = SHUTDOWN_HOOKS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if hooks.len() >= 16 {
+        return false;
+    }
+    hooks.push(Box::new(hook));
+    true
+}
 
 pub(super) struct OwnedTemp {
     directory: tempfile::TempDir,
@@ -137,11 +155,19 @@ pub(crate) fn release_temp_token(token: &str) -> Result<(), String> {
 }
 
 pub(crate) fn shutdown() {
+    let hooks = {
+        let mut registered = SHUTDOWN_HOOKS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        std::mem::take(&mut *registered)
+    };
+    for hook in hooks {
+        hook();
+    }
     super::archive::jobs::cancel_all();
     registry()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .clear();
-    super::html::clear();
     super::media_stream::clear();
 }

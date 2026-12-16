@@ -1,4 +1,5 @@
 import { terminalPathMenu } from "./fileLinks";
+import { terminalWebLinkMenu } from "./webLinks";
 import { useCallback, useEffect, type MouseEvent as ReactMouseEvent } from "react";
 import { Terminal } from "@xterm/xterm";
 import { isCustomTerminalTheme, resolveTerminalTheme, type TerminalProfile, type TerminalSyntaxMode } from "../../../lib/terminalProfile";
@@ -145,6 +146,10 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
       { label: "Paste", shortcut: pasteShortcut, onClick: () => void pasteFromClipboard(), disabled: effectiveReadOnly },
       { label: "Find", shortcut: "Ctrl+Shift+F", onClick: openSearch },
       ...(localCwd ? terminalPathMenu(termRef.current, getActiveTerminalSelectionText(), localCwd.current, tabId, setStatusMessage) : []),
+      ...(() => {
+        const webLinks = terminalWebLinkMenu(termRef.current, getActiveTerminalSelectionText(), setStatusMessage, t);
+        return webLinks.length ? [{ label: "", separator: true } as MenuItem, ...webLinks] : [];
+      })(),
       ...(sftpToggle ? [{
         label: t("terminal.sftpFloatingOpen"), testId: "terminal-context-sftp",
         disabled: sftpToggle.open, onClick: sftpToggle.onToggle,

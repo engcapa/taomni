@@ -1,0 +1,256 @@
+id: TC-BROWSER-009
+title: Normal web links default to the built-in browser, switch to the system browser and support one-shot overrides
+description: 'AC-09. Opens table.md from Explorer and clicks its rendered https://example.test table link: the default internal preference creates exactly one browser tab with the target URL and keeps the Markdown document. Settings -> Browser -> Link target switches to system (persisted, modified badge), after which the same click dispatches exactly one system open (browser stub external-opens array; native $BROWSER recorder via browser_site_system_log) without adding a tab. Right-click and Shift+F10 link menus expose internal/system/copy rows; a one-shot internal override opens a second tab without a duplicate system dispatch, and a later normal click still follows the system default. mailto:, attachment authorization and signed Mail combinations remain with TC-BROWSER-012 and existing cases.'
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+- F-FILEOPEN-1
+- F-WS-1
+tags:
+- p0
+- browser
+- links
+- preferences
+fixtures:
+- reset_db
+- file_open_files
+- browser_site
+ui_standard:
+- UI-MNU-08
+- UI-MNU-10
+- UI-OTH-04
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-009
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for: '[data-testid="explorer-file-row"][data-name="table.md"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="table.md"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- assert_text:
+    selector: '[data-testid="markdown-editor"]'
+    contains: Live table
+- assert_visible: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+- click: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_visible: '[data-testid="browser-tab"][data-active="true"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('example.test')
+    expect_truthy: true
+    timeout_sec: 10
+- assert_system_open:
+    url: https://example.test/
+    log: ${fixture.browser_site_system_log}
+    count: 0
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- assert_text:
+    selector: '[data-testid="markdown-editor"]'
+    contains: Live table
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- wait_for: '[data-testid="browser-link-target"]'
+- assert_attribute:
+    selector: '[data-testid="browser-link-default-internal"]'
+    name: aria-checked
+    equals: 'true'
+- click: '[data-testid="browser-link-default-system"]'
+- wait_for: '[data-testid="browser-link-default-system"][aria-checked="true"]'
+- assert_visible: '[data-testid="browser-settings-modified-links"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-link-default-system"]').getAttribute('aria-checked')==='true'&&!!document.querySelector('[data-testid\u003d"browser-settings-modified-links"]')
+    expect_truthy: true
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- click: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+- assert_system_open:
+    url: https://example.test/
+    log: ${fixture.browser_site_system_log}
+    count: 1
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_system_open:
+    url: https://example.test/
+    log: ${fixture.browser_site_system_log}
+    count: 1
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- right_click: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+- wait_for: '[data-testid="context-menu-item-web-open-internal"]'
+- assert_visible: '[data-testid="context-menu-item-web-open-system"]'
+- assert_visible: '[data-testid="context-menu-item-web-copy-link"]'
+- click: '[data-testid="context-menu-item-web-open-internal"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_system_open:
+    url: https://example.test/
+    log: ${fixture.browser_site_system_log}
+    count: 1
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- press:
+    selector: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+    key: Shift+F10
+- assert_visible: '[data-testid="context-menu-item-web-open-internal"]'
+- assert_visible: '[data-testid="context-menu-item-web-open-system"]'
+- assert_visible: '[data-testid="context-menu-item-web-copy-link"]'
+- press:
+    key: Escape
+- assert_not_visible: '[data-testid="context-menu-item-web-open-system"]'
+- click: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+- assert_system_open:
+    url: https://example.test/
+    log: ${fixture.browser_site_system_log}
+    count: 2
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- screenshot: browser-link-target.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-MNU-08
+    requirement: 'A Markdown table link defaults to the built-in browser: it creates one browser tab with the target address, keeps the Markdown document, and dispatches no system open.'
+    actions:
+    - 14
+    - 20
+    checkpoints:
+    - step: 13
+      expectation: The rendered Markdown table exposes the safe link anchor.
+    - step: 16
+      expectation: Clicking the link creates exactly one browser tab.
+    - step: 17
+      expectation: The link opens a single active built-in browser tab targeting the host (native unreachable host shows its trusted error page; the address bar is authoritative).
+    - step: 18
+      expectation: The address bar shows the target URL.
+    - step: 19
+      expectation: No system-browser open was dispatched.
+    - step: 22
+      expectation: Returning to Explorer keeps the Markdown document intact.
+    results:
+    - 13
+    - 16
+    - 17
+    - 18
+    - 19
+    - 22
+  - id: R2
+    ui_standard:
+    - UI-MNU-08
+    - UI-OTH-04
+    requirement: The browser link-target preference switches to system in settings, persists, and makes a normal link click dispatch to the system browser exactly once without adding a tab.
+    actions:
+    - 28
+    - 34
+    checkpoints:
+    - step: 27
+      expectation: The initial default target is the built-in browser.
+    - step: 29
+      expectation: Choosing system updates the radio state.
+    - step: 30
+      expectation: The links section shows its modified badge.
+    - step: 31
+      expectation: The links preference remains saved (system is selected and the modified badge is shown).
+    - step: 35
+      expectation: Clicking the link dispatches exactly one system open.
+    - step: 36
+      expectation: The shell does not switch to the browser surface for a system open.
+    - step: 39
+      expectation: The earlier single browser tab remains the only tab.
+    results:
+    - 27
+    - 29
+    - 30
+    - 31
+    - 35
+    - 36
+    - 39
+  - id: R3
+    ui_standard:
+    - UI-MNU-08
+    - UI-MNU-10
+    requirement: Right-click and Shift+F10 expose the shared link menu; a one-shot internal override opens a second browser tab without a system dispatch, and later normal clicks keep the system default.
+    actions:
+    - 43
+    - 47
+    - 53
+    - 59
+    checkpoints:
+    - step: 44
+      expectation: Right-clicking the link opens the shared link menu with the internal-browser row.
+    - step: 45
+      expectation: The menu offers the system-browser row.
+    - step: 46
+      expectation: The menu offers the copy-link row.
+    - step: 49
+      expectation: The one-shot internal override opens a second browser tab.
+    - step: 50
+      expectation: The one-shot internal override does not also dispatch a system open.
+    - step: 54
+      expectation: Shift+F10 opens the same link menu with the internal-browser row.
+    - step: 55
+      expectation: The keyboard menu offers the system-browser row.
+    - step: 56
+      expectation: The keyboard menu offers the copy-link row.
+    - step: 58
+      expectation: Escape dismisses the keyboard link menu.
+    - step: 60
+      expectation: After the single overrides, a normal click still uses the persisted system default.
+    - step: 64
+      expectation: The system default adds no further browser tabs.
+    - step: 66
+      expectation: The link dispatch flows leave runtime healthy.
+    results:
+    - 44
+    - 45
+    - 46
+    - 49
+    - 50
+    - 54
+    - 55
+    - 56
+    - 58
+    - 60
+    - 64
+    - 66
+  visual:
+  - check: The Markdown table link, shared link menu and link-target radio remain legible in both themes.
+    method: manual
+    reason: Screenshots support visual review; DOM menu items and dispatch counts own behavior.
+  native:
+  - check: In the packaged WebKitGTK shell, the normal link click opens a real browser page and the system target reaches the isolated $BROWSER recorder once per dispatch; native link-target persistence is stored by Core.
+    method: automated
+    reason: Native assertions use the same log-based assert_system_open, the browser_site $BROWSER recorder and setting state; the $BROWSER observer is validated when the native QA binary runs.
+  - check: mailto:, attachment authorization, relative file links and signed Mail combinations are not part of this case.
+    method: manual
+    reason: TC-BROWSER-012 and the existing terminal/Markdown cases own those preserved paths.

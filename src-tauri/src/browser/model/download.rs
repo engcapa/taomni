@@ -1,0 +1,158 @@
+//! Download task, offer, decision and delta projections.
+
+use super::BrowserError;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadState {
+    Choosing,
+    Connecting,
+    Downloading,
+    Verifying,
+    Completed,
+    Pausing,
+    Paused,
+    Cancelling,
+    Cancelled,
+    Failed,
+    NeedsSource,
+    RestartRequired,
+}
+
+impl DownloadState {
+    pub fn is_active(self) -> bool {
+        matches!(
+            self,
+            Self::Choosing
+                | Self::Connecting
+                | Self::Downloading
+                | Self::Verifying
+                | Self::Pausing
+                | Self::Paused
+                | Self::Cancelling
+        )
+    }
+
+    pub fn is_terminal(self) -> bool {
+        matches!(
+            self,
+            Self::Completed | Self::Cancelled | Self::Failed | Self::NeedsSource | Self::RestartRequired
+        )
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadVerifier {
+    /// `etag`, `lastModified` or `none`.
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+impl Default for DownloadVerifier {
+    fn default() -> Self {
+        Self {
+            kind: "none".into(),
+            value: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadTask {
+    pub id: String,
+    pub file_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_host: Option<String>,
+    pub state: DownloadState,
+    pub received_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub percent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes_per_second: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eta_seconds: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actual_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checksum_kind: Option<String>,
+    pub verifier: DownloadVerifier,
+    pub can_pause: bool,
+    pub can_resume: bool,
+    pub can_cancel: bool,
+    pub can_retry: bool,
+    pub can_cleanup: bool,
+    pub route: String,
+    pub route_changed: bool,
+    pub restarted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<BrowserError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restart_reason: Option<String>,
+    pub created_at: u64,
+    pub updated_at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<u64>,
+    pub version: u64,
+}
+
+/// A short-lived native download offer. No URL is exposed to the renderer.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadOffer {
+    pub offer_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab_id: Option<String>,
+    pub suggested_name: String,
+    pub size: Option<u64>,
+    pub mime: Option<String>,
+    /// `managed-get` or `native-response`.
+    pub kind: String,
+    pub created_at: u64,
+    pub expires_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadDecision {
+    pub decision_id: String,
+    /// `overwrite`, `cleanup` or `restart`.
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offer_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadDelta {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task: Option<DownloadTask>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offer: Option<DownloadOffer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision: Option<DownloadDecision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removed_task_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removed_offer_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removed_decision_id: Option<String>,
+}
+

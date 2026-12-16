@@ -151,6 +151,9 @@ export function defaultCapabilitiesForEditor(
         canSwitchToCode: true,
       };
     case "html":
+      // Compatibility only: local HTML previews live in browser local tabs and
+      // never create workspace entries/sessions. Kept so legacy records that
+      // still resolve to `EditorKind: "html"` remain type-safe.
       return {
         canEdit: false,
         supportsMultiView: true,

@@ -1,7 +1,7 @@
 //! Local viewer IPC stays on blocking workers; handlers never own UI state.
 use crate::state::AppState;
 use crate::viewer::{
-    self, BytesData, FileStat, HtmlSession, SavedImage, TempFile, TextChunk, TextData, WriteAck,
+    self, BytesData, FileStat, SavedImage, TempFile, TextChunk, TextData, WriteAck,
 };
 use tauri::{Manager, State, Window};
 
@@ -456,45 +456,6 @@ async fn viewer_save_pasted_image(
 }
 
 #[tauri::command]
-async fn viewer_html_open(
-    webview: tauri::Webview,
-    path: String,
-    allow_network: bool,
-    allow_scripts: Option<bool>,
-    proxy_mode: Option<String>,
-    custom_proxy: Option<crate::proxy::AppProxyConfig>,
-) -> Result<HtmlSession, String> {
-    let owner = webview.label().to_string();
-    let app = webview.app_handle().clone();
-    on_worker(move || {
-        let proxy = if allow_network {
-            viewer::resolve_preview_proxy(
-                &app.state::<crate::state::AppState>(),
-                proxy_mode.as_deref().unwrap_or("app"),
-                custom_proxy,
-            )
-            .map_err(|error| format!("permission: {error}"))?
-        } else {
-            None
-        };
-        viewer::open_html(
-            &path,
-            allow_network,
-            allow_scripts.unwrap_or(true),
-            &owner,
-            proxy.as_ref(),
-        )
-    })
-    .await
-}
-
-#[tauri::command]
-async fn viewer_html_close(webview: tauri::Webview, token: String) -> Result<(), String> {
-    let owner = webview.label().to_string();
-    on_worker(move || viewer::close_html(&token, &owner)).await
-}
-
-#[tauri::command]
 async fn viewer_markdown_image(
     webview: tauri::Webview,
     url: String,
@@ -598,8 +559,6 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_write_text"
             | "viewer_read_text_chunk"
             | "viewer_save_pasted_image"
-            | "viewer_html_open"
-            | "viewer_html_close"
             | "viewer_markdown_image"
             | "viewer_markdown_image_cancel"
             | "viewer_drawio_renderer_url"
@@ -638,8 +597,6 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer::viewer_write_text,
         crate::commands::viewer::viewer_read_text_chunk,
         crate::commands::viewer::viewer_save_pasted_image,
-        crate::commands::viewer::viewer_html_open,
-        crate::commands::viewer::viewer_html_close,
         crate::commands::viewer::viewer_markdown_image,
         crate::commands::viewer::viewer_markdown_image_cancel,
         crate::commands::viewer::viewer_drawio_renderer_url,

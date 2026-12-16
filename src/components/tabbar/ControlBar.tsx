@@ -5,6 +5,7 @@ import {
   Download,
   FileText,
   FolderOpen,
+  Globe,
   HelpCircle,
   Menu,
   Inbox,
@@ -83,6 +84,8 @@ interface ControlBarProps {
   onOpenGlobalSearch?: () => void;
   /** Receives the DOM node that hosts the active tab's contextual actions. */
   slotRef: (el: HTMLDivElement | null) => void;
+  /** Receives the browser tab-strip mount point (browser mode only). */
+  onBrowserTabStripHost?: (el: HTMLDivElement | null) => void;
 }
 export function ControlBar({
   activeTabClosable,
@@ -104,6 +107,7 @@ export function ControlBar({
   leftSidebarCollapsed = false,
   onOpenGlobalSearch,
   slotRef,
+  onBrowserTabStripHost,
 }: ControlBarProps) {
   const ctx = useContextMenu();
   const menuHost = useMainRailHostStore((s) => s.menuHost);
@@ -133,9 +137,11 @@ export function ControlBar({
     const mode = useAppStore.getState().activeSideTab;
     const canCloseActiveTab = mode === "workspaces"
       ? !!workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.closable
-      : mode === "explorer" || isDocumentWorkspace(mode)
-        ? !!activeExplorerTab(mode === "explorer" ? undefined : mode)?.closable
-        : activeTabClosable;
+      : mode === "browser"
+        ? true
+        : mode === "explorer" || isDocumentWorkspace(mode)
+          ? !!activeExplorerTab(mode === "explorer" ? undefined : mode)?.closable
+          : activeTabClosable;
     const importExportItems: MenuItem[] = [
       {
         label: t("menu.importSessions"),
@@ -226,6 +232,7 @@ export function ControlBar({
           { label: t("tabs.mailUnified"), testId: "context-menu-item-mail-unified", icon: <Inbox className="w-3 h-3" />, onClick: () => onCommand("mail-unified") },
           { label: t("menu.mfa"), testId: "context-menu-item-mfa", icon: <KeyRound className="w-3 h-3" />, onClick: () => onCommand("mfa") },
           { label: t("menu.calculator"), testId: "context-menu-item-calculator", icon: <Calculator className="w-3 h-3" />, onClick: () => onCommand("calculator") },
+          { label: t("menu.browser"), testId: "context-menu-item-browser", icon: <Globe className="w-3 h-3" />, onClick: () => onCommand("browser") },
           { label: t("menu.networkTools"), testId: "context-menu-item-network-tools", icon: <Wrench className="w-3 h-3" />, onClick: () => onCommand("tools") },
         ],
         onClick: () => {},
@@ -252,7 +259,7 @@ export function ControlBar({
       {ctx.render}
       {previewNode}
       <div className="flex items-center gap-1 px-1.5 shrink-0">
-        {activeSideTab !== "home" && activeSideTab !== "explorer" && !isDocumentWorkspace(activeSideTab) && <BarButton
+        {activeSideTab !== "home" && activeSideTab !== "explorer" && activeSideTab !== "browser" && !isDocumentWorkspace(activeSideTab) && <BarButton
           testId="toggle-left-sidebar"
           title={`${t("platform.toggleLeftSidebar")} (${IS_MAC ? "Cmd+B" : "Ctrl+B"})`}
           icon={leftSidebarCollapsed ? <PanelRight className="w-4 h-4" /> : <PanelLeft className="w-4 h-4" />}
@@ -267,7 +274,17 @@ export function ControlBar({
         )}
       </div>
       <div className="min-w-0 flex-1 self-stretch">
-        {activeSideTab === "workspaces" ? (
+        {/* Stable portal host. BrowserChrome portals its tab strip here; React
+            must never unmount this node while a portal still references it, so
+            it stays mounted (hidden) outside Browser mode. Switching modes
+            unmounts the portal first and cannot race removeChild on the host. */}
+        <div
+          data-testid="browser-tab-strip-host"
+          ref={onBrowserTabStripHost}
+          hidden={activeSideTab !== "browser"}
+          className={activeSideTab === "browser" ? "min-w-0 flex-1 h-full" : "hidden"}
+        />
+        {activeSideTab === "browser" ? null : activeSideTab === "workspaces" ? (
           <div className="flex h-full min-w-0 items-center gap-1">
             <WorkspaceTabStrip />
           </div>
@@ -290,11 +307,13 @@ export function ControlBar({
       {/* Update hint sits just left of the tab-action group (centre-right of the
           bar). It only appears once a new version is staged. */}
       <UpdateHint />
-      <PlatformToolbarActions onOpenSearch={onOpenGlobalSearch} slotRef={slotRef} onDetachActiveTab={onDetachActiveTab}>
-        {(activeSideTab === "sessions" || activeSideTab === "tools" || activeSideTab === "taoffice-mail") && <TabMore onDetachActiveTab={onDetachActiveTab} />}
-        {activeSideTab === "workspaces" && <WorkspaceTabsFilter />}
-        {activeSideTab === "explorer" && <ExplorerTabsFilter />}
-      </PlatformToolbarActions>
+      {activeSideTab !== "browser" && (
+        <PlatformToolbarActions onOpenSearch={onOpenGlobalSearch} slotRef={slotRef} onDetachActiveTab={onDetachActiveTab}>
+          {(activeSideTab === "sessions" || activeSideTab === "tools" || activeSideTab === "taoffice-mail") && <TabMore onDetachActiveTab={onDetachActiveTab} />}
+          {activeSideTab === "workspaces" && <WorkspaceTabsFilter />}
+          {activeSideTab === "explorer" && <ExplorerTabsFilter />}
+        </PlatformToolbarActions>
+      )}
       {!IS_MAC && <WindowControls onClose={onCloseWindow} />}
     </div>
   );

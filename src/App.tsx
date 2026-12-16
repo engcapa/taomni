@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { VoiceSettingsDialog } from "./components/voice/VoiceSettingsDialog";
 import { installTooltips } from "./components/ui/Tooltip";
 import { MainLayout } from "./layouts/MainLayout";
@@ -39,6 +39,27 @@ import { VaultGateProvider } from "./lib/vaultGate";
 import { StartupVaultUnlockGate } from "./components/vault/StartupVaultUnlockGate";
 import { DEFAULT_TERMINAL_PROFILE } from "./lib/terminalProfile";
 import { PluginDetachedWindow } from "./components/plugins/PluginDetachedWindow";
+import { detectBrowserRoute } from "./lib/browser/browserWindow";
+import { useT } from "./lib/i18n";
+
+// The detached browser window is a separate lazy chunk: a normal app launch
+// never downloads the browser UI before the user opens Browser (design §4.2).
+const BrowserDetachedWindow = lazy(() =>
+  import("./components/browser/BrowserDetachedWindow").then((module) => ({ default: module.BrowserDetachedWindow })),
+);
+
+function BrowserWindowFallback() {
+  const t = useT();
+  return (
+    <div
+      data-testid="browser-window-loading"
+      role="status"
+      className="flex h-full min-h-0 items-center justify-center text-ui-body text-[var(--taomni-text-muted)]"
+    >
+      {t("browser.detached.loading")}
+    </div>
+  );
+}
 
 function App() {
   const uiFontFamily = useAppStore((s) => s.uiFontFamily);
@@ -146,8 +167,18 @@ function App() {
   if (isScreenshotQaFixtureWindow() || overlayHash.startsWith("#screenshot-qa-")) {
     return <ScreenshotQaFixture route={overlayHash.replace("#screenshot-qa-", "")} />;
   }
-  const detachedSftpId = detectDetachedSftpRoute();
-  if (detachedSftpId) {
+  // Detached browser windows use their own route (`#browser=<id>` /
+  // `?browser=<id>`) and never touch the generic localStorage handoff store,
+  // RDP approvals or the detach/reattach channel.
+  const browserRoute = detectBrowserRoute();
+  const detachedSftpId = browserRoute ? null : detectDetachedSftpRoute();
+  if (browserRoute) {
+    content = (
+      <Suspense fallback={<BrowserWindowFallback />}>
+        <BrowserDetachedWindow id={browserRoute.id} />
+      </Suspense>
+    );
+  } else if (detachedSftpId) {
     content = <SftpDetachedWindow sessionId={detachedSftpId} />;
   } else {
     const detachedRoute = detectDetachedRoute();

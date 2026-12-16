@@ -87,6 +87,7 @@ export interface MailClientViewProps {
   loadMoreMessages: () => Promise<void>;
   showReaderMenu: (event: ReactMouseEvent, message: MailMessageHeader | null) => void;
   handleAiAction: (action: AiAction) => Promise<void>;
+  onWebLinkError?: (message: string) => void;
   selectedBody: import("../../../../../src/lib/mail").MailMessageBody | null;
   selectedHasRemoteImages: boolean;
   selectedMessageRemoteKey: string | null;
@@ -173,6 +174,7 @@ export function MailClientView(props: MailClientViewProps) {
     loadMoreMessages,
     showReaderMenu,
     handleAiAction,
+    onWebLinkError,
     selectedBody,
     selectedHasRemoteImages,
     selectedMessageRemoteKey,
@@ -499,6 +501,7 @@ export function MailClientView(props: MailClientViewProps) {
               openReplyAll={composerOwner.openReplyAll}
               openMessagePopup={messageTabsOwner.openMessagePopup}
               handleAiAction={handleAiAction}
+              onWebLinkError={onWebLinkError}
               info={info}
               selectedBody={selectedBody}
               selectedHasRemoteImages={selectedHasRemoteImages}

@@ -46,6 +46,26 @@ it("keeps Explorer rail-only for the View-menu sidebar toggle", async () => {
   expect(useAppStore.getState().sidebarCollapsed).toBe(true);
 });
 
+it("keeps Browser rail-only for the View-menu toggle and publishes the browser tab-strip host", async () => {
+  localStorage.clear();
+  useAppStore.setState({ mergeToolWindowRail: false, activeSideTab: "sessions", sidebarCollapsed: false, tabs: [], activeTabId: null });
+  const { result } = renderHook(() => useMainLayoutState({}));
+  await act(async () => {});
+  act(() => useAppStore.getState().setActiveSideTab("browser"));
+  expect(useAppStore.getState().sidebarCollapsed).toBe(true);
+  act(() => result.current.toggleSidebar());
+  expect(useAppStore.getState().sidebarCollapsed).toBe(true);
+
+  expect(result.current.browserTabStripHost).toBeNull();
+  const host = document.createElement("div");
+  act(() => result.current.setBrowserTabStripHost(host));
+  expect(result.current.browserTabStripHost).toBe(host);
+
+  // Returning to Sessions restores the expandable navigator.
+  act(() => useAppStore.getState().setActiveSideTab("sessions"));
+  expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+});
+
 it("reads active platform menu ownership without rendering the shell on file activation", async () => {
   localStorage.clear();
   useWorkspacePlatformStore.getState().reloadFromStorage();

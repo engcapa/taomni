@@ -87,16 +87,6 @@ export function viewerWriteText(options: { path: string; content: string; encodi
 export function viewerSavePastedImage(options: { docPath: string; dir: string; fileName: string; bytes: number[] }): Promise<{ path: string; relativePath: string }> {
   return invoke("viewer_save_pasted_image", options);
 }
-export interface ViewerHtmlNetworkOptions {
-  proxyMode: "app" | "custom" | "none";
-  customProxy?: import("./ipc/proxy").AppProxyConfig;
-}
-export function viewerHtmlOpen(path: string, allowNetwork: boolean, allowScripts = true, network?: ViewerHtmlNetworkOptions): Promise<{ url: string; token: string }> {
-  return invoke("viewer_html_open", { path, allowNetwork, allowScripts, proxyMode: network?.proxyMode ?? "app", customProxy: network?.customProxy });
-}
-export function viewerHtmlClose(token: string): Promise<void> {
-  return invoke("viewer_html_close", { token });
-}
 export function viewerCreateTemp(fileName: string, bytes: number[] | Uint8Array): Promise<ViewerTemp> {
   if (bytes instanceof Uint8Array && isTauriRuntime()) {
     return invoke("viewer_document_temp_binary", bytes, { headers: { "x-document-name": encodeURIComponent(fileName) } });

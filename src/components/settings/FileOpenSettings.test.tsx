@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./AppProxyPanel", () => ({ AppProxyPanel: ({ value, onSave }: { value: { host: string }; onSave: (value: object) => Promise<void> }) => <input data-testid="feature-custom-proxy-host" value={value.host} onChange={(event) => { void onSave({ ...value, host: event.target.value }); }} /> }));
 import { setLocale } from "../../lib/i18n";
 import { FILE_OPEN_PREFERENCES_KEY, resetFileOpenPreferences, useFileOpenPreferences } from "../../lib/openFile/preferences";
+import { clearPendingSettingsSection, consumePendingSettingsSection } from "../../lib/settingsNavigation";
 import { FileOpenSettings } from "./FileOpenSettings";
 
-beforeEach(() => { setLocale("en"); resetFileOpenPreferences(); });
+beforeEach(() => { setLocale("en"); resetFileOpenPreferences(); clearPendingSettingsSection(); });
 afterEach(() => cleanup());
 
 describe("global file-opening settings", () => {
@@ -15,18 +16,16 @@ describe("global file-opening settings", () => {
     fireEvent.change(screen.getByTestId("file-open-association-svg"), { target: { value: "workspace" } });
     fireEvent.change(screen.getByTestId("file-open-image-dir"), { target: { value: "images" } });
     fireEvent.change(screen.getByTestId("file-open-image-template"), { target: { value: "paste-{date}-{time}.png" } });
-    fireEvent.change(screen.getByTestId("file-open-html-network"), { target: { value: "ask" } });
-    fireEvent.click(screen.getByTestId("file-open-html-scripts"));
     fireEvent.click(screen.getByTestId("file-open-convert-tables"));
     fireEvent.click(screen.getByTestId("file-open-wrap"));
     fireEvent.change(screen.getByTestId("file-open-font-size"), { target: { value: "16" } });
     expect(JSON.parse(localStorage.getItem(FILE_OPEN_PREFERENCES_KEY)!)).toMatchObject({
       defaultHandler: "system", associations: { svg: "workspace" }, markdownImageDir: "images",
-      markdownImageTemplate: "paste-{date}-{time}.png", htmlNetwork: "ask", htmlScripts: false,
+      markdownImageTemplate: "paste-{date}-{time}.png",
       convertTables: false, wrap: false, fontSize: 16,
     });
     fireEvent.click(screen.getByTestId("file-open-settings-reset"));
-    expect(useFileOpenPreferences.getState()).toMatchObject({ defaultHandler: "taomni", associations: {}, markdownImageDir: "assets", htmlScripts: true, wrap: true, fontSize: 13 });
+    expect(useFileOpenPreferences.getState()).toMatchObject({ defaultHandler: "taomni", associations: {}, markdownImageDir: "assets", wrap: true, fontSize: 13 });
     expect(screen.getByTestId("file-open-default-taomni")).toHaveAttribute("aria-checked", "true");
   });
 
@@ -57,16 +56,19 @@ describe("global file-opening settings", () => {
     expect(screen.getByTestId("file-open-association-text")).toHaveValue("mixed");
   });
 
-  it("persists independent proxy modes without changing application proxy settings", () => {
+  it("moves local HTML policy out of file associations and links to Settings → Browser → Local HTML", () => {
     localStorage.setItem("taomni.appProxy", "unchanged");
     render(<FileOpenSettings />);
-    expect(screen.getByTestId("html-preview-proxy-mode")).toHaveValue("app");
-    fireEvent.change(screen.getByTestId("html-preview-proxy-mode"), { target: { value: "custom" } });
-    fireEvent.change(screen.getByTestId("feature-custom-proxy-host"), { target: { value: "feature.proxy" } });
-    fireEvent.change(screen.getByTestId("html-preview-proxy-mode"), { target: { value: "none" } });
-    expect(useFileOpenPreferences.getState()).toMatchObject({ htmlProxyMode: "none", htmlCustomProxy: { host: "feature.proxy" } });
-    fireEvent.change(screen.getByTestId("html-preview-proxy-mode"), { target: { value: "custom" } });
-    expect(screen.getByTestId("feature-custom-proxy-host")).toHaveValue("feature.proxy");
+    // The old script/network/proxy controls now live under Browser settings.
+    expect(screen.queryByTestId("file-open-html-scripts")).toBeNull();
+    expect(screen.queryByTestId("file-open-html-network")).toBeNull();
+    expect(screen.queryByTestId("html-preview-proxy-mode")).toBeNull();
+    expect(screen.queryByTestId("feature-custom-proxy-host")).toBeNull();
+    // File association for local HTML files stays, now labelled as the built-in browser.
+    expect(screen.getByTestId("file-open-association-html")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Built-in browser \(local file\)/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("file-open-local-html-settings"));
+    expect(consumePendingSettingsSection()).toEqual({ id: "browser-local-html", presetId: null });
     expect(localStorage.getItem("taomni.appProxy")).toBe("unchanged");
   });
   it("uses the reviewed Chinese prototype labels", () => {
@@ -74,6 +76,8 @@ describe("global file-opening settings", () => {
     render(<FileOpenSettings />);
     expect(screen.getByRole("heading", { name: "文件与打开方式" })).toBeInTheDocument();
     expect(screen.getByText("Ctrl/⌘ + 双击 取另一种")).toBeInTheDocument();
-    expect(screen.getByText("在隔离沙盒中运行")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "本地 HTML" })).toBeInTheDocument();
+    expect(screen.getByTestId("file-open-local-html-settings")).toHaveTextContent("打开浏览器本地 HTML 设置");
+    expect(screen.getByRole("option", { name: /内置浏览器（本地文件）/ })).toBeInTheDocument();
   });
 });

@@ -1,6 +1,7 @@
 import {
   Boxes,
   FolderOpen,
+  Globe,
   Home,
   KeyRound,
   MessageSquare,
@@ -26,6 +27,7 @@ import { LanguageSwitcher } from "../window/LanguageSwitcher";
 import { useAppThemeI18nLabel } from "../../lib/i18n/labels";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { useExplorerStore } from "../../stores/explorerStore";
+import { openBrowserHome } from "../../lib/browser/openBrowser";
 
 import { OfficeWorkspaceDrawer } from "./OfficeWorkspaceDrawer";
 
@@ -83,12 +85,24 @@ export function PrimaryNavigationRail({
     { mode: "home", testId: "nav-mode-home", label: t("platform.home"), icon: <Home /> },
     { mode: "workspaces", testId: "nav-mode-workspaces", label: t("platform.workspaces"), icon: <Boxes /> },
     { mode: "sessions", testId: "side-tab-sessions", label: t("sidebar.sideTabSessions"), icon: <PanelsTopLeft /> },
+    { mode: "browser", testId: "side-tab-browser", label: t("sidebar.sideTabBrowser"), icon: <Globe /> },
     { mode: "explorer", testId: "side-tab-explorer", label: t("menu.fileExplorer"), icon: <FolderOpen /> },
     { mode: "notepad", testId: "side-tab-notepad", label: "Tao Notepad", icon: <NotebookPen /> },
     { mode: "tools", testId: "side-tab-tools", label: t("sidebar.sideTabTools"), icon: <Wrench /> },
   ];
 
   const activateMode = (mode: PrimaryNavMode, clickCount = 0) => {
+    if (mode === "browser") {
+      // Every entry point shares the same Core request. Core adds/reuses the
+      // single page group and focuses the owning window; only a main-window
+      // `opened` disposition switches the main surface (see openBrowserHome).
+      // Double-clicks repeat the idempotent request and never create a page.
+      if (clickCount > 1) return;
+      void openBrowserHome("primary-rail").catch((error) => {
+        useAppStore.getState().setStatusMessage(error instanceof Error ? error.message : String(error));
+      });
+      return;
+    }
     if (mode === "explorer") {
       // Explorer is rail-only (U6): never expand the left navigator for it.
       if (hasExplorerTabs) setActiveSideTab("explorer");
@@ -159,7 +173,7 @@ export function PrimaryNavigationRail({
               onClick={(event) => activateMode(entry.mode, event.detail)}
               onDoubleClick={(event) => {
                 event.preventDefault();
-                if (entry.mode !== "explorer") setSidebarCollapsed(true);
+                if (entry.mode !== "explorer" && entry.mode !== "browser") setSidebarCollapsed(true);
               }}
             />
             {entry.mode === "notepad" && <OfficeWorkspaceDrawer showNames={showNames} />}

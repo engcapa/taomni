@@ -30,13 +30,13 @@ describe("shared WebView guards", () => {
     window.addEventListener("keydown", featureHandler);
     for (const options of [{ key: "F5" }, { key: "r", ctrlKey: true }, { key: "R", metaKey: true, shiftKey: true }]) {
       const event = new KeyboardEvent("keydown", { ...options, bubbles: true, cancelable: true });
-      window.dispatchEvent(event);
+      document.body.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
     }
     expect(featureHandler).toHaveBeenCalledTimes(3);
     unmount();
     const after = new KeyboardEvent("keydown", { key: "F5", cancelable: true });
-    window.dispatchEvent(after);
+    document.body.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);
     window.removeEventListener("keydown", featureHandler);
   });
@@ -63,9 +63,34 @@ describe("shared WebView guards", () => {
     vi.stubEnv("PROD", false);
     const { unmount } = renderHook(useWebviewGuards);
     const event = new KeyboardEvent("keydown", { key: "F5", cancelable: true });
-    window.dispatchEvent(event);
+    document.body.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
     expect(contextMenu(document.body).defaultPrevented).toBe(false);
     unmount();
+  });
+
+  it("yields production reload keys to a browser surface that consumes them on window capture first", () => {
+    vi.stubEnv("PROD", true);
+    const { unmount } = renderHook(useWebviewGuards);
+    // BrowserChrome registers its window-capture shortcut handler when the
+    // browser mounts (after this guard). Simulate it owning the stroke by
+    // stopping propagation without preventing default; the shell guard on
+    // document capture must never run for that event.
+    const browserOwned = (event: KeyboardEvent) => {
+      if (event.key === "F5" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r")) {
+        event.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener("keydown", browserOwned, { capture: true });
+    try {
+      for (const options of [{ key: "F5" }, { key: "r", ctrlKey: true }]) {
+        const event = new KeyboardEvent("keydown", { ...options, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+    } finally {
+      window.removeEventListener("keydown", browserOwned, { capture: true });
+      unmount();
+    }
   });
 });

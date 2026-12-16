@@ -8,7 +8,7 @@ import type { MarkdownAssets } from "./markdownOwner";
 import { readFileMarkdownImage } from "../../../lib/markdownRemoteImages";
 import { DEFAULT_DRAWIO_OPTIONS, markdownDrawio, type DrawioExportDocument } from "./drawioExport";
 import { drawioLink } from "./drawioCodec";
-import { openExternalUrl } from "../../../lib/sftp";
+import { openWebLink } from "../../../lib/browser/openWebLink";
 
 export interface MarkdownExportResult { path?: string; openPath?: string; status: "saved" | "copied" | "print-opened" | "cancelled" | "opened"; drawio?: Omit<DrawioExportDocument, "xml"> }
 
@@ -106,7 +106,10 @@ export async function exportMarkdown(
     }
     await generate();
     const link = drawioLink(output!.xml);
-    if (kind === "drawio-open") await openExternalUrl(link);
+    if (kind === "drawio-open") {
+      const opened = await openWebLink({ href: link, source: "markdown" });
+      if (!opened.ok) throw new Error(opened.error);
+    }
     else await writeText(link);
     return { status: kind === "drawio-open" ? "opened" : "copied", drawio: { pages: output!.pages, nativeDiagrams: output!.nativeDiagrams, fallbackDiagrams: output!.fallbackDiagrams } };
   }

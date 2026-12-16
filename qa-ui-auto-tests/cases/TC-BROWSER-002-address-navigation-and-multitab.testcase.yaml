@@ -1,0 +1,262 @@
+id: TC-BROWSER-002
+title: Browser address bar, navigation, errors and multi-tab lifecycle
+description: >-
+  AC-02. Drives real HTTP navigation through the address bar against the
+  controlled browser_site origin: scheme defaults, history/redirect/History API,
+  HTTP error bodies, a refused connection with retry, slow load cancellation,
+  new-tab/close/reopen succession, script pop-up blocking and invalid-address
+  errors that never navigate or become a search. Search-template encoding is
+  covered by the URL policy unit tests and the browser-mode search case.
+modes: [browser, native]
+covers: [F-BROWSER-1]
+tags: [p0, browser, navigation, regression]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-INP-06, UI-TAB-02, UI-TAB-05, UI-SRF-02]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-002
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('/a')
+    expect_truthy: true
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/b
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- click: '[data-testid="browser-back"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="browser-forward"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/redirect
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.endsWith('/b')
+    expect_truthy: true
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/history
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('/history/step2')
+    expect_truthy: true
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/title-late
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Late Title
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/error
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Server Error
+- assert_not_visible: '[data-testid="browser-error"]'
+- click: '[data-testid="browser-new-tab"]'
+- assert_focus_on: '[data-testid="browser-address"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/docs
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- click: '[data-testid="browser-tab"]:not([data-active="true"])'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Server Error
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait: 0.5
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-home"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_focus_on: '[data-testid="browser-address"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-reopen"]'
+- click: '[data-testid="browser-menu-reopen"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/slow
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-stop"]'
+- click: '[data-testid="browser-stop"]'
+- wait_for: '[data-testid="browser-reload"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: http://127.0.0.1:${fixture.browser_site_closed_port}/
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-error"]'
+- assert_visible: '[data-testid="browser-retry"]'
+- click: '[data-testid="browser-retry"]'
+- wait_for: '[data-testid="browser-error"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/popup
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-notice"][data-notice-code="popup-blocked"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: javascript:alert(1)
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-address-error"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value === 'javascript:alert(1)'
+    expect_truthy: true
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: https://user:pass@example.org/
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-address-error"]'
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Escape
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: git 合并分支
+- wait_for: '[data-testid="browser-address-search-hint"]'
+- assert_not_visible: '[data-testid="browser-address-error"]'
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Escape
+- assert_no_runtime_errors: null
+- screenshot: browser-navigation.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard: [UI-INP-06]
+    requirement: Submitting explicit URLs navigates once, and redirects, History API updates, late titles and legitimate HTTP error bodies are reflected in committed state without a trusted error page.
+    actions: [6, 7, 10, 11, 17, 18, 21, 22, 24, 25, 27, 28]
+    checkpoints:
+    - {step: 8, expectation: 'The active tab title becomes Page A.'}
+    - {step: 9, expectation: 'The address bar shows the committed /a URL.'}
+    - {step: 12, expectation: 'Navigating to /b updates the active tab to Page B.'}
+    - {step: 14, expectation: 'Back restores the Page A history entry.'}
+    - {step: 16, expectation: 'Forward restores Page B.'}
+    - {step: 19, expectation: 'A redirect to /b ends on Page B.'}
+    - {step: 20, expectation: 'The address bar reflects the redirect target /b.'}
+    - {step: 23, expectation: 'History API pushState updates the address bar to /history/step2.'}
+    - {step: 26, expectation: 'A late document title update becomes the tab title.'}
+    - {step: 29, expectation: 'An HTTP 500 body still renders as a page titled Server Error.'}
+    - {step: 30, expectation: 'No trusted error view is shown for an HTTP error body.'}
+    results: [8, 9, 12, 14, 16, 19, 20, 23, 26, 29, 30]
+  - id: R2
+    ui_standard: [UI-TAB-02, UI-TAB-05]
+    requirement: New tab, tab selection, close succession and reopen operate on the active tab without losing other tabs.
+    actions: [31, 34, 35, 37, 39, 43, 47, 49]
+    checkpoints:
+    - {step: 32, expectation: 'The new-tab page focuses the address bar.'}
+    - {step: 33, expectation: 'A second tab is created.'}
+    - {step: 36, expectation: 'The new tab navigates to Docs.'}
+    - {step: 38, expectation: 'Selecting the other tab shows its own committed page.'}
+    - {step: 41, expectation: 'Closing the active tab leaves one tab.'}
+    - {step: 42, expectation: 'The successor Docs tab becomes active.'}
+    - {step: 44, expectation: 'Closing the last tab shows the local new-tab page.'}
+    - {step: 45, expectation: 'Exactly one tab remains after closing the last page.'}
+    - {step: 46, expectation: 'The fresh new tab focuses the address bar.'}
+    - {step: 50, expectation: 'Reopen restores the closed Docs page.'}
+    results: [32, 33, 36, 38, 41, 42, 44, 45, 46, 50]
+  - id: R3
+    ui_standard: [UI-SRF-02]
+    requirement: Slow loads can be stopped, refused connections show a trusted retryable error, and script pop-ups are blocked without adding a tab.
+    actions: [51, 52, 54, 56, 57, 60, 62, 63]
+    checkpoints:
+    - {step: 53, expectation: 'While /slow is loading the toolbar exposes Stop.'}
+    - {step: 55, expectation: 'Stopping returns the toolbar to Reload.'}
+    - {step: 58, expectation: 'A refused connection shows the trusted error view.'}
+    - {step: 59, expectation: 'The trusted error view offers retry.'}
+    - {step: 61, expectation: 'Retrying the refused navigation still reports an error.'}
+    - {step: 64, expectation: 'An ungated script pop-up is blocked with a popup-blocked notice.'}
+    - {step: 65, expectation: 'Blocking the pop-up did not add a tab.'}
+    results: [53, 55, 58, 59, 61, 64, 65]
+  - id: R4
+    ui_standard: [UI-INP-06]
+    requirement: Invalid explicit addresses and credential URLs fail in place with the draft preserved and are neither navigated nor sent as searches; ordinary Chinese text shows the local search hint only.
+    actions: [66, 67, 71, 72, 75]
+    checkpoints:
+    - {step: 68, expectation: 'A javascript URL shows an inline address error.'}
+    - {step: 69, expectation: 'The rejected draft remains in the address bar.'}
+    - {step: 70, expectation: 'The rejected input did not create or change tabs.'}
+    - {step: 73, expectation: 'A credential URL is rejected with an inline error.'}
+    - {step: 76, expectation: 'Plain Chinese text shows a search hint.'}
+    - {step: 77, expectation: 'Plain Chinese text is not treated as an error.'}
+    results: [68, 69, 70, 73, 76, 77]
+  visual:
+  - check: Address error, pop-up notice, loading/stop and tab strip remain legible in both themes.
+    method: manual
+    reason: Functional assertions own navigation; screenshots support visual review.
+  native:
+  - check: The packaged WebKitGTK view commits real loopback navigations, history and redirects while the shell address bar mirrors them.
+    method: automated
+    reason: Native run uses the real controlled origin and native WebView; browser mode only proves renderer projection.

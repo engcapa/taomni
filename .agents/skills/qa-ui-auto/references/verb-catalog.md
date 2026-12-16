@@ -305,6 +305,31 @@ AXWebArea/CoreGraphics OS click is used; accessibility/screen permissions and
 ambiguous ownership fail with no synthetic fallback. Other native platforms use
 W3C input; browser uses Playwright mouse. No parent handler or state mutation.
 
+`click_in_frame: {frame, selector, point?}` delivers one trusted pointer click
+into a cross-origin local-HTML frame. Browser mode uses Playwright's frame
+locator; native mode dispatches a W3C pointer at the fixture-known
+frame-relative `point` (opaque frames cannot be read from the host WebView).
+
+`assert_system_open: {url, log?, count?}` counts external system-browser
+dispatches for one URL: browser reads the stub's `window.__taomniExternalOpens`,
+native reads the per-case `$BROWSER` recorder `log`. Browser evidence is a stub
+projection, not an OS dispatch.
+
+`save_download_path: {action: choose|cancel, path?}` answers the Save-as step of
+a browser download offer: browser fills the `text-input-dialog` prompt, native
+operates the real OS save chooser through the same file-dialog helper.
+
+`assert_browser_download: {path, sha256, size?, timeout_sec?}` or
+`{path, absent: true}` checks the browser-mode download projection (stub task
+state, received/total bytes and actual SHA-256) or, natively, the real host
+file bytes at `path`. Browser mode never writes the host file.
+
+`assert_file_absent: {path, timeout_sec?}` / `assert_file_not_contains:
+{path, contains, timeout_sec?}` are host-file negative assertions. Browser mode
+confines `path` to the run's report root (fixture logs/markers); native reads
+the real fixture path. `assert_file_not_contains` tolerates an existing file
+whose body lacks the marker. Neither proves a native disk effect by itself.
+
 `assert_html_network: {state: blocked|app|custom|none|invalid|slow-started|cancelled|external-cancelled|scripts-off}`
 reads independent loopback origin/proxy logs and passively observed transport/
 console outcomes. Browser cannot certify proxy routing; native checks actual

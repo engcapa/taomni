@@ -1,0 +1,185 @@
+id: TC-BROWSER-005
+title: 'Native browser restart: restore card, defer and zero old-site requests before confirmation'
+description: AC-05. Native-only. Opens Page A, a History-API page (committed URL /history/step2 without a server request) and Docs as the active tab, then restarts normally. Entering the browser shows the restore card; no request for the deferred /history/step2 URL reaches the controlled origin. Deferring leaves a dismissed note and the pending set survives a second restart. Restoring from the More menu loads the previously active Docs tab first, keeps the history tab deferred (still no request) until selected, and produces three deduplicated tabs. Abnormal termination, POST/auth non-replay, paused downloads and corrupt-record boundaries remain unverified.
+modes:
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- native
+- restart
+- restore
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-FBK-03
+- UI-DST-01
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-005
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="browser-new-tab"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/history
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('/history/step2')
+    expect_truthy: true
+    timeout_sec: 10
+- click: '[data-testid="browser-new-tab"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/docs
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- assert_file_not_contains:
+    path: ${fixture.browser_site_log}
+    contains: /history/step2
+    timeout_sec: 3
+- native_restart_app: null
+- wait_for: '[data-testid="sidebar-rail"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-restore-card"]'
+- assert_file_not_contains:
+    path: ${fixture.browser_site_log}
+    contains: /history/step2
+    timeout_sec: 3
+- click: '[data-testid="browser-restore-dismiss"]'
+- assert_not_visible: '[data-testid="browser-restore-card"]'
+- assert_visible: '[data-testid="browser-restore-dismissed-note"]'
+- assert_file_not_contains:
+    path: ${fixture.browser_site_log}
+    contains: /history/step2
+    timeout_sec: 3
+- native_restart_app: null
+- wait_for: '[data-testid="sidebar-rail"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-restore-card"]'
+- assert_file_not_contains:
+    path: ${fixture.browser_site_log}
+    contains: /history/step2
+    timeout_sec: 3
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-restore-session"]'
+- click: '[data-testid="browser-restore-session"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- assert_file_not_contains:
+    path: ${fixture.browser_site_log}
+    contains: /history/step2
+    timeout_sec: 3
+- click: '[data-testid="browser-tab"]:nth-child(2)'
+- assert_file_contains:
+    path: ${fixture.browser_site_log}
+    contains: /history/step2
+    timeout_sec: 15
+- assert_no_runtime_errors: null
+- screenshot: browser-restart-restore.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-FBK-03
+    - UI-DST-01
+    requirement: After a normal restart, entering the browser shows the restore card and the deferred pending set survives a dismiss-and-restart without any request to the previously open sites before confirmation.
+    actions:
+    - 19
+    - 24
+    - 28
+    checkpoints:
+    - step: 17
+      expectation: Three tabs were open before the restart.
+    - step: 18
+      expectation: The History API URL /history/step2 was never requested during the first run.
+    - step: 22
+      expectation: Entering the browser after restart shows the restore card.
+    - step: 23
+      expectation: No request for the deferred History API URL occurred before any restore decision.
+    - step: 25
+      expectation: Deferring hides the restore card.
+    - step: 26
+      expectation: A dismissed note confirms the pending set is kept.
+    - step: 27
+      expectation: Deferring triggered no request to the old sites.
+    - step: 31
+      expectation: After a second restart the restore card still offers the pending set.
+    - step: 32
+      expectation: No old-site request occurred before the second confirmation step.
+    results:
+    - 17
+    - 18
+    - 22
+    - 23
+    - 25
+    - 26
+    - 27
+    - 31
+    - 32
+  - id: R2
+    ui_standard:
+    - UI-FBK-03
+    - UI-DST-01
+    requirement: Restoring from the More menu loads the previously active page first, keeps the other tabs deferred until selected, and deduplicates the restored set.
+    actions:
+    - 33
+    - 35
+    - 39
+    checkpoints:
+    - step: 34
+      expectation: The More menu offers Restore session.
+    - step: 36
+      expectation: The previously active Docs page loads first after restore.
+    - step: 37
+      expectation: Restore produces exactly three deduplicated tabs.
+    - step: 38
+      expectation: The deferred history tab has not requested the server yet.
+    - step: 40
+      expectation: Selecting the history tab triggers its request at /history/step2.
+    - step: 43
+      expectation: Restart and restore leave runtime errors empty.
+    results:
+    - 34
+    - 36
+    - 37
+    - 38
+    - 40
+    - 43
+  visual:
+  - check: Restore card, dismissed note and restored tab strip remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; server-log and DOM assertions own behavior.
+  native:
+  - check: Abnormal termination (kill), POST/auth/callback non-replay, paused-download retention, corrupt/unknown-schema records, partial site failure and explicit discard remain unverified in this pass.
+    method: manual
+    reason: This case automates the normal-exit restart, defer, second restart, More-menu restore and zero-request/deferred-request server log boundaries; fault injection and abnormal exit need additional native fixtures.

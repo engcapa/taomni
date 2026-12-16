@@ -1,0 +1,183 @@
+id: TC-BROWSER-004
+title: Browser group and single-tab transfer between main and detached windows
+description: >-
+  AC-04. A three-tab group moves to a detached browser window, navigates
+  independently, and merges back through the reattach control; a single
+  non-active tab and the active tab can each be moved out from the tab context
+  menu while the source window keeps its selection and successor rules. System
+  window close and fault-injection rollback paths are recorded as not run where
+  the local harness has no fault fixture.
+modes: [browser, native]
+covers: [F-BROWSER-1, F-WS-1]
+tags: [p0, browser, window, transfer]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-DND-05, UI-TAB-03, UI-WIN-02]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-004
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/b
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/docs
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- click: '[data-testid="browser-move-group"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-window"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- assert_visible: '[data-testid="browser-reattach"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/title-late
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Late Title
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- switch_window:
+    selector: '[data-testid="browser-workspace"]'
+    close_with: '[data-testid="browser-reattach"]'
+    timeout_sec: 60
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Late Title
+- right_click: '[data-testid="browser-tab"]:not([data-active="true"])'
+- wait_for: '[data-testid="browser-tab-menu-move-detached"]'
+- click: '[data-testid="browser-tab-menu-move-detached"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-window"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- switch_window:
+    selector: '[data-testid="browser-workspace"]'
+    close_with: '[data-testid="browser-reattach"]'
+    timeout_sec: 60
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- wait_for: '[data-testid="browser-tab-menu-move-detached"]'
+- click: '[data-testid="browser-tab-menu-move-detached"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- switch_window:
+    selector: '[data-testid="browser-workspace"]'
+    close_with: '[data-testid="browser-reattach"]'
+    timeout_sec: 60
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- assert_no_runtime_errors: null
+- screenshot: browser-window-transfer.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard: [UI-DND-05, UI-WIN-02]
+    requirement: The toolbar move-group action transfers all three tabs into a detached browser window that owns the group and can navigate independently.
+    actions: [20, 21, 27, 28]
+    checkpoints:
+    - {step: 19, expectation: 'Three tabs exist before the move.'}
+    - {step: 22, expectation: 'The detached browser window is shown.'}
+    - {step: 24, expectation: 'The detached window shows exactly three tabs.'}
+    - {step: 25, expectation: 'The moved active Docs tab is selected in the detached window.'}
+    - {step: 26, expectation: 'The detached window exposes the reattach control.'}
+    - {step: 29, expectation: 'Independent navigation in the detached window updates its active tab.'}
+    - {step: 30, expectation: 'Independent navigation keeps the three-tab group intact.'}
+    results: [19, 24, 25, 26, 29, 30]
+  - id: R2
+    ui_standard: [UI-TAB-03, UI-WIN-02]
+    requirement: Reattach merges the group back into the main window and preserves count, order and active selection.
+    actions: [31]
+    checkpoints:
+    - {step: 32, expectation: 'The main window shows the merged browser workspace again.'}
+    - {step: 34, expectation: 'All three tabs are back in the main window.'}
+    - {step: 35, expectation: 'The moved active tab stays selected after the merge.'}
+    results: [32, 34, 35]
+  - id: R3
+    ui_standard: [UI-DND-05, UI-TAB-03]
+    requirement: Moving a non-active tab out keeps the source selection; reattaching migrates that tab's active selection to the main window; moving the active tab out and reattaching restores the three-tab group.
+    actions: [36, 38, 39, 42, 46, 48, 49, 52]
+    checkpoints:
+    - {step: 37, expectation: 'The tab context menu offers moving the tab to a detached window.'}
+    - {step: 41, expectation: 'The detached window owns exactly the moved non-active tab.'}
+    - {step: 44, expectation: 'The main window again has all three tabs after the non-active reattach.'}
+    - {step: 45, expectation: 'The moved Page A tab becomes active in the main window after reattach.'}
+    - {step: 47, expectation: 'The active tab context menu offers moving it to a detached window.'}
+    - {step: 50, expectation: 'The detached window owns exactly the moved active tab.'}
+    - {step: 51, expectation: 'The moved active Page A tab is selected in its detached window.'}
+    - {step: 54, expectation: 'The main window again has all three tabs after the active-tab reattach.'}
+    results: [41, 45, 50, 51, 54]
+  visual:
+  - check: Detached browser chrome, tab strip and reattach action remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; window ownership and transfer are asserted functionally.
+  native:
+  - check: Detached window system close, duplicate-ready, creation failure and timeout rollback remain unverified locally.
+    method: manual
+    reason: The local harness has no browser transfer fault-injection fixture; the reattach-and-close path is automated here.

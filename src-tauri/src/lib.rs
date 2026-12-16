@@ -5,6 +5,7 @@ mod appearance;
 mod asr;
 mod atomic_replace;
 pub mod backup;
+mod browser;
 pub(crate) mod capture;
 mod chat;
 mod commands;
@@ -171,8 +172,9 @@ pub fn run() {
     let context = tauri::generate_context!();
     #[cfg(target_os = "linux")]
     screenshot::shortcut::prepare_portal_identity(&context.config().identifier);
-    let builder =
-        plugin::protocol::register_protocol(viewer::register_protocol(tauri::Builder::default()));
+    let builder = plugin::protocol::register_protocol(browser::local::register_protocol(
+        tauri::Builder::default(),
+    ));
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
         webview_recovery::terminated(webview.app_handle(), webview.label(), "renderer-exited");
@@ -267,6 +269,18 @@ pub fn run() {
                     .hidden_title(true);
                 let builder = qa_driver::configure(app.handle(), builder);
                 let main_window = builder.build()?;
+                // Main window destruction outside the graceful exit path still
+                // saves browser tabs as a recovery card for the next launch.
+                let app_for_main_events = app.handle().clone();
+                main_window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::Destroyed = event {
+                        crate::browser::windowing::handle_window_event(
+                            &app_for_main_events,
+                            "main",
+                            event,
+                        );
+                    }
+                });
                 windowing::live_window::install_main_window_cleanup(&main_window, live_registry);
                 webview_recovery::install(&main_window);
                 windowing::thread_delivery::install_window_cleanup(&main_window);

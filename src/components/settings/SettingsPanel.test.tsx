@@ -34,9 +34,24 @@ const ipcMocks = vi.hoisted(() => ({
   selectSaveFilePath: vi.fn(),
 }));
 
+const browserIpcMocks = vi.hoisted(() => ({
+  browserPreferencesRead: vi.fn(),
+  browserPreferencesWrite: vi.fn(),
+  browserDataClear: vi.fn(),
+}));
+
 vi.mock("../../lib/ipc", () => ({
   ...ipcMocks,
 }));
+vi.mock("../../lib/ipc/browser", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/ipc/browser")>();
+  return {
+    ...actual,
+    browserPreferencesRead: browserIpcMocks.browserPreferencesRead,
+    browserPreferencesWrite: browserIpcMocks.browserPreferencesWrite,
+    browserDataClear: browserIpcMocks.browserDataClear,
+  };
+});
 
 const CODE_VIEW_STORAGE_KEY = "taomni.codeViewProfile.v1";
 const APP_THEME_STORAGE_KEY = "taomni.appTheme.v1";
@@ -46,6 +61,34 @@ describe("SettingsPanel", () => {
   beforeEach(() => {
     clearPendingSettingsSection();
     resetSystemFontCacheForTests();
+    browserIpcMocks.browserPreferencesRead.mockReset();
+    browserIpcMocks.browserPreferencesWrite.mockReset();
+    browserIpcMocks.browserDataClear.mockReset();
+    const defaults = {
+      schemaVersion: 1,
+      revision: 4,
+      linkTarget: "internal" as const,
+      searchTemplate: "https://www.bing.com/search?q={query}",
+      network: {
+        mode: "app" as const,
+        custom: { enabled: true, mode: "manual", session_id: "", kind: "http", host: "", port: 3128, username: "", password_ref: "" },
+      },
+      localHtml: {
+        scripts: true,
+        networkPolicy: "block" as const,
+        network: {
+          mode: "app" as const,
+          custom: { enabled: true, mode: "manual", session_id: "", kind: "http", host: "", port: 3128, username: "", password_ref: "" },
+        },
+      },
+    };
+    browserIpcMocks.browserPreferencesRead.mockResolvedValue(defaults);
+    browserIpcMocks.browserPreferencesWrite.mockImplementation(async (_revision: number, preferences: typeof defaults) => ({
+      accepted: true,
+      conflict: false,
+      revision: preferences.revision + 1,
+      preferences: { ...preferences, revision: preferences.revision + 1 },
+    }));
     ipcMocks.listSystemFonts.mockReset();
     ipcMocks.listSystemFonts.mockResolvedValue(["Consolas", "JetBrains Mono", "Source Code Pro"]);
     ipcMocks.getAppProxyConfig.mockReset();
@@ -211,7 +254,7 @@ describe("SettingsPanel", () => {
     const user = userEvent.setup();
     render(<SettingsPanel />);
 
-    for (const id of ["general", "code", "database", "terminal", "security", "backup", "network", "ai"]) {
+    for (const id of ["general", "code", "database", "terminal", "security", "backup", "network", "browser", "ai"]) {
       expect(screen.getByTestId(`settings-group-${id}`)).toHaveAttribute("data-expanded", "false");
       expect(screen.getByTestId(`settings-group-body-${id}`)).not.toBeVisible();
     }
@@ -235,20 +278,26 @@ describe("SettingsPanel", () => {
 
     const proxy = container.querySelector('[data-search-id="app-proxy"]');
     const mobile = container.querySelector('[data-search-id="mobile-service"]');
+    const browserNetwork = container.querySelector('[data-search-id="browser-network"]');
+    const browserLocalHtml = container.querySelector('[data-search-id="browser-local-html"]');
     const acp = container.querySelector('[data-search-id="ai-acp"]');
     const language = container.querySelector('[data-search-id="language"]');
     expect(proxy).toHaveAttribute("data-search-match", "true");
     expect(mobile).toHaveAttribute("data-search-match", "true");
+    expect(browserNetwork).toHaveAttribute("data-search-match", "true");
+    expect(browserLocalHtml).toHaveAttribute("data-search-match", "true");
     expect(acp).toHaveAttribute("data-search-match", "true");
     expect(language).toHaveAttribute("data-search-match", "false");
 
-    // App proxy, Mobile Web reverse-proxy domains and ACP are separate results.
-    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("1 / 3");
-    // Matches span Network + AI groups.
-    expect(screen.getByTestId("settings-search-group-count")).toHaveTextContent("2 groups");
+    // App proxy, browser proxy mode, local HTML proxy, Mobile Web reverse-proxy domains and ACP are separate results.
+    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("1 / 5");
+    // Matches span Network + Browser + AI groups.
+    expect(screen.getByTestId("settings-search-group-count")).toHaveTextContent("3 groups");
     expect(screen.getByTestId("settings-group-network")).toHaveAttribute("data-expanded", "true");
+    expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "true");
     expect(screen.getByTestId("settings-group-ai")).toHaveAttribute("data-expanded", "true");
     expect(screen.getByTestId("settings-group-network")).toHaveAttribute("data-group-match", "true");
+    expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-group-match", "true");
     expect(screen.getByTestId("settings-group-ai")).toHaveAttribute("data-group-match", "true");
     expect(screen.getByTestId("settings-group-general")).toHaveAttribute("data-group-match", "false");
 
@@ -266,27 +315,50 @@ describe("SettingsPanel", () => {
 
     // Default is collapsed; search should still open the hit groups.
     expect(screen.getByTestId("settings-group-network")).toHaveAttribute("data-expanded", "false");
+    expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "false");
     expect(screen.getByTestId("settings-group-ai")).toHaveAttribute("data-expanded", "false");
 
     await user.type(screen.getByTestId("settings-search-input"), "proxy");
 
     expect(screen.getByTestId("settings-group-network")).toHaveAttribute("data-expanded", "true");
+    expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "true");
     expect(screen.getByTestId("settings-group-ai")).toHaveAttribute("data-expanded", "true");
-    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("1 / 3");
+    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("1 / 5");
 
     await user.click(screen.getByRole("button", { name: "Next match" }));
-    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("2 / 3");
+    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("2 / 5");
+    expect(document.querySelector('[data-search-id="browser-network"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
+
+    await user.click(screen.getByRole("button", { name: "Next match" }));
+    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("3 / 5");
+    expect(document.querySelector('[data-search-id="browser-local-html"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
+
+    await user.click(screen.getByRole("button", { name: "Next match" }));
+    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("4 / 5");
     expect(document.querySelector('[data-search-id="mobile-service"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
 
     await user.click(screen.getByRole("button", { name: "Next match" }));
-    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("3 / 3");
+    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("5 / 5");
     expect(document.querySelector('[data-search-id="ai-acp"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
 
     await user.click(screen.getByRole("button", { name: "Previous match" }));
-    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("2 / 3");
+    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("4 / 5");
     expect(document.querySelector('[data-search-id="mobile-service"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
     await user.click(screen.getByRole("button", { name: "Previous match" }));
-    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("1 / 3");
+    expect(screen.getByTestId("settings-search-count")).toHaveTextContent("3 / 5");
+    expect(document.querySelector('[data-search-id="browser-local-html"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
+  }, 30_000);
+
+  it("deep-links to Browser → Local HTML and renders the browser settings panel", async () => {
+    openSettingsSection("browser-local-html");
+    const { container } = render(<SettingsPanel />);
+    await waitFor(() => {
+      expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "true");
+      expect(container.querySelector('[data-search-id="browser-local-html"]')).toBeTruthy();
+    });
+    await waitFor(() => expect(screen.getByTestId("browser-settings-panel")).toBeVisible());
+    expect(screen.getByTestId("browser-link-target")).toBeInTheDocument();
+    expect(screen.getByTestId("browser-local-html-scripts")).toBeInTheDocument();
   });
 
   it("highlights Codex settings from a codex search query", async () => {

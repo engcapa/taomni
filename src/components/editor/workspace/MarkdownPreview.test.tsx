@@ -1,11 +1,27 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { WorkspaceActionHost } from "./workspaceActionHost";
 import type { OpenFileState } from "./codeWorkspaceModel";
+import { resetWebLinkState } from "../../../lib/browser/openWebLink";
 
 const calls = vi.hoisted(() => ({ render: vi.fn() }));
+const linkIo = vi.hoisted(() => ({
+  browserRequestOpen: vi.fn(),
+  browserLinkTargetRead: vi.fn(),
+  openExternalUrl: vi.fn(),
+}));
 vi.mock("./model/mermaid", () => ({ renderMermaid: calls.render }));
+vi.mock("../../../lib/ipc/browser", async (original) => ({
+  ...await original<typeof import("../../../lib/ipc/browser")>(),
+  browserRequestOpen: linkIo.browserRequestOpen,
+  browserLinkTargetRead: linkIo.browserLinkTargetRead,
+  listenBrowserPreferences: vi.fn(async () => () => {}),
+}));
+vi.mock("../../../lib/sftp", async (original) => ({
+  ...await original<typeof import("../../../lib/sftp")>(),
+  openExternalUrl: linkIo.openExternalUrl,
+}));
 vi.mock("./codeWorkspaceModel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./codeWorkspaceModel")>()),
   hashString: (value: string) => value.length,
@@ -14,7 +30,14 @@ vi.mock("./codeWorkspaceModel", async (importOriginal) => ({
   exportMermaidSvg: vi.fn(),
 }));
 
-afterEach(() => { cleanup(); delete document.documentElement.dataset.appTheme; vi.clearAllMocks(); });
+beforeEach(() => {
+  resetWebLinkState();
+  linkIo.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
+  linkIo.browserRequestOpen.mockResolvedValue({ operationId: "op", disposition: "focused" });
+  linkIo.openExternalUrl.mockResolvedValue(undefined);
+});
+
+afterEach(() => { cleanup(); resetWebLinkState(); delete document.documentElement.dataset.appTheme; vi.clearAllMocks(); });
 
 it("keeps search marks, scroll and the completed diagram while changing only preview appearance", async () => {
   document.documentElement.dataset.appTheme = "light";
@@ -44,4 +67,23 @@ it("keeps search marks, scroll and the completed diagram while changing only pre
   expect(root.scrollTop).toBe(90);
   expect(document.documentElement.dataset.appTheme).toBe("light");
   host.dispose();
+});
+
+it("offers the shared web link menu for preview anchors and dispatches the chosen target", async () => {
+  const file = { key: "links.md", title: "links.md", text: "[Documentation](https://example.test/docs?q=1)" } as OpenFileState;
+  render(<MarkdownPreview file={file} onOpenHref={() => false} />);
+  const anchor = await screen.findByRole("link", { name: "Documentation" });
+  fireEvent.contextMenu(anchor);
+  const internal = await screen.findByTestId("context-menu-item-web-open-internal");
+  expect(internal).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(internal);
+  await waitFor(() => expect(linkIo.browserRequestOpen).toHaveBeenCalledWith({
+    requestId: expect.stringMatching(/^web-link-/),
+    source: "markdown",
+    resource: { kind: "web", url: "https://example.test/docs?q=1" },
+  }));
+
+  fireEvent.contextMenu(screen.getByRole("link", { name: "Documentation" }));
+  fireEvent.click(await screen.findByTestId("context-menu-item-web-open-system"));
+  await waitFor(() => expect(linkIo.openExternalUrl).toHaveBeenCalledWith("https://example.test/docs?q=1"));
 });

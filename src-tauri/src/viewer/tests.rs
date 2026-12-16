@@ -1,6 +1,4 @@
 mod filesystem;
-mod html;
-mod network;
 mod windows_initialization;
 
 use std::fs;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { isMailtoHref, openWebLink } from "../../../../lib/browser/openWebLink";
 import { openExternalUrl } from "../../../../lib/sftp";
 import { markdownDirectory } from "../../../../lib/markdownAssets";
 import { markdownTarget, parseMarkdownHref, requestMarkdownJump } from "../../../../lib/markdownLinks";
@@ -80,7 +81,13 @@ export function useWorkspaceLibrarySources(context: UseWorkspaceLibrarySourcesCo
     (href: string, source: OpenFileState, showPreview: (key: string) => void, groupId: EditorGroupId, line?: number) => {
       const parsed = parseMarkdownHref(href);
       if (parsed.kind === "external") {
-        void openExternalUrl(parsed.href).catch((error) => setStatusMessage(errorMessage(error)));
+        if (isMailtoHref(parsed.href)) {
+          void openExternalUrl(parsed.href).catch((error) => setStatusMessage(errorMessage(error)));
+          return true;
+        }
+        void openWebLink({ href: parsed.href, source: "markdown" }).then((result) => {
+          if (!result.ok) setStatusMessage(result.error);
+        });
         return true;
       }
       if (parsed.kind === "invalid") {

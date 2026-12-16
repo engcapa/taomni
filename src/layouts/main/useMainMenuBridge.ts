@@ -14,6 +14,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { macCommandDigitIndex } from "./sessionPolicy";
 import { activeWorkspaceRuntimeTabId, workspaceEditorRuntimeId } from "../../lib/workspaceRuntimeIdentity";
+import { executeBrowserCommand } from "../../components/browser/browserCommands";
 
 export interface UseMainMenuBridgeContext {
   dispatchMenuAction: (action: MenuActionId) => void;
@@ -48,24 +49,36 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
   useEffect(() => {
     dispatchMenuActionRef.current = dispatchMenuAction;
   }, [dispatchMenuAction]);
+  // macOS AppKit menus are application-wide. While the main window is not the
+  // focused window (for example a detached browser window is focused), the
+  // browser accelerator submenu is withdrawn so AppKit never routes a browser
+  // chord to the main window's (possibly different) browser group. The
+  // focused detached window handles those chords through its own DOM keymap.
+  const mainFocusedRef = useRef(true);
 
   // Command publications also carry caret/provider state. Only visible menu
   // changes reach AppKit; the installer patches flags on existing resources.
   useEffect(() => {
     if (!nativeMenu) return;
     let cancelled = false;
-    let previous: { registration: WorkspaceCommandRegistration | null; closable: boolean } | undefined;
+    let previous: { registration: WorkspaceCommandRegistration | null; closable: boolean; browserActive: boolean } | undefined;
     let previousSpec: string | undefined;
     const refresh = () => {
       const registration = getActiveWorkspaceCommands();
       const workspace = useWorkspacePlatformStore.getState().getWorkspace();
-      const closable = useAppStore.getState().activeSideTab === "workspaces"
+      const appState = useAppStore.getState();
+      const browserActive = appState.activeSideTab === "browser" && mainFocusedRef.current;
+      const closable = appState.activeSideTab === "browser"
+        ? true
+        : appState.activeSideTab === "workspaces"
         ? !!workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.closable
         : activeTabClosable;
-      if (registration === previous?.registration && closable === previous.closable) return;
-      previous = { registration, closable };
+      if (registration === previous?.registration && closable === previous.closable
+        && browserActive === previous.browserActive) return;
+      previous = { registration, closable, browserActive };
       const spec = buildAppMenuSpec({
         activeTabClosable: closable,
+        browserActive,
         hasSessions: importExport.hasSessions,
         quickConnectVisible,
         workspaceCommands: registration?.items ?? [],
@@ -87,12 +100,24 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
       });
     };
     refresh();
+    const handleFocus = () => {
+      mainFocusedRef.current = true;
+      refresh();
+    };
+    const handleBlur = () => {
+      mainFocusedRef.current = false;
+      refresh();
+    };
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("blur", handleBlur);
     const unsubscribe = subscribeWorkspaceCommands(refresh);
     const unsubscribePlatform = useWorkspacePlatformStore.subscribe(refresh);
     const unsubscribeApp = useAppStore.subscribe(refresh);
     const unsubscribeViewer = useDocumentStore.subscribe(refresh);
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("blur", handleBlur);
       unsubscribe();
       unsubscribePlatform();
       unsubscribeApp();
@@ -118,6 +143,12 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
         event.stopPropagation();
 
         const state = useAppStore.getState();
+        if (state.activeSideTab === "browser") {
+          // Cmd+1..8 select the matching browser tab; Cmd+9 selects the last.
+          const index = tabIndex === -1 ? 0 : tabIndex + 1;
+          void executeBrowserCommand(`selectTab:${index}`, { source: "menu" });
+          return;
+        }
         if (state.activeSideTab === "workspaces") {
           const platform = useWorkspacePlatformStore.getState();
           const workspace = platform.getWorkspace();
@@ -155,6 +186,9 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
       if (key !== "t" && key !== "n") return;
 
       if (key === "t") {
+        // In Browser mode Ctrl/Cmd+Shift+T reopens a closed browser tab and is
+        // owned by the browser key handler; the shell must not open a terminal.
+        if (useAppStore.getState().activeSideTab === "browser") return;
         // W0 §8.20.1 root routing: the active workspace's reopen claim (via
         // its command registration) outranks the shell's new-terminal owner.
         // Read the registration map synchronously because the workspace can
@@ -188,6 +222,9 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
       const state = useAppStore.getState();
       const platform = useWorkspacePlatformStore.getState();
       const workspace = platform.getWorkspace();
+      // Browser mode shows no shell tabs; Ctrl/Cmd+Shift+N must never target a
+      // hidden background session or editor from the browser surface.
+      if (state.activeSideTab === "browser") return;
       // The workspace has a live file navigator even before its first file
       // opens. A shell New Session must not share that Ctrl+Shift+N stroke.
       if (state.activeSideTab === "workspaces" && workspace) {

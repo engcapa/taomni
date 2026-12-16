@@ -1,5 +1,5 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MailHtmlReader } from "./MailHtmlReader";
 
 afterEach(() => {
@@ -46,5 +46,34 @@ describe("MailHtmlReader", () => {
     const frame = await screen.findByTestId("mail-reader-html");
     const srcDoc = frame.getAttribute("srcdoc") ?? "";
     expect(srcDoc).toContain("html, body { margin: 0; padding: 0; overflow: hidden !important; }");
+  });
+
+  it("routes user-clicked HTTP(S) links to the host callback without touching them on load", async () => {
+    const onWebLinkClick = vi.fn();
+    const onMailtoLink = vi.fn();
+    render(
+      <MailHtmlReader
+        html={'<p><a href="https://example.test/docs?q=1">docs</a></p>'}
+        allowRemoteImages={false}
+        onWebLinkClick={onWebLinkClick}
+        onMailtoLink={onMailtoLink}
+      />,
+    );
+    const frame = await screen.findByTestId("mail-reader-html") as HTMLIFrameElement;
+    fireEvent.load(frame);
+    // Rendering the body (including links) never opens anything by itself.
+    expect(onWebLinkClick).not.toHaveBeenCalled();
+    expect(onMailtoLink).not.toHaveBeenCalled();
+
+    const doc = frame.contentDocument!;
+    const anchor = doc.createElement("a");
+    anchor.setAttribute("href", "https://example.test/docs?q=1");
+    anchor.setAttribute("target", "_blank");
+    doc.body.append(anchor);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    anchor.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(onWebLinkClick).toHaveBeenCalledExactlyOnceWith("https://example.test/docs?q=1");
+    expect(onMailtoLink).not.toHaveBeenCalled();
   });
 });

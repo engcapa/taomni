@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { openExternalUrl } from "../../lib/sftp";
+import { openWebLink } from "../../lib/browser/openWebLink";
 import type { Tab } from "../../types";
 import { type SessionConfig } from "../../lib/ipc";
 import { getSessionTerminalProfile, loadTerminalDefaultProfile } from "../../lib/terminalProfile";
@@ -22,10 +22,8 @@ export function useShellSessionTabs(context: UseShellSessionTabsContext) {
       setStatusMessage(tr("status.browserSessionMissing"));
       return;
     }
-    void openExternalUrl(url).catch((err) => {
-      setStatusMessage(tr("status.openFailed", {
-        error: err instanceof Error ? err.message : String(err),
-      }));
+    void openWebLink({ href: url, source: "legacy-browser-session" }).then((result) => {
+      if (!result.ok) setStatusMessage(result.error);
     });
     void markConnected(session.id);
   }, [markConnected, setStatusMessage]);

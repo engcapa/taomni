@@ -1,6 +1,7 @@
 import { StateField, Transaction, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import type { Tokens } from "marked";
+import { isMailtoHref, isWebLinkHref, openWebLink } from "../../../lib/browser/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 import { markdownBlocks, standaloneImage, tableFromToken } from "./markdownModel";
 import { TableWidget } from "./TableWidget";
@@ -115,7 +116,13 @@ class RenderedBlock extends WidgetType {
       if (!anchor) return;
       event.preventDefault(); event.stopPropagation();
       const href = anchor.getAttribute("href") || "";
-      if (/^(https?:|mailto:)/i.test(href)) void openExternalUrl(href).catch((error: unknown) => this.context.onError(String(error)));
+      if (isMailtoHref(href)) {
+        void openExternalUrl(href).catch((error: unknown) => this.context.onError(String(error)));
+      } else if (isWebLinkHref(href)) {
+        void openWebLink({ href, source: "markdown" }).then((result) => {
+          if (!result.ok) this.context.onError(result.error);
+        });
+      }
     };
     root.onmousedown = (event) => {
       if (this.context.readOnly) return;

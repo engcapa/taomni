@@ -11,6 +11,66 @@ NativeVerb = Callable[[Any, Any], str]
 RegisterVerb = Callable[[str], Callable[[NativeVerb], NativeVerb]]
 
 
+def _file_absent_or_not_contains(ctx, args):
+    """Native host-file negative assertions: absent path or missing marker text."""
+    from .deadline import budget_time as time
+    from pathlib import Path
+    from .steps import StepError
+    import json
+    if not isinstance(args, dict) or "path" not in args:
+        raise StepError("assert_file_absent/assert_file_not_contains: expected {path, ...}")
+    path = Path(str(args["path"])).expanduser()
+    timeout = float(args.get("timeout_sec", 5))
+    deadline = time.monotonic() + timeout
+    if args.get("_kind") == "absent":
+        while True:
+            if not path.exists():
+                return f"disk verified absent: {path}"
+            if time.monotonic() >= deadline:
+                raise StepError(f"assert_file_absent failed: {path} exists")
+            time.sleep(0.1)
+    if "contains" not in args:
+        raise StepError("assert_file_not_contains: expected {path, contains}")
+    expected = str(args["contains"])
+    state = "not read"
+    while True:
+        try:
+            body = path.read_text(encoding="utf-8", errors="replace")
+        except (FileNotFoundError, PermissionError) as exc:
+            state = f"{type(exc).__name__}: {exc}"
+        else:
+            if expected not in body:
+                return f"disk verified without {expected!r}: {path}"
+            state = f"len={len(body)}"
+        if time.monotonic() >= deadline:
+            raise StepError(f"assert_file_not_contains failed: {path} ({state}) contains {expected!r}")
+        time.sleep(0.2)
+
+
+def _native_click_in_frame(ctx, args):
+    """Click inside a cross-origin local-HTML frame at a fixture-known point."""
+    from .steps import StepError
+    import json
+    if not isinstance(args, dict) or not isinstance(args.get("frame"), str):
+        raise StepError("click_in_frame: expected {frame, selector, point?}")
+    point = args.get("point")
+    if not isinstance(point, dict) or "x" not in point or "y" not in point:
+        raise StepError("click_in_frame: native requires a frame-relative point {x, y}")
+    rect = ctx.session.execute(
+        "return (()=>{const el=document.querySelector(" + json.dumps(args["frame"]) + ");"
+        "if(!el)return null;const r=el.getBoundingClientRect();"
+        "return {x:r.x,y:r.y,width:r.width,height:r.height};})()"
+    )
+    if not isinstance(rect, dict) or rect.get("width", 0) <= 0:
+        raise StepError("click_in_frame: frame element is not rendered")
+    x, y = point["x"], point["y"]
+    if x < 0 or y < 0 or x > rect["width"] or y > rect["height"]:
+        raise StepError("click_in_frame: point lies outside the visible frame")
+    from native_pointer import click_viewport_point
+    click_viewport_point(ctx.session, round(rect["x"] + x), round(rect["y"] + y))
+    return f"pointer click in frame at ({round(rect['x'] + x)},{round(rect['y'] + y)})"
+
+
 def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from . import ui_control_assertions
     for name in ui_control_assertions.VERBS:
@@ -146,6 +206,14 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("terminal_file_link")(terminal_file_link)
     register_verb("html_preview_click")(native_click)
     register_verb("assert_html_network")(native_observe)
+    register_verb("assert_file_absent")(lambda ctx, args: _file_absent_or_not_contains(ctx, {**args, "_kind": "absent"}))
+    register_verb("assert_file_not_contains")(lambda ctx, args: _file_absent_or_not_contains(ctx, {**args, "_kind": "not-contains"}))
+    register_verb("click_in_frame")(_native_click_in_frame)
+    from .browser_observations import native as assert_system_open
+    from .browser_observations import native_download, save_path_native
+    register_verb("assert_system_open")(assert_system_open)
+    register_verb("save_download_path")(save_path_native)
+    register_verb("assert_browser_download")(native_download)
     from .explorer_preview_visibility import native as show_explorer_preview
     register_verb("show_explorer_preview")(show_explorer_preview)
     from .viewer_raster import native as viewer_raster

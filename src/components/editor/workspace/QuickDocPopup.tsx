@@ -44,7 +44,7 @@ export function QuickDocPopup({
     width: DEFAULT_WIDTH,
     height: DEFAULT_HEIGHT,
   });
-  const { linkError, onClick: onBodyClick } = useReferenceBodyLinkHandler();
+  const { linkError, onClick: onBodyClick, onContextMenu: onBodyContextMenu, onKeyDown: onBodyKeyDown, renderLinkMenu } = useReferenceBodyLinkHandler();
 
   const disposeResize = useCallback(() => {
     resizeSessionRef.current?.dispose();
@@ -194,8 +194,11 @@ export function QuickDocPopup({
       <div
         className="taomni-chat-md min-h-0 flex-1 overflow-auto px-3 py-2 text-ui-body leading-relaxed text-[var(--taomni-code-text)]"
         onClick={onBodyClick}
+        onContextMenu={onBodyContextMenu}
+        onKeyDown={onBodyKeyDown}
         dangerouslySetInnerHTML={{ __html: html }}
       />
+      {renderLinkMenu}
       {linkError && <div role="status" className="px-2 pb-1 text-ui-caption text-ui-danger">{linkError}</div>}
       <ReferenceContentFooter content={content} onOpenSource={onOpenSource} />
       <div className="absolute top-0 left-0 z-[var(--taomni-z-sticky)] h-4 w-4 cursor-nw-resize select-none" onMouseDown={handleResizeMouseDown("nw")} />

@@ -3,9 +3,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n";
 import { FeishuSetupGuide } from "./FeishuSetupGuide";
 
-const openUrl = vi.hoisted(() => vi.fn());
-vi.mock("../../lib/sftp", () => ({ openExternalUrl: openUrl }));
-beforeEach(() => { setLocale("en"); openUrl.mockResolvedValue(undefined); });
+const openLink = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/browser/openWebLink", async (original) => ({
+  ...await original<typeof import("../../lib/browser/openWebLink")>(),
+  openWebLink: openLink,
+}));
+beforeEach(() => {
+  setLocale("en");
+  openLink.mockReset();
+  openLink.mockResolvedValue({ ok: true, target: "internal", requestId: "test" });
+});
 afterEach(() => { cleanup(); vi.resetAllMocks(); setLocale("en"); });
 
 it("opens an ordered setup path with a usable message payload and independent identity bootstrap", () => {
@@ -46,14 +53,18 @@ it("updates the open guide in place when the application language changes", () =
 it("opens official references through the shared external URL boundary and reports launch failures", async () => {
   render(<FeishuSetupGuide />);
   fireEvent.click(screen.getByTestId("feishu-guide-toggle"));
-  for (const link of screen.getAllByRole("link")) {
+  const links = screen.getAllByRole("link");
+  for (const link of links) {
     fireEvent.click(link);
-    expect(openUrl).toHaveBeenLastCalledWith(link.getAttribute("href"));
+    await waitFor(() => expect(openLink).toHaveBeenLastCalledWith({ href: link.getAttribute("href"), source: "settings" }));
     expect(new URL(link.getAttribute("href")!).hostname).toBe("open.feishu.cn");
   }
-  openUrl.mockRejectedValueOnce(new Error("browser launch failed"));
+  openLink.mockResolvedValueOnce({ ok: false, error: "Could not open the link in the built-in browser.", code: "internal-failed", retryable: true });
   fireEvent.click(screen.getByTestId("feishu-guide-console"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("browser launch failed");
-  fireEvent.click(screen.getByTestId("feishu-guide-console"));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Could not open the link in the built-in browser.");
+  openLink.mockResolvedValueOnce({ ok: true, target: "internal", requestId: "retry" });
+  fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(openLink).toHaveBeenLastCalledWith({ href: "https://open.feishu.cn/app", source: "settings" });
 });
