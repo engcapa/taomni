@@ -5190,6 +5190,22 @@
                 }
               }
             },
+            "macos_point": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              }
+            },
             "timeout_sec": {
               "type": "number",
               "minimum": 1

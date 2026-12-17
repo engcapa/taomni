@@ -157,6 +157,7 @@ steps:
     point:
       x: 210
       y: 120
+    macos_point: {x: 160, y: 107}
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_focus_on: '[data-testid="html-external-cancel"]'
 - assert_text:
@@ -180,6 +181,7 @@ steps:
     point:
       x: 210
       y: 120
+    macos_point: {x: 160, y: 107}
 - wait_for: '[data-testid="html-external-dialog"]'
 - click: '[data-testid="html-external-target-system"]'
 - click: '[data-testid="html-external-open"]'

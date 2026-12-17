@@ -53,10 +53,12 @@ def _native_click_in_frame(ctx, args):
     import json
     if not isinstance(args, dict) or not all(isinstance(args.get(k), str) for k in ("frame", "selector")):
         raise StepError("click_in_frame: expected {frame, selector, point?}")
+    import platform
     point = args.get("point")
+    if platform.system() == "Darwin":
+        point = args.get("macos_point", point)
     if not isinstance(point, dict) or "x" not in point or "y" not in point:
         raise StepError("click_in_frame: native requires a frame-relative point {x, y}")
-    import platform
     if platform.system() == "Darwin" and args["frame"] == '[data-testid="html-frame"]':
         # WebDriver pointer events stop at the opaque frame in WKWebView.
         from .html_preview_observation import click_html_point

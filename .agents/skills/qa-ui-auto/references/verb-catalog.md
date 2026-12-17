@@ -305,10 +305,10 @@ AXWebArea/CoreGraphics OS click is used; accessibility/screen permissions and
 ambiguous ownership fail with no synthetic fallback. Other native platforms use
 W3C input; browser uses Playwright mouse. No parent handler or state mutation.
 
-`click_in_frame: {frame, selector, point?}` delivers one trusted pointer click
+`click_in_frame: {frame, selector, point?, macos_point?}` delivers one trusted pointer click
 into a cross-origin local-HTML frame. Browser mode uses Playwright's frame
 locator. Native uses the fixture-known frame-relative `point` because the
-host cannot read an opaque frame. For the local HTML frame on macOS, verify
+host cannot read an opaque frame. On macOS use `macos_point` when supplied for WebKit font metrics. For the local HTML frame, verify
 its sandbox, geometry and hit target before dispatching one CoreGraphics
 click in the QA application's WebArea. Other native targets use W3C input.
 
