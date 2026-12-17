@@ -1,21 +1,16 @@
-import type { BrowserSnapshot } from "../ipc/browser";
-import { peekOrTakeAddressDraftForTransfer } from "./localHtmlTransferState";
+import { browserTransferTake } from "../ipc/browser";
+import type { BrowserStoreState } from "../../stores/browserStore";
 
-/** Absorb handed-off address drafts once when moved tabs appear in a snapshot. */
-export function withTransferredAddressDrafts(
-  base: Readonly<Record<string, string>>,
-  snapshot: BrowserSnapshot | null,
-): Record<string, string> {
-  if (!snapshot) return base as Record<string, string>;
-  let next: Record<string, string> | null = null;
-  for (const tab of snapshot.group.tabs) {
-    const text = peekOrTakeAddressDraftForTransfer(tab.id, base[tab.id] !== undefined, {
-      windowLabel: snapshot.group.windowLabel,
-      groupId: snapshot.group.id,
-    });
-    if (text === null) continue;
-    next ??= { ...base };
-    next[tab.id] = text;
+/** The notification carries an id only. Core releases text once to the
+ * original destination lease. A later local edit always wins. */
+export async function receiveAddressDrafts(get: () => BrowserStoreState, transferId: string): Promise<void> {
+  const { leaseId, epoch, groupId } = get();
+  if (!leaseId || !transferId) return;
+  const drafts = await browserTransferTake({ leaseId, epoch, transferId }).catch(() => null);
+  if (!drafts) return;
+  const current = get();
+  if (current.leaseId !== leaseId || current.epoch !== epoch || current.groupId !== groupId) return;
+  for (const [id, text] of Object.entries(drafts)) {
+    if (get().addressDrafts[id] === undefined) current.setAddressDraft(id, text);
   }
-  return next ?? (base as Record<string, string>);
 }

@@ -2,8 +2,8 @@
 
 use super::close_guard::{
     FrozenTab, MergeContext, MergeStart, TransferGuard, TransferTerminal,
-    close_detached_window_now, freeze_tab, leave_covered, probe_leave_for, record_transfer_terminal,
-    with_guards,
+    close_detached_window_now, freeze_tab, leave_covered, probe_leave_for,
+    record_transfer_terminal, with_guards,
 };
 use super::model::*;
 use super::service::{BrowserService, EmitJob, Inner};
@@ -385,28 +385,28 @@ impl BrowserService {
         // blank tabs are never loaded; Loading tabs without a view are claimed
         // once through the shared R06 scheduler.
         self.start_pending_loads(inner, app, &transfer.target_group_id);
-        let stay_ids = if guard.stay_tab_ids.is_empty() {
-            plan.stay_ids.clone()
-        } else {
-            guard.stay_tab_ids.clone()
-        };
-        let moved_ids: Vec<String> = guard
-            .frozen
-            .iter()
-            .map(|tab| tab.tab_id.clone())
-            .filter(|id| !stay_ids.contains(id))
-            .collect();
-        record_transfer_terminal(self, TransferTerminal {
-            transfer_id: transfer.id.clone(),
-            status: "committed".into(),
-            source_window: source_window.clone(),
-            source_group_id: transfer.source_group_id.clone(),
-            source_lease_id: transfer.source_lease_id.clone(),
-            source_epoch: transfer.source_epoch,
-            moved_tab_ids: moved_ids.clone(),
-            stay_tab_ids: stay_ids.clone(),
-        });
-        self.push_change(
+        let moved_ids: Vec<String> = moved_ordered.iter().map(|tab| tab.id.clone()).collect();
+        let stay_ids = plan.stay_ids.clone();
+        self.track_handoff(
+            inner,
+            &transfer,
+            &moved_ids,
+            source_empty_detached && !guard.auto_timeout,
+        );
+        record_transfer_terminal(
+            self,
+            TransferTerminal {
+                transfer_id: transfer.id.clone(),
+                status: "committed".into(),
+                source_window: source_window.clone(),
+                source_group_id: transfer.source_group_id.clone(),
+                source_lease_id: transfer.source_lease_id.clone(),
+                source_epoch: transfer.source_epoch,
+                moved_tab_ids: moved_ids.clone(),
+                stay_tab_ids: stay_ids.clone(),
+            },
+        );
+        let mut change = self.make_change(
             inner,
             &source_window,
             "transfer",
@@ -425,13 +425,22 @@ impl BrowserService {
                 "stayTabIds": stay_ids,
             }),
         );
+        // Removing the last tab also removes its source lease. Preserve the
+        // frozen envelope even when make_change can no longer resolve it.
+        change.group_id = transfer.source_group_id.clone();
+        change.epoch = transfer.source_epoch;
+        inner.outbox.push(EmitJob::Change {
+            window: source_window.clone(),
+            change,
+        });
         if source_empty_detached {
-            // Destroy the source only after the success receipt has been
-            // queued; the renderer gets the terminal event before teardown.
-            inner.closing_windows.insert(source_window.clone());
-            inner.outbox.push(EmitJob::CloseWindow {
-                window: source_window.clone(),
-            });
+            // Unmounted fallback merges have no renderer to acknowledge.
+            if guard.auto_timeout {
+                inner.closing_windows.insert(source_window.clone());
+                inner.outbox.push(EmitJob::CloseWindow {
+                    window: source_window,
+                });
+            }
         }
     }
 
@@ -458,16 +467,24 @@ impl BrowserService {
             eprintln!("[browser-debug] rollback xfer={transfer_id} reason={reason}");
         }
         let transfer = inner.session.transfers.remove(position);
-        record_transfer_terminal(self, TransferTerminal {
-            transfer_id: transfer.id.clone(),
-            status: if reason.contains("timeout") { "timeout".into() } else { "rolled_back".into() },
-            source_window: transfer.source_window.clone(),
-            source_group_id: transfer.source_group_id.clone(),
-            source_lease_id: transfer.source_lease_id.clone(),
-            source_epoch: transfer.source_epoch,
-            moved_tab_ids: Vec::new(),
-            stay_tab_ids: transfer.tab_ids.clone(),
-        });
+        record_transfer_terminal(
+            self,
+            TransferTerminal {
+                transfer_id: transfer.id.clone(),
+                status: match reason {
+                    "transfer-timeout" => "timeout",
+                    "transfer-aborted" => "aborted",
+                    _ => "rolled_back",
+                }
+                .into(),
+                source_window: transfer.source_window.clone(),
+                source_group_id: transfer.source_group_id.clone(),
+                source_lease_id: transfer.source_lease_id.clone(),
+                source_epoch: transfer.source_epoch,
+                moved_tab_ids: Vec::new(),
+                stay_tab_ids: transfer.tab_ids.clone(),
+            },
+        );
         let guard = with_guards(self, |store| {
             let index = store
                 .transfer_guards
@@ -723,21 +740,9 @@ impl BrowserService {
             }
         }
         spawn_timeout(self, &transfer_id);
-        let still_pending = inner.session.transfer(&transfer_id).is_some();
-        // Committed when the transfer is gone and at least one source tab left
-        // the source group (rollback leaves every frozen tab in place; a
-        // non-live merge may commit while POST tabs stay behind).
-        let merged = if still_pending {
-            false
-        } else {
-            match inner.session.group_for_window(label) {
-                Some(group) => tab_ids
-                    .iter()
-                    .any(|id| !group.tabs.iter().any(|tab| &tab.id == id)),
-                None => true,
-            }
-        };
-        let closing = merged && inner.closing_windows.contains(label);
+        let merged = super::close_guard::transfer_terminal(self, &transfer_id)
+            .is_some_and(|t| t.status == "committed" && !t.moved_tab_ids.is_empty());
+        let closing = merged && inner.session.group_for_window(label).is_none();
         MergeStart {
             transfer_id: Some(transfer_id),
             merged,

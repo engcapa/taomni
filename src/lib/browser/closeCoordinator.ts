@@ -1,3 +1,4 @@
+import { finishBrowserHandoff } from "./transferHandoff";
 /**
  * Shared browser close coordinator (review R02/R05).
  *
@@ -49,6 +50,7 @@ import {
   makeDiscardIntent,
   resetDiscardSettlementForTests,
   watchTransferSettlement,
+  handleBrowserTransferReceipt,
   type DiscardIntent,
 } from "./closeDiscard";
 import {
@@ -513,6 +515,11 @@ export async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOpt
         await sendCloseCancel(prepared.operationId);
         return { status: "unavailable" };
       }
+      if (options.exitBatchId && (prepared.exitBatchId && prepared.exitBatchId !== options.exitBatchId
+        || validatePreparedClose(ctx, entries, entries.length, pendingDiscardMap(docOutcome.discardIntents)) !== "ok")) {
+        await sendCloseCancel(prepared.operationId);
+        return { status: "changed" };
+      }
       if (!armed && options.armCommit) {
         disarm = options.armCommit(prepared);
         armed = true;
@@ -612,7 +619,7 @@ function settleCloseDiscards(
   exitBatchId: string | undefined,
   source: Pick<CloseContext, "leaseId" | "epoch" | "groupId"> & { windowLabel?: string },
 ): void {
-  if (intents.length === 0) return;
+  if (!intents.length && commit.mode !== "merge") return;
   if (prepared.exitBatch || (coreKind === "window" && prepared.ownerWindow === "main")) {
     // App-exit preflight (main or detached child): the caller applies these
     // only after Core confirms the last fallible exit step; later exit-step
@@ -624,33 +631,21 @@ function settleCloseDiscards(
     applyDiscardIntents(intents, { remainingKeys });
     return;
   }
-  if (commit.mode === "merge") {
-    if (commit.merged === true && commit.closing === true) {
-      // System/window merge-back must still own the frozen source lease/epoch
-      // and group; a relabelled/relaunched renderer can never apply old drafts.
-      const state = useBrowserStore.getState();
-      if (
-        state.status !== "ready"
-        || state.leaseId !== source.leaseId
-        || state.epoch !== source.epoch
-        || (state.groupId ?? null) !== (source.groupId ?? null)
-      ) {
-        return;
-      }
-      applyDiscardIntents(intents, { remainingKeys: new Set() });
-      return;
-    }
-    if ((commit.merged === false || !commit.closing) && commit.transferId) {
-      watchTransferSettlement({
-        transferId: commit.transferId,
-        tabIds: prepared.tabIds,
-        intents,
-        sourceWindow: source.windowLabel ?? prepared.ownerWindow,
-        sourceGroupId: source.groupId ?? prepared.groupId,
-        sourceLeaseId: source.leaseId,
-        sourceEpoch: source.epoch,
-      });
-    }
+  if (commit.mode === "merge" && commit.transferId) {
+    watchTransferSettlement({
+      transferId: commit.transferId,
+      tabIds: prepared.tabIds,
+      intents,
+      sourceWindow: source.windowLabel ?? prepared.ownerWindow,
+      sourceGroupId: source.groupId ?? prepared.groupId,
+      sourceLeaseId: source.leaseId,
+      sourceEpoch: source.epoch,
+      onSettled: (receipt) => {
+        if (!receipt || receipt.stayTabIds.length) resetBrowserWindowCloseApproval();
+        if (receipt) finishBrowserHandoff(receipt);
+      },
+    });
+    handleBrowserTransferReceipt(commit);
   }
 }
 

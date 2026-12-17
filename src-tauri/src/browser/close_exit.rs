@@ -213,6 +213,7 @@ impl BrowserService {
             revision,
             created_at: now,
             windows,
+            leases: Self::exit_leases(inner),
         };
         with_guards(self, |store| {
             if let Some(guard) = main_guard.clone() {
@@ -432,7 +433,7 @@ impl BrowserService {
         let Some(batch) = batch else {
             return Err(BrowserError::stale_owner("close-stale"));
         };
-        if inner.session.revision != batch.revision {
+        if inner.session.revision != batch.revision || Self::exit_leases(inner) != batch.leases {
             self.abort_exit_batch_inner(
                 inner,
                 Some(&batch.operation_id),
@@ -611,9 +612,13 @@ impl BrowserService {
             windows: batch
                 .windows
                 .iter()
+                .filter(|w| w.window == MAIN_WINDOW || (w.has_lease && !w.tab_ids.is_empty()))
                 .map(|window| window.window.clone())
                 .collect(),
-            pending: std::collections::HashSet::new(),
+            pending: Default::default(),
+            leases: batch.leases.clone(),
+            revision: batch.revision,
+            deadline: None,
             phase: super::service::ExitFinalizePhase::Approved,
         });
         with_guards(self, |store| {
@@ -716,6 +721,7 @@ impl BrowserService {
             inner.outbox.push(EmitJob::ExitStatus {
                 window: window.window.clone(),
                 event: ExitStatusEvent {
+                    receipt_id: None,
                     operation_id: batch.operation_id.clone(),
                     window: window.window.clone(),
                     source_window: source_window.to_string(),
@@ -751,6 +757,7 @@ impl BrowserService {
             inner.outbox.push(EmitJob::ExitStatus {
                 window: window.window.clone(),
                 event: ExitStatusEvent {
+                    receipt_id: None,
                     operation_id: batch.operation_id.clone(),
                     window: window.window.clone(),
                     source_window: source_window.to_string(),

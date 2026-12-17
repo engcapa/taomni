@@ -368,7 +368,7 @@ fn detached_window_close_protects_dirty_local_tab_before_merge() {
         main_snapshot.pending_restore.is_none(),
         "merge is not a recovery card"
     );
-    let events = h.events();
+    let events = super::handoff::settle_source(&h, &target_window);
     assert!(
         events
             .iter()

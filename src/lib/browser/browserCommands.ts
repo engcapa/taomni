@@ -18,16 +18,13 @@ import {
 } from "../../stores/browserStore";
 import type { BrowserAction, BrowserTab } from "../ipc/browser";
 import { validateWebUrl } from "./url";
-import { closeCurrentBrowserWindow, detectBrowserRoute } from "./browserWindow";
-import { isTauriRuntime } from "../runtime";
 import { confirmBrowserTransfer, prepareBrowserTransfer, requestBrowserClose, type BrowserTransferPrepareResult } from "./closeCoordinator";
 import {
-  clearAddressDraftTransfer,
   retainLocalHtmlForTransfer,
-  stashAddressDraftsForTransfer,
   stashLocalHtmlTransferUiState,
 } from "./localHtmlTransferState";
-import { watchTransferSettlement } from "./closeDiscard";
+import { finishBrowserHandoff } from "./transferHandoff";
+import { handleBrowserTransferReceipt, watchTransferSettlement } from "./closeDiscard";
 
 export const BROWSER_COMMAND_IDS = [
   "location",
@@ -142,32 +139,7 @@ async function zoomActive(mode: "in" | "out" | "reset"): Promise<boolean> {
   return !!result;
 }
 
-const TRANSFER_SETTLE_TIMEOUT_MS = 12_000;
 const TRANSFER_PREPARING_MIN_MS = 350;
-
-/** Watch a prepared transfer until its tabs leave this window or it fails. */
-function watchTransferSettlementLegacy(tabIds: string[], onSettled: (succeeded: boolean) => void): () => void {
-  const moved = new Set(tabIds);
-  let done = false;
-  let unsubscribe: (() => void) | null = null;
-  let timer: number | undefined;
-  const finish = (succeeded: boolean) => {
-    if (done) return;
-    done = true;
-    if (timer !== undefined) window.clearTimeout(timer);
-    unsubscribe?.();
-    onSettled(succeeded);
-  };
-  const check = () => {
-    const snapshot = useBrowserStore.getState().snapshot;
-    if (!snapshot) return;
-    if (!snapshot.group.tabs.some((tab) => moved.has(tab.id))) finish(true);
-  };
-  unsubscribe = useBrowserStore.subscribe(check);
-  timer = window.setTimeout(() => finish(false), TRANSFER_SETTLE_TIMEOUT_MS);
-  check();
-  return () => finish(false);
-}
 
 async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<boolean> {
   if (tabIds.length === 0) return false;
@@ -186,11 +158,6 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
   // because Core may commit the move before the invoke resolves.
   const releaseRetention = retainLocalHtmlForTransfer(localTabs);
   stashLocalHtmlTransferUiState(localTabs.map((tab) => tab.id));
-  const preflightDrafts: Record<string, string | undefined> = {};
-  const addressDrafts = useBrowserStore.getState().addressDrafts;
-  for (const id of preflight.tabIds) preflightDrafts[id] = addressDrafts[id];
-  stashAddressDraftsForTransfer(preflightDrafts);
-  const dropAddressDraftHandoff = () => clearAddressDraftTransfer(preflight.tabIds);
   const transferKey = preflight.tabIds.join(",");
   const clearTransferNow = () => {
     const latest = useBrowserStore.getState();
@@ -207,14 +174,12 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
     );
     if (!result.accepted) {
       releaseRetention();
-      dropAddressDraftHandoff();
       clearTransferNow();
       return false;
     }
     const prepareResult = result.result as BrowserTransferPrepareResult | undefined;
     if (!prepareResult?.transferId) {
       releaseRetention();
-      dropAddressDraftHandoff();
       clearTransferNow();
       return false;
     }
@@ -223,40 +188,28 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
       const confirmed = await confirmBrowserTransfer(prepareResult);
       if (!confirmed.ok) {
         releaseRetention();
-        dropAddressDraftHandoff();
         clearTransferNow();
         return false;
       }
     }
-    const settlementIntents = preflight.discardIntents ?? [];
-    if (settlementIntents.length > 0) {
-      watchTransferSettlement({
-        transferId: prepareResult.transferId,
-        tabIds: preflight.tabIds,
-        intents: settlementIntents,
-        sourceWindow: preflight.windowLabel,
-        sourceGroupId: preflight.groupId ?? undefined,
-        sourceLeaseId: preflight.leaseId ?? undefined,
-        sourceEpoch: preflight.epoch,
-      });
-      // Core emits the authoritative terminal receipt with the exact moved and
-      // stay sets. Prep/confirm booleans never synthesize a committed receipt.
-    }
-    watchTransferSettlementLegacy(preflight.tabIds, (succeeded) => {
-      if (!succeeded) { releaseRetention(); dropAddressDraftHandoff(); }
-      clearTransfer(TRANSFER_PREPARING_MIN_MS);
-      if (succeeded && target === "main" && detectBrowserRoute() && !isTauriRuntime()) {
-        // Preview windows cannot rely on Core to close the empty shell window.
-        window.setTimeout(() => {
-          const tabs = useBrowserStore.getState().snapshot?.group.tabs ?? [];
-          if (tabs.length === 0) void closeCurrentBrowserWindow().catch(() => undefined);
-        }, 200);
-      }
+    watchTransferSettlement({
+      transferId: prepareResult.transferId,
+      tabIds: preflight.tabIds,
+      intents: preflight.discardIntents ?? [],
+      sourceWindow: preflight.windowLabel,
+      sourceGroupId: preflight.groupId ?? undefined,
+      sourceLeaseId: preflight.leaseId ?? undefined,
+      sourceEpoch: preflight.epoch,
+      onSettled: (receipt) => {
+        if (receipt) finishBrowserHandoff(receipt);
+        else releaseRetention();
+        clearTransfer(TRANSFER_PREPARING_MIN_MS);
+      },
     });
+    handleBrowserTransferReceipt(prepareResult);
     return true;
   } catch {
     releaseRetention();
-    dropAddressDraftHandoff();
     clearTransferNow();
     return false;
   }

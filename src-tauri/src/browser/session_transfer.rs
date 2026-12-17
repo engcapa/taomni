@@ -93,10 +93,17 @@ pub(crate) fn spawn_timeout(service: &Arc<BrowserService>, transfer_id: &str) {
             if let Some(service) = weak.upgrade() {
                 service.expire_transfers_at(now_ms());
             }
+            std::thread::sleep(std::time::Duration::from_secs(31));
+            if let Some(service) = weak.upgrade() {
+                service.expire_handoffs();
+            }
         });
 }
 
-fn terminal_response(terminal: &super::close_guard::TransferTerminal, already: bool) -> serde_json::Value {
+pub(crate) fn terminal_response(
+    terminal: &super::close_guard::TransferTerminal,
+    already: bool,
+) -> serde_json::Value {
     let committed = terminal.status == "committed";
     serde_json::json!({
         "transferId": terminal.transfer_id,
@@ -305,54 +312,43 @@ impl BrowserService {
         }
         spawn_timeout(self, &transfer_id);
         let revision = inner.session.revision;
-        let committed = inner.session.transfer(&transfer_id).is_none()
-            && frozen.iter().any(|tab| {
-                inner
-                    .session
-                    .group(&ctx.group_id)
-                    .is_none_or(|group| !group.tabs.iter().any(|live| live.id == tab.tab_id))
-            });
-        let moved_tab_ids: Vec<String> = if committed {
-            frozen
-                .iter()
-                .map(|tab| tab.tab_id.clone())
-                .filter(|id| {
-                    inner
-                        .session
-                        .group(&ctx.group_id)
-                        .is_none_or(|group| !group.tabs.iter().any(|live| &live.id == id))
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let terminal = super::close_guard::transfer_terminal(self, &transfer_id);
+        if inner.session.transfer(&transfer_id).is_none() && terminal.is_none() {
+            return Err(BrowserError::new(ErrorCode::StaleOwner, false).detail("transfer-stale"));
+        }
         let items: Vec<serde_json::Value> = frozen
             .iter()
             .enumerate()
             .map(|(order, tab)| item_json(tab, order, &frozen_docs))
             .collect();
-        Ok(BrowserApplyResult::with_result(
-            revision,
-            serde_json::json!({
-                "transferId": transfer_id,
-                "operationId": operation_id,
-                "targetWindow": target_window,
-                "targetGroupId": target_group_id,
-                "target": target,
-                "tabIds": unique,
-                "items": items,
-                "dirty": dirty_json(&frozen_docs),
-                "requiresReloadConfirm": plan.requires_reload_confirm,
-                "reloadTabIds": plan.reload_ids,
-                "stayTabIds": plan.stay_ids,
-                "leave": leave_json(&leave),
-                "platformLeaveSupported": platform_leave_supported,
-                "leaveState": super::close_guard::leave_state_str(leave_state),
-                "destructive": destructive,
-                "committed": committed,
-                "movedTabIds": moved_tab_ids,
-            }),
-        ))
+        let mut payload = serde_json::json!({
+            "transferId": transfer_id,
+            "operationId": operation_id,
+            "targetWindow": target_window,
+            "targetGroupId": target_group_id,
+            "target": target,
+            "tabIds": unique,
+            "items": items,
+            "dirty": dirty_json(&frozen_docs),
+            "requiresReloadConfirm": plan.requires_reload_confirm,
+            "reloadTabIds": plan.reload_ids,
+            "stayTabIds": plan.stay_ids,
+            "leave": leave_json(&leave),
+            "platformLeaveSupported": platform_leave_supported,
+            "leaveState": super::close_guard::leave_state_str(leave_state),
+            "destructive": destructive,
+            "committed": false,
+            "movedTabIds": [],
+        });
+        if let Some(terminal) = terminal {
+            payload.as_object_mut().unwrap().extend(
+                terminal_response(&terminal, false)
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            );
+        }
+        Ok(BrowserApplyResult::with_result(revision, payload))
     }
 
     pub(crate) fn act_transfer_ready(
@@ -562,7 +558,7 @@ impl BrowserService {
                 }
                 None => serde_json::json!({
                     "transferId": transfer_id,
-                    "confirmed": true,
+                    "confirmed": false,
                     "blocked": false,
                     "committed": false,
                 }),

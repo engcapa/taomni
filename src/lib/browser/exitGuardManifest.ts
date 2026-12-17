@@ -25,8 +25,10 @@ export interface ExitPageManifestEntry {
   documentGeneration?: number;
 }
 
-export function buildExitDocManifest(prepared: CoreExitPrepareResult): ExitDocManifest {
-  const documents = useDocumentStore.getState().documents;
+export function buildExitDocManifest(
+  prepared: CoreExitPrepareResult,
+  documents = useDocumentStore.getState().documents,
+): ExitDocManifest {
   const seen = new Set<string>();
   const manifest: ExitDocManifest = [];
   const addPath = (path: string) => {
@@ -50,6 +52,7 @@ export function buildExitDocManifest(prepared: CoreExitPrepareResult): ExitDocMa
     if (item.local) addPath(item.local.path);
   }
   for (const window of prepared.exitWindows ?? []) {
+    if (window.window !== "main") continue;
     for (const local of window.localTabs ?? []) addPath(local.path);
   }
   return manifest;
@@ -57,9 +60,7 @@ export function buildExitDocManifest(prepared: CoreExitPrepareResult): ExitDocMa
 
 export function manifestStillValid(manifest: ExitDocManifest): boolean {
   const documents = useDocumentStore.getState().documents;
-  const expectedKeys = new Set<string>();
   for (const entry of manifest) {
-    expectedKeys.add(entry.key);
     const current = documents[entry.key];
     if (!current) {
       if (entry.loaded || entry.dirty) return false;
@@ -69,32 +70,39 @@ export function manifestStillValid(manifest: ExitDocManifest): boolean {
     if (Boolean(current.dirty) !== entry.dirty) return false;
     if (current.revision !== entry.editVersion) return false;
   }
-  // Bidirectional comparison: a newly loaded dirty document on any path not in
-  // the frozen manifest must also invalidate the guard.
-  for (const [key, document] of Object.entries(documents)) {
-    if (!expectedKeys.has(key) && document.dirty) return false;
-  }
   return true;
 }
 
-export function buildExitPageManifest(): ExitPageManifestEntry[] | null {
+export interface ExitPages {
+  windowLabel: string | null;
+  groupId: string | null;
+  leaseId: string | null;
+  epoch: number;
+  entries: ExitPageManifestEntry[];
+}
+
+export function buildExitPageManifest(): ExitPages | null {
   const state = useBrowserStore.getState();
   if (state.status !== "ready" || !state.snapshot) return null;
-  return orderedTabs(state.snapshot).map((tab) => ({
+  const entries = orderedTabs(state.snapshot).map((tab) => ({
     id: tab.id,
     navId: tab.navId,
     kind: tab.kind,
     ...(tab.kind === "local" && tab.local?.path ? { localPath: tab.local.path } : {}),
     ...(tab.kind === "local" && tab.local ? { documentGeneration: tab.local.documentGeneration } : {}),
   }));
+  const { windowLabel, groupId, leaseId, epoch } = state;
+  return { windowLabel, groupId, leaseId, epoch, entries };
 }
 
-export function pagesStillValid(expected: ExitPageManifestEntry[] | null): boolean {
+export function pagesStillValid(expected: ExitPages | null): boolean {
   const current = buildExitPageManifest();
   if (expected === null) return current === null;
-  if (current === null || current.length !== expected.length) return false;
-  return current.every((entry, index) => {
-    const other = expected[index];
+  if (!current || current.windowLabel !== expected.windowLabel || current.leaseId !== expected.leaseId
+    || current.epoch !== expected.epoch || current.groupId !== expected.groupId
+    || current.entries.length !== expected.entries.length) return false;
+  return current.entries.every((entry, index) => {
+    const other = expected.entries[index];
     return entry.id === other.id
       && entry.navId === other.navId
       && entry.kind === other.kind

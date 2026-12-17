@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BrowserAddressBar } from "./BrowserAddressBar";
 import { resetBrowserStoreForTests, useBrowserStore } from "../../stores/browserStore";
 import { emitBrowserUiEvent } from "./browserCommands";
@@ -118,6 +118,15 @@ describe("BrowserAddressBar", () => {
     expect(screen.getByTestId("browser-address")).toHaveAttribute("aria-label", "Address");
   });
 
+
+  it("displays a transferred draft arriving after blank-tab autofocus", async () => {
+    const blank = makeTab({ phase: "blank", committedUrl: null, navId: 0 });
+    render(<BrowserAddressBar tab={blank} />);
+    const input = screen.getByTestId("browser-address");
+    await waitFor(() => expect(input).toHaveFocus());
+    act(() => useBrowserStore.getState().setAddressDraft(blank.id, "draft.example/late"));
+    expect(input).toHaveValue("draft.example/late");
+  });
 
   it("claims an occupied blank placeholder on first input", async () => {
     setupStore();

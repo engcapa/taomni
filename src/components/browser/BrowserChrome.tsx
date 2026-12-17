@@ -206,11 +206,19 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
     return () => observer.disconnect();
   }, [status]);
 
+  const hadMainTabs = useRef(false);
   // Main window: moving the last tab out returns to the previous navigation mode.
   useEffect(() => {
-    if (windowKind !== "main" || status !== "ready" || !snapshot || transfer) return undefined;
-    if (snapshot.group.tabs.length > 0) return undefined;
+    if (windowKind !== "main" || status !== "ready" || !snapshot) return undefined;
+    if (snapshot.group.tabs.length > 0) {
+      hadMainTabs.current = true;
+      return undefined;
+    }
+    // An incoming reattach mounts an empty group before first measurement.
+    // Only leave the surface after this mount actually lost its last tab.
+    if (!hadMainTabs.current || transfer) return undefined;
     const timer = window.setTimeout(() => {
+      if (useBrowserStore.getState().snapshot?.group.tabs.length !== 0) return;
       const app = useAppStore.getState();
       if (app.activeSideTab === "browser") app.setActiveSideTab("sessions");
     }, 60);

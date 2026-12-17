@@ -165,6 +165,14 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     setSuggestionsOpen(false);
   }, [tabId]);
 
+  // A blank tab can take focus before the source has settled the transfer.
+  // Only adopt a late handoff when the user has not started editing.
+  useEffect(() => {
+    if (focused && storedDraft !== undefined && draft === displayValue && !composingRef.current) {
+      setDraft(storedDraft);
+    }
+  }, [focused, storedDraft, draft, displayValue]);
+
   const beginEdit = useCallback((selectAll: boolean) => {
     const initial = storedDraft ?? displayValue;
     setDraft(initial);

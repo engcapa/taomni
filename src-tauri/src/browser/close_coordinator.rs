@@ -374,20 +374,32 @@ impl BrowserService {
             };
             let started = self.begin_merge_to_main(inner, app, &ctx.window, Some(context));
             let revision = inner.session.revision;
-            return Ok(BrowserApplyResult::with_result(
-                revision,
-                serde_json::json!({
-                    "operationId": guard.operation_id,
-                    "cancelled": false,
-                    "blocked": false,
-                    "mode": "merge",
-                    "closedTabs": [],
-                    "activeTabId": inner.session.group(&guard.group_id).and_then(|g| g.active_tab_id.clone()),
-                    "merged": started.merged,
-                    "closing": started.closing,
-                    "transferId": started.transfer_id,
-                }),
-            ));
+            let mut payload = serde_json::json!({
+                "operationId": guard.operation_id,
+                "cancelled": false,
+                "blocked": false,
+                "mode": "merge",
+                "closedTabs": [],
+                "activeTabId": inner.session.group(&guard.group_id).and_then(|g| g.active_tab_id.clone()),
+                "merged": started.merged,
+                "closing": started.closing,
+                "transferId": started.transfer_id,
+            });
+            if let Some(id) = started.transfer_id.as_deref() {
+                if let Some(terminal) = super::close_guard::transfer_terminal(self, id) {
+                    payload.as_object_mut().unwrap().extend(
+                        super::session_transfer::terminal_response(&terminal, false)
+                            .as_object()
+                            .unwrap()
+                            .clone(),
+                    );
+                } else if inner.session.transfer(id).is_none() {
+                    return Err(
+                        BrowserError::new(ErrorCode::StaleOwner, false).detail("transfer-stale")
+                    );
+                }
+            }
+            return Ok(BrowserApplyResult::with_result(revision, payload));
         }
         drop_guard(self, &guard.operation_id, &guard.owner, true);
         let (closed_tabs, active_after) = self.execute_close_tabs(

@@ -21,6 +21,7 @@ fixtures:
 - reset_db
 - browser_site
 ui_standard:
+- UI-FRM-04
 - UI-TAB-03
 - UI-TAB-05
 - UI-DLG-04
@@ -56,6 +57,9 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 2
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: draft.example/cancel
 - click: '[data-testid="browser-move-group"]'
 - wait_for: '[data-testid="browser-leave-dialog"]'
 - assert_focus_on: '[data-testid="browser-leave-cancel"]'
@@ -79,6 +83,11 @@ steps:
     selector: '[data-testid="browser-tab"]'
     equal: 2
 - assert_not_visible: '[data-testid="browser-window"]'
+- click: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/cancel')
+    expect_truthy: true
+    timeout_sec: 10
 - click: '[data-testid="browser-move-group"]'
 - wait_for: '[data-testid="browser-leave-dialog"]'
 - click: '[data-testid="browser-leave-confirm"]'
@@ -92,6 +101,14 @@ steps:
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Page A
+- click: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/cancel')
+    expect_truthy: true
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: draft.example/return
 - click: '[data-testid="browser-reattach"]'
 - wait_for: '[data-testid="browser-leave-dialog"]'
 - click: '[data-testid="browser-leave-confirm"]'
@@ -102,6 +119,11 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 2
+- click: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/return')
+    expect_truthy: true
+    timeout_sec: 10
 - click: '[data-testid="browser-tab"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
@@ -160,52 +182,66 @@ verification:
   requirements:
   - id: R1
     ui_standard:
+    - UI-FRM-04
     - UI-TAB-03
     - UI-TAB-05
     - UI-DLG-04
     - UI-DLG-10
     - UI-DST-02
     - UI-WIN-02
-    requirement: Moving a two-web-tab group with a guarded page warns about reloading pages and lists the guarded source; Keep here cancels without
+    requirement: The unsubmitted address survives cancellation, detach and reattach, including an edit in the detached window. Moving a two-web-tab group with a guarded page warns about reloading pages and lists the guarded source; Keep here cancels without
       opening a detached window, while Move and reload moves the group.
     actions:
     - 14
-    - 23
-    - 27
-    - 29
+    - 28
+    - 37
+    - 39
+    - 46
+    - 15
+    - 24
+    - 30
+    - 32
     checkpoints:
-    - step: 15
-      expectation: The transfer reload warning dialog opens.
+    - step: 29
+      expectation: Focusing the address restores the unsubmitted draft draft.example/cancel.
+    - step: 38
+      expectation: Focusing the address restores the unsubmitted draft draft.example/cancel.
+    - step: 47
+      expectation: Focusing the address restores the unsubmitted draft draft.example/return.
     - step: 16
-      expectation: The leave dialog focuses its safe Keep here/Cancel action initially.
+      expectation: The transfer reload warning dialog opens.
     - step: 17
-      expectation: The leave metadata marks a transfer intent.
+      expectation: The leave dialog focuses its safe Keep here/Cancel action initially.
     - step: 18
-      expectation: The leave metadata reports two web pages that will reload.
+      expectation: The leave metadata marks a transfer intent.
     - step: 19
-      expectation: The dialog lists the affected page sources.
+      expectation: The leave metadata reports two web pages that will reload.
     - step: 20
-      expectation: At least one guarded source entry is rendered.
+      expectation: The dialog lists the affected page sources.
     - step: 21
-      expectation: The listed source names the controlled guarded origin.
+      expectation: At least one guarded source entry is rendered.
     - step: 22
+      expectation: The listed source names the controlled guarded origin.
+    - step: 23
       expectation: No generic platform warning is shown when leave probes are supported.
-    - step: 24
-      expectation: Keep here closes the leave dialog.
     - step: 25
-      expectation: Keeping here leaves both tabs in the source window.
+      expectation: Keep here closes the leave dialog.
     - step: 26
+      expectation: Keeping here leaves both tabs in the source window.
+    - step: 27
       expectation: No detached window appears after cancelling the transfer warning.
-    - step: 31
+    - step: 34
       expectation: Confirming Move and reload opens the detached window.
-    - step: 32
+    - step: 35
       expectation: The detached window owns both moved tabs.
-    - step: 33
+    - step: 36
       expectation: The moved active Page A tab remains active.
-    - step: 39
+    - step: 45
       expectation: Confirming the reattach reload warning restores both tabs to the main window.
     results:
-    - 15
+    - 29
+    - 38
+    - 47
     - 16
     - 17
     - 18
@@ -213,13 +249,14 @@ verification:
     - 20
     - 21
     - 22
-    - 24
+    - 23
     - 25
     - 26
-    - 31
-    - 32
-    - 33
-    - 39
+    - 27
+    - 34
+    - 35
+    - 36
+    - 45
   - id: R2
     ui_standard:
     - UI-TAB-03
@@ -230,75 +267,75 @@ verification:
     requirement: Closing a guarded web tab by its close button or middle-click asks for leave confirmation with its source listed; Cancel keeps
       the tab, and Close and discard closes only that tab.
     actions:
-    - 40
-    - 42
-    - 49
-    - 53
-    - 58
-    - 62
-    - 64
-    checkpoints:
-    - step: 41
-      expectation: Selecting the guarded tab shows its page.
-    - step: 43
-      expectation: Closing the guarded tab opens the leave dialog.
-    - step: 44
-      expectation: Cancel owns initial focus in the close leave dialog.
-    - step: 45
-      expectation: The close leave dialog metadata marks a close intent.
-    - step: 46
-      expectation: The close dialog lists the affected source.
-    - step: 47
-      expectation: The listed source names the controlled guarded origin.
-    - step: 48
-      expectation: The close leave dialog does not fall back to a generic warning.
-    - step: 50
-      expectation: Cancel closes the leave dialog.
-    - step: 51
-      expectation: Cancelling keeps both tabs in the browser group.
-    - step: 52
-      expectation: Cancelling keeps the guarded page active.
-    - step: 54
-      expectation: Middle-clicking the guarded tab opens the same close leave dialog.
-    - step: 55
-      expectation: The middle-click leave dialog metadata marks a close intent.
-    - step: 56
-      expectation: The middle-click leave dialog lists the guarded source.
-    - step: 57
-      expectation: The guarded source entry is rendered for the middle-click close.
-    - step: 59
-      expectation: Cancelling the middle-click close dismisses the leave dialog.
-    - step: 60
-      expectation: Cancelling the middle-click close keeps both tabs.
-    - step: 61
-      expectation: Cancelling the middle-click close keeps the guarded tab active.
-    - step: 65
-      expectation: Confirming Close and discard closes the leave dialog.
-    - step: 66
-      expectation: Only the guarded tab is closed.
-    - step: 67
-      expectation: The remaining Page A tab becomes active.
-    results:
-    - 41
-    - 43
-    - 44
-    - 45
-    - 46
-    - 47
     - 48
     - 50
+    - 57
+    - 61
+    - 66
+    - 70
+    - 72
+    checkpoints:
+    - step: 49
+      expectation: Selecting the guarded tab shows its page.
+    - step: 51
+      expectation: Closing the guarded tab opens the leave dialog.
+    - step: 52
+      expectation: Cancel owns initial focus in the close leave dialog.
+    - step: 53
+      expectation: The close leave dialog metadata marks a close intent.
+    - step: 54
+      expectation: The close dialog lists the affected source.
+    - step: 55
+      expectation: The listed source names the controlled guarded origin.
+    - step: 56
+      expectation: The close leave dialog does not fall back to a generic warning.
+    - step: 58
+      expectation: Cancel closes the leave dialog.
+    - step: 59
+      expectation: Cancelling keeps both tabs in the browser group.
+    - step: 60
+      expectation: Cancelling keeps the guarded page active.
+    - step: 62
+      expectation: Middle-clicking the guarded tab opens the same close leave dialog.
+    - step: 63
+      expectation: The middle-click leave dialog metadata marks a close intent.
+    - step: 64
+      expectation: The middle-click leave dialog lists the guarded source.
+    - step: 65
+      expectation: The guarded source entry is rendered for the middle-click close.
+    - step: 67
+      expectation: Cancelling the middle-click close dismisses the leave dialog.
+    - step: 68
+      expectation: Cancelling the middle-click close keeps both tabs.
+    - step: 69
+      expectation: Cancelling the middle-click close keeps the guarded tab active.
+    - step: 73
+      expectation: Confirming Close and discard closes the leave dialog.
+    - step: 74
+      expectation: Only the guarded tab is closed.
+    - step: 75
+      expectation: The remaining Page A tab becomes active.
+    results:
+    - 49
     - 51
     - 52
+    - 53
     - 54
     - 55
     - 56
-    - 57
+    - 58
     - 59
     - 60
-    - 61
+    - 62
+    - 63
+    - 64
     - 65
-    - 66
     - 67
+    - 68
+    - 69
+    - 73
+    - 74
+    - 75
   visual:
   - check: Leave/reload dialog title, source list and footer actions remain legible in both themes.
     method: manual

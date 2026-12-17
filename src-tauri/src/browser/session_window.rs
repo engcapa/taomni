@@ -43,6 +43,10 @@ impl BrowserService {
             if inner.down || inner.exiting || inner.closing_windows.contains(label) {
                 return;
             }
+            if Self::awaits_handoff(&inner, label) {
+                api.prevent_close();
+                return;
+            }
             let has_group = inner.session.group_for_window(label).is_some();
             let has_lease = inner.session.active_lease_for(label).is_some();
             let involved =

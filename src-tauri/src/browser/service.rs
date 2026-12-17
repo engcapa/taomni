@@ -96,13 +96,17 @@ pub(crate) enum EmitJob {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ExitFinalizePhase {
     Approved,
+    Checking,
     Emitted,
 }
 
 pub(crate) struct ExitFinalizeState {
     pub(crate) operation_id: String,
     pub(crate) windows: Vec<String>,
-    pub(crate) pending: HashSet<String>,
+    pub(crate) pending: std::collections::HashMap<String, String>,
+    pub(crate) revision: u64,
+    pub(crate) leases: Vec<(String, String, u64)>,
+    pub(crate) deadline: Option<std::time::Instant>,
     pub(crate) phase: ExitFinalizePhase,
 }
 
@@ -133,6 +137,7 @@ pub(crate) struct Inner {
     pub(crate) history: Option<HistoryStore>,
     pub(crate) startup_notices: Vec<NoticeDelta>,
     pub(crate) notices_to_main: Vec<NoticeDelta>,
+    handoffs: Vec<handoff::Handoff>,
     pub(crate) closing_windows: HashSet<String>,
     pub(crate) site_clear_pending: bool,
     pub(crate) key_notice_emitted: bool,
@@ -167,6 +172,7 @@ impl Inner {
             history: None,
             startup_notices: Vec::new(),
             notices_to_main: Vec::new(),
+            handoffs: Vec::new(),
             closing_windows: HashSet::new(),
             site_clear_pending: false,
             key_notice_emitted: false,
@@ -269,11 +275,15 @@ impl BrowserRuntime {
         generation.clone()
     }
 
-    pub(crate) fn prepare_for_exit(&self, app: &AppHandle) -> Result<(), String> {
+    pub(crate) fn prepare_for_exit(
+        &self,
+        app: &AppHandle,
+        operation: Option<&str>,
+    ) -> Result<(), String> {
         let Some(service) = self.peek_service() else {
             return Ok(());
         };
-        service.prepare_for_exit(app)
+        service.prepare_for_exit(app, operation)
     }
 
     pub(crate) fn shutdown(&self, app: &AppHandle) {
@@ -416,6 +426,7 @@ mod engine;
 mod events;
 mod exit_finalize;
 mod gate;
+mod handoff;
 mod lifecycle;
 mod proxy_switch;
 

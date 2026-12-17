@@ -185,20 +185,58 @@ pub async fn browser_exit_cancel(
     operation_id: String,
 ) -> Result<BrowserApplyResult, BrowserError> {
     let label = trusted_shell(&app, &window)?;
-    if label != "main" {
-        return Err(policy("exit-owner"));
-    }
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
         let service = runtime.service();
+        if label != "main" && !service.participates_in_exit(&label, &operation_id) {
+            return Err(policy("exit-owner"));
+        }
         service.exit_cancel(&operation_id)
     })
     .await
 }
 
 #[tauri::command]
+pub async fn browser_transfer_ack(
+    app: AppHandle,
+    window: WebviewWindow,
+    transfer_id: String,
+    lease_id: String,
+    epoch: u64,
+    drafts: std::collections::HashMap<String, String>,
+) -> Result<bool, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    Ok(app
+        .state::<AppState>()
+        .core
+        .browser
+        .peek_service()
+        .is_some_and(|service| {
+            service.acknowledge_transfer(&label, &transfer_id, &lease_id, epoch, drafts)
+        }))
+}
+
+#[tauri::command]
+pub async fn browser_transfer_take(
+    app: AppHandle,
+    window: WebviewWindow,
+    transfer_id: String,
+    lease_id: String,
+    epoch: u64,
+) -> Result<Option<std::collections::HashMap<String, String>>, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    Ok(app
+        .state::<AppState>()
+        .core
+        .browser
+        .peek_service()
+        .and_then(|service| service.take_transfer_drafts(&label, &lease_id, epoch, &transfer_id)))
+}
+
+#[tauri::command]
 pub async fn browser_exit_finalize_ack(
+    receipt_id: Option<String>,
     app: AppHandle,
     window: WebviewWindow,
     operation_id: String,
@@ -209,7 +247,9 @@ pub async fn browser_exit_finalize_ack(
         .core
         .browser
         .peek_service()
-        .is_some_and(|service| service.ack_exit_finalize(&label, &operation_id));
+        .is_some_and(|service| {
+            service.ack_exit_finalize(&label, &operation_id, receipt_id.as_deref())
+        });
     Ok(serde_json::json!({ "accepted": accepted }))
 }
 
@@ -403,13 +443,14 @@ pub async fn browser_app_proxy_preflight(
     app: AppHandle,
     window: WebviewWindow,
     config: Option<crate::proxy::AppProxyConfig>,
+    expected: Option<crate::proxy::AppProxyConfig>,
 ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
     let _label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
-        let Some(service) = state.core.browser.peek_service() else {
-            return Ok(None);
-        };
-        with_db(state, |db| service.app_proxy_change_preflight(db, config.as_ref()))
+        let service = state.core.browser.service();
+        with_db(state, |db| {
+            service.app_proxy_change_preflight(db, config.as_ref(), expected.as_ref())
+        })
     })
     .await
 }
@@ -423,6 +464,8 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_exit_prepare"
             | "browser_exit_commit"
             | "browser_exit_cancel"
+            | "browser_transfer_ack"
+            | "browser_transfer_take"
             | "browser_exit_finalize_ack"
             | "browser_app_proxy_preflight"
             | "browser_snapshot"
@@ -443,6 +486,8 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_exit_prepare,
         browser_exit_commit,
         browser_exit_cancel,
+        browser_transfer_ack,
+        browser_transfer_take,
         browser_exit_finalize_ack,
         browser_app_proxy_preflight,
         browser_snapshot,

@@ -7,6 +7,7 @@ mod close_window;
 mod data;
 mod guard_support;
 mod harness;
+mod handoff;
 mod network;
 mod network_cookies;
 mod network_downloads;

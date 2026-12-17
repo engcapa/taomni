@@ -35,6 +35,7 @@ import {
 } from "./closePromptStore";
 import {
   cancelTransferSettlementsForTabs,
+  handleBrowserTransferReceipt,
   makeDiscardIntent,
   type DiscardIntent,
 } from "./closeDiscard";
@@ -348,6 +349,7 @@ async function confirmTransferBlocked(
       continue;
     }
     if (payload.confirmed || payload.committed) {
+      handleBrowserTransferReceipt(payload);
       return { ok: true, confirmedLeave: confirmed, committed: Boolean(payload.committed) };
     }
     // `already: true` alone (rolled back/timeout/unknown) is never success.

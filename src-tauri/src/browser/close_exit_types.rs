@@ -46,6 +46,7 @@ pub(crate) struct ExitBatch {
     pub revision: u64,
     pub created_at: u64,
     pub windows: Vec<ExitWindow>,
+    pub leases: Vec<(String, String, u64)>,
 }
 
 impl ExitBatch {
@@ -62,7 +63,9 @@ impl ExitBatch {
     }
 
     pub(crate) fn window_mut(&mut self, label: &str) -> Option<&mut ExitWindow> {
-        self.windows.iter_mut().find(|window| window.window == label)
+        self.windows
+            .iter_mut()
+            .find(|window| window.window == label)
     }
 }
 
@@ -89,4 +92,6 @@ pub(crate) struct ExitStatusEvent {
     pub reason: Option<String>,
     /// Windows still pending at the time of the event.
     pub remaining: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receipt_id: Option<String>,
 }

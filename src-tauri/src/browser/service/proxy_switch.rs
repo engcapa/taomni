@@ -51,15 +51,17 @@ impl BrowserService {
         config_path: Option<&std::path::Path>,
     ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
         let prefs = preferences::read_preferences(db)?;
-        if prefs.network.mode != "app" {
-            return Ok(None);
-        }
         let path = config_path
             .map(std::path::Path::to_path_buf)
             .unwrap_or_else(|| Self::app_proxy_path(inner));
-        let current_config = crate::proxy::AppProxyConfig::load_strict(&path).unwrap_or_default();
+        let current_config = crate::proxy::AppProxyConfig::load_strict(&path.to_path_buf())
+            .map_err(|_| BrowserError::storage("proxy-config-read"))?;
         let transport = inner_transport(self, inner);
-        let frozen = Self::rebuild_frozen_tabs(inner, transport.as_ref());
+        let frozen = if prefs.network.mode == "app" {
+            Self::rebuild_frozen_tabs(inner, transport.as_ref())
+        } else {
+            Vec::new()
+        };
         let probe = probe_leave_for(transport.as_ref(), &frozen);
         let rebuild_views: Vec<String> = frozen.iter().map(|tab| tab.tab_id.clone()).collect();
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -70,10 +72,19 @@ impl BrowserService {
             }
         };
         feed(b"browser-app-proxy-preflight-v2");
-        feed(serde_json::to_string(&current_config).unwrap_or_default().as_bytes());
+        feed(
+            serde_json::to_string(&current_config)
+                .unwrap_or_default()
+                .as_bytes(),
+        );
         if let Some(planned) = planned {
-            feed(serde_json::to_string(planned).unwrap_or_default().as_bytes());
+            feed(
+                serde_json::to_string(planned)
+                    .unwrap_or_default()
+                    .as_bytes(),
+            );
         }
+        feed(prefs.network.mode.as_bytes());
         feed(&prefs.revision.to_le_bytes());
         feed(&inner.session.epoch.to_le_bytes());
         feed(&inner.session.revision.to_le_bytes());
@@ -135,8 +146,16 @@ impl BrowserService {
         self: &Arc<Self>,
         db: &Connection,
         planned: Option<&crate::proxy::AppProxyConfig>,
+        expected: Option<&crate::proxy::AppProxyConfig>,
     ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
         let inner = self.lock();
+        if let Some(expected) = expected {
+            let current = crate::proxy::AppProxyConfig::load_strict(&Self::app_proxy_path(&inner))
+                .map_err(|_| BrowserError::storage("proxy-config-read"))?;
+            if &current != expected {
+                return Err(BrowserError::stale_owner("proxy-preflight-stale"));
+            }
+        }
         self.app_proxy_preflight_requirement(&inner, db, planned, None)
     }
 
@@ -148,11 +167,16 @@ impl BrowserService {
         db: &Connection,
         config: &crate::proxy::AppProxyConfig,
         path: &std::path::Path,
-        token: &str,
-    ) -> Result<(), String> {
+        token: Option<&str>,
+    ) -> Result<bool, String> {
         let inner = self.lock();
+        let path = path.to_path_buf();
+        if &crate::proxy::AppProxyConfig::load_strict(&path)? == config {
+            return Ok(false);
+        }
+        let token = token.ok_or("proxy-preflight-stale")?;
         let requirement = self
-            .app_proxy_preflight_requirement(&inner, db, Some(config), Some(path))
+            .app_proxy_preflight_requirement(&inner, db, Some(config), Some(&path))
             .map_err(|_| "proxy-preflight-stale".to_string())?;
         let Some(requirement) = requirement else {
             return Err("proxy-preflight-stale".into());
@@ -160,7 +184,8 @@ impl BrowserService {
         if requirement.token != token {
             return Err("proxy-preflight-stale".into());
         }
-        config.save(&path.to_path_buf()).map_err(|e| e.to_string())
+        config.save(&path).map_err(|e| e.to_string())?;
+        Ok(true)
     }
 
     fn notice_proxy_failed(error: &BrowserError) -> NoticeDelta {

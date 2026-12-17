@@ -358,7 +358,7 @@ fn merge_back_to_main_waits_for_main_measurement_then_closes_source_window() {
         Some(t2.as_str())
     );
     assert_eq!(main_snapshot.group.tabs[3].phase, TabPhase::Ready);
-    let events = h.events();
+    let events = super::handoff::settle_source(&h, &target_window);
     assert!(events.iter().any(|event| event.name == "browser://change"
         && event.target == "main"
         && event.payload["kind"] == "snapshot"));

@@ -42,6 +42,7 @@ import { emitTo } from "../tauri-event";
 import { validateSearchTemplate, validateWebUrl } from "../../lib/browser/url";
 import { applyAction, resetBrowserStubActionsForTests } from "./browserStubActions";
 import { clearBrowsingData, resetBrowserStubEngineForTests, startNavigation } from "./browserStubEngine";
+import { acknowledgeTransfer, pendingHandoffs, takeTransfer } from "./browserStubHandoff";
 import { stubExitCancel, stubExitCommit, stubExitFinalizeAck, stubExitPrepare } from "./browserStubExit";
 
 function validateLease(state: BrowserStubState, leaseId: string, epoch: number): StubLease {
@@ -164,6 +165,7 @@ async function requestOpen(args: { request?: { requestId?: string; source?: stri
 }
 
 function openBrowser(_args: { mountId?: string; groupId?: string; transferId?: string }): {
+  pendingHandoffs: string[];
   leaseId: string;
   epoch: number;
   groupId: string;
@@ -193,7 +195,8 @@ function openBrowser(_args: { mountId?: string; groupId?: string; transferId?: s
   }
   saveState(state);
   for (const request of pending) void emitTo(label, BROWSER_OPEN_REQUEST_EVENT, request);
-  return { leaseId: lease.leaseId, epoch: lease.epoch, groupId: group.id, caps: emptyCaps(), snapshot };
+  return { leaseId: lease.leaseId, epoch: lease.epoch, groupId: group.id, caps: emptyCaps(), snapshot,
+    pendingHandoffs: pendingHandoffs(label, group.id, lease.leaseId) };
 }
 
 function releaseBrowser(args: { leaseId: string; epoch: number }): void {
@@ -286,6 +289,10 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
     }
     case "browser_data_clear":
       return dataClear(args as never) as T;
+    case "browser_transfer_ack":
+      return acknowledgeTransfer(loadState(), currentWindowLabel(), args as never) as T;
+    case "browser_transfer_take":
+      return takeTransfer(loadState(), currentWindowLabel(), args as never) as T;
     case "browser_exit_prepare": {
       const state = loadState();
       return stubExitPrepare(state, (args.docs as never[]) ?? []) as T;

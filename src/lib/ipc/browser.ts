@@ -378,6 +378,7 @@ export interface BrowserOpenResult {
 }
 
 export interface BrowserMount {
+  pendingHandoffs?: string[];
   leaseId: string;
   epoch: number;
   groupId: string;
@@ -641,7 +642,8 @@ export interface BrowserExitStatusEvent {
   operationId: string;
   window: string;
   sourceWindow: string;
-  status: "approved" | "cancelled" | "failed" | "aborted" | "finalized";
+  receiptId?: string;
+  status: "checking" | "approved" | "cancelled" | "failed" | "aborted" | "finalized";
   reason?: string;
   remaining: string[];
 }
@@ -668,8 +670,8 @@ export async function browserExitCancel(operationId: string): Promise<BrowserApp
 }
 
 /** Confirm that this window applied its finalized exit discards. */
-export async function browserExitFinalizeAck(operationId: string): Promise<{ accepted: boolean }> {
-  return invoke<{ accepted: boolean }>("browser_exit_finalize_ack", { operationId });
+export async function browserExitFinalizeAck(operationId: string, receiptId?: string): Promise<{ accepted: boolean }> {
+  return invoke<{ accepted: boolean }>("browser_exit_finalize_ack", { operationId, receiptId });
 }
 
 export interface BrowserAppProxyLeaveRequirement {
@@ -682,10 +684,11 @@ export interface BrowserAppProxyLeaveRequirement {
 
 export async function browserAppProxyPreflight(
   config?: import("./proxy").AppProxyConfig,
+  expected?: import("./proxy").AppProxyConfig,
 ): Promise<BrowserAppProxyLeaveRequirement | null> {
   return invoke<BrowserAppProxyLeaveRequirement | null>(
     "browser_app_proxy_preflight",
-    config ? { config } : undefined,
+    config ? { config, expected } : undefined,
   );
 }
 
@@ -707,4 +710,18 @@ export function listenBrowserPreferences(handler: (event: { revision: number }) 
 
 export function listenBrowserCommands(handler: (event: BrowserCommandEvent) => void): Promise<UnlistenFn> {
   return listen<BrowserCommandEvent>(BROWSER_COMMAND_EVENT, (event) => handler(event.payload));
+}
+
+export interface BrowserTransferOwner {
+  transferId: string;
+  leaseId: string;
+  epoch: number;
+}
+
+export function browserTransferAck(owner: BrowserTransferOwner, drafts: Record<string, string>): Promise<boolean> {
+  return invoke<boolean>("browser_transfer_ack", { ...owner, drafts });
+}
+
+export function browserTransferTake(owner: BrowserTransferOwner): Promise<Record<string, string> | null> {
+  return invoke<Record<string, string> | null>("browser_transfer_take", { ...owner });
 }

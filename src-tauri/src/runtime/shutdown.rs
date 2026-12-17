@@ -4,14 +4,18 @@ use crate::state::AppState;
 use tauri::Manager;
 
 pub(crate) enum ExitAction {
-    Quit,
+    Quit(Option<String>),
     Restart,
     UpgradeMfa(super::mfa_restart::MfaRestart),
 }
 
 pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result<(), String> {
     let quiet = std::sync::Mutex::new(None);
-    let restarting = !matches!(&action, ExitAction::Quit);
+    let restarting = !matches!(&action, ExitAction::Quit(_));
+    let approval = match &action {
+        ExitAction::Quit(id) => id.clone(),
+        _ => None,
+    };
     let (completion, finished) = tokio::sync::oneshot::channel();
     app.state::<crate::app_exit::ExitGate>()
         .run(
@@ -20,9 +24,6 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                 // fallible cleanup has succeeded, so a refused exit can be retried.
                 crate::backup::scheduler::prepare_exit(&app, restarting).await;
                 crate::sockscap::prepare_for_exit(&app, app.state::<AppState>()).await?;
-                // Pause downloads, flush the clean-exit checkpoint and revoke
-                // browser leases before any store is torn down (retryable).
-                app.state::<AppState>().core.browser.prepare_for_exit(&app)?;
                 crate::screenshot::wait_for_recovery_recording().await?;
                 // Keep this reversible barrier through commit. Confirmation
                 // failures reach the existing exit UI before other owners stop.
@@ -30,6 +31,12 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                 let guard = tauri::async_runtime::spawn_blocking(move || plugins.quiesce())
                     .await.map_err(|error| error.to_string())?
                     .map_err(|error| error.to_string())?;
+                let state = app.state::<AppState>();
+                if let Some(operation) = approval.as_deref() {
+                    let service = state.core.browser.peek_service().ok_or("browser-exit-stale")?;
+                    service.recheck_exit(operation).await?;
+                }
+                state.core.browser.prepare_for_exit(&app, approval.as_deref())?;
                 *quiet.lock().expect("exit quiescence poisoned") = Some(guard);
                 Ok(())
             },
@@ -45,6 +52,9 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                         .await
                     {
                         tracing::warn!(%error, "Application remains open after unconfirmed plugin teardown");
+                        if let Some(service) = app.state::<AppState>().core.browser.peek_service() {
+                            service.resume_after_refused_exit();
+                        }
                         app.state::<crate::app_exit::ExitGate>().refuse_teardown();
                         let _ = completion.send(Err(error));
                         return;
@@ -79,7 +89,7 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                     app.state::<crate::app_exit::ExitGate>()
                         .allow_platform_exit();
                     match action {
-                        ExitAction::Quit => {
+                        ExitAction::Quit(_) => {
                             let _ = completion.send(Ok(()));
                             app.exit(0);
                         }
@@ -131,7 +141,7 @@ pub(crate) fn handle_exit_requested(
     api.prevent_exit();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(error) = request(app, ExitAction::Quit).await {
+        if let Err(error) = request(app, ExitAction::Quit(None)).await {
             tracing::warn!(%error, "Application remains open after refused exit");
         }
     });

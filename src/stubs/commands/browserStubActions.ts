@@ -66,6 +66,7 @@ import {
   stubTransferAbort,
   stubTransferConfirm,
   stubTransferPrepare,
+  stubTransferTerminals,
 } from "./browserStubClose";
 
 const TERMINAL_DOWNLOAD_STATES = new Set(["completed", "cancelled", "failed"]);
@@ -468,8 +469,13 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       return stubTransferConfirm(state, group, label, action, requestId);
     case "transfer.abort":
       return stubTransferAbort(state, label, action, requestId);
-    case "transfer.ready":
-      return ok();
+    case "transfer.ready": {
+      const terminal = stubTransferTerminals.get(action.transferId);
+      if (!terminal || (terminal.targetWindow !== label && terminal.sourceWindow !== label)) {
+        throw browserError("STALE_OWNER", false, "transfer-stale");
+      }
+      return ok({ ...terminal, already: true });
+    }
     case "download.choose": {
       pruneOffers(state);
       const offer = state.offers.find((item) => item.offerId === action.offerId);

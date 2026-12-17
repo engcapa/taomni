@@ -162,7 +162,7 @@ export function ProxyEditorModal({
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
 
-  const handlePanelSave = useCallback(async (config: AppProxyConfig) => {
+  const handlePanelSave = useCallback((config: AppProxyConfig) => {
     setDraft(config);
   }, []);
   const handlePanelMessage = useCallback((message: { ok: boolean; text: string } | null) => {
@@ -223,7 +223,7 @@ export function ProxyEditorModal({
       <p className="mb-3 text-ui-small text-[var(--taomni-text-muted)]">{description}</p>
       <AppProxyPanel
         value={draft}
-        onSave={handlePanelSave}
+        onDraft={handlePanelSave}
         testHost="www.bing.com"
         passwordKind="browser_proxy_password"
         passwordLabel={passwordLabel}

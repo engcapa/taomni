@@ -131,15 +131,6 @@ describe("review round 4", () => {
     expect(verifyBrowserExitGuard()).toBe(false);
   });
 
-  it("review keeps the address for the destination despite a source refresh", async () => {
-    const { stashAddressDraftsForTransfer } = await import("./localHtmlTransferState");
-    const { withTransferredAddressDrafts } = await import("./addressDrafts");
-    const snapshot = readyTabs([webTab("w", 0)]);
-    stashAddressDraftsForTransfer({ w: "unsubmitted input" });
-    withTransferredAddressDrafts({ w: "unsubmitted input" }, snapshot);
-    const target = { ...snapshot, group: { ...snapshot.group, id: "other", windowLabel: "browser-x" } };
-    expect(withTransferredAddressDrafts({}, target).w).toBe("unsubmitted input");
-  });
 
   it("review keeps unrelated batches from acknowledging stub exit", async () => {
     const { invokeBrowser } = await import("../../stubs/commands/browser");
@@ -147,15 +138,6 @@ describe("review round 4", () => {
     expect(ack).toMatchObject({ accepted: false });
   });
 
-  it("review keeps failed handoffs out of persistent storage", async () => {
-    const { stashAddressDraftsForTransfer, clearAddressDraftTransfer } = await import("./localHtmlTransferState");
-    try {
-      stashAddressDraftsForTransfer({ w: "unsent-qa-input" });
-      expect(localStorage.getItem("taomni.browser.addressDraftTransfer.v1") ?? "").not.toContain("unsent-qa-input");
-    } finally {
-      clearAddressDraftTransfer(["w"]);
-    }
-  });
 });
 
 describe("review round 5", () => {
@@ -225,15 +207,4 @@ describe("review round 5", () => {
     expect(response).toMatchObject({ accepted: false });
   });
 
-  it("delivers an address across independent renderer modules", async () => {
-    const source = await import("./localHtmlTransferState");
-    source.setAddressDraftSourceProvider(() => ({ windowLabel: "main", groupId: "group-main" }));
-    source.stashAddressDraftsForTransfer({ w: "typed-but-not-submitted" });
-    vi.resetModules();
-    const target = await import("./localHtmlTransferState");
-    expect(target).not.toBe(source);
-    expect(target.peekOrTakeAddressDraftForTransfer("w", false, {
-      windowLabel: "browser-x", groupId: "target",
-    })).toBe("typed-but-not-submitted");
-  });
 });

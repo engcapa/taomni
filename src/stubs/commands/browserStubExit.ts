@@ -42,6 +42,7 @@ export interface StubExitFinalize {
   operationId: string;
   windows: string[];
   phase: "approved" | "emitted" | "ended" | "cancelled";
+  expiresAt: number;
   sentWindows?: string[];
   acked?: string[];
 }
@@ -301,6 +302,7 @@ export function stubExitCommit(
     operationId,
     windows: batch.windows.map((entry) => entry.window),
     phase: "approved",
+    expiresAt: Date.now() + STUB_EXIT_TTL_MS,
   };
   saveState(state);
   return {
@@ -400,7 +402,8 @@ export function finalizeStubExitOnExitApp(): void {
   const state = loadStateSafe();
   if (!state) return;
   const pending = state.pendingExitFinalize;
-  if (!pending || pending.phase !== "approved") return;
+  if (!pending || pending.phase !== "approved" || pending.expiresAt <= Date.now()) return;
+  pending.expiresAt = Date.now() + 2500;
   const batch: StubExitBatch = {
     operationId: pending.operationId,
     revision: state.revision,
@@ -427,6 +430,11 @@ export function stubExitFinalizeAck(state: BrowserStubState, operationId: string
   const pending = state.pendingExitFinalize;
   if (!pending || pending.operationId !== operationId) return { accepted: false };
   if (pending.phase !== "emitted") return { accepted: false };
+  if (!(pending.expiresAt > Date.now())) {
+    delete state.pendingExitFinalize;
+    saveState(state);
+    return { accepted: false };
+  }
   if (!(pending.sentWindows ?? []).includes(window)) return { accepted: false };
   const acked = pending.acked ?? [];
   if (acked.includes(window)) return { accepted: false };

@@ -19,4 +19,3 @@ export interface BrowserLocalNavState {
   index: number;
   draft: string;
 }
-

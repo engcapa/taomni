@@ -61,16 +61,10 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
       if (latest.detailId?.startsWith("transfer-")) resetBrowserWindowCloseApproval();
     });
     void getCurrentWindow().onCloseRequested(async (event) => {
-      if (isBrowserWindowCloseApproved()) {
-        // Core already committed the merge/close and asked the window to
-        // close; let Tauri destroy it. Fall back to the native destroy command
-        // if the wrapper's destroy IPC is unavailable.
-        window.setTimeout(() => {
-          void closeCurrentBrowserWindow().catch(() => undefined);
-        }, 150);
-        return;
-      }
       event.preventDefault();
+      // Core destroys the empty source after the handoff ACK. A second
+      // system close while the transfer is pending cannot bypass that gate.
+      if (isBrowserWindowCloseApproved()) return;
       if (closingRef.current) return;
       closingRef.current = true;
       try {

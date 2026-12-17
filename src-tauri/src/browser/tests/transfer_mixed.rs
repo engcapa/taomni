@@ -248,7 +248,7 @@ fn mixed_tabs_live_move_moves_only_actual_views_and_hands_off_all_logical_tabs()
         }
         _ => unreachable!(),
     }
-    let events = h.events();
+    let events = super::handoff::settle_source(&h, &target_window);
     assert!(
         events
             .iter()

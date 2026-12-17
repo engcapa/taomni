@@ -38,8 +38,7 @@ import {
   reduceBrowserChange,
   type BrowserProjection,
 } from "../lib/browser/browserChangeReducer";
-import { withTransferredAddressDrafts } from "../lib/browser/addressDrafts";
-import { setAddressDraftSourceProvider } from "../lib/browser/localHtmlTransferState";
+import { receiveAddressDrafts } from "../lib/browser/addressDrafts";
 import { currentBrowserWindowLabelSync } from "../lib/browser/browserWindow";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../lib/settingsNavigation";
 import {
@@ -462,8 +461,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         find: null,
         pendingRestoreDismissed: mount.snapshot.pendingRestore?.promptDismissed ?? false,
         loadError: null,
-        addressDrafts: withTransferredAddressDrafts(get().addressDrafts, mount.snapshot),
       });
+      for (const id of mount.pendingHandoffs ?? []) void receiveAddressDrafts(get, id);
       flushBrowserLayout(true);
       await drainPendingLocalGrants();
       return generation === mountGeneration ? mount : null;
@@ -532,7 +531,6 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         snapshot,
         find: projection.find,
         pendingRestoreDismissed: snapshot.pendingRestore?.promptDismissed ?? latest.pendingRestoreDismissed,
-        addressDrafts: withTransferredAddressDrafts(latest.addressDrafts, snapshot),
       });
       return snapshot;
     } catch (error) {
@@ -591,6 +589,10 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (state.status !== "ready") return;
     if (change.epoch !== state.epoch) return;
     if (state.groupId && change.groupId && change.groupId !== state.groupId) return;
+    if (change.kind === "address") {
+      void receiveAddressDrafts(get, (change.delta as { transferId: string }).transferId);
+      return;
+    }
     const projection: BrowserProjection = {
       revision: state.revision,
       snapshot: state.snapshot,
@@ -608,7 +610,6 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       snapshot: next.snapshot,
       find: next.find,
       ...(next.snapshot?.pendingRestore ? { pendingRestoreDismissed: next.snapshot.pendingRestore.promptDismissed } : {}),
-      addressDrafts: withTransferredAddressDrafts(state.addressDrafts, next.snapshot),
     });
     if (notice) {
       get().pushNotice({ code: notice.code, detailId: notice.detailId, tabId: notice.tabId, action: notice.action });
@@ -706,11 +707,6 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     set((state) => ({ pageFocusToken: state.pageFocusToken + 1 }));
   },
 }));
-
-setAddressDraftSourceProvider(() => {
-  const state = useBrowserStore.getState();
-  return { windowLabel: state.windowLabel, groupId: state.groupId };
-});
 
 /* Named action wrappers used by browser components and html-dev's LocalHtmlPane. */
 

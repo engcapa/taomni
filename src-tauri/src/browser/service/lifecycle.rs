@@ -406,20 +406,35 @@ impl BrowserService {
         result
     }
 
-    pub(crate) fn prepare_for_exit(&self, app: &AppHandle) -> Result<(), String> {
-        self.attach_app(app);
-        let already = {
-            let inner = self.lock();
-            if inner.down {
-                return Ok(());
-            }
-            inner.exiting
-        };
-        if already {
-            return Ok(());
+    pub(crate) fn resume_after_refused_exit(&self) {
+        let mut inner = self.lock();
+        if !inner.down {
+            inner.exiting = false;
         }
+    }
+
+    pub(crate) fn prepare_for_exit(
+        &self,
+        app: &AppHandle,
+        operation: Option<&str>,
+    ) -> Result<(), String> {
+        self.attach_app(app);
         {
             let mut inner = self.lock();
+            if inner.down || inner.exiting {
+                return Ok(());
+            }
+            if let Some(id) = operation {
+                let state = inner.exit_finalize.as_ref().ok_or("browser-exit-stale")?;
+                if state.phase != ExitFinalizePhase::Checking
+                    || state.operation_id != id
+                    || !state.pending.is_empty()
+                    || state.leases != Self::exit_leases(&inner)
+                    || state.revision != inner.session.revision
+                {
+                    return Err("browser-exit-stale".into());
+                }
+            }
             inner.exiting = true;
         }
         let result = self.prepare_exit_inner();
@@ -478,11 +493,7 @@ impl BrowserService {
         if let SaveWorkingOutcome::Degraded { reason } = outcome {
             tracing::warn!(%reason, "Browser checkpoint saved degraded; sensitive fields were not persisted");
         }
-        // 3. Revoke leases/transfer locks; views are destroyed in shutdown.
-        {
-            let mut inner = self.lock();
-            inner.session.invalidate();
-        }
+        // Keep leases until shutdown. A plugin teardown may still refuse exit.
         Ok(())
     }
 

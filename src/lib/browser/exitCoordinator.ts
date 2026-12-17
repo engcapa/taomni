@@ -16,6 +16,8 @@ import {
   type LocalDocDecision,
   type LocalDocSnapshot,
 } from "../ipc/browser";
+import { freezeExitEditors, thawExitEditors } from "./exitEditors";
+import { holdBrowserExit, dropBrowserExit } from "../openFile/exitDecisions";
 import { documentPathKey } from "../openFile/pathIdentity";
 import { useBrowserStore } from "../../stores/browserStore";
 import { useDocumentStore } from "../../stores/documentStore";
@@ -43,7 +45,6 @@ import {
   type CoreClosePrepareResult,
   type CoreExitCommitResult,
   type CoreExitPrepareResult,
-  type CoreExitWindow,
 } from "./closeProtocol";
 import { collectLocalDocSnapshots } from "./closeResources";
 import {
@@ -52,7 +53,7 @@ import {
   manifestStillValid,
   pagesStillValid,
   type ExitDocManifest,
-  type ExitPageManifestEntry,
+  type ExitPages,
 } from "./exitGuardManifest";
 import {
   buildPromptEntries,
@@ -76,9 +77,8 @@ let exitPendingDiscards: PendingExitDiscards | null = null;
 let childExitBatchId: string | null = null;
 let exitGuardHeld: {
   operationId: string;
-  windows: CoreExitWindow[];
   manifest: ExitDocManifest;
-  pages: ExitPageManifestEntry[] | null;
+  pages: ExitPages | null;
   aborted: boolean;
 } | null = null;
 let childApprovalWatcher: (() => void) | null = null;
@@ -100,6 +100,7 @@ export function queueExitDiscardIntents(batchId: string, intents: readonly Disca
 export function resetExitCoordinatorForTests(): void {
   exitPendingDiscards = null;
   childExitBatchId = null;
+  dropBrowserExit();
   exitGuardHeld = null;
   exitMonitor = null;
   exitStatusListener = null;
@@ -130,10 +131,10 @@ export function verifyBrowserExitGuard(): boolean {
   return true;
 }
 
-async function acknowledgeExitFinalize(operationId: string): Promise<void> {
+async function acknowledgeExitFinalize(operationId: string, receiptId?: string): Promise<void> {
   if (!operationId) return;
   try {
-    if (typeof browserExitFinalizeAck === "function") await browserExitFinalizeAck(operationId);
+    if (typeof browserExitFinalizeAck === "function") await browserExitFinalizeAck(operationId, receiptId);
   } catch {
     /* best effort: Core also bounds the wait */
   }
@@ -216,6 +217,14 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
     if (childExitBatchId) activeBatchIds.add(childExitBatchId);
   }
   const matchesActive = Boolean(operationId) && activeBatchIds.has(operationId);
+  if (event.status === "checking") {
+    if (matchesActive && event.receiptId && (childExitBatchId === operationId || verifyBrowserExitGuard())) {
+      freezeExitEditors(operationId);
+      void acknowledgeExitFinalize(operationId, event.receiptId);
+    }
+    return;
+  }
+  if (matchesActive && event.status !== "approved") thawExitEditors();
   if (event.status === "finalized") {
     // Empty or unrelated batch ids can never release a newer batch's drafts.
     if (!matchesActive || (exitPendingDiscards && exitPendingDiscards.batchId !== operationId)) return;
@@ -225,11 +234,12 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
     }
     finalizeBrowserExitDiscards(operationId);
     if (exitGuardHeld?.operationId === operationId) {
+      dropBrowserExit();
       exitGuardHeld = null;
       endOperation();
     }
-    if (childExitBatchId === operationId) childExitBatchId = null;
-    void acknowledgeExitFinalize(operationId);
+    if (childExitBatchId === operationId) { stopChildApproval(); childExitBatchId = null; }
+    void acknowledgeExitFinalize(operationId, event.receiptId);
     return;
   }
   if (event.status === "aborted" && event.sourceWindow === "main") {
@@ -239,7 +249,7 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
     closePrompt();
     closeLeavePrompt();
     cancelBrowserExitDiscards();
-    if (childExitBatchId === operationId) childExitBatchId = null;
+    if (childExitBatchId === operationId) { stopChildApproval(); childExitBatchId = null; }
     if (monitor && monitor.operationId === operationId) {
       monitor.aborted = true;
       monitor.reason = event.reason ?? "aborted";
@@ -279,7 +289,7 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
     closePrompt();
     closeLeavePrompt();
     cancelBrowserExitDiscards();
-    if (childExitBatchId === operationId) childExitBatchId = null;
+    if (childExitBatchId === operationId) { stopChildApproval(); childExitBatchId = null; }
   }
 }
 
@@ -335,6 +345,7 @@ async function runExitDocDecisions(
   prepared: CoreExitPrepareResult,
   entries: DirtyBrowserDocument[],
   operationId: number,
+  manifest: ExitDocManifest,
 ): Promise<ExitDocOutcome> {
   const decisions: LocalDocDecision[] = [];
   const discardIntents: DiscardIntent[] = [];
@@ -405,6 +416,11 @@ async function runExitDocDecisions(
           closePrompt();
           return { status: "changed", decisions, discardIntents: [] };
         }
+        const saved = manifest.find((doc) => doc.key === entry.key);
+        if (saved) {
+          saved.editVersion = after.revision;
+          saved.dirty = false;
+        }
         for (const tabId of entry.tabIds) {
           decisions.push({ tabId, editVersion: entry.editVersion, decision: "saved" });
         }
@@ -455,6 +471,7 @@ async function abortExitPreflight(operationId: string): Promise<void> {
  */
 export async function finalizeBrowserExit(): Promise<void> {
   const held = exitGuardHeld;
+  dropBrowserExit();
   exitGuardHeld = null;
   if (held) finalizeBrowserExitDiscards(held.operationId);
   resetExitMonitor();
@@ -468,7 +485,9 @@ export async function finalizeBrowserExit(): Promise<void> {
  * window keeps its tabs, drafts and pages.
  */
 export async function releaseBrowserExitGuard(): Promise<void> {
+  thawExitEditors();
   const held = exitGuardHeld;
+  dropBrowserExit();
   exitGuardHeld = null;
   exitPendingDiscards = null;
   resetExitMonitor();
@@ -491,54 +510,29 @@ export async function releaseBrowserExitGuard(): Promise<void> {
  * document revisions. A new edit after approval aborts the batch instead of
  * letting finalized discards apply to an unseen revision.
  */
+function stopChildApproval() {
+  childApprovalWatcher?.();
+  childApprovalWatcher = null;
+}
+
 function watchChildApproval(operationId: string): void {
   childApprovalWatcher?.();
-  const state = useBrowserStore.getState();
-  const frozenLeaseId = state.leaseId;
-  const frozenEpoch = state.epoch;
-  const frozenGroupId = state.groupId ?? null;
-  const frozenWindow = state.windowLabel ?? null;
   const frozenPages = buildExitPageManifest();
-  const frozenDocs = new Map(
-    Object.entries(useDocumentStore.getState().documents).map(([key, doc]) => [
-      key,
-      { revision: doc.revision, dirty: Boolean(doc.dirty) },
-    ]),
-  );
-  let aborted = false;
+  const frozenWindow = frozenPages?.windowLabel;
+  const docs = useDocumentStore.getState().documents;
+  const paths = new Set(frozenPages?.entries.flatMap((tab) =>
+    tab.localPath ? [documentPathKey(tab.localPath)] : []));
   const check = () => {
-    if (aborted || childExitBatchId !== operationId) return;
-    const current = useBrowserStore.getState();
-    const docsNow = useDocumentStore.getState().documents;
-    let changed = current.status !== "ready"
-      || current.leaseId !== frozenLeaseId
-      || current.epoch !== frozenEpoch
-      || (current.groupId ?? null) !== frozenGroupId
-      || (current.windowLabel ?? null) !== frozenWindow
-      || !pagesStillValid(frozenPages);
-    if (!changed) {
-      for (const [key, doc] of Object.entries(docsNow)) {
-        const frozen = frozenDocs.get(key);
-        if (!frozen) {
-          if (doc.dirty) changed = true;
-          continue;
-        }
-        if (doc.revision !== frozen.revision || Boolean(doc.dirty) !== frozen.dirty) {
-          changed = true;
-        }
-      }
-      if (!changed) {
-        for (const key of frozenDocs.keys()) {
-          if (!docsNow[key]) changed = true;
-        }
-      }
-    }
+    if (childExitBatchId !== operationId) return;
+    const current = useDocumentStore.getState().documents;
+    const changed = !pagesStillValid(frozenPages) || [...paths].some((key) =>
+      docs[key]?.revision !== current[key]?.revision || docs[key]?.dirty !== current[key]?.dirty);
     if (!changed) return;
-    aborted = true;
+    void browserExitCancel(operationId).catch(() => undefined);
     childApprovalWatcher?.();
     childApprovalWatcher = null;
     if (exitPendingDiscards?.batchId === operationId) exitPendingDiscards = null;
-    if (childExitBatchId === operationId) childExitBatchId = null;
+    if (childExitBatchId === operationId) { stopChildApproval(); childExitBatchId = null; }
     void broadcastExitStatus(
       operationId,
       "aborted",
@@ -566,16 +560,23 @@ export async function handleBrowserExitRequest(request: BrowserExitRequestEvent)
   childExitBatchId = request.operationId;
   try {
     await ensureExitStatusListener();
-    const outcome = await runCloseFlow("window", { intent: "exit", exitBatchId: request.operationId });
-    if (outcome.status !== "done") {
+    const outcome = await runCloseFlow("window", {
+      intent: "exit",
+      exitBatchId: request.operationId,
+      armCommit: () => {
+        watchChildApproval(request.operationId);
+        return stopChildApproval;
+      },
+    });
+    if (outcome.status !== "done" || childExitBatchId !== request.operationId) {
+      stopChildApproval();
       if (exitPendingDiscards?.batchId === request.operationId) exitPendingDiscards = null;
       if (childExitBatchId === request.operationId) childExitBatchId = null;
       closePrompt();
       closeLeavePrompt();
-    } else {
-      watchChildApproval(request.operationId);
     }
   } catch {
+    stopChildApproval();
     if (exitPendingDiscards?.batchId === request.operationId) exitPendingDiscards = null;
     if (childExitBatchId === request.operationId) childExitBatchId = null;
     closePrompt();
@@ -600,6 +601,8 @@ export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
   try {
     await ensureExitStatusListener();
     for (let attempt = 0; attempt < MAX_RESTARTS; attempt += 1) {
+      const pages = buildExitPageManifest();
+      const documents = useDocumentStore.getState().documents;
       let prepared: CoreExitPrepareResult | null = null;
       try {
         const result = await browserExitPrepare(collectExitMainDocs());
@@ -632,22 +635,26 @@ export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
           return false;
         }
       }
+      const manifest = buildExitDocManifest(prepared, documents);
+      if (!pagesStillValid(pages) || !manifestStillValid(manifest)) {
+        await abortExitPreflight(prepared.operationId);
+        return false;
+      }
       const entries = buildPromptEntries(prepared as unknown as CoreClosePrepareResult);
       const promptOperationId = nextOperationId();
-      const outcome = await runExitDocDecisions(prepared, entries, promptOperationId);
+      const outcome = await runExitDocDecisions(prepared, entries, promptOperationId, manifest);
       if (outcome.status !== "decided") {
         restoreBrowserPageFocus();
         await abortExitPreflight(prepared.operationId);
         if (outcome.status === "changed") continue;
         return false;
       }
-      const manifest = buildExitDocManifest(prepared);
       await waitForExitMonitor();
       if (exitMonitor?.aborted) {
         await abortExitPreflight(prepared.operationId);
         return false;
       }
-      if (!manifestStillValid(manifest)) {
+      if (!manifestStillValid(manifest) || !pagesStillValid(pages)) {
         restoreBrowserPageFocus();
         await abortExitPreflight(prepared.operationId);
         continue;
@@ -689,7 +696,7 @@ export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
             await abortExitPreflight(prepared.operationId);
             return false;
           }
-          if (!manifestStillValid(manifest)) {
+          if (!manifestStillValid(manifest) || !pagesStillValid(pages)) {
             restoreBrowserPageFocus();
             await abortExitPreflight(prepared.operationId);
             continue;
@@ -718,19 +725,23 @@ export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
         return false;
       }
       const ready = prepared!;
+      if (!exitMonitor || exitMonitor.operationId !== ready.operationId || exitMonitor.aborted || !pagesStillValid(pages)) {
+        await abortExitPreflight(ready.operationId);
+        return false;
+      }
       if (outcome.discardIntents.length > 0) queueExitDiscardIntents(ready.operationId, outcome.discardIntents);
-      if (!manifestStillValid(manifest)) {
+      if (!manifestStillValid(manifest) || !pagesStillValid(pages)) {
         restoreBrowserPageFocus();
         await abortExitPreflight(ready.operationId);
         continue;
       }
       exitGuardHeld = {
         operationId: ready.operationId,
-        windows: exitWindows,
         manifest,
-        pages: buildExitPageManifest(),
+        pages,
         aborted: false,
       };
+      holdBrowserExit(ready.operationId, outcome.discardIntents);
       resetExitMonitor();
       keepOperation = true;
       return true;

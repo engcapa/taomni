@@ -77,11 +77,47 @@ export interface StubTransferGuard {
   confirmedLeave: string[];
 }
 
+function commitStubTransfer(
+  state: BrowserStubState,
+  label: string,
+  group: BrowserGroup,
+  tabs: string[],
+  target: "main" | "detached",
+  transferId?: string,
+) {
+  const lease = state.leases[label];
+  if (!lease || lease.groupId !== group.id) throw browserError("STALE_OWNER", false);
+  const moved = performStubTransfer(state, label, group, tabs, target, transferId);
+  const terminal = {
+    transferId: moved.transferId,
+    status: "committed" as const,
+    confirmed: true,
+    committed: true,
+    blocked: false,
+    sourceWindow: label,
+    sourceGroupId: group.id,
+    sourceLeaseId: lease.leaseId,
+    sourceEpoch: lease.epoch,
+    targetWindow: moved.windowLabel,
+    targetGroupId: moved.groupId,
+    movedTabIds: [...tabs],
+    stayTabIds: [],
+    ...(moved.windowId ? { windowId: moved.windowId } : {}),
+  };
+  stubTransferTerminals.set(moved.transferId, terminal);
+  emitStubTransferCommitted(state, label, moved.transferId, group.id, lease.leaseId, lease.epoch,
+    moved.windowLabel, moved.groupId, tabs, []);
+  return terminal;
+}
+
 export interface StubTransferTerminal {
   transferId: string;
   status: "committed" | "rolled_back";
   confirmed: boolean;
   committed: boolean;
+  targetWindow?: string;
+  targetGroupId?: string;
+  acknowledged?: boolean;
   sourceWindow?: string;
   sourceGroupId?: string;
   sourceLeaseId?: string;
@@ -251,31 +287,6 @@ export function removeStubTabs(
   }
   if (!group.activeTabId && group.tabs.length > 0) group.activeTabId = group.tabs[0].id;
   return { closedTabs: [...removedIds], activeTabId: group.activeTabId };
-}
-
-export function mergeStubTabsToMain(state: BrowserStubState, label: string, tabIds: readonly string[]): void {
-  const source = state.groups[label];
-  if (!source) return;
-  const main = ensureGroup(state, "main");
-  const moved = new Set(tabIds);
-  const moving = source.tabs.filter((tab) => moved.has(tab.id));
-  const oldActive = source.activeTabId;
-  source.tabs = source.tabs.filter((tab) => !moved.has(tab.id));
-  for (const tab of moving) appendTab(main, tab);
-  normalizeOrders(main);
-  const movedActive = moving.find((tab) => tab.id === oldActive)?.id ?? moving[moving.length - 1]?.id ?? main.activeTabId;
-  main.activeTabId = movedActive ?? main.tabs[0]?.id ?? null;
-  if (source.tabs.length === 0) {
-    delete state.groups[label];
-    emitEmptySnapshot(state, label, source.id);
-  } else {
-    normalizeOrders(source);
-    if (!source.activeTabId || !source.tabs.some((tab) => tab.id === source.activeTabId)) {
-      source.activeTabId = pickActiveAfterRemoval(source.tabs, 0, null);
-    }
-    emitSnapshot(state, label);
-  }
-  emitSnapshot(state, "main");
 }
 
 function emitStubTransferCommitted(
@@ -554,10 +565,9 @@ export function stubCloseCommit(state: BrowserStubState, group: BrowserGroup, la
         if (label === "main") {
           return result(state, requestId, { operationId, cancelled: false, blocked: false, mode: "confirmed", closedTabs: [], activeTabId: group.activeTabId, merged: false, closing: false });
         }
-        bumpRevision(state);
-        mergeStubTabsToMain(state, label, guard.tabIds);
-        saveState(state);
-        return result(state, requestId, { operationId, cancelled: false, blocked: false, mode: "merge", merged: true, closing: true, closedTabs: [], activeTabId: null });
+        const terminal = commitStubTransfer(state, label, group, guard.tabIds, "main");
+        return result(state, requestId, { ...terminal, operationId, cancelled: false, blocked: false,
+          mode: "merge", merged: true, closing: !state.groups[label], closedTabs: [], activeTabId: null });
       }
       const mode: "close" | "closeOthers" | "closeRight" | "closeAll" =
         guard.kind === "tab" ? "close" : guard.kind === "others" ? "closeOthers" : guard.kind === "right" ? "closeRight" : "closeAll";
@@ -619,41 +629,8 @@ export function stubTransferPrepare(state: BrowserStubState, group: BrowserGroup
           targetGroupId: "",
         });
       }
-      const sourceLease = Object.values(state.leases).find((lease) => lease.label === label);
-      const sourceGroupId = group.id;
-      const sourceLeaseId = sourceLease?.leaseId ?? "";
-      const sourceEpoch = sourceLease?.epoch ?? state.epochCounter;
-      const performed = performStubTransfer(state, label, group, unique, target);
-      emitStubTransferCommitted(
-        state, label, performed.transferId, sourceGroupId, sourceLeaseId, sourceEpoch,
-        performed.windowLabel, performed.groupId, unique, [],
-      );
-      const payload = {
-        ...base, transferId: performed.transferId, operationId: performed.transferId,
-        targetWindow: performed.windowLabel,
-        targetGroupId: performed.groupId,
-        sourceWindow: label,
-        sourceGroupId,
-        sourceLeaseId,
-        sourceEpoch,
-        committed: true,
-        movedTabIds: unique,
-        stayTabIds: [],
-        ...(performed.windowId ? { windowId: performed.windowId } : {}),
-      };
-      stubTransferTerminals.set(performed.transferId, {
-        transferId: performed.transferId,
-        status: "committed",
-        confirmed: true,
-        committed: true,
-        sourceWindow: label,
-        sourceGroupId,
-        sourceLeaseId,
-        sourceEpoch,
-        movedTabIds: unique,
-        stayTabIds: [],
-      });
-      return result(state, requestId, payload);
+      const terminal = commitStubTransfer(state, label, group, unique, target);
+      return result(state, requestId, { ...base, ...terminal, operationId: terminal.transferId });
 }
 /** Confirm reload/leave impact and perform a deferred transfer (R05). */
 export function stubTransferConfirm(state: BrowserStubState, group: BrowserGroup, label: string, action: Extract<BrowserAction, { type: "transfer.confirm" }>, requestId?: string): BrowserApplyResult {
@@ -661,7 +638,7 @@ export function stubTransferConfirm(state: BrowserStubState, group: BrowserGroup
       const guard = stubTransferGuards.get(transferId);
       if (!guard) {
         const terminal = stubTransferTerminals.get(transferId);
-        if (!terminal) throw browserError("STALE_OWNER", false, "transfer-stale");
+        if (!terminal || terminal.sourceWindow !== label || terminal.sourceLeaseId !== state.leases[label]?.leaseId) throw browserError("STALE_OWNER", false, "transfer-stale");
         return result(state, requestId, {
           transferId,
           confirmed: terminal.confirmed,
@@ -689,39 +666,7 @@ export function stubTransferConfirm(state: BrowserStubState, group: BrowserGroup
         guard.confirmedLeave = [...confirmed];
       }
       stubTransferGuards.delete(transferId);
-      const sourceLease = Object.values(state.leases).find((lease) => lease.label === label);
-      const sourceGroupId = group.id;
-      const sourceLeaseId = sourceLease?.leaseId ?? "";
-      const sourceEpoch = sourceLease?.epoch ?? state.epochCounter;
-      const performed = performStubTransfer(state, label, group, guard.tabIds, guard.target, transferId);
-      emitStubTransferCommitted(
-        state, label, transferId, sourceGroupId, sourceLeaseId, sourceEpoch,
-        performed.windowLabel, performed.groupId, guard.tabIds, [],
-      );
-      stubTransferTerminals.set(transferId, {
-        transferId,
-        status: "committed",
-        confirmed: true,
-        committed: true,
-        sourceWindow: label,
-        sourceGroupId,
-        sourceLeaseId,
-        sourceEpoch,
-        movedTabIds: guard.tabIds,
-        stayTabIds: [],
-      });
-      return result(state, requestId, {
-        transferId,
-        confirmed: true,
-        blocked: false,
-        committed: true,
-        sourceWindow: label,
-        sourceGroupId,
-        sourceLeaseId,
-        sourceEpoch,
-        movedTabIds: guard.tabIds,
-        stayTabIds: [],
-      });
+      return result(state, requestId, commitStubTransfer(state, label, group, guard.tabIds, guard.target, transferId));
 }
 /** Abort a deferred transfer (R05). */
 export function stubTransferAbort(state: BrowserStubState, label: string, action: Extract<BrowserAction, { type: "transfer.abort" }>, requestId?: string): BrowserApplyResult {
