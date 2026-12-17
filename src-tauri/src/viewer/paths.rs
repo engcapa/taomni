@@ -35,7 +35,7 @@ pub(crate) fn display(path: &Path) -> String {
     value.into_owned()
 }
 
-pub(super) fn safe_relative(value: &str) -> Result<PathBuf, String> {
+pub(crate) fn safe_relative(value: &str) -> Result<PathBuf, String> {
     if value.is_empty() || value.contains(['\\', ':', '\0']) || value.chars().any(char::is_control)
     {
         return Err("permission: Expected a safe relative path".into());
@@ -50,7 +50,7 @@ pub(super) fn safe_relative(value: &str) -> Result<PathBuf, String> {
     Ok(path.to_path_buf())
 }
 
-pub(super) fn file_name(value: &str) -> Result<&str, String> {
+pub(crate) fn file_name(value: &str) -> Result<&str, String> {
     let path = safe_relative(value)?;
     if value == "." || path.components().count() != 1 || value.contains('/') {
         return Err("permission: Expected a single file name".into());
@@ -59,7 +59,7 @@ pub(super) fn file_name(value: &str) -> Result<&str, String> {
 }
 
 #[derive(Debug)]
-pub(super) struct ScopedRoot {
+pub(crate) struct ScopedRoot {
     pub path: PathBuf,
     directory: File,
 }

@@ -177,6 +177,46 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     terms: ["proxy", "socks", "socks5", "http proxy", "network", "vpn", "outbound", "代理", "网络", "出站"],
   },
   {
+    id: "browser-links",
+    titleKeys: ["browserSettings.linkTargetTitle"],
+    terms: [
+      "browser", "web links", "link target", "link opening", "default browser", "system browser", "built-in browser",
+      "网站链接", "网页链接打开方式", "链接", "默认浏览器", "系统浏览器", "内置浏览器",
+    ],
+  },
+  {
+    id: "browser-search",
+    titleKeys: ["browserSettings.searchEngineTitle"],
+    terms: [
+      "search engine", "bing", "google", "duckduckgo", "custom search", "search template",
+      "搜索引擎", "搜索", "搜索模板", "自定义搜索",
+    ],
+  },
+  {
+    id: "browser-network",
+    titleKeys: ["browserSettings.networkTitle"],
+    terms: [
+      "proxy", "socks", "socks5", "network", "outbound", "browser proxy", "direct connection",
+      "浏览器代理", "代理", "网络", "直连", "出站",
+    ],
+  },
+  {
+    id: "browser-data",
+    titleKeys: ["browserSettings.dataTitle"],
+    terms: [
+      "browsing data", "history", "clear history", "site data", "cache", "cookies", "download records", "restore list",
+      "浏览数据", "历史", "清空数据", "清除历史", "网站数据", "缓存", "下载记录", "恢复列表",
+    ],
+  },
+  {
+    id: "browser-local-html",
+    titleKeys: ["browserSettings.localHtmlTitle"],
+    terms: [
+      "local html", "html", "sandbox", "scripts", "local file", "html proxy", "migration",
+      "本地 HTML", "本地文件", "沙盒", "脚本", "代理", "迁移",
+    ],
+  },
+  {
     id: "mobile-service",
     titleKeys: ["mobileSettings.title", "mobileSettings.allowOpenSessions", "mobileSettings.allowScreenCapture", "mobileSettings.hostsTitle", "mobileSettings.allowAllHosts", "feishuSettings.title"],
     terms: ["mobile", "remote", "pairing", "headless", "host", "domain", "reverse proxy", "allowlist", "screen", "window", "browser", "移动服务", "手机", "配对", "远程控制", "域名", "白名单", "反向代理", "屏幕", "窗口", "浏览器", "feishu", "飞书", "机器人", "bot"],
@@ -303,6 +343,11 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
     id: "network",
     titleKey: "settings.groupNetwork",
     entryIds: ["app-proxy", "mobile-service"],
+  },
+  {
+    id: "browser",
+    titleKey: "settings.groupBrowser",
+    entryIds: ["browser-links", "browser-search", "browser-network", "browser-data", "browser-local-html"],
   },
   {
     id: "ai",

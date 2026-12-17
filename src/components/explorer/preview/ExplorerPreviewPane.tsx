@@ -2,7 +2,7 @@ import { PanelControls } from "../../ui/PanelControls";
 import { IconButton } from "../../ui/IconButton";
 import { useState } from "react";
 import { ChevronDown, Pencil, Settings } from "lucide-react";
-import { HtmlThumbnail } from "./HtmlThumbnail";
+import { HtmlThumbnail } from "../../browser/local/HtmlThumbnail";
 import { fileOpenMenu } from "../fileOpenMenu";
 import { openFile, classifyFile, supportsFileViewer, UnavailableFileHandlerError } from "../../../lib/openFile";
 import { writeText } from "../../../lib/clipboard";

@@ -1,0 +1,499 @@
+id: TC-BROWSER-011
+title: Browser keyboard shortcuts, layered Escape, overflow zoom and two-theme chrome
+description: 'AC-11. In the browser surface: Ctrl+T adds a tab, Ctrl+Tab cycles back to the first page, Ctrl+W closes the active tab, Ctrl+F opens
+  Find with one match for Page A and Escape closes it, Ctrl+= raises zoom to 110 percent (observed in the overflow menu) and reset returns to
+  100 percent, Ctrl+L focuses the address bar, and layered Escape closes both the overflow menu and the bookmark dialog. The title-bar theme cycle
+  walks Light -> Dark -> Follow system and the root data-app-theme attributes follow. R4 (S01) additionally proves Ctrl+W cancel (Escape and Cancel
+  button) keeps the draft text, dirty banner, tab and disk bytes before a later Discard closes without writing. Native OS key delivery, IME, narrow
+  width, font-size endpoints and multi-display remain unverified in this pass. S03 application exit across windows, hidden-main exit, >1500 ms
+  detached close delay and retry-success are recorded in TC-BROWSER-004''s native checklist/Rust tests because detached-window prompt automation
+  and a delay knob are not available.'
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+- F-WS-1
+tags:
+- p1
+- browser
+- keyboard
+- theme
+fixtures:
+- reset_db
+- browser_site
+- file_open_files
+ui_standard:
+- UI-KEY-05
+- UI-WIN-01
+- UI-ZOOM-02
+- UI-I18N-04
+- UI-TAB-03
+- UI-DLG-04
+- UI-DLG-10
+- UI-DST-02
+- UI-FOC-02
+- UI-INP-06
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-011
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- press:
+    key: Control+t
+- wait: 0.5
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- press:
+    key: Control+Tab
+- wait: 0.5
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- press:
+    key: Control+w
+- wait: 0.5
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- click: '[data-testid="browser-address"]'
+- type: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- press:
+    key: Control+f
+- wait_for: '[data-testid="browser-find"]'
+- fill:
+    selector: '[data-testid="browser-find-input"]'
+    value: Page A
+- wait: 0.5
+- assert_text:
+    selector: '[data-testid="browser-find-count"]'
+    contains: '1'
+    timeout_sec: 6
+- press:
+    key: Escape
+- assert_not_visible: '[data-testid="browser-find"]'
+- press:
+    key: Control+=
+- wait: 0.5
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-zoom-level"]'
+- assert_text:
+    selector: '[data-testid="browser-zoom-level"]'
+    contains: '110'
+    timeout_sec: 5
+- click: '[data-testid="browser-zoom-reset"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-zoom-level"]'
+- assert_text:
+    selector: '[data-testid="browser-zoom-level"]'
+    contains: '100'
+    timeout_sec: 5
+- press:
+    key: Escape
+- press:
+    key: Control+l
+- assert_focus_on: '[data-testid="browser-address"]'
+- press:
+    key: Escape
+- click: '[data-testid="browser-bookmark"]'
+- wait_for: '[data-testid="browser-bookmark-dialog"]'
+- press:
+    key: Escape
+- assert_not_visible: '[data-testid="browser-bookmark-dialog"]'
+- click: button[aria-label="Cycle application theme"]
+- click: button[aria-label="Cycle application theme"]
+- assert_attribute:
+    selector: html
+    name: data-app-theme
+    equals: dark
+- click: button[aria-label="Cycle application theme"]
+- assert_attribute:
+    selector: html
+    name: data-app-theme-mode
+    equals: system
+- assert_no_runtime_errors: null
+- screenshot: browser-input-theme-shortcuts.png
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for:
+    selector: '[data-testid="browser-workspace"][data-status="ready"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-address"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
+    timeout_sec: 20
+- assert_count:
+    selector: '[data-testid="browser-tab-strip"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- click: '[data-testid="browser-address"]'
+- assert_focus_on: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: '!document.querySelector(''[data-testid\u003d"browser-address"]'').readOnly && !document.querySelector(''[data-testid\u003d"browser-address"]'').disabled
+      && document.querySelector(''[data-testid\u003d"browser-address"]'').value.endsWith(''/a'')'
+    expect_truthy: true
+    timeout_sec: 10
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-downloads-empty"]'
+- click: '[data-testid="browser-panel-close"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- R02_CTRLW -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- press:
+    key: Control+w
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-intent
+    equals: close
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: report.html
+- press:
+    key: Escape
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: R02_CTRLW
+    timeout_sec: 8
+- press:
+    key: Control+w
+- wait_for: '[data-testid="browser-close-dialog"]'
+- click: '[data-testid="browser-close-cancel"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- press:
+    key: Control+w
+- wait_for: '[data-testid="browser-close-dialog"]'
+- click: '[data-testid="browser-close-discard"]'
+- wait_for: '[data-testid="browser-tab"][data-kind="web"][data-active="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 0
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- assert_no_runtime_errors: null
+- screenshot: browser-r02-r07.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-KEY-05
+    requirement: Browser keyboard shortcuts create and cycle tabs, close the active tab, open and close Find, focus the address bar and adjust
+      zoom through the overflow menu.
+    actions:
+    - 10
+    - 13
+    - 16
+    - 23
+    - 30
+    - 32
+    - 40
+    checkpoints:
+    - step: 12
+      expectation: Ctrl+T adds exactly one new tab.
+    - step: 15
+      expectation: Ctrl+Tab cycles to the original Page A tab.
+    - step: 18
+      expectation: Ctrl+W closes the active tab and leaves one tab.
+    - step: 24
+      expectation: Ctrl+F opens the find bar.
+    - step: 27
+      expectation: Searching Page A reports one match.
+    - step: 29
+      expectation: Escape closes the find bar.
+    - step: 34
+      expectation: Ctrl+= increases browser zoom to 110 percent.
+    - step: 38
+      expectation: Reset returns zoom to 100 percent.
+    - step: 41
+      expectation: Ctrl+L focuses the address bar.
+    results:
+    - 12
+    - 15
+    - 18
+    - 24
+    - 27
+    - 29
+    - 34
+    - 38
+    - 41
+  - id: R2
+    ui_standard:
+    - UI-WIN-01
+    requirement: 'Layered Escape dismisses transient browser chrome: the find bar, the open overflow menu and a modal dialog each close without
+      leaving orphan layers.'
+    actions:
+    - 28
+    - 39
+    - 43
+    - 45
+    checkpoints:
+    - step: 29
+      expectation: Escape closes the find bar.
+    - step: 38
+      expectation: Resetting zoom inside the overflow menu keeps the menu state observable.
+    - step: 44
+      expectation: The bookmark editor dialog opens.
+    - step: 46
+      expectation: Escape closes the bookmark editor.
+    - step: 52
+      expectation: Shortcut and layered-Escape flows leave runtime errors empty.
+    results:
+    - 29
+    - 44
+    - 46
+    - 52
+  - id: R3
+    ui_standard:
+    - UI-ZOOM-02
+    - UI-I18N-04
+    requirement: The application theme cycles Light -> Dark -> Follow system with the root theme attributes following, so browser chrome stays
+      legible in both themes.
+    actions:
+    - 47
+    - 48
+    - 50
+    checkpoints:
+    - step: 24
+      expectation: The browser chrome renders in the active theme before cycling.
+    - step: 49
+      expectation: After two cycles the resolved root theme is dark.
+    - step: 51
+      expectation: A third cycle restores Follow system mode.
+    - step: 54
+      expectation: Theme cycling leaves runtime errors empty.
+    results:
+    - 49
+    - 51
+    - 54
+  - id: R4
+    ui_standard:
+    - UI-TAB-03
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    requirement: Pressing Ctrl/Cmd+W on a dirty local HTML tab opens the shared close dialog with Cancel focused; Escape and the Cancel button
+      both keep the tab, the draft source text, the dirty banner and unchanged disk bytes, and a later Discard closes the tab leaving the original
+      bytes unchanged.
+    actions:
+    - 82
+    - 85
+    - 87
+    - 88
+    - 89
+    - 91
+    - 96
+    - 101
+    - 102
+    - 104
+    - 108
+    - 110
+    checkpoints:
+    - step: 84
+      expectation: The local HTML tab opens with its preview loaded.
+    - step: 86
+      expectation: Split mode shows the real HTML source editor.
+    - step: 90
+      expectation: Editing the source shows the dirty banner.
+    - step: 92
+      expectation: Ctrl+W opens the shared browser close dialog for the dirty local tab.
+    - step: 93
+      expectation: The close dialog focuses Cancel initially.
+    - step: 94
+      expectation: The close dialog metadata marks a close intent.
+    - step: 95
+      expectation: The close dialog names the dirty report.html path.
+    - step: 97
+      expectation: Escape closes the close dialog.
+    - step: 98
+      expectation: Cancelling keeps the local tab open.
+    - step: 99
+      expectation: Cancelling keeps the dirty banner and unsaved draft visible.
+    - step: 100
+      expectation: Cancelling leaves the original fixture bytes unchanged on disk.
+    - step: 101
+      expectation: The cancelled Ctrl+W keeps the draft text in the source editor.
+    - step: 103
+      expectation: A second Ctrl+W after cancel reopens the close dialog fresh.
+    - step: 105
+      expectation: Cancelling from the close dialog keeps the local tab.
+    - step: 106
+      expectation: Cancelling from the close dialog keeps the dirty banner.
+    - step: 107
+      expectation: Cancelling from the close dialog leaves disk bytes unchanged.
+    - step: 109
+      expectation: Ctrl+W after cancel reopens the close dialog.
+    - step: 111
+      expectation: Discarding closes the local tab and returns to the remaining web page.
+    - step: 112
+      expectation: No local browser tab remains after discard.
+    - step: 113
+      expectation: Discarding leaves the original fixture bytes unchanged.
+    - step: 114
+      expectation: The dirty close shortcut flow leaves runtime errors empty.
+    results:
+    - 84
+    - 86
+    - 90
+    - 92
+    - 93
+    - 94
+    - 95
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 103
+    - 105
+    - 106
+    - 107
+    - 109
+    - 111
+    - 112
+    - 113
+    - 114
+  - id: R5
+    ui_standard:
+    - UI-FOC-02
+    - UI-INP-06
+    requirement: Rapid browser/Explorer switching keeps one ready browser group with an editable, focusable address bar, restores the committed
+      page, creates no duplicate download, and performs no duplicate navigation.
+    actions:
+    - 55
+    - 58
+    - 59
+    - 65
+    - 71
+    - 72
+    checkpoints:
+    - step: 60
+      expectation: The browser workspace is shown again after the rapid mode switches.
+    - step: 61
+      expectation: Exactly one address bar is present after remount.
+    - step: 62
+      expectation: The restored active tab reaches the ready phase.
+    - step: 63
+      expectation: Only one tab strip exists after rapid switching.
+    - step: 64
+      expectation: The single browser tab survived the switch.
+    - step: 66
+      expectation: The restored address bar receives focus on click.
+    - step: 67
+      expectation: The restored address bar is editable and still shows the committed /a URL.
+    - step: 69
+      expectation: The downloads panel is empty, so the rapid switch created no duplicate download.
+    - step: 73
+      expectation: Typing the address and pressing Enter still navigates to Page A.
+    - step: 74
+      expectation: The rapid switch did not create an extra browser tab.
+    results:
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 66
+    - 67
+    - 69
+    - 73
+    - 74
+  visual:
+  - check: Browser chrome, find bar, overflow menu, bookmark dialog and both themes remain legible; 1.5 font-size endpoints, narrow width and
+      long-address overflow need visual review.
+    method: manual
+    reason: Screenshots support visual review; DOM shortcut and theme attributes own functional assertions.
+  native:
+  - check: OS key delivery (native_keys), IME composition (native_ime_keys/fcitx5), multi-display, font-size endpoints and Chinese locale are
+      not asserted by this shared step set.
+    method: manual
+    reason: Browser mode supplies DOM keyboard events; real OS/IME and display-matrix evidence requires the native QA binary and matching platform
+      runners, which are pending.
+  - check: S01 shortcut close cancel keeps the dirty draft across Escape and Cancel-button paths; batch discard-then-cancel is covered by TC-BROWSER-008
+      R6 and TC-BROWSER-004 R3.
+    method: automated
+    reason: R4 runs in both modes against the shared close coordinator and real fixture bytes; native additionally exercises real WebKitGTK key
+      delivery for Ctrl+W and the local protocol/disk boundary.
+  - check: 'S03 application exit across main/Explorer/detached windows: dirty detached edits, two-window cancel, >1500 ms hold timeout preserving
+      the window, and retry success.'
+    method: manual
+    reason: TC-BROWSER-011 automates Ctrl+W draft cancellation and local close retry; multi-window exit prompts render in the window owning the
+      tabs, and native_restart_app can only operate the current window, so the cross-window exit/timeout path is covered by Rust close_window/transfer
+      tests and the explicit manual checklist in TC-BROWSER-004 instead of a faked browser step.

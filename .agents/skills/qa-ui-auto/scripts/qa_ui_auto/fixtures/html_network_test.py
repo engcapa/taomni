@@ -22,8 +22,10 @@ from uuid import uuid4
 from . import platform_workspace_root
 from .explorer_files import PNG
 
-TARGETS = {"next": [80, 36], "external": [80, 82], "spoof-invalid": [80, 128],
-           "spoof-valid": [80, 174], "slow": [80, 220], "security": [80, 266]}
+# All targets sit inside the first ~110px of the page so trusted pointer clicks
+# remain inside the visibly clipped local-HTML preview frame.
+TARGETS = {"next": [78, 25], "external": [230, 25], "spoof-invalid": [382, 25],
+           "spoof-valid": [78, 69], "slow": [230, 69], "security": [382, 69]}
 PHASES = ("default", "custom", "none", "invalid", "security", "scripts", "slow")
 
 
@@ -34,7 +36,7 @@ def page(phase: str, origin: str, nonce: str) -> str:
 <button id="slow">Slow resource</button><button id="security">Security probes</button>'''
     return '''<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="assets/local.css"><script src="assets/local.js"></script>
-<style>html,body{margin:0;background:#fff;color:#111}a,button{position:fixed;left:8px;width:144px;height:36px;box-sizing:border-box;display:flex;align-items:center;justify-content:center}#next{top:18px}#external{top:64px}#spoof-invalid{top:110px}#spoof-valid{top:156px}#slow{top:202px}#security{top:248px}#pixel{position:fixed;left:180px;top:20px}#resource{position:fixed;left:180px;top:60px}</style>
+<style>html,body{margin:0;background:#fff;color:#111}a,button{position:fixed;width:140px;height:34px;box-sizing:border-box;display:flex;align-items:center;justify-content:center}#next{left:8px;top:8px}#external{left:160px;top:8px}#spoof-invalid{left:312px;top:8px}#spoof-valid{left:8px;top:52px}#slow{left:160px;top:52px}#security{left:312px;top:52px}#pixel{position:fixed;left:470px;top:8px}#resource{position:fixed;left:470px;top:48px}</style>
 </head><body>''' + links + f'''<img id="pixel" src="assets/pixel.png"><span id="resource">HTML network fixture</span>
 <script>
 const phase={json.dumps(phase)}, endpoint={json.dumps(origin)}, nonce={json.dumps(nonce)};

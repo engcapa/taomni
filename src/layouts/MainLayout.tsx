@@ -8,8 +8,10 @@ import { useMainTerminalIntegration } from "./main/useMainTerminalIntegration";
 import { useMainUtilityTabs } from "./main/useMainUtilityTabs";
 import { useMainWindowLifecycle } from "./main/useMainWindowLifecycle";
 import { useMainWorkspaceOpening } from "./main/useMainWorkspaceOpening";
+import { useBrowserShellIntegration } from "./main/useBrowserShellIntegration";
 
 export function MainLayout() {
+  useBrowserShellIntegration();
   const layout = useMainLayoutState({
 
   });

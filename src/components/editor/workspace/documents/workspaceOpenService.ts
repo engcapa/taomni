@@ -33,6 +33,7 @@ import {
 } from "../codeWorkspaceModel";
 import { findLeafNode, getAllLeafNodes } from "../recursiveLayoutTree";
 import type { WorkspaceTabPolicyV3 } from "../workspaceTabPolicy";
+import { openLocalHtml } from "../../../../lib/browser/openLocalHtml";
 
 export interface WorkspaceCodeFileOpener {
   openCodeFile: (
@@ -208,20 +209,26 @@ export function createWorkspaceDocumentOpener(
       };
     }
 
-    const store = useCodeWorkspaceStore.getState();
-    store.ensureInstance(request.workspaceInstanceId);
-
-    const initialGroupId = resolveTargetGroupId(request.workspaceInstanceId, request.groupId);
     const restoring = request.origin === "restore";
-    const sequence = restoring ? null : nextGroupOpenSequence(request.workspaceInstanceId, initialGroupId);
-    const isStillValid = (): boolean => {
+    // Sequence allocation must happen before the async canonical-path probe so
+    // a slower open cannot overwrite a newer tab in the same group. An HTML
+    // candidate may still resolve to the browser (no group tab), so it defers
+    // allocation until the editor resolution is known.
+    const htmlCandidate = classifyFile(resolvedTarget.rawPath) === "html";
+    const probeGroupId = htmlCandidate ? null : resolveTargetGroupId(request.workspaceInstanceId, request.groupId);
+    const probeSequence = probeGroupId && !restoring
+      ? nextGroupOpenSequence(request.workspaceInstanceId, probeGroupId)
+      : null;
+    // Probe validity before creating any workspace instance or layout entry:
+    // an HTML open must never leave a half-initialised workspace behind.
+    const isRequestCurrent = (): boolean => {
       if (request.signal?.aborted) return false;
       if (request.workspaceId && !useWorkspacePlatformStore.getState().getWorkspace(request.workspaceId)) {
         return false;
       }
-      const current = useCodeWorkspaceStore.getState().byInstanceId[request.workspaceInstanceId];
-      if (!current || !findLeafNode(current.layoutTreeV2, initialGroupId) || request.isCurrent?.() === false) return false;
-      return sequence === null || isGroupOpenSequenceCurrent(request.workspaceInstanceId, initialGroupId, sequence);
+      if (probeGroupId && probeSequence !== null
+        && !isGroupOpenSequenceCurrent(request.workspaceInstanceId, probeGroupId, probeSequence)) return false;
+      return request.isCurrent?.() !== false;
     };
 
     let canonicalPath = resolvedTarget.rawPath;
@@ -230,7 +237,7 @@ export function createWorkspaceDocumentOpener(
     } catch {
       /* Missing files remain openable so viewers can render recoverable error states. */
     }
-    if (!isStillValid()) {
+    if (!isRequestCurrent()) {
       return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
     }
 
@@ -252,7 +259,7 @@ export function createWorkspaceDocumentOpener(
       } catch {
         projectXml = false;
       }
-      if (!isStillValid()) {
+      if (!isRequestCurrent()) {
         return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
       }
     }
@@ -278,6 +285,51 @@ export function createWorkspaceDocumentOpener(
       readOnlyReason: existingByDoc?.readOnlyReason ?? request.readOnlyReason,
       fileKind: classifyFile(canonicalPath),
     });
+
+    // HTML preview is delegated to the browser's single local-open transaction
+    // before any workspace entry, split, claim or activation is written.
+    // Restored legacy HTML entries only become pending references at migration
+    // time; a restore request never auto-opens or runs author scripts.
+    if (resolved.editor === "html") {
+      if (restoring) return { kind: "stale" };
+      const outcome = await openLocalHtml({
+        documentKey: docKey,
+        path: canonicalPath,
+        originalPath: resolvedTarget.rawPath,
+        source: request.source ?? "local",
+        readOnlyReason: resolved.readOnlyReason ?? request.readOnlyReason,
+        workspaceId: request.workspaceId,
+        signal: request.signal,
+        stillCurrent: isRequestCurrent,
+      });
+      if (outcome.kind === "opened" || outcome.kind === "reused") {
+        return {
+          kind: "browser",
+          docKey,
+          tabId: outcome.tabId,
+          reference: outcome.reference,
+          disposition: outcome.disposition,
+        };
+      }
+      if (outcome.kind === "failed") {
+        return { kind: "failed", code: outcome.code, detail: outcome.detail, retryable: outcome.retryable };
+      }
+      return outcome.kind === "cancelled" ? { kind: "cancelled" } : { kind: "stale" };
+    }
+
+    const store = useCodeWorkspaceStore.getState();
+    store.ensureInstance(request.workspaceInstanceId);
+    const initialGroupId = probeGroupId ?? resolveTargetGroupId(request.workspaceInstanceId, request.groupId);
+    const sequence = restoring ? null : probeSequence ?? nextGroupOpenSequence(request.workspaceInstanceId, initialGroupId);
+    const isStillValid = (): boolean => {
+      if (!isRequestCurrent()) return false;
+      const current = useCodeWorkspaceStore.getState().byInstanceId[request.workspaceInstanceId];
+      if (!current || !findLeafNode(current.layoutTreeV2, initialGroupId)) return false;
+      return sequence === null || isGroupOpenSequenceCurrent(request.workspaceInstanceId, initialGroupId, sequence);
+    };
+    if (!isStillValid()) {
+      return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
+    }
 
     if (request.editor && resolved.editor !== request.editor) {
       return {

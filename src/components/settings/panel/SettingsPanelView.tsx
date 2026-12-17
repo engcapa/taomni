@@ -15,6 +15,7 @@ import { AppProxyPanel } from "../AppProxyPanel";
 import { AppThemeSwitcher } from "../AppThemeSwitcher";
 import { AsrPanel } from "../AsrPanel";
 import { BackupSettingsPanel } from "../BackupSettingsPanel";
+import { BrowserSettingsPanel } from "../BrowserSettingsPanel";
 import { ChatHistoryPanel } from "../ChatHistoryPanel";
 import { ChatOutputFormatPanel } from "../ChatOutputFormatPanel";
 import { ChatSendShortcutPanel } from "../ChatSendShortcutPanel";
@@ -571,6 +572,18 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
 
             <SettingsAnchor id="mobile-service"><MobileServiceSettings /></SettingsAnchor>
 
+          </SettingsGroup>
+
+          {/* —— Browser —— */}
+          <SettingsGroup
+            id="browser"
+            title={groupTitle("settings.groupBrowser")}
+            expanded={!!expandedGroups.browser}
+            onToggle={() => toggleGroup("browser")}
+            matchCount={matchCountByGroup.browser ?? 0}
+            searching={searching}
+          >
+            <BrowserSettingsPanel />
           </SettingsGroup>
 
           {/* —— AI —— */}

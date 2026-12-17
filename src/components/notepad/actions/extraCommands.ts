@@ -1,4 +1,5 @@
 import type { EditorView } from "@codemirror/view";
+import { openWebLink } from "../../../lib/browser/openWebLink";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { parentPath, sftpOpenPath } from "../../../lib/sftp";
 import { openFile } from "../../../lib/openFile";
@@ -356,12 +357,13 @@ export function createExtraCommandMap(ctx: NotepadActionContext): Record<string,
       if (!target) return;
       await openExplorer(target.includes("/") || target.includes("\\") ? target : parentPath(target)).catch((error) => ctx.onError(String(error)));
     },
-    "tools.searchSelection": () => {
+    "tools.searchSelection": async () => {
       const query = selectionText(ctx).trim();
       if (!query) return;
       const engine = useNotepadPreferences.getState().searchEngine || "https://www.bing.com/search?q=";
       const url = /%s/.test(engine) ? engine.replace("%s", encodeURIComponent(query)) : `${engine}${encodeURIComponent(query)}`;
-      window.open(url, "_blank", "noopener,noreferrer");
+      const result = await openWebLink({ href: url, source: "notepad" });
+      if (!result.ok) ctx.onError(result.error);
     },
     "tools.validateMacros": async () => {
       const result = await loadValidatedMacros().catch(() => null);

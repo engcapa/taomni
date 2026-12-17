@@ -1,0 +1,773 @@
+id: TC-BROWSER-013
+title: Native browser downloads preserve backend identity, unknown-length/POST/one-time semantics, pause/resume ranges and
+  login-page non-overwrite
+description: AC-R08 (native-only, Linux WebKitGTK). Runs anonymous public managed GET flows first (changing validator, slow
+  pause/resume, changed-validator full 200 restart, unknown-length indeterminate progress, user-requested HTML,
+  cancel-at-choice), then an explicit whole-file retry of the retained changed-validator task, rejects login-redirect before
+  offers, proves one-time URL and POST export use one engine-managed request, then logs in, downloads an authenticated
+  artifact with one request and exact bytes/SHA-256, and expires the session so a redirect to the 200 login page is rejected
+  without a task or overwrite. All assertions read the independent browser_site origin log and host disk; OS clicks and Save
+  dialogs are real. Browser stub evidence is never substituted and the native case is Linux WebKitGTK only.
+modes:
+- native
+native_platforms:
+- Linux
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- native
+- downloads
+- security
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-FBK-03
+- UI-FBK-04
+- UI-PAT-09
+- UI-OTH-03
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-013
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: changed
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/changed.bin
+- click: '[data-testid="browser-downloads"]'
+- wait_for:
+    selector: '[data-testid="browser-download-task"][data-state="restartRequired"]'
+    timeout_sec: 30
+- assert_visible: '[data-testid="browser-download-restart-required"]'
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/changed.bin
+    absent: true
+    timeout_sec: 3
+- assert_site_requests:
+    path: /download/changing
+    count: 2
+    timeout_sec: 15
+- assert_site_events:
+    event: validator-changed
+    path: /download/changing
+    count: 1
+    timeout_sec: 10
+- assert_text:
+    selector: '[data-testid="browser-download-task"][data-state="restartRequired"] [data-testid="browser-download-state"]'
+    contains: Restart
+- click: '[data-testid="browser-panel-close"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: slow
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/slow.bin
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-pause"]:not([disabled])'
+- click: '[data-testid="browser-download-pause"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="paused"]'
+- click: '[data-testid="browser-download-task"][data-state="paused"] [data-testid="browser-download-resume"]'
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/slow.bin
+    sha256: ${fixture.browser_site_download_slow_sha256}
+    size: ${fixture.browser_site_download_slow_size}
+    timeout_sec: 60
+- assert_not_visible: '[data-testid="browser-download-task"][data-state="paused"]'
+- wait_for: '[data-testid="browser-download-task"][data-file-name="slow.bin"][data-state="completed"]'
+- assert_not_visible: '[data-testid="browser-download-task"][data-file-name="slow.bin"] [data-testid="browser-download-restarted"]'
+- click: '[data-testid="browser-panel-close"]'
+- assert_site_requests:
+    path: /download/slow
+    range_contains: bytes=
+    status: 206
+    count: 1
+    timeout_sec: 15
+- assert_site_events:
+    event: range-served
+    path: /download/slow
+    at_least: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: validator-changed
+    path: /download/slow
+    count: 0
+    timeout_sec: 2
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: slow-changed
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/slow-changed.bin
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-pause"]:not([disabled])'
+- click: '[data-testid="browser-download-pause"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="paused"]'
+- click: '[data-testid="browser-download-task"][data-state="paused"] [data-testid="browser-download-resume"]'
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/slow-changed.bin
+    sha256: ${fixture.browser_site_download_slow_changed_b_sha256}
+    size: ${fixture.browser_site_download_slow_changed_b_size}
+    timeout_sec: 60
+- wait_for: '[data-testid="browser-download-task"][data-file-name="slow-changed.bin"][data-state="completed"]'
+- wait_for: '[data-testid="browser-download-task"][data-file-name="slow-changed.bin"] [data-testid="browser-download-restarted"]'
+- click: '[data-testid="browser-panel-close"]'
+- assert_site_requests:
+    path: /download/slow-changed
+    range_contains: bytes=
+    if_range_contains: '"browser-qa-slow-v1"'
+    status: 200
+    count: 1
+    timeout_sec: 15
+- assert_site_events:
+    event: validator-changed
+    path: /download/slow-changed
+    count: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: range-served
+    path: /download/slow-changed
+    count: 0
+    timeout_sec: 2
+- assert_site_requests:
+    path: /download/slow-changed
+    count: 3
+    timeout_sec: 15
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-task"][data-file-name="changed.bin"][data-state="restartRequired"]'
+- assert_not_visible: '[data-testid="browser-download-task"][data-file-name="changed.bin"] [data-testid="browser-download-restarted"]'
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/changed.bin
+    absent: true
+    timeout_sec: 3
+- click: '[data-testid="browser-download-task"][data-file-name="changed.bin"] [data-testid="browser-download-retry"]'
+- wait_for: '[data-testid="browser-download-task"][data-file-name="changed.bin"][data-state="completed"]'
+- wait_for: '[data-testid="browser-download-task"][data-file-name="changed.bin"] [data-testid="browser-download-restarted"]'
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/changed.bin
+    sha256: ${fixture.browser_site_download_changed_b_sha256}
+    size: ${fixture.browser_site_download_changed_b_size}
+    timeout_sec: 30
+- assert_site_requests:
+    path: /download/changing
+    count: 3
+    timeout_sec: 15
+- assert_site_events:
+    event: validator-changed
+    path: /download/changing
+    count: 2
+    timeout_sec: 10
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-task"][data-file-name="changed.bin"][data-state="completed"]'
+- wait_for: '[data-testid="browser-download-task"][data-file-name="changed.bin"] [data-testid="browser-download-restarted"]'
+- wait_for: '[data-testid="browser-download-task"][data-file-name="slow-changed.bin"] [data-testid="browser-download-restarted"]'
+- assert_not_visible: '[data-testid="browser-download-task"][data-file-name="slow.bin"] [data-testid="browser-download-restarted"]'
+- click: '[data-testid="browser-panel-close"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: nolength-slow
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/nolength.bin
+- click: '[data-testid="browser-downloads"]'
+- wait_for:
+    selector: '[data-testid="browser-download-progress"][data-indeterminate="true"]'
+    timeout_sec: 15
+- assert_count:
+    selector: '[data-testid="browser-download-task"][data-state="downloading"] [data-testid="browser-download-percent"]'
+    equal: 0
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/nolength.bin
+    sha256: ${fixture.browser_site_download_nolength_sha256}
+    size: ${fixture.browser_site_download_nolength_size}
+    timeout_sec: 60
+- assert_site_requests:
+    path: /download/no-length
+    at_least: 2
+    timeout_sec: 15
+- click: '[data-testid="browser-panel-close"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: html
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/download.html
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/download.html
+    sha256: ${fixture.browser_site_download_html_sha256}
+    size: ${fixture.browser_site_download_html_size}
+    timeout_sec: 45
+- assert_site_requests:
+    path: /download/html
+    at_least: 2
+    timeout_sec: 15
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: public-download
+- save_download_path:
+    action: cancel
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/public-cancelled.bin
+    absent: true
+    timeout_sec: 3
+- assert_site_requests:
+    path: /download
+    count: 1
+    timeout_sec: 10
+- assert_site_quiescent:
+    path: /download
+    idle_ms: 800
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait: 1.0
+- browser_site_click:
+    native_page: /downloads
+    native_target: login-redirect
+    settle_ms: 500
+- wait_for:
+    selector: '[data-testid="browser-notice"][data-notice-code="download-login-page"]'
+    timeout_sec: 25
+- click: '[data-testid="browser-notice"][data-notice-code="download-login-page"] [data-testid="browser-notice-dismiss"]'
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="completed"]'
+- assert_count:
+    selector: '[data-testid="browser-download-task"][data-state="completed"]'
+    equal: 5
+- assert_count:
+    selector: '[data-testid="browser-download-task"][data-state="restartRequired"]'
+    equal: 0
+- click: '[data-testid="browser-panel-close"]'
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/login-target.bin
+    absent: true
+    timeout_sec: 3
+- assert_site_requests:
+    path: /download/login-redirect
+    count: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /login
+    query_contains: next=/download/login-redirect
+    count: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: login-redirect
+    path: /download/login-redirect
+    count: 1
+    timeout_sec: 5
+- assert_site_quiescent:
+    path: /login
+    idle_ms: 800
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/one-time
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /one-time
+    native_target: onetime-download
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/onetime.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/onetime.bin
+    sha256: ${fixture.browser_site_download_onetime_sha256}
+    size: ${fixture.browser_site_download_onetime_size}
+    timeout_sec: 45
+- assert_site_requests:
+    path: /one-time/download
+    method: GET
+    count: 1
+    timeout_sec: 15
+- assert_site_events:
+    event: one-time-served
+    path: /one-time/download
+    count: 1
+    timeout_sec: 10
+- assert_site_quiescent:
+    path: /one-time/download
+    idle_ms: 800
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/export
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /export
+    native_target: post-export
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/post-export.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/post-export.bin
+    sha256: ${fixture.browser_site_download_post_sha256}
+    size: ${fixture.browser_site_download_post_size}
+    timeout_sec: 45
+- assert_site_requests:
+    path: /export/download
+    method: POST
+    count: 1
+    timeout_sec: 15
+- assert_site_requests:
+    path: /export/download
+    method: GET
+    count: 0
+    timeout_sec: 1.2
+- assert_site_events:
+    event: post-export-served
+    path: /export/download
+    count: 1
+    timeout_sec: 10
+- assert_site_quiescent:
+    path: /export/download
+    idle_ms: 800
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/login?set=1&next=/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: auth-download
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/auth-download.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/auth-download.bin
+    sha256: ${fixture.browser_site_download_auth_sha256}
+    size: ${fixture.browser_site_download_auth_size}
+    timeout_sec: 45
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="completed"]'
+- assert_count:
+    selector: '[data-testid="browser-download-task"][data-state="completed"]'
+    equal: 8
+- assert_text:
+    selector: '[data-testid="browser-download-task"][data-file-name="auth-download.bin"] [data-testid="browser-download-name"]'
+    contains: auth-download.bin
+    timeout_sec: 10
+- click: '[data-testid="browser-panel-close"]'
+- assert_site_requests:
+    path: /auth/download
+    count: 1
+    auth: true
+    has_cookie: true
+    cookie_valid: true
+    timeout_sec: 15
+- assert_site_events:
+    event: download-served
+    path: /auth/download
+    count: 1
+    timeout_sec: 10
+- assert_site_quiescent:
+    path: /auth/download
+    idle_ms: 800
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/auth/expire
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: auth-download
+- wait_for:
+    selector: '[data-testid="browser-notice"][data-notice-code="download-login-page"]'
+    timeout_sec: 25
+- click: '[data-testid="browser-notice"][data-notice-code="download-login-page"] [data-testid="browser-notice-dismiss"]'
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="completed"]'
+- assert_count:
+    selector: '[data-testid="browser-download-task"][data-state="completed"]'
+    equal: 8
+- assert_count:
+    selector: '[data-testid="browser-download-task"][data-state="restartRequired"]'
+    equal: 0
+- click: '[data-testid="browser-panel-close"]'
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/auth-download.bin
+    sha256: ${fixture.browser_site_download_auth_sha256}
+    size: ${fixture.browser_site_download_auth_size}
+    timeout_sec: 5
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/login-target.bin
+    absent: true
+    timeout_sec: 3
+- assert_site_requests:
+    path: /auth/download
+    auth: true
+    count: 1
+    timeout_sec: 5
+- assert_site_requests:
+    path: /auth/download
+    auth: false
+    stale_auth: true
+    has_cookie: true
+    cookie_valid: false
+    count: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /login
+    query_contains: next=/auth/download
+    count: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: auth-required-redirect
+    path: /auth/download
+    count: 1
+    timeout_sec: 5
+- assert_site_quiescent:
+    path: /auth/download
+    idle_ms: 800
+- assert_no_runtime_errors: null
+- screenshot: browser-native-downloads.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-FBK-04
+    - UI-PAT-09
+    - UI-OTH-03
+    requirement: Public managed GET downloads complete with real host bytes and SHA-256, show indeterminate progress for unknown
+      length, and cancel-at-choice performs only the native probe with no artifact or replay.
+    actions:
+    - 8
+    - 9
+    - 17
+    - 20
+    - 21
+    - 24
+    - 26
+    - 71
+    - 72
+    - 81
+    - 82
+    - 87
+    - 88
+    checkpoints:
+    - step: 27
+      expectation: The paused slow download resumes and completes with the fixture bytes and SHA-256.
+    - step: 32
+      expectation: Resume sends a Range request that the independent origin answers with 206.
+    - step: 33
+      expectation: The origin serves a 206 range response for the resumed transfer.
+    - step: 74
+      expectation: While the unknown-length transfer runs its progress indicator is indeterminate.
+    - step: 75
+      expectation: An unknown-length running task renders no percent label.
+    - step: 76
+      expectation: The unknown-length download completes with the exact fixture bytes and SHA-256.
+    - step: 77
+      expectation: The unknown-length public download performs the native probe and managed replay requests.
+    - step: 83
+      expectation: A user-requested HTML download completes with the exact HTML fixture bytes and SHA-256.
+    - step: 84
+      expectation: The HTML public download performs the native probe and managed replay requests.
+    - step: 89
+      expectation: Cancelling the save prompt writes no artifact at the would-be path.
+    - step: 90
+      expectation: Cancelling the save prompt for a public path leaves only the native probe request and no managed replay.
+    - step: 91
+      expectation: No further download request arrives after the cancelled offer.
+    results:
+    - 27
+    - 32
+    - 33
+    - 74
+    - 75
+    - 76
+    - 77
+    - 83
+    - 84
+    - 89
+    - 90
+    - 91
+  - id: R2
+    ui_standard:
+    - UI-FBK-04
+    - UI-OTH-03
+    requirement: A changed validator leaves the old target untouched in restartRequired and requires an explicit whole-file
+      Retry; a changed validator during pause/resume restarts from a full 200 and completes with the new representation; normal
+      206 resume shows no restart hint, and the restart hint stays on the correct task row until completion and after reopening
+      the panel.
+    actions:
+    - 8
+    - 9
+    - 24
+    - 26
+    - 37
+    - 38
+    - 41
+    - 43
+    - 52
+    - 56
+    - 62
+    - 63
+    checkpoints:
+    - step: 11
+      expectation: The changing-validator download reaches restartRequired instead of completing.
+    - step: 12
+      expectation: The restart-required state explains that the download must restart.
+    - step: 13
+      expectation: No artifact is written at the chosen target for the changed-validator download.
+    - step: 14
+      expectation: The changing-validator public download performs exactly two origin requests (probe v1 then replay v2).
+    - step: 15
+      expectation: The origin observes the validator change on the second request.
+    - step: 16
+      expectation: The task state label reads Restart.
+    - step: 30
+      expectation: The normally resumed 206 row shows no restart hint.
+    - step: 32
+      expectation: The normal slow resume sends a Range request answered with 206.
+    - step: 34
+      expectation: The origin observed no validator change for the normal slow endpoint.
+    - step: 44
+      expectation: The changed-validator slow resume completes with the v2 fixture bytes and SHA-256 after a full 200.
+    - step: 46
+      expectation: The changed slow row shows the per-task restart hint after the full 200 re-download.
+    - step: 48
+      expectation: The resume sent the old v1 If-Range with a Range request and the origin answered with a full 200.
+    - step: 49
+      expectation: The origin observed the validator change on the changed slow endpoint.
+    - step: 50
+      expectation: The changed slow endpoint never served a 206 range response.
+    - step: 51
+      expectation: The changed slow endpoint used independent counters starting from v1 (probe v1, refresh v1, resume v2).
+    - step: 54
+      expectation: Before Retry the retained changed-validator row shows no restart hint.
+    - step: 55
+      expectation: The old target remains absent before the explicit Retry.
+    - step: 58
+      expectation: The retried changed.bin row shows the per-task restart hint.
+    - step: 59
+      expectation: The explicit whole-file retry completes with the v2 fixture bytes and SHA-256.
+    - step: 60
+      expectation: The changed-validator endpoint received the probe/replay and the explicit retry request (three total).
+    - step: 61
+      expectation: The origin observed the validator change on the replay and on the explicit retry.
+    - step: 65
+      expectation: The restart hint on changed.bin remains after closing and reopening the downloads panel.
+    - step: 66
+      expectation: The slow-changed row keeps its restart hint after reopening the panel.
+    - step: 67
+      expectation: The normal slow row still shows no restart hint after reopening the panel.
+    results:
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 30
+    - 32
+    - 34
+    - 44
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
+    - 55
+    - 58
+    - 59
+    - 60
+    - 61
+    - 65
+    - 66
+    - 67
+  - id: R3
+    ui_standard:
+    - UI-FBK-03
+    - UI-PAT-09
+    - UI-OTH-03
+    requirement: Login-redirect and expired-session downloads are rejected as login pages without a task or artifact overwrite,
+      while valid authenticated downloads and one-time/POST sources use exactly one engine-managed request.
+    actions:
+    - 95
+    - 97
+    - 110
+    - 111
+    - 118
+    - 119
+    - 125
+    - 126
+    - 127
+    - 128
+    - 142
+    - 144
+    checkpoints:
+    - step: 96
+      expectation: A login-redirect download surfaces the download-login-page notice.
+    - step: 100
+      expectation: The login-redirect rejection created no additional completed task (count stays five).
+    - step: 101
+      expectation: The login-redirect rejection created no restart-required task at all.
+    - step: 103
+      expectation: No artifact was written for the rejected login-redirect download.
+    - step: 104
+      expectation: The login-redirect source received exactly one request.
+    - step: 105
+      expectation: The rejected login-redirect target requested the login page once.
+    - step: 106
+      expectation: The origin observed the login redirect once.
+    - step: 107
+      expectation: No managed replay request followed the rejected login-redirect offer.
+    - step: 112
+      expectation: The one-time download completed with the fixture bytes and SHA-256.
+    - step: 113
+      expectation: The one-time download performed exactly one origin GET.
+    - step: 114
+      expectation: The origin consumed the one-time token once.
+    - step: 115
+      expectation: No second request followed the completed one-time download.
+    - step: 120
+      expectation: The POST export download completed with the fixture bytes and SHA-256.
+    - step: 121
+      expectation: The POST export performed exactly one POST request.
+    - step: 122
+      expectation: The POST export performed no GET replay request.
+    - step: 123
+      expectation: The origin served the POST export once.
+    - step: 124
+      expectation: No further export request arrived after completion.
+    - step: 129
+      expectation: The authenticated download completed with the authorized fixture bytes and SHA-256.
+    - step: 132
+      expectation: The authenticated download added one completed task (count becomes eight).
+    - step: 133
+      expectation: The completed row for auth-download.bin is present.
+    - step: 135
+      expectation: The origin saw exactly one authenticated request with a valid session cookie.
+    - step: 136
+      expectation: The origin served the authenticated download once.
+    - step: 137
+      expectation: No managed replay request followed the authenticated download.
+    - step: 143
+      expectation: The expired-session download surfaces the download-login-page notice.
+    - step: 147
+      expectation: The expired-session rejection created no additional completed task (count stays eight).
+    - step: 148
+      expectation: The expired-session rejection created no restart-required task at all.
+    - step: 150
+      expectation: The existing auth artifact remained intact after the login-page rejection.
+    - step: 151
+      expectation: No login page or replacement artifact was written for the expired session.
+    - step: 152
+      expectation: The authenticated request count stayed at one.
+    - step: 153
+      expectation: The expired-session request sent the stale cookie but was not authenticated.
+    - step: 154
+      expectation: The expired-session redirect requested the login page once.
+    - step: 155
+      expectation: The origin observed the auth-required redirect once.
+    - step: 156
+      expectation: No further auth download request followed the rejected expired-session offer.
+    results:
+    - 96
+    - 100
+    - 101
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 112
+    - 113
+    - 114
+    - 115
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+    - 129
+    - 132
+    - 133
+    - 135
+    - 136
+    - 137
+    - 143
+    - 147
+    - 148
+    - 150
+    - 151
+    - 152
+    - 153
+    - 154
+    - 155
+    - 156
+  visual:
+  - check: Native download panel, notices and failure hints remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; origin logs, task state and host bytes own functional assertions.
+  native:
+  - check: Real OS pointer click on controlled /downloads, /one-time and /export targets; real OS Save chooser; real disk
+      bytes and SHA-256; independent origin identity/proxy request log.
+    method: automated
+    reason: browser_site_click dispatches one X11 xdotool pointer click at fixture-known target coordinates without remote
+      DOM access; save_download_path drives the real OS chooser; assert_browser_download hashes host bytes; assert_site_requests/events
+      read the independent origin log.
+  - check: 416 unsatisfiable-range, overwrite-decision, checksum-failure and unknown-method driver caveats; Windows/macOS
+      drivers.
+    method: manual
+    reason: These edges need unit/fault-injection coverage (Rust download tests) or drivers not runnable on this Linux host;
+      the case records them as remaining gaps rather than faking them.

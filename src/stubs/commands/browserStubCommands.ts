@@ -1,0 +1,333 @@
+/**
+ * Browser-mode stub commands (`browser_*`, `open_external_url`): mount
+ * lifecycle, open requests, grants, preferences and data clearing.
+ */
+import {
+  BROWSER_OPEN_REQUEST_EVENT,
+  type BrowserAction,
+  type BrowserApplyResult,
+  type BrowserGroup,
+  type BrowserLocalGrant,
+  type BrowserOpenRequestEvent,
+  type BrowserOpenResource,
+  type BrowserOpenResult,
+  type BrowserPreferences,
+  type BrowserPreferencesWriteResult,
+  type BrowserTab,
+} from "../../lib/ipc/browser";
+import {
+  appendTab,
+  browserError,
+  browserQa,
+  bumpRevision,
+  createTab,
+  currentWindowLabel,
+  emitPreferencesChanged,
+  emitSnapshot,
+  emptyCaps,
+  ensureBlankTab,
+  ensureGroup,
+  findTab,
+  loadState,
+  makeLocalTabLocal,
+  nextId,
+  recordExternalOpen,
+  removeBlankTabs,
+  saveState,
+  snapshotFor,
+  type BrowserStubState,
+  type StubLease,
+} from "./browserStubState";
+import { emitTo } from "../tauri-event";
+import { validateSearchTemplate, validateWebUrl } from "../../lib/browser/url";
+import { applyAction, resetBrowserStubActionsForTests } from "./browserStubActions";
+import { clearBrowsingData, resetBrowserStubEngineForTests, startNavigation } from "./browserStubEngine";
+import { acknowledgeTransfer, pendingHandoffs, takeTransfer } from "./browserStubHandoff";
+import { stubExitCancel, stubExitCommit, stubExitFinalizeAck, stubExitPrepare } from "./browserStubExit";
+
+function validateLease(state: BrowserStubState, leaseId: string, epoch: number): StubLease {
+  const lease = Object.values(state.leases).find((item) => item.leaseId === leaseId);
+  if (!lease || lease.epoch !== epoch) throw browserError("STALE_OWNER", true);
+  return lease;
+}
+
+function ensureWindowMounted(state: BrowserStubState, label: string): BrowserGroup {
+  const group = ensureGroup(state, label);
+  if (group.tabs.length === 0) ensureBlankTab(state, label);
+  return group;
+}
+
+function requestTarget(state: BrowserStubState, resource: BrowserOpenResource, sourceLabel: string): { label: string; disposition: "opened" | "focused"; existing: boolean } {
+  void sourceLabel;
+  const main = state.groups["main"];
+  if (resource.kind === "local") {
+    const grant = state.grants[resource.grantId];
+    if (grant) {
+      for (const [label, group] of Object.entries(state.groups)) {
+        if (group.tabs.some((tab) => tab.kind === "local" && tab.local?.path === grant.path)) {
+          return { label, disposition: label === "main" ? "opened" : "focused", existing: true };
+        }
+      }
+    }
+  }
+  // R06 parity with Core request_open: only prefer the main window when it
+  // actually owns pages; an emptied main group must not capture links away
+  // from the most recent detached browser window.
+  const mainHasPages = main?.tabs.some((tab) => !(
+    tab.kind === "web" && tab.phase === "blank" && !tab.committedUrl && !tab.pendingUrl
+  )) ?? false;
+  if (main && mainHasPages) return { label: "main", disposition: "opened", existing: true };
+  const detached = Object.keys(state.groups).filter((label) => label !== "main");
+  if (detached.length > 0) {
+    const populated = detached.filter((label) => (state.groups[label]?.tabs.length ?? 0) > 0);
+    const candidates = populated.length > 0 ? populated : detached;
+    const label = state.activeWindow && candidates.includes(state.activeWindow)
+      ? state.activeWindow
+      : candidates[candidates.length - 1];
+    return { label, disposition: "focused", existing: true };
+  }
+  return { label: "main", disposition: "opened", existing: false };
+}
+
+async function requestOpen(args: { request?: { requestId?: string; source?: string; resource?: BrowserOpenResource } } & Record<string, unknown>): Promise<BrowserOpenResult> {
+  const request = (args.request ?? args) as { requestId?: string; source?: string; resource?: BrowserOpenResource };
+  const resource = request.resource ?? { kind: "home" };
+  const state = loadState();
+  const target = requestTarget(state, resource, currentWindowLabel());
+  const label = target.label;
+  let tabId: string | undefined;
+  let mode: "open" | "focus" = target.disposition === "opened" ? "open" : "focus";
+  const group = ensureGroup(state, label);
+  if (resource.kind === "home") {
+    if (label === "main" && state.groups["main"] === undefined) ensureGroup(state, "main");
+    ensureBlankTab(state, label);
+    const mainGroup = state.groups["main"];
+    if (mainGroup && group.tabs.length === 0) ensureBlankTab(state, label);
+    mode = target.disposition === "opened" ? "open" : "focus";
+    target.existing = true;
+  } else if (resource.kind === "web") {
+    const validated = validateWebUrl(resource.url);
+    if (!validated.ok) throw browserError("INVALID_URL", false);
+    removeBlankTabs(state, group);
+    const tab = createTab(state);
+    appendTab(group, tab);
+    group.activeTabId = tab.id;
+    tabId = tab.id;
+    bumpRevision(state);
+    saveState(state);
+    startNavigation(state, label, tab, validated.url.href, { kind: "push" });
+    // Emit the active-tab snapshot after the navigation has claimed the tab:
+    // a blank-phase snapshot would let a receiving detached window auto-focus
+    // its address bar with an empty draft before the pending URL arrives.
+    emitSnapshot(state, label);
+    mode = target.disposition === "opened" ? "open" : "focus";
+  } else {
+    const grant = state.grants[resource.grantId];
+    if (!grant || grant.expiresAt < Date.now()) throw browserError("SOURCE_CHANGED", false, "stub-grant");
+    let existingTab: BrowserTab | undefined;
+    for (const candidate of Object.values(state.groups)) {
+      existingTab = candidate.tabs.find((tab) => tab.kind === "local" && tab.local?.path === grant.path);
+      if (existingTab) break;
+    }
+    if (existingTab) {
+      const located = findTab(state, existingTab.id);
+      if (located) {
+        located.group.activeTabId = existingTab.id;
+        tabId = existingTab.id;
+        bumpRevision(state);
+        saveState(state);
+        emitSnapshot(state, located.label);
+      }
+    } else {
+      removeBlankTabs(state, group);
+      const tab = createTab(state, { kind: "local", title: grant.name, phase: "blank" });
+      tab.local = makeLocalTabLocal(grant, true, state.preferences);
+      appendTab(group, tab);
+      group.activeTabId = tab.id;
+      tabId = tab.id;
+      bumpRevision(state);
+      saveState(state);
+      emitSnapshot(state, label);
+    }
+  }
+  const operationId = nextId(state, "op");
+  const event: BrowserOpenRequestEvent = { operationId, groupId: group.id, resource, mode };
+  if (!state.leases[label]) {
+    state.pendingOpenRequests[label] = [...(state.pendingOpenRequests[label] ?? []), event];
+  }
+  state.activeWindow = label;
+  saveState(state);
+  browserQa.openRequests.push({ requestId: request.requestId, operationId, source: request.source, resource, disposition: target.disposition, ts: Date.now() });
+  if (browserQa.openRequests.length > 128) browserQa.openRequests.shift();
+  void emitTo(label, BROWSER_OPEN_REQUEST_EVENT, event);
+  void emitTo(label === "main" ? "*" : label, BROWSER_OPEN_REQUEST_EVENT, event);
+  return { operationId, disposition: target.disposition, ...(tabId ? { tabId } : {}) };
+}
+
+function openBrowser(_args: { mountId?: string; groupId?: string; transferId?: string }): {
+  pendingHandoffs: string[];
+  leaseId: string;
+  epoch: number;
+  groupId: string;
+  caps: ReturnType<typeof emptyCaps>;
+  snapshot: ReturnType<typeof snapshotFor>;
+} {
+  const state = loadState();
+  const label = currentWindowLabel();
+  let lease = Object.values(state.leases).find((item) => item.label === label);
+  if (!lease) {
+    state.epochCounter += 1;
+    lease = {
+      leaseId: nextId(state, "lease"),
+      label,
+      epoch: state.epochCounter,
+      groupId: state.groups[label]?.id ?? (label === "main" ? "group-main" : `group-${label}`),
+    };
+    state.leases[label] = lease;
+  }
+  const group = ensureWindowMounted(state, label);
+  lease.groupId = group.id;
+  state.activeWindow = label;
+  const snapshot = snapshotFor(state, label);
+  const pending = state.pendingOpenRequests[label] ?? [];
+  if (pending.length > 0) {
+    delete state.pendingOpenRequests[label];
+  }
+  saveState(state);
+  for (const request of pending) void emitTo(label, BROWSER_OPEN_REQUEST_EVENT, request);
+  return { leaseId: lease.leaseId, epoch: lease.epoch, groupId: group.id, caps: emptyCaps(), snapshot,
+    pendingHandoffs: pendingHandoffs(label, group.id, lease.leaseId) };
+}
+
+function releaseBrowser(args: { leaseId: string; epoch: number }): void {
+  const state = loadState();
+  const lease = Object.values(state.leases).find((item) => item.leaseId === args.leaseId);
+  if (!lease) return;
+  delete state.leases[lease.label];
+  const group = state.groups[lease.label];
+  if (group && group.tabs.length === 0) delete state.groups[lease.label];
+  if (state.activeWindow === lease.label) {
+    const others = Object.keys(state.leases);
+    state.activeWindow = others[0] ?? "main";
+  }
+  saveState(state);
+}
+
+function grantLocal(args: { path?: string; source?: string; readOnlyReason?: string; requestId?: string }): BrowserLocalGrant {
+  const path = String(args.path ?? "");
+  if (!path) throw browserError("INVALID_URL", false);
+  const name = path.split(/[\\/]/).pop() || path;
+  const state = loadState();
+  const grantId = nextId(state, "grant");
+  const expiresAt = Date.now() + 120_000;
+  state.grants[grantId] = { path, name, source: String(args.source ?? "local"), readOnlyReason: args.readOnlyReason, expiresAt };
+  saveState(state);
+  return { grantId, path, name, source: String(args.source ?? "local"), ...(args.readOnlyReason ? { readOnlyReason: args.readOnlyReason } : {}), expiresAt };
+}
+
+function preferencesWrite(args: { expectedRevision?: number; preferences?: BrowserPreferences }): BrowserPreferencesWriteResult {
+  const state = loadState();
+  const incoming = args.preferences;
+  const expected = args.expectedRevision ?? -1;
+  if (!incoming || expected !== state.preferences.revision) {
+    return { accepted: false, conflict: true, revision: state.preferences.revision };
+  }
+  const check = validateSearchTemplate(incoming.searchTemplate);
+  if (!check.ok) throw browserError("INVALID_URL", false);
+  state.preferences = { ...incoming, revision: state.preferences.revision + 1 };
+  saveState(state);
+  emitPreferencesChanged(state);
+  return { accepted: true, conflict: false, revision: state.preferences.revision, preferences: state.preferences };
+}
+
+function dataClear(args: { clearHistory?: boolean; clearRestore?: boolean; clearSiteData?: boolean; clearDownloadRecords?: boolean }) {
+  const state = loadState();
+  const result = clearBrowsingData(state, args);
+  saveState(state);
+  if (args.clearRestore) emitSnapshot(state, "main");
+  return result;
+}
+
+function applyCommand(state: BrowserStubState, args: Record<string, unknown>): Promise<BrowserApplyResult> | BrowserApplyResult {
+  const lease = validateLease(state, String(args.leaseId ?? ""), Number(args.epoch ?? -1));
+  return applyAction(state, lease, args.action as BrowserAction, args.requestId as string | undefined);
+}
+
+function snapshotCommand(args: Record<string, unknown>) {
+  const state = loadState();
+  const lease = validateLease(state, String(args.leaseId ?? ""), Number(args.epoch ?? -1));
+  return snapshotFor(state, lease.label);
+}
+
+/** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
+export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+  switch (command) {
+    case "browser_request_open":
+      return await requestOpen(args as never) as T;
+    case "browser_open":
+      return openBrowser(args as never) as T;
+    case "browser_apply": {
+      const state = loadState();
+      return await applyCommand(state, args) as T;
+    }
+    case "browser_snapshot":
+      return snapshotCommand(args) as T;
+    case "browser_release":
+      releaseBrowser(args as never);
+      return undefined as T;
+    case "browser_local_grant":
+      return grantLocal(args as never) as T;
+    case "browser_preferences_read": {
+      const state = loadState();
+      return state.preferences as T;
+    }
+    case "browser_preferences_write":
+      return preferencesWrite(args as never) as T;
+    case "browser_link_target_read": {
+      const state = loadState();
+      return { linkTarget: state.preferences.linkTarget, revision: state.preferences.revision } as T;
+    }
+    case "browser_data_clear":
+      return dataClear(args as never) as T;
+    case "browser_transfer_ack":
+      return acknowledgeTransfer(loadState(), currentWindowLabel(), args as never) as T;
+    case "browser_transfer_take":
+      return takeTransfer(loadState(), currentWindowLabel(), args as never) as T;
+    case "browser_exit_prepare": {
+      const state = loadState();
+      return stubExitPrepare(state, (args.docs as never[]) ?? []) as T;
+    }
+    case "browser_exit_commit": {
+      const state = loadState();
+      return stubExitCommit(
+        state,
+        String(args.operationId ?? ""),
+        (args.decisions as never[]) ?? [],
+        (args.confirmedLeave as never[]) ?? [],
+      ) as T;
+    }
+    case "browser_exit_cancel": {
+      const state = loadState();
+      return stubExitCancel(state, String(args.operationId ?? "")) as T;
+    }
+    case "browser_exit_finalize_ack": {
+      const state = loadState();
+      return stubExitFinalizeAck(state, String(args.operationId ?? ""), currentWindowLabel()) as T;
+    }
+    case "browser_app_proxy_preflight":
+      return null as T;
+    case "open_external_url": {
+      const url = String(args.url ?? "");
+      if (url) recordExternalOpen(url);
+      return undefined as T;
+    }
+    default:
+      throw browserError("UNSUPPORTED", false);
+  }
+}
+
+/** Test helper: mark a tab as deleted for cleanup in fake-timer tests. */
+export function resetBrowserStubTimersForTests(): void {
+  resetBrowserStubEngineForTests();
+  resetBrowserStubActionsForTests();
+}

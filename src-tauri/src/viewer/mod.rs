@@ -14,15 +14,12 @@ pub(crate) mod document_workbook;
 mod document_xml;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod drawio_frame;
-mod filesystem;
-mod html;
-mod html_document;
-mod html_loopback;
+pub(crate) mod filesystem;
+pub(crate) mod loopback;
 pub(crate) mod markdown_images;
 pub(crate) mod media_stream;
-mod network;
-mod network_rewrite;
-mod paths;
+pub(crate) mod network;
+pub(crate) mod paths;
 pub(crate) mod pdf_import;
 mod temporary;
 mod text;
@@ -30,13 +27,14 @@ pub(crate) mod tiff_preview;
 
 pub(crate) use assets::save_pasted_image;
 pub(crate) use chunks::read_text_chunk;
-pub(crate) use filesystem::{read_bytes, read_with_limit, stat, stat_with_root};
-pub(crate) use html::{HtmlSession, close_html, open_html, register_protocol};
+pub(crate) use filesystem::{
+    bounded_read, mime, open_regular, read_bytes, read_with_limit, stat, stat_with_root,
+};
 pub(crate) use network::resolve_proxy as resolve_preview_proxy;
-pub(crate) use paths::{display as display_path, io_error as path_io_error};
+pub(crate) use paths::{ScopedRoot, display as display_path, io_error as path_io_error};
 pub(crate) use temporary::{
-    allocate_temp, create_temp, create_temp_with_limit, is_owned_temp, release_temp,
-    release_temp_token, shutdown,
+    allocate_temp, create_temp, create_temp_with_limit, is_owned_temp, register_shutdown_hook,
+    release_temp, release_temp_token, shutdown,
 };
 pub(crate) use text::{normalize_eol, read_text, write_text};
 

@@ -29,6 +29,7 @@ export interface CreateMailReaderRendererContext {
   preferDarkReader: boolean;
   mailFontSize: number;
   openComposeFromMailto: (href: string) => void;
+  onWebLinkError?: (message: string) => void;
 }
 
 export function createMailReaderRenderer(context: CreateMailReaderRendererContext) {
@@ -53,6 +54,7 @@ export function createMailReaderRenderer(context: CreateMailReaderRendererContex
     preferDarkReader,
     mailFontSize,
     openComposeFromMailto,
+    onWebLinkError,
   } = context;
   const renderReaderSurface = (message: MailMessageHeader | null, popup = false) => {
     const currentBody = message
@@ -217,6 +219,7 @@ export function createMailReaderRenderer(context: CreateMailReaderRendererContex
                 title={message.subject || "Message body"}
                 loading={loadingThisBody && !currentBody}
                 onMailtoLink={openComposeFromMailto}
+                onWebLinkError={onWebLinkError}
               />
             </div>
           </div>

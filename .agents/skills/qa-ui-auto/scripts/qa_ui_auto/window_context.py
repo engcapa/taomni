@@ -89,17 +89,31 @@ def browser_switch(ctx, args):
             if not source.is_closed():
                 raise
     while time.monotonic() < end:
-        if source is not None and not source.is_closed():
-            source.wait_for_timeout(100)
-            continue
+        if source is not None:
+            try:
+                if not source.is_closed():
+                    source.wait_for_timeout(100)
+                    continue
+            except Exception:
+                # The source page can finish closing between is_closed() and
+                # the wait; continue with the surviving windows instead.
+                pass
         for page in context.pages:
-            if page.is_closed(): continue
-            if page.locator(selector).count():
-                page.bring_to_front()
-                ctx.page = page
-                return
+            try:
+                if page.is_closed():
+                    continue
+                if page.locator(selector).count():
+                    page.bring_to_front()
+                    ctx.page = page
+                    return
+            except Exception:
+                # A window that closed mid-detection is simply not a match.
+                continue
         # Playwright's event loop must receive popup creation/navigation events.
         pages = [page for page in context.pages if not page.is_closed()]
         if not pages: raise StepError("All app windows closed")
-        pages[0].wait_for_timeout(100)
+        try:
+            pages[0].wait_for_timeout(100)
+        except Exception:
+            time.sleep(100 / 1000)
     raise StepError(f"No real popup matches {selector}")

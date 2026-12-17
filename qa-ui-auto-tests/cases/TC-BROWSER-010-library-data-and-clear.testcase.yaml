@@ -1,0 +1,598 @@
+id: TC-BROWSER-010
+title: 'Browser library data: history, bookmarks, search and clear-with-cancel boundaries'
+description: AC-10 / AC-R04 (native-only). Visits three controlled pages, saves a bookmark, opens History from the overflow menu and checks the 30-day retention note, the three rows and text search filtering. Cancelling the history clear dialog leaves the rows intact; confirming the settings data clear removes history while the saved bookmark remains and the restore-list, site-data and download-record clear actions are exposed. Native-only because the appended R04 flow needs real WebKitGTK cookies, backend-observed identity, a clean process restart and real site-data deletion. It sets persistent and session test cookies, proves the persistent cookie survives a clean restart while the session cookie does not, shows history clear keeps the login, then clears site data (tab shows Login Required and the origin request has no cookie), restarts again to prove no resurrection and keeps the bookmark. 30-day history boundaries, cross-profile isolation, clear partial-failure retry and backup exclusion remain Rust/unit and manual gaps recorded in qa-notes.
+modes:
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p1
+- browser
+- library
+- privacy
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-LST-07
+- UI-DLG-06
+- UI-DST-02
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-010
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/docs
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/b
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- click: '[data-testid="browser-bookmark"]'
+- wait_for: '[data-testid="browser-bookmark-dialog"]'
+- fill:
+    selector: '[data-testid="browser-bookmark-name"]'
+    value: QA Saved B
+- click: '[data-testid="browser-bookmark-save"]'
+- assert_visible: '[data-testid="browser-bookmark"][data-active="true"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-history"]'
+- click: '[data-testid="browser-menu-history"]'
+- wait_for: '[data-testid="browser-history-list"]'
+- assert_text:
+    selector: '[data-testid="browser-history-list"]'
+    contains: Page A
+- assert_text:
+    selector: '[data-testid="browser-history-list"]'
+    contains: Docs
+- assert_text:
+    selector: '[data-testid="browser-history-list"]'
+    contains: Page B
+- assert_text:
+    selector: '[data-testid="browser-history-retention"]'
+    contains: '30'
+- assert_count:
+    selector: '[data-testid="browser-history-row"]'
+    equal: 3
+- fill:
+    selector: '[data-testid="browser-history-search"]'
+    value: Page A
+- wait: 1.0
+- assert_count:
+    selector: '[data-testid="browser-history-row"]'
+    equal: 1
+- fill:
+    selector: '[data-testid="browser-history-search"]'
+    value: ''
+- wait: 1.0
+- assert_count:
+    selector: '[data-testid="browser-history-row"]'
+    equal: 3
+- click: '[data-testid="browser-history-clear"]'
+- wait_for: '[data-testid="browser-clear-dialog"]'
+- assert_focus_on: '[data-testid="browser-clear-cancel"]'
+- click: '[data-testid="browser-clear-cancel"]'
+- assert_not_visible: '[data-testid="browser-clear-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-history-row"]'
+    equal: 3
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- wait_for: '[data-testid="browser-data-clear"]'
+- assert_visible: '[data-testid="browser-data-retention"]'
+- assert_visible: '[data-testid="browser-restore-list-clear"]'
+- assert_visible: '[data-testid="browser-site-data-clear"]'
+- assert_visible: '[data-testid="browser-downloads-clear"]'
+- click: '[data-testid="browser-data-clear"]'
+- wait_for: '[data-testid="browser-data-clear-dialog"]'
+- assert_focus_on: '[data-testid="browser-data-clear-cancel"]'
+- click: '[data-testid="browser-data-clear-confirm"]'
+- wait_for: '[data-testid="browser-data-result"]'
+- assert_text:
+    selector: '[data-testid="browser-data-result"]'
+    contains: cleared
+    timeout_sec: 8
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-history"]'
+- click: '[data-testid="browser-menu-history"]'
+- wait_for: '[data-testid="browser-history-empty"]'
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-bookmarks"]'
+- click: '[data-testid="browser-menu-bookmarks"]'
+- wait_for: '[data-testid="browser-bookmark-list"]'
+- assert_text:
+    selector: '[data-testid="browser-bookmark-list"]'
+    contains: QA Saved B
+    timeout_sec: 8
+- assert_count:
+    selector: '[data-testid="browser-bookmark-row"]'
+    equal: 1
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- assert_no_runtime_errors: null
+- screenshot: browser-data-and-history.png
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/set
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Cookies Set
+- assert_site_requests:
+    path: /cookie/set
+    count: 1
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/check
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Cookie Identity Present
+- assert_site_requests:
+    path: /cookie/check
+    persist: true
+    session: true
+    count: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: cookie-check
+    path: /cookie/check
+    count: 1
+    timeout_sec: 5
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+
+- wait_for: '[data-testid="sidebar-rail"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for:
+    selector: '[data-testid="browser-workspace"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-restore-card"]'
+    timeout_sec: 20
+- assert_site_quiescent:
+    path: /cookie/check
+    idle_ms: 900
+- assert_site_requests:
+    path: /cookie/set
+    count: 1
+    timeout_sec: 1.2
+- click: '[data-testid="browser-restore-dismiss"]'
+- wait_for: '[data-testid="browser-restore-dismissed-note"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/check
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Cookie Identity Present
+- assert_site_requests:
+    path: /cookie/check
+    persist: true
+    session: false
+    cookie_valid: true
+    count: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /cookie/check
+    count: 2
+    timeout_sec: 5
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- wait_for: '[data-testid="browser-data-clear"]'
+- click: '[data-testid="browser-data-clear"]'
+- wait_for: '[data-testid="browser-data-clear-dialog"]'
+- assert_focus_on: '[data-testid="browser-data-clear-cancel"]'
+- click: '[data-testid="browser-data-clear-confirm"]'
+- wait_for: '[data-testid="browser-data-result"]'
+- assert_text:
+    selector: '[data-testid="browser-data-result"]'
+    contains: Browsing data cleared.
+    timeout_sec: 8
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-history"]'
+- click: '[data-testid="browser-menu-history"]'
+- wait_for: '[data-testid="browser-history-empty"]'
+- click: '[data-testid="browser-panel-close"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/check
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Cookie Identity Present
+- assert_site_requests:
+    path: /cookie/check
+    persist: true
+    session: false
+    count: 2
+    timeout_sec: 10
+- assert_site_requests:
+    path: /cookie/check
+    count: 3
+    timeout_sec: 5
+- click: '[data-testid="browser-more"]'
+- wait_for: '[data-testid="browser-menu-bookmarks"]'
+- click: '[data-testid="browser-menu-bookmarks"]'
+- wait_for: '[data-testid="browser-bookmark-list"]'
+- assert_count:
+    selector: '[data-testid="browser-bookmark-row"]'
+    equal: 1
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="browser-site-data-clear"]'
+- click: '[data-testid="browser-site-data-clear"]'
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="browser-data-result"]'
+- assert_text:
+    selector: '[data-testid="browser-data-result"]'
+    contains: Browsing data cleared.
+    timeout_sec: 8
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/check
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Login Required
+- assert_site_requests:
+    path: /cookie/check
+    has_cookie: false
+    persist: false
+    session: false
+    auth: false
+    count: 1
+    timeout_sec: 10
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+
+- wait_for: '[data-testid="sidebar-rail"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for:
+    selector: '[data-testid="browser-workspace"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-restore-card"]'
+    timeout_sec: 20
+- assert_site_quiescent:
+    path: /cookie/check
+    idle_ms: 900
+- click: '[data-testid="browser-restore-dismiss"]'
+- wait_for: '[data-testid="browser-restore-dismissed-note"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/check
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Login Required
+- assert_site_requests:
+    path: /cookie/check
+    has_cookie: false
+    count: 2
+    timeout_sec: 10
+- assert_site_requests:
+    path: /cookie/check
+    count: 5
+    timeout_sec: 5
+- assert_no_runtime_errors: null
+- screenshot: browser-r04-cookie-clear.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-LST-07
+    - UI-DST-02
+    requirement: Local navigation history is retained with 30-day retention, lists the visited pages, and supports text search without losing entries.
+    actions:
+    - 6
+    - 9
+    - 12
+    - 22
+    - 29
+    - 32
+    checkpoints:
+    - step: 8
+      expectation: Page A commits in the browser tab.
+    - step: 11
+      expectation: Docs commits in the browser tab.
+    - step: 14
+      expectation: Page B commits and becomes active.
+    - step: 23
+      expectation: Opening History from the overflow menu shows the history list.
+    - step: 24
+      expectation: History includes Page A.
+    - step: 25
+      expectation: History includes Docs.
+    - step: 26
+      expectation: History includes Page B.
+    - step: 27
+      expectation: The panel states the 30-day retention window.
+    - step: 28
+      expectation: Three entries are listed.
+    - step: 31
+      expectation: Searching Page A narrows the list to one row.
+    - step: 34
+      expectation: Clearing the search restores all three rows.
+    results:
+    - 8
+    - 11
+    - 14
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 31
+    - 34
+  - id: R2
+    ui_standard:
+    - UI-DLG-06
+    requirement: Cancelling the clear-history dialog leaves history intact; confirming the settings clear removes history while keeping bookmarks.
+    actions:
+    - 35
+    - 38
+    - 50
+    - 53
+    checkpoints:
+    - step: 36
+      expectation: The history clear dialog opens.
+    - step: 37
+      expectation: Cancel owns initial focus.
+    - step: 39
+      expectation: Cancel closes the dialog.
+    - step: 40
+      expectation: Cancelling leaves all three history entries intact.
+    - step: 51
+      expectation: The settings clear dialog opens with a cancel-first focus.
+    - step: 52
+      expectation: The data-clear dialog focuses Cancel initially.
+    - step: 54
+      expectation: Confirming history clear reports a result.
+    - step: 61
+      expectation: The history panel now shows its empty state.
+    results:
+    - 36
+    - 37
+    - 39
+    - 40
+    - 51
+    - 52
+    - 54
+    - 61
+  - id: R3
+    ui_standard:
+    - UI-LST-07
+    - UI-DST-02
+    requirement: A bookmark saved from the toolbar survives the history clear, and the data section exposes the separate restore-list, site-data and download-record clear actions.
+    actions:
+    - 15
+    - 18
+    - 65
+    checkpoints:
+    - step: 19
+      expectation: Saving the bookmark marks the toolbar bookmark active.
+    - step: 47
+      expectation: A separate restore-list clear action is exposed.
+    - step: 48
+      expectation: A separate site-data clear action is exposed.
+    - step: 49
+      expectation: A separate download-record clear action is exposed.
+    - step: 67
+      expectation: The saved bookmark still appears after history clear.
+    - step: 68
+      expectation: Exactly one bookmark row exists.
+    - step: 71
+      expectation: History and clear flows leave runtime errors empty.
+    results:
+    - 19
+    - 47
+    - 48
+    - 49
+    - 67
+    - 68
+    - 71
+  - id: R4
+    ui_standard:
+    - UI-LST-07
+    - UI-DLG-06
+    requirement: Persistent site cookies survive a clean process restart while session cookies do not; history clear keeps login; site-data clear makes the backend observe no cookie and the tab show Login Required, stays anonymous after another restart, and keeps bookmarks.
+    actions:
+    - 74
+    - 77
+    - 78
+    - 86
+    - 93
+    - 95
+    - 96
+    - 100
+    - 101
+    - 103
+    - 107
+    - 110
+    - 113
+    - 117
+    - 120
+    - 121
+    - 125
+    - 127
+    - 131
+    - 133
+    - 136
+    - 139
+    - 141
+    - 142
+    - 145
+    - 151
+    - 153
+    - 154
+    checkpoints:
+    - step: 79
+      expectation: Setting cookies shows the Cookies Set page.
+    - step: 83
+      expectation: The first check page shows Cookie Identity Present.
+    - step: 84
+      expectation: The origin observed the first check with both persistent and session cookies.
+    - step: 90
+      expectation: After a clean restart the restore card is shown before any old site is contacted.
+    - step: 91
+      expectation: No cookie-check request reached the origin before the restore decision.
+    - step: 92
+      expectation: No additional cookie-set request reached the origin during restart.
+    - step: 98
+      expectation: The post-restart check is observed by the origin with the persistent cookie and no session cookie.
+    - step: 99
+      expectation: Exactly two check requests existed after the post-restart manual visit.
+    - step: 108
+      expectation: The history-clear dialog opens.
+    - step: 109
+      expectation: The history-clear dialog focuses Cancel initially.
+    - step: 111
+      expectation: Confirming the settings history clear returns a data result.
+    - step: 112
+      expectation: Clearing history reports that browsing data was cleared.
+    - step: 118
+      expectation: The history panel is empty after history clear.
+    - step: 122
+      expectation: The check page still reports the signed-in identity after history clear.
+    - step: 123
+      expectation: The origin observes the persistent cookie on the check after history clear.
+    - step: 124
+      expectation: Three check requests existed after the history-clear login check.
+    - step: 129
+      expectation: The saved bookmark remains after history clear.
+    - step: 134
+      expectation: The site-data confirmation dialog opens.
+    - step: 135
+      expectation: The site-data confirmation focuses Cancel initially.
+    - step: 137
+      expectation: Confirming the site-data clear returns a data result.
+    - step: 138
+      expectation: Clearing site data reports that browsing data was cleared.
+    - step: 143
+      expectation: The page after site-data clear shows Login Required.
+    - step: 144
+      expectation: The origin observes the post-clear check with no cookie and anonymous identity.
+    - step: 149
+      expectation: After another restart the restore card appears before any old site request.
+    - step: 150
+      expectation: No cookie-check request reaches the origin before the second restore decision.
+    - step: 155
+      expectation: The page still shows Login Required after restart, so the cleared login state was not revived.
+    - step: 156
+      expectation: The origin observes the post-restart check with no cookie.
+    - step: 157
+      expectation: The total check count confirms only the five explicit checks were made.
+    - step: 158
+      expectation: Cookie, history and site-data clear flows leave runtime errors empty.
+    results:
+    - 79
+    - 83
+    - 84
+    - 90
+    - 91
+    - 92
+    - 98
+    - 99
+    - 108
+    - 109
+    - 111
+    - 112
+    - 118
+    - 122
+    - 123
+    - 124
+    - 129
+    - 134
+    - 135
+    - 137
+    - 138
+    - 143
+    - 144
+    - 149
+    - 150
+    - 155
+    - 156
+    - 157
+    - 158
+  visual:
+  - check: History rows, search, clear dialog and delete/result controls remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; count/state assertions own behavior.
+  native:
+  - check: Real WebKitGTK cookie persistence across clean restart, session-cookie non-persistence, backend-observed identity on history/site-data clear and no login resurrection after a second restart.
+    method: automated
+    reason: This native-only case reads the independent origin request log for cookie booleans and identity and checks real restart/clear behavior; browser stub evidence is intentionally not used.
+  - check: 30-day history boundary aging, cross-profile cookie isolation, site-data partial-failure retry (browser-notice site-data-partial), and backup archives excluding browser/private and sites with empty-profile restore.
+    method: manual
+    reason: Time control, a second OS profile, fault injection and backup round-trip to an empty profile are not represented by current QA verbs/fixtures; Rust unit tests (network/backup/store) cover the backend invariants and these remain explicit QA gaps in qa-notes.

@@ -1,0 +1,233 @@
+id: TC-BROWSER-001
+title: Built-in browser entry, rail order and mode switching
+description: >-
+  AC-01. With no module installed, the primary rail places Browser between
+  Sessions and Explorer and the tools panel/menu open the same single tab group.
+  Switching modes keeps the original session/Explorer context and never creates a
+  duplicate tab strip, address bar or plugin-install prompt. The browser surface
+  is rail-only when active.
+modes: [browser, native]
+covers: [F-BROWSER-1, F-WS-1, F-EXPLORER-1]
+tags: [p0, browser, workspace-redesign]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-PNL-03, UI-TAB-01, UI-TIP-02, UI-FOC-02, UI-INP-06]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-001
+- wait_for: '[data-testid="sidebar-rail"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="workspace-switcher"]'
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-tree"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- assert_items:
+    selector: '[data-testid="sidebar-rail"] [data-testid="rail-mode-group"] button'
+    attribute: data-testid
+    equals:
+    - nav-mode-home
+    - nav-mode-workspaces
+    - side-tab-sessions
+    - side-tab-browser
+    - side-tab-explorer
+    - side-tab-notepad
+    - side-tab-taoffice
+    - side-tab-tools
+- assert_visible: '[data-testid="collapsed-sidebar-rail"]'
+- assert_not_visible: '[data-testid="expanded-sidebar-panel"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-tab-strip"]'
+- wait_for: '[data-testid="browser-address"]'
+- assert_count:
+    selector: '[data-testid="browser-tab-strip"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-address"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_visible: '[data-testid="browser-workspace"]'
+- assert_not_visible: '[data-testid="expanded-sidebar-panel"]'
+- assert_not_visible: '[data-testid="browser-module-install-prompt"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-browser"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- dblclick: '[data-testid="side-tab-browser"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-tree"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- click: '[data-testid="side-tab-tools"]'
+- wait_for: '[data-testid="sidebar-tools-panel"]'
+- assert_visible: '[data-testid="sidebar-tool-browser"]'
+- click: '[data-testid="sidebar-tool-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- click: '[data-testid="app-main-menu"]'
+- hover: '[data-testid="context-menu-item-tools"]'
+- wait_for: '[data-testid="context-menu-item-browser"]'
+- click: '[data-testid="context-menu-item-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- screenshot: browser-entry.png
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for:
+    selector: '[data-testid="browser-workspace"][data-status="ready"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-address"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
+    timeout_sec: 20
+- assert_count:
+    selector: '[data-testid="browser-tab-strip"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-address"]'
+    equal: 1
+- click: '[data-testid="browser-address"]'
+- assert_focus_on: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: "!document.querySelector('[data-testid\\u003d\"browser-address\"]').readOnly && !document.querySelector('[data-testid\\u003d\"browser-address\"]').disabled && document.querySelector('[data-testid\\u003d\"browser-address\"]').value.endsWith('/a')"
+    expect_truthy: true
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/b
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+- assert_not_visible: '[data-testid="browser-workspace-error"]'
+- assert_not_visible: '[data-testid="browser-notices"]'
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard: [UI-PNL-03, UI-TIP-02]
+    requirement: The primary rail lists Browser between Sessions and Explorer, and the tools-panel and app-menu entries open the same single browser group.
+    actions: [6, 10, 38, 45, 48]
+    checkpoints:
+    - {step: 12, expectation: 'The rail order is Home, Workspaces, Sessions, Browser, Explorer, Tao Notepad, TaOffice, Tools.'}
+    - {step: 40, expectation: 'The tools panel exposes the Browser entry below Calculator.'}
+    - {step: 47, expectation: 'The app menu Tools submenu exposes the Browser entry.'}
+    - {step: 51, expectation: 'Opening via the menu keeps exactly one browser tab.'}
+    results: [12, 40, 47, 51]
+  - id: R2
+    ui_standard: [UI-TAB-01, UI-TIP-02]
+    requirement: Browser mode is rail-only and exposes exactly one tab strip and address bar with a single local new-tab page.
+    actions: [10, 15]
+    checkpoints:
+    - {step: 13, expectation: 'Explorer stays rail-only before entering Browser.'}
+    - {step: 14, expectation: 'No expanded sidebar panel is shown in rail-only modes.'}
+    - {step: 16, expectation: 'The browser workspace mounts.'}
+    - {step: 17, expectation: 'Exactly one browser tab strip exists.'}
+    - {step: 18, expectation: 'The address bar is present for the new local tab.'}
+    - {step: 19, expectation: 'Only one tab strip is rendered.'}
+    - {step: 20, expectation: 'Only one address bar is rendered.'}
+    - {step: 21, expectation: 'The new-tab page creates one browser tab.'}
+    - {step: 22, expectation: 'The browser workspace is visible.'}
+    - {step: 23, expectation: 'The expanded sidebar panel is absent in Browser mode.'}
+    - {step: 24, expectation: 'No module-install prompt is shown.'}
+    results: [16, 17, 18, 19, 20, 21, 22, 23]
+  - id: R3
+    requirement: Repeated rail entry never creates extra tabs, and switching to Sessions/Explorer and back preserves the single browser group.
+    actions: [26, 28, 30, 33, 35, 41, 48]
+    checkpoints:
+    - {step: 27, expectation: 'A repeated Browser rail click keeps one tab.'}
+    - {step: 29, expectation: 'A double-click on the Browser rail entry keeps one tab.'}
+    - {step: 32, expectation: 'Leaving Browser unmounts the browser workspace.'}
+    - {step: 34, expectation: 'Explorer remains available after leaving Browser.'}
+    - {step: 36, expectation: 'Returning to Browser reopens the workspace and its tab strip.'}
+    - {step: 37, expectation: 'The previous single tab group is preserved.'}
+    - {step: 42, expectation: 'The tools-panel entry reopens the same workspace.'}
+    - {step: 44, expectation: 'The tools-panel entry does not add a tab.'}
+    - {step: 49, expectation: 'The app-menu entry reopens the same workspace.'}
+    - {step: 51, expectation: 'The app-menu entry does not add a tab.'}
+    results: [27, 29, 32, 34, 36, 37, 42, 44, 49, 51]
+  - id: R4
+    ui_standard: [UI-FOC-02, UI-INP-06]
+    requirement: Rapid browser/Explorer mode switching preserves one browser group, keeps the address bar focusable and editable, restores the committed page without mount errors or notices, and performs no duplicate navigation.
+    actions: [54, 55, 57, 59, 60, 61, 68, 71, 72]
+    checkpoints:
+    - step: 56
+      expectation: The controlled Page A commits before the rapid mode switches.
+    - step: 58
+      expectation: Switching to Explorer unmounts the browser surface and shows Explorer.
+    - step: 62
+      expectation: After rapid Explorer/browser switching the browser workspace is shown again.
+    - step: 63
+      expectation: Exactly one address bar is present after remount.
+    - step: 64
+      expectation: The restored active tab reaches the ready phase.
+    - step: 65
+      expectation: Only one browser tab strip exists after rapid switching.
+    - step: 66
+      expectation: The single browser tab survived the switch.
+    - step: 67
+      expectation: Only one address bar exists after the switch.
+    - step: 69
+      expectation: Clicking the address bar gives it real DOM focus.
+    - step: 70
+      expectation: The restored address bar is editable and still holds the committed /a URL.
+    - step: 73
+      expectation: Typing a new address and pressing Enter navigates the restored tab to Page B.
+    - step: 74
+      expectation: No browser mount error view is shown after the rapid switch.
+    - step: 75
+      expectation: No browser notice was raised by the rapid switch.
+    results: [56, 58, 62, 63, 64, 65, 66, 67, 69, 70, 73, 74, 75]
+  visual:
+  - check: Rail order, active state and rail-only browser layout remain legible in both themes.
+    method: manual
+    reason: Screenshot evidence supports visual inspection; functional assertions own entry behavior.
+  native:
+  - check: Browser mode removes the expanded sidebar panel and keeps the real window controls usable.
+    method: automated
+    reason: Native run asserts the same DOM/rail contract in the packaged application; OS chrome, real focus and OS key delivery are covered by TC-BROWSER-011.
+  - check: R01 engine version, full capability/limitations record, isolated profile/site-data evidence and unique origin request count for the two entries and rapid switch.
+    method: manual
+    reason: Linux WebKitGTK evidence comes from this native run plus fixture origin logs and window screenshots. Windows WebView2 and macOS WKWebView version, capability table, isolated profile and window evidence require hosted runners on matching source and remain unverified locally.

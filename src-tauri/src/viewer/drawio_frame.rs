@@ -20,7 +20,7 @@ fn token() -> &'static str {
 pub(super) fn url() -> String {
     format!(
         "{}{PREFIX}{}/index.html",
-        super::html_loopback::origin(),
+        super::loopback::origin(),
         token()
     )
 }

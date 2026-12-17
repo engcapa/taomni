@@ -5,12 +5,20 @@ import type { en } from "./en";
 import { modelInspectorZh } from "./modelInspector";
 import { feishuSettingsZh, mobileSettingsZh } from "./mobileSettings";
 import { moduleFrontendZhCN } from "./moduleFrontend";
+import { browserZhCN, browserMenuZhCN, browserPlatformZhCN, browserSettingsGroupZhCN, browserSidebarZhCN } from "./browser";
 
 // Use a deep partial to allow gradual translation while still letting the
 // type system flag obvious shape mismatches against the English dictionary.
 type DeepPartial<T> = T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;
 
 export const zhCN: DeepPartial<typeof en> = {
+  ...browserZhCN,
+  browserShellSettings: {
+    saveFailed: "无法保存此设置，已保留上一次确认的值。",
+    proxyTest: "检查代理",
+    proxyStatusLabel: "代理状态",
+    scopeSeparator: "、",
+  },
   fileSearch: fileSearchZh,
   recovery: recoveryZh,
   plugins: moduleFrontendZhCN,
@@ -458,6 +466,7 @@ export const zhCN: DeepPartial<typeof en> = {
     system: "跟随系统",
   },
   menu: {
+    ...browserMenuZhCN,
     terminal: "终端",
     sessions: "会话",
     view: "视图",
@@ -838,6 +847,7 @@ export const zhCN: DeepPartial<typeof en> = {
     wslDetectFailed: "检测 WSL 发行版失败：{error}",
   },
   platform: {
+    ...browserPlatformZhCN,
     explorerSort: "排序方式",
     explorerAscending: "升序",
     explorerDescending: "降序",
@@ -1025,6 +1035,7 @@ export const zhCN: DeepPartial<typeof en> = {
     splitDown: "向下分屏",
   },
   sidebar: {
+    ...browserSidebarZhCN,
     bookmarks: "书签",
     sessions: "会话",
     user: "用户会话",
@@ -2830,6 +2841,7 @@ export const zhCN: DeepPartial<typeof en> = {
     overdueBadge: "过期",
   },
   settings: {
+    ...browserSettingsGroupZhCN,
     title: "设置",
     subtitle: "应用外观与终端默认设置",
     searchPlaceholder: "搜索设置…",

@@ -19,6 +19,8 @@ pub struct CoreState {
     pub(crate) document_edits: crate::viewer::document_commit::DocumentEdits,
     pub database: DatabaseRuntime,
     pub agent: AgentRuntime,
+    /// Lazily initialized built-in browser service (no disk/WebKit until used).
+    pub browser: crate::browser::BrowserRuntime,
     // Declared last: all stores and runtime owners close before profile locks release.
     pub(crate) _profile: Arc<crate::runtime::profile::ProfileRuntimeLeases>,
 }
@@ -36,6 +38,10 @@ impl CoreState {
         ));
         let lsp = Arc::new(crate::lsp::LspManager::with_sdk(sdk.clone()));
         let dap = Arc::new(crate::dap::DapManager::with_lsp(lsp.clone()));
+        let browser = crate::browser::BrowserRuntime::new(
+            paths.clone(),
+            profile.generation.as_str().to_string(),
+        );
         Self {
             paths,
             document_edits: Default::default(),
@@ -85,6 +91,7 @@ impl CoreState {
                 agent_db_selected_objects: Arc::new(RwLock::new(HashMap::new())),
                 agent_code_workspaces: Arc::new(RwLock::new(HashMap::new())),
             },
+            browser,
         }
     }
 }

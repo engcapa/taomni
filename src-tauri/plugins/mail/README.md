@@ -130,3 +130,21 @@ desktop drafts API. When the newer package first takes ownership, the host
 imports that account's desktop drafts in a single transaction. The ownership
 record travels with the mailbox backup. Retries and restarts preserve sent
 and deleted state. A freshly migrated mailbox already includes this record.
+
+## Web-link host boundary
+
+The signed Mail renderer routes user-activated HTTP(S) links through the host's
+narrow `webLinks` service (`__taomniMailRendererHost.webLinks`) instead of
+opening a browser directly. The host dispatches them through the unified
+`openWebLink` target (built-in browser by default, system browser when chosen),
+offers a one-time target override in the reader context menu, and reports the
+current default for menu labels. Loading a message body or remote images never
+opens a link, and `mailto:` links keep the in-app composer path.
+
+Published Mail packages built before this boundary keep their direct external
+behaviour. A new renderer running on an older host without the `webLinks`
+service catches the missing callback in the build mapping and falls back to the
+previous external-browser behaviour, keeping the legacy single "Open link in
+browser" reader menu row. The build mapping lives in `vite.config.ts`; the
+renderer must only import `src/lib/mail/webLinks.ts` (mapped to the host
+service), never the application's browser dispatcher.

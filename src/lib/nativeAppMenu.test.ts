@@ -200,4 +200,73 @@ describe("buildAppMenuSpec", () => {
     }));
     expect(workspace.items[1]).toEqual(expect.objectContaining({ enabled: false }));
   });
+
+  it("adds Browser after Calculator under Tools", () => {
+    const tools = submenu(buildAppMenuSpec(baseParams), "tools");
+    const toolActions = actions(tools.items);
+    expect(toolActions).toContain("browser");
+    expect(toolActions.indexOf("browser")).toBeGreaterThan(toolActions.indexOf("calculator"));
+    expect(toolActions.indexOf("browser")).toBeLessThan(toolActions.indexOf("tools"));
+    const item = tools.items.find((node) => node.type === "item" && node.id === "browser");
+    expect(item).toMatchObject({ label: "menu.browser", action: "browser" });
+  });
+
+  it("exposes the browser accelerator menu only while the main window shows the browser", () => {
+    const hidden = buildAppMenuSpec(baseParams);
+    expect(hidden.submenus.map((s) => s.id)).not.toContain("browser");
+    expect(submenu(hidden, "tools").items.some((node) => node.type === "item" && node.id === "browser")).toBe(true);
+
+    const shown = buildAppMenuSpec({ ...baseParams, browserActive: true });
+    expect(shown.submenus.map((s) => s.id)).toEqual([
+      "app",
+      "terminal",
+      "sessions",
+      "edit",
+      "view",
+      "browser",
+      "x-server",
+      "tools",
+      "window",
+      "help",
+    ]);
+    const browser = submenu(shown, "browser");
+    expect(actions(browser.items)).toEqual([
+      "browser:newTab",
+      "browser:closeTab",
+      "browser:reopen",
+      "browser:location",
+      "browser:find",
+      "browser:bookmark",
+      "browser:downloads",
+      "browser:history",
+      "browser:zoomIn",
+      "browser:zoomOut",
+      "browser:zoomReset",
+    ]);
+    const accelerators = new Map(
+      flatten(browser.items)
+        .filter((node): node is Extract<MenuNodeSpec, { type: "item" }> => node.type === "item")
+        .map((node) => [node.action, node.accelerator]),
+    );
+    expect(accelerators.get("browser:newTab")).toBe("CmdOrCtrl+T");
+    expect(accelerators.get("browser:closeTab")).toBe("CmdOrCtrl+W");
+    expect(accelerators.get("browser:reopen")).toBe("CmdOrCtrl+Shift+T");
+    expect(accelerators.get("browser:location")).toBe("CmdOrCtrl+L");
+    expect(accelerators.get("browser:find")).toBe("CmdOrCtrl+F");
+    expect(accelerators.get("browser:bookmark")).toBe("CmdOrCtrl+D");
+    expect(accelerators.get("browser:downloads")).toBe("CmdOrCtrl+Shift+J");
+    expect(accelerators.get("browser:history")).toBeUndefined();
+    expect(accelerators.get("browser:zoomIn")).toBe("CmdOrCtrl+=");
+    expect(accelerators.get("browser:zoomOut")).toBe("CmdOrCtrl+-");
+    expect(accelerators.get("browser:zoomReset")).toBe("CmdOrCtrl+0");
+  });
+
+  it("disables Close tab in the browser menu when no browser tab can close", () => {
+    const browser = submenu(
+      buildAppMenuSpec({ ...baseParams, browserActive: true, activeTabClosable: false }),
+      "browser",
+    );
+    const close = browser.items.find((node) => node.type === "item" && node.id === "browser-close-tab");
+    expect(close && close.type === "item" && close.enabled).toBe(false);
+  });
 });

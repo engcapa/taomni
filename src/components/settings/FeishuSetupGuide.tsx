@@ -1,7 +1,14 @@
 import { useId, useState } from "react";
 import { ChevronDown, ChevronRight, CircleHelp } from "lucide-react";
+import {
+  isWebLinkHref,
+  isWebLinkMenuKeyEvent,
+  openWebLink,
+  useWebLinkMenu,
+  webLinkAnchorFromTarget,
+  webLinkMenuPointForAnchor,
+} from "../../lib/browser/openWebLink";
 import { useT } from "../../lib/i18n";
-import { openExternalUrl } from "../../lib/sftp";
 
 const steps = ["create", "permissions", "publish", "user", "chat", "connect", "events", "verify"] as const;
 const links: Partial<Record<typeof steps[number], { url: string; testId: string }>> = {
@@ -21,9 +28,39 @@ export function FeishuSetupGuide() {
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [linkError, setLinkError] = useState("");
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const linkMenu = useWebLinkMenu();
   const key = "feishuSettings.guide";
+  const openLink = (url: string) => {
+    setLinkError("");
+    setFailedUrl(null);
+    void openWebLink({ href: url, source: "settings" }).then((result) => {
+      if (!result.ok) {
+        setLinkError(result.error);
+        setFailedUrl(url);
+      }
+    });
+  };
   return (
-    <div>
+    <div
+      onContextMenu={(event) => {
+        const anchor = webLinkAnchorFromTarget(event.target);
+        const href = anchor?.getAttribute("href") ?? "";
+        if (!anchor || !isWebLinkHref(href)) return;
+        linkMenu.showWebLink({ event, href, source: "settings", isValid: () => anchor.isConnected });
+      }}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || !isWebLinkMenuKeyEvent(event)) return;
+        const anchor = webLinkAnchorFromTarget(event.target);
+        const href = anchor?.getAttribute("href") ?? "";
+        if (!anchor || !isWebLinkHref(href)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const point = webLinkMenuPointForAnchor(anchor);
+        linkMenu.showWebLinkAt(point.x, point.y, { href, source: "settings", isValid: () => anchor.isConnected });
+      }}
+    >
+      {linkMenu.render}
       <button
         type="button"
         data-testid="feishu-guide-toggle"
@@ -65,15 +102,17 @@ export function FeishuSetupGuide() {
                     className="inline-block text-[var(--taomni-accent)] underline"
                     onClick={event => {
                       event.preventDefault();
-                      setLinkError("");
-                      void openExternalUrl(link.url).catch(error => setLinkError(String(error)));
+                      openLink(link.url);
                     }}
                   >{t(`${key}.${step}.link`)}</a>}
                 </li>
               );
             })}
           </ol>
-          {linkError && <p role="alert" className="mt-3">{t("mobileSettings.operationFailed", { detail: linkError })}</p>}
+          {linkError && <p role="alert" className="mt-3">
+            {t("mobileSettings.operationFailed", { detail: linkError })}
+            {failedUrl && <button type="button" className="ml-2 underline" onClick={() => openLink(failedUrl)}>{t("links.retry")}</button>}
+          </p>}
         </div>
       )}
     </div>

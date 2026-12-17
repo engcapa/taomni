@@ -1,6 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { browserAppProxyPreflight } from "../../lib/ipc/browser";
+import { requestLeaveConfirmation } from "../../lib/browser/closeCoordinator";
 import { Network, Loader2 } from "lucide-react";
-import { useT } from "../../lib/i18n";
+import { getLocale, useT } from "../../lib/i18n";
 import {
   type AppProxyConfig,
   getAppProxyConfig,
@@ -11,6 +13,7 @@ import {
   testProxyConnection,
   vaultStatus,
   vaultPut,
+  vaultDelete,
   VAULT_LOCKED_EVENT,
 } from "../../lib/ipc";
 
@@ -46,27 +49,51 @@ interface ProxySessionOption {
 interface Props {
   /** Reuse the Settings editor without reading/writing the application proxy. */
   value?: AppProxyConfig;
+  onDraft?: (config: AppProxyConfig) => void;
   onSave?: (config: AppProxyConfig) => Promise<void>;
   testHost?: string;
   passwordKind?: string;
   passwordLabel?: string;
+  /** Optional test ids for the connection test button and its status. */
+  testButtonTestId?: string;
+  testLabel?: string;
+  /** Optional test id prefix for the embedded fields (UI contract cases). */
+  testIdPrefix?: string;
+  /** Reports the latest test/save feedback so host surfaces can show it in their own layer. */
+  onMessage?: (message: { ok: boolean; text: string } | null) => void;
 }
-export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
-  passwordKind = "app_proxy_password", passwordLabel = "Application Proxy Password" }: Props = {}) {
+export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.com",
+  passwordKind = "app_proxy_password", passwordLabel = "Application Proxy Password",
+  testButtonTestId, testLabel, testIdPrefix, onMessage }: Props = {}) {
   const fieldGroup = useId();
-  const embedded = !!onSave;
+  const embedded = !!(onDraft || onSave);
   const t = useT();
+  const zh = getLocale() === "zh-CN";
   const [cfg, setCfg] = useState<AppProxyConfig | null>(value ?? null);
   const [proxySessions, setProxySessions] = useState<ProxySessionOption[]>([]);
   const [password, setPassword] = useState("");
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const cfgRef = useRef<AppProxyConfig | null>(cfg);
+  cfgRef.current = cfg;
+  const committedRef = useRef<AppProxyConfig | null>(value ?? null);
+  const pendingPatchRef = useRef<Partial<AppProxyConfig>>({});
+  const persistSeq = useRef(0);
+  const persistQueue = useRef<Promise<boolean>>(Promise.resolve(true));
+  const lastPersistErrorRef = useRef<string | null>(null);
+  const createdSessionRef = useRef<{ signature: string; id: string; saved: boolean } | null>(null);
+  const persistedPasswordInputRef = useRef<{ ref: string; kind: string } | null>(null);
+  const onMessageRef = useRef(onMessage);
+  onMessageRef.current = onMessage;
+  useEffect(() => {
+    onMessageRef.current?.(msg);
+  }, [msg]);
 
   useEffect(() => {
     if (!embedded) getAppProxyConfig()
-      .then((c) => setCfg(c))
-      .catch(() => setCfg(DEFAULT_CFG));
+      .then((c) => { committedRef.current = c; setCfg(c); })
+      .catch(() => { committedRef.current = DEFAULT_CFG; setCfg(DEFAULT_CFG); });
     listSessions()
       .then((all) =>
         setProxySessions(
@@ -78,22 +105,129 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
       .catch(() => {});
   }, []);
 
-  useEffect(() => { if (value) setCfg(value); }, [value]);
+  useEffect(() => { if (value) { committedRef.current = value; setCfg(value); } }, [value]);
 
   if (!cfg) {
     return <div className="text-ui-body text-[var(--taomni-text-muted)]">{t("aiSettings.loading")}</div>;
   }
 
   // Persist a change. Every field except the password is non-secret, so we
-  // auto-save it (consistent with the other settings panels).
-  const persist = async (patch: Partial<AppProxyConfig>) => {
-    const next = { ...cfg, ...patch };
-    setCfg(next);
-    try {
-      await (onSave ? onSave(next) : saveAppProxyConfig(next));
-    } catch (e) {
-      setMsg({ ok: false, text: String(e) });
+  // auto-save it; rapid edits are serialized and stale results are discarded.
+  // `committedRef` only advances after a successful save, so failed, skipped or
+  // cancelled optimistic edits can never become the baseline for a later patch.
+  const persist = (patch: Partial<AppProxyConfig>): Promise<boolean> => {
+    const previousUi = cfgRef.current ?? committedRef.current ?? DEFAULT_CFG;
+    const nextUi = { ...previousUi, ...patch };
+    const seq = ++persistSeq.current;
+    if (onDraft) {
+      // Browser settings owns the draft. Submit and Cancel must see edits
+      // synchronously, including a click in the same event turn.
+      committedRef.current = nextUi;
+      cfgRef.current = nextUi;
+      setCfg(nextUi);
+      onDraft(nextUi);
+      return Promise.resolve(true);
     }
+    pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
+    cfgRef.current = nextUi;
+    setCfg(nextUi);
+    const rollbackIfLatest = (errorText?: string) => {
+      if (seq !== persistSeq.current) return;
+      lastPersistErrorRef.current = errorText ?? null;
+      const committed = committedRef.current ?? DEFAULT_CFG;
+      pendingPatchRef.current = {};
+      cfgRef.current = committed;
+      setCfg(committed);
+    };
+    const task = persistQueue.current.then(async () => {
+      if (seq !== persistSeq.current) return false;
+      const committed = committedRef.current ?? DEFAULT_CFG;
+      const patch = pendingPatchRef.current;
+      const next = { ...committed, ...patch };
+      pendingPatchRef.current = {};
+      const settle = () => {
+        committedRef.current = next;
+        if (seq === persistSeq.current) {
+          cfgRef.current = next;
+          setCfg(next);
+          setMsg(null);
+        }
+        return true;
+      };
+      if (JSON.stringify(committed) === JSON.stringify(next)) return settle();
+      try {
+        if (onSave) {
+          await onSave(next);
+          return settle();
+        }
+        let approvalToken: string | undefined;
+        const requirement = await browserAppProxyPreflight(next, committed);
+        if (seq !== persistSeq.current) {
+          // A later field arrived while validating this candidate. Recheck
+          // the combined edit once, preserving newer values for the same key.
+          pendingPatchRef.current = { ...patch, ...pendingPatchRef.current };
+          return false;
+        }
+        if (requirement?.token) approvalToken = requirement.token;
+        const hasImpact = Boolean(
+          requirement && (
+            (requirement.items?.length ?? 0) > 0
+            || (requirement.rebuildViews?.length ?? 0) > 0
+            || requirement.state === "unknown"
+          ),
+        );
+        if (requirement && hasImpact) {
+          const confirmed = await requestLeaveConfirmation({
+            intent: "switch",
+            leave: requirement.items,
+            platformLeaveSupported: requirement.platformLeaveSupported,
+            generic: requirement.state === "unknown",
+            reloadCount: requirement.rebuildViews.length,
+          });
+          if (seq !== persistSeq.current) return false;
+          if (!confirmed) {
+            rollbackIfLatest(zh ? "已取消更改代理" : "Proxy change was cancelled.");
+            return false;
+          }
+          const recheck = await browserAppProxyPreflight(next, committed);
+          if (seq !== persistSeq.current) return false;
+          if (
+            (recheck?.token ?? null) !== (requirement.token ?? null)
+            || (recheck?.rebuildViews ?? []).join(",") !== (requirement.rebuildViews ?? []).join(",")
+          ) {
+            throw new Error(zh ? "页面已变化，请重新确认代理更改。" : "Pages changed. Retry to apply the proxy change.");
+          }
+        }
+        await saveAppProxyConfig(next, approvalToken);
+        return settle();
+      } catch (error) {
+        const stale = (error as {detailId?: string})?.detailId === "proxy-preflight-stale" || String(error).includes("proxy-preflight-stale");
+        if (stale && !embedded) {
+          committedRef.current = await getAppProxyConfig().catch(() => committed);
+        }
+        const message = stale
+          ? (zh ? "代理配置或页面已变化，请检查后重试。" : "The proxy or pages changed. Check the settings and retry.")
+          : String(error);
+        rollbackIfLatest(message);
+        if (seq === persistSeq.current) setMsg({ ok: false, text: message });
+        return false;
+      }
+    });
+    persistQueue.current = task.catch(() => false);
+    return task;
+  };
+
+  // Release only an unclaimed reference created by this attempt. With an
+  // ambiguous app write, read back before removing anything from the vault.
+  const savePasswordRef = async (plain: string) => {
+    const res = await vaultPut(passwordKind, passwordLabel, plain);
+    if (await persist({ password_ref: res.reference })) return res.reference;
+    const owner = embedded ? committedRef.current : await getAppProxyConfig().catch(() => null);
+    if (owner && owner.password_ref !== res.reference) {
+      const id = res.id ?? res.reference.slice("vault:".length);
+      await vaultDelete(id);
+    }
+    return null;
   };
 
   // Store the manual password in the vault and keep only the ref. The vault
@@ -111,8 +245,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
         setMsg({ ok: false, text: t("settings.appProxyVaultLocked") });
         return;
       }
-      const res = await vaultPut(passwordKind, passwordLabel, password);
-      await persist({ password_ref: res.reference });
+      if (!await savePasswordRef(password)) return;
       setPassword("");
       setMsg({ ok: true, text: t("settings.appProxySaved") });
     } catch (e) {
@@ -123,8 +256,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
   };
 
   const clearPassword = async () => {
-    setPassword("");
-    await persist({ password_ref: "" });
+    if (await persist({ password_ref: "" })) setPassword("");
   };
 
   // Resolve the proxy params to test, for the active mode. The backend
@@ -189,48 +321,95 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
     setBusy(true);
     setMsg(null);
     try {
+      // Step 1: store/resolve the password reference and persist it. If this
+      // step fails or is cancelled, stop before creating an orphan session.
       let passwordRef = cfg.password_ref;
       if (password) {
-        const status = await vaultStatus().catch(() => null);
-        if (!status || status.state !== "unlocked") {
-          window.dispatchEvent(
-            new CustomEvent(VAULT_LOCKED_EVENT, { detail: { reason: t("settings.appProxyVaultLocked") } }),
-          );
-          setMsg({ ok: false, text: t("settings.appProxyVaultLocked") });
-          return;
+        const alreadyPersisted = persistedPasswordInputRef.current;
+        if (
+          alreadyPersisted
+          && alreadyPersisted.kind === passwordKind
+          && cfg.password_ref === alreadyPersisted.ref
+        ) {
+          passwordRef = alreadyPersisted.ref;
+        } else {
+          const status = await vaultStatus().catch(() => null);
+          if (!status || status.state !== "unlocked") {
+            window.dispatchEvent(
+              new CustomEvent(VAULT_LOCKED_EVENT, { detail: { reason: t("settings.appProxyVaultLocked") } }),
+            );
+            setMsg({ ok: false, text: t("settings.appProxyVaultLocked") });
+            return;
+          }
+          const saved = await savePasswordRef(password);
+          if (!saved) return;
+          passwordRef = saved;
+          persistedPasswordInputRef.current = { ref: passwordRef, kind: passwordKind };
         }
-        const res = await vaultPut(passwordKind, passwordLabel, password);
-        passwordRef = res.reference;
-        await persist({ password_ref: passwordRef });
-        setPassword("");
       }
+      // Step 2: create the reusable Proxy session (retry reuses the same one).
       const now = Math.floor(Date.now() / 1000);
       const kind = cfg.kind === "socks5" ? "socks5" : "http";
       const port = cfg.port || 3128;
-      const id = crypto.randomUUID();
-      await saveSession({
-        id,
-        name: `${kind === "http" ? "HTTP" : "SOCKS5"} ${cfg.host.trim()}:${port}`,
-        session_type: "Proxy",
-        group_path: null,
-        host: cfg.host.trim(),
-        port,
-        username: cfg.username.trim() || null,
-        auth_method: cfg.username.trim() ? "Password" : "None",
-        options_json: JSON.stringify({ proxyKind: kind, testUrl: `${testHost}:443`, passwordRef }),
-        created_at: now,
-        updated_at: now,
-        last_connected_at: null,
-        sort_order: 0,
-      });
-      const all = await listSessions();
-      setProxySessions(
-        all
-          .filter((s) => s.session_type === "Proxy")
-          .map((s) => ({ id: s.id, name: s.name, host: s.host, port: s.port })),
-      );
-      // Switch the app proxy to reference the freshly saved session.
-      await persist({ mode: "session", session_id: id });
+      const host = cfg.host.trim();
+      const username = cfg.username.trim();
+      const signature = JSON.stringify([kind, host, port, username, passwordRef]);
+      if (createdSessionRef.current?.signature !== signature) {
+        createdSessionRef.current = { signature, id: crypto.randomUUID(), saved: false };
+      }
+      const session = createdSessionRef.current;
+      const id = session.id;
+      // The database upserts by id. A failed or uncertain insert must be
+      // retried with that same id before enabling the session.
+      if (!session.saved) {
+        try {
+          await saveSession({
+            id,
+            name: `${kind === "http" ? "HTTP" : "SOCKS5"} ${host}:${port}`,
+            session_type: "Proxy",
+            group_path: null,
+            host,
+            port,
+            username: username || null,
+            auth_method: username ? "Password" : "None",
+            options_json: JSON.stringify({ proxyKind: kind, testUrl: `${testHost}:443`, passwordRef }),
+            created_at: now,
+            updated_at: now,
+            last_connected_at: null,
+            sort_order: 0,
+          });
+          session.saved = true;
+        } catch (e) {
+          const message = zh ? "代理会话创建失败，请重试。" : "Could not create the proxy session. Retry.";
+          setMsg({ ok: false, text: message + " " + String(e) });
+          return;
+        }
+        try {
+          const all = await listSessions();
+          setProxySessions(
+            all
+              .filter((s) => s.session_type === "Proxy")
+              .map((s) => ({ id: s.id, name: s.name, host: s.host, port: s.port })),
+          );
+        } catch {
+          /* session list refresh is best effort */
+        }
+      }
+      // Step 3: switch the app proxy to the saved session.
+      lastPersistErrorRef.current = null;
+      if (!(await persist({ mode: "session", session_id: id }))) {
+        const detail = lastPersistErrorRef.current ? ` (${lastPersistErrorRef.current})` : "";
+        setMsg({
+          ok: false,
+          text: zh
+            ? `代理会话已保存，${embedded ? "当前" : "应用"}代理尚未切换${detail}。请重试。`
+            : `Proxy session saved, but switching the ${embedded ? "current" : "application"} proxy did not complete${detail}. Retry to apply it.`,
+        });
+        return;
+      }
+      createdSessionRef.current = null;
+      persistedPasswordInputRef.current = null;
+      setPassword("");
       setMsg({ ok: true, text: t("settings.appProxySessionSaved") });
     } catch (e) {
       setMsg({ ok: false, text: String(e) });
@@ -238,6 +417,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
       setBusy(false);
     }
   };
+
   return (
     <div className="space-y-3">
       {!embedded && <div>
@@ -274,6 +454,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               <label key={m} className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-mode-${m}` : undefined}
                   name={`${fieldGroup}-mode`}
                   checked={cfg.mode === m}
                   onChange={() => persist({ mode: m })}
@@ -291,6 +472,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               <div>
                 <div className="text-ui-small text-[var(--taomni-text-muted)] mb-1">{t("settings.appProxySessionSelect")}</div>
                 <select
+                  data-testid={testIdPrefix ? `${testIdPrefix}-session` : undefined}
                   className="taomni-input h-8 w-full text-ui-body"
                   value={cfg.session_id}
                   onChange={(e) => persist({ session_id: e.target.value })}
@@ -315,6 +497,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
                   <label key={value} className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="radio"
+                      data-testid={testIdPrefix ? `${testIdPrefix}-kind-${value}` : undefined}
                       name={`${fieldGroup}-kind`}
                       checked={cfg.kind === value}
                       onChange={() => persist({ kind: value })}
@@ -327,6 +510,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               <div className="flex gap-2">
                 <input
                   type="text"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-host` : undefined}
                   className="taomni-input h-7 flex-1 text-ui-body"
                   aria-label={t("settings.appProxyHost")}
                   placeholder={t("settings.appProxyHost")}
@@ -335,6 +519,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
                 />
                 <input
                   type="number"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-port` : undefined}
                   className="taomni-input h-7 w-24 text-ui-body"
                   aria-label={t("settings.appProxyPort")}
                   placeholder={t("settings.appProxyPort")}
@@ -344,6 +529,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               </div>
               <input
                 type="text"
+                data-testid={testIdPrefix ? `${testIdPrefix}-username` : undefined}
                 className="taomni-input h-7 w-full text-ui-body"
                 aria-label={t("settings.appProxyUsername")}
                   placeholder={t("settings.appProxyUsername")}
@@ -354,13 +540,19 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               <div className="flex gap-2">
                 <input
                   type="password"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-password` : undefined}
                   className="taomni-input h-7 flex-1 text-ui-body"
                   placeholder={cfg.password_ref ? t("settings.appProxyPasswordStored") : t("settings.appProxyPassword")}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={busy}
+                  onChange={(e) => {
+                    persistedPasswordInputRef.current = null;
+                    setPassword(e.target.value);
+                  }}
                 />
                 <button
                   type="button"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-password-store` : undefined}
                   className="taomni-btn h-7 px-2 text-ui-small shrink-0"
                   onClick={storePassword}
                   disabled={busy || !password}
@@ -370,6 +562,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
                 {cfg.password_ref && (
                   <button
                     type="button"
+                    data-testid={testIdPrefix ? `${testIdPrefix}-password-clear` : undefined}
                     className="taomni-btn h-7 px-2 text-ui-small shrink-0"
                     onClick={clearPassword}
                     disabled={busy}
@@ -380,6 +573,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
               </div>
               <button
                 type="button"
+                data-testid={testIdPrefix ? `${testIdPrefix}-save-as-session` : undefined}
                 className="taomni-btn h-7 px-2.5 text-ui-small inline-flex items-center gap-1"
                 onClick={handleSaveAsSession}
                 disabled={busy}
@@ -392,15 +586,16 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
           <div className="flex items-center flex-wrap gap-2 gap-y-1">
             <button
               type="button"
+              data-testid={testButtonTestId}
               className="taomni-btn h-7 px-2.5 text-ui-small inline-flex items-center gap-1"
               onClick={handleTest}
-              disabled={testing}
+              disabled={testing || busy}
             >
               {testing ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-              {testing ? t("sessionEditor2.proxyTestTesting") : t("settings.appProxyTest")}
+              {testing ? t("sessionEditor2.proxyTestTesting") : testLabel ?? t("settings.appProxyTest")}
             </button>
             {msg && (
-              <span className={`text-ui-small break-all max-w-full ${msg.ok ? "text-ui-success" : "text-ui-danger"}`}>{msg.text}</span>
+              <span role={msg.ok ? "status" : "alert"} className={`text-ui-small break-all max-w-full ${msg.ok ? "text-ui-success" : "text-ui-danger"}`}>{msg.text}</span>
             )}
           </div>
           {!embedded && <div className="text-ui-caption text-[var(--taomni-text-muted)]">{t("settings.appProxyUpdaterNote")}</div>}

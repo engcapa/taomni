@@ -20,6 +20,8 @@ interface MailHtmlReaderProps {
   fontFamily?: string;
   /** In-app handling of `mailto:` links (opens the composer). */
   onMailtoLink?: (href: string) => void;
+  /** User-activated HTTP(S) link handling (never called for body/remote images). */
+  onWebLinkClick?: (href: string) => void;
 }
 
 /**
@@ -36,12 +38,15 @@ export const MailHtmlReader = forwardRef<MailHtmlReaderHandle, MailHtmlReaderPro
     fontSize = 14,
     fontFamily,
     onMailtoLink,
+    onWebLinkClick,
   },
   ref,
 ) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const onMailtoRef = useRef(onMailtoLink);
   onMailtoRef.current = onMailtoLink;
+  const onWebLinkRef = useRef(onWebLinkClick);
+  onWebLinkRef.current = onWebLinkClick;
   const [frameHeight, setFrameHeight] = useState(160);
   const srcDoc = useMemo(
     () => buildMailReaderSrcDoc(html, {
@@ -129,9 +134,16 @@ export const MailHtmlReader = forwardRef<MailHtmlReaderHandle, MailHtmlReaderPro
       const onFrameClick = (event: MouseEvent) => {
         const anchor = (event.target as Element | null)?.closest?.("a[href]");
         const href = anchor?.getAttribute("href") ?? "";
-        if (!/^mailto:/i.test(href) || !onMailtoRef.current) return;
-        event.preventDefault();
-        onMailtoRef.current(href);
+        if (/^mailto:/i.test(href)) {
+          if (!onMailtoRef.current) return;
+          event.preventDefault();
+          onMailtoRef.current(href);
+          return;
+        }
+        if (/^https?:/i.test(href) && onWebLinkRef.current) {
+          event.preventDefault();
+          onWebLinkRef.current(href);
+        }
       };
       doc.addEventListener("click", onFrameClick);
       // RO belongs to the observed document. A parent-window observer targeting

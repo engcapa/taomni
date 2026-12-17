@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState, type MouseEvent } from "react";
-import { open as tauriOpen } from "@tauri-apps/plugin-shell";
+import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { isWebLinkMenuKeyEvent, openWebLink, useWebLinkMenu } from "../../lib/browser/openWebLink";
 import { useT } from "../../lib/i18n";
 import { extractNoteUrls, findNoteUrlAtIndex } from "../../lib/notes/noteLinks";
-import { isTauriRuntime } from "../../lib/runtime";
+import { useAppStore } from "../../stores/appStore";
 import { renderLinkedNoteText } from "./NoteLinkText";
 
 let noteTextMeasureContext: CanvasRenderingContext2D | null | undefined;
@@ -96,6 +96,9 @@ export function NoteTextField({ kind, value, onChange, onBlur }: NoteTextFieldPr
   const t = useT();
   const [cursor, setCursor] = useState<"text" | "pointer">("text");
   const overlay = useRef<HTMLDivElement>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const linkMenu = useWebLinkMenu();
   const hasUrl = useMemo(() => extractNoteUrls(value).length > 0, [value]);
   const preview = useMemo(() => renderLinkedNoteText(value), [value]);
   const testId = `note-editor-${kind}`;
@@ -105,12 +108,41 @@ export function NoteTextField({ kind, value, onChange, onBlur }: NoteTextFieldPr
     const match = findNoteUrlAtIndex(value, event.currentTarget.selectionStart ?? 0);
     if (!match) return;
     event.preventDefault();
-    if (isTauriRuntime()) {
-      void tauriOpen(match.url).catch((error) => console.error("notes: failed to open URL", error));
-    } else {
-      const opened = window.open(match.url, "_blank", "noopener,noreferrer");
-      if (opened) opened.opener = null;
-    }
+    void openWebLink({ href: match.url, source: "notepad" }).then((result) => {
+      if (!result.ok) useAppStore.getState().setStatusMessage(result.error);
+    });
+  };
+  const showLinkMenu = (match: { url: string; start: number }, x: number, y: number) => {
+    const frozenStart = match.start;
+    const frozenHref = match.url;
+    linkMenu.showWebLinkAt(x, y, {
+      href: frozenHref,
+      source: "notepad",
+      isValid: () => {
+        const current = findNoteUrlAtIndex(valueRef.current, frozenStart);
+        return current?.url === frozenHref;
+      },
+    });
+  };
+  const onContextMenu = (event: MouseEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const index = pointToInputTextIndex(event.currentTarget, value, event.clientX, event.clientY);
+    if (index === null) return;
+    const match = findNoteUrlAtIndex(value, index);
+    if (!match) return;
+    event.preventDefault();
+    event.stopPropagation();
+    showLinkMenu(match, event.clientX, event.clientY);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (!isWebLinkMenuKeyEvent(event)) return;
+    const start = event.currentTarget.selectionStart ?? 0;
+    const match = findNoteUrlAtIndex(value, start)
+      ?? findNoteUrlAtIndex(value, event.currentTarget.selectionEnd ?? start);
+    if (!match) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    showLinkMenu(match, rect.left + 12, rect.bottom);
   };
   const onMouseMove = (event: MouseEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (!hasUrl) { setCursor("text"); return; }
@@ -118,7 +150,7 @@ export function NoteTextField({ kind, value, onChange, onBlur }: NoteTextFieldPr
     setCursor(index !== null && findNoteUrlAtIndex(value, index) ? "pointer" : "text");
   };
   const props = {
-    value, onBlur, onClick, onMouseMove,
+    value, onBlur, onClick, onMouseMove, onContextMenu, onKeyDown,
     onMouseLeave: () => setCursor("text"),
     style: { cursor },
     placeholder: t(title ? "notes.titlePlaceholder" : "notes.bodyPlaceholder"),
@@ -141,5 +173,6 @@ export function NoteTextField({ kind, value, onChange, onBlur }: NoteTextFieldPr
             overlay.current.scrollLeft = event.currentTarget.scrollLeft;
           }
         }} />}
+    {linkMenu.render}
   </div>;
 }

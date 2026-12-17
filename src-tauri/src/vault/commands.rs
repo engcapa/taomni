@@ -54,6 +54,7 @@ pub async fn vault_init(master_password: String, state: State<'_, AppState>) -> 
 #[tauri::command]
 pub async fn vault_unlock(
     master_password: String,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let password = Zeroizing::new(master_password);
@@ -61,13 +62,25 @@ pub async fn vault_unlock(
         plugins.unlock_vault(vault, &password)
     })
     .await?;
-    rebuild_router(&state).await
+    rebuild_router(&state).await?;
+    // Browser pages stay hidden/offline until the user retries; clear the lock
+    // veto and refresh credential-dependent routing now that the vault is open.
+    if let Ok(db) = state.core.db.lock() {
+        state
+            .core
+            .browser
+            .on_vault_unlocked(&db, &state.core.vault, &app);
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn vault_lock(state: State<'_, AppState>) -> Result<(), String> {
     transition(&state, |plugins, vault| plugins.lock_vault(vault)).await?;
     crate::deepseek_app::cancel_all();
+    // Cover browser pages immediately and abort credential-dependent work;
+    // the user retries after unlocking.
+    state.core.browser.on_vault_locked();
     rebuild_router(&state).await
 }
 

@@ -6,7 +6,7 @@ import { useAppStore } from "../../../stores/appStore";
 import { useMainRailHostStore } from "../../../stores/mainRailHostStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { MainLayout } from "../../MainLayout";
-import { panelResizeMock, sidebarMock, terminalPanelMock } from "./harness";
+import { browserWorkspaceMock, panelResizeMock, sidebarMock, terminalPanelMock } from "./harness";
 
 export function registerMainLayoutLayout1Cases() {
 
@@ -83,6 +83,58 @@ export function registerMainLayoutLayout1Cases() {
       expect(screen.getByTestId("expanded-sidebar-panel")).toBeInTheDocument();
       fireEvent.click(screen.getByTestId("mock-sidebar-toggle"));
       expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+    });
+
+    it("enters Browser as a rail-only surface, mounts the lazy workspace with the tab host and restores Sessions", async () => {
+      useAppStore.setState({
+        activeTabId: "ssh-tab",
+        sidebarCollapsed: false,
+        sidebarCollapsedByGroup: { "code-workspace": true, terminal: false, other: false },
+      });
+      render(<MainLayout />);
+      expect(screen.getByTestId("expanded-sidebar-panel")).toBeInTheDocument();
+      act(() => useAppStore.getState().setActiveSideTab("browser"));
+      await waitFor(() => expect(screen.getByTestId("browser-workspace")).toBeInTheDocument());
+      expect(useAppStore.getState()).toMatchObject({
+        activeSideTab: "browser",
+        activeTabId: "ssh-tab",
+        sidebarCollapsed: true,
+      });
+      // Rail-only: no expanded navigator panel and no draggable divider.
+      expect(screen.queryByTestId("expanded-sidebar-panel")).toBeNull();
+      expect(screen.queryByTestId("main-sidebar-resize-handle")).toBeNull();
+      expect(screen.getByTestId("collapsed-sidebar-rail")).toBeInTheDocument();
+      expect(screen.getByTestId("global-session-surface")).toHaveStyle({ display: "none" });
+
+      // The lazy workspace receives the unique ControlBar tab-strip host.
+      await waitFor(() => expect(screen.getByTestId("browser-workspace")).toHaveAttribute("data-has-host", "true"));
+      const host = screen.getByTestId("browser-tab-strip-host");
+      expect(browserWorkspaceMock.props.at(-1)?.tabStripHost).toBe(host);
+      expect(await screen.findByTestId("browser-tab-strip-portal")).toBeInTheDocument();
+
+      // Ctrl+B and the View-menu toggle never expand a Browser panel.
+      fireEvent.keyDown(document.body, { ctrlKey: true, key: "b", code: "KeyB" });
+      fireEvent.click(screen.getByTestId("mock-sidebar-toggle"));
+      expect(useAppStore.getState().sidebarCollapsed).toBe(true);
+
+      // Browser → tools → browser: the portal unmounts cleanly, the host node
+      // stays stable, and re-entering mounts the lazy workspace again.
+      act(() => useAppStore.getState().setActiveSideTab("tools"));
+      await waitFor(() => expect(screen.queryByTestId("browser-workspace")).toBeNull());
+      expect(screen.queryByTestId("browser-tab-strip-portal")).toBeNull();
+      expect(screen.getByTestId("browser-tab-strip-host")).toBe(host);
+      act(() => useAppStore.getState().setActiveSideTab("browser"));
+      await waitFor(() => expect(screen.getByTestId("browser-workspace")).toBeInTheDocument());
+      expect(await screen.findByTestId("browser-tab-strip-portal")).toBeInTheDocument();
+      expect(screen.getByTestId("browser-tab-strip-host")).toBe(host);
+
+      // The background Sessions tab is kept; returning restores the navigator.
+      expect(useAppStore.getState().tabs.map((tab) => tab.id)).toEqual(["welcome", "ssh-tab"]);
+      act(() => useAppStore.getState().setActiveSideTab("sessions"));
+      await waitFor(() => expect(screen.queryByTestId("browser-workspace")).toBeNull());
+      expect(useAppStore.getState()).toMatchObject({ activeTabId: "ssh-tab", sidebarCollapsed: false });
+      await waitFor(() => expect(screen.queryByTestId("main-sidebar-resize-handle")).not.toBeNull());
+      expect(screen.getByTestId("expanded-sidebar-panel")).toBeInTheDocument();
     });
 
     it("keeps the store's state over a restored collapsed layout and syncs later drags", async () => {

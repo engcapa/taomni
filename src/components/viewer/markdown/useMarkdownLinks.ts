@@ -8,6 +8,7 @@ import {
   requestMarkdownJump,
   useMarkdownJump,
 } from "../../../lib/markdownLinks";
+import { isMailtoHref, openWebLink } from "../../../lib/browser/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 import { viewerStat, type ViewerDocument } from "../../../lib/viewer";
 import type { MarkdownHeading } from "./markdownModel";
@@ -51,7 +52,13 @@ export function useMarkdownLinks(
   async function navigate(href: string, line?: number) {
     const parsed = parseMarkdownHref(href);
     if (parsed.kind === "external") {
-      await openExternalUrl(parsed.href);
+      if (isMailtoHref(parsed.href)) {
+        // `mailto:` keeps the existing external/composer behaviour.
+        await openExternalUrl(parsed.href);
+        return;
+      }
+      const result = await openWebLink({ href: parsed.href, source: "markdown" });
+      if (!result.ok) throw new Error(result.error);
       return;
     }
     if (parsed.kind === "invalid") {
@@ -106,7 +113,13 @@ export function useMarkdownLinks(
     if (parsed.kind === "external") {
       event.preventDefault();
       event.stopPropagation();
-      void openExternalUrl(parsed.href).catch((error) => report(String(error)));
+      if (isMailtoHref(parsed.href)) {
+        void openExternalUrl(parsed.href).catch((error) => report(String(error)));
+        return;
+      }
+      void openWebLink({ href: parsed.href, source: "markdown" }).then((result) => {
+        if (!result.ok) report(result.error);
+      });
       return;
     }
     if (parsed.kind === "invalid") {

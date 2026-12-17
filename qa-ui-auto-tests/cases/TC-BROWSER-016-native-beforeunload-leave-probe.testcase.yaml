@@ -1,0 +1,277 @@
+id: TC-BROWSER-016
+title: Native browser beforeunload leave probe guards a filled form through cancel and one-shot confirm
+description: 'AC-R02 / AC-R05 (native-only, Linux WebKitGTK; S02). Loads the controlled /guard form, enters text with real OS pointer/keyboard
+  input so the page arms beforeunload and reports the form value to the independent origin, then closes the tab: the in-app browser-leave-dialog
+  lists the guarded source origin (not a generic fallback or native WebKit dialog) with Cancel focused. Cancel keeps the exact tab ID, page content
+  and keyboard focus; typing without clicking appends to the preserved value and /guard remains at one request. Confirming a fresh close dialog
+  closes the guarded page exactly once and leaves a single blank new-tab page with no late /guard traffic.'
+modes:
+- native
+native_platforms:
+- Linux
+covers:
+- F-BROWSER-1
+- F-WS-1
+tags:
+- p0
+- browser
+- native
+- dialog
+- leave
+- safety
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-TAB-03
+- UI-TAB-05
+- UI-DLG-04
+- UI-DLG-10
+- UI-DST-02
+- UI-WIN-02
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-016
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/guard
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Guarded Form
+    timeout_sec: 20
+- assert_site_requests:
+    path: /guard
+    count: 1
+    timeout_sec: 10
+- record_browser_tabs:
+    label: guard-before-close
+    note: single loaded guarded page before real user input
+- browser_site_type:
+    native_page: /guard
+    native_target: guard-input
+    keys:
+    - g
+    - u
+    - a
+    - r
+    - d
+    settle_ms: 900
+- assert_site_requests:
+    path: /guard-report
+    query_contains: value=guard
+    count: 1
+    timeout_sec: 15
+- assert_site_requests:
+    path: /guard-report
+    query_contains: event=armed&
+    count: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /guard
+    count: 1
+    timeout_sec: 1.5
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for:
+    selector: '[data-testid="browser-leave-dialog"]'
+    timeout_sec: 20
+- assert_focus_on: '[data-testid="browser-leave-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-intent
+    equals: close
+- assert_visible: '[data-testid="browser-leave-sources"]'
+- assert_text:
+    selector: '[data-testid="browser-leave-sources"]'
+    contains: ${fixture.browser_site_origin}
+- assert_not_visible: '[data-testid="browser-leave-generic"]'
+- click: '[data-testid="browser-leave-cancel"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- record_browser_tabs:
+    label: guard-after-cancel
+- assert_browser_tabs:
+    label: guard-after-cancel
+    count: 1
+    kinds:
+    - web
+    same_ids_as: guard-before-close
+    active_kind: web
+    surface_detached: false
+- assert_site_requests:
+    path: /guard
+    count: 1
+    timeout_sec: 2
+- assert_site_quiescent:
+    path: /guard
+    idle_ms: 900
+- browser_site_type:
+    native_page: /guard
+    keys:
+    - z
+    click: false
+- assert_site_requests:
+    path: /guard-report
+    query_contains: value=guardz
+    count: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /guard
+    count: 1
+    timeout_sec: 2
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for:
+    selector: '[data-testid="browser-leave-dialog"]'
+    timeout_sec: 20
+- click: '[data-testid="browser-leave-confirm"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- wait_for:
+    selector: '[data-testid="browser-tab"][data-phase="blank"]'
+    timeout_sec: 20
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_site_requests:
+    path: /guard
+    count: 1
+    timeout_sec: 2
+- assert_site_quiescent:
+    path: /guard
+    idle_ms: 900
+- record_browser_tabs:
+    label: blank-after-confirm
+- assert_browser_tabs:
+    label: blank-after-confirm
+    count: 1
+    kinds:
+    - web
+    phases:
+    - blank
+    active_kind: web
+- assert_no_runtime_errors: null
+- screenshot: browser-native-leave-probe.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    - UI-WIN-02
+    requirement: Real OS form input arms a native beforeunload guard; closing that single loaded tab shows the in-app leave dialog with the guarded
+      source origin and Cancel focused, never a native WebKit dialog. Cancel keeps page content, keyboard focus, tab count/identity and the /guard
+      request count; confirming closes the guarded page once and leaves only the browser new-tab page.
+    actions:
+    - 11
+    - 15
+    - 22
+    - 29
+    - 32
+    - 34
+    checkpoints:
+    - step: 8
+      expectation: The guarded form page loads as the single active tab.
+    - step: 9
+      expectation: The guarded page requests /guard once before user input.
+    - step: 12
+      expectation: The page reports the user-entered form value from real input.
+    - step: 13
+      expectation: User input arms the beforeunload guard.
+    - step: 14
+      expectation: Arming the guard does not reload the page.
+    - step: 16
+      expectation: Closing the guarded tab opens the in-app leave confirmation.
+    - step: 17
+      expectation: The leave confirmation focuses Cancel initially.
+    - step: 18
+      expectation: The leave metadata marks a close intent.
+    - step: 19
+      expectation: The leave dialog lists the guarded source origin.
+    - step: 20
+      expectation: The listed source is the controlled origin.
+    - step: 21
+      expectation: A supported non-destructive probe does not fall back to a generic warning.
+    - step: 23
+      expectation: Cancel closes the leave dialog.
+    - step: 24
+      expectation: Cancel keeps the single guarded tab.
+    - step: 26
+      expectation: Cancel preserves the exact guarded tab ID and active state.
+    - step: 27
+      expectation: Cancel does not reload the guarded page.
+    - step: 28
+      expectation: No /guard request arrives after cancellation.
+    - step: 30
+      expectation: Typing without clicking appends to the preserved form value, proving content and keyboard focus were retained.
+    - step: 31
+      expectation: Typing after cancel does not reload the page.
+    - step: 33
+      expectation: Closing the guarded tab again opens a fresh leave confirmation.
+    - step: 35
+      expectation: Confirming closes the leave dialog.
+    - step: 36
+      expectation: Confirming closes the guarded page once and leaves the browser new-tab page.
+    - step: 37
+      expectation: Exactly one blank browser tab remains after the confirmed close.
+    - step: 38
+      expectation: The guarded page was never reloaded during the close flow.
+    - step: 39
+      expectation: No late /guard request arrives after the confirmed close.
+    - step: 41
+      expectation: The remaining tab set is a single active blank web tab.
+    - step: 42
+      expectation: The native leave-probe flow leaves runtime errors empty.
+    results:
+    - 9
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 33
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+  visual:
+  - check: The native leave dialog, source list and footer actions remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; request reports, form-value reports and tab state own functional assertions.
+  native:
+  - check: Linux WebKitGTK real beforeunload probe, real X11 pointer/keyboard input into /guard, in-app leave dialog with source origin, Cancel
+      content/focus/count/request preservation, and one-shot confirmed close.
+    method: automated
+    reason: 'Native-only case: real OS input arms a real beforeunload handler; controlled-origin /guard-report and /guard counts prove content/focus/no-reload;
+      native chrome DOM proves dialog and tab identity. Browser mode cannot establish real beforeunload or OS input.'
+  - check: Windows/macOS conservative generic warnings (single loaded close, non-live move/reattach) and Linux timeout/unknown-probe re-prompt
+      behavior.
+    method: manual
+    reason: This Linux case exercises the supported probe path; browser-mode TC-BROWSER-015 projects the unsupported-platform generic warning
+      UI, Rust close_coordinator/leave_probe tests own async timeout/re-prompt semantics, and hosted Windows/macOS native runs remain explicit
+      unverified gaps.

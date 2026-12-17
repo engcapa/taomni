@@ -8,6 +8,11 @@ import type { WorkspaceCommandRegistration } from "../../components/editor/works
 import { buildAppMenuSpec, installAppMenu } from "../../lib/nativeAppMenu";
 import { useWorkspaceCommandRegistry } from "./useWorkspaceCommandRegistry";
 
+const browserExecute = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("../../components/browser/browserCommands", () => ({
+  executeBrowserCommand: browserExecute,
+}));
+
 vi.mock("../../lib/nativeAppMenu", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/nativeAppMenu")>();
   return { ...actual, buildAppMenuSpec: vi.fn(actual.buildAppMenuSpec), installAppMenu: vi.fn() };
@@ -15,6 +20,7 @@ vi.mock("../../lib/nativeAppMenu", async (importOriginal) => {
 
 beforeEach(() => {
   localStorage.clear();
+  browserExecute.mockClear();
   useWorkspacePlatformStore.getState().reloadFromStorage();
   useAppStore.setState({ activeSideTab: "workspaces" });
 });
@@ -210,5 +216,85 @@ it("retries a failed installation on the next publication with the same visible 
     expect(error).toHaveBeenCalledWith("Failed to install application menu", expect.any(Error));
   } finally {
     error.mockRestore();
+  }
+});
+
+it("publishes browser menu state and close availability only while Browser is shown", () => {
+  vi.mocked(installAppMenu).mockResolvedValue(undefined);
+  vi.mocked(buildAppMenuSpec).mockClear();
+  useAppStore.setState({ activeSideTab: "browser" });
+  const { unmount } = renderHook(() => useMainMenuBridge({
+    dispatchMenuAction: vi.fn(), nativeMenu: true, activeTabClosable: false,
+    importExport: { hasSessions: false } as UseMainMenuBridgeContext["importExport"],
+    quickConnectVisible: false, getActiveWorkspaceCommands: () => null,
+    subscribeWorkspaceCommands: () => () => {},
+    t: ((key: string) => key) as UseMainMenuBridgeContext["t"],
+    setActiveTab: vi.fn(), handleCommand: vi.fn(),
+    workspaceCommandRegistrationsRef: { current: {} },
+  }));
+  expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({
+    browserActive: true,
+    activeTabClosable: true,
+  }));
+  // The browser accelerator menu belongs to the focused main window only.
+  fireEvent.blur(window);
+  expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({ browserActive: false }));
+  fireEvent.focus(window);
+  expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({ browserActive: true }));
+  act(() => useAppStore.setState({ activeSideTab: "sessions" }));
+  expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({
+    browserActive: false,
+    activeTabClosable: false,
+  }));
+  unmount();
+});
+
+it("routes Cmd+1..9 to browser tabs and leaves Cmd+Shift+T to the browser in Browser mode", () => {
+  const originalPlatform = window.navigator.platform;
+  const originalUserAgent = window.navigator.userAgent;
+  Object.defineProperty(window.navigator, "platform", { configurable: true, value: "MacIntel" });
+  Object.defineProperty(window.navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36",
+  });
+  const setActiveTab = vi.fn();
+  const handleCommand = vi.fn();
+  try {
+    useAppStore.setState({
+      activeSideTab: "browser",
+      tabs: [
+        { id: "welcome", type: "welcome", title: "Welcome", closable: false },
+        { id: "term-1", type: "terminal", title: "Local", closable: true },
+      ],
+      activeTabId: "term-1",
+    });
+    renderHook(() => useMainMenuBridge({
+      dispatchMenuAction: vi.fn(), nativeMenu: false, activeTabClosable: false,
+      importExport: { hasSessions: false } as UseMainMenuBridgeContext["importExport"],
+      quickConnectVisible: false, getActiveWorkspaceCommands: () => null,
+      subscribeWorkspaceCommands: () => () => {},
+      t: ((key: string) => key) as UseMainMenuBridgeContext["t"],
+      setActiveTab, handleCommand,
+      workspaceCommandRegistrationsRef: { current: {} },
+    }));
+
+    fireEvent.keyDown(window, { key: "2", metaKey: true });
+    expect(browserExecute).toHaveBeenLastCalledWith("selectTab:2", { source: "menu" });
+    fireEvent.keyDown(window, { key: "9", metaKey: true });
+    expect(browserExecute).toHaveBeenLastCalledWith("selectTab:0", { source: "menu" });
+    expect(setActiveTab).not.toHaveBeenCalled();
+
+    // Browser owns Ctrl/Cmd+Shift+T (reopen closed tab), not shell new terminal.
+    fireEvent.keyDown(window, { key: "T", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "N", metaKey: true, shiftKey: true });
+    expect(handleCommand).not.toHaveBeenCalled();
+
+    // Other modes keep the shell's Cmd+Shift+T terminal behaviour.
+    useAppStore.setState({ activeSideTab: "sessions" });
+    fireEvent.keyDown(window, { key: "T", metaKey: true, shiftKey: true });
+    expect(handleCommand).toHaveBeenCalledWith("new-terminal");
+  } finally {
+    Object.defineProperty(window.navigator, "platform", { configurable: true, value: originalPlatform });
+    Object.defineProperty(window.navigator, "userAgent", { configurable: true, value: originalUserAgent });
   }
 });

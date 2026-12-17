@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Copy, ExternalLink, Mic, ShieldCheck } from "lucide-react";
+import {
+  isWebLinkMenuKeyEvent,
+  openWebLink,
+  useWebLinkMenu,
+} from "../../lib/browser/openWebLink";
 import { writeText } from "../../lib/clipboard";
-import { openExternalUrl } from "../../lib/sftp";
 import { AppProxyPanel } from "./AppProxyPanel";
 import { useAiStore, type AsrConfig } from "../../stores/aiStore";
 import { useT } from "../../lib/i18n";
@@ -38,6 +42,9 @@ export function AsrPanel() {
   const [copied, setCopied] = useState("");
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const [failedLink, setFailedLink] = useState<string | null>(null);
+  const linkMenu = useWebLinkMenu({ report: (message) => setLinkError(message) });
   const [supported, setSupported] = useState(true);
   const [sherpa, setSherpa] = useState<SherpaStatus | null>(null);
   const [sherpaProgress, setSherpaProgress] = useState<SherpaProgress | null>(null);
@@ -167,6 +174,23 @@ export function AsrPanel() {
     try { await writeText(m.download_url); setCopied(m.id); }
     catch (e) { setError(String(e)); }
   };
+  const openModelUrl = (url: string) => {
+    setLinkError("");
+    setFailedLink(null);
+    void openWebLink({ href: url, source: "settings" }).then((result) => {
+      if (!result.ok) {
+        setLinkError(result.error);
+        setFailedLink(url);
+      }
+    });
+  };
+  const showModelMenu = (event: ReactMouseEvent, url: string, anchor: HTMLAnchorElement, onCopied: () => void) => {
+    linkMenu.showWebLink({ event, href: url, source: "settings", isValid: () => anchor.isConnected, onCopied });
+  };
+  const showModelMenuAt = (url: string, anchor: HTMLAnchorElement, onCopied: () => void) => {
+    const rect = anchor.getBoundingClientRect();
+    linkMenu.showWebLinkAt(rect.left + 12, rect.bottom, { href: url, source: "settings", isValid: () => anchor.isConnected, onCopied });
+  };
   const phaseLabel = (phase: Installation["phase"]) => ({
     connecting: t("voice.connecting"), downloading: t("voice.downloading"), importing: t("voice.importing"),
     verifying: t("voice.verifying"), complete: t("voice.verified"), failed: t("voice.downloadFailed"), cancelled: t("voice.downloadPaused"),
@@ -180,7 +204,7 @@ export function AsrPanel() {
   }] : [])];
   const modelTitle = (id: string) => id === "sensevoice-small" ? "SenseVoice Small int8" : id === "sherpa-zipformer-zh-en" ? "Zipformer" : id.replace("whisper-", "Whisper ");
   const jobs = [installation, sherpaProgress].filter((job): job is Installation => !!job);
-  return <div className="space-y-4 text-xs" data-testid="asr-settings">
+  return <div className="space-y-4 text-xs" data-testid="asr-settings">{linkMenu.render}
     <header className="pr-10 space-y-2">
       <div className="flex items-center gap-2 text-base font-semibold"><Mic className="h-5 w-5 text-[var(--taomni-accent)]" />{t("aiSettings.asrTitle")}</div>
       <p className="flex items-start gap-2 text-[var(--taomni-text-muted)]"><ShieldCheck className="h-4 w-4 shrink-0" />{t(config?.asr.mode === "online" ? "voice.privacyOnline" : "voice.privacy")}</p>
@@ -317,15 +341,18 @@ export function AsrPanel() {
           <button type="button" className="taomni-btn px-2 py-1.5 col-span-2 row-start-2 justify-self-start" disabled={blocked || !m.installed || config?.asr.active === m.id} data-testid={`asr-select-${m.id}`} onClick={() => void select({ active: m.id, mode: "local" })}>{t("voice.useModel")}</button>
         </div>
         {m.download_url && <div className="border-t border-[var(--taomni-divider)] pt-3 space-y-2">
-          <a className="block break-all text-ui-caption leading-relaxed text-[var(--taomni-text-muted)] hover:underline" href={m.download_url} title={t("voice.openDownloadLink")} data-testid={`asr-download-url-${m.id}`} onClick={(e) => { e.preventDefault(); void openExternalUrl(m.download_url!).catch((e) => setError(String(e))); }}>{m.download_url}</a>
+          <a className="block break-all text-ui-caption leading-relaxed text-[var(--taomni-text-muted)] hover:underline" href={m.download_url} title={t("voice.openDownloadLink")} data-testid={`asr-download-url-${m.id}`} onClick={(e) => { e.preventDefault(); openModelUrl(m.download_url!); }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); const anchor = e.currentTarget; showModelMenu(e, m.download_url!, anchor, () => setCopied(m.id)); }}
+            onKeyDown={(e) => { if (!isWebLinkMenuKeyEvent(e)) return; e.preventDefault(); e.stopPropagation(); showModelMenuAt(m.download_url!, e.currentTarget, () => setCopied(m.id)); }}>{m.download_url}</a>
           <div className="flex flex-wrap gap-3">
             <button type="button" className="inline-flex items-center gap-1 hover:underline" data-testid={`asr-copy-url-${m.id}`} onClick={() => void copyLink(m)}><Copy className="h-3 w-3" />{copied === m.id ? t("voice.linkCopied") : t("voice.copyDownloadLink")}</button>
-            <button type="button" className="inline-flex items-center gap-1 hover:underline" data-testid={`asr-open-url-${m.id}`} onClick={() => void openExternalUrl(m.download_url!).catch((e) => setError(String(e)))}><ExternalLink className="h-3 w-3" />{t("voice.openDownloadLink")}</button>
+            <button type="button" className="inline-flex items-center gap-1 hover:underline" data-testid={`asr-open-url-${m.id}`} onClick={() => openModelUrl(m.download_url!)}><ExternalLink className="h-3 w-3" />{t("voice.openDownloadLink")}</button>
           </div>
         </div>}
       </section>; })}
     </div>
     <footer className="space-y-2 text-ui-small leading-relaxed text-[var(--taomni-text-muted)]"><p>{t("voice.browserDownloadHelp")}</p><p>{t("voice.updateHelp")}</p></footer>
+    {linkError && <p role="alert" className="text-ui-danger break-words">{linkError}{failedLink && <button type="button" className="ml-2 underline" onClick={() => openModelUrl(failedLink)}>{t("links.retry")}</button>}</p>}
     {error && <p role="alert" className="text-ui-danger break-words">{error}</p>}
   </div>;
 }

@@ -51,7 +51,37 @@ const modules: Record<string, { object: string; names: string[] }> = {
   ]),
   "lib/themes": platformModule("themes", ["getTerminalThemeDefinition", "resolveThemeId"]),
   "lib/mail/rendererServices": platformModule("mail", ["openMailTabChat", "pushMailNotification", "rememberMailCertificate", "sendMailContextToAi"]),
+  // Narrow, user-activated web-link boundary with an old-host fallback (see load()).
+  "lib/mail/webLinks": platformModule("webLinks", [
+    "openMailWebLink", "getMailWebLinkDefaultTarget", "isMailWebLinkHostAvailable", "copyMailWebLink",
+  ]),
 };
+
+// `lib/mail/webLinks` is mapped to the host's narrow, user-activated web-link
+// boundary. The host service is optional so a new signed renderer keeps working
+// on older hosts (missing `__taomniMailRendererHost.webLinks`): it then falls
+// back to the previous system-browser behaviour instead of failing to load.
+const webLinksModule = "lib/mail/webLinks";
+const webLinksModuleSource = `
+const service = globalThis.__taomniMailRendererHost?.webLinks;
+const fallbackOpen = async (href, source = "mail", target = "default", requestId) => {
+  const trimmed = typeof href === "string" ? href.trim() : "";
+  if (!/^https?:\\/\\//i.test(trimmed)) {
+    return { ok: false, error: "This link is not a valid web address.", code: "invalid-url", retryable: false };
+  }
+  try {
+    const { open } = await import("@tauri-apps/plugin-shell");
+    await open(trimmed);
+    return { ok: true, target: "system" };
+  } catch {
+    return { ok: false, target: "system", error: "Could not open the link in the system browser.", code: "system-failed", retryable: true };
+  }
+};
+export const openMailWebLink = service && typeof service.openMailWebLink === "function" ? service.openMailWebLink.bind(service) : fallbackOpen;
+export const getMailWebLinkDefaultTarget = service && typeof service.getMailWebLinkDefaultTarget === "function" ? service.getMailWebLinkDefaultTarget.bind(service) : () => "system";
+export const isMailWebLinkHostAvailable = service && typeof service.isMailWebLinkHostAvailable === "function" ? service.isMailWebLinkHostAvailable.bind(service) : () => false;
+export const copyMailWebLink = service && typeof service.copyMailWebLink === "function" ? service.copyMailWebLink.bind(service) : async () => ({ ok: false, error: "Could not copy the link." });
+`;
 
 function corePath(path: string) {
   return relative(coreRoot, path).replaceAll("\\", "/");
@@ -69,7 +99,9 @@ function bindRendererHost(): Plugin {
     },
     load(id) {
       if (!id.startsWith(prefix)) return;
-      const { object, names } = modules[id.slice(prefix.length)];
+      const key = id.slice(prefix.length);
+      if (key === webLinksModule) return webLinksModuleSource;
+      const { object, names } = modules[key];
       return `const service = globalThis.${object};\nexport default service;\nexport const { ${names.join(", ")} } = service;`;
     },
     generateBundle(_options, output) {

@@ -1,7 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import { browserExitOperationId } from "../openFile/exitDecisions";
+
 export async function exitApp(): Promise<void> {
-  return invoke("exit_app", {});
+  const operationId = browserExitOperationId();
+  return invoke("exit_app", operationId ? { operationId } : {});
 }
 
 export async function listSystemFonts(): Promise<string[]> {

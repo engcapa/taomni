@@ -11,9 +11,7 @@ function buildViewerTabInfo(entry: WorkspaceGroupEntry): FileViewerTabInfo {
     ? "text"
     : entry.editor === "markdown"
       ? "markdown"
-      : entry.editor === "html"
-        ? "html"
-        : entry.editor === "image"
+      : entry.editor === "image"
           ? (entry.fileKind === "svg" ? "svg" : "image")
           : entry.editor === "archive"
             ? "archive"

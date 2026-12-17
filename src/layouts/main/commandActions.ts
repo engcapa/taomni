@@ -9,6 +9,8 @@ import { useAppStore } from "../../stores/appStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { activeExplorerTab, useExplorerStore } from "../../stores/explorerStore";
 import { openExplorer } from "../../lib/explorer/openExplorer";
+import { executeBrowserCommand } from "../../components/browser/browserCommands";
+import { openBrowserHome } from "../../lib/browser/openBrowser";
 import { parseQuickConnectInput } from "../../lib/quickConnect";
 import { type SessionConfig } from "../../lib/ipc";
 import { type TerminalProfile } from "../../lib/terminalProfile";
@@ -115,6 +117,16 @@ export interface HandleCommandContext {
 
 export function createHandleCommand(controllerContext: HandleCommandContext): (command: AppCommand) => void {
   return (command: AppCommand) => {
+    const runBrowserCommand = (browserCommand: string, source: string) => {
+      void executeBrowserCommand(browserCommand, { source }).catch((error) => {
+        controllerContext.setStatusMessage(error instanceof Error ? error.message : String(error));
+      });
+    };
+    const openBrowser = (source: string) => {
+      void openBrowserHome(source).catch((error) => {
+        controllerContext.setStatusMessage(error instanceof Error ? error.message : String(error));
+      });
+    };
     switch (command) {
       case "new-session":
         controllerContext.handleNewSession();
@@ -128,6 +140,12 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
       case "close-active": {
         const app = useAppStore.getState();
         const mode = app.activeSideTab;
+        if (mode === "browser") {
+          // Browser tabs belong to the browser group, never to background
+          // Sessions tabs; closing the last page shows the local new tab.
+          runBrowserCommand("closeTab", "close-active");
+          break;
+        }
         if (mode === "workspaces") {
           const platform = useWorkspacePlatformStore.getState();
           const workspace = platform.getWorkspace();
@@ -165,9 +183,18 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
       case "toggle-xserver":
         controllerContext.toggleXServer();
         break;
-      case "zoom-in": zoomFromMenu("in"); break;
-      case "zoom-out": zoomFromMenu("out"); break;
-      case "zoom-reset": zoomFromMenu("reset"); break;
+      case "zoom-in":
+        if (useAppStore.getState().activeSideTab === "browser") runBrowserCommand("zoomIn", "menu");
+        else zoomFromMenu("in");
+        break;
+      case "zoom-out":
+        if (useAppStore.getState().activeSideTab === "browser") runBrowserCommand("zoomOut", "menu");
+        else zoomFromMenu("out");
+        break;
+      case "zoom-reset":
+        if (useAppStore.getState().activeSideTab === "browser") runBrowserCommand("zoomReset", "menu");
+        else zoomFromMenu("reset");
+        break;
       case "view":
         controllerContext.toggleSidebar();
         break;
@@ -241,6 +268,9 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
       case "calculator":
         void openCalculatorTab(controllerContext.t("menu.calculator"))
           .catch((error) => controllerContext.setStatusMessage(String(error)));
+        break;
+      case "browser":
+        openBrowser("menu");
         break;
       case "help":
         controllerContext.setShowAbout(true);

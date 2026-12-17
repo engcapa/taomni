@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useEffect } from "react";
 import { useAppStore } from "../../stores/appStore";
 import { useDocumentStore } from "../../stores/documentStore";
+import { readPendingLocalHtml } from "../browser/localHtmlRecovery";
 const originalDocument = globalThis.document;
 beforeEach(() => {
   localStorage.clear(); useDocumentStore.setState({ documents: {} });
@@ -58,4 +59,27 @@ it("skips redundant localStorage writes when viewer tabs and workspaces are unch
     vi.restoreAllMocks();
     vi.useRealTimers();
   }
+});
+
+it("converts legacy HTML preview tabs into pending references and restores no HTML viewer tab", async () => {
+  vi.doMock("../../stores/appStore", () => ({ useAppStore }));
+  vi.doMock("../../stores/documentStore", () => ({ useDocumentStore }));
+  const { useViewerRecovery, VIEWER_TABS_KEY } = await import("./useViewerRecovery");
+  localStorage.setItem(VIEWER_TABS_KEY, JSON.stringify({
+    tabs: [
+      { id: "html-preview", type: "file-viewer", title: "report.html", closable: true, fileViewer: { path: "/docs/report.html", kind: "html", mode: "taomni", source: "local" } },
+      { id: "html-source", type: "file-viewer", title: "draft.html", closable: true, fileViewer: { path: "/docs/draft.html", kind: "html", mode: "source", source: "local" } },
+      { id: "note", type: "file-viewer", title: "note.txt", closable: true, fileViewer: { path: "/note.txt", kind: "text", source: "local" } },
+    ],
+    activeTabId: "html-preview",
+  }));
+  renderHook(() => useViewerRecovery());
+  expect(useAppStore.getState().tabs.some((tab) => tab.id === "html-preview")).toBe(false);
+  expect(useAppStore.getState().tabs.some((tab) => tab.id === "html-source")).toBe(true);
+  expect(useAppStore.getState().activeTabId).toBe("html-source");
+  expect(readPendingLocalHtml()).toEqual([expect.objectContaining({ path: "/docs/report.html", origin: "viewer-tabs" })]);
+  await vi.waitFor(() => {
+    const stored = JSON.parse(localStorage.getItem(VIEWER_TABS_KEY) ?? "{}");
+    expect(stored.tabs.map((tab: { id: string }) => tab.id)).toEqual(["html-source", "note"]);
+  });
 });

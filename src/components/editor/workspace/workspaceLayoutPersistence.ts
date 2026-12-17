@@ -1,5 +1,7 @@
 import { mixedLayoutKey, readMixedLayout, writeMixedLayout, type LayoutEntries } from "./documents/mixedLayout";
 import type { CodeWorkspaceFileRef, CodeWorkspaceLooseFileInfo } from "../../../types";
+import { useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
+import { workspaceEditorInstanceId } from "../../../lib/workspaceRuntimeIdentity";
 import type {
   BottomDockTabId,
   CodeWorkspaceEditorGroupState,
@@ -526,7 +528,16 @@ export function readWorkspaceLayoutSnapshot(workspaceInstanceId: string): Worksp
   try {
     let recovered = false;
     try {
-      const mixed = readMixedLayout(workspaceInstanceId);
+      // Old mixed layouts may contain HTML preview entries; resolve their root
+      // paths so they can migrate to explicit pending browser references.
+      const workspace = useWorkspacePlatformStore.getState().workspaces.find((item) => workspaceEditorInstanceId(item) === workspaceInstanceId);
+      const resolveLayoutPath = (ref: CodeWorkspaceFileRef): string | null => {
+        if (ref.kind === "loose") return ref.path;
+        const root = workspace?.rootFolders.find((folder) => folder.id === ref.rootId);
+        if (!root) return null;
+        return `${root.path.replace(/[\\/]+$/, "")}/${ref.path.replace(/^[\\/]+/, "")}`;
+      };
+      const mixed = readMixedLayout(workspaceInstanceId, resolveLayoutPath);
       if (mixed) return { ...normalizeWorkspaceLayoutSnapshot(mixed), entries: mixed.entries, layoutRecovered: mixed.layoutRecovered };
     } catch { recovered = true; }
     const rawV2 = window.localStorage.getItem(storageKeyV2(workspaceInstanceId));

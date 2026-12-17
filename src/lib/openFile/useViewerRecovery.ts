@@ -7,24 +7,25 @@ import { useNotepadStore } from "../../stores/notepadStore";
 import { useAppStore } from "../../stores/appStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useDocumentStore } from "../../stores/documentStore";
-import { supportsFileViewer } from "./classifyFile";
 import type { Tab } from "../../types";
+import { convertLegacyViewerTabs, enqueuePendingLocalHtml, isRetiredPreviewViewer } from "../browser/localHtmlRecovery";
+import { classifyFile } from "./classifyFile";
 
 export const VIEWER_TABS_KEY = "taomni.viewer.tabs.v1";
 interface Snapshot { tabs: Tab[]; activeTabId: string | null }
 const restored = new WeakSet<Document>();
 function read(): Snapshot {
-  try {
-    const value = JSON.parse(localStorage.getItem(VIEWER_TABS_KEY) ?? "{}");
-    const ids = new Set<string>();
-    const tabs = (Array.isArray(value.tabs) ? value.tabs as Tab[] : []).filter((tab) => {
-      if (!tab || tab.type !== "file-viewer" || typeof tab.id !== "string" || ids.has(tab.id)
-        || typeof tab.title !== "string" || !tab.fileViewer || typeof tab.fileViewer.path !== "string"
-        || !supportsFileViewer(tab.fileViewer.kind) || tab.fileViewer.source && tab.fileViewer.source !== "local") return false;
-      ids.add(tab.id); return true;
-    });
-    return { tabs, activeTabId: typeof value.activeTabId === "string" ? value.activeTabId : null };
-  } catch { return { tabs: [], activeTabId: null }; }
+  let raw: unknown = null;
+  try { raw = JSON.parse(localStorage.getItem(VIEWER_TABS_KEY) ?? "{}"); } catch { raw = null; }
+  const converted = convertLegacyViewerTabs(raw);
+  if (converted.pending.length || converted.changed) {
+    // Old HTML preview tabs become explicit pending local references; the
+    // cleaned snapshot is written back only after the pending list committed.
+    if (enqueuePendingLocalHtml(converted.pending)) {
+      try { localStorage.setItem(VIEWER_TABS_KEY, JSON.stringify(converted.snapshot)); } catch { /* Retry next launch. */ }
+    }
+  }
+  return converted.snapshot;
 }
 
 /** Durable local tab metadata is separate from bounded document drafts. Remote
@@ -69,7 +70,12 @@ export function useViewerRecovery(): void {
             const { openFile } = await import("./index");
             for (const tab of session.tabs) {
               if (!tab.untitled && tab.path && !useDocumentStore.getState().documents[tab.docKey]) {
-                await openFile({ path: tab.path }, { context: "global", host: "explorer" }).catch(() => undefined);
+                // A Notepad session entry for an HTML source draft must stay in
+                // Notepad; never let the default HTML route send it to preview.
+                await openFile(
+                  { path: tab.path },
+                  { context: "global", host: "explorer", ...(classifyFile(tab.path) === "html" ? { mode: "notepad" as const } : {}) },
+                ).catch(() => undefined);
               }
             }
           }
@@ -97,7 +103,9 @@ export function useViewerRecovery(): void {
       try {
         if (replaced || localStorage.getItem(VIEWER_TABS_KEY) !== observed) { replaced = true; return; }
         const state = useAppStore.getState();
-        const tabs = state.tabs.filter((tab) => tab.type === "file-viewer" && tab.fileViewer && (!tab.fileViewer.source || tab.fileViewer.source === "local"));
+        const tabs = state.tabs.filter((tab) => tab.type === "file-viewer" && tab.fileViewer
+          && (!tab.fileViewer.source || tab.fileViewer.source === "local")
+          && !isRetiredPreviewViewer(tab.fileViewer));
         const activeTabId = ["sessions", "tools"].includes(state.activeSideTab) && tabs.some((tab) => tab.id === state.activeTabId) ? state.activeTabId : null;
         const serialized = JSON.stringify({ tabs, activeTabId });
         if (serialized !== observed) {

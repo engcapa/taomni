@@ -92,6 +92,7 @@ from . import deckcraft  # noqa: E402,F401
 from . import pdfcraft  # noqa: E402,F401
 from . import mobile_browser  # noqa: E402,F401
 from . import terminal_rendering  # noqa: E402,F401
+from . import browser_obs  # noqa: E402,F401
 
 from ..window_context import browser_switch
 verb("switch_window")(browser_switch)

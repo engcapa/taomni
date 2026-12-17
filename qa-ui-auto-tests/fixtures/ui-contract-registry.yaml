@@ -541,3 +541,89 @@ dialogs:
     - press:
         selector: '[data-testid="taoffice-project-excel-export"]'
         key: Enter
+  - slug: browser-search-template
+    title: The custom search template editor keeps keyboard focus and returns to Edit
+    covers: [F-BROWSER-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
+    tags: [browser, settings]
+    panel: browser-search-template-modal
+    heading: Custom search template
+    first: browser-search-template
+    last: browser-search-template-save
+    return_to: browser-search-template-edit
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-browser-settings-search
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-group-toggle-browser"]'
+      - click: '[data-testid="settings-group-toggle-browser"]'
+      - wait_for: '[data-testid="browser-search-template-edit"]'
+      - click: '[data-testid="browser-search-template-edit"]'
+  - slug: browser-data-clear
+    title: Clearing browsing data keeps focus on Cancel first and returns to its opener
+    covers: [F-BROWSER-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
+    tags: [browser, settings, danger]
+    panel: browser-data-clear-dialog
+    heading: Clear browsing data?
+    initial: browser-data-clear-cancel
+    first: browser-restore-list-clear-option
+    to_first: [Shift+Tab, Shift+Tab, Shift+Tab]
+    last: browser-data-clear-confirm
+    return_to: browser-data-clear
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-browser-settings-data
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-group-toggle-browser"]'
+      - click: '[data-testid="settings-group-toggle-browser"]'
+      - wait_for: '[data-testid="browser-data-clear"]'
+      - click: '[data-testid="browser-data-clear"]'
+  - slug: browser-proxy
+    title: The browser proxy editor keeps keyboard focus and returns to Edit custom proxy
+    covers: [F-BROWSER-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
+    tags: [browser, settings, proxy]
+    panel: browser-proxy-modal
+    heading: Browser proxy
+    first: browser-proxy-mode-session
+    last: browser-proxy-save
+    return_to: browser-proxy-custom
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-browser-settings-proxy
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-group-toggle-browser"]'
+      - click: '[data-testid="settings-group-toggle-browser"]'
+      - wait_for: '[data-testid="browser-proxy-mode"]'
+      - select_option: {selector: '[data-testid="browser-proxy-mode"]', value: custom}
+      - wait_for: '[data-testid="browser-proxy-custom"]'
+      - click: '[data-testid="browser-proxy-custom"]'
+  - slug: browser-local-proxy
+    title: The local HTML proxy editor keeps keyboard focus and returns to its Edit button
+    covers: [F-BROWSER-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
+    tags: [browser, settings, local-html]
+    panel: browser-local-proxy-modal
+    heading: Local HTML proxy
+    first: browser-local-proxy-mode-session
+    last: browser-local-proxy-save
+    return_to: browser-local-html-custom
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-browser-settings-local-proxy
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-group-toggle-browser"]'
+      - click: '[data-testid="settings-group-toggle-browser"]'
+      - wait_for: '[data-testid="browser-local-html-proxy-mode"]'
+      - select_option: {selector: '[data-testid="browser-local-html-proxy-mode"]', value: custom}
+      - wait_for: '[data-testid="browser-local-html-custom"]'
+      - click: '[data-testid="browser-local-html-custom"]'

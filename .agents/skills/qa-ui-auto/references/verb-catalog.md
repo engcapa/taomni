@@ -305,6 +305,93 @@ AXWebArea/CoreGraphics OS click is used; accessibility/screen permissions and
 ambiguous ownership fail with no synthetic fallback. Other native platforms use
 W3C input; browser uses Playwright mouse. No parent handler or state mutation.
 
+`click_in_frame: {frame, selector, point?}` delivers one trusted pointer click
+into a cross-origin local-HTML frame. Browser mode uses Playwright's frame
+locator; native mode dispatches a W3C pointer at the fixture-known
+frame-relative `point` (opaque frames cannot be read from the host WebView).
+
+`assert_system_open: {url, log?, count?}` counts external system-browser
+dispatches for one URL: browser reads the stub's `window.__taomniExternalOpens`,
+native reads the per-case `$BROWSER` recorder `log`. Browser evidence is a stub
+projection, not an OS dispatch.
+
+`save_download_path: {action: choose|cancel, path?}` answers the Save-as step of
+a browser download offer: browser fills the `text-input-dialog` prompt, native
+operates the real OS save chooser through the same file-dialog helper.
+
+`assert_browser_download: {path, sha256, size?, timeout_sec?}` or
+`{path, absent: true}` checks the browser-mode download projection (stub task
+state, received/total bytes and actual SHA-256) or, natively, the real host
+file bytes at `path`. Browser mode never writes the host file.
+
+`browser_site_click: {browser_selector} | {native_page, native_target}`
+clicks a controlled `browser_site` target. Browser mode clicks the simulated
+stub DOM control named by `browser_selector` (never OS input). Native mode
+requires the active controlled page `${fixture.browser_site_origin}${native_page}`
+to be ready on the native view slot and dispatches exactly one real X11
+`xdotool` pointer move+click at the fixture-known CSS target center mapped
+through the shell `browser-native-view-slot` rectangle and window geometry
+(`browser-site-clicks.jsonl`); it never reads or queries remote WebView DOM.
+Linux X11 only; unavailable platforms fail explicitly with no synthetic fallback.
+
+`browser_site_type: {native_page, native_target?, keys, click?, settle_ms?,
+timeout_sec?}` is native Linux/X11 only. It optionally clicks a
+fixture-known target on the active native browser page, then activates and
+focuses the owned X11 window and injects real XTest key chords into the
+focused page control (`browser-site-input.jsonl`). Use `click: false` after
+cancelling a prompt to prove keyboard focus returned to the page; page-side
+content/focus evidence must come from controlled-origin reports
+(`assert_site_requests`), never remote WebView DOM. Browser mode rejects it.
+
+`assert_site_requests: {path?, query_contains?, tag?, method?, route?, role?,
+identity?, auth?, persist?, session?, cookie?, stale_auth?, authorization?,
+status?, range_contains?, if_range_contains?, count|at_least|at_most, timeout_sec?}`
+is native-only and counts independent `browser_site` origin/proxy `request`
+records. `role` defaults to `origin` and `route` matches `via` (`direct`, `app`,
+`custom`, `system`); `role: proxy` counts what a proxy listener received.
+Cookie/auth filters are server-observed booleans, never claimed from UI text or
+stub state. `count` fits exact counts (zero holds for the timeout or 1.5 s
+default); `at_least`/`at_most` bound a range. Browser mode rejects this verb.
+
+`assert_site_events: {event, path?, tag?, method?, route?, role?, status?,
+count|at_least|at_most, timeout_sec?}` is native-only and counts named fixture
+events such as `range-served`, `range-rejected`, `download-cancelled`,
+`validator-changed`, `one-time-served`, `one-time-repeat`, `post-export-served`,
+`login-redirect`, `auth-required-redirect`, `stream-open`, `stream-closed`,
+`ws-open`, `ws-tick`, `ws-close`, `cookie-set`, `cookie-check`, `cookie-clear`.
+
+`assert_site_quiescent: {path?, tag?, event?, route?, role?, idle_ms?,
+settle_ms?, timeout_sec?}` is native-only and proves that no new matching
+origin/proxy log record arrives for `idle_ms` after the boundary (route change,
+proxy failure, vault lock, cancellation). Use it for old-egress silence and
+periodic/stream/WebSocket stop checks. Browser mode rejects this verb.
+
+`record_browser_tabs: {label, note?}` and `assert_browser_tabs:
+{label?, count?, kinds?, phases?, phase_counts?, kind_counts?, active_index?,
+active_kind?, active_title_contains?, unique_ids?, same_ids_as?,
+preserve_ids_from?, same_active_as?, surface_detached?, timeout_sec?}` observe
+the active window's browser chrome tab set in both modes
+(`browser-tab-snapshots.jsonl`: ordered `data-tab-id`, `kind`, `phase`, active,
+pinned, title and raw `data-*` attributes). `same_ids_as` requires the exact
+previous ID order; `preserve_ids_from` requires an earlier snapshot's IDs to
+survive in order (allowing added tabs); `same_active_as` requires the same
+single active tab ID as the earlier snapshot. Use for move/link/merge/close ownership and placeholder
+regressions; the snapshot is DOM chrome evidence, not native page-content,
+origin-request or OS-input proof, and the preceding `switch_window` selects
+which window is observed.
+
+`assert_browser_requests: {path?|url_contains?, count|at_least|at_most,
+timeout_sec?}` is cross-mode: browser reads the stub's request projection
+(`window.__taomniBrowserQa.requests`), native reads controlled-origin requests.
+It is a projection/count check, never proof of real identity, proxy attribution
+or OS timing.
+
+`assert_file_absent: {path, timeout_sec?}` / `assert_file_not_contains:
+{path, contains, timeout_sec?}` are host-file negative assertions. Browser mode
+confines `path` to the run's report root (fixture logs/markers); native reads
+the real fixture path. `assert_file_not_contains` tolerates an existing file
+whose body lacks the marker. Neither proves a native disk effect by itself.
+
 `assert_html_network: {state: blocked|app|custom|none|invalid|slow-started|cancelled|external-cancelled|scripts-off}`
 reads independent loopback origin/proxy logs and passively observed transport/
 console outcomes. Browser cannot certify proxy routing; native checks actual

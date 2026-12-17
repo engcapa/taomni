@@ -25,6 +25,12 @@ import {
 } from "../terminalProfile";
 import { getTerminalThemeDefinition, resolveThemeId } from "../themes";
 import { openMailTabChat, pushMailNotification, rememberMailCertificate, sendMailContextToAi } from "./rendererServices";
+import {
+  copyMailWebLinkViaHost,
+  getMailWebLinkDefaultTargetViaHost,
+  isMailWebLinkHostAvailableViaHost,
+  openMailWebLinkViaHost,
+} from "./webLinks";
 
 const host = {
   contextMenu: { useContextMenu },
@@ -54,6 +60,13 @@ const host = {
   },
   themes: { getTerminalThemeDefinition, resolveThemeId },
   mail: { openMailTabChat, pushMailNotification, rememberMailCertificate, sendMailContextToAi },
+  // Narrow, user-activated web-link boundary for the signed Mail renderer.
+  webLinks: {
+    openMailWebLink: openMailWebLinkViaHost,
+    getMailWebLinkDefaultTarget: getMailWebLinkDefaultTargetViaHost,
+    isMailWebLinkHostAvailable: isMailWebLinkHostAvailableViaHost,
+    copyMailWebLink: copyMailWebLinkViaHost,
+  },
 };
 
 export type MailRendererHost = typeof host;

@@ -47,8 +47,8 @@ export async function getAppProxyConfig(): Promise<AppProxyConfig> {
   return invoke<AppProxyConfig>("get_app_proxy_config");
 }
 
-export async function saveAppProxyConfig(config: AppProxyConfig): Promise<void> {
-  return invoke("save_app_proxy_config", { config });
+export async function saveAppProxyConfig(config: AppProxyConfig, approvalToken?: string): Promise<void> {
+  return invoke("save_app_proxy_config", approvalToken ? { config, approvalToken } : { config });
 }
 
 /** Resolved proxy URL for the updater; null for a direct connection. */

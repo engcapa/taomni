@@ -394,6 +394,8 @@ windows = { version = "0.62", features = [
   "Win32_Security_Cryptography",
   "Win32_System_Threading",
   "Win32_System_JobObjects",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_HiDpi",
   "Win32_UI_Shell",
   "Win32_System_Com",
   "Win32_System_Ole",
@@ -410,9 +412,61 @@ xcap = "0.9.6"
 objc2 = "0.6.4"
 block2 = "0.6.2"
 dispatch2 = "0.3.1"
-objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSError", "NSData", "NSDictionary", "NSProcessInfo", "NSString"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSPasteboard", "NSRunningApplication"] }
+objc2-foundation = { version = "0.3.2", features = [
+  "block2",
+  "NSArray",
+  "NSData",
+  "NSDate",
+  "NSDictionary",
+  "NSError",
+  "NSKeyValueCoding",
+  "NSUUID",
+  "NSProcessInfo",
+  "NSRunLoop",
+  "NSString",
+  "NSThread",
+  "NSURL",
+  "NSURLRequest",
+  "NSURLResponse",
+  "NSValue",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "NSApplication",
+  "NSEvent",
+  "NSGraphics",
+  "NSPasteboard",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSView",
+  "NSWindow",
+] }
 objc2-core-media = { version = "0.3.2", features = ["CMSampleBuffer", "objc2-core-video"] }
+# Native WKWebView browser adapter (R01). Uses the isolated data store and
+# per-store proxy configurations on macOS 14+; see browser/platform/macos.
+objc2-web-kit = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "objc2-app-kit",
+  "block2",
+  "WKDownload",
+  "WKDownloadDelegate",
+  "WKFrameInfo",
+  "WKHTTPCookieStore",
+  "WKOpenPanelParameters",
+  "WKNavigation",
+  "WKNavigationAction",
+  "WKNavigationDelegate",
+  "WKNavigationResponse",
+  "WKPreferences",
+  "WKSecurityOrigin",
+  "WKUIDelegate",
+  "WKUserContentController",
+  "WKWebView",
+  "WKWebViewConfiguration",
+  "WKWebpagePreferences",
+  "WKWebsiteDataStore",
+  "WKWindowFeatures",
+] }
 # AudioBufferList/ASBD for the RDPSND ScreenCaptureKit system-audio loopback.
 objc2-core-audio-types = { version = "0.3.2", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
 objc2-core-video = { version = "0.3.2", features = ["CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }

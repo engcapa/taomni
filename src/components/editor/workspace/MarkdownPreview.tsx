@@ -1,5 +1,13 @@
 import { MarkdownBacklinks } from "../../viewer/markdown/MarkdownBacklinks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  isWebLinkHref,
+  isWebLinkMenuKeyEvent,
+  useWebLinkMenu,
+  webLinkAnchorFromSelection,
+  webLinkAnchorFromTarget,
+  webLinkMenuPointForAnchor,
+} from "../../../lib/browser/openWebLink";
 import { consumeMarkdownJump, headingIndex, useMarkdownJump } from "../../../lib/markdownLinks";
 import { markdownDirectory } from "../../../lib/markdownAssets";
 import { documentPathKey, joinRootPath } from "../../../lib/openFile/pathIdentity";
@@ -64,6 +72,7 @@ export function MarkdownPreview({
   }, [jump, file.loading, html]);
   const mermaidBlocks = useRef<MermaidBlock[]>([]);
   const search = useMarkdownPreviewSearch(rootRef, contentRef, html, searchOwner);
+  const linkMenu = useWebLinkMenu();
   const [appearance, setAppearance] = useState<PreviewAppearance>("auto");
   const theme = usePreviewTheme(appearance);
   const workspaceRoots = useWorkspacePlatformStore((state) =>
@@ -198,7 +207,26 @@ export function MarkdownPreview({
           event.preventDefault();
         }
       }}
+      onContextMenu={(event) => {
+        const anchor = webLinkAnchorFromTarget(event.target);
+        if (!anchor) return;
+        const href = anchor.getAttribute("href") ?? "";
+        if (!isWebLinkHref(href)) return;
+        linkMenu.showWebLink({ event, href, source: "markdown", isValid: () => anchor.isConnected });
+      }}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || !isWebLinkMenuKeyEvent(event)) return;
+        const anchor = webLinkAnchorFromTarget(event.target) ?? webLinkAnchorFromSelection(document, contentRef.current);
+        if (!anchor) return;
+        const href = anchor.getAttribute("href") ?? "";
+        if (!isWebLinkHref(href)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const point = webLinkMenuPointForAnchor(anchor);
+        linkMenu.showWebLinkAt(point.x, point.y, { href, source: "markdown", isValid: () => anchor.isConnected });
+      }}
     >
+      {linkMenu.render}
       {search.toolbar}
       {backlinkTarget && onBacklink && (
         <MarkdownBacklinks

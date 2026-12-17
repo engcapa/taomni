@@ -1,5 +1,5 @@
 //! Byte-range access to exactly one already-opened regular file per player.
-use super::{filesystem::open_regular, html_loopback};
+use super::{filesystem::open_regular, loopback};
 use axum::body::{Body, Bytes};
 use axum::http::{Request, Response, StatusCode, header};
 use futures::stream;
@@ -59,7 +59,7 @@ pub(crate) fn open(path: &str, max_bytes: u64) -> Result<MediaStream, String> {
         _ => return Err("unsupported: No media stream for this file type".into()),
     };
     let token = Uuid::new_v4();
-    let url = format!("{}/media/{token}", html_loopback::origin());
+    let url = format!("{}/media/{token}", loopback::origin());
     let source = Source {
         file,
         size: metadata.len(),

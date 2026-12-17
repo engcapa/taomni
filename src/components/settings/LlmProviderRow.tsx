@@ -6,8 +6,14 @@ import { GoProxyFields } from "./GoProxyFields";
 import { GoProviderFields } from "./GoProviderFields";
 import { ModelInspectorPanel } from "./ModelInspectorPanel";
 import { CustomLlmProviderFields } from "./CustomLlmProviderFields";
-import { openExternalUrl } from "../../lib/sftp";
+import {
+  isWebLinkMenuKeyEvent,
+  openWebLink,
+  useWebLinkMenu,
+} from "../../lib/browser/openWebLink";
 import { PROVIDER_LABELS, PROVIDER_NOTES, providerApiKeys, withProviderApiKeys } from "./llmProviderFields";
+
+const OPENCODE_CONSOLE_URL = "https://opencode.ai/console";
 
 interface ProviderRowProps {
   id: string;
@@ -27,6 +33,8 @@ export function ProviderRow({ id, provider, isActive, onActivate, onChange, onTe
   const blocked = useAiStore((s) => !!(s.config?.full_local_mode || s.config?.fully_disabled));
   const [expanded, setExpanded] = useState(startExpanded);
   const [inspecting, setInspecting] = useState(false);
+  const [consoleError, setConsoleError] = useState("");
+  const linkMenu = useWebLinkMenu();
   const inspectorButton = useRef<HTMLButtonElement>(null);
   const apiKeys = providerApiKeys(provider);
   const capabilities = {
@@ -43,6 +51,12 @@ export function ProviderRow({ id, provider, isActive, onActivate, onChange, onTe
       },
     });
   };
+  const openConsole = () => {
+    setConsoleError("");
+    void openWebLink({ href: OPENCODE_CONSOLE_URL, source: "settings" }).then((result) => {
+      if (!result.ok) setConsoleError(result.error);
+    });
+  };
 
   return (
     <div
@@ -55,6 +69,7 @@ export function ProviderRow({ id, provider, isActive, onActivate, onChange, onTe
           : "border-[var(--taomni-divider)] bg-[var(--taomni-bg)]"
       }`}
     >
+      {linkMenu.render}
       <div
         className="flex items-center gap-2 px-3 py-2 cursor-pointer select-none"
         onClick={() => setExpanded((e) => !e)}
@@ -139,8 +154,11 @@ export function ProviderRow({ id, provider, isActive, onActivate, onChange, onTe
           {provider.custom ? <CustomLlmProviderFields provider={provider} onChange={onChange} focusName={startExpanded} /> : <div>
             <label className="text-ui-small text-[var(--taomni-text-muted)] block mb-1">{t("aiSettings.llmModel")}</label>
             {id === "opencode-go" ? <>
-              <a href="https://opencode.ai/console" data-testid="go-console" className="text-ui-small underline"
-                onClick={(e) => { e.preventDefault(); void openExternalUrl("https://opencode.ai/console"); }}>{t("opencodeGo.console")}</a>
+              <a href={OPENCODE_CONSOLE_URL} data-testid="go-console" className="text-ui-small underline"
+                onClick={(e) => { e.preventDefault(); openConsole(); }}
+                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); const anchor = e.currentTarget; linkMenu.showWebLink({ event: e, href: OPENCODE_CONSOLE_URL, source: "settings", isValid: () => anchor.isConnected }); }}
+                onKeyDown={(e) => { if (!isWebLinkMenuKeyEvent(e)) return; e.preventDefault(); e.stopPropagation(); const anchor = e.currentTarget; const rect = anchor.getBoundingClientRect(); linkMenu.showWebLinkAt(rect.left + 12, rect.bottom, { href: OPENCODE_CONSOLE_URL, source: "settings", isValid: () => anchor.isConnected }); }}>{t("opencodeGo.console")}</a>
+              {consoleError && <span role="alert" className="ml-2 text-ui-small text-ui-danger">{consoleError} <button type="button" className="underline" onClick={openConsole}>{t("links.retry")}</button></span>}
               <GoProviderFields provider={provider} onChange={onChange} blocked={blocked} />
             </> : <input
               type="text"

@@ -6,6 +6,12 @@ import { listQueryTabs } from "../../lib/queryRegistry";
 import { t as tr } from "../../lib/i18n";
 import { saveBackupSettingsBeforeExit } from "../../stores/backupSettingsStore";
 import { confirmViewerExit } from "../../lib/openFile/closeGuard";
+import {
+  finalizeBrowserExit,
+  guardBrowserCloseBeforeExit,
+  releaseBrowserExitGuard,
+  verifyBrowserExitGuard,
+} from "../../lib/browser/closeCoordinator";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 
@@ -50,7 +56,12 @@ export function useApplicationExit(context: UseApplicationExitContext) {
     if (exitRequestInFlightRef.current) return;
     exitRequestInFlightRef.current = true;
     void (async () => {
+      // The browser exit preflight stays held across the remaining exit steps.
+      // Any later cancellation releases its guards and keeps every draft/page.
+      let browserExitHeld = false;
       try {
+        if (!(await guardBrowserCloseBeforeExit())) return;
+        browserExitHeld = true;
         const openTabs = [
           ...tabsRef.current,
           ...useExplorerStore.getState().tabs,
@@ -68,8 +79,12 @@ export function useApplicationExit(context: UseApplicationExitContext) {
           listQueryTabs().map((entry) => entry.flushWorkspace?.()),
         );
         for (;;) {
+          if (typeof verifyBrowserExitGuard === "function" && !verifyBrowserExitGuard()) return;
           try {
             await exitApp();
+            // Exit committed: only now release deferred discards.
+            browserExitHeld = false;
+            await finalizeBrowserExit();
             return;
           } catch (error) {
             const retry = await confirmAppExit({
@@ -83,6 +98,7 @@ export function useApplicationExit(context: UseApplicationExitContext) {
           }
         }
       } finally {
+        if (browserExitHeld) await releaseBrowserExitGuard();
         exitRequestInFlightRef.current = false;
       }
     })();

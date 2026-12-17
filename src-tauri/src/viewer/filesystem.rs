@@ -24,7 +24,7 @@ pub(super) fn limit(requested: Option<u64>, default: u64, hard: u64) -> Result<u
     Ok(limit)
 }
 
-pub(super) fn open_regular(path: &str) -> Result<(PathBuf, File, fs::Metadata), String> {
+pub(crate) fn open_regular(path: &str) -> Result<(PathBuf, File, fs::Metadata), String> {
     let path = absolute(path)?;
     let mut options = fs::OpenOptions::new();
     options.read(true);
@@ -46,7 +46,7 @@ pub(super) fn open_regular(path: &str) -> Result<(PathBuf, File, fs::Metadata), 
 }
 
 /// The extra byte detects growth/truncation without unbounded fs::read.
-pub(super) fn bounded_read(file: &mut File, limit: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn bounded_read(file: &mut File, limit: u64) -> Result<Vec<u8>, String> {
     let size = file
         .metadata()
         .map_err(|error| io_error("stat file", error))?
@@ -61,7 +61,7 @@ pub(super) fn bounded_read(file: &mut File, limit: u64) -> Result<Vec<u8>, Strin
     Ok(bytes)
 }
 
-pub(super) fn mime(path: &Path, sample: &[u8]) -> String {
+pub(crate) fn mime(path: &Path, sample: &[u8]) -> String {
     let extension = path
         .extension()
         .and_then(|value| value.to_str())

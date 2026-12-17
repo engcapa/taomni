@@ -1,0 +1,638 @@
+//! WKWebView creation, frame/visibility (AppKit flipped coordinates), focus,
+//! cross-window migration and teardown for the macOS adapter.
+//!
+//! Each tab owns an independent `WKWebView` with its own configuration and a
+//! non-shared `WKWebsiteDataStore`; it is added as a subview of the Tauri
+//! window's content view and never uses Wry/Tauri's shell WebView, user script
+//! controllers, message handlers or custom scheme handlers.
+
+use super::delegates::{DownloadDelegate, NavigationDelegate, UiDelegate};
+use super::state::{self, ViewEntry, ViewRuntime};
+use super::{PlatformInner, not_found, proxy_failed};
+use crate::browser::driver::ViewSpec;
+use crate::browser::model::{BrowserError, ErrorCode};
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2_app_kit::NSView;
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_foundation::{MainThreadMarker, NSObjectProtocol, NSString, NSURL, NSURLRequest};
+use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+use std::sync::Arc;
+
+fn parent_view(raw: usize) -> Option<&'static NSView> {
+    if raw == 0 {
+        return None;
+    }
+    Some(unsafe { &*(raw as *const NSView) })
+}
+
+fn crashed_error() -> BrowserError {
+    BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed")
+}
+
+/// Compute the AppKit frame for a view from Core's shell CSS/logical layout.
+/// CSS coordinates are top-left based; AppKit content views are bottom-left
+/// based, so `y` is flipped against the parent's current height.
+fn frame_for(inner: &PlatformInner, label: &str, parent: &NSView) -> Option<CGRect> {
+    let layout = inner
+        .layouts
+        .lock()
+        .ok()
+        .and_then(|layouts| layouts.get(label).cloned())?;
+    let suppressed = inner
+        .windows
+        .lock()
+        .ok()
+        .and_then(|windows| windows.get(label).map(|state| state.suppressed))
+        .unwrap_or(false);
+    if suppressed {
+        return None;
+    }
+    let window = parent.window();
+    let mapped = window.is_some();
+    let iconified = window
+        .map(|window| window.isMiniaturized())
+        .unwrap_or(false);
+    let (x, y, width, height) =
+        super::super::decide::effective_layout(Some(&layout), mapped, iconified)?;
+    let parent_height = parent.bounds().size.height;
+    let top = y as f64;
+    let bottom = parent_height - top - height as f64;
+    Some(CGRect {
+        origin: CGPoint {
+            x: x as f64,
+            y: bottom.max(0.0),
+        },
+        size: CGSize {
+            width: width as f64,
+            height: height as f64,
+        },
+    })
+}
+
+fn apply_frame(entry: &mut ViewEntry, frame: Option<CGRect>) {
+    match frame {
+        Some(frame) => unsafe {
+            entry.webview.setFrame(frame);
+            entry.webview.setHidden(false);
+        },
+        None => unsafe {
+            entry.webview.setHidden(true);
+        },
+    }
+}
+
+/// Apply active tab, suppression and layout for one window to all its views.
+pub(super) fn apply_window_visibility(inner: &Arc<PlatformInner>, label: &str) {
+    let (suppressed, active) = match inner.windows.lock() {
+        Ok(windows) => match windows.get(label) {
+            Some(state) => (state.suppressed, state.active_tab.clone()),
+            None => return,
+        },
+        Err(_) => return,
+    };
+    let tabs = state::window_tabs(inner.id, label);
+    for tab in tabs {
+        let frame = state::with_view(inner.id, &tab, |entry| {
+            if suppressed {
+                return None;
+            }
+            let parent = parent_view(entry.parent)?;
+            frame_for(inner, label, parent)
+        })
+        .flatten();
+        let is_active = active.as_deref() == Some(tab.as_str());
+        let frame = if is_active { frame } else { None };
+        state::with_view(inner.id, &tab, |entry| apply_frame(entry, frame));
+    }
+}
+
+fn build_webview(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    store: &objc2_web_kit::WKWebsiteDataStore,
+) -> Result<
+    (
+        Retained<WKWebView>,
+        Retained<NavigationDelegate>,
+        Retained<UiDelegate>,
+        Retained<DownloadDelegate>,
+    ),
+    BrowserError,
+> {
+    let mtm = MainThreadMarker::new().ok_or_else(|| BrowserError::unavailable("main-thread"))?;
+    let config = unsafe { WKWebViewConfiguration::new(mtm) };
+    unsafe {
+        config.setWebsiteDataStore(store);
+        let preferences = config.preferences();
+        preferences.setJavaScriptEnabled(true);
+        // Let the UI delegate see every popup request; it always returns nil
+        // and routes admitted link requests through Core as new tabs.
+        preferences.setJavaScriptCanOpenWindowsAutomatically(true);
+    }
+    let frame = CGRect {
+        origin: CGPoint { x: 0.0, y: 0.0 },
+        size: CGSize {
+            width: 1.0,
+            height: 1.0,
+        },
+    };
+    let webview =
+        unsafe { WKWebView::initWithFrame_configuration(mtm.alloc::<WKWebView>(), frame, &config) };
+    let download = DownloadDelegate::new(inner.clone(), tab.to_string(), mtm);
+    let navigation = NavigationDelegate::new(inner.clone(), tab.to_string(), download.clone(), mtm);
+    let ui = UiDelegate::new(inner.clone(), tab.to_string(), mtm);
+    unsafe {
+        webview.setNavigationDelegate(Some(ProtocolObject::from_ref(&*navigation)));
+        webview.setUIDelegate(Some(ProtocolObject::from_ref(&*ui)));
+        webview.setAllowsBackForwardNavigationGestures(true);
+    }
+    Ok((webview, navigation, ui, download))
+}
+
+fn load_url(webview: &WKWebView, url: &str) -> Result<(), BrowserError> {
+    let text = NSString::from_str(url);
+    let ns_url = NSURL::URLWithString(&text).ok_or_else(|| BrowserError::unavailable("url"))?;
+    let request = NSURLRequest::requestWithURL(&ns_url);
+    let _ = unsafe { webview.loadRequest(&request) };
+    Ok(())
+}
+
+fn set_zoom_factor(webview: &WKWebView, zoom: f64) {
+    unsafe {
+        if webview.respondsToSelector(objc2::sel!(setPageZoom:)) {
+            webview.setPageZoom(zoom);
+        } else {
+            webview.setMagnification(zoom);
+        }
+    }
+}
+
+fn hide_entry(entry: &mut ViewEntry) {
+    unsafe {
+        entry.webview.setHidden(true);
+    }
+}
+
+/// Main-thread body of `ensure_view`.
+pub(super) fn ensure_view_main(
+    inner: &Arc<PlatformInner>,
+    parent_raw: usize,
+    spec: ViewSpec,
+) -> Result<(), BrowserError> {
+    if inner.is_blocked() {
+        return Err(proxy_failed("network-blocked"));
+    }
+    if !inner.route_configured() {
+        return Err(proxy_failed("route-unset"));
+    }
+    let label = spec.window_label.clone();
+    let tab = spec.tab_id.clone();
+    let zoom = super::super::decide::clamp_zoom(spec.zoom)?;
+    let url = spec.url.clone();
+    if parent_view(parent_raw).is_none() {
+        return Err(not_found("window"));
+    }
+
+    if let Some((crashed, window_label)) = state::with_view(inner.id, &tab, |entry| {
+        (entry.runtime.crashed, entry.window_label.clone())
+    }) {
+        if !crashed {
+            if window_label != label {
+                return Err(BrowserError::stale_owner("tab-window"));
+            }
+            let target = state::with_view(inner.id, &tab, |entry| {
+                set_zoom_factor(&entry.webview, zoom);
+                entry.runtime.zoom = zoom;
+                let same = entry.runtime.uri == url
+                    || entry
+                        .runtime
+                        .pending_nav
+                        .as_ref()
+                        .is_some_and(|pending| pending.uri == url);
+                if !url.trim().is_empty() && !same {
+                    entry.runtime.pending_nav = Some(state::PendingNav {
+                        uri: url.clone(),
+                        method: "GET".to_string(),
+                        user_gesture: false,
+                    });
+                    entry.runtime.failed_load = false;
+                    entry.runtime.blocked_nav = false;
+                    Some(entry.webview.clone())
+                } else {
+                    None
+                }
+            })
+            .flatten();
+            if let Some(webview) = target {
+                load_url(&webview, &url)?;
+            }
+            return Ok(());
+        }
+        if let Some(entry) = state::remove_view(inner.id, &tab) {
+            destroy_entry(entry);
+            inner
+                .view_count
+                .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    let store_info = super::environment::ensure_store(inner)?;
+    inner.set_store_key(inner.route_key()?);
+    let (webview, navigation, ui, download) = build_webview(inner, &tab, &store_info.store)?;
+    if let Some(parent) = parent_view(parent_raw) {
+        parent.addSubview(&webview);
+    } else {
+        return Err(not_found("window"));
+    }
+    set_zoom_factor(&webview, zoom);
+    let frame = {
+        let parent = parent_view(parent_raw).ok_or_else(|| not_found("window"))?;
+        frame_for(inner, &label, parent)
+    };
+    if let Some(frame) = frame {
+        unsafe {
+            webview.setFrame(frame);
+        }
+    }
+    unsafe {
+        webview.setHidden(true);
+    }
+    let entry = ViewEntry {
+        tab_id: tab.clone(),
+        window_label: label.clone(),
+        parent: parent_raw,
+        webview: webview.clone(),
+        navigation_delegate: navigation,
+        ui_delegate: ui,
+        download_delegate: download,
+        runtime: ViewRuntime::new(zoom),
+    };
+    state::insert_view(inner.id, entry);
+    inner
+        .view_count
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut windows) = inner.windows.lock() {
+        let window = windows.entry(label.clone()).or_default();
+        if !window.tabs.contains(&tab) {
+            window.tabs.push(tab.clone());
+        }
+    }
+    if let Ok(mut map) = inner.tab_windows.lock() {
+        map.insert(tab.clone(), label);
+    }
+    if !url.trim().is_empty() {
+        state::with_view(inner.id, &tab, |entry| {
+            entry.runtime.pending_nav = Some(state::PendingNav {
+                uri: url.clone(),
+                method: "GET".to_string(),
+                user_gesture: false,
+            });
+        });
+        load_url(&webview, &url)?;
+    }
+    Ok(())
+}
+
+fn destroy_entry(entry: ViewEntry) {
+    unsafe {
+        entry.webview.stopLoading();
+        entry.webview.removeFromSuperview();
+    }
+    drop(entry);
+}
+
+pub(super) fn navigate_main(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    url: &str,
+) -> Result<(), BrowserError> {
+    let webview = state::with_view(inner.id, tab, |entry| {
+        if entry.runtime.crashed {
+            return Err(crashed_error());
+        }
+        entry.runtime.pending_nav = Some(state::PendingNav {
+            uri: url.to_string(),
+            method: "GET".to_string(),
+            user_gesture: false,
+        });
+        entry.runtime.failed_load = false;
+        entry.runtime.blocked_nav = false;
+        Ok(entry.webview.clone())
+    });
+    let webview = webview.ok_or_else(|| not_found("tab"))??;
+    load_url(&webview, url)
+}
+
+pub(super) fn navigation_action_main(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    action: &'static str,
+) -> Result<(), BrowserError> {
+    let webview = state::with_view(inner.id, tab, |entry| {
+        if entry.runtime.crashed {
+            return Err(crashed_error());
+        }
+        Ok(entry.webview.clone())
+    });
+    let webview = webview.ok_or_else(|| not_found("tab"))??;
+    unsafe {
+        match action {
+            "back" => {
+                let _ = webview.goBack();
+            }
+            "forward" => {
+                let _ = webview.goForward();
+            }
+            "reload" => {
+                let _ = webview.reload();
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn stop_main(inner: &Arc<PlatformInner>, tab: &str) -> Result<(), BrowserError> {
+    let webview = state::with_view(inner.id, tab, |entry| {
+        if entry.runtime.crashed {
+            None
+        } else {
+            Some(entry.webview.clone())
+        }
+    })
+    .ok_or_else(|| not_found("tab"))?;
+    if let Some(webview) = webview {
+        unsafe {
+            webview.stopLoading();
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn set_zoom_main(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    zoom: f64,
+) -> Result<(), BrowserError> {
+    state::with_view(inner.id, tab, |entry| {
+        set_zoom_factor(&entry.webview, zoom);
+        entry.runtime.zoom = zoom;
+        Ok(())
+    })
+    .unwrap_or_else(|| Err(not_found("tab")))
+}
+
+pub(super) fn focus_tab_main(
+    inner: &Arc<PlatformInner>,
+    label: &str,
+    tab: &str,
+) -> Result<(), BrowserError> {
+    state::with_view(inner.id, tab, |entry| {
+        if entry.window_label != label {
+            return Err(BrowserError::stale_owner("tab-window"));
+        }
+        if let Some(window) = entry.webview.window() {
+            unsafe {
+                window.makeFirstResponder(Some(&entry.webview));
+            }
+        }
+        Ok(())
+    })
+    .unwrap_or_else(|| Err(not_found("tab")))
+}
+
+pub(super) fn focus_shell_main(
+    inner: &Arc<PlatformInner>,
+    label: &str,
+) -> Result<(), BrowserError> {
+    let Some(tab) = state::window_tabs(inner.id, label).into_iter().next() else {
+        return Ok(());
+    };
+    let Some(parent_raw) = state::with_view(inner.id, &tab, |entry| entry.parent) else {
+        return Ok(());
+    };
+    let Some(parent) = parent_view(parent_raw) else {
+        return Ok(());
+    };
+    let Some(window) = parent.window() else {
+        return Ok(());
+    };
+    let ours: Vec<usize> = state::window_tabs(inner.id, label)
+        .iter()
+        .filter_map(|tab| {
+            state::with_view(inner.id, tab, |entry| {
+                Retained::as_ptr(&entry.webview) as usize
+            })
+        })
+        .collect();
+    let subviews = parent.subviews();
+    for index in 0..subviews.count() {
+        let view = subviews.objectAtIndex(index);
+        let pointer = Retained::as_ptr(&view) as usize;
+        if ours.contains(&pointer) {
+            continue;
+        }
+        window.makeFirstResponder(Some(&*view));
+        return Ok(());
+    }
+    let _ = window.makeFirstResponder(None);
+    Ok(())
+}
+
+pub(super) fn show_tab_main(
+    inner: &Arc<PlatformInner>,
+    label: &str,
+    tab: &str,
+) -> Result<(), BrowserError> {
+    let belongs = state::with_view(inner.id, tab, |entry| {
+        entry.window_label == label && !entry.runtime.crashed
+    })
+    .unwrap_or(false);
+    if !belongs {
+        return Err(not_found("tab"));
+    }
+    {
+        let mut windows = inner.windows.lock().map_err(|_| proxy_failed("window"))?;
+        let Some(window) = windows.get_mut(label) else {
+            return Err(not_found("window"));
+        };
+        window.suppressed = false;
+        window.active_tab = Some(tab.to_string());
+    }
+    apply_window_visibility(inner, label);
+    Ok(())
+}
+
+pub(super) fn hide_window_views_main(inner: &Arc<PlatformInner>, label: &str) {
+    let tabs = {
+        let Ok(mut windows) = inner.windows.lock() else {
+            return;
+        };
+        let Some(window) = windows.get_mut(label) else {
+            return;
+        };
+        window.suppressed = true;
+        window.tabs.clone()
+    };
+    for tab in tabs {
+        state::with_view(inner.id, &tab, |entry| hide_entry(entry));
+    }
+}
+
+pub(super) fn set_window_layout_main(inner: &Arc<PlatformInner>, label: &str) {
+    apply_window_visibility(inner, label);
+}
+
+pub(super) fn move_views_main(
+    inner: &Arc<PlatformInner>,
+    target_label: &str,
+    target_parent_raw: usize,
+    tabs: &[String],
+) -> Result<(), BrowserError> {
+    let target_exists = inner
+        .windows
+        .lock()
+        .map(|windows| windows.contains_key(target_label))
+        .unwrap_or(false);
+    if !target_exists {
+        return Err(not_found("window"));
+    }
+    let Some(target_parent) = parent_view(target_parent_raw) else {
+        return Err(not_found("window"));
+    };
+    let mut previous: Vec<(String, String)> = Vec::with_capacity(tabs.len());
+    for tab in tabs {
+        let found = state::with_view(inner.id, tab, |entry| {
+            if entry.runtime.crashed {
+                None
+            } else {
+                Some(entry.window_label.clone())
+            }
+        });
+        let Some(window_label) = found else {
+            return Err(not_found("tab"));
+        };
+        let Some(window_label) = window_label else {
+            return Err(crashed_error());
+        };
+        previous.push((tab.clone(), window_label));
+    }
+    for (tab, old_label) in previous {
+        let moved = state::with_view(inner.id, &tab, |entry| {
+            unsafe {
+                entry.webview.removeFromSuperview();
+                target_parent.addSubview(&entry.webview);
+                entry.webview.setHidden(true);
+            }
+            entry.window_label = target_label.to_string();
+            entry.parent = target_parent_raw;
+            Ok::<(), BrowserError>(())
+        });
+        match moved {
+            Some(Ok(())) => {}
+            Some(Err(error)) => return Err(error),
+            None => return Err(not_found("tab")),
+        }
+        if let Ok(mut windows) = inner.windows.lock() {
+            if let Some(old) = windows.get_mut(&old_label) {
+                old.tabs.retain(|id| id != &tab);
+                if old.active_tab.as_deref() == Some(tab.as_str()) {
+                    old.active_tab = None;
+                }
+            }
+            let target = windows.entry(target_label.to_string()).or_default();
+            if !target.tabs.contains(&tab) {
+                target.tabs.push(tab.clone());
+            }
+            target.suppressed = true;
+        }
+        if let Ok(mut map) = inner.tab_windows.lock() {
+            map.insert(tab.clone(), target_label.to_string());
+        }
+    }
+    for tab in tabs {
+        let frame = state::with_view(inner.id, tab, |entry| {
+            let parent = parent_view(entry.parent)?;
+            let frame = frame_for(inner, target_label, parent);
+            if let Some(frame) = frame {
+                unsafe {
+                    entry.webview.setFrame(frame);
+                }
+            }
+            Some(())
+        })
+        .flatten();
+        let _ = frame;
+    }
+    Ok(())
+}
+
+pub(super) fn destroy_view_main(inner: &Arc<PlatformInner>, tab: &str) {
+    let Some(entry) = state::remove_view(inner.id, tab) else {
+        return;
+    };
+    let label = entry.window_label.clone();
+    destroy_entry(entry);
+    inner
+        .view_count
+        .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut windows) = inner.windows.lock() {
+        if let Some(window) = windows.get_mut(&label) {
+            window.tabs.retain(|id| id != tab);
+            if window.active_tab.as_deref() == Some(tab) {
+                window.active_tab = None;
+            }
+        }
+    }
+    if let Ok(mut map) = inner.tab_windows.lock() {
+        map.remove(tab);
+    }
+}
+
+pub(super) fn destroy_window_main(inner: &Arc<PlatformInner>, label: &str) {
+    for entry in state::take_window_views(inner.id, label) {
+        let tab = entry.tab_id.clone();
+        destroy_entry(entry);
+        inner
+            .view_count
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        if let Ok(mut map) = inner.tab_windows.lock() {
+            map.remove(&tab);
+        }
+    }
+    if let Ok(mut windows) = inner.windows.lock() {
+        windows.remove(label);
+    }
+    if let Ok(mut layouts) = inner.layouts.lock() {
+        layouts.remove(label);
+    }
+}
+
+pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), BrowserError> {
+    super::downloads::engine_cancel_all();
+    for entry in state::drain_driver(inner.id) {
+        destroy_entry(entry);
+    }
+    inner
+        .view_count
+        .store(0, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut windows) = inner.windows.lock() {
+        for window in windows.values_mut() {
+            window.tabs.clear();
+            window.active_tab = None;
+        }
+    }
+    if let Ok(mut map) = inner.tab_windows.lock() {
+        map.clear();
+    }
+    Ok(())
+}
+
+pub(super) fn held_views_main(inner: &Arc<PlatformInner>, tabs: &[String]) -> Vec<String> {
+    let live = state::view_tabs(inner.id);
+    tabs.iter()
+        .filter(|tab| live.iter().any(|live| live == *tab))
+        .cloned()
+        .collect()
+}

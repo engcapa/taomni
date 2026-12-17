@@ -26,6 +26,7 @@ export type AppCommand =
   | "mail-unified"
   | "mfa"
   | "calculator"
+  | "browser"
   | "settings"
   | "help"
   | "toggle-xserver"

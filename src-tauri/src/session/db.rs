@@ -77,6 +77,8 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
     crate::database::query_workspace::init_query_workspace_tables(conn)?;
     crate::database::saved_queries::init_saved_query_tables(conn)?;
     crate::history_privacy::migrate(conn)?;
+    // Browser bookmarks/preferences live in the main database (backed up with it).
+    crate::browser::store::init_tables(conn)?;
 
     Ok(())
 }

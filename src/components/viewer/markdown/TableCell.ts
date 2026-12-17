@@ -1,4 +1,5 @@
 import type { EditorView } from "@codemirror/view";
+import { isMailtoHref, isWebLinkHref, openWebLink } from "../../../lib/browser/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 import { enhanceMarkdown, markdownFragment } from "./markdownRender";
 import type { MarkdownWidgetContext, WidgetEdit } from "./markdownWidgetContext";
@@ -28,9 +29,17 @@ export class TableCell {
       event.preventDefault();
       event.stopPropagation();
       const href = anchor.getAttribute("href") || "";
-      if (/^(https?:|mailto:)/i.test(href)) void openExternalUrl(href).catch((error: unknown) => {
-        if (!this.destroyed) options.context.onError(String(error));
-      });
+      if (isMailtoHref(href)) {
+        void openExternalUrl(href).catch((error: unknown) => {
+          if (!this.destroyed) options.context.onError(String(error));
+        });
+        return;
+      }
+      if (isWebLinkHref(href)) {
+        void openWebLink({ href, source: "markdown" }).then((result) => {
+          if (!result.ok && !this.destroyed) options.context.onError(result.error);
+        });
+      }
     };
     this.sync();
     if (options.context.readOnly) return;

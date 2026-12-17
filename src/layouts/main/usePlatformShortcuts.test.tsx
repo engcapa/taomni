@@ -68,6 +68,20 @@ it("keeps the rail-only Explorer surface collapsed on Ctrl+B and restores the to
   expect(useAppStore.getState().sidebarCollapsed).toBe(true);
 });
 
+it("keeps Browser rail-only on Ctrl+B and restores the toggle afterwards", () => {
+  render(<Surface />);
+  act(() => useAppStore.setState({ activeSideTab: "browser", sidebarCollapsed: true, sessionsSidebarCollapsed: false }));
+
+  fireEvent.keyDown(document.body, { ctrlKey: true, key: "b", code: "KeyB" });
+  expect(useAppStore.getState().sidebarCollapsed).toBe(true);
+  expect(useAppStore.getState().sessionsSidebarCollapsed).toBe(false);
+
+  act(() => useAppStore.getState().setActiveSideTab("sessions"));
+  expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+  fireEvent.keyDown(document.body, { ctrlKey: true, key: "b", code: "KeyB" });
+  expect(useAppStore.getState().sidebarCollapsed).toBe(true);
+});
+
 it("yields Ctrl+B inside an editable grid so worksheet formatting shortcuts handle it", () => {
   const { container } = render(<>
     <Surface />

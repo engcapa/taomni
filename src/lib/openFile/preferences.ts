@@ -32,6 +32,10 @@ export const DEFAULT_FILE_OPEN_PREFERENCES: FileOpenPreferences = {
 };
 
 const VALID_HANDLERS = new Set<string>(["taomni", "notepad", "workspace", "system", "taoffice"]);
+// Legacy local-HTML policy fields. Kept readable for the one-time migration to
+// the browser preference service and for version rollback; new UI writes only
+// file associations and the remaining File Open settings.
+const LEGACY_HTML_KEYS = ["htmlNetwork", "htmlScripts", "htmlProxyMode", "htmlCustomProxy"] as const;
 
 function validated(value: Partial<FileOpenPreferences>): FileOpenPreferences {
   const defaults = DEFAULT_FILE_OPEN_PREFERENCES;
@@ -64,12 +68,41 @@ export function officeOpenBytes(): number {
   return useFileOpenPreferences.getState().officeOpenMiB * 1024 * 1024;
 }
 export function setFileOpenPreferences(patch: Partial<FileOpenPreferences>): void {
-  const next = validated({ ...useFileOpenPreferences.getState(), ...patch });
-  localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, JSON.stringify(next));
+  const current = useFileOpenPreferences.getState();
+  const existing = readStoredRaw();
+  const touchesLegacy = LEGACY_HTML_KEYS.some((key) => key in patch);
+  let next = validated({ ...current, ...patch });
+  if (!touchesLegacy && existing && LEGACY_HTML_KEYS.some((key) => key in existing)) {
+    // Unrelated File Open edits must not overwrite legacy HTML values that the
+    // browser migration or a version rollback still needs to read.
+    const legacy = validated(existing as Partial<FileOpenPreferences>);
+    next = { ...next, htmlNetwork: legacy.htmlNetwork, htmlScripts: legacy.htmlScripts, htmlProxyMode: legacy.htmlProxyMode, htmlCustomProxy: legacy.htmlCustomProxy };
+  }
+  const stored: Record<string, unknown> = { ...next };
+  const keepLegacy = touchesLegacy || Boolean(existing && LEGACY_HTML_KEYS.some((key) => key in existing));
+  if (!keepLegacy) for (const key of LEGACY_HTML_KEYS) delete stored[key];
+  localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, JSON.stringify(stored));
   useFileOpenPreferences.setState(next, true);
 }
 export function resetFileOpenPreferences(): void {
-  setFileOpenPreferences({ ...DEFAULT_FILE_OPEN_PREFERENCES, associations: {} });
+  // Reset file associations and other File Open settings while keeping any
+  // legacy HTML policy values in place for migration/rollback.
+  const existing = readStoredRaw();
+  const legacy = existing && LEGACY_HTML_KEYS.some((key) => key in existing)
+    ? LEGACY_HTML_KEYS.reduce<Partial<FileOpenPreferences>>((fields, key) => {
+        (fields as Record<string, unknown>)[key] = existing[key];
+        return fields;
+      }, {})
+    : {};
+  setFileOpenPreferences({ ...DEFAULT_FILE_OPEN_PREFERENCES, associations: {}, ...legacy });
+}
+function readStoredRaw(): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(FILE_OPEN_PREFERENCES_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch { return null; }
 }
 if (typeof window !== "undefined") window.addEventListener("storage", (event) => {
   if (event.key === FILE_OPEN_PREFERENCES_KEY || event.key === null) useFileOpenPreferences.setState(read(), true);

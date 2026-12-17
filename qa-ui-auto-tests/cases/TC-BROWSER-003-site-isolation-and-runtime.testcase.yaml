@@ -1,0 +1,140 @@
+id: TC-BROWSER-003
+title: Native site isolation, permission denial and runtime failure boundaries
+description: >-
+  AC-03. Native-only. A controlled page proves the remote WebKitGTK view has no
+  Tauri IPC, no injected window.ipc, no parent access and no shell storage; device
+  permissions are denied; reserved app addresses and external schemes are rejected
+  in place; a refused navigation shows the trusted retryable error view and a
+  later safe navigation still works. Engine crash injection and a second profile
+  are recorded as unverified where the local harness has no fixture.
+modes: [native]
+covers: [F-BROWSER-1, F-EXPLORER-1]
+tags: [p0, browser, native, isolation, security]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-FBK-03, UI-PAT-14]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-003
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/isolation
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Isolation OK
+- assert_file_contains:
+    path: ${fixture.browser_site_log}
+    contains: '&ok=true'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/permissions
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Permissions Blocked
+- assert_file_contains:
+    path: ${fixture.browser_site_log}
+    contains: '"path": "/permission-report"'
+- assert_file_contains:
+    path: ${fixture.browser_site_log}
+    contains: 'geo=denied'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: http://tauri.localhost/
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-address-error"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Escape
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: mailto:test@example.com
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-address-error"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Escape
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: https://127.0.0.1:${fixture.browser_site_closed_port}/
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for: '[data-testid="browser-error"]'
+- assert_visible: '[data-testid="browser-retry"]'
+- assert_not_visible: '[data-testid="browser-error-ignore"]'
+- click: '[data-testid="browser-retry"]'
+- wait_for: '[data-testid="browser-error"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- assert_no_runtime_errors: null
+- screenshot: browser-native-isolation.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard: [UI-PAT-14]
+    requirement: The remote page has no Tauri IPC, no injected window.ipc, no parent access and no shell storage, while permitted HTTP navigation still commits.
+    actions: [6, 7]
+    checkpoints:
+    - {step: 8, expectation: 'The page reports Isolation OK only after all isolation probes pass.'}
+    - {step: 9, expectation: 'The controlled origin received the ok=true isolation report.'}
+    results: [8, 9]
+  - id: R2
+    ui_standard: [UI-FBK-03]
+    requirement: Device permission requests are denied by default, and reserved app addresses and external schemes are rejected in place without changing tabs.
+    actions: [10, 11, 15, 16, 20, 21]
+    checkpoints:
+    - {step: 12, expectation: 'The permissions probe page commits with its final title.'}
+    - {step: 13, expectation: 'The origin received the permission-report request.'}
+    - {step: 14, expectation: 'Geolocation was denied rather than granted.'}
+    - {step: 17, expectation: 'The reserved app origin shows an inline address error.'}
+    - {step: 18, expectation: 'No tab was created or changed for the reserved address.'}
+    - {step: 22, expectation: 'The mailto scheme shows an inline address error.'}
+    - {step: 23, expectation: 'No tab was created or changed for the external scheme.'}
+    results: [12, 13, 14, 17, 18, 22, 23]
+  - id: R3
+    ui_standard: [UI-FBK-03]
+    requirement: A failed native navigation shows the trusted retryable error without an ignore-certificate action, and a later safe navigation works.
+    actions: [25, 26, 30, 32, 33]
+    checkpoints:
+    - {step: 27, expectation: 'The refused navigation shows the trusted error view.'}
+    - {step: 28, expectation: 'The trusted error view offers retry.'}
+    - {step: 29, expectation: 'No ignore-certificate action is presented.'}
+    - {step: 31, expectation: 'Retrying still reports an error instead of silently bypassing policy.'}
+    - {step: 34, expectation: 'A later permitted HTTP navigation commits normally.'}
+    results: [27, 28, 29, 31, 34]
+  visual:
+  - check: Error view and permission-denied notice are legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; automated steps own functional assertions.
+  native:
+  - check: Engine crash injection, TLS certificate failure and a second browser profile remain unverified locally.
+    method: manual
+    reason: The local harness has no controlled TLS certificate or engine-crash fixture; the refused-connection error path is automated here.

@@ -91,3 +91,54 @@ def step_assert_file_contains(ctx: StepContext, args: Any) -> None:
 
     _report_root_path(ctx, args, "assert_file_contains")
     _assert_file_contains(ctx, args)  # type: ignore[arg-type]
+
+def _report_file(ctx: StepContext, args: Any, name: str) -> Path:
+    if not isinstance(args, dict) or "path" not in args:
+        raise StepError(f"{name}: expected {{path, ...}}")
+    root = ctx.case_dir.parent.resolve()
+    target = Path(str(args["path"])).expanduser().resolve()
+    if not target.is_relative_to(root):
+        raise StepError(f"{name}: browser mode reads only inside the report root {root}")
+    return target
+
+
+@verb("assert_file_absent")
+def step_assert_file_absent(ctx: StepContext, args: Any) -> None:
+    """The path must not exist (a marker written only by the action under test)."""
+    if ctx.dry_run:
+        return
+    target = _report_file(ctx, args, "assert_file_absent")
+    timeout = float(args.get("timeout_sec", 5))
+    deadline = time.monotonic() + timeout
+    while True:
+        if not target.exists():
+            return
+        if time.monotonic() >= deadline:
+            raise StepError(f"assert_file_absent failed: {target} exists")
+        time.sleep(0.1)
+
+
+@verb("assert_file_not_contains")
+def step_assert_file_not_contains(ctx: StepContext, args: Any) -> None:
+    """The file may exist (empty or with earlier records) but must not contain text."""
+    if ctx.dry_run:
+        return
+    if not isinstance(args, dict) or "contains" not in args:
+        raise StepError("assert_file_not_contains: expected {path, contains}")
+    target = _report_file(ctx, args, "assert_file_not_contains")
+    expected = str(args["contains"])
+    timeout = float(args.get("timeout_sec", 5))
+    deadline = time.monotonic() + timeout
+    state = "not read"
+    while True:
+        try:
+            body = target.read_text(encoding="utf-8", errors="replace")
+        except (FileNotFoundError, PermissionError) as exc:
+            state = f"{type(exc).__name__}: {exc}"
+        else:
+            if expected not in body:
+                return
+            state = f"len={len(body)}"
+        if time.monotonic() >= deadline:
+            raise StepError(f"assert_file_not_contains failed: {target} ({state}) contains {expected!r}")
+        time.sleep(0.2)

@@ -32,7 +32,9 @@
       },
       "uniqueItems": true
     },
-    "ui_standard": {"$ref": "#/$defs/ui_standard"},
+    "ui_standard": {
+      "$ref": "#/$defs/ui_standard"
+    },
     "tags": {
       "type": "array",
       "items": {
@@ -146,12 +148,13 @@
           "file_open_files",
           "markdown_quality",
           "markdown_drawio",
-        "markdown_drawio_roundtrip",
-        "markdown_remote_images",
-        "markdown_missing_assets",
+          "markdown_drawio_roundtrip",
+          "markdown_remote_images",
+          "markdown_missing_assets",
           "markdown_testing",
           "file_open_mail",
           "html_network_test",
+          "browser_site",
           "file_open_entries",
           "markdown_native",
           "file_open_raster",
@@ -203,7 +206,8 @@
           "release_build_required",
           "rdp_baseline_required",
           "rdp_audio_required",
-          "xrdp_server_required"
+          "xrdp_server_required",
+          "browser_system_proxy"
         ]
       },
       "uniqueItems": true
@@ -286,7 +290,9 @@
                 "type": "string",
                 "minLength": 1
               },
-              "ui_standard": {"$ref": "#/$defs/ui_standard"},
+              "ui_standard": {
+                "$ref": "#/$defs/ui_standard"
+              },
               "requirement": {
                 "type": "string",
                 "minLength": 1
@@ -404,7 +410,10 @@
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": {"type": "string", "pattern": "^UI-[A-Z0-9]+-[0-9]{2}[a-z]?$"}
+      "items": {
+        "type": "string",
+        "pattern": "^UI-[A-Z0-9]+-[0-9]{2}[a-z]?$"
+      }
     },
     "language_startup_counts": {
       "type": "object",
@@ -452,15 +461,28 @@
         "mail_multi_instance_probe": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["data_root", "storage_root", "expected"],
+          "required": [
+            "data_root",
+            "storage_root",
+            "expected"
+          ],
           "properties": {
-            "data_root": {"type": "string"},
-            "storage_root": {"type": "string"},
-            "expected": {"type": "string"}
+            "data_root": {
+              "type": "string"
+            },
+            "storage_root": {
+              "type": "string"
+            },
+            "expected": {
+              "type": "string"
+            }
           }
         },
         "servers_multi_instance_probe": {
-          "type": ["object", "null"],
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
           "properties": {}
         },
@@ -472,10 +494,20 @@
             "expected"
           ],
           "if": {
-            "required": ["kind"],
-            "properties": {"kind": {"const": "worker"}}
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "worker"
+              }
+            }
           },
-          "then": {"required": ["active"]},
+          "then": {
+            "required": [
+              "active"
+            ]
+          },
           "properties": {
             "root": {
               "type": "string"
@@ -491,7 +523,9 @@
                 "worker"
               ]
             },
-            "active": {"type": "boolean"},
+            "active": {
+              "type": "boolean"
+            },
             "full": {
               "type": "object",
               "additionalProperties": {
@@ -509,7 +543,9 @@
             "include_mail": {
               "type": "boolean"
             },
-            "empty_live": {"type": "boolean"},
+            "empty_live": {
+              "type": "boolean"
+            },
             "partial_files": {
               "type": "integer",
               "minimum": 0
@@ -561,35 +597,129 @@
             }
           }
         },
-        "native_about": { "type": "null" },
+        "native_about": {
+          "type": "null"
+        },
         "native_menu": {
           "type": "object",
-          "oneOf": [{"required": ["path"]}, {"required": ["action"]}],
-          "anyOf": [{"required": ["enabled"]}, {"required": ["checked"]}],
-          "if": {"required": ["activate"], "properties": {"activate": {"const": true}}},
-          "then": {"required": ["enabled"], "properties": {"enabled": {"const": true}}},
+          "oneOf": [
+            {
+              "required": [
+                "path"
+              ]
+            },
+            {
+              "required": [
+                "action"
+              ]
+            }
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "enabled"
+              ]
+            },
+            {
+              "required": [
+                "checked"
+              ]
+            }
+          ],
+          "if": {
+            "required": [
+              "activate"
+            ],
+            "properties": {
+              "activate": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          },
           "properties": {
-            "path": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "integer", "minimum": 0 } },
-            "action": { "type": "string", "minLength": 1 },
-            "enabled": { "type": "boolean" },
-            "checked": { "type": "boolean" },
-            "activate": { "type": "boolean" }
+            "path": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "action": {
+              "type": "string",
+              "minLength": 1
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "checked": {
+              "type": "boolean"
+            },
+            "activate": {
+              "type": "boolean"
+            }
           },
           "additionalProperties": false
         },
-        "updater_fixture_mode": { "enum": ["correct", "broken", "slow"] },
-        "updater_release": { "enum": [1, 2] },
-        "assert_updater_installed": { "enum": ["aarch64", "x86_64"] },
-        "assert_updater_unchanged": { "type": "null" },
+        "updater_fixture_mode": {
+          "enum": [
+            "correct",
+            "broken",
+            "slow"
+          ]
+        },
+        "updater_release": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "assert_updater_installed": {
+          "enum": [
+            "aarch64",
+            "x86_64"
+          ]
+        },
+        "assert_updater_unchanged": {
+          "type": "null"
+        },
         "assert_updater_progress": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["min", "max"],
+          "required": [
+            "min",
+            "max"
+          ],
           "properties": {
-            "min": { "type": "integer", "minimum": 0, "maximum": 100 },
-            "max": { "type": "integer", "minimum": 0, "maximum": 100 },
-            "seconds": { "type": "number", "minimum": 0.1, "maximum": 30 },
-            "old_transfer_done": { "type": "boolean" }
+            "min": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 30
+            },
+            "old_transfer_done": {
+              "type": "boolean"
+            }
           }
         },
         "open": {
@@ -637,154 +767,695 @@
         "hover": {
           "$ref": "#/$defs/hover_arg"
         },
-        "control_wheel": {"type":"object","additionalProperties":false,"required":["selector","direction"],"properties":{"selector":{"type":"string","minLength":1},"direction":{"enum":["up","down"]}}},
+        "control_wheel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selector",
+            "direction"
+          ],
+          "properties": {
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "direction": {
+              "enum": [
+                "up",
+                "down"
+              ]
+            }
+          }
+        },
         "drag_to": {
           "$ref": "#/$defs/drag_arg"
         },
-        "viewer_raster": {"oneOf": [{"type": "object", "additionalProperties": false, "required": ["action", "deltaY"], "properties": {"action": {"const": "wheel"}, "deltaY": {"type": "integer", "minimum": -1200, "maximum": 1200, "not": {"const": 0}}}}, {"type": "object", "additionalProperties": false, "required": ["action", "kind"], "properties": {"action": {"const": "clipboard"}, "kind": {"enum": ["image", "path"]}}}]},
-        "show_explorer_preview": {"type": "null", "description": "Idempotent real active Explorer toolbar action: when preview hidden click cmd-preview once then require visible; never changes product state directly."},
-        "native_file_dialog": {"type": "object","additionalProperties": false,"required": ["kind","action"],"properties": {"kind": {"enum": ["save","open","folder"]},"action": {"enum": ["choose","cancel"]},"path": {"type": "string","minLength": 1},"trigger": {"$ref": "#/$defs/selector"},"title": {"type": "string","minLength": 1}}},
-        "native_copy": {"type": "object","additionalProperties": false,"required": ["selector"],"properties": {"selector": {"$ref": "#/$defs/selector"}}},
-        "native_paste": {"type": "object","additionalProperties": false,"required": ["selector"],"properties": {"selector": {"$ref": "#/$defs/selector"}}},
-        "assert_markdown_artifact": {"type": "object","additionalProperties": false,"required": ["kind","path","source"],"properties": {"kind": {"enum": ["source","pasted-image","html","png","docx","markdown","absent"]},"path": {"type": "string","minLength": 1},"source": {"type": "string","minLength": 1},"timeout_sec": {"type": "number","minimum": 0,"maximum": 60}}},
-        "html_preview_click": {"type": "object","additionalProperties": false,"required": ["target"],"properties": {"target": {"enum": ["next","external","spoof-invalid","spoof-valid","slow","security"]}}},
-        "drawio_geometry": {"type": "null"},
+        "viewer_raster": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action",
+                "deltaY"
+              ],
+              "properties": {
+                "action": {
+                  "const": "wheel"
+                },
+                "deltaY": {
+                  "type": "integer",
+                  "minimum": -1200,
+                  "maximum": 1200,
+                  "not": {
+                    "const": 0
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action",
+                "kind"
+              ],
+              "properties": {
+                "action": {
+                  "const": "clipboard"
+                },
+                "kind": {
+                  "enum": [
+                    "image",
+                    "path"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "show_explorer_preview": {
+          "type": "null",
+          "description": "Idempotent real active Explorer toolbar action: when preview hidden click cmd-preview once then require visible; never changes product state directly."
+        },
+        "native_file_dialog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "action"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "save",
+                "open",
+                "folder"
+              ]
+            },
+            "action": {
+              "enum": [
+                "choose",
+                "cancel"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "trigger": {
+              "$ref": "#/$defs/selector"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "native_copy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selector"
+          ],
+          "properties": {
+            "selector": {
+              "$ref": "#/$defs/selector"
+            }
+          }
+        },
+        "native_paste": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selector"
+          ],
+          "properties": {
+            "selector": {
+              "$ref": "#/$defs/selector"
+            }
+          }
+        },
+        "assert_markdown_artifact": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "source"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "source",
+                "pasted-image",
+                "html",
+                "png",
+                "docx",
+                "markdown",
+                "absent"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60
+            }
+          }
+        },
+        "html_preview_click": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "target"
+          ],
+          "properties": {
+            "target": {
+              "enum": [
+                "next",
+                "external",
+                "spoof-invalid",
+                "spoof-valid",
+                "slow",
+                "security"
+              ]
+            }
+          }
+        },
+        "drawio_geometry": {
+          "type": "null"
+        },
         "assert_craft_menu_language": {
           "type": "object",
-          "required": ["editor", "language"],
+          "required": [
+            "editor",
+            "language"
+          ],
           "properties": {
-            "editor": {"enum": ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"]},
-            "language": {"enum": ["en", "zh-CN"]}
+            "editor": {
+              "enum": [
+                "wordcraft",
+                "gridcraft",
+                "deckcraft",
+                "pdfcraft"
+              ]
+            },
+            "language": {
+              "enum": [
+                "en",
+                "zh-CN"
+              ]
+            }
           },
           "additionalProperties": false
         },
-        "assert_craft_ribbon_layout": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},
-        "assert_office_startup": {"enum": ["cold", "word", "word-shared"]},
-        "assert_craft_system_font": {"enum": ["wordcraft", "deckcraft", "deckcraft-reopen", "wordcraft-implicit", "wordcraft-local-sample", "gridcraft", "pdfcraft"]},
-        "craft_save": {"enum": ["wordcraft", "gridcraft", "deckcraft", "shortcut", "copy"]},
-        "craft_edit": {"enum": ["wordcraft", "gridcraft", "deckcraft", "wordcraft-second", "gridcraft-second"]},
-        "craft_ribbon_menu": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},
-        "craft_open_document": {"enum": ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"]},
-        "craft_canvas_point": {
-          "type": "object", "additionalProperties": false, "required": ["x", "y"],
-          "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "action": {"enum": ["click", "double", "hover"]}}
+        "assert_craft_ribbon_layout": {
+          "enum": [
+            "wordcraft",
+            "gridcraft",
+            "deckcraft"
+          ]
         },
-        "craft_canvas_paste": {"type": "string", "minLength": 1},
-        "craft_canvas_keys": {
-          "type": "object", "additionalProperties": false, "required": ["keys"],
+        "assert_office_startup": {
+          "enum": [
+            "cold",
+            "word",
+            "word-shared"
+          ]
+        },
+        "assert_craft_system_font": {
+          "enum": [
+            "wordcraft",
+            "deckcraft",
+            "deckcraft-reopen",
+            "wordcraft-implicit",
+            "wordcraft-local-sample",
+            "gridcraft",
+            "pdfcraft"
+          ]
+        },
+        "craft_save": {
+          "enum": [
+            "wordcraft",
+            "gridcraft",
+            "deckcraft",
+            "shortcut",
+            "copy"
+          ]
+        },
+        "craft_edit": {
+          "enum": [
+            "wordcraft",
+            "gridcraft",
+            "deckcraft",
+            "wordcraft-second",
+            "gridcraft-second"
+          ]
+        },
+        "craft_ribbon_menu": {
+          "enum": [
+            "wordcraft",
+            "gridcraft",
+            "deckcraft"
+          ]
+        },
+        "craft_open_document": {
+          "enum": [
+            "wordcraft",
+            "gridcraft",
+            "deckcraft",
+            "pdfcraft"
+          ]
+        },
+        "craft_canvas_point": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "x",
+            "y"
+          ],
           "properties": {
-            "keys": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-            "macos_keys": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+            "x": {
+              "type": "integer"
+            },
+            "y": {
+              "type": "integer"
+            },
+            "action": {
+              "enum": [
+                "click",
+                "double",
+                "hover"
+              ]
+            }
+          }
+        },
+        "craft_canvas_paste": {
+          "type": "string",
+          "minLength": 1
+        },
+        "craft_canvas_keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "keys"
+          ],
+          "properties": {
+            "keys": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "macos_keys": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         },
         "assert_craft_canvas_text": {
-          "type": "object", "additionalProperties": false, "required": ["name"],
-          "oneOf": [{"required": ["contains"]}, {"required": ["pattern"]}],
-          "not": {"required": ["region", "relative_region"]},
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "contains"
+              ]
+            },
+            {
+              "required": [
+                "pattern"
+              ]
+            }
+          ],
+          "not": {
+            "required": [
+              "region",
+              "relative_region"
+            ]
+          },
           "properties": {
             "relative_region": {
-              "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height"],
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
               "description": "Fraction of the Craft frame, measured from its top left.",
               "properties": {
-                "x": {"type": "number", "minimum": 0, "exclusiveMaximum": 1},
-                "y": {"type": "number", "minimum": 0, "exclusiveMaximum": 1},
-                "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
-                "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 1
+                },
+                "width": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                },
+                "height": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                }
               }
             },
-            "contains": {"type": "string", "minLength": 1},
-            "pattern": {"type": "string", "minLength": 1},
-            "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
-            "language": {"enum": ["eng", "chi_sim"]},
+            "contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "pattern": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9-]+$"
+            },
+            "language": {
+              "enum": [
+                "eng",
+                "chi_sim"
+              ]
+            },
             "region": {
-              "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height"],
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
               "description": "Optional rectangle in Craft frame CSS pixels. Negative coordinates use the right or bottom frame edge.",
               "properties": {
-                "x": {"type": "integer"}, "y": {"type": "integer"},
-                "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1
+                }
               }
             }
           }
         },
         "click_craft_canvas_text": {
-          "not": {"required": ["region", "relative_region"]},
-          "type": "object", "additionalProperties": false, "required": ["contains", "name"],
+          "not": {
+            "required": [
+              "region",
+              "relative_region"
+            ]
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contains",
+            "name"
+          ],
           "properties": {
-            "contains": {"type": "string", "minLength": 1},
-            "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
-            "language": {"enum": ["eng", "chi_sim"]},
-            "relative_region": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text/properties/relative_region"},
-            "region": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text/properties/region"},
-            "action": {"enum": ["click", "double"]},
-            "occurrence": {"enum": ["unique", "first", "last"]},
+            "contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9-]+$"
+            },
+            "language": {
+              "enum": [
+                "eng",
+                "chi_sim"
+              ]
+            },
+            "relative_region": {
+              "$ref": "#/$defs/step/properties/assert_craft_canvas_text/properties/relative_region"
+            },
+            "region": {
+              "$ref": "#/$defs/step/properties/assert_craft_canvas_text/properties/region"
+            },
+            "action": {
+              "enum": [
+                "click",
+                "double"
+              ]
+            },
+            "occurrence": {
+              "enum": [
+                "unique",
+                "first",
+                "last"
+              ]
+            },
             "offset": {
-              "type": "object", "additionalProperties": false, "required": ["dx", "dy"],
-              "properties": {"dx": {"type": "integer"}, "dy": {"type": "integer"}}
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "dx",
+                "dy"
+              ],
+              "properties": {
+                "dx": {
+                  "type": "integer"
+                },
+                "dy": {
+                  "type": "integer"
+                }
+              }
             }
           }
         },
-        "pdfcraft_insert_page": {"type": "null"},
+        "pdfcraft_insert_page": {
+          "type": "null"
+        },
         "assert_pdfcraft_state": {
-          "type": "object", "minProperties": 1, "additionalProperties": false,
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
           "properties": {
-            "name": {"type": "string", "minLength": 1},
-            "page_count": {"type": "integer", "minimum": 1},
-            "dirty": {"type": "boolean"},
-            "page": {"type": "integer", "minimum": 1},
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "page_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "dirty": {
+              "type": "boolean"
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 1
+            },
             "selected_pages": {
-              "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
             },
             "target_pages": {
-              "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
             },
-            "organize": {"type": "boolean"},
-            "composer_open": {"type": "boolean"},
-            "palette_open": {"type": "boolean"},
-            "text_ready": {"type": "boolean"},
-            "text_selected": {"type": "boolean"},
-            "quick_tool": {"type": "string", "minLength": 1},
-            "zoom_percent": {"type": "integer", "minimum": 1},
-            "fit": {"type": "string", "minLength": 1},
-            "layout": {"type": "string", "minLength": 1},
-            "dialog": {"type": ["string", "null"]},
-            "dialog_open": {"type": "boolean"}
+            "organize": {
+              "type": "boolean"
+            },
+            "composer_open": {
+              "type": "boolean"
+            },
+            "palette_open": {
+              "type": "boolean"
+            },
+            "text_ready": {
+              "type": "boolean"
+            },
+            "text_selected": {
+              "type": "boolean"
+            },
+            "quick_tool": {
+              "type": "string",
+              "minLength": 1
+            },
+            "zoom_percent": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "fit": {
+              "type": "string",
+              "minLength": 1
+            },
+            "layout": {
+              "type": "string",
+              "minLength": 1
+            },
+            "dialog": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dialog_open": {
+              "type": "boolean"
+            }
           }
         },
         "drag_pdfcraft_page": {
-          "type": "object", "additionalProperties": false, "required": ["page", "from", "to"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "page",
+            "from",
+            "to"
+          ],
           "properties": {
-            "page": {"type": "integer", "minimum": 1},
+            "page": {
+              "type": "integer",
+              "minimum": 1
+            },
             "from": {
-              "type": "object", "additionalProperties": false, "required": ["x", "y"],
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
               "properties": {
-                "x": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
-                "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+                "x": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                }
               }
             },
             "to": {
-              "type": "object", "additionalProperties": false, "required": ["x", "y"],
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
               "properties": {
-                "x": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
-                "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+                "x": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                }
               }
             }
           }
         },
         "click_pdfcraft_page": {
-          "type": "object", "additionalProperties": false, "required": ["page", "x", "y"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "page",
+            "x",
+            "y"
+          ],
           "properties": {
-            "page": {"type": "integer", "minimum": 1},
-            "x": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
-            "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
-            "action": {"enum": ["click", "double"]}
+            "page": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "x": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "y": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "action": {
+              "enum": [
+                "click",
+                "double"
+              ]
+            }
           }
         },
-        "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "layout-tab", "home-tab", "review-tab", "reading", "landscape"]},
+        "assert_wordcraft_view": {
+          "enum": [
+            "editor",
+            "file",
+            "view-tab",
+            "layout-tab",
+            "home-tab",
+            "review-tab",
+            "reading",
+            "landscape"
+          ]
+        },
         "craft_toolbar_open_command": {
-          "type": "object", "additionalProperties": false, "required": ["editor", "action"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "editor",
+            "action"
+          ],
           "properties": {
-            "editor": {"enum": ["wordcraft", "deckcraft"]},
-            "action": {"enum": ["add", "assert"]}
+            "editor": {
+              "enum": [
+                "wordcraft",
+                "deckcraft"
+              ]
+            },
+            "action": {
+              "enum": [
+                "add",
+                "assert"
+              ]
+            }
           }
         },
         "assert_wordcraft_layout": {
@@ -792,56 +1463,157 @@
           "minProperties": 1,
           "additionalProperties": false,
           "properties": {
-            "page_count": {"type": "integer", "minimum": 1},
-            "caret_page": {"type": "integer", "minimum": 1},
+            "page_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "caret_page": {
+              "type": "integer",
+              "minimum": 1
+            },
             "paper_pt": {
               "type": "array",
               "minItems": 1,
-              "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}}
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
             },
             "blank_pages": {
               "type": "array",
-              "items": {"type": "integer", "minimum": 1}
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
             },
             "page_numbers": {
               "type": "array",
               "minItems": 1,
-              "items": {"type": "integer", "minimum": 1}
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
             },
-            "zoom": {"type": "number", "exclusiveMinimum": 0}
+            "zoom": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
           }
         },
         "assert_wordcraft_paragraph": {
-          "type": "object", "additionalProperties": false, "required": ["index"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "index"
+          ],
           "anyOf": [
-            {"required": ["text"]},
-            {"required": ["left_indent_pt"]},
-            {"required": ["line_multiple"]},
-            {"required": ["style"]},
-            {"required": ["align"]},
-            {"required": ["run"]}
+            {
+              "required": [
+                "text"
+              ]
+            },
+            {
+              "required": [
+                "left_indent_pt"
+              ]
+            },
+            {
+              "required": [
+                "line_multiple"
+              ]
+            },
+            {
+              "required": [
+                "style"
+              ]
+            },
+            {
+              "required": [
+                "align"
+              ]
+            },
+            {
+              "required": [
+                "run"
+              ]
+            }
           ],
           "properties": {
-            "index": {"type": "integer", "minimum": 0},
-            "text": {"type": "string"},
-            "left_indent_pt": {"type": "number"},
-            "line_multiple": {"type": "number", "exclusiveMinimum": 0},
-            "style": {"type": "string", "minLength": 1},
-            "align": {"enum": ["left", "center", "right", "justify", "distribute"]},
+            "index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "text": {
+              "type": "string"
+            },
+            "left_indent_pt": {
+              "type": "number"
+            },
+            "line_multiple": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "style": {
+              "type": "string",
+              "minLength": 1
+            },
+            "align": {
+              "enum": [
+                "left",
+                "center",
+                "right",
+                "justify",
+                "distribute"
+              ]
+            },
             "run": {
               "type": "object",
               "minProperties": 1,
               "additionalProperties": false,
               "properties": {
-                "start": {"type": "integer", "minimum": 0},
-                "end": {"type": "integer", "minimum": 0},
-                "bold": {"type": "boolean"},
-                "italic": {"type": "boolean"},
-                "underline": {"type": "boolean"},
-                "strike": {"type": "boolean"},
-                "font": {"type": ["string", "null"]},
-                "size": {"type": ["number", "null"]},
-                "color": {"type": ["string", "null"]}
+                "start": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "bold": {
+                  "type": "boolean"
+                },
+                "italic": {
+                  "type": "boolean"
+                },
+                "underline": {
+                  "type": "boolean"
+                },
+                "strike": {
+                  "type": "boolean"
+                },
+                "font": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "size": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "color": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
               }
             }
           }
@@ -851,23 +1623,87 @@
           "minProperties": 1,
           "additionalProperties": false,
           "properties": {
-            "story_kind": {"enum": ["body", "header", "footer", "textBox", "footnote", "endnote", "comment"]},
-            "selection_text": {"type": "string"},
-            "dialog": {"type": ["string", "null"]},
-            "find_replacement": {"type": "string"},
-            "comments_count": {"type": "integer", "minimum": 0},
-            "comment_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
-            "comment_absent": {"type": "array", "items": {"type": "string", "minLength": 1}},
-            "track_changes": {"type": "boolean"},
-            "revisions_count": {"type": "integer", "minimum": 0},
-            "revision_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
-            "part_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
-            "block_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "story_kind": {
+              "enum": [
+                "body",
+                "header",
+                "footer",
+                "textBox",
+                "footnote",
+                "endnote",
+                "comment"
+              ]
+            },
+            "selection_text": {
+              "type": "string"
+            },
+            "dialog": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "find_replacement": {
+              "type": "string"
+            },
+            "comments_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "comment_texts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "comment_absent": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "track_changes": {
+              "type": "boolean"
+            },
+            "revisions_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "revision_texts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "part_texts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "block_texts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
             "table_cells": {
               "type": "array",
-              "items": {"type": "array", "items": {"type": "string"}}
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             },
-            "dirty": {"type": "boolean"}
+            "dirty": {
+              "type": "boolean"
+            }
           }
         },
         "click_wordcraft_page": {
@@ -875,116 +1711,324 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["page", "x_pt", "y_pt"],
+              "required": [
+                "page",
+                "x_pt",
+                "y_pt"
+              ],
               "properties": {
-                "page": {"type": "integer", "minimum": 1},
-                "x_pt": {"type": "number", "minimum": 0},
-                "y_pt": {"type": "number", "minimum": 0},
-                "action": {"enum": ["click", "double"]}
+                "page": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "x_pt": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "y_pt": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "action": {
+                  "enum": [
+                    "click",
+                    "double"
+                  ]
+                }
               }
             },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["balloon"],
+              "required": [
+                "balloon"
+              ],
               "properties": {
-                "balloon": {"type": "integer", "minimum": 0}
+                "balloon": {
+                  "type": "integer",
+                  "minimum": 0
+                }
               }
             }
           ]
         },
         "assert_gridcraft_editor": {
-          "type": "object", "additionalProperties": false, "required": ["cell", "text"],
-          "properties": {"cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"}, "text": {"type": "string"}}
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cell",
+            "text"
+          ],
+          "properties": {
+            "cell": {
+              "type": "string",
+              "pattern": "^[A-Z]+[1-9][0-9]*$"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
         },
         "assert_gridcraft_state": {
           "type": "object",
           "minProperties": 1,
           "additionalProperties": false,
           "properties": {
-            "active_sheet": {"type": "string", "minLength": 1},
-            "sheet_count": {"type": "integer", "minimum": 1},
-            "active_cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
-            "selection": {"type": "string", "minLength": 1},
-            "autofilter": {"type": ["string", "null"]},
-            "charts_count": {"type": "integer", "minimum": 0},
-            "chart_kinds": {"type": "array", "items": {"type": "string", "minLength": 1}},
-            "tables_count": {"type": "integer", "minimum": 0},
-            "table_names": {"type": "array", "items": {"type": "string", "minLength": 1}},
-            "pivots_count": {"type": "integer", "minimum": 0},
-            "pivot_ranges": {"type": "array", "items": {"type": "string"}},
-            "dialog": {"type": ["string", "null"]},
-            "dialog_tab": {"type": ["string", "null"]},
-            "find_what": {"type": "string"},
-            "find_with": {"type": "string"},
-            "message_text": {"type": ["string", "null"]},
-            "dirty": {"type": "boolean"}
+            "active_sheet": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sheet_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "active_cell": {
+              "type": "string",
+              "pattern": "^[A-Z]+[1-9][0-9]*$"
+            },
+            "selection": {
+              "type": "string",
+              "minLength": 1
+            },
+            "autofilter": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "charts_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "chart_kinds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "tables_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "table_names": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "pivots_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pivot_ranges": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "dialog": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dialog_tab": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "find_what": {
+              "type": "string"
+            },
+            "find_with": {
+              "type": "string"
+            },
+            "message_text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dirty": {
+              "type": "boolean"
+            }
           }
         },
         "assert_gridcraft_cell": {
           "type": "object",
           "minProperties": 2,
           "additionalProperties": false,
-          "required": ["cell"],
+          "required": [
+            "cell"
+          ],
           "properties": {
-            "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
-            "sheet": {"type": "string", "minLength": 1},
-            "text": {"type": "string"},
-            "value": {"type": ["string", "number", "boolean", "null"]},
-            "formula": {"type": ["string", "null"]},
-            "merge": {"type": ["string", "null"]},
-            "picture": {"type": "object", "additionalProperties": false, "properties": {"mime": {"type": "string"}, "alt": {"type": "string"}, "bytes": {"type": "integer"}}},
-            "style": {"type": "object", "additionalProperties": {"type": ["string", "boolean", "number", "object", "array", "null"]}}
+            "cell": {
+              "type": "string",
+              "pattern": "^[A-Z]+[1-9][0-9]*$"
+            },
+            "sheet": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            },
+            "formula": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "merge": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "picture": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mime": {
+                  "type": "string"
+                },
+                "alt": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "integer"
+                }
+              }
+            },
+            "style": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "boolean",
+                  "number",
+                  "object",
+                  "array",
+                  "null"
+                ]
+              }
+            }
           }
         },
         "click_gridcraft_pivot_field": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["field"],
+          "required": [
+            "field"
+          ],
           "properties": {
-            "field": {"type": "string", "minLength": 1}
+            "field": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "activate_gridcraft_sheet": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["sheet"],
+          "required": [
+            "sheet"
+          ],
           "properties": {
-            "sheet": {"type": "string", "minLength": 1}
+            "sheet": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "click_gridcraft_cell": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["cell"],
+          "required": [
+            "cell"
+          ],
           "properties": {
-            "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
-            "control": {"type": "boolean"},
-            "button": {"enum": ["left", "right"]}
+            "cell": {
+              "type": "string",
+              "pattern": "^[A-Z]+[1-9][0-9]*$"
+            },
+            "control": {
+              "type": "boolean"
+            },
+            "button": {
+              "enum": [
+                "left",
+                "right"
+              ]
+            }
           }
         },
         "drag_gridcraft_cells": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["from", "to"],
+          "required": [
+            "from",
+            "to"
+          ],
           "properties": {
-            "from": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
-            "to": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"}
+            "from": {
+              "type": "string",
+              "pattern": "^[A-Z]+[1-9][0-9]*$"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^[A-Z]+[1-9][0-9]*$"
+            }
           }
         },
-        "assert_deckcraft_file_view": {"type": "boolean"},
+        "assert_deckcraft_file_view": {
+          "type": "boolean"
+        },
         "assert_deckcraft_slide": {
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
           "properties": {
-            "count": {"type": "integer", "minimum": 1},
-            "selected": {"type": "integer", "minimum": 1},
-            "layout": {"type": "string", "minLength": 1},
-            "notes": {"type": "string"},
-            "texts": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-            "editing": {"type": "boolean"},
-            "palette": {"type": "boolean"}
+            "count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "selected": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "layout": {
+              "type": "string",
+              "minLength": 1
+            },
+            "notes": {
+              "type": "string"
+            },
+            "texts": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "editing": {
+              "type": "boolean"
+            },
+            "palette": {
+              "type": "boolean"
+            }
           }
         },
         "assert_deckcraft_state": {
@@ -992,43 +2036,129 @@
           "additionalProperties": false,
           "minProperties": 1,
           "properties": {
-            "tab": {"type": ["string", "null"]},
-            "transition": {"type": ["string", "null"]},
-            "animations_count": {"type": "integer", "minimum": 0},
-            "animation_effects": {"type": "array", "items": {"type": "string"}},
-            "shapes_count": {"type": "integer", "minimum": 0},
-            "has_connector": {"type": "boolean"},
-            "has_picture": {"type": "boolean"},
-            "selected_shapes": {"type": "integer", "minimum": 0},
+            "tab": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "transition": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "animations_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "animation_effects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "shapes_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "has_connector": {
+              "type": "boolean"
+            },
+            "has_picture": {
+              "type": "boolean"
+            },
+            "selected_shapes": {
+              "type": "integer",
+              "minimum": 0
+            },
             "selected_box": {
               "type": "object",
               "additionalProperties": false,
               "minProperties": 1,
               "properties": {
-                "min_x": {"type": "number"}, "max_x": {"type": "number"},
-                "min_y": {"type": "number"}, "max_y": {"type": "number"},
-                "min_w": {"type": "number"}, "max_w": {"type": "number"},
-                "min_h": {"type": "number"}, "max_h": {"type": "number"}
+                "min_x": {
+                  "type": "number"
+                },
+                "max_x": {
+                  "type": "number"
+                },
+                "min_y": {
+                  "type": "number"
+                },
+                "max_y": {
+                  "type": "number"
+                },
+                "min_w": {
+                  "type": "number"
+                },
+                "max_w": {
+                  "type": "number"
+                },
+                "min_h": {
+                  "type": "number"
+                },
+                "max_h": {
+                  "type": "number"
+                }
               }
             },
-            "showing": {"type": "boolean"},
-            "show_slide": {"type": ["integer", "null"], "minimum": 1},
-            "show_step": {"type": ["integer", "null"], "minimum": 0},
-            "master_view": {"type": "boolean"},
-            "dialog_open": {"type": "boolean"},
-            "media_count": {"type": "integer", "minimum": 0},
-            "dirty": {"type": "boolean"},
+            "showing": {
+              "type": "boolean"
+            },
+            "show_slide": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "show_step": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "master_view": {
+              "type": "boolean"
+            },
+            "dialog_open": {
+              "type": "boolean"
+            },
+            "media_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dirty": {
+              "type": "boolean"
+            },
             "format": {
               "type": "object",
               "additionalProperties": false,
               "minProperties": 1,
               "properties": {
-                "bold": {"type": "boolean"},
-                "italic": {"type": "boolean"},
-                "underline": {"type": "boolean"},
-                "align": {"type": ["string", "null"]},
-                "bullet": {"type": "boolean"},
-                "numbering": {"type": "boolean"}
+                "bold": {
+                  "type": "boolean"
+                },
+                "italic": {
+                  "type": "boolean"
+                },
+                "underline": {
+                  "type": "boolean"
+                },
+                "align": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "bullet": {
+                  "type": "boolean"
+                },
+                "numbering": {
+                  "type": "boolean"
+                }
               }
             }
           }
@@ -1036,182 +2166,828 @@
         "select_deckcraft_tab": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["tab"],
+          "required": [
+            "tab"
+          ],
           "properties": {
-            "tab": {"enum": ["Home", "Insert", "Draw", "Design", "Transitions", "Animations", "Slide Show", "Record", "Review", "View"]}
+            "tab": {
+              "enum": [
+                "Home",
+                "Insert",
+                "Draw",
+                "Design",
+                "Transitions",
+                "Animations",
+                "Slide Show",
+                "Record",
+                "Review",
+                "View"
+              ]
+            }
           }
         },
         "click_deckcraft_gallery": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "target"],
+          "required": [
+            "kind",
+            "target"
+          ],
           "properties": {
-            "kind": {"enum": ["transition", "animation", "layout", "shape"]},
-            "target": {"type": "string", "minLength": 1}
+            "kind": {
+              "enum": [
+                "transition",
+                "animation",
+                "layout",
+                "shape"
+              ]
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "drag_deckcraft_slide": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["from_x_pt", "from_y_pt", "to_x_pt", "to_y_pt"],
+          "required": [
+            "from_x_pt",
+            "from_y_pt",
+            "to_x_pt",
+            "to_y_pt"
+          ],
           "properties": {
-            "from_x_pt": {"type": "number"},
-            "from_y_pt": {"type": "number"},
-            "to_x_pt": {"type": "number"},
-            "to_y_pt": {"type": "number"}
+            "from_x_pt": {
+              "type": "number"
+            },
+            "from_y_pt": {
+              "type": "number"
+            },
+            "to_x_pt": {
+              "type": "number"
+            },
+            "to_y_pt": {
+              "type": "number"
+            }
           }
         },
         "choose_deckcraft_file": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["path"],
+          "required": [
+            "path"
+          ],
           "properties": {
-            "path": {"type": "string", "minLength": 1}
+            "path": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
-        "fail_next_craft_runtime": {"type": "null"},
-        "drawio_add_rectangle": {"type": "null"},
-        "assert_html_network": {"type": "object","additionalProperties": false,"required": ["state"],"properties": {"state": {"enum": ["blocked","app","custom","none","invalid","slow-started","cancelled","external-cancelled","scripts-off"]}}},
-        "observe_tao_provider": {"type": "null", "description": "Native-only forwarding observation of deepseek_app_send callback completion; never reads request or response bodies."},
-        "tao_real_provider_scenarios": {"type": "null", "description": "Opt-in real DeepSeek native UI probe: four requests at most for two-turn memory, locale/draft retention, regeneration, new-chat isolation and Stop; only explicit expired/401/403 credentials may finish successfully before all stages."},
-        "tao_real_provider_documents": {"type": "null", "description": "Opt-in real DeepSeek native UI probe: three requests for actual Markdown, cloned branch context and original/branch history/draft isolation. Only explicit expired/401/403 credentials may finish early as credential-invalid."},
-        "tao_real_provider_expanded": {"type": "object", "additionalProperties": false, "required": ["scenario"], "properties": {"scenario": {"enum": ["images", "action-controls", "project", "project-typescript", "context", "handoff", "development", "code", "options", "actions", "lifecycle", "persistence-prepare", "persistence-verify", "attachments", "document-files", "archive", "concurrency"]}}, "description": "Bounded native provider scenarios, including confirmed development/test/failure/repair/feature rounds. Only explicit invalid credentials may finish early."},
-        "assert_tao_provider_outcome": {"type": "object", "additionalProperties": false, "properties": {"require_success": {"type": "boolean", "default": false}, "timeout_sec": {"type": "number", "exclusiveMinimum": 0, "maximum": 150}}, "description": "Native-only completed invocation plus nonempty assistant text/no error; only HTTP 401/403 or explicit key expiration with enabled retry is credential-invalid pass."},
-        "terminal_file_link": {"type": "object","additionalProperties": false,"required": ["selector"],"properties": {"action": {"enum": ["modifier", "context"]}, "selector": {"$ref": "#/$defs/selector"}}},
-        "assert_file_open_bytes": {
-          "type": "object", "additionalProperties": false,
+        "fail_next_craft_runtime": {
+          "type": "null"
+        },
+        "drawio_add_rectangle": {
+          "type": "null"
+        },
+        "assert_html_network": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
           "properties": {
-            "path": {"type": "string", "minLength": 1},
-            "selector": {"$ref": "#/$defs/selector"},
-            "remember": {"type": "string", "minLength": 1},
-            "equals": {"type": "string"},
-            "sha256": {"type": "string", "minLength": 1},
-            "absent": {"const": true},
-            "timeout_sec": {"type": "number", "minimum": 0, "maximum": 60}
+            "state": {
+              "enum": [
+                "blocked",
+                "app",
+                "custom",
+                "none",
+                "invalid",
+                "slow-started",
+                "cancelled",
+                "external-cancelled",
+                "scripts-off"
+              ]
+            }
+          }
+        },
+        "observe_tao_provider": {
+          "type": "null",
+          "description": "Native-only forwarding observation of deepseek_app_send callback completion; never reads request or response bodies."
+        },
+        "tao_real_provider_scenarios": {
+          "type": "null",
+          "description": "Opt-in real DeepSeek native UI probe: four requests at most for two-turn memory, locale/draft retention, regeneration, new-chat isolation and Stop; only explicit expired/401/403 credentials may finish successfully before all stages."
+        },
+        "tao_real_provider_documents": {
+          "type": "null",
+          "description": "Opt-in real DeepSeek native UI probe: three requests for actual Markdown, cloned branch context and original/branch history/draft isolation. Only explicit expired/401/403 credentials may finish early as credential-invalid."
+        },
+        "tao_real_provider_expanded": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scenario"
+          ],
+          "properties": {
+            "scenario": {
+              "enum": [
+                "images",
+                "action-controls",
+                "project",
+                "project-typescript",
+                "context",
+                "handoff",
+                "development",
+                "code",
+                "options",
+                "actions",
+                "lifecycle",
+                "persistence-prepare",
+                "persistence-verify",
+                "attachments",
+                "document-files",
+                "archive",
+                "concurrency"
+              ]
+            }
+          },
+          "description": "Bounded native provider scenarios, including confirmed development/test/failure/repair/feature rounds. Only explicit invalid credentials may finish early."
+        },
+        "assert_tao_provider_outcome": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "require_success": {
+              "type": "boolean",
+              "default": false
+            },
+            "timeout_sec": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 150
+            }
+          },
+          "description": "Native-only completed invocation plus nonempty assistant text/no error; only HTTP 401/403 or explicit key expiration with enabled retry is credential-invalid pass."
+        },
+        "terminal_file_link": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selector"
+          ],
+          "properties": {
+            "action": {
+              "enum": [
+                "modifier",
+                "context"
+              ]
+            },
+            "selector": {
+              "$ref": "#/$defs/selector"
+            }
+          }
+        },
+        "assert_file_open_bytes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selector": {
+              "$ref": "#/$defs/selector"
+            },
+            "remember": {
+              "type": "string",
+              "minLength": 1
+            },
+            "equals": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 1
+            },
+            "absent": {
+              "const": true
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60
+            }
           },
           "description": "Independent exact UTF-8/SHA256/absence oracle inside file_open_files fixture or a DOM-observed controlled viewer temp. remember stores the observed path for post-close absence checks. Browser reads VFS only; native reads real host bytes."
         },
-        "assert_export_quality": {"type":"object","additionalProperties":false,"required":["path","kind"],"properties":{"path":{"type":"string","minLength":1},"kind":{"enum":["pdf","docx","png-doc","drawio","drawio-png","testing-pdf","testing-docx","visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-reordered-review", "pdfcraft-single-page-review", "pdfcraft-protected-form", "pdfcraft-recovered-form", "pdfcraft-form-revisions", "pdfcraft-draft-form", "pdfcraft-filled-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review", "pdfcraft-split-part", "pdfcraft-extracted-part", "craft-document-pdf", "deckcraft-edited-pdf", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]}}},
-        "assert_office_package": {
-          "type": "object", "additionalProperties": false, "required": ["file"],
-          "anyOf": [{"required": ["xml"]}, {"required": ["slides"]}, {"required": ["shared_string_cells"]}],
+        "assert_export_quality": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "kind"
+          ],
           "properties": {
-            "file": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
-            "reference": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
-            "preserve_parts": {"type": "array", "items": {"type": "string"}},
-            "preserve_relationships": {"type": "array", "items": {"type": "string"}},
-            "preserve_xml": {"type": "array", "items": {"type":"object","required":["part","xpath"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"},"normalize_word_text":{"type":"boolean"}}}},
-            "attributes": {"type": "array", "items": {"type":"object","required":["part","xpath","name","value"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"},"name":{"type":"string"},"value":{"type":["string","null"]}}}},
-            "shared_string_cells": {
-              "type": "array", "minItems": 1,
-              "items": {
-                "type": "object", "required": ["part", "cell", "text"], "additionalProperties": false,
-                "properties": {
-                  "part": {"type": "string", "minLength": 1},
-                  "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
-                  "text": {"type": "string"}
-                }
-              }
+            "path": {
+              "type": "string",
+              "minLength": 1
             },
-            "slide_count": {"type": "integer", "minimum": 1},
-            "slides": {
-              "type": "array", "minItems": 1,
-              "items": {
-                "type": "object", "required": ["index"], "additionalProperties": false,
-                "properties": {
-                  "index": {"type": "integer", "minimum": 1},
-                  "hidden": {"type": "boolean"},
-                  "object_order": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[0-9]+$"}},
-                  "notes": {"type": "array", "items": {"type": "string"}},
-                  "xml": {"type": "array", "minItems": 1, "items": {"type":"object","required":["xpath","values"],"additionalProperties":false,"properties":{"xpath":{"type":"string"},"values":{"type":"array","items":{"type":"string"}}}}},
-                  "node_counts": {"type": "array", "minItems": 1, "items": {"type":"object","required":["xpath","count"],"additionalProperties":false,"properties":{"xpath":{"type":"string"},"count":{"type":"integer","minimum":0}}}}
-                }
-              }
-            },
-            "xml": {"type": "array", "minItems": 1, "items": {"type":"object","required":["part","xpath","values"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"},"values":{"type":"array","items":{"type":"string"}}}}}
+            "kind": {
+              "enum": [
+                "pdf",
+                "docx",
+                "png-doc",
+                "drawio",
+                "drawio-png",
+                "testing-pdf",
+                "testing-docx",
+                "visio-review-pdf",
+                "visio-drawio-all",
+                "visio-drawio-current",
+                "visio-drawio-legacy",
+                "visio-drawio-edit",
+                "visio-drawio-shape",
+                "drawio-edited-label",
+                "pdfcraft-inserted-page",
+                "pdfcraft-reordered-review",
+                "pdfcraft-single-page-review",
+                "pdfcraft-protected-form",
+                "pdfcraft-recovered-form",
+                "pdfcraft-form-revisions",
+                "pdfcraft-draft-form",
+                "pdfcraft-filled-form",
+                "pdfcraft-text-markup",
+                "pdfcraft-text-markup-single",
+                "pdfcraft-redacted-review",
+                "pdfcraft-split-part",
+                "pdfcraft-extracted-part",
+                "craft-document-pdf",
+                "deckcraft-edited-pdf",
+                "visio-vsdx-edit",
+                "project-schedule-xlsx",
+                "taoffice-raster-png",
+                "taoffice-raster-jpeg"
+              ]
+            }
           }
         },
-        "assert_illustrated_picture": {"enum": [null, "metafiles", "groups"]},
-        "assert_ppt_list_preview": {"type": "null"},
-        "replace_preview_file_fixture": {
-          "type": "object", "additionalProperties": false, "required": ["file", "copy_from"],
-          "properties": {"file": {"type": "string", "minLength": 1}, "copy_from": {"type": "string", "minLength": 1}}
-        },
-        "assert_drawio_preview": {"enum": ["live", "split"]},
-        "assert_drawio_roundtrip": {"enum": ["download", "save"]},
-        "assert_download": {
-          "type": "object", "additionalProperties": false, "required": ["filename"],
-          "oneOf": [{"required": ["trigger"]}, {"required": ["key"]}],
+        "assert_office_package": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "xml"
+              ]
+            },
+            {
+              "required": [
+                "slides"
+              ]
+            },
+            {
+              "required": [
+                "shared_string_cells"
+              ]
+            }
+          ],
           "properties": {
-            "trigger": {"$ref": "#/$defs/selector"},
-            "trigger_position": {"type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {"x": {"type": "integer", "minimum": 0}, "y": {"type": "integer", "minimum": 0}}, "description": "CSS-pixel click offset inside the trigger element (for canvas-drawn controls)."},
-            "key": {"type": "string", "minLength": 1},
-            "macos_key": {"type": "string", "minLength": 1},
-            "delay_ms": {"type": "integer", "minimum": 0, "maximum": 1000},
-            "filename": {"type": "string", "minLength": 1},
-            "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-single-page-review", "pdfcraft-draft-form", "pdfcraft-filled-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review", "pdfcraft-split-part", "pdfcraft-extracted-part", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
-            "office": {
-              "type": "object", "additionalProperties": false, "minProperties": 1,
-              "properties": {
-                "shared_string_cells": {"$ref": "#/$defs/step/properties/assert_office_package/properties/shared_string_cells"},
-                "xml": {"$ref": "#/$defs/step/properties/assert_office_package/properties/xml"},
-                "attributes": {"$ref": "#/$defs/step/properties/assert_office_package/properties/attributes"},
-                "slide_count": {"$ref": "#/$defs/step/properties/assert_office_package/properties/slide_count"},
-                "slides": {"$ref": "#/$defs/step/properties/assert_office_package/properties/slides"}
+            "file": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            },
+            "reference": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            },
+            "preserve_parts": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
             },
-            "contains": {"type": "array", "items": {"type": "string"}}
+            "preserve_relationships": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "preserve_xml": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "part",
+                  "xpath"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "part": {
+                    "type": "string"
+                  },
+                  "xpath": {
+                    "type": "string"
+                  },
+                  "normalize_word_text": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "attributes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "part",
+                  "xpath",
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "part": {
+                    "type": "string"
+                  },
+                  "xpath": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            },
+            "shared_string_cells": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "part",
+                  "cell",
+                  "text"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "part": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "cell": {
+                    "type": "string",
+                    "pattern": "^[A-Z]+[1-9][0-9]*$"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "slide_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "slides": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "index"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "object_order": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    }
+                  },
+                  "notes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "xml": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "xpath",
+                        "values"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "xpath": {
+                          "type": "string"
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "node_counts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "xpath",
+                        "count"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "xpath": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "xml": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "part",
+                  "xpath",
+                  "values"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "part": {
+                    "type": "string"
+                  },
+                  "xpath": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "assert_illustrated_picture": {
+          "enum": [
+            null,
+            "metafiles",
+            "groups"
+          ]
+        },
+        "assert_ppt_list_preview": {
+          "type": "null"
+        },
+        "replace_preview_file_fixture": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "copy_from"
+          ],
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "copy_from": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "assert_drawio_preview": {
+          "enum": [
+            "live",
+            "split"
+          ]
+        },
+        "assert_drawio_roundtrip": {
+          "enum": [
+            "download",
+            "save"
+          ]
+        },
+        "assert_download": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "filename"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "trigger"
+              ]
+            },
+            {
+              "required": [
+                "key"
+              ]
+            }
+          ],
+          "properties": {
+            "trigger": {
+              "$ref": "#/$defs/selector"
+            },
+            "trigger_position": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "description": "CSS-pixel click offset inside the trigger element (for canvas-drawn controls)."
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "macos_key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "delay_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "filename": {
+              "type": "string",
+              "minLength": 1
+            },
+            "artifact": {
+              "enum": [
+                "pdf",
+                "docx",
+                "png-doc",
+                "drawio",
+                "drawio-png",
+                "testing-pdf",
+                "testing-docx",
+                "visio-review-pdf",
+                "visio-drawio-all",
+                "visio-drawio-current",
+                "visio-drawio-legacy",
+                "visio-drawio-edit",
+                "visio-drawio-shape",
+                "drawio-edited-label",
+                "pdfcraft-inserted-page",
+                "pdfcraft-single-page-review",
+                "pdfcraft-draft-form",
+                "pdfcraft-filled-form",
+                "pdfcraft-text-markup",
+                "pdfcraft-text-markup-single",
+                "pdfcraft-redacted-review",
+                "pdfcraft-split-part",
+                "pdfcraft-extracted-part",
+                "visio-vsdx-edit",
+                "project-schedule-xlsx",
+                "taoffice-raster-png",
+                "taoffice-raster-jpeg"
+              ]
+            },
+            "office": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "shared_string_cells": {
+                  "$ref": "#/$defs/step/properties/assert_office_package/properties/shared_string_cells"
+                },
+                "xml": {
+                  "$ref": "#/$defs/step/properties/assert_office_package/properties/xml"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/step/properties/assert_office_package/properties/attributes"
+                },
+                "slide_count": {
+                  "$ref": "#/$defs/step/properties/assert_office_package/properties/slide_count"
+                },
+                "slides": {
+                  "$ref": "#/$defs/step/properties/assert_office_package/properties/slides"
+                }
+              }
+            },
+            "contains": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           },
           "description": "Browser only: click the real export control, wait for actual Playwright download, retain artifact and assert filename/nonempty/content bytes. Not native disk or dialog evidence."
         },
         "file_clipboard": {
-          "type": "object", "additionalProperties": false, "required": ["action", "paths"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "paths"
+          ],
           "properties": {
-            "action": {"enum": ["seed", "assert"]},
-            "paths": {"type": "array", "items": {"type": "string", "minLength": 1}}
+            "action": {
+              "enum": [
+                "seed",
+                "assert"
+              ]
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           },
           "description": "Run-owned fixture file-list seed or exact read assertion. Browser uses only fileClipboard memory/VFS. Native uses independent Windows CF_HDROP, AppKit NSURL or Linux GTK MIME owner/readers, never product clipboard IPC. Retains formats, exact paths and host file hashes. Empty paths seeds/asserts a no-file clipboard."
         },
         "system_file_paste": {
-          "type": "object", "additionalProperties": false, "required": ["directory", "paths"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "directory",
+            "paths"
+          ],
           "properties": {
-            "directory": {"type": "string", "minLength": 1},
-            "paths": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+            "directory": {
+              "type": "string",
+              "minLength": 1
+            },
+            "paths": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           },
           "description": "Native only. Real PCManFM-Qt X11 CtrlV, Windows Shell paste verb or Finder System Events Edit/Paste into an empty run-owned target. Independent SHA256/empty-directory validation; no host file-copy fallback. Permission/unreachable actions fail and retain evidence. Wayland real file-manager Paste remains an explicit gap."
         },
         "os_file_drag": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["phase"],
+          "required": [
+            "phase"
+          ],
           "properties": {
-            "selector": {"$ref": "#/$defs/selector"},
-            "phase": {"enum": ["enter", "over", "drop", "leave"]},
-            "paths": {"type": "array", "items": {"type": "string", "minLength": 1}}
+            "selector": {
+              "$ref": "#/$defs/selector"
+            },
+            "phase": {
+              "enum": [
+                "enter",
+                "over",
+                "drop",
+                "leave"
+              ]
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           },
-          "if": {"properties": {"phase": {"enum": ["enter", "drop"]}}},
-          "then": {"required": ["paths"], "properties": {"paths": {"minItems": 1}}},
+          "if": {
+            "properties": {
+              "phase": {
+                "enum": [
+                  "enter",
+                  "drop"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "paths"
+            ],
+            "properties": {
+              "paths": {
+                "minItems": 1
+              }
+            }
+          },
           "description": "Synthetic file drag entry only, not an OS gesture. Browser dispatches HTML5 DragEvent with file URI text/uri-list; native starts targeted Tauri emitTo once via execute/sync and polls a private Promise result slot, physical positions = hit-tested CSS coordinates * devicePixelRatio. Leave native payload is null. Omitted selector uses the body hit point; native leave needs no target."
         },
         "assert_explorer_files": {
-          "type": "object", "additionalProperties": false, "required": ["state"],
-          "properties": {"state": {"enum": ["seeded", "trash-seeded", "copied", "moved", "renamed", "trashed", "restored", "permanent", "external", "recursive", "drag-folder", "drag-breadcrumb", "drag-tree", "partial"]}},
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "seeded",
+                "trash-seeded",
+                "copied",
+                "moved",
+                "renamed",
+                "trashed",
+                "restored",
+                "permanent",
+                "external",
+                "recursive",
+                "drag-folder",
+                "drag-breadcrumb",
+                "drag-tree",
+                "partial"
+              ]
+            }
+          },
           "description": "Read-only complete SHA256/empty-directory oracle for explorer_files. Native independently re-reads host bytes and Linux freedesktop trash metadata/content for trashed; browser reads only actual VFS. No product IPC."
         },
         "assert_workspace_drop_import": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["state"],
-          "properties": {"state": {"enum": ["seeded", "directory", "recovered", "root", "cut"]}},
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "seeded",
+                "directory",
+                "recovered",
+                "root",
+                "cut"
+              ]
+            }
+          },
           "description": "Read-only exact SHA-256 and directory-set oracle for workspace_drop_import source and both roots. Browser reads only VFS; native independently re-reads retained host bytes. No IPC or product handler."
         },
         "drag_path": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["selector", "points"],
+          "required": [
+            "selector",
+            "points"
+          ],
           "properties": {
-            "selector": {"$ref": "#/$defs/selector"},
-            "points": {"type": "array", "minItems": 2, "maxItems": 256, "items": {"$ref": "#/$defs/point"}}
+            "selector": {
+              "$ref": "#/$defs/selector"
+            },
+            "points": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 256,
+              "items": {
+                "$ref": "#/$defs/point"
+              }
+            }
           }
         },
         "terminal_drag_selection": {
@@ -1222,15 +2998,27 @@
         },
         "type": {
           "oneOf": [
-            {"$ref": "#/$defs/type_arg"},
+            {
+              "$ref": "#/$defs/type_arg"
+            },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["text", "delay_ms"],
+              "required": [
+                "text",
+                "delay_ms"
+              ],
               "properties": {
-                "selector": {"$ref": "#/$defs/selector"},
-                "text": {"type": "string"},
-                "delay_ms": {"type": "integer", "minimum": 0}
+                "selector": {
+                  "$ref": "#/$defs/selector"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "delay_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
               }
             }
           ]
@@ -1241,8 +3029,28 @@
         "terminal_input": {
           "$ref": "#/$defs/terminal_input_arg"
         },
-        "mobile_service_probe": { "enum": ["desktop", "headless", "open-session", "connection-auth", "openssh-cancel", "cookie-gateway", "host-policy", "terminal-query", "desktop-remote"] },
-        "mobile_browser_probe": { "enum": ["touch-scroll", "recovery", "cookie-gateway", "terminal-tools", "desktop-enable-screen"] },
+        "mobile_service_probe": {
+          "enum": [
+            "desktop",
+            "headless",
+            "open-session",
+            "connection-auth",
+            "openssh-cancel",
+            "cookie-gateway",
+            "host-policy",
+            "terminal-query",
+            "desktop-remote"
+          ]
+        },
+        "mobile_browser_probe": {
+          "enum": [
+            "touch-scroll",
+            "recovery",
+            "cookie-gateway",
+            "terminal-tools",
+            "desktop-enable-screen"
+          ]
+        },
         "native_terminal_burst": {
           "$ref": "#/$defs/native_terminal_burst_arg"
         },
@@ -1347,18 +3155,46 @@
             }
           }
         },
-        "reveal_project_tree_row": {"type": "string", "minLength": 1},
+        "reveal_project_tree_row": {
+          "type": "string",
+          "minLength": 1
+        },
         "measure_workspace_file_open": {
           "type": "object",
-          "required": ["selector", "expected", "event", "label"],
+          "required": [
+            "selector",
+            "expected",
+            "event",
+            "label"
+          ],
           "additionalProperties": false,
           "properties": {
-            "selector": {"type": "string", "minLength": 1},
-            "expected": {"type": "string", "minLength": 1},
-            "event": {"enum": ["click", "dblclick"]},
-            "label": {"type": "string", "pattern": "^[a-z0-9-]+$"},
-            "require_highlight": {"type": "boolean", "default": true},
-            "require_editor_reuse": {"type": "boolean", "default": false}
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expected": {
+              "type": "string",
+              "minLength": 1
+            },
+            "event": {
+              "enum": [
+                "click",
+                "dblclick"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "require_highlight": {
+              "type": "boolean",
+              "default": true
+            },
+            "require_editor_reuse": {
+              "type": "boolean",
+              "default": false
+            }
           }
         },
         "native_sdk_startup_probe": {
@@ -1378,7 +3214,10 @@
               "minLength": 1
             },
             "language": {
-              "enum": ["typescript", "java"],
+              "enum": [
+                "typescript",
+                "java"
+              ],
               "default": "typescript"
             }
           },
@@ -1461,122 +3300,319 @@
         "screenshot_reference": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["selector"],
-          "properties": {"selector": {"$ref": "#/$defs/selector"}}
+          "required": [
+            "selector"
+          ],
+          "properties": {
+            "selector": {
+              "$ref": "#/$defs/selector"
+            }
+          }
         },
         "assert_screenshot_mask": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["selector", "crop", "polygon"],
+          "required": [
+            "selector",
+            "crop",
+            "polygon"
+          ],
           "properties": {
-            "watermarked": {"type": "boolean"},
-            "selector": {"$ref": "#/$defs/selector"},
+            "watermarked": {
+              "type": "boolean"
+            },
+            "selector": {
+              "$ref": "#/$defs/selector"
+            },
             "crop": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["x", "y", "width", "height"],
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
               "properties": {
-                "x": {"type": "integer", "minimum": 0},
-                "y": {"type": "integer", "minimum": 0},
-                "width": {"type": "integer", "minimum": 1},
-                "height": {"type": "integer", "minimum": 1}
+                "x": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1
+                }
               }
             },
             "polygon": {
-              "type": "array", "minItems": 3, "maxItems": 256,
-              "items": {"$ref": "#/$defs/point"}
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 256,
+              "items": {
+                "$ref": "#/$defs/point"
+              }
             }
           }
         },
         "module_execution_probe": {
-          "type": "object", "additionalProperties": false, "required": ["phase"],
-          "properties": { "phase": { "enum": ["block", "rejected", "restore", "recovered"] } },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "phase"
+          ],
+          "properties": {
+            "phase": {
+              "enum": [
+                "block",
+                "rejected",
+                "restore",
+                "recovered"
+              ]
+            }
+          },
           "description": "Hosted Linux native only: owned noexec bind fault on one verified installed hello version, fixed real IPC rejection/recovery, unchanged code/data and native writer lease. No YAML paths, commands or registry mutations. Fault cleanup restores the original mount."
         },
         "assert_vnc_key_helper": {
-          "enum": ["running", "disabled"],
+          "enum": [
+            "running",
+            "disabled"
+          ],
           "description": "Windows native signed VNC case only. Check exact installed host and helper bytes, process ownership and teardown while the original core stays running."
         },
         "assert_signed_screenshot_host": {
-          "enum": ["idle", "running", "disabled"],
+          "enum": [
+            "idle",
+            "running",
+            "disabled"
+          ],
           "description": "Native signed Screenshot case only. Match the installed host to the signed archive and observe its writer lease."
         },
         "assert_signed_mfa_lifecycle": {
-          "enum": ["old-enabled", "old-disabled", "updated-disabled", "rolled-back-disabled", "old-reenabled", "updated-enabled", "failed-update", "rolled-back-enabled", "uninstalled", "reinstalled"],
+          "enum": [
+            "old-enabled",
+            "old-disabled",
+            "updated-disabled",
+            "rolled-back-disabled",
+            "old-reenabled",
+            "updated-enabled",
+            "failed-update",
+            "rolled-back-enabled",
+            "uninstalled",
+            "reinstalled"
+          ],
           "description": "Verify installed MFA version hashes, live host and desktop process identities, writer ownership, and the original retained HOTP account."
         },
         "assert_signed_module_lifecycle": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["slug", "phase"],
+          "required": [
+            "slug",
+            "phase"
+          ],
           "properties": {
-            "slug": {"enum": ["servers", "sockscap", "screenshot", "ai-voice-local", "mail", "vnc-client", "rdp-client", "rdp-server", "vnc-server"]},
-            "phase": {"enum": ["old-enabled", "old-disabled", "updated-disabled", "rolled-back-disabled", "old-reenabled", "updated-enabled", "failed-update", "rolled-back-enabled", "uninstalled", "reinstalled"]}
+            "slug": {
+              "enum": [
+                "servers",
+                "sockscap",
+                "screenshot",
+                "ai-voice-local",
+                "mail",
+                "vnc-client",
+                "rdp-client",
+                "rdp-server",
+                "vnc-server"
+              ]
+            },
+            "phase": {
+              "enum": [
+                "old-enabled",
+                "old-disabled",
+                "updated-disabled",
+                "rolled-back-disabled",
+                "old-reenabled",
+                "updated-enabled",
+                "failed-update",
+                "rolled-back-enabled",
+                "uninstalled",
+                "reinstalled"
+              ]
+            }
           },
           "description": "Verify installed signed business module version hashes, host and desktop process lineage, writer ownership, and retained module data across updates, rollback, handshake recovery, and uninstall."
         },
         "assert_signed_mfa_backup": {
-          "enum": ["initial", "archive", "ready", "restored", "reopened"],
+          "enum": [
+            "initial",
+            "archive",
+            "ready",
+            "restored",
+            "reopened"
+          ],
           "description": "Read the signed MFA package, native host ownership and paired Vault/MFA SQLite data before and after the exact UI-started backup and automatic restore."
         },
         "assert_signed_vnc_daemon": {
-          "enum": ["idle", "running", "backup", "stopped", "disabled"],
+          "enum": [
+            "idle",
+            "running",
+            "backup",
+            "stopped",
+            "disabled"
+          ],
           "description": "Verify the signed VNC server host's installed bytes, lease and local daemon endpoint."
         },
         "assert_signed_rdp_server": {
-          "enum": ["idle", "running", "backup", "disabled"],
+          "enum": [
+            "idle",
+            "running",
+            "backup",
+            "disabled"
+          ],
           "description": "Verify the signed RDP Server host identity, migrated configuration, write lease and loopback listener. The backup phase also checks the module dataset and Vault."
         },
         "assert_local_servers_http": {
-          "enum": ["serving", "stopped"],
+          "enum": [
+            "serving",
+            "stopped"
+          ],
           "description": "Native Local servers HTTP case. Check an actual file response or the closed listener on its registered loopback port."
         },
         "assert_local_servers_ssh": {
-          "enum": ["serving", "stopped"],
+          "enum": [
+            "serving",
+            "stopped"
+          ],
           "description": "Native Local servers SSH case. Use the isolated server for authenticated SFTP and PTY command output, then check the listener closes."
         },
         "assert_signed_servers_host": {
-          "enum": ["running", "backup", "disabled"],
+          "enum": [
+            "running",
+            "backup",
+            "disabled"
+          ],
           "description": "Native signed Local servers case. Check the installed host, listener, settings, Vault, writer lease and running backup."
         },
         "assert_signed_mail_host": {
           "oneOf": [
-            {"enum": ["idle", "folder-tree", "folder-changes", "running", "imap-search", "imap-flags", "imap-source", "imap-delivery", "pop3-delivery", "pop3-sync", "pop3-saved", "pop3-reopened", "pop3-retained", "archive-published", "archive-cleaned", "archive-original", "cache-cleared", "outbox-queued", "outbox-retained", "outbox-sent", "responses", "contact-saved", "contact-retained", "contact-deleted", "attachment-saved", "attachment-reopened", "agenda-written", "agenda-retained", "filter-saved", "filter-retained", "imap-mutations", "imap-mbox", "imap-forward", "imap-cache", "imap-cached-body", "imap-archive-export", "imap-account-created", "imap-account-synced", "disabled"]},
+            {
+              "enum": [
+                "idle",
+                "folder-tree",
+                "folder-changes",
+                "running",
+                "imap-search",
+                "imap-flags",
+                "imap-source",
+                "imap-delivery",
+                "pop3-delivery",
+                "pop3-sync",
+                "pop3-saved",
+                "pop3-reopened",
+                "pop3-retained",
+                "archive-published",
+                "archive-cleaned",
+                "archive-original",
+                "cache-cleared",
+                "outbox-queued",
+                "outbox-retained",
+                "outbox-sent",
+                "responses",
+                "contact-saved",
+                "contact-retained",
+                "contact-deleted",
+                "attachment-saved",
+                "attachment-reopened",
+                "agenda-written",
+                "agenda-retained",
+                "filter-saved",
+                "filter-retained",
+                "imap-mutations",
+                "imap-mbox",
+                "imap-forward",
+                "imap-cache",
+                "imap-cached-body",
+                "imap-archive-export",
+                "imap-account-created",
+                "imap-account-synced",
+                "disabled"
+              ]
+            },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["phase", "subject_prefix", "count"],
+              "required": [
+                "phase",
+                "subject_prefix",
+                "count"
+              ],
               "properties": {
-                "phase": {"const": "imap-prefetch"},
-                "subject_prefix": {"type": "string", "minLength": 1},
-                "count": {"type": "integer", "minimum": 2, "maximum": 4}
+                "phase": {
+                  "const": "imap-prefetch"
+                },
+                "subject_prefix": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 4
+                }
               }
             }
           ],
           "description": "Native signed Mail case only. Match installed host bytes to the signed input and observe the module writer lease before, during and after using the Mail host."
         },
         "assert_signed_redirector_bridge": {
-          "enum": ["pending", "disabled"],
+          "enum": [
+            "pending",
+            "disabled"
+          ],
           "description": "Observe the installed macOS bridge, its module owner, private sockets and recovery journal during first-use approval and disable."
         },
         "redirector_installer_fixture": {
-          "enum": ["change", "restore"],
+          "enum": [
+            "change",
+            "restore"
+          ],
           "description": "Change or restore one byte in the isolated installed macOS module resource and record both digests."
         },
         "sockscap_resource_fixture": {
-          "enum": ["alter", "restore"],
+          "enum": [
+            "alter",
+            "restore"
+          ],
           "description": "Change or restore a SocksCap resource in an isolated profile and record its signed and observed digests."
         },
         "assert_signed_windows_capture": {
           "type": "string",
-          "enum": ["unstaged", "running", "disabled", "uninstalled"]
+          "enum": [
+            "unstaged",
+            "running",
+            "disabled",
+            "uninstalled"
+          ]
         },
         "assert_signed_sockscap_host": {
-          "enum": ["idle", "running", "disabled"],
+          "enum": [
+            "idle",
+            "running",
+            "disabled"
+          ],
           "description": "Observe the signed SocksCap host's writer lease as the case imports a link and disables the host."
         },
         "show_sockscap_section": {
-          "enum": ["upstream", "test"],
+          "enum": [
+            "upstream",
+            "test"
+          ],
           "description": "Open a SocksCap section. On macOS, close the optional setup guide through its button when it appears."
         },
         "assert_signed_rdp_latency": {
@@ -1584,30 +3620,104 @@
           "description": "Signed RDP native lifecycle case only. Send 40 clicks to the owned desktop target and record native WebView pointer-to-decoded-frame latency, module identity and the applied p95 limit."
         },
         "module_upgrade_probe": {
-          "type": "object", "additionalProperties": false, "required": ["phase"],
-          "properties": { "phase": { "enum": ["preflight", "pending", "repeat", "after-first-install", "vnc-retained", "rdp-pins-retained", "rdp-sessions-retained", "rdp-legacy-restore-applied", "legacy-restore-applied"] } },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "phase"
+          ],
+          "properties": {
+            "phase": {
+              "enum": [
+                "preflight",
+                "pending",
+                "repeat",
+                "after-first-install",
+                "vnc-retained",
+                "rdp-pins-retained",
+                "rdp-sessions-retained",
+                "rdp-legacy-restore-applied",
+                "legacy-restore-applied"
+              ]
+            }
+          },
           "description": "Native only: read-only checks of legacy session/config/certificate-pin records, retained chat bytes/sidecars, absent pending module directories and idempotent journal items. TC-MODULES-027 can check after installing the independent signed roster, including MFA. No YAML paths, SQL, commands or product mutations."
         },
         "module_marketplace_probe": {
-          "type": "object", "additionalProperties": false, "required": ["phase"],
-          "properties": { "phase": { "enum": ["source", "no-download", "downloaded", "installed", "rejected", "legacy-installed", "legacy-uninstalled", "new-available", "new-dismissed", "legacy-new-available", "old-enabled", "updated-disabled", "old-disabled", "updated-enabled", "failed-update", "rolled-back-enabled", "removed-before-update"] } },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "phase"
+          ],
+          "properties": {
+            "phase": {
+              "enum": [
+                "source",
+                "no-download",
+                "downloaded",
+                "installed",
+                "rejected",
+                "legacy-installed",
+                "legacy-uninstalled",
+                "new-available",
+                "new-dismissed",
+                "legacy-new-available",
+                "old-enabled",
+                "updated-disabled",
+                "old-disabled",
+                "updated-enabled",
+                "failed-update",
+                "rolled-back-enabled",
+                "removed-before-update"
+              ]
+            }
+          },
           "description": "Native only: fixed official signed loopback feed, independent completed bytes, trusted cache, active pointer and rollback watermark observations. Only source sets a transport preference; no native trust, install or registry state is seeded."
         },
         "module_download_probe": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["phase"],
+          "required": [
+            "phase"
+          ],
           "properties": {
-            "phase": {"enum": ["start", "advance-background", "cancelled", "recovered", "proxy-failed", "finish", "completed", "forgotten"]}
+            "phase": {
+              "enum": [
+                "start",
+                "advance-background",
+                "cancelled",
+                "recovered",
+                "proxy-failed",
+                "finish",
+                "completed",
+                "forgotten"
+              ]
+            }
           },
           "description": "Native only: fixed case-owned loopback transfer through production IPC; independent Range/partial/hash/recovery observations. Cancellation and resume use Settings. No YAML-selected URL, paths or bytes."
         },
         "module_restore_probe": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["phase"],
+          "required": [
+            "phase"
+          ],
           "properties": {
-            "phase": {"enum": ["write-original", "running-archive", "disabled-archive", "retained-archive", "write-mutated", "reject-password", "stage", "staged", "restored", "restart-persisted", "ui-ready", "ui-restored"]}
+            "phase": {
+              "enum": [
+                "write-original",
+                "running-archive",
+                "disabled-archive",
+                "retained-archive",
+                "write-mutated",
+                "reject-password",
+                "stage",
+                "staged",
+                "restored",
+                "restart-persisted",
+                "ui-ready",
+                "ui-restored"
+              ]
+            }
           },
           "description": "Native only: fixed real-host input, exact UI archive and production restore staging; independently observe applied data, activation and generations. ui-ready only checks inputs; ui-restored additionally requires native_confirm_restore_relaunch evidence. No YAML-selected commands, paths, credentials or bytes."
         },
@@ -1622,27 +3732,62 @@
         "module_live_backup_probe": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["phase"],
+          "required": [
+            "phase"
+          ],
           "properties": {
-            "phase": {"enum": ["write-first", "first-archive", "write-second", "second-archive", "after-restart"]}
+            "phase": {
+              "enum": [
+                "write-first",
+                "first-archive",
+                "write-second",
+                "second-archive",
+                "after-restart"
+              ]
+            }
           },
           "description": "Native only: fixed declared real-host business input and independent live v2 ZIP/WAL/source-byte/writer-lock observations. No YAML-selected commands, paths, contents or registry mutations."
         },
         "module_backup_probe": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["phase"],
+          "required": [
+            "phase"
+          ],
           "properties": {
-            "phase": {"enum": ["seed", "disabled-archive", "retained-archive", "unchanged"]}
+            "phase": {
+              "enum": [
+                "seed",
+                "disabled-archive",
+                "retained-archive",
+                "unchanged"
+              ]
+            }
           },
           "description": "Native only: fixed inactive hello data input or independent current-job v2 ZIP/SQLite/source-byte observation; no YAML-selected commands, paths or registry mutations."
         },
         "module_signed_probe": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["phase"],
+          "required": [
+            "phase"
+          ],
           "properties": {
-            "phase": {"enum": ["installed", "enabled", "disabled", "invalid", "uninstalled", "tamper-frontend", "restore-frontend", "seed-data", "retained", "installed-data", "deleted"]}
+            "phase": {
+              "enum": [
+                "installed",
+                "enabled",
+                "disabled",
+                "invalid",
+                "uninstalled",
+                "tamper-frontend",
+                "restore-frontend",
+                "seed-data",
+                "retained",
+                "installed-data",
+                "deleted"
+              ]
+            }
           },
           "description": "Native only: fixed official hello plugin_list/ping and data oracle, exact isolated frontend fault, or one opaque seed-data fixture; no YAML-selected commands, paths, keys or registry state writes."
         },
@@ -1652,86 +3797,243 @@
         "media_playback_trace": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["phase"],
-          "properties": {"phase": {"enum": ["metadata", "seeked", "playing", "paused"]}}
+          "required": [
+            "phase"
+          ],
+          "properties": {
+            "phase": {
+              "enum": [
+                "metadata",
+                "seeked",
+                "playing",
+                "paused"
+              ]
+            }
+          }
         },
-        "assert_focus_on": {"$ref": "#/$defs/selector"},
-        "assert_focus_within": {"$ref": "#/$defs/selector"},
+        "assert_focus_on": {
+          "$ref": "#/$defs/selector"
+        },
+        "assert_focus_within": {
+          "$ref": "#/$defs/selector"
+        },
         "assert_labelledby_text": {
           "type": "object",
-          "required": ["selector", "equals"],
+          "required": [
+            "selector",
+            "equals"
+          ],
           "additionalProperties": false,
           "properties": {
-            "selector": {"$ref": "#/$defs/selector"},
-            "equals": {"type": "string", "minLength": 1}
+            "selector": {
+              "$ref": "#/$defs/selector"
+            },
+            "equals": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "assert_computed_style": {
           "type": "object",
-          "required": ["selector", "property", "equals"],
+          "required": [
+            "selector",
+            "property",
+            "equals"
+          ],
           "additionalProperties": false,
           "properties": {
-            "selector": {"$ref": "#/$defs/selector"},
-            "property": {"type": "string", "minLength": 1},
-            "equals": {"type": "string"}
+            "selector": {
+              "$ref": "#/$defs/selector"
+            },
+            "property": {
+              "type": "string",
+              "minLength": 1
+            },
+            "equals": {
+              "type": "string"
+            }
           }
         },
         "assert_solid_text_contrast": {
           "type": "object",
-          "required": ["selector", "minimum"],
+          "required": [
+            "selector",
+            "minimum"
+          ],
           "additionalProperties": false,
           "properties": {
-            "selector": {"$ref": "#/$defs/selector"},
-            "minimum": {"type": "number", "minimum": 1, "maximum": 21},
-            "composite_ancestors": {"type": "boolean"}
+            "selector": {
+              "$ref": "#/$defs/selector"
+            },
+            "minimum": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 21
+            },
+            "composite_ancestors": {
+              "type": "boolean"
+            }
           }
         },
         "assert_element_geometry": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["selector", "min_width", "min_height"],
+          "required": [
+            "selector",
+            "min_width",
+            "min_height"
+          ],
           "properties": {
-            "selector": {"type": "string", "minLength": 1},
-            "min_width": {"type": "number", "minimum": 1},
-            "min_height": {"type": "number", "minimum": 1},
-            "hit_height": {"type": "number", "minimum": 1},
-            "min_count": {"type": "integer", "minimum": 1},
-            "same_width": {"type": "boolean"},
-            "icon_size": {"type": "number", "minimum": 1},
-            "viewport_margin": {"type": "number", "minimum": 0},
-            "tolerance": {"type": "number", "minimum": 0, "maximum": 2}
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min_width": {
+              "type": "number",
+              "minimum": 1
+            },
+            "min_height": {
+              "type": "number",
+              "minimum": 1
+            },
+            "hit_height": {
+              "type": "number",
+              "minimum": 1
+            },
+            "min_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "same_width": {
+              "type": "boolean"
+            },
+            "icon_size": {
+              "type": "number",
+              "minimum": 1
+            },
+            "viewport_margin": {
+              "type": "number",
+              "minimum": 0
+            },
+            "tolerance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            }
           }
         },
         "native_folder_dialog": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["action"],
+          "required": [
+            "action"
+          ],
           "properties": {
-            "action": {"enum": ["choose", "cancel"]},
-            "path": {"type": "string", "minLength": 1},
-            "trigger": {"type": "string", "minLength": 1}
+            "action": {
+              "enum": [
+                "choose",
+                "cancel"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "trigger": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "native_window_drag": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["selector", "dx", "dy"],
+          "required": [
+            "selector",
+            "dx",
+            "dy"
+          ],
           "properties": {
-            "selector": {"type": "string", "minLength": 1},
-            "dx": {"type": "integer", "minimum": -100, "maximum": 100},
-            "dy": {"type": "integer", "minimum": -100, "maximum": 100},
-            "y_fraction": {"type": "number", "minimum": 0.05, "maximum": 0.95}
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "dx": {
+              "type": "integer",
+              "minimum": -100,
+              "maximum": 100
+            },
+            "dy": {
+              "type": "integer",
+              "minimum": -100,
+              "maximum": 100
+            },
+            "y_fraction": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 0.95
+            }
           }
         },
         "native_screenshot_scenario": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["scenario"],
+          "required": [
+            "scenario"
+          ],
           "properties": {
-            "scenario": {"enum": ["displays", "capture", "capture-fidelity", "scroll", "overlay-copy", "record", "recorder", "recorder-cancel", "pin", "hotkey", "ocr-redact", "ocr-disabled", "ocr-offline-module", "freehand", "controls", "full-recorder", "macos-capture-source", "scroll-permission-error", "capture-permission-error", "scroll-manual", "scroll-exit", "pin-tools", "pin-arrangement", "colors", "annotation-tools", "escape-entry", "startup-timing", "startup-isolation", "startup-flash", "clipboard-retry", "resident-overlay", "x11-compositor-bypass", "current-window"]},
-            "format": {"enum": ["gif", "mp4"]},
-            "signed_renderer": {"const": true},
-            "secs": {"type": "integer", "minimum": 1, "maximum": 8}
+            "scenario": {
+              "enum": [
+                "displays",
+                "capture",
+                "capture-fidelity",
+                "scroll",
+                "overlay-copy",
+                "record",
+                "recorder",
+                "recorder-cancel",
+                "pin",
+                "hotkey",
+                "ocr-redact",
+                "ocr-disabled",
+                "ocr-offline-module",
+                "freehand",
+                "controls",
+                "full-recorder",
+                "macos-capture-source",
+                "scroll-permission-error",
+                "capture-permission-error",
+                "scroll-manual",
+                "scroll-exit",
+                "pin-tools",
+                "pin-arrangement",
+                "colors",
+                "annotation-tools",
+                "escape-entry",
+                "startup-timing",
+                "startup-isolation",
+                "startup-flash",
+                "clipboard-retry",
+                "resident-overlay",
+                "x11-compositor-bypass",
+                "current-window"
+              ]
+            },
+            "format": {
+              "enum": [
+                "gif",
+                "mp4"
+              ]
+            },
+            "signed_renderer": {
+              "const": true
+            },
+            "secs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
           }
         },
         "assert_file_contains": {
@@ -1883,17 +4185,45 @@
           "description": "Controlled persistence fixture: write one localStorage entry so native cases can enter a workspace without the undrivable native folder picker."
         },
         "switch_window": {
-          "type": "object", "additionalProperties": false, "required": ["selector"],
-          "properties": {"selector": {"type": "string", "minLength": 1}, "timeout_sec": {"type": "number", "minimum": 1}, "close_with": {"type": "string", "minLength": 1}},
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selector"
+          ],
+          "properties": {
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 1
+            },
+            "close_with": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
           "description": "Switch to a real app-created browser page/native WebView with the matching CSS selector."
         },
         "assert_core_profile_generation": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["phase", "path"],
+          "required": [
+            "phase",
+            "path"
+          ],
           "properties": {
-            "phase": {"enum": ["capture", "unchanged"]},
-            "path": {"type": "string", "minLength": 1}
+            "phase": {
+              "enum": [
+                "capture",
+                "unchanged"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "description": "Read canonical core metadata after readiness, capture once and assert the same generation after a normal native restart; never seed profile state."
         },
@@ -1903,7 +4233,9 @@
         },
         "native_restart_app": {
           "oneOf": [
-            { "type": "null" },
+            {
+              "type": "null"
+            },
             {
               "type": "object",
               "minProperties": 1,
@@ -1911,12 +4243,25 @@
               "properties": {
                 "expect_exit_confirmation": {
                   "type": "object",
-                  "required": ["title", "message", "confirm_label"],
+                  "required": [
+                    "title",
+                    "message",
+                    "confirm_label"
+                  ],
                   "additionalProperties": false,
                   "properties": {
-                    "title": { "type": "string", "pattern": "\\S" },
-                    "message": { "type": "string", "pattern": "\\S" },
-                    "confirm_label": { "type": "string", "pattern": "\\S" }
+                    "title": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "message": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "confirm_label": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
                   }
                 },
                 "preserve_dirty_drafts": {
@@ -1941,8 +4286,14 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "ready_selector": { "type": "string", "minLength": 1 },
-                "timeout_sec": { "type": "number", "exclusiveMinimum": 0 }
+                "ready_selector": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "timeout_sec": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
               }
             }
           ],
@@ -2378,31 +4729,100 @@
             }
           }
         },
-        "mail_server_sparse_sync": {"type": ["null", "object"], "additionalProperties": false, "properties": {"configure_only": {"type": "boolean"}}},
-        "mail_server_assert_sync_transport": {"type": "null"},
-        "mail_server_archive_fault": {
-          "type": "object", "additionalProperties": false,
+        "mail_server_sparse_sync": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "additionalProperties": false,
           "properties": {
-            "folder": {"type": "string", "minLength": 1},
-            "size_delta": {"type": "integer", "minimum": -1000000, "maximum": 1000000},
-            "empty_newest": {"type": "boolean"}
+            "configure_only": {
+              "type": "boolean"
+            }
+          }
+        },
+        "mail_server_assert_sync_transport": {
+          "type": "null"
+        },
+        "mail_server_archive_fault": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "folder": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size_delta": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "empty_newest": {
+              "type": "boolean"
+            }
           }
         },
         "mail_server_mutation_fault": {
-          "type": "object", "additionalProperties": false,
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "supports_move": {"type": "boolean"}, "uidplus": {"type": "boolean"},
-            "max_count": {"type": ["integer", "null"], "minimum": 1},
-            "fail_after": {"type": ["integer", "null"], "minimum": 0},
-            "reject_store_once": {"type": "boolean"}, "drop_copy_response_once": {"type": "boolean"}
+            "supports_move": {
+              "type": "boolean"
+            },
+            "uidplus": {
+              "type": "boolean"
+            },
+            "max_count": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "fail_after": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "reject_store_once": {
+              "type": "boolean"
+            },
+            "drop_copy_response_once": {
+              "type": "boolean"
+            }
           }
         },
-        "mail_server_assert_mutations": {"type": "object", "additionalProperties": false,
-          "properties": {"no_move": {"type": "boolean"}, "count_rejected": {"type": "boolean"}, "copied": {"type": "integer", "minimum": 0}}},
+        "mail_server_assert_mutations": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "no_move": {
+              "type": "boolean"
+            },
+            "count_rejected": {
+              "type": "boolean"
+            },
+            "copied": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
         "mail_server_delay_next_read": {
-          "type": "object", "additionalProperties": false,
-          "required": ["milliseconds"],
-          "properties": {"milliseconds": {"type": "integer", "minimum": 1, "maximum": 25000}}
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "milliseconds"
+          ],
+          "properties": {
+            "milliseconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25000
+            }
+          }
         },
         "mail_server_prefetch_paused": {
           "type": "boolean",
@@ -2690,7 +5110,10 @@
           "$ref": "#/$defs/mouse_path_arg"
         },
         "mouse_button": {
-          "enum": ["down", "up"]
+          "enum": [
+            "down",
+            "up"
+          ]
         },
         "seed_clipboard_image": {
           "$ref": "#/$defs/seed_clipboard_image_arg"
@@ -2718,6 +5141,765 @@
         },
         "rdp_canvas_assert": {
           "$ref": "#/$defs/rdp_canvas_assert_arg"
+        },
+        "click_in_frame": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "frame",
+            "selector"
+          ],
+          "properties": {
+            "frame": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "point": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              }
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "assert_file_absent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "assert_file_not_contains": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "contains"
+          ],
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "contains": {
+              "type": "string"
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "assert_system_open": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "log": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "save_download_path": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "enum": [
+                "choose",
+                "cancel"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "assert_browser_download": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 0
+            },
+            "absent": {
+              "type": "boolean"
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "absent"
+              ],
+              "properties": {
+                "absent": {
+                  "const": true
+                }
+              }
+            },
+            {
+              "required": [
+                "sha256"
+              ],
+              "properties": {
+                "absent": {
+                  "const": false
+                }
+              }
+            }
+          ]
+        },
+        "assert_site_requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Native-only: assert counts of independent loopback origin/proxy request records by path/method/route/identity/cookie/status. Browser stub evidence is rejected.",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "query_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "route": {
+              "enum": [
+                "any",
+                "direct",
+                "app",
+                "custom",
+                "system"
+              ]
+            },
+            "role": {
+              "enum": [
+                "origin",
+                "proxy",
+                "any"
+              ]
+            },
+            "identity": {
+              "type": "string",
+              "minLength": 1
+            },
+            "auth": {
+              "type": "boolean"
+            },
+            "persist": {
+              "type": "boolean"
+            },
+            "session": {
+              "type": "boolean"
+            },
+            "cookie": {
+              "type": "boolean"
+            },
+            "stale_auth": {
+              "type": "boolean"
+            },
+            "authorization": {
+              "type": "boolean"
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "range_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "if_range_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_least": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_most": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "log": {
+              "type": "string",
+              "minLength": 1
+            },
+            "has_cookie": {
+              "type": "boolean"
+            },
+            "cookie_valid": {
+              "type": "boolean"
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "count"
+              ]
+            },
+            {
+              "required": [
+                "at_least"
+              ]
+            },
+            {
+              "required": [
+                "at_most"
+              ]
+            }
+          ]
+        },
+        "assert_site_events": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Native-only: assert counts of a named independent fixture log event (stream/ws/range/download/cookie/auth events) with optional filters.",
+          "required": [
+            "event"
+          ],
+          "properties": {
+            "event": {
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "route": {
+              "enum": [
+                "any",
+                "direct",
+                "app",
+                "custom",
+                "system"
+              ]
+            },
+            "role": {
+              "enum": [
+                "origin",
+                "proxy",
+                "any"
+              ]
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_least": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_most": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "log": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "count"
+              ]
+            },
+            {
+              "required": [
+                "at_least"
+              ]
+            },
+            {
+              "required": [
+                "at_most"
+              ]
+            }
+          ]
+        },
+        "assert_site_quiescent": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Native-only: require that no new matching origin/proxy log record arrives for idle_ms; used after route/vault/network boundaries.",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            },
+            "event": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "route": {
+              "enum": [
+                "any",
+                "direct",
+                "app",
+                "custom",
+                "system"
+              ]
+            },
+            "role": {
+              "enum": [
+                "origin",
+                "proxy",
+                "any"
+              ]
+            },
+            "idle_ms": {
+              "type": "number",
+              "minimum": 100
+            },
+            "settle_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            },
+            "log": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "path"
+              ]
+            },
+            {
+              "required": [
+                "tag"
+              ]
+            },
+            {
+              "required": [
+                "event"
+              ]
+            },
+            {
+              "required": [
+                "route"
+              ]
+            },
+            {
+              "required": [
+                "role"
+              ]
+            }
+          ]
+        },
+        "assert_browser_requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Cross-mode request count: browser reads the stub request projection; native reads controlled-origin requests.",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_least": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "at_most": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          },
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "required": [
+                    "url_contains"
+                  ]
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "count"
+                  ]
+                },
+                {
+                  "required": [
+                    "at_least"
+                  ]
+                },
+                {
+                  "required": [
+                    "at_most"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "browser_site_click": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Mode-branching controlled-page click: browser mode clicks a simulated stub DOM control; native mode dispatches real OS pointer input at a fixture-known page target.",
+          "properties": {
+            "browser_selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "native_page": {
+              "type": "string",
+              "minLength": 1
+            },
+            "native_target": {
+              "type": "string",
+              "minLength": 1
+            },
+            "settle_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "browser_selector"
+              ]
+            },
+            {
+              "required": [
+                "native_page",
+                "native_target"
+              ]
+            }
+          ]
+        },
+        "record_browser_tabs": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Mode-branching browser chrome observation: records the active window's ordered logical tab set (data-tab-id, kind, phase, active, pinned, title, raw data-* attributes) as a labelled snapshot in browser-tab-snapshots.jsonl. DOM chrome evidence only; native page content and origin request counts stay separate observers.",
+          "required": [
+            "label"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "browser_site_type": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Native Linux/X11 only: click a fixture-known target on the active native browser page (unless click=false), activate the owned window and deliver real XTest key chords to the focused page control. Never reads remote page DOM; assertions read controlled-origin reports and chrome state. Browser mode rejects it.",
+          "required": [
+            "native_page",
+            "keys"
+          ],
+          "properties": {
+            "native_page": {
+              "type": "string",
+              "minLength": 1
+            },
+            "native_target": {
+              "type": "string",
+              "minLength": 1
+            },
+            "keys": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "click": {
+              "type": "boolean"
+            },
+            "settle_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          }
+        },
+        "assert_browser_tabs": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Mode-branching browser chrome assertion over the ordered tab set in the active window, optionally comparing against an earlier record_browser_tabs snapshot to prove ID/order preservation after move, link, merge or close.",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "phases": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "phase_counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "kind_counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "active_index": {
+              "type": "integer",
+              "minimum": -64,
+              "maximum": 64
+            },
+            "active_kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "active_title_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unique_ids": {
+              "type": "boolean"
+            },
+            "same_ids_as": {
+              "type": "string",
+              "minLength": 1
+            },
+            "preserve_ids_from": {
+              "type": "string",
+              "minLength": 1
+            },
+            "same_active_as": {
+              "type": "string",
+              "minLength": 1
+            },
+            "surface_detached": {
+              "type": "boolean"
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "count"
+              ]
+            },
+            {
+              "required": [
+                "kinds"
+              ]
+            },
+            {
+              "required": [
+                "phases"
+              ]
+            },
+            {
+              "required": [
+                "phase_counts"
+              ]
+            },
+            {
+              "required": [
+                "kind_counts"
+              ]
+            },
+            {
+              "required": [
+                "active_index"
+              ]
+            },
+            {
+              "required": [
+                "active_kind"
+              ]
+            },
+            {
+              "required": [
+                "active_title_contains"
+              ]
+            },
+            {
+              "required": [
+                "unique_ids"
+              ]
+            },
+            {
+              "required": [
+                "same_ids_as"
+              ]
+            },
+            {
+              "required": [
+                "preserve_ids_from"
+              ]
+            },
+            {
+              "required": [
+                "same_active_as"
+              ]
+            },
+            {
+              "required": [
+                "surface_detached"
+              ]
+            }
+          ]
         }
       }
     },
@@ -2875,12 +6057,22 @@
     },
     "hover_arg": {
       "oneOf": [
-        {"$ref": "#/$defs/selector"},
         {
-          "type": "object", "required": ["selector"], "additionalProperties": false,
+          "$ref": "#/$defs/selector"
+        },
+        {
+          "type": "object",
+          "required": [
+            "selector"
+          ],
+          "additionalProperties": false,
           "properties": {
-            "selector": {"$ref": "#/$defs/selector"},
-            "macos_system_pointer": {"type": "boolean"}
+            "selector": {
+              "$ref": "#/$defs/selector"
+            },
+            "macos_system_pointer": {
+              "type": "boolean"
+            }
           }
         }
       ]
@@ -2898,9 +6090,34 @@
         "to": {
           "$ref": "#/$defs/selector"
         },
-        "modifiers": {"type": "array", "uniqueItems": true, "items": {"enum": ["Alt", "Control", "Meta", "Shift"]}},
-        "macos_modifiers": {"type": "array", "uniqueItems": true, "items": {"enum": ["Alt", "Control", "Meta", "Shift"]}},
-        "macos_appkit": {"type": "boolean", "description": "Use AppKit window events for an unmodified drag in macOS native mode."},
+        "modifiers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "Alt",
+              "Control",
+              "Meta",
+              "Shift"
+            ]
+          }
+        },
+        "macos_modifiers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "Alt",
+              "Control",
+              "Meta",
+              "Shift"
+            ]
+          }
+        },
+        "macos_appkit": {
+          "type": "boolean",
+          "description": "Use AppKit window events for an unmodified drag in macOS native mode."
+        },
         "from_position": {
           "$ref": "#/$defs/point",
           "description": "Pixel offset within the 'from' element where the target-based drag starts (Playwright source_position)."
@@ -2947,10 +6164,17 @@
     "point": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["x", "y"],
+      "required": [
+        "x",
+        "y"
+      ],
       "properties": {
-        "x": {"type": "number"},
-        "y": {"type": "number"}
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
       }
     },
     "fill_arg": {
@@ -2968,13 +6192,27 @@
           "type": "string"
         },
         "method": {
-          "enum": ["paste"]
+          "enum": [
+            "paste"
+          ]
         }
       },
-      "allOf": [{
-        "if": {"required": ["method"]},
-        "then": {"properties": {"value": {"minLength": 1}}}
-      }]
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
     },
     "type_arg": {
       "oneOf": [
@@ -3022,11 +6260,21 @@
     "native_terminal_burst_arg": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["sessions", "repeats", "timeout_sec"],
+      "required": [
+        "sessions",
+        "repeats",
+        "timeout_sec"
+      ],
       "properties": {
-        "sessions": {"const": 24},
-        "repeats": {"const": 3},
-        "timeout_sec": {"const": 180}
+        "sessions": {
+          "const": 24
+        },
+        "repeats": {
+          "const": 3
+        },
+        "timeout_sec": {
+          "const": 180
+        }
       }
     },
     "terminal_input_arg": {
@@ -3358,13 +6606,31 @@
     },
     "native_save_reader_lock_arg": {
       "type": "object",
-      "required": ["path", "selector", "equals", "max_ui_ms"],
+      "required": [
+        "path",
+        "selector",
+        "equals",
+        "max_ui_ms"
+      ],
       "additionalProperties": false,
       "properties": {
-        "path": {"type": "string", "minLength": 1},
-        "selector": {"type": "string", "minLength": 1},
-        "equals": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-        "max_ui_ms": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 2000}
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "selector": {
+          "type": "string",
+          "minLength": 1
+        },
+        "equals": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "max_ui_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 2000
+        }
       }
     },
     "native_set_writable_arg": {
@@ -3387,10 +6653,20 @@
     "host_write_file_arg": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["path"],
+      "required": [
+        "path"
+      ],
       "oneOf": [
-        {"required": ["text"]},
-        {"required": ["copy_from"]}
+        {
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "required": [
+            "copy_from"
+          ]
+        }
       ],
       "properties": {
         "path": {
@@ -3622,14 +6898,32 @@
     "terminal_drag_selection_arg": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["selector"],
+      "required": [
+        "selector"
+      ],
       "properties": {
-        "selector": {"type": "string", "minLength": 1},
-        "direction": {"enum": ["forward", "reverse"], "default": "forward"},
+        "selector": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direction": {
+          "enum": [
+            "forward",
+            "reverse"
+          ],
+          "default": "forward"
+        },
         "modifiers": {
           "type": "array",
           "uniqueItems": true,
-          "items": {"enum": ["Alt", "Control", "Meta", "Shift"]}
+          "items": {
+            "enum": [
+              "Alt",
+              "Control",
+              "Meta",
+              "Shift"
+            ]
+          }
         }
       }
     },
@@ -4572,10 +7866,15 @@
     "host_rdp_logoff_arg": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["user_env"],
+      "required": [
+        "user_env"
+      ],
       "properties": {
         "user_env": {
-          "enum": ["QA_RDP_BASELINE_USER1", "QA_RDP_BASELINE_USER2"]
+          "enum": [
+            "QA_RDP_BASELINE_USER1",
+            "QA_RDP_BASELINE_USER2"
+          ]
         }
       }
     },

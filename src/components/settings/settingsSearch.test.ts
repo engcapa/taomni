@@ -25,10 +25,46 @@ describe("settingsSearch groups", () => {
   });
 
   it("returns ordered unique group ids for multi-group matches", () => {
-    // "proxy" also finds Mobile Web reverse-proxy domains in network settings.
+    // "proxy" finds the app proxy, both browser proxy entries, Mobile Web
+    // reverse-proxy domains and ACP proxy settings.
     const ids = matchingIds("proxy", t);
-    expect(ids).toEqual(["app-proxy", "mobile-service", "ai-acp"]);
-    expect(matchingGroupIds(ids)).toEqual(["network", "ai"]);
+    expect(ids).toEqual(["app-proxy", "browser-network", "browser-local-html", "mobile-service", "ai-acp"]);
+    expect(matchingGroupIds(ids)).toEqual(["network", "browser", "ai"]);
+  });
+
+  it("maps every Browser settings entry into the browser group in render order", () => {
+    for (const id of ["browser-links", "browser-search", "browser-network", "browser-data", "browser-local-html"]) {
+      expect(groupIdForEntry(id)).toBe("browser");
+    }
+    const group = SETTINGS_GROUPS.find((candidate) => candidate.id === "browser");
+    expect(group?.entryIds).toEqual(["browser-links", "browser-search", "browser-network", "browser-data", "browser-local-html"]);
+    expect(SETTINGS_GROUPS.map((candidate) => candidate.id)).toEqual([
+      "general", "code", "database", "terminal", "security", "backup", "network", "browser", "ai",
+    ]);
+  });
+
+  it("finds browser entries in English and Chinese", () => {
+    expect(matchingIds("web links", t)).toContain("browser-links");
+    expect(matchingIds("search engine", t)).toContain("browser-search");
+    expect(matchingIds("local html", t)).toEqual(["browser-local-html"]);
+    expect(matchingIds("网页链接打开方式", t)).toEqual(["browser-links"]);
+    expect(matchingIds("搜索引擎", t)).toEqual(["browser-search"]);
+    expect(matchingIds("浏览数据", t)).toEqual(["browser-data"]);
+    expect(matchingIds("本地 HTML", t)).toEqual(["browser-local-html"]);
+    expect(matchingIds("清空数据", t)).toEqual(["browser-data"]);
+  });
+
+  it.each([
+    ["browserSettings.linkTargetTitle", "browser-links"],
+    ["browserSettings.searchEngineTitle", "browser-search"],
+    ["browserSettings.networkTitle", "browser-network"],
+    ["browserSettings.dataTitle", "browser-data"],
+    ["browserSettings.localHtmlTitle", "browser-local-html"],
+  ] as const)("finds %s through its localized visible title in en and zh-CN", (key, entryId) => {
+    for (const locale of ["en", "zh-CN"] as const) {
+      setLocale(locale);
+      expect(matchingIds(translate(key), translate)).toContain(entryId);
+    }
   });
 
   it("matches the sftp double-click settings entry under the terminal group", () => {

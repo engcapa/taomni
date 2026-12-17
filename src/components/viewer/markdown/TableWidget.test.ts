@@ -5,9 +5,14 @@ import { history, redo, undo } from "@codemirror/commands";
 import { fireEvent } from "@testing-library/react";
 import { liveMarkdown } from "./liveMarkdown";
 import type { MarkdownWidgetContext } from "./markdownWidgetContext";
+import { openWebLink } from "../../../lib/browser/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 
 vi.mock("../../../lib/sftp", async (original) => ({ ...await original<typeof import("../../../lib/sftp")>(), openExternalUrl: vi.fn(async () => {}) }));
+vi.mock("../../../lib/browser/openWebLink", async (original) => ({
+  ...await original<typeof import("../../../lib/browser/openWebLink")>(),
+  openWebLink: vi.fn(async () => ({ ok: true, target: "internal", requestId: "test" })),
+}));
 
 const views: EditorView[] = [];
 const source = "# Table\n\n| **Heading** | Other |\n| --- | --- |\n| **bold** *italic* ~~removed~~ `code` | **preserved** |\n";
@@ -191,13 +196,14 @@ it("keeps macOS Control+A, modified chords, composition and read-only selection 
   expect(locked.state.doc.toString()).toBe(source);
 });
 
-it("opens rendered links externally without replacing them on pointer down or editing source", () => {
+it("dispatches rendered links through the shared web-link boundary without replacing them on pointer down or editing source", async () => {
   const content = "| Link |\n| --- |\n| [safe](https://example.test) |\n";
   const view = editor(content);
   const anchor = firstCell(view).querySelector("a")!;
   expect(fireEvent.mouseDown(anchor)).toBe(false);
   fireEvent.click(anchor);
-  expect(openExternalUrl).toHaveBeenCalledWith("https://example.test");
+  await vi.waitFor(() => expect(openWebLink).toHaveBeenCalledWith({ href: "https://example.test", source: "markdown" }));
+  expect(openExternalUrl).not.toHaveBeenCalled();
   expect(firstCell(view).querySelector("a")).toBe(anchor);
   expect(view.state.doc.toString()).toBe(content);
 });

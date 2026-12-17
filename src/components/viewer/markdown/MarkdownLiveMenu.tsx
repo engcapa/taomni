@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Copy, TextSelect } from "lucide-react";
+import {
+  buildWebLinkMenuItems,
+  getDefaultLinkTarget,
+  isWebLinkHref,
+  primeWebLinkTarget,
+  webLinkAnchorFromTarget,
+  webLinkMenuPointForAnchor,
+} from "../../../lib/browser/openWebLink";
 import { writeText } from "../../../lib/clipboard";
-import { ContextMenu, type ContextMenuCloseReason } from "../../ContextMenu";
+import { nextBrowserRequestId } from "../../../lib/ipc/browser";
+import { ContextMenu, type ContextMenuCloseReason, type MenuItem } from "../../ContextMenu";
 import { useViewerLabels } from "../viewerLabels";
 import { loadedMarkdownImage, MARKDOWN_DIAGRAM_SELECTOR } from "./diagramModel";
 
@@ -19,6 +28,8 @@ interface LiveMenuState {
   surface: HTMLElement;
   /** DOM boundary points captured at the right click, before the menu takes focus. */
   ranges: SelectionSnapshot[];
+  /** Frozen web link under the pointer; never re-reads the current selection. */
+  link?: { href: string; requestId: string; anchor: HTMLAnchorElement };
 }
 
 function ownsTarget(surface: HTMLElement, target: EventTarget | null): boolean {
@@ -138,6 +149,23 @@ export function MarkdownLiveMenu({ root, enabled, onError }: {
   useEffect(() => {
     const surface = root.current?.querySelector<HTMLElement>(".fv-md-live-surface .cm-content");
     if (!enabled || !surface) return;
+    const openLink = (event: MouseEvent | KeyboardEvent, anchor: HTMLAnchorElement, x: number, y: number): boolean => {
+      const href = anchor.getAttribute("href") ?? "";
+      if (!isWebLinkHref(href)) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      skipRestoreRef.current = false;
+      primeWebLinkTarget();
+      setMenu({
+        x,
+        y,
+        surface,
+        text: selectedText(surface),
+        ranges: selectedRanges(surface),
+        link: { href, requestId: nextBrowserRequestId("web-link"), anchor },
+      });
+      return true;
+    };
     const open = (event: MouseEvent | KeyboardEvent, x: number, y: number) => {
       if (!ownsTarget(surface, event.target)) return;
       event.preventDefault();
@@ -145,7 +173,11 @@ export function MarkdownLiveMenu({ root, enabled, onError }: {
       skipRestoreRef.current = false;
       setMenu({ x, y, surface, text: selectedText(surface), ranges: selectedRanges(surface) });
     };
-    const context = (event: MouseEvent) => open(event, event.clientX, event.clientY);
+    const context = (event: MouseEvent) => {
+      const anchor = webLinkAnchorFromTarget(event.target);
+      if (anchor && openLink(event, anchor, event.clientX, event.clientY)) return;
+      open(event, event.clientX, event.clientY);
+    };
     const preserve = (event: MouseEvent) => {
       if (event.button === 2 && ownsTarget(surface, event.target) && selectedText(surface)) event.preventDefault();
     };
@@ -153,6 +185,15 @@ export function MarkdownLiveMenu({ root, enabled, onError }: {
       if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
       const selection = surface.ownerDocument.getSelection();
+      let anchor = webLinkAnchorFromTarget(event.target);
+      if (!anchor && selection?.anchorNode) {
+        const node = selection.anchorNode;
+        anchor = (node instanceof Element ? node : node.parentElement)?.closest?.("a[href]") ?? null;
+      }
+      if (anchor) {
+        const point = webLinkMenuPointForAnchor(anchor);
+        if (openLink(event, anchor, point.x, point.y)) return;
+      }
       const bounds = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect?.() : null;
       const box = bounds?.width ? bounds : surface.getBoundingClientRect();
       open(event, box.left + 12, box.top + 12);
@@ -204,7 +245,7 @@ export function MarkdownLiveMenu({ root, enabled, onError }: {
   }, [menu]);
 
   if (!enabled || !menu?.surface.isConnected) return null;
-  return <ContextMenu x={menu.x} y={menu.y} testId="markdown-live-context-menu" onClose={closeMenu} items={[
+  const selectionItems: MenuItem[] = [
     { testId: "markdown-live-copy-selection", label: label("复制", "Copy"), icon: <Copy size={14} />, disabled: !menu.text,
       onClick: () => void writeText(menu.text).catch((error: unknown) => onError(String(error))) },
     { testId: "markdown-live-select-all", label: label("全选", "Select all"), icon: <TextSelect size={14} />, onClick: () => {
@@ -216,5 +257,20 @@ export function MarkdownLiveMenu({ root, enabled, onError }: {
       selection?.removeAllRanges();
       selection?.addRange(range);
     } },
-  ]} />;
+  ];
+  const link = menu.link;
+  const items = link
+    ? buildWebLinkMenuItems({
+      href: link.href,
+      source: "markdown",
+      defaultTarget: getDefaultLinkTarget(),
+      requestId: link.requestId,
+      isValid: () => Boolean(link.anchor.isConnected && menu.surface.isConnected),
+      onError: (failure) => {
+        if (failure.code !== "source-changed") onError(failure.error);
+      },
+      extraItems: selectionItems,
+    })
+    : selectionItems;
+  return <ContextMenu x={menu.x} y={menu.y} testId="markdown-live-context-menu" onClose={closeMenu} items={items} />;
 }

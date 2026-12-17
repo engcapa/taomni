@@ -6,6 +6,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
 import type { Tab } from "../../types";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
+import { readPendingLocalHtml } from "../browser/localHtmlRecovery";
 
 const explorer: Tab = { id: "files", type: "file-browser", title: "Current", closable: true,
   sessionId: "saved", fileBrowser: { initialPath: "/current", explorer: true } };
@@ -179,5 +180,36 @@ describe("dedicated Explorer recovery", () => {
     renderHook(() => useExplorerTabRecovery());
     expect(useExplorerStore.getState().tabs).toEqual([explorer]);
     expect(useAppStore.getState()).toMatchObject({ tabs: [], activeSideTab: "explorer" });
+  });
+
+  it("converts legacy Explorer HTML viewers into pending references and strips them from the restored tabs", () => {
+    const preview: Tab = { id: "html-preview", type: "file-viewer", title: "report.html", closable: true,
+      fileViewer: { path: "/current/report.html", kind: "html", mode: "taomni", source: "local" } };
+    const source: Tab = { id: "html-source", type: "file-viewer", title: "draft.html", closable: true,
+      fileViewer: { path: "/current/draft.html", kind: "html", mode: "source", source: "local" } };
+    localStorage.setItem(EXPLORER_TABS_KEY, JSON.stringify({ tabs: [explorer, preview, source], activeTabId: "html-preview" }));
+    const snapshot = readExplorerTabSnapshot();
+    expect(snapshot.tabs.map((tab) => tab.id)).toEqual(["files", "html-source"]);
+    expect(snapshot.activeTabId).toBe("files");
+    expect(readPendingLocalHtml()).toEqual([expect.objectContaining({
+      path: "/current/report.html", origin: "explorer-tabs", source: "local",
+    })]);
+    // The cleaned snapshot is written back after the pending list committed;
+    // HTML preview records never re-enter the Explorer recovery list.
+    const stored = JSON.parse(localStorage.getItem(EXPLORER_TABS_KEY)!);
+    expect(stored.tabs.map((tab: Tab) => tab.id)).toEqual(["files", "html-source"]);
+    expect(JSON.stringify(stored)).not.toContain('"kind":"html","mode":"taomni"');
+  });
+
+  it("does not restore legacy HTML tabs or auto-open them on startup", () => {
+    localStorage.setItem(EXPLORER_TABS_KEY, JSON.stringify({
+      tabs: [explorer, { id: "html-preview", type: "file-viewer", title: "report.html", closable: true,
+        fileViewer: { path: "/current/report.html", kind: "html", mode: "taomni", source: "local" } }],
+      activeTabId: "html-preview",
+    }));
+    renderHook(() => useExplorerTabRecovery());
+    expect(useExplorerStore.getState().tabs.map((tab) => tab.id)).toEqual(["files"]);
+    expect(readPendingLocalHtml()).toHaveLength(1);
+    expect(useExplorerStore.getState().tabs.some((tab) => tab.fileViewer?.kind === "html")).toBe(false);
   });
 });

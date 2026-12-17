@@ -6,10 +6,17 @@ import {
   validateExternalDocUrl,
 } from "./referenceDocumentation";
 
+const openWebLinkMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../lib/browser/openWebLink", async (original) => ({
+  ...await original<typeof import("../../../lib/browser/openWebLink")>(),
+  openWebLink: openWebLinkMock,
+}));
+
 const originalOpen = window.open;
 
 afterEach(() => {
   window.open = originalOpen;
+  openWebLinkMock.mockReset();
   vi.restoreAllMocks();
 });
 
@@ -48,6 +55,26 @@ describe("referenceDocumentation", () => {
     await expect(openExternalDocumentation("https://docs.example.dev", async () => {
       throw new Error("blocked");
     })).resolves.toEqual({ kind: "unavailable", reason: "open-failed" });
+  });
+
+  it("routes default documentation opens through the shared web-link dispatcher", async () => {
+    openWebLinkMock.mockResolvedValueOnce({ ok: true, target: "internal", requestId: "doc-1" });
+    await expect(openExternalDocumentation("https://docs.example.dev/api")).resolves.toEqual({
+      kind: "allowed",
+      url: "https://docs.example.dev/api",
+    });
+    expect(openWebLinkMock).toHaveBeenCalledWith({ href: "https://docs.example.dev/api", source: "reference" });
+
+    openWebLinkMock.mockResolvedValueOnce({
+      ok: false,
+      error: "Could not open the link in the built-in browser.",
+      code: "internal-failed",
+      retryable: true,
+    });
+    await expect(openExternalDocumentation("https://docs.example.dev/api")).resolves.toEqual({
+      kind: "unavailable",
+      reason: "open-failed",
+    });
   });
 
   it("extracts only a nearest anchor href from an event target", () => {

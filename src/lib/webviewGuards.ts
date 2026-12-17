@@ -16,7 +16,13 @@ import { isOsFileDrag } from "./osFileDrop";
  * handlers). F5 and Ctrl/Cmd+R (with their Shift hard-reload variants) are
  * only preventDefault-ed, never stopPropagation-ed: F5 still runs a query in
  * the SQL editor, Ctrl+R still reaches the terminal (bash reverse-search) and
- * RDP/VNC viewers forward the keys to the remote.
+ * RDP/VNC viewers forward the keys to the remote. That guard listens on
+ * `document` capture rather than `window` capture: a browser surface mounted
+ * after the shell (main-window Browser mode) registers its own `window`
+ * capture handler later and owns reload shortcuts for the web page. When that
+ * handler consumes the stroke it stops propagation before reaching
+ * `document`; otherwise this guard still blocks a destructive shell WebView
+ * reload.
  *
  * In every build, an OS file dragged onto a window must never navigate the
  * webview away from the app.
@@ -38,13 +44,14 @@ export function useWebviewGuards(): void {
   useEffect(() => {
     if (!import.meta.env.PROD) return;
     const blockReloadKeys = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       const isReload =
         event.key === "F5" ||
         ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "r");
       if (isReload) event.preventDefault();
     };
-    window.addEventListener("keydown", blockReloadKeys, { capture: true });
-    return () => window.removeEventListener("keydown", blockReloadKeys, { capture: true });
+    document.addEventListener("keydown", blockReloadKeys, { capture: true });
+    return () => document.removeEventListener("keydown", blockReloadKeys, { capture: true });
   }, []);
 
   useEffect(() => {

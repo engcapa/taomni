@@ -39,6 +39,9 @@ export function planWorkspaceRestore(
     const activeKey = group.activeKey;
 
     for (const key of group.openOrder) {
+      // Retired HTML preview entries never auto-open on restore; they migrate
+      // to explicit pending local references at read time.
+      if (snapshot.entries?.[key]?.editor === "html") continue;
       const ref = snapshot.entries?.[key]?.ref ?? fileRefFromFileKey(key, looseFiles);
       if (!ref) continue;
       const isActive = key === activeKey;

@@ -13,6 +13,8 @@ interface MailTextReaderProps {
   className?: string;
   /** Case-insensitive highlight query for find-in-message. */
   highlightQuery?: string;
+  /** User-activated HTTP(S) link handling; the previous target stays as fallback. */
+  onWebLinkClick?: (href: string) => void;
 }
 
 function escapeRegExp(value: string): string {
@@ -34,19 +36,26 @@ function HighlightedText({ text, query }: { text: string; query?: string }) {
   );
 }
 
-function LinkedPlainText({ text, highlightQuery }: { text: string; highlightQuery?: string }) {
+function LinkedPlainText({ text, highlightQuery, onWebLinkClick }: { text: string; highlightQuery?: string; onWebLinkClick?: (href: string) => void }) {
   const parts = useMemo(() => splitMailPlainTextLinks(text), [text]);
   return (
     <>
       {parts.map((part, index) => {
         if (part.type === "link" && part.href) {
+          const href = part.href;
           return (
             <a
               key={`${index}-${part.value}`}
-              href={part.href}
+              href={href}
               target="_blank"
               rel="noopener noreferrer"
               className="taomni-mail-plain-link"
+              onClick={(event) => {
+                if (!onWebLinkClick || !/^https?:/i.test(href)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onWebLinkClick(href);
+              }}
             >
               <HighlightedText text={part.value} query={highlightQuery} />
             </a>
@@ -62,7 +71,7 @@ function LinkedPlainText({ text, highlightQuery }: { text: string; highlightQuer
   );
 }
 
-function PlainLine({ line, highlightQuery }: { line: MailPlainLine; highlightQuery?: string }) {
+function PlainLine({ line, highlightQuery, onWebLinkClick }: { line: MailPlainLine; highlightQuery?: string; onWebLinkClick?: (href: string) => void }) {
   if (line.kind === "blank") {
     return <div className="mail-line mail-line-blank"><br /></div>;
   }
@@ -70,13 +79,13 @@ function PlainLine({ line, highlightQuery }: { line: MailPlainLine; highlightQue
     return (
       <div className={`mail-line mail-quote mail-quote-${line.level}`}>
         <span className="mail-quote-mark">{line.mark}</span>
-        {line.text ? <LinkedPlainText text={line.text} highlightQuery={highlightQuery} /> : null}
+        {line.text ? <LinkedPlainText text={line.text} highlightQuery={highlightQuery} onWebLinkClick={onWebLinkClick} /> : null}
       </div>
     );
   }
   return (
     <div className="mail-line">
-      {line.text ? <LinkedPlainText text={line.text} highlightQuery={highlightQuery} /> : <br />}
+      {line.text ? <LinkedPlainText text={line.text} highlightQuery={highlightQuery} onWebLinkClick={onWebLinkClick} /> : <br />}
     </div>
   );
 }
@@ -90,6 +99,7 @@ export function MailTextReader({
   fontSize = 14,
   className,
   highlightQuery,
+  onWebLinkClick,
 }: MailTextReaderProps) {
   const lines = useMemo(() => parseMailPlainTextLines(text), [text]);
   const size = Math.max(8, Math.min(32, fontSize));
@@ -103,7 +113,7 @@ export function MailTextReader({
     >
       <div className="taomni-mail-reader-text" data-testid="mail-reader-text">
         {lines.map((line, index) => (
-          <PlainLine key={index} line={line} highlightQuery={highlightQuery} />
+          <PlainLine key={index} line={line} highlightQuery={highlightQuery} onWebLinkClick={onWebLinkClick} />
         ))}
       </div>
     </div>

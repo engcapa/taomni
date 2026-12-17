@@ -38,10 +38,11 @@ export interface MailReaderPaneProps {
   preferDarkReader: boolean;
   mailFontSize: number;
   openComposeFromMailto: (href: string) => void;
+  onWebLinkError?: (message: string) => void;
 }
 
 export function MailReaderPane(viewProps: MailReaderPaneProps) {
-  const { allowRemoteForMessage, blockRemoteForMessage, bodyLoadingKey, downloadingAttachmentIndex, handleAiAction, handleAttachmentContextMenu, handleOpenAttachment, handleSaveAllAttachments, info, mailFontSize, openComposeFromMailto, openMessagePopup, openReply, openReplyAll, preferDarkReader, renderInviteCard, renderReceiptBanner, renderUnsubscribe, selectedAllowsRemote, selectedBody, selectedHasRemoteImages, selectedMessage, selectedMessageRemoteKey, setAllowRemoteAllInTab, showReaderMenu, toggleRemoteForMessage, visibleAttachments } = viewProps;
+  const { allowRemoteForMessage, blockRemoteForMessage, bodyLoadingKey, downloadingAttachmentIndex, handleAiAction, handleAttachmentContextMenu, handleOpenAttachment, handleSaveAllAttachments, info, mailFontSize, onWebLinkError, openComposeFromMailto, openMessagePopup, openReply, openReplyAll, preferDarkReader, renderInviteCard, renderReceiptBanner, renderUnsubscribe, selectedAllowsRemote, selectedBody, selectedHasRemoteImages, selectedMessage, selectedMessageRemoteKey, setAllowRemoteAllInTab, showReaderMenu, toggleRemoteForMessage, visibleAttachments } = viewProps;
  return (<Panel id="reader" defaultSize="52%" minSize="25%" className="min-w-0">
             <main
               className="h-full min-w-0 flex flex-col"
@@ -229,6 +230,7 @@ export function MailReaderPane(viewProps: MailReaderPaneProps) {
                       title={selectedMessage.subject || "Message body"}
                       loading={!!selectedMessage && bodyLoadingKey === messageKey(selectedMessage) && !selectedBody}
                       onMailtoLink={openComposeFromMailto}
+                      onWebLinkError={onWebLinkError}
                     />
                   </div>
                 </div>

@@ -1,0 +1,606 @@
+id: TC-BROWSER-006
+title: 'Native browser network gates: app/custom/direct routes, fail-closed proxy failure and explicit retry'
+description: AC-06 / AC-R03 (native-only). Drives a controlled probe page with periodic fetch, long stream and WebSocket against
+  independent origin and app/custom/system proxy listeners (environment/system proxy C is set for bypass checks). Enabling
+  an invalid application proxy while the probe page exists stops old egress and streams, fails the tab closed with a trusted
+  PROXY_FAILED error view and no direct fallback; fixing the proxy does not auto-replay, and explicit Retry then loads through
+  app proxy A. Browser-specific custom proxy B serves tag beta; a closed custom listener fails /b without direct fallback
+  and Retry stays failing; direct mode loads /b via the origin and app mode loads /docs via A, all bypassing C. Vault-lock
+  credential proxy, driver initial refusal and R10 fault re-entry are Rust/list checklist gaps.
+modes:
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- native
+- proxy
+- network
+fixtures:
+- reset_db
+- browser_site
+- browser_system_proxy
+ui_standard:
+- UI-DLG-04
+- UI-FRM-04
+- UI-FBK-03
+- UI-FBK-04
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-006
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/probe-page?tag=alpha
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
+    timeout_sec: 20
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Probe Page
+    timeout_sec: 10
+- assert_site_requests:
+    path: /probe
+    tag: alpha
+    route: direct
+    at_least: 2
+    timeout_sec: 15
+- assert_site_events:
+    event: stream-open
+    tag: alpha
+    at_least: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: ws-open
+    tag: alpha
+    at_least: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /probe
+    tag: alpha
+    role: proxy
+    route: system
+    count: 0
+    timeout_sec: 1.2
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- click: '[data-search-id="app-proxy"] section > div > div:nth-child(2)'
+- wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- assert_visible: '[data-testid="browser-leave-reload-count"]'
+- click: '[data-testid="browser-leave-confirm"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- wait: 1.8
+- assert_site_quiescent:
+    path: /probe
+    tag: alpha
+    route: direct
+    idle_ms: 1000
+- assert_site_quiescent:
+    path: /stream
+    tag: alpha
+    idle_ms: 1000
+- assert_site_quiescent:
+    path: /ws
+    tag: alpha
+    idle_ms: 1000
+- assert_site_events:
+    event: stream-closed
+    tag: alpha
+    at_least: 1
+    timeout_sec: 5
+- assert_site_events:
+    event: ws-close
+    tag: alpha
+    at_least: 1
+    timeout_sec: 5
+- assert_site_requests:
+    path: /probe
+    tag: alpha
+    route: app
+    count: 0
+    timeout_sec: 1.2
+- assert_site_requests:
+    path: /probe
+    tag: alpha
+    role: proxy
+    route: system
+    count: 0
+    timeout_sec: 1.2
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for:
+    selector: '[data-testid="browser-error"]'
+    timeout_sec: 20
+- wait_for:
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="failed"]'
+    timeout_sec: 20
+- assert_visible: '[data-testid="browser-error"]'
+- assert_text:
+    selector: '[data-testid="browser-error-code"]'
+    contains: Proxy connection failed
+    timeout_sec: 10
+- assert_visible: '[data-testid="browser-retry"]'
+- assert_visible: '[data-testid="browser-error-proxy-settings"]'
+- assert_site_quiescent:
+    path: /probe
+    tag: alpha
+    route: direct
+    idle_ms: 800
+- assert_site_requests:
+    path: /probe
+    tag: alpha
+    route: app
+    count: 0
+    timeout_sec: 1.2
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+- fill:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    value: ${fixture.browser_site_proxy_app_port}
+- wait: 0.5
+- fill:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    value: 127.0.0.1
+- wait: 1.8
+- eval_readonly:
+    expression: document.querySelector('[data-search-id\u003d"app-proxy"] input[aria-label\u003d"Proxy host"]').value === '127.0.0.1' && Number(document.querySelector('[data-search-id\u003d"app-proxy"] input[aria-label\u003d"Port"]').value) === Number('${fixture.browser_site_proxy_app_port}')
+    expect_truthy: true
+    timeout_sec: 10
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_visible: '[data-testid="browser-error"]'
+- assert_site_quiescent:
+    path: /probe
+    tag: alpha
+    route: app
+    idle_ms: 800
+- click: '[data-testid="browser-retry"]'
+- wait_for:
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
+    timeout_sec: 20
+- assert_site_requests:
+    path: /probe
+    tag: alpha
+    route: app
+    at_least: 1
+    timeout_sec: 20
+- assert_site_requests:
+    path: /probe
+    tag: alpha
+    role: proxy
+    route: app
+    at_least: 1
+    timeout_sec: 10
+- assert_site_quiescent:
+    path: /probe
+    tag: alpha
+    route: direct
+    idle_ms: 800
+- assert_site_requests:
+    path: /probe
+    tag: alpha
+    role: proxy
+    route: system
+    count: 0
+    timeout_sec: 1.2
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- wait_for: '[data-testid="browser-proxy-mode"]'
+- select_option:
+    selector: '[data-testid="browser-proxy-mode"]'
+    value: custom
+- wait_for: '[data-testid="browser-proxy-custom"]'
+- click: '[data-testid="browser-proxy-custom"]'
+- wait_for: '[data-testid="browser-proxy-modal"]'
+- fill:
+    selector: '[data-testid="browser-proxy-host"]'
+    value: 127.0.0.1
+- wait: 0.4
+- fill:
+    selector: '[data-testid="browser-proxy-port"]'
+    value: ${fixture.browser_site_proxy_custom_port}
+- wait: 0.4
+- click: '[data-testid="browser-proxy-save"]'
+- assert_not_visible: '[data-testid="browser-proxy-modal"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/probe-page?tag=beta
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
+    timeout_sec: 20
+- assert_site_requests:
+    path: /probe
+    tag: beta
+    route: custom
+    at_least: 2
+    timeout_sec: 20
+- assert_site_requests:
+    path: /probe
+    tag: beta
+    role: proxy
+    route: custom
+    at_least: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /probe
+    tag: beta
+    route: direct
+    count: 0
+    timeout_sec: 1.2
+- assert_site_requests:
+    path: /probe
+    tag: beta
+    role: proxy
+    route: app
+    count: 0
+    timeout_sec: 1.2
+- assert_site_requests:
+    path: /probe
+    tag: beta
+    role: proxy
+    route: system
+    count: 0
+    timeout_sec: 1.2
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- wait_for: '[data-testid="browser-proxy-mode"]'
+- select_option:
+    selector: '[data-testid="browser-proxy-mode"]'
+    value: custom
+- wait_for: '[data-testid="browser-proxy-custom"]'
+- click: '[data-testid="browser-proxy-custom"]'
+- wait_for: '[data-testid="browser-proxy-modal"]'
+- fill:
+    selector: '[data-testid="browser-proxy-host"]'
+    value: 127.0.0.1
+- wait: 0.4
+- fill:
+    selector: '[data-testid="browser-proxy-port"]'
+    value: ${fixture.browser_site_closed_port}
+- wait: 0.4
+- click: '[data-testid="browser-proxy-save"]'
+- assert_not_visible: '[data-testid="browser-proxy-modal"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/b
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="browser-error"]'
+    timeout_sec: 20
+- assert_visible: '[data-testid="browser-retry"]'
+- assert_not_visible: '[data-testid="browser-error-ignore"]'
+- click: '[data-testid="browser-retry"]'
+- wait_for:
+    selector: '[data-testid="browser-error"]'
+    timeout_sec: 20
+- assert_site_requests:
+    path: /b
+    count: 0
+    timeout_sec: 2
+- assert_site_requests:
+    path: /b
+    role: proxy
+    route: system
+    count: 0
+    timeout_sec: 1.2
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- wait_for: '[data-testid="browser-proxy-mode"]'
+- select_option:
+    selector: '[data-testid="browser-proxy-mode"]'
+    value: none
+- eval_readonly:
+    expression: document.getElementById("browser-proxy-mode").value === "none" && !document.getElementById("browser-proxy-mode").disabled
+    expect_truthy: true
+    timeout_sec: 10
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/b
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page B
+    timeout_sec: 20
+- assert_site_requests:
+    path: /b
+    route: direct
+    count: 1
+    timeout_sec: 15
+- assert_site_requests:
+    path: /b
+    role: proxy
+    route: system
+    count: 0
+    timeout_sec: 1.2
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- wait_for: '[data-testid="browser-proxy-mode"]'
+- select_option:
+    selector: '[data-testid="browser-proxy-mode"]'
+    value: app
+- assert_visible: '[data-testid="browser-proxy-app-hint"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/docs
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Docs
+    timeout_sec: 20
+- assert_site_requests:
+    path: /docs
+    route: app
+    count: 1
+    timeout_sec: 15
+- assert_site_requests:
+    path: /docs
+    role: proxy
+    route: app
+    at_least: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /docs
+    role: proxy
+    route: system
+    count: 0
+    timeout_sec: 1.2
+- assert_site_quiescent:
+    path: /docs
+    role: proxy
+    route: system
+    idle_ms: 800
+- assert_no_runtime_errors: null
+- screenshot: browser-proxy-routes.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-04
+    - UI-FRM-04
+    - UI-FBK-03
+    - UI-FBK-04
+    requirement: The application proxy editor preserves both edits through the immediate save. A controlled probe page runs periodic fetches, a long stream and a WebSocket; an invalid application proxy
+      stops the old page's egress and streams without direct fallback, the tab fails closed with a trusted retry/proxy-settings
+      error and notice, and only an explicit Retry after fixing the proxy loads through the new app route A.
+    actions:
+    - 21
+    - 17
+    - 31
+    - 45
+    - 47
+    - 50
+    - 54
+    checkpoints:
+    - step: 20
+      expectation: The rebuild confirmation lists the affected page count.
+    - step: 22
+      expectation: Confirming the route change dismisses the dialog.
+    - step: 49
+      expectation: Both edited fields show the exact endpoint used by the next explicit retry.
+    - step: 10
+      expectation: The direct probe page sends periodic fetches to the controlled origin.
+    - step: 11
+      expectation: The direct probe page opens a long stream at the origin.
+    - step: 12
+      expectation: The direct probe page opens a WebSocket at the origin.
+    - step: 24
+      expectation: Enabling an invalid app proxy stops new direct fetches from the existing page.
+    - step: 25
+      expectation: Enabling an invalid app proxy stops new stream chunks.
+    - step: 26
+      expectation: Enabling an invalid app proxy stops WebSocket ticks.
+    - step: 27
+      expectation: The origin observes the stream closing at the gate.
+    - step: 28
+      expectation: The origin observes the WebSocket closing at the gate.
+    - step: 29
+      expectation: No request reaches the app proxy during the invalid configuration.
+    - step: 30
+      expectation: No request reaches the system proxy during the invalid configuration.
+    - step: 33
+      expectation: The browser surfaces the trusted PROXY_FAILED error view for the failed route (a visible error view is the actionable notice).
+    - step: 34
+      expectation: The active tab enters the failed phase.
+    - step: 35
+      expectation: The trusted browser error view is shown.
+    - step: 36
+      expectation: The error names the proxy connection failure and next step.
+    - step: 37
+      expectation: The error view offers Retry.
+    - step: 38
+      expectation: The error view offers the proxy settings action.
+    - step: 39
+      expectation: No direct fetch reaches the origin while the failed tab is visible.
+    - step: 40
+      expectation: The failed tab does not reach the app proxy before it is fixed.
+    - step: 52
+      expectation: After fixing the proxy the failed tab stays failed until explicit Retry.
+    - step: 53
+      expectation: Fixing the proxy does not automatically replay the failed page.
+    - step: 55
+      expectation: Explicit Retry loads the page and the tab becomes ready.
+    - step: 56
+      expectation: Explicit Retry reaches the origin through the app route.
+    - step: 57
+      expectation: The app proxy listener A observes the retried page requests.
+    - step: 58
+      expectation: No direct request appears after the retry switched to the app route.
+    - step: 59
+      expectation: The system proxy receives no retry request.
+    results:
+    - 20
+    - 22
+    - 49
+    - 10
+    - 11
+    - 12
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 52
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+  - id: R2
+    ui_standard:
+    - UI-FBK-04
+    requirement: A browser-specific custom proxy uses listener B while the app proxy A remains configured; a closed custom
+      listener fails navigation without direct fallback and retry stays failing; direct mode loads through the origin; app
+      proxy mode loads through listener A; all three bypass the environment/system proxy C.
+    actions:
+    - 66
+    - 72
+    - 74
+    - 90
+    - 96
+    - 98
+    - 105
+    - 113
+    - 115
+    - 126
+    - 128
+    checkpoints:
+    - step: 78
+      expectation: The probe page with tag beta reaches ready state through the custom proxy.
+    - step: 79
+      expectation: Origin requests for tag beta are attributed to the custom proxy B.
+    - step: 80
+      expectation: The custom proxy listener B observes the tag beta requests.
+    - step: 81
+      expectation: No direct tag beta request reaches the origin.
+    - step: 82
+      expectation: The app proxy A receives no tag beta request while custom mode is selected.
+    - step: 83
+      expectation: The system proxy C receives no tag beta request.
+    - step: 102
+      expectation: A closed custom proxy shows the trusted retryable error for /b.
+    - step: 103
+      expectation: The closed-proxy error offers Retry.
+    - step: 104
+      expectation: No certificate-bypass action is offered.
+    - step: 106
+      expectation: Retrying against the closed proxy still errors.
+    - step: 107
+      expectation: The controlled origin never receives /b while the custom proxy is unreachable.
+    - step: 108
+      expectation: The system proxy C never receives /b during the closed-proxy failure.
+    - step: 114
+      expectation: Switching to direct mode applies the none proxy mode.
+    - step: 119
+      expectation: Direct mode loads Page B from the controlled origin.
+    - step: 120
+      expectation: The origin receives exactly one direct /b request.
+    - step: 121
+      expectation: Direct mode bypasses the environment/system proxy C.
+    - step: 127
+      expectation: Switching back to app proxy mode shows the app proxy hint.
+    - step: 132
+      expectation: App proxy mode loads Docs.
+    - step: 133
+      expectation: The origin receives exactly one /docs request attributed to the app route.
+    - step: 134
+      expectation: The app proxy listener A observes the /docs request.
+    - step: 135
+      expectation: App proxy mode bypasses the system proxy C.
+    - step: 136
+      expectation: The system proxy C remains quiescent for the app route.
+    results:
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 102
+    - 103
+    - 104
+    - 106
+    - 107
+    - 108
+    - 114
+    - 119
+    - 120
+    - 121
+    - 127
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+  visual:
+  - check: Proxy settings, modal, error view, notices and retry controls remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; independent origin/proxy logs and state assertions own routing behavior.
+  native:
+  - check: Real loopback origin, app proxy A, custom proxy B and environment/system proxy C listeners; periodic/stream/WebSocket
+      counters and route attribution; real WebKitGTK fail-closed gate and explicit Retry.
+    method: automated
+    reason: Independent server/proxy JSONL logs prove route attribution, no direct fallback and stream/WebSocket stop; the
+      app proxy failure is triggered through Settings UI. Browser stubs cannot certify these.
+  - check: Vault lock with a credential proxy (lock overlay, streams stopped, downloads paused, unlocked explicit retry),
+      driver initial-refusal fault injection, and R10 preference-read failure re-entry.
+    method: manual
+    reason: The credential+vault-lock UI sequence and driver initial refusal need dedicated fixtures/fault injection; Rust
+      service tests (network/lifecycle/gate) own those semantics and the native checklist keeps them explicit rather than
+      faking them.

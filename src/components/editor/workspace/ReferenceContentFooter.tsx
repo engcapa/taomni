@@ -1,5 +1,12 @@
 import { ExternalLink, FileCode2 } from "lucide-react";
-import { useState, type MouseEvent } from "react";
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  isWebLinkMenuKeyEvent,
+  useWebLinkMenu,
+  webLinkAnchorFromSelection,
+  webLinkAnchorFromTarget,
+  webLinkMenuPointForAnchor,
+} from "../../../lib/browser/openWebLink";
 import {
   openExternalDocumentation,
   referenceHrefFromEventTarget,
@@ -14,8 +21,10 @@ interface ReferenceContentFooterProps {
 
 export function ReferenceContentFooter({ content, onOpenSource }: ReferenceContentFooterProps) {
   const [openError, setOpenError] = useState<string | null>(null);
+  const linkMenu = useWebLinkMenu({ report: (message) => setOpenError(message) });
   return (
     <div className="flex min-h-7 shrink-0 items-center gap-2 border-t border-[var(--taomni-code-border)] px-2 py-1 text-ui-caption text-[var(--taomni-code-muted)]">
+      {linkMenu.render}
       <span className="min-w-0 flex-1 truncate" title={content.uri ?? content.source}>
         {content.source}
       </span>
@@ -54,6 +63,21 @@ export function ReferenceContentFooter({ content, onOpenSource }: ReferenceConte
                 }
               });
             }}
+            onContextMenu={(event) => {
+              if (decision.kind !== "allowed") return;
+              event.preventDefault();
+              event.stopPropagation();
+              const anchor = event.currentTarget;
+              linkMenu.showWebLink({ event, href: decision.url, source: "reference", isValid: () => anchor.isConnected });
+            }}
+            onKeyDown={(event) => {
+              if (decision.kind !== "allowed" || !isWebLinkMenuKeyEvent(event)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const anchor = event.currentTarget;
+              const point = webLinkMenuPointForAnchor(anchor);
+              linkMenu.showWebLinkAt(point.x, point.y, { href: decision.url, source: "reference", isValid: () => anchor.isConnected });
+            }}
           >
             <ExternalLink className="h-3 w-3" />
             {link.label}
@@ -66,6 +90,7 @@ export function ReferenceContentFooter({ content, onOpenSource }: ReferenceConte
 
 export function useReferenceBodyLinkHandler() {
   const [linkError, setLinkError] = useState<string | null>(null);
+  const linkMenu = useWebLinkMenu({ report: (message) => setLinkError(message) });
   const onClick = (event: MouseEvent<HTMLElement>) => {
     const href = referenceHrefFromEventTarget(event.target);
     if (!href) return;
@@ -78,5 +103,23 @@ export function useReferenceBodyLinkHandler() {
       }
     });
   };
-  return { linkError, onClick };
+  const onContextMenu = (event: MouseEvent<HTMLElement>) => {
+    const anchor = webLinkAnchorFromTarget(event.target);
+    const href = referenceHrefFromEventTarget(event.target);
+    if (!href || validateExternalDocUrl(href).kind !== "allowed") return;
+    event.preventDefault();
+    event.stopPropagation();
+    linkMenu.showWebLink({ event, href, source: "reference", isValid: () => !anchor || anchor.isConnected });
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented || !isWebLinkMenuKeyEvent(event)) return;
+    const anchor = webLinkAnchorFromTarget(event.target) ?? webLinkAnchorFromSelection(document);
+    const href = anchor?.getAttribute("href") ?? referenceHrefFromEventTarget(event.target) ?? "";
+    if (!href || validateExternalDocUrl(href).kind !== "allowed") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point = webLinkMenuPointForAnchor(anchor ?? event.currentTarget);
+    linkMenu.showWebLinkAt(point.x, point.y, { href, source: "reference", isValid: () => !anchor || anchor.isConnected });
+  };
+  return { linkError, onClick, onContextMenu, onKeyDown, renderLinkMenu: linkMenu.render };
 }

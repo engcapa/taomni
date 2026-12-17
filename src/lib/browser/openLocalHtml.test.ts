@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  const listeners = new Set<(state: { snapshot: { group: { tabs: unknown[] } } }) => void>();
+  return {
+    listeners,
+    grant: vi.fn(),
+    openLocal: vi.fn(),
+    applyBrowserAction: vi.fn(),
+    migrate: vi.fn(),
+    state: { snapshot: { group: { tabs: [] as unknown[] } } },
+  };
+});
+vi.mock("../ipc/browser", async (original) => ({
+  ...await original<typeof import("../ipc/browser")>(),
+  browserLocalGrant: mocks.grant,
+}));
+vi.mock("./openBrowser", () => ({ openBrowserLocalGrant: mocks.openLocal }));
+vi.mock("./localHtmlPreferences", () => ({ ensureLegacyHtmlPreferencesMigrated: mocks.migrate }));
+vi.mock("../../stores/browserStore", () => ({
+  applyBrowserAction: mocks.applyBrowserAction,
+  useBrowserStore: {
+    getState: () => mocks.state,
+    subscribe: (listener: (state: { snapshot: { group: { tabs: unknown[] } } }) => void) => {
+      mocks.listeners.add(listener);
+      return () => { mocks.listeners.delete(listener); };
+    },
+  },
+}));
+import { localHtmlErrorDetail, openLocalHtml, reopenLocalHtmlTab, setLocalHtmlTabWaitMsForTests } from "./openLocalHtml";
+
+function localTab(id: string, path: string, source = "local", extra: Record<string, unknown> = {}) {
+  return { id, kind: "local", local: { path, source, needsOpen: false, ...extra } };
+}
+function pushTab(tab: unknown) {
+  mocks.state.snapshot = { group: { tabs: [...mocks.state.snapshot.group.tabs, tab] } };
+  for (const listener of mocks.listeners) listener(mocks.state);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.listeners.clear();
+  mocks.state.snapshot = { group: { tabs: [] } };
+  mocks.grant.mockResolvedValue({ grantId: "grant-1", path: "/docs/report.html", name: "report.html", source: "local", expiresAt: Date.now() + 10000 });
+  mocks.openLocal.mockResolvedValue({ operationId: "op-1", disposition: "opened", tabId: "tab-1" });
+  mocks.applyBrowserAction.mockResolvedValue({ accepted: true, revision: 2, result: { tabId: "tab-1" } });
+  mocks.migrate.mockResolvedValue({ status: "already", notice: { status: "migrated", reasons: [] } });
+});
+afterEach(() => { setLocalHtmlTabWaitMsForTests(1200); });
+
+describe("openLocalHtml single entry transaction", () => {
+  it("grants, requests the browser open and returns a stable reference", async () => {
+    const outcome = await openLocalHtml({
+      documentKey: "/docs/report.html", path: "/docs/report.html", originalPath: "/docs/./report.html",
+      source: "local", requestId: "req-1",
+    });
+    expect(outcome).toEqual({
+      kind: "opened", tabId: "tab-1", reference: "browser:tab-1", disposition: "opened",
+      path: "/docs/report.html", source: "local",
+    });
+    expect(mocks.grant).toHaveBeenCalledWith({ path: "/docs/report.html", source: "local", requestId: "req-1" });
+    expect(mocks.openLocal).toHaveBeenCalledWith("grant-1", "local-html", "req-1");
+    expect(mocks.migrate).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards read-only temporary identity through the grant and reports a reused tab for an existing local tab", async () => {
+    pushTab(localTab("existing-tab", "/tmp/attachment.html", "remote-temp"));
+    mocks.grant.mockResolvedValueOnce({ grantId: "grant-temp", path: "/tmp/attachment.html", name: "attachment.html", source: "remote-temp", readOnlyReason: "Read-only copy", expiresAt: Date.now() + 10000 });
+    mocks.openLocal.mockResolvedValueOnce({ operationId: "op-2", disposition: "opened", tabId: "existing-tab" });
+    const outcome = await openLocalHtml({
+      documentKey: "/tmp/attachment.html", path: "/tmp/attachment.html", source: "remote-temp", readOnlyReason: "Read-only copy",
+    });
+    expect(mocks.grant).toHaveBeenCalledWith({ path: "/tmp/attachment.html", source: "remote-temp", readOnlyReason: "Read-only copy" });
+    expect(outcome).toMatchObject({ kind: "reused", tabId: "existing-tab", reference: "browser:existing-tab", source: "remote-temp" });
+  });
+
+  it("waits briefly for the target window mount to publish the created tab when no tabId is returned", async () => {
+    setLocalHtmlTabWaitMsForTests(500);
+    mocks.openLocal.mockResolvedValueOnce({ operationId: "op-3", disposition: "opened" });
+    const pending = openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local" });
+    await Promise.resolve();
+    await Promise.resolve();
+    pushTab(localTab("late-tab", "/docs/report.html"));
+    await expect(pending).resolves.toMatchObject({ kind: "opened", tabId: "late-tab", reference: "browser:late-tab", disposition: "opened" });
+  });
+
+  it("falls back to the operation reference when a focused detached window owns the tab", async () => {
+    mocks.openLocal.mockResolvedValueOnce({ operationId: "op-focused", disposition: "focused" });
+    const outcome = await openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local" });
+    expect(outcome).toMatchObject({ kind: "opened", tabId: "", reference: "browser:op-focused", disposition: "focused" });
+  });
+
+  it("checks validity before and after granting, never requesting an open for stale work", async () => {
+    let current = false;
+    expect(await openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local", stillCurrent: () => current })).toEqual({ kind: "stale" });
+    expect(mocks.grant).not.toHaveBeenCalled();
+    current = true;
+    mocks.grant.mockImplementationOnce(async () => { current = true; return { grantId: "g", path: "/docs/report.html", name: "report.html", source: "local", expiresAt: Date.now() + 500 }; });
+    const pending = openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local", stillCurrent: () => current });
+    current = false;
+    expect(await pending).toEqual({ kind: "stale" });
+    expect(mocks.openLocal).not.toHaveBeenCalled();
+  });
+
+  it("returns structured failures for grant and request-open errors without writing anything", async () => {
+    mocks.grant.mockRejectedValueOnce({ code: "POLICY_DENIED", retryable: false, detailId: "symlink" });
+    expect(await openLocalHtml({ documentKey: "/docs/link.html", path: "/docs/link.html", source: "local" })).toMatchObject({
+      kind: "failed", code: "POLICY_DENIED", retryable: false, detailId: "symlink",
+    });
+    expect(mocks.openLocal).not.toHaveBeenCalled();
+    mocks.grant.mockResolvedValueOnce({ grantId: "g2", path: "/docs/report.html", name: "report.html", source: "local", expiresAt: Date.now() + 500 });
+    mocks.openLocal.mockRejectedValueOnce({ code: "TOO_LARGE", retryable: true, detailId: "too-many-previews" });
+    const failed = await openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local" });
+    expect(failed).toMatchObject({ kind: "failed", code: "TOO_LARGE", retryable: true, detailId: "too-many-previews" });
+    expect((failed as { detail: string }).detail).toContain("Close other browser tabs");
+  });
+
+  it("maps an aborted request and a cancelled Core response to cancelled", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    expect(await openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local", signal: controller.signal }))
+      .toEqual({ kind: "cancelled" });
+    expect(mocks.grant).not.toHaveBeenCalled();
+    mocks.grant.mockRejectedValueOnce({ code: "CANCELLED", retryable: false });
+    expect(await openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local" }))
+      .toEqual({ kind: "cancelled" });
+  });
+
+  it("maps common local errors to safe, URL-free details", () => {
+    expect(localHtmlErrorDetail({ code: "NOT_FOUND", retryable: false }).detail).toContain("could not be found");
+    expect(localHtmlErrorDetail({ code: "SOURCE_CHANGED", retryable: false }).detail).toContain("changed on disk");
+    expect(localHtmlErrorDetail({ code: "UNSUPPORTED", retryable: false }).detail).toContain(".html");
+    expect(localHtmlErrorDetail({ code: "STALE_OWNER", retryable: true }).detail).toContain("expired");
+  });
+
+  it("never lets a preference migration failure block or fail the open", async () => {
+    mocks.migrate.mockRejectedValueOnce(new Error("storage down"));
+    const outcome = await openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local" });
+    expect(outcome.kind).toBe("opened");
+  });
+
+  it("rejects an empty path without touching IPC", async () => {
+    expect(await openLocalHtml({ documentKey: "", path: "   ", source: "local" })).toMatchObject({ kind: "failed", code: "NOT_FOUND" });
+    expect(mocks.grant).not.toHaveBeenCalled();
+  });
+});
+
+describe("reopenLocalHtmlTab for restored needsOpen tabs", () => {
+  it("grants the file and applies local.open{tabId} without request_open", async () => {
+    const outcome = await reopenLocalHtmlTab({ tabId: "tab-restored", path: "/docs/report.html", source: "local", readOnlyReason: "Read only" });
+    expect(mocks.grant).toHaveBeenCalledWith({ path: "/docs/report.html", source: "local", readOnlyReason: "Read only" });
+    expect(mocks.applyBrowserAction).toHaveBeenCalledWith({ type: "local.open", tabId: "tab-restored", grantId: "grant-1" });
+    expect(outcome).toMatchObject({ kind: "reused", tabId: "tab-restored", reference: "browser:tab-restored" });
+  });
+
+  it("reports apply failures and grant errors without retrying automatically", async () => {
+    mocks.applyBrowserAction.mockRejectedValueOnce({ code: "NOT_FOUND", retryable: false, detailId: "missing" });
+    expect(await reopenLocalHtmlTab({ tabId: "tab-restored", path: "/docs/missing.html", source: "local" })).toMatchObject({
+      kind: "failed", code: "NOT_FOUND", retryable: false,
+    });
+    mocks.grant.mockRejectedValueOnce({ code: "SOURCE_CHANGED", retryable: true });
+    expect(await reopenLocalHtmlTab({ tabId: "tab-restored", path: "/docs/report.html", source: "local" })).toMatchObject({
+      kind: "failed", code: "SOURCE_CHANGED", retryable: true,
+    });
+    expect(mocks.applyBrowserAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not grant when the tab was already closed or the request is stale", async () => {
+    expect(await reopenLocalHtmlTab({ tabId: "", path: "/docs/report.html", source: "local" })).toMatchObject({ kind: "failed", code: "NOT_FOUND" });
+    expect(await reopenLocalHtmlTab({ tabId: "tab-restored", path: "/docs/report.html", source: "local", stillCurrent: () => false })).toEqual({ kind: "stale" });
+    expect(mocks.grant).not.toHaveBeenCalled();
+  });
+});

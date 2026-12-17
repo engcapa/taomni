@@ -5,7 +5,7 @@ import { ProxyTestTab } from "../../layouts/main/panels";
 import { mailSmtpPasswordRefFromOptions, sessionToMailTabInfo } from "../../layouts/main/mailSession";
 import { browserUrlFromSession } from "../../layouts/main/sessionPolicy";
 import { sessionToObjectStorageConfig } from "../../lib/objectStorage";
-import { openExternalUrl } from "../../lib/sftp";
+import { openWebLink } from "../../lib/browser/openWebLink";
 import { parseSessionOptions } from "../../lib/terminalProfile";
 import { useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -44,7 +44,9 @@ export function WorkspaceAdditionalSessionPane({ session, tab, visible, password
         <span>{session.host}</span>
         <button type="button" data-testid="workspace-open-browser" className="taomni-btn" onClick={() => {
           const url = browserUrlFromSession(session);
-          if (url) void openExternalUrl(url).catch((error) => useAppStore.getState().setStatusMessage(String(error)));
+          if (url) void openWebLink({ href: url, source: "workspace" }).then((result) => {
+            if (!result.ok) useAppStore.getState().setStatusMessage(result.error);
+          });
         }}>{t("platform.openInBrowser")}</button>
       </div>}
     </div>

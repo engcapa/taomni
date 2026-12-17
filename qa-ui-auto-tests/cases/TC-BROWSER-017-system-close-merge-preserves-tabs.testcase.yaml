@@ -1,0 +1,248 @@
+id: TC-BROWSER-017
+title: Native browser system-close merge preserves existing tab IDs and a user-created pinned blank tab
+description: AC-R05 / S07 (native-only, Linux and Windows). Opens a local HTML tab (report.html) and adds a user-created blank tab, pins the blank,
+  then moves both tabs to a detached window. Closing the detached window through its production window-close request (the system-close/merge path)
+  returns exactly the same two tab IDs in the same order to the main browser group, keeps the pinned blank tab and active state instead of consuming
+  or replacing it, adds no placeholder page, and leaves local file bytes unchanged. macOS native traffic-light close automation and dirty-document
+  close prompts remain explicit gaps.
+modes:
+- native
+native_platforms:
+- Linux
+- Windows
+covers:
+- F-BROWSER-1
+- F-WS-1
+tags:
+- p1
+- browser
+- native
+- window
+- transfer
+fixtures:
+- reset_db
+- file_open_files
+ui_standard:
+- UI-FRM-04
+- UI-TAB-03
+- UI-TAB-05
+- UI-WIN-02
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-017
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-tab"][data-phase="blank"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- record_browser_tabs:
+    label: before-move
+- assert_browser_tabs:
+    label: before-move
+    count: 2
+    kinds:
+    - local
+    - web
+    active_kind: web
+    phase_counts:
+      blank: 1
+    unique_ids: true
+    surface_detached: false
+- right_click: '[data-testid="browser-tab"][data-phase="blank"]'
+- wait_for: '[data-testid="browser-tab-menu-pin"]'
+- click: '[data-testid="browser-tab-menu-pin"]'
+- assert_attribute:
+    selector: '[data-testid="browser-tab"][data-phase="blank"]'
+    name: data-pinned
+    equals: 'true'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: draft.example/before
+- click: '[data-testid="browser-move-group"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-window"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- record_browser_tabs:
+    label: detached-2
+- assert_browser_tabs:
+    label: detached-2
+    count: 2
+    kinds:
+    - local
+    - web
+    same_ids_as: before-move
+    active_kind: web
+    phase_counts:
+      blank: 1
+    unique_ids: true
+    surface_detached: true
+- assert_attribute:
+    selector: '[data-testid="browser-tab"][data-phase="blank"]'
+    name: data-pinned
+    equals: 'true'
+- click: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/before')
+    expect_truthy: true
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: draft.example/after
+- click: '[data-testid="window-close"]'
+- switch_window:
+    selector: '[data-testid="sidebar-rail"]'
+    timeout_sec: 30
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-tab"]'
+- record_browser_tabs:
+    label: merged-2
+- assert_browser_tabs:
+    label: merged-2
+    count: 2
+    kinds:
+    - local
+    - web
+    same_ids_as: detached-2
+    active_kind: web
+    phase_counts:
+      blank: 1
+    unique_ids: true
+    surface_detached: false
+- assert_attribute:
+    selector: '[data-testid="browser-tab"][data-phase="blank"]'
+    name: data-pinned
+    equals: 'true'
+- click: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/after')
+    expect_truthy: true
+    timeout_sec: 10
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- assert_no_runtime_errors: null
+- screenshot: browser-s07-system-close-merge.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-FRM-04
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-WIN-02
+    requirement: Moving a tab and closing its detached window must preserve the latest unsubmitted address in both directions. Moving a group with a local HTML tab and a user-created pinned blank tab to a detached window keeps both tab IDs, order and active
+      state; closing that detached window through its production system-close request merges exactly those two tabs back into main without consuming
+      the user-created blank tab or adding a placeholder page, and the local file bytes remain unchanged.
+    actions:
+    - 25
+    - 34
+    - 36
+    - 45
+    - 16
+    - 23
+    - 26
+    - 37
+    - 39
+    checkpoints:
+    - step: 35
+      expectation: Focusing the address restores the unsubmitted draft draft.example/before.
+    - step: 46
+      expectation: Focusing the address restores the unsubmitted draft draft.example/after.
+    - step: 15
+      expectation: The local HTML tab is open in the browser group.
+    - step: 17
+      expectation: A user-created blank new-tab page becomes active.
+    - step: 18
+      expectation: The group holds the local tab and the manual blank tab.
+    - step: 20
+      expectation: The pre-move snapshot has the local tab followed by the active blank tab.
+    - step: 24
+      expectation: The user-created blank tab is pinned.
+    - step: 28
+      expectation: The detached browser window is shown.
+    - step: 30
+      expectation: Both tabs move into the detached window.
+    - step: 32
+      expectation: The detached window keeps both source tab IDs/order, the active blank tab and the local tab.
+    - step: 33
+      expectation: The user-created blank tab stays pinned after moving.
+    - step: 40
+      expectation: The main window reopens the merged browser group after system close.
+    - step: 43
+      expectation: System close merges exactly the same two tab IDs/order back into main with no extra placeholder page.
+    - step: 44
+      expectation: The user-created blank tab is still pinned after the system-close merge.
+    - step: 47
+      expectation: The local HTML tab survives the system-close merge.
+    - step: 48
+      expectation: The local HTML file bytes are unchanged by the move and system-close merge.
+    - step: 49
+      expectation: The system-close merge flow leaves runtime errors empty.
+    results:
+    - 35
+    - 46
+    - 15
+    - 17
+    - 18
+    - 20
+    - 24
+    - 28
+    - 30
+    - 32
+    - 33
+    - 40
+    - 43
+    - 44
+    - 47
+    - 48
+    - 49
+  visual:
+  - check: Detached and merged browser chrome, pinned blank tab and local tab remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; tab IDs/order/pin, active state and file bytes own functional assertions.
+  native:
+  - check: Real WebKitGTK / WebView2 detached window system-close request merging an existing local tab and a user-created pinned blank tab back
+      into the main browser group.
+    method: automated
+    reason: 'Native-only case: production window-close request, real Core transfer merge and exact tab-ID snapshots prove the placeholder-consumption
+      boundary; browser mode cannot exercise the Tauri close-requested merge path. Rust browser::tests::placeholder::system_close_merge_preserves_existing_content_and_user_blank
+      owns the Core system-close/blank invariants alongside this UI proof.'
+  - check: Dirty-document or loaded-page system close prompts, macOS native traffic-light close, and >1500 ms hold timeout/retry.
+    method: manual
+    reason: Dirty/loaded close prompts require cross-window prompt automation that cannot yet target a detached window; macOS hides custom window
+      controls; Rust close_window/transfer tests own hold timeout, prompt and rollback semantics. TC-BROWSER-004 R3 covers dirty-document transfer
+      prompts; this remains an explicit gap.
