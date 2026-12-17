@@ -420,4 +420,67 @@ describe("browser preview IPC stub", () => {
     expect(Object.values(raw.groups).some((group) => group.tabs.some((tab) => tab.id === tabId))).toBe(true);
     expect(browserQa.openRequests.length).toBeGreaterThanOrEqual(0);
   });
+
+  it("browser mode exit protocol prepares, rejects stale repeats and supports cancel/re-exit", async () => {
+    const closed = await invokeBrowser<{ accepted: boolean; result?: { operationId: string } }>("browser_exit_prepare", { docs: [] });
+    expect(closed.accepted).toBe(true);
+    const op1 = closed.result?.operationId ?? "";
+    expect(op1).toBeTruthy();
+    const committed = await invokeBrowser<{ accepted: boolean; result?: { mode: string } }>("browser_exit_commit", {
+      operationId: op1, decisions: [], confirmedLeave: [],
+    });
+    expect(committed.result?.mode).toBe("confirmed");
+    await expect(invokeBrowser("browser_exit_commit", { operationId: op1, decisions: [], confirmedLeave: [] }))
+      .rejects.toMatchObject({ code: "STALE_OWNER" });
+    const reopened = await invokeBrowser<{ result?: { operationId: string } }>("browser_exit_prepare", { docs: [] });
+    const cancelled = await invokeBrowser<{ result?: { cancelled: boolean; already: boolean } }>("browser_exit_cancel", {
+      operationId: reopened.result!.operationId,
+    });
+    expect(cancelled.result).toMatchObject({ cancelled: true, already: false });
+    const again = await invokeBrowser<{ result?: { operationId: string } }>("browser_exit_prepare", { docs: [] });
+    expect(again.result!.operationId).not.toBe(reopened.result!.operationId);
+    await invokeBrowser("browser_exit_cancel", { operationId: again.result!.operationId });
+  });
+
+  it("tab.claim keeps an occupied placeholder from being consumed by reopen", async () => {
+    const mount = await openMain();
+    const tabId = mount.snapshot.group.tabs[0].id;
+    const first = await apply(mount, { type: "tab.claim", tabId });
+    expect((first.result as { claimed: boolean }).claimed).toBe(true);
+    const second = await apply(mount, { type: "tab.claim", tabId });
+    expect((second.result as { claimed: boolean }).claimed).toBe(false);
+  });
+
+  it("browser exit waits for detached approval and aborts on detached cancel", async () => {
+    window.location.hash = "#browser=det1";
+    const detached = await invokeBrowser<MountResult>("browser_open", { mountId: "mount-det1", protocol: 1 });
+    window.location.hash = "";
+    await openMain();
+    // Main has no open pages of its own; the detached window is pending.
+    const prepared = await invokeBrowser<{ accepted: boolean; result?: { operationId: string; exitWindows: unknown[] } }>(
+      "browser_exit_prepare", { docs: [] },
+    );
+    expect(prepared.accepted).toBe(true);
+    const op = prepared.result!.operationId;
+    const pending = await invokeBrowser<{ result?: { mode: string; exitPending?: string[] } }>("browser_exit_commit", {
+      operationId: op, decisions: [], confirmedLeave: [],
+    });
+    expect(pending.result?.mode).toBe("exit-pending");
+    expect(pending.result?.exitPending).toContain("browser-det1");
+    const childPrepare = await apply(detached, { type: "close.prepare", kind: "window", docs: [] });
+    const childOp = (childPrepare.result as { operationId: string }).operationId;
+    await apply(detached, { type: "close.commit", operationId: childOp, decisions: [], confirmedLeave: [] });
+    const confirmed = await invokeBrowser<{ result?: { mode: string } }>("browser_exit_commit", {
+      operationId: op, decisions: [], confirmedLeave: [],
+    });
+    expect(confirmed.result?.mode).toBe("confirmed");
+
+    const next = await invokeBrowser<{ result?: { operationId: string } }>("browser_exit_prepare", { docs: [] });
+    const child2 = await apply(detached, { type: "close.prepare", kind: "window", docs: [] });
+    const child2Op = (child2.result as { operationId: string }).operationId;
+    const cancelled = await apply(detached, { type: "close.cancel", operationId: child2Op });
+    expect((cancelled.result as { cancelled?: boolean }).cancelled).toBe(true);
+    await expect(invokeBrowser("browser_exit_commit", { operationId: next.result!.operationId, decisions: [], confirmedLeave: [] }))
+      .rejects.toMatchObject({ code: "STALE_OWNER" });
+  });
 });

@@ -103,6 +103,8 @@ export interface CoreClosePrepareResult {
   destructive: boolean;
   /** Part of an app-exit batch: commit confirms/approves without closing. */
   exitBatch?: boolean;
+  /** Batch id shared by every window participating in an app exit. */
+  exitBatchId?: string;
 }
 
 export interface CoreCloseCommitResult {
@@ -136,6 +138,7 @@ export interface BrowserTransferPrepareResult {
   platformLeaveSupported: boolean;
   leaveState?: LeaveProbeState;
   destructive: boolean;
+  committed?: boolean;
 }
 
 export interface CoreTransferConfirmResult {
@@ -221,12 +224,16 @@ export interface BrowserTransferPreflightResult {
   baseRevision: number;
   leaseId: string | null;
   epoch: number;
+  groupId?: string | null;
+  windowLabel?: string;
+  discardIntents?: import("./closeDiscard").DiscardIntent[];
   docs: LocalDocSnapshot[];
 }
 
 export interface BrowserTransferConfirmResult {
   ok: boolean;
   reason: "confirmed" | "cancelled" | "failed" | "busy" | "unavailable";
+  committed?: boolean;
 }
 
 export async function sendBrowserAction(action: BrowserAction, options: { baseRevision?: number } = {}): Promise<BrowserApplyResult> {

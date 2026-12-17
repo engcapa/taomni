@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserWorkspace } from "./BrowserWorkspace";
+import { BrowserCloseDialog } from "./BrowserCloseDialog";
+import { BrowserLeaveConfirmDialog } from "./BrowserLeaveConfirmDialog";
 import { resetBrowserOfferPromptsForTests } from "./BrowserDialogs";
 import { resetBrowserStoreForTests, useBrowserStore } from "../../stores/browserStore";
 import { resetBrowserStubForTests, STUB_STATE_KEY } from "../../stubs/commands/browserStubState";
@@ -75,7 +77,7 @@ function renderWorkspace() {
   const host = document.createElement("div");
   host.setAttribute("data-testid", "browser-tab-strip-host");
   document.body.appendChild(host);
-  const view = render(<BrowserWorkspace tabStripHost={host} />);
+  const view = render(<><BrowserWorkspace tabStripHost={host} /><BrowserCloseDialog /><BrowserLeaveConfirmDialog /></>);
   return { host, view };
 }
 

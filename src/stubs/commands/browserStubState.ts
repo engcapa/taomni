@@ -85,6 +85,9 @@ export interface BrowserStubState {
   preferences: BrowserPreferences;
   grants: Record<string, StubGrant>;
   pendingOpenRequests: Record<string, BrowserOpenRequestEvent[]>;
+  placeholderTabs?: string[];
+  exitBatch?: import("./browserStubExit").StubExitBatch;
+  pendingExitFinalize?: import("./browserStubExit").StubExitFinalize;
 }
 
 export interface BrowserQaObservation {
@@ -343,13 +346,18 @@ export function ensureBlankTab(state: BrowserStubState, label: string): BrowserT
   const tab = createTab(state);
   appendTab(group, tab);
   group.activeTabId = tab.id;
+  const placeholders = new Set(state.placeholderTabs ?? []);
+  placeholders.add(tab.id);
+  state.placeholderTabs = [...placeholders];
   return tab;
 }
 
 export function removeBlankTabs(state: BrowserStubState, group: BrowserGroup): void {
-  const blank = group.tabs.filter((tab) => tab.kind === "web" && tab.phase === "blank" && !tab.committedUrl && !tab.pendingUrl);
+  const placeholders = new Set(state.placeholderTabs ?? []);
+  const blank = group.tabs.filter((tab) => placeholders.has(tab.id) && tab.kind === "web" && tab.phase === "blank" && !tab.committedUrl && !tab.pendingUrl);
   if (blank.length === 0) return;
   const ids = new Set(blank.map((tab) => tab.id));
+  state.placeholderTabs = [...placeholders].filter((id) => !ids.has(id));
   group.tabs = group.tabs.filter((tab) => !ids.has(tab.id));
   if (group.activeTabId && ids.has(group.activeTabId)) group.activeTabId = null;
   for (const id of ids) delete state.tabHistory[id];

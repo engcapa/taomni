@@ -198,6 +198,22 @@ pub async fn browser_exit_cancel(
 }
 
 #[tauri::command]
+pub async fn browser_exit_finalize_ack(
+    app: AppHandle,
+    window: WebviewWindow,
+    operation_id: String,
+) -> Result<serde_json::Value, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    let accepted = app
+        .state::<AppState>()
+        .core
+        .browser
+        .peek_service()
+        .is_some_and(|service| service.ack_exit_finalize(&label, &operation_id));
+    Ok(serde_json::json!({ "accepted": accepted }))
+}
+
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn browser_apply(
     app: AppHandle,
@@ -382,6 +398,21 @@ pub async fn browser_data_clear(
     .await
 }
 
+#[tauri::command]
+pub async fn browser_app_proxy_preflight(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
+    let _label = trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        let Some(service) = state.core.browser.peek_service() else {
+            return Ok(None);
+        };
+        with_db(state, |db| service.app_proxy_change_preflight(db))
+    })
+    .await
+}
+
 pub(crate) fn handles(command: &str) -> bool {
     matches!(
         command,
@@ -391,6 +422,8 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_exit_prepare"
             | "browser_exit_commit"
             | "browser_exit_cancel"
+            | "browser_exit_finalize_ack"
+            | "browser_app_proxy_preflight"
             | "browser_snapshot"
             | "browser_release"
             | "browser_local_grant"
@@ -409,6 +442,8 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_exit_prepare,
         browser_exit_commit,
         browser_exit_cancel,
+        browser_exit_finalize_ack,
+        browser_app_proxy_preflight,
         browser_snapshot,
         browser_release,
         browser_local_grant,

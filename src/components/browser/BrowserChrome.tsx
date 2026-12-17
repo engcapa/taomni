@@ -281,8 +281,12 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
       </div>
       <BrowserNoticeStack />
       <BrowserDialogs />
-      <BrowserCloseDialog />
-      <BrowserLeaveConfirmDialog />
+      {windowKind === "detached" && (
+        <>
+          <BrowserCloseDialog />
+          <BrowserLeaveConfirmDialog />
+        </>
+      )}
     </div>
   );
 }

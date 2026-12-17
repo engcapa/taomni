@@ -2,11 +2,11 @@
 //! and batch closes, window close merge-back, and the atomic batch commit.
 
 use super::close_guard::{
-    CloseGuard, CloseKind, DecisionOutcome, ExitBatch, ExitRequestEvent, ExitStatusEvent, ExitWindow,
-    ExitWindowStatus, FrozenDoc, FrozenTab, MergeContext, WindowCloseHold, dirty_json, drop_guard,
-    freeze_tabs, item_json,
-    leave_covered, leave_json, leave_state_str, probe_leave_for, prune_expired, revalidate_close_tabs,
-    validate_close_decisions, validate_close_docs, validate_exit_main_docs, with_guards,
+    CloseGuard, CloseKind, DecisionOutcome, ExitBatch, ExitRequestEvent, ExitStatusEvent,
+    ExitWindow, ExitWindowStatus, FrozenDoc, FrozenTab, MergeContext, WindowCloseHold, dirty_json,
+    drop_guard, freeze_tabs, item_json, leave_covered, leave_json, leave_state_str,
+    probe_leave_for, prune_expired, revalidate_close_tabs, validate_close_decisions,
+    validate_close_docs, validate_exit_main_docs, with_guards,
 };
 use super::model::*;
 use super::service::{BrowserService, EmitJob, Inner};
@@ -69,6 +69,7 @@ impl BrowserService {
         })?;
         // A detached window whose exit batch is pending attaches as an exit
         // child: commit approves its decisions/probe instead of merging.
+        let mut exit_batch_id: Option<String> = None;
         let exit_child = if kind == CloseKind::Window && window != MAIN_WINDOW {
             let active = with_guards(self, |store| {
                 store
@@ -95,6 +96,7 @@ impl BrowserService {
                         );
                         return Err(BrowserError::stale_owner("exit-stale"));
                     }
+                    exit_batch_id = Some(batch.operation_id.clone());
                     true
                 }
                 None => false,
@@ -170,6 +172,7 @@ impl BrowserService {
             platform_leave_supported: probe.supported,
             created_at: now,
             exit_batch: exit_child,
+            exit_batch_id: exit_batch_id.clone(),
         };
         let revision = guard.revision;
         let response_items = guard
@@ -233,6 +236,7 @@ impl BrowserService {
                 "leaveState": leave_state,
                 "destructive": destructive,
                 "exitBatch": exit_child,
+                "exitBatchId": exit_batch_id,
             }),
         ))
     }
@@ -437,10 +441,7 @@ impl BrowserService {
                 .iter()
                 .find(|batch| batch.window(&ctx.window).is_some())
             {
-                return Ok(Some((
-                    ctx.window.clone(),
-                    Some(batch.operation_id.clone()),
-                )));
+                return Ok(Some((ctx.window.clone(), Some(batch.operation_id.clone()))));
             }
             Ok(None)
         })?;

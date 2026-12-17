@@ -440,6 +440,7 @@ export type BrowserAction =
   | { type: "select"; tabId: string }
   | { type: "move"; tabId: string; toIndex: number }
   | { type: "pin"; tabId: string; pinned?: boolean }
+  | { type: "tab.claim"; tabId: string }
   | { type: "navigate"; tabId: string; url: string }
   | { type: "back"; tabId: string }
   | { type: "forward"; tabId: string }
@@ -664,6 +665,23 @@ export async function browserExitCommit(
 
 export async function browserExitCancel(operationId: string): Promise<BrowserApplyResult> {
   return invoke<BrowserApplyResult>("browser_exit_cancel", { operationId });
+}
+
+/** Confirm that this window applied its finalized exit discards. */
+export async function browserExitFinalizeAck(operationId: string): Promise<{ accepted: boolean }> {
+  return invoke<{ accepted: boolean }>("browser_exit_finalize_ack", { operationId });
+}
+
+export interface BrowserAppProxyLeaveRequirement {
+  token: string;
+  state: string;
+  items: { tabId: string; source: string }[];
+  platformLeaveSupported: boolean;
+  rebuildViews: string[];
+}
+
+export async function browserAppProxyPreflight(): Promise<BrowserAppProxyLeaveRequirement | null> {
+  return invoke<BrowserAppProxyLeaveRequirement | null>("browser_app_proxy_preflight");
 }
 
 export function listenBrowserOpenRequests(handler: (request: BrowserOpenRequestEvent) => void): Promise<UnlistenFn> {

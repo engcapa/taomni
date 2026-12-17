@@ -74,6 +74,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const historySeq = useRef(0);
   const lastAutoFocusRef = useRef<string | null>(null);
+  const claimedPlaceholdersRef = useRef<Set<string>>(new Set());
 
   const decision = useMemo(
     () => (draft.trim() ? classifyAddressInput(draft, searchTemplate) : null),
@@ -222,6 +223,14 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     setSuggestionsOpen(false);
   };
 
+  const claimPlaceholder = async (id: string) => {
+    const first = await runBrowserAction({ type: "tab.claim", tabId: id });
+    if (first && !first.accepted) {
+      const stillOwned = useBrowserStore.getState().snapshot?.group.tabs.some((item) => item.id === id);
+      if (stillOwned) await runBrowserAction({ type: "tab.claim", tabId: id });
+    }
+  };
+
   const navigateTo = (url: string) => {
     submittingRef.current = true;
     useBrowserStore.getState().setAddressDraft(tabId, null);
@@ -311,6 +320,13 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
           setSelectedIndex(-1);
           setSuggestionsOpen(true);
           useBrowserStore.getState().setAddressDraft(tabId, value);
+          if (value.trim() && tab.kind === "web" && tab.phase === "blank") {
+            const key = `${tab.id}:${tab.navId}`;
+            if (!claimedPlaceholdersRef.current.has(key)) {
+              claimedPlaceholdersRef.current.add(key);
+              void claimPlaceholder(tab.id);
+            }
+          }
         }}
         onCompositionStart={() => { composingRef.current = true; }}
         onCompositionEnd={() => { composingRef.current = false; }}

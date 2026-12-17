@@ -68,6 +68,7 @@ export {
   handleBrowserExitRequest,
   handleBrowserExitStatus,
   releaseBrowserExitGuard,
+  verifyBrowserExitGuard,
 } from "./exitCoordinator";
 
 export type {
@@ -399,6 +400,8 @@ interface RunCloseOptions {
   intent: BrowserCloseIntent;
   /** Called right before close.commit; returns disarm cleanup on failure. */
   armCommit?: (prepared: CoreClosePrepareResult) => () => void;
+  /** App-exit batch id supplied by the requesting window's exit event. */
+  exitBatchId?: string;
 }
 
 type CloseRunOutcome =
@@ -579,7 +582,7 @@ export async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOpt
       const resources = closedIds.size === 0 ? closingLocal : closingLocal.filter((resource) => closedIds.has(resource.tabId));
       releaseClosedLocalResources(resources, preCommitRemaining, preCommitActiveTabId);
     }
-    settleCloseDiscards(coreKind, prepared, resultCommit, docOutcome.discardIntents, preCommitRemaining);
+    settleCloseDiscards(coreKind, prepared, resultCommit, docOutcome.discardIntents, preCommitRemaining, options.exitBatchId);
     return { status: "done", prepared, commit: resultCommit, tabIds: prepared.tabIds };
   }
   return { status: "changed" };
@@ -596,12 +599,14 @@ function settleCloseDiscards(
   commit: CoreCloseCommitResult,
   intents: readonly DiscardIntent[],
   remainingKeys: ReadonlySet<string>,
+  exitBatchId?: string,
 ): void {
   if (intents.length === 0) return;
   if (prepared.exitBatch || (coreKind === "window" && prepared.ownerWindow === "main")) {
     // App-exit preflight (main or detached child): the caller applies these
-    // only after exitApp commits; later exit-step cancellation clears them.
-    queueExitDiscardIntents(intents);
+    // only after Core confirms the last fallible exit step; later exit-step
+    // cancellation clears them.
+    queueExitDiscardIntents(prepared.exitBatchId ?? exitBatchId ?? prepared.operationId, intents);
     return;
   }
   if (commit.mode === "closed" || (commit.mode === "confirmed" && coreKind !== "window")) {

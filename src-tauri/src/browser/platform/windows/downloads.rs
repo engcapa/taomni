@@ -18,17 +18,18 @@ use super::super::super::download::engine;
 use super::super::decide;
 use super::PlatformInner;
 use super::handlers::take_uri;
+use crate::browser::download::observation::{
+    ClaimStatus, ObservationQueues, RequestObservation, ResponseObservation,
+};
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::{DownloadTransport, EngineDownloadState, EngineDownloadStatus};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use webview2_com::{GetCookiesCompletedHandler, Microsoft::Web::WebView2::Win32::*};
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, w};
 
-const MAX_RECENT: usize = 64;
-const MAX_REDIRECTS: usize = 32;
 const RESPONSE_WAIT_STEPS: u8 = 2;
 /// A request/response observation is tied to the download only when it was
 /// recorded around the `DownloadStarting` callback. Stale entries for the same
@@ -36,37 +37,16 @@ const RESPONSE_WAIT_STEPS: u8 = 2;
 const OBSERVATION_FRESHNESS: Duration = Duration::from_secs(2);
 
 thread_local! {
-    static REQUESTS: RefCell<HashMap<String, VecDeque<RequestFact>>> = RefCell::new(HashMap::new());
-    static RESPONSES: RefCell<HashMap<String, VecDeque<ResponseFact>>> = RefCell::new(HashMap::new());
-    static REDIRECT_TARGETS: RefCell<HashMap<String, VecDeque<String>>> = RefCell::new(HashMap::new());
+    static OBSERVATIONS: RefCell<ObservationQueues> = RefCell::new(ObservationQueues::default());
     static PENDING: RefCell<HashMap<String, PendingDownload>> = RefCell::new(HashMap::new());
     static ENGINES: RefCell<HashMap<String, WinEngine>> = RefCell::new(HashMap::new());
 }
 
-#[derive(Clone)]
-struct RequestFact {
-    key: String,
-    method: Option<String>,
-    has_credentials: bool,
-    recorded_at: Instant,
-}
-
-#[derive(Clone)]
-struct ResponseFact {
-    request_key: String,
-    request_uri: String,
-    method: Option<String>,
-    request_has_credentials: bool,
-    status: Option<u16>,
-    content_type: Option<String>,
-    has_content_disposition: bool,
-    response_sets_cookie: bool,
-    etag: Option<String>,
-    last_modified: Option<String>,
-    digest_sha256: Option<String>,
-    size: Option<u64>,
-    redirect_target: Option<String>,
-    recorded_at: Instant,
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 struct PendingDownload {
@@ -80,9 +60,10 @@ struct PendingDownload {
     operation_content_disposition: bool,
     operation_size: Option<u64>,
     suggested_name: String,
-    request_fact: Option<RequestFact>,
+    request_fact: Option<RequestObservation>,
+    request_unknown: bool,
     cookies: Option<Option<bool>>,
-    started_at: Instant,
+    started_at_ms: u64,
 }
 
 struct WinEngine {
@@ -152,22 +133,29 @@ pub(super) fn record_request(tab: &str, request: &ICoreWebView2WebResourceReques
     };
     let raw_method = take_uri(|ptr| unsafe { request.Method(ptr) });
     let raw_method = raw_method.trim().to_ascii_uppercase();
-    let method = (!raw_method.is_empty()).then_some(raw_method);
-    let has_credentials = unsafe { request.Headers() }
-        .map(|headers| request_credentials(&headers))
-        .unwrap_or(false);
-    REQUESTS.with(|requests| {
-        let mut requests = requests.borrow_mut();
-        let queue = requests.entry(tab.to_string()).or_default();
-        queue.push_back(RequestFact {
-            key,
-            method,
-            has_credentials,
-            recorded_at: Instant::now(),
-        });
-        while queue.len() > MAX_RECENT {
-            queue.pop_front();
-        }
+    let headers = unsafe { request.Headers() };
+    let headers_known = headers.is_ok();
+    let method = if headers_known {
+        (!raw_method.is_empty()).then_some(raw_method)
+    } else {
+        None
+    };
+    let has_credentials = match headers {
+        Ok(headers) => request_credentials(&headers),
+        Err(_) => true,
+    };
+    OBSERVATIONS.with(|observations| {
+        observations.borrow_mut().record_request(
+            tab,
+            RequestObservation {
+                key,
+                method,
+                has_credentials,
+                headers_known,
+                recorded_at_ms: now_ms(),
+                used: false,
+            },
+        );
     });
 }
 
@@ -196,7 +184,9 @@ pub(super) fn record_response(
     let status = u16::try_from(status_code)
         .ok()
         .filter(|value| (100..=599).contains(value));
-    let headers = unsafe { response.Headers() }.ok();
+    let headers = unsafe { response.Headers() };
+    let response_headers_known = headers.is_ok();
+    let headers = headers.ok();
     let header = |name: PCWSTR| {
         headers
             .as_ref()
@@ -227,116 +217,55 @@ pub(super) fn record_response(
     } else {
         None
     };
-    let method = {
+    let request_headers = unsafe { request.Headers() };
+    let request_headers_known = request_headers.is_ok();
+    let method = if request_headers_known && response_headers_known {
         let raw = take_uri(|ptr| unsafe { request.Method(ptr) });
         let raw = raw.trim().to_ascii_uppercase();
         (!raw.is_empty()).then_some(raw)
+    } else {
+        None
     };
-    let has_credentials = unsafe { request.Headers() }
-        .map(|headers| request_credentials(&headers))
-        .unwrap_or(false);
-    if let Some(target) = redirect_target.clone() {
-        REDIRECT_TARGETS.with(|targets| {
-            let mut targets = targets.borrow_mut();
-            let queue = targets.entry(tab.to_string()).or_default();
-            queue.push_back(target);
-            while queue.len() > MAX_REDIRECTS {
-                queue.pop_front();
-            }
-        });
-    }
-    RESPONSES.with(|responses| {
-        let mut responses = responses.borrow_mut();
-        let queue = responses.entry(tab.to_string()).or_default();
-        queue.push_back(ResponseFact {
-            request_key,
-            request_uri,
-            method,
-            request_has_credentials: has_credentials,
-            status,
-            content_type,
-            has_content_disposition,
-            response_sets_cookie,
-            etag,
-            last_modified,
-            digest_sha256,
-            size,
-            redirect_target,
-            recorded_at: Instant::now(),
-        });
-        while queue.len() > MAX_RECENT {
-            queue.pop_front();
-        }
+    let has_credentials = match request_headers {
+        Ok(headers) => request_credentials(&headers),
+        Err(_) => true,
+    };
+    let headers_known = request_headers_known && response_headers_known;
+    OBSERVATIONS.with(|observations| {
+        observations.borrow_mut().record_response(
+            tab,
+            ResponseObservation {
+                request_key,
+                request_uri,
+                method,
+                request_has_credentials: has_credentials,
+                headers_known,
+                status,
+                content_type,
+                has_content_disposition,
+                response_sets_cookie,
+                etag,
+                last_modified,
+                digest_sha256,
+                size,
+                redirect_target,
+                recorded_at_ms: now_ms(),
+                used: false,
+            },
+        );
     });
     resolve_waiting(inner, tab);
 }
 
-fn newest_request(tab: &str, key: &str, started_at: Instant) -> Option<RequestFact> {
-    REQUESTS.with(|requests| {
-        requests.borrow().get(tab).and_then(|queue| {
-            queue
-                .iter()
-                .rev()
-                .find(|fact| {
-                    fact.key == key && fact.recorded_at + OBSERVATION_FRESHNESS >= started_at
-                })
-                .cloned()
-        })
+fn response_chain_ready(tab: &str, key: &str, started_at_ms: u64) -> bool {
+    OBSERVATIONS.with(|observations| {
+        observations.borrow_mut().response_chain_ready(
+            tab,
+            key,
+            started_at_ms,
+            OBSERVATION_FRESHNESS,
+        )
     })
-}
-
-fn newest_response(tab: &str, key: &str, started_at: Instant) -> Option<ResponseFact> {
-    RESPONSES.with(|responses| {
-        responses.borrow().get(tab).and_then(|queue| {
-            queue
-                .iter()
-                .rev()
-                .find(|fact| {
-                    fact.request_key == key
-                        && fact.recorded_at + OBSERVATION_FRESHNESS >= started_at
-                })
-                .cloned()
-        })
-    })
-}
-
-fn was_redirect_target(tab: &str, key: &str) -> bool {
-    REDIRECT_TARGETS.with(|targets| {
-        targets
-            .borrow()
-            .get(tab)
-            .is_some_and(|queue| queue.iter().any(|target| target == key))
-    })
-}
-
-/// Follow captured 3xx redirect edges from `start_key` to the final response.
-/// Returns the final response fact and whether any redirect edge was followed.
-fn follow_chain(tab: &str, start_key: &str, started_at: Instant) -> Option<(ResponseFact, bool)> {
-    let mut current = start_key.to_string();
-    for _ in 0..8 {
-        let response = newest_response(tab, &current, started_at)?;
-        let redirected = current != start_key;
-        if response
-            .status
-            .is_some_and(|status| (300..=399).contains(&status))
-        {
-            if let Some(next) = response.redirect_target.clone() {
-                current = next;
-                continue;
-            }
-        }
-        return Some((response, redirected));
-    }
-    None
-}
-
-fn pending_ready(
-    tab: &str,
-    operation_key: &str,
-    cookies: &Option<Option<bool>>,
-    started_at: Instant,
-) -> bool {
-    cookies.is_some() && follow_chain(tab, operation_key, started_at).is_some()
 }
 
 /// Begin one download interception. Called from `DownloadStarting` on the UI
@@ -391,8 +320,19 @@ pub(super) fn handle_download_starting(
         });
         return;
     };
-    let started_at = Instant::now();
-    let request_fact = newest_request(tab, &operation_key, started_at);
+    let started_at_ms = now_ms();
+    let claimed = OBSERVATIONS.with(|observations| {
+        observations.borrow_mut().claim_request(
+            tab,
+            &operation_key,
+            started_at_ms,
+            OBSERVATION_FRESHNESS,
+        )
+    });
+    let (request_fact, request_unknown) = match claimed.status {
+        ClaimStatus::Ready => (claimed.observation, false),
+        _ => (None, true),
+    };
     let transfer_id = uuid::Uuid::new_v4().to_string();
     PENDING.with(|pending| {
         pending.borrow_mut().insert(
@@ -409,8 +349,9 @@ pub(super) fn handle_download_starting(
                 operation_size,
                 suggested_name,
                 request_fact,
+                request_unknown,
                 cookies: None,
-                started_at,
+                started_at_ms,
             },
         );
     });
@@ -498,12 +439,8 @@ fn resolve_waiting(inner: &Arc<PlatformInner>, tab: &str) {
 fn try_resolve(inner: &Arc<PlatformInner>, transfer_id: &str) -> bool {
     let ready = PENDING.with(|pending| {
         pending.borrow().get(transfer_id).is_some_and(|entry| {
-            pending_ready(
-                &entry.tab,
-                &entry.operation_key,
-                &entry.cookies,
-                entry.started_at,
-            )
+            entry.cookies.is_some()
+                && response_chain_ready(&entry.tab, &entry.operation_key, entry.started_at_ms)
         })
     });
     if !ready {
@@ -549,8 +486,8 @@ fn on_retry(inner: &Arc<PlatformInner>, transfer_id: &str, step: u8) {
     let Some(mut entry) = entry else {
         return;
     };
-    if follow_chain(&entry.tab, &entry.operation_key, entry.started_at).is_none() {
-        // Response identity could not be read: never offer or replay.
+    if !response_chain_ready(&entry.tab, &entry.operation_key, entry.started_at_ms) {
+        // Response identity could not be read or is ambiguous: never offer or replay.
         reject_pending(inner, entry, "unsupported-response");
         return;
     }
@@ -579,21 +516,44 @@ fn reject_pending(inner: &Arc<PlatformInner>, mut entry: PendingDownload, reason
 }
 
 fn observe(entry: &PendingDownload) -> Option<(InterceptionFacts, DownloadMetadata)> {
-    let (response, redirected_chain) =
-        follow_chain(&entry.tab, &entry.operation_key, entry.started_at)?;
-    let request_fact = entry.request_fact.clone();
-    // If the request event was observed, its method is authoritative even
-    // when the read failed (unknown stays unknown; never borrow the final
-    // response's GET after a possible POST redirect).
-    let method = match &request_fact {
-        Some(fact) => fact.method.clone(),
-        None => response.method.clone(),
+    let claimed = OBSERVATIONS.with(|observations| {
+        observations.borrow_mut().claim_response_chain(
+            &entry.tab,
+            &entry.operation_key,
+            entry.started_at_ms,
+            OBSERVATION_FRESHNESS,
+        )
+    });
+    let (response, redirected_chain) = claimed?;
+    let request_fact = entry.request_fact.as_ref();
+    // Without a unique readable request observation the method and
+    // credentials stay unknown; never borrow the response's GET.
+    let request_method = if entry.request_unknown {
+        None
+    } else {
+        request_fact.and_then(|fact| fact.method.clone())
     };
-    let request_has_credentials = request_fact
-        .as_ref()
-        .is_some_and(|fact| fact.has_credentials)
-        || response.request_has_credentials;
-    let final_url = if was_redirect_target(&entry.tab, &entry.operation_key) && !redirected_chain {
+    let methods_conflict = match (&request_method, &response.method) {
+        (Some(left), Some(right)) => !left.eq_ignore_ascii_case(right),
+        (None, _) => entry.request_unknown,
+        (Some(_), None) => true,
+    };
+    let method = if methods_conflict {
+        None
+    } else {
+        request_method
+    };
+    let request_has_credentials = entry.request_unknown
+        || methods_conflict
+        || request_fact.is_some_and(|fact| fact.has_credentials)
+        || response.request_has_credentials
+        || response.method.is_none();
+    let was_redirect_target = OBSERVATIONS.with(|observations| {
+        observations
+            .borrow()
+            .was_redirect_target(&entry.tab, &entry.operation_key)
+    });
+    let final_url = if was_redirect_target && !redirected_chain {
         // The download URL itself was reached via a redirect we cannot map
         // back to its origin; keep the final URI unknown so it stays
         // engine-owned rather than being guessed as a replay-safe GET.
@@ -788,13 +748,5 @@ pub(super) fn engine_cancel_all() {
 
 /// Drop cached request/response observations for a closed tab.
 pub(super) fn prune_tab(tab: &str) {
-    REQUESTS.with(|entries| {
-        entries.borrow_mut().remove(tab);
-    });
-    RESPONSES.with(|entries| {
-        entries.borrow_mut().remove(tab);
-    });
-    REDIRECT_TARGETS.with(|entries| {
-        entries.borrow_mut().remove(tab);
-    });
+    OBSERVATIONS.with(|observations| observations.borrow_mut().prune_tab(tab));
 }

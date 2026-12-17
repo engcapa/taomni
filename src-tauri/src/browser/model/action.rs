@@ -205,6 +205,10 @@ pub enum BrowserAction {
         #[serde(default)]
         pinned: Option<bool>,
     },
+    #[serde(rename = "tab.claim")]
+    TabClaim {
+        tab_id: String,
+    },
     Navigate {
         tab_id: String,
         url: String,

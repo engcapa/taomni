@@ -31,6 +31,7 @@ vi.mock("../../lib/browser/closeCoordinator", () => ({
   guardBrowserCloseBeforeExit: vi.fn(() => Promise.resolve(true)),
   releaseBrowserExitGuard: vi.fn(() => Promise.resolve()),
   finalizeBrowserExit: vi.fn(() => Promise.resolve()),
+  verifyBrowserExitGuard: vi.fn(() => true),
 }));
 
 vi.mock("../../stores/backupSettingsStore", () => ({

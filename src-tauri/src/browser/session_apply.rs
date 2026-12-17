@@ -180,6 +180,9 @@ impl BrowserService {
                 BrowserAction::Pin { tab_id, pinned } => {
                     self.act_pin(&mut inner, &ctx, &tab_id, pinned)
                 }
+                BrowserAction::TabClaim { tab_id } => {
+                    self.act_claim_tab(&mut inner, &ctx, &tab_id)
+                }
                 BrowserAction::Navigate { tab_id, url } => {
                     self.act_navigate(&mut inner, app, &ctx, &tab_id, &url)
                 }

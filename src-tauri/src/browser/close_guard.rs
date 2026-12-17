@@ -125,8 +125,9 @@ pub(crate) struct CloseGuard {
     /// Part of an app-exit batch: commit confirms/approves instead of
     /// closing or merging tabs, and the window stays open until process exit.
     pub exit_batch: bool,
+    /// App-exit batch operation id shared by every participating window.
+    pub exit_batch_id: Option<String>,
 }
-
 
 #[derive(Debug, Clone)]
 pub(crate) struct WindowCloseHold {
@@ -257,7 +258,9 @@ pub(crate) fn prune_expired(store: &mut GuardStore, now: u64) {
         {
             store.close_guards.retain(|guard| !guard.exit_batch);
             for window in &batch.windows {
-                store.window_holds.retain(|hold| hold.window != window.window);
+                store
+                    .window_holds
+                    .retain(|hold| hold.window != window.window);
             }
         }
         store
@@ -481,7 +484,6 @@ fn local_matches(frozen: &FrozenLocal, tab: &TabState) -> bool {
         && local.preview.is_some() == frozen.preview_present
 }
 
-
 /// Revalidate a frozen close target set against current session state.
 pub(crate) fn revalidate_close_tabs(inner: &Inner, guard: &CloseGuard) -> Result<(), BrowserError> {
     let stale_error = || BrowserError::stale_owner("close-stale");
@@ -562,7 +564,6 @@ pub(crate) fn revalidate_close_tabs(inner: &Inner, guard: &CloseGuard) -> Result
     Ok(())
 }
 
-
 pub(crate) fn leave_json(items: &[LeaveItem]) -> Vec<serde_json::Value> {
     items
         .iter()
@@ -609,7 +610,10 @@ pub(crate) fn probe_leave_for(transport: &dyn ViewTransport, tabs: &[FrozenTab])
         raw.state = LeaveProbeState::NeedsConfirm;
     }
     let mut confirm_items = raw.items.clone();
-    let mut seen: HashSet<String> = confirm_items.iter().map(|item| item.tab_id.clone()).collect();
+    let mut seen: HashSet<String> = confirm_items
+        .iter()
+        .map(|item| item.tab_id.clone())
+        .collect();
     for id in &unknown {
         if seen.insert(id.clone()) {
             if let Some(tab) = by_id.get(id.as_str()) {

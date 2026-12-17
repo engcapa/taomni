@@ -10,6 +10,7 @@ import {
   finalizeBrowserExit,
   guardBrowserCloseBeforeExit,
   releaseBrowserExitGuard,
+  verifyBrowserExitGuard,
 } from "../../lib/browser/closeCoordinator";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
@@ -78,6 +79,7 @@ export function useApplicationExit(context: UseApplicationExitContext) {
           listQueryTabs().map((entry) => entry.flushWorkspace?.()),
         );
         for (;;) {
+          if (typeof verifyBrowserExitGuard === "function" && !verifyBrowserExitGuard()) return;
           try {
             await exitApp();
             // Exit committed: only now release deferred discards.

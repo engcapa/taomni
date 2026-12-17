@@ -26,6 +26,7 @@ import {
 } from "./browserStubState";
 import { cancelTabNavigation, clearLocalTab, emitEmptySnapshot } from "./browserStubEngine";
 import { BROWSER_OPEN_REQUEST_EVENT, type BrowserOpenRequestEvent } from "../../lib/ipc/browser";
+import { exitBatchForLabel, stubExitChildApprove, stubExitChildCancel } from "./browserStubExit";
 
 function scenario() {
   return readBrowserQaScenario();
@@ -60,6 +61,7 @@ export interface StubCloseGuard {
   leave: { tabId: string; source: string }[];
   platformLeaveSupported: boolean;
   destructive: boolean;
+  exitBatchId?: string;
 }
 
 export interface StubTransferGuard {
@@ -392,13 +394,19 @@ export function stubClosePrepare(state: BrowserStubState, group: BrowserGroup, l
       }
       const frozenDocs = validateStubDocs(group, tabIds, action.docs ?? [], false);
       const tabs = tabIds.map((id) => group.tabs.find((tab) => tab.id === id)).filter((tab): tab is BrowserTab => Boolean(tab));
-      const destructive = kind === "window" ? (label === "main" || !emptyCaps().liveMove) : true;
+      const exitBatch = kind === "window" && label !== "main" ? exitBatchForLabel(state, label) : null;
+      if (exitBatch && exitBatch.group && exitBatch.group.id !== group.id) {
+        throw browserError("STALE_OWNER", false, "exit-stale");
+      }
+      const exitBatchId = exitBatch?.batchId;
+      const destructive = exitBatchId ? true : kind === "window" ? (label === "main" || !emptyCaps().liveMove) : true;
       const probed = destructive ? scenarioLeave(tabs) : { leave: [], supported: true };
       const operationId = nextId(state, "closeguard");
       const guard: StubCloseGuard = {
         operationId, label, groupId: group.id, kind, revision: state.revision, createdAt: Date.now(),
         tabIds, ...(anchorTabId ? { anchorTabId } : {}), items: stubCloseItems(group, tabIds, frozenDocs),
         docs: frozenDocs, leave: probed.leave, platformLeaveSupported: probed.supported, destructive,
+        ...(exitBatchId ? { exitBatchId } : {}),
       };
       stubCloseGuards.set(operationId, guard);
       return result(state, requestId, {
@@ -406,6 +414,7 @@ export function stubClosePrepare(state: BrowserStubState, group: BrowserGroup, l
         groupId: group.id, revision: state.revision, tabIds, items: guard.items,
         dirty: stubDirtyList(frozenDocs), leave: guard.leave,
         platformLeaveSupported: guard.platformLeaveSupported, destructive,
+        ...(exitBatchId ? { exitBatch: true, exitBatchId } : {}),
       });
 }
 /** Commit a prepared close batch atomically (R02). */
@@ -472,7 +481,8 @@ export function stubCloseCommit(state: BrowserStubState, group: BrowserGroup, la
       }
       if (cancelled) {
         stubCloseGuards.delete(operationId);
-        return result(state, requestId, { operationId, cancelled: true, blocked: false, mode: "cancelled", closedTabs: [], activeTabId: group.activeTabId, merged: false, closing: false });
+        if (guard.exitBatchId) stubExitChildCancel(state, label, guard.exitBatchId);
+        return result(state, requestId, { operationId, cancelled: true, blocked: false, mode: "cancelled", closedTabs: [], activeTabId: group.activeTabId, merged: false, closing: false, ...(guard.exitBatchId ? { exitBatch: true } : {}) });
       }
       for (const doc of guard.docs) {
         if (doc.dirty && !seen.has(doc.tabId)) throw browserError("POLICY_DENIED", false, "close-decision-missing");
@@ -487,6 +497,10 @@ export function stubCloseCommit(state: BrowserStubState, group: BrowserGroup, la
         }
       }
       stubCloseGuards.delete(operationId);
+      if (guard.exitBatchId) {
+        const approved = stubExitChildApprove(state, label, guard.exitBatchId, action.decisions ?? []);
+        return approved ?? result(state, requestId, { operationId, cancelled: true, blocked: false, mode: "cancelled", closedTabs: [], activeTabId: group.activeTabId, merged: false, closing: false, exitBatch: true });
+      }
       if (guard.kind === "window") {
         if (label === "main") {
           return result(state, requestId, { operationId, cancelled: false, blocked: false, mode: "confirmed", closedTabs: [], activeTabId: group.activeTabId, merged: false, closing: false });
@@ -513,6 +527,7 @@ export function stubCloseCancel(state: BrowserStubState, label: string, action: 
       const guard = stubCloseGuards.get(operationId);
       if (guard && guard.label !== label) throw browserError("STALE_OWNER", false, "close-owner");
       const existed = guard ? stubCloseGuards.delete(operationId) : false;
+      if (guard?.exitBatchId) stubExitChildCancel(state, label, guard.exitBatchId);
       return result(state, requestId, { operationId, cancelled: true, already: !existed, closedTabs: [] });
 }
 /** Resolve transfer docs and freeze a transfer (R05). */
@@ -560,6 +575,7 @@ export function stubTransferPrepare(state: BrowserStubState, group: BrowserGroup
         ...base, transferId: performed.transferId, operationId: performed.transferId,
         targetWindow: performed.windowLabel,
         targetGroupId: performed.groupId,
+        committed: true,
         ...(performed.windowId ? { windowId: performed.windowId } : {}),
       });
 }

@@ -420,7 +420,17 @@ impl BrowserService {
         ensure_not_vault_locked(inner)?;
         require_route(inner)?;
         let window = ctx.window.clone();
-        let (kind, view_ready, committed, pending, crashed, committed_method, committed_known, pending_method, pending_known) = {
+        let (
+            kind,
+            view_ready,
+            committed,
+            pending,
+            crashed,
+            committed_method,
+            committed_known,
+            pending_method,
+            pending_known,
+        ) = {
             let tab = &inner.session.groups[group_index].tabs[tab_index];
             (
                 tab.kind,
@@ -775,7 +785,9 @@ impl BrowserService {
                 .ok_or_else(|| stale("group"))?;
             // Reopen replaces only an unused Core auto-placeholder; user-created
             // blanks, pinned/edited blanks and moved-in pages are preserved.
-            group.tabs.retain(|existing| !existing.is_unused_placeholder());
+            group
+                .tabs
+                .retain(|existing| !existing.is_unused_placeholder());
             group.active_tab_id = Some(tab_id.clone());
             group.tabs.push(tab);
         }

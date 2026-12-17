@@ -54,6 +54,7 @@ const hoistedHarness = vi.hoisted(() => ({
   }[],
   exitDirty: [] as { tabId: string; path: string; editVersion: number; readOnly?: boolean }[],
   exitChild: false,
+  lastExitOperationId: "",
 }));
 
 export { hoistedHarness as harness };
@@ -324,6 +325,10 @@ export interface CloseTestHooks {
 const exitStatusHandlers = new Set<(event: BrowserExitStatusEvent) => void>();
 
 /** Simulate a directed Core `browser://exit-status` event in tests. */
+export function lastExitOperationId(): string {
+  return harness.lastExitOperationId ?? "";
+}
+
 export function emitExitStatus(event: Partial<BrowserExitStatusEvent> & { status: BrowserExitStatusEvent["status"] }): void {
   const full: BrowserExitStatusEvent = {
     operationId: "op",
@@ -376,6 +381,7 @@ async function defaultExitPrepare(docs: LocalDocSnapshot[]): Promise<BrowserAppl
     const prepared = await recordedApply({ type: "close.prepare", kind: "window", docs }, revision);
     if (!prepared.accepted) return prepared;
     const value = prepared.result as Record<string, unknown>;
+    if (typeof value.operationId === "string") harness.lastExitOperationId = value.operationId;
     return accepted({ ...value, exitBatch: true, exitWindows: exitWindowsFor(snapshot) }, prepared.revision);
   }
   // Main browser surface unmounted (e.g. Explorer active): Core still knows
@@ -383,6 +389,7 @@ async function defaultExitPrepare(docs: LocalDocSnapshot[]): Promise<BrowserAppl
   const dirtyDocs = docs.filter((doc) => doc.dirty);
   if (dirtyDocs.length > 0 || harness.exitWindows.some((entry) => entry.window !== "main")) {
     const operationId = `exit-${++harness.guardCounter}`;
+    harness.lastExitOperationId = operationId;
     const items = dirtyDocs.map((doc, order) => ({
       tabId: doc.tabId || `hidden-${order}`,
       kind: "local" as const,
@@ -448,8 +455,10 @@ async function defaultExitPrepare(docs: LocalDocSnapshot[]): Promise<BrowserAppl
       exitWindows: exitWindowsFor(snapshot),
     }, revision);
   }
+  const emptyOperationId = `exit-${++harness.guardCounter}`;
+  harness.lastExitOperationId = emptyOperationId;
   return accepted({
-    operationId: `exit-${++harness.guardCounter}`,
+    operationId: emptyOperationId,
     kind: "window",
     target: "window",
     ownerWindow: "main",
@@ -524,6 +533,7 @@ export function resetCloseHarness(): void {
   harness.exitWindows = [];
   harness.exitDirty = [];
   harness.exitChild = false;
+  harness.lastExitOperationId = "";
   exitStatusHandlers.clear();
   saveMock.mockReset();
   discardMock.mockReset();

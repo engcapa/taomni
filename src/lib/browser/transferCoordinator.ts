@@ -34,9 +34,8 @@ import {
   type DirtyBrowserDocument,
 } from "./closePromptStore";
 import {
-  cancelDiscardSettlement,
+  cancelTransferSettlementsForTabs,
   makeDiscardIntent,
-  watchDiscardSettlement,
   type DiscardIntent,
 } from "./closeDiscard";
 
@@ -189,10 +188,6 @@ function validateTransfer(
   return expected.every((entry) => expectedByTab.has(entry.tabId)) && expected.length === expectedByTab.size ? "ok" : "changed";
 }
 
-function transferWatchKey(tabIds: readonly string[]): string {
-  return `transfer:${[...tabIds].sort().join(",")}`;
-}
-
 export async function prepareBrowserTransfer(
   tabIds: readonly string[],
   _target: "detached" | "main",
@@ -294,11 +289,7 @@ export async function prepareBrowserTransfer(
       if (validateTransfer(ctx, entries, entries.length, pendingDiscards()) !== "ok") continue;
       const finalState = useBrowserStore.getState();
       if (finalState.status !== "ready" || !finalState.leaseId) return { ...empty, reason: "unavailable" };
-      // A transfer is only successful once the moved tabs actually leave this
-      // window's snapshot; rollback/abort/timeout times out without releasing.
-      if (discardIntents.length > 0) {
-        watchDiscardSettlement(transferWatchKey(ctx.tabIds), { tabIds: ctx.tabIds, intents: discardIntents });
-      }
+      cancelTransferSettlementsForTabs(ctx.tabIds);
       return {
         ok: true,
         reason: "ready",
@@ -306,6 +297,9 @@ export async function prepareBrowserTransfer(
         baseRevision: finalState.revision,
         leaseId: finalState.leaseId,
         epoch: finalState.epoch,
+        groupId: finalState.groupId ?? null,
+        windowLabel: finalState.windowLabel ?? undefined,
+        discardIntents,
         docs: buildTransferDocs(ctx, resolved),
       };
     }
@@ -322,7 +316,7 @@ export async function prepareBrowserTransfer(
 async function confirmTransferBlocked(
   transferId: string,
   confirmedLeave: readonly string[],
-): Promise<{ ok: true; confirmedLeave: string[] } | { ok: false; reason: "cancelled" | "failed" }> {
+): Promise<{ ok: true; confirmedLeave: string[]; committed?: boolean } | { ok: false; reason: "cancelled" | "failed" }> {
   let confirmed = [...confirmedLeave];
   for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt += 1) {
     const state = useBrowserStore.getState();
@@ -353,7 +347,9 @@ async function confirmTransferBlocked(
       confirmed = [...new Set([...confirmed, ...leave.map((item) => item.tabId)])];
       continue;
     }
-    if (payload.confirmed || payload.committed || payload.already) return { ok: true, confirmedLeave: confirmed };
+    if (payload.confirmed || payload.committed || payload.already) {
+      return { ok: true, confirmedLeave: confirmed, committed: Boolean(payload.committed || payload.already) };
+    }
     return { ok: false, reason: "failed" };
   }
   return { ok: false, reason: "failed" };
@@ -384,14 +380,12 @@ export async function confirmBrowserTransfer(
     reloadCount: result.reloadTabIds?.length ?? 0,
   });
   if (!confirmed) {
-    cancelDiscardSettlement(transferWatchKey(result.tabIds));
     try { await sendBrowserAction({ type: "transfer.abort", transferId: result.transferId }, { baseRevision: useBrowserStore.getState().revision }); } catch { /* best effort */ }
     return { ok: false, reason: "cancelled" };
   }
   const outcome = await confirmTransferBlocked(result.transferId, (result.leave ?? []).map((item) => item.tabId));
   if (!outcome.ok) {
-    cancelDiscardSettlement(transferWatchKey(result.tabIds));
     return { ok: false, reason: outcome.reason };
   }
-  return { ok: true, reason: "confirmed" };
+  return { ok: true, reason: "confirmed", committed: outcome.committed };
 }

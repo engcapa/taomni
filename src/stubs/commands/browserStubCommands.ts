@@ -42,6 +42,7 @@ import { emitTo } from "../tauri-event";
 import { validateSearchTemplate, validateWebUrl } from "../../lib/browser/url";
 import { applyAction, resetBrowserStubActionsForTests } from "./browserStubActions";
 import { clearBrowsingData, resetBrowserStubEngineForTests, startNavigation } from "./browserStubEngine";
+import { stubExitCancel, stubExitCommit, stubExitPrepare } from "./browserStubExit";
 
 function validateLease(state: BrowserStubState, leaseId: string, epoch: number): StubLease {
   const lease = Object.values(state.leases).find((item) => item.leaseId === leaseId);
@@ -285,6 +286,27 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
     }
     case "browser_data_clear":
       return dataClear(args as never) as T;
+    case "browser_exit_prepare": {
+      const state = loadState();
+      return stubExitPrepare(state, (args.docs as never[]) ?? []) as T;
+    }
+    case "browser_exit_commit": {
+      const state = loadState();
+      return stubExitCommit(
+        state,
+        String(args.operationId ?? ""),
+        (args.decisions as never[]) ?? [],
+        (args.confirmedLeave as never[]) ?? [],
+      ) as T;
+    }
+    case "browser_exit_cancel": {
+      const state = loadState();
+      return stubExitCancel(state, String(args.operationId ?? "")) as T;
+    }
+    case "browser_exit_finalize_ack":
+      return { accepted: true } as T;
+    case "browser_app_proxy_preflight":
+      return null as T;
     case "open_external_url": {
       const url = String(args.url ?? "");
       if (url) recordExternalOpen(url);

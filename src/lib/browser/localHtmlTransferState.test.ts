@@ -8,6 +8,9 @@ import {
   saveLocalHtmlUiState,
   stashLocalHtmlTransferUiState,
   takeLocalHtmlTransferUiState,
+  stashAddressDraftsForTransfer,
+  takeAddressDraftForTransfer,
+  clearAddressDraftTransfer,
 } from "./localHtmlTransferState";
 
 beforeEach(() => {
@@ -56,6 +59,17 @@ describe("local HTML transfer state", () => {
     expect(takeLocalHtmlTransferUiState("tab-2")).toBeNull();
     const state = loadLocalHtmlUiState("tab-1");
     expect(state).toMatchObject({ device: "desktop", zoom: 100, split: false, showConsole: false });
+  });
+
+
+  it("hands over only moved address drafts once and clears them on rollback", () => {
+    stashAddressDraftsForTransfer({ "tab-1": "draft.example", "tab-2": undefined });
+    expect(takeAddressDraftForTransfer("tab-1")).toBe("draft.example");
+    expect(takeAddressDraftForTransfer("tab-1")).toBeNull();
+    expect(takeAddressDraftForTransfer("tab-2")).toBeNull();
+    stashAddressDraftsForTransfer({ "tab-1": "rollback.example" });
+    clearAddressDraftTransfer(["tab-1"]);
+    expect(takeAddressDraftForTransfer("tab-1")).toBeNull();
   });
 
   it("retains a temporary source copy only for the tab that transferred", () => {

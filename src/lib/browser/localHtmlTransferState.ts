@@ -209,6 +209,86 @@ export function takeLocalHtmlTransferUiState(tabId: string): Pick<LocalHtmlTabUi
   return { device: entry.device, zoom: entry.zoom, split: entry.split, showConsole: entry.showConsole };
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Cross-window address draft handoff (transient text only).             */
+/* ------------------------------------------------------------------ */
+
+const ADDRESS_DRAFT_KEY = "taomni.browser.addressDraftTransfer.v1";
+
+interface StoredAddressDraft {
+  text: string;
+  expiresAt: number;
+}
+
+function readAddressDraftMap(): Record<string, StoredAddressDraft> {
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const raw = localStorage.getItem(ADDRESS_DRAFT_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, StoredAddressDraft> = {};
+    const now = Date.now();
+    for (const [tabId, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!tabId || !value || typeof value !== "object") continue;
+      const entry = value as Partial<StoredAddressDraft>;
+      if (typeof entry.text !== "string" || entry.text.length === 0 || entry.text.length > 4096) continue;
+      if (typeof entry.expiresAt !== "number" || entry.expiresAt <= now) continue;
+      result[tabId] = { text: entry.text, expiresAt: entry.expiresAt };
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeAddressDraftMap(map: Record<string, StoredAddressDraft>): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (Object.keys(map).length === 0) localStorage.removeItem(ADDRESS_DRAFT_KEY);
+    else localStorage.setItem(ADDRESS_DRAFT_KEY, JSON.stringify(map));
+  } catch {
+    /* storage unavailable: draft stays in its owning window */
+  }
+}
+
+/** Stash uncommitted address text only for tabs being moved. */
+export function stashAddressDraftsForTransfer(drafts: Readonly<Record<string, string | undefined>>): void {
+  const entries = Object.entries(drafts).filter(([, text]) => typeof text === "string" && text.length > 0);
+  if (entries.length === 0) return;
+  const map = readAddressDraftMap();
+  const expiresAt = Date.now() + TRANSFER_TTL_MS;
+  for (const [tabId, text] of entries) {
+    map[tabId] = { text: text as string, expiresAt };
+  }
+  writeAddressDraftMap(map);
+}
+
+/** Consume handed-off address text once in an approved target window. */
+export function takeAddressDraftForTransfer(tabId: string): string | null {
+  const map = readAddressDraftMap();
+  const entry = map[tabId];
+  if (!entry) return null;
+  delete map[tabId];
+  writeAddressDraftMap(map);
+  return entry.text;
+}
+
+/** Drop stashed drafts when a transfer is rejected/cancelled/rolled back. */
+export function clearAddressDraftTransfer(tabIds: readonly string[]): void {
+  if (tabIds.length === 0) return;
+  const map = readAddressDraftMap();
+  let changed = false;
+  for (const tabId of tabIds) {
+    if (map[tabId]) {
+      delete map[tabId];
+      changed = true;
+    }
+  }
+  if (changed) writeAddressDraftMap(map);
+}
+
 /* ------------------------------------------------------------------ */
 /* Temporary-source retention during transfer.                           */
 /* ------------------------------------------------------------------ */
@@ -255,7 +335,10 @@ export function resetLocalHtmlTransferStateForTests(): void {
   states.clear();
   retainedTabs.clear();
   try {
-    if (typeof localStorage !== "undefined") localStorage.removeItem(TRANSFER_STATE_KEY);
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(TRANSFER_STATE_KEY);
+      localStorage.removeItem(ADDRESS_DRAFT_KEY);
+    }
   } catch {
     /* ignore */
   }

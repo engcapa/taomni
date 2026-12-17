@@ -38,6 +38,7 @@ import {
   reduceBrowserChange,
   type BrowserProjection,
 } from "../lib/browser/browserChangeReducer";
+import { withTransferredAddressDrafts } from "../lib/browser/addressDrafts";
 import { currentBrowserWindowLabelSync } from "../lib/browser/browserWindow";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../lib/settingsNavigation";
 import {
@@ -53,7 +54,7 @@ import {
   setBrowserShellOcclusion,
   setBrowserWindowHidden,
 } from "../lib/browser/browserLayout";
-import { BROWSER_PENDING_GRANT_TTL_MS } from "../lib/browser/browserConstants";
+import { BROWSER_PENDING_GRANT_TTL_MS, emptyBrowserCaps } from "../lib/browser/browserConstants";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
 export type BrowserPanel = "downloads" | "bookmarks" | "history" | null;
@@ -428,7 +429,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         leaseId: current.leaseId,
         epoch: current.epoch,
         groupId: current.groupId ?? current.snapshot.group.id,
-        caps: current.caps ?? emptyCaps(),
+        caps: current.caps ?? emptyBrowserCaps(),
         snapshot: current.snapshot,
       };
     }
@@ -472,6 +473,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         find: null,
         pendingRestoreDismissed: mount.snapshot.pendingRestore?.promptDismissed ?? false,
         loadError: null,
+        addressDrafts: withTransferredAddressDrafts(get().addressDrafts, mount.snapshot),
       });
       flushBrowserLayout(true);
       await drainPendingLocalGrants();
@@ -541,6 +543,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         snapshot,
         find: projection.find,
         pendingRestoreDismissed: snapshot.pendingRestore?.promptDismissed ?? latest.pendingRestoreDismissed,
+        addressDrafts: withTransferredAddressDrafts(latest.addressDrafts, snapshot),
       });
       return snapshot;
     } catch (error) {
@@ -587,6 +590,10 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
 
   applyBrowserChange(change) {
     const state = get();
+    if (change.kind === "transfer") {
+      void import("../lib/browser/closeDiscard").then(({ handleBrowserTransferReceipt }) => handleBrowserTransferReceipt(change.delta));
+      return;
+    }
     if (state.status !== "ready") return;
     if (change.epoch !== state.epoch) return;
     if (state.groupId && change.groupId && change.groupId !== state.groupId) return;
@@ -607,6 +614,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       snapshot: next.snapshot,
       find: next.find,
       ...(next.snapshot?.pendingRestore ? { pendingRestoreDismissed: next.snapshot.pendingRestore.promptDismissed } : {}),
+      addressDrafts: withTransferredAddressDrafts(state.addressDrafts, next.snapshot),
     });
     if (notice) {
       get().pushNotice({ code: notice.code, detailId: notice.detailId, tabId: notice.tabId, action: notice.action });
@@ -704,19 +712,6 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     set((state) => ({ pageFocusToken: state.pageFocusToken + 1 }));
   },
 }));
-
-function emptyCaps(): BrowserCaps {
-  return {
-    isolated: false,
-    routes: [],
-    persistentSites: false,
-    liveMove: false,
-    find: false,
-    downloadKinds: [],
-    engine: "",
-    limitations: [],
-  };
-}
 
 /* Named action wrappers used by browser components and html-dev's LocalHtmlPane. */
 

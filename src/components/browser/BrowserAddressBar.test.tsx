@@ -118,6 +118,27 @@ describe("BrowserAddressBar", () => {
     expect(screen.getByTestId("browser-address")).toHaveAttribute("aria-label", "Address");
   });
 
+
+  it("claims an occupied blank placeholder on first input", async () => {
+    setupStore();
+    const blank = makeTab({ phase: "blank", committedUrl: null, navId: 0 });
+    useBrowserStore.setState({ snapshot: {
+      revision: 3,
+      group: { id: "group-main", windowLabel: "main", activeTabId: "tab-1", tabs: [blank] },
+      pendingRestore: null,
+      downloads: [],
+      offers: [],
+      decisions: [],
+    } });
+    render(<BrowserAddressBar tab={blank} />);
+    const input = screen.getByTestId("browser-address");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "draft.example" } });
+    fireEvent.change(input, { target: { value: "draft.example/more" } });
+    await waitFor(() => expect(actionsOf("tab.claim")).toHaveLength(1));
+    expect(actionsOf("tab.claim")[0]).toMatchObject({ type: "tab.claim", tabId: "tab-1" });
+  });
+
   it("focuses and selects the whole address on Ctrl+L, keeps an in-progress edit across URL updates, and restores the committed address on blur", async () => {
     const view = render(<BrowserAddressBar tab={makeTab()} />);
     await waitFor(() => expect(screen.getByTestId("browser-search-engine")).toHaveTextContent("Google"));

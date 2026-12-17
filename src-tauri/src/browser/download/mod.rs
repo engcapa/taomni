@@ -21,6 +21,7 @@ mod engine_transfer;
 mod exit;
 mod http;
 mod journal;
+mod observation;
 mod offer_gc;
 mod offers;
 mod plan;

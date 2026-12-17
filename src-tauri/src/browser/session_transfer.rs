@@ -287,6 +287,7 @@ impl BrowserService {
         }
         spawn_timeout(self, &transfer_id);
         let revision = inner.session.revision;
+        let committed = inner.session.transfer(&transfer_id).is_none();
         let items: Vec<serde_json::Value> = frozen
             .iter()
             .enumerate()
@@ -310,6 +311,7 @@ impl BrowserService {
                 "platformLeaveSupported": platform_leave_supported,
                 "leaveState": super::close_guard::leave_state_str(leave_state),
                 "destructive": destructive,
+                "committed": committed,
             }),
         ))
     }

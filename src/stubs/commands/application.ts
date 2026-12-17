@@ -70,6 +70,8 @@ export async function invokeApplication<T>(cmd: string, args?: any): Promise<T> 
     }
 
     case "exit_app": {
+      const { finalizeStubExitOnExitApp } = await import("./browserStubExit");
+      finalizeStubExitOnExitApp();
       window.close();
       return undefined as T;
     }

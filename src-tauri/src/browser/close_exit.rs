@@ -5,10 +5,10 @@
 //! commits only after every window accepts.
 
 use super::close_guard::{
-    CloseGuard, CloseKind, DecisionOutcome, ExitBatch, ExitRequestEvent, ExitStatusEvent, ExitWindow,
-    ExitWindowStatus, FrozenDoc, FrozenTab, dirty_json, freeze_tabs, item_json, leave_covered,
-    leave_json, leave_state_str, probe_leave_for, prune_expired, revalidate_close_tabs,
-    validate_close_decisions, validate_exit_main_docs, with_guards,
+    CloseGuard, CloseKind, DecisionOutcome, ExitBatch, ExitRequestEvent, ExitStatusEvent,
+    ExitWindow, ExitWindowStatus, FrozenDoc, FrozenTab, dirty_json, freeze_tabs, item_json,
+    leave_covered, leave_json, leave_state_str, probe_leave_for, prune_expired,
+    revalidate_close_tabs, validate_close_decisions, validate_exit_main_docs, with_guards,
 };
 use super::model::*;
 use super::service::{BrowserService, EmitJob, Inner};
@@ -73,6 +73,7 @@ impl BrowserService {
         if inner.exiting {
             return Err(BrowserError::unavailable("exiting"));
         }
+        inner.exit_finalize = None;
         let now = now_ms();
         let existing: Vec<String> = with_guards(self, |store| {
             prune_expired(store, now);
@@ -109,9 +110,9 @@ impl BrowserService {
             .map(|lease| (lease.window_label.clone(), lease.group_id.clone()))
             .collect();
         let has_lease = |window: &str, group_id: &str| {
-            leases
-                .iter()
-                .any(|(lease_window, lease_group)| lease_window == window && lease_group == group_id)
+            leases.iter().any(|(lease_window, lease_group)| {
+                lease_window == window && lease_group == group_id
+            })
         };
         let main_group = groups
             .iter()
@@ -166,6 +167,7 @@ impl BrowserService {
                 platform_leave_supported: main_probe.supported,
                 created_at: now,
                 exit_batch: true,
+                exit_batch_id: Some(operation_id.clone()),
             });
         }
         let mut windows: Vec<ExitWindow> = Vec::new();
@@ -573,11 +575,9 @@ impl BrowserService {
                 }),
             ));
         }
-        if batch
-            .windows
-            .iter()
-            .any(|window| window.window != MAIN_WINDOW && window.status != ExitWindowStatus::Approved)
-        {
+        if batch.windows.iter().any(|window| {
+            window.window != MAIN_WINDOW && window.status != ExitWindowStatus::Approved
+        }) {
             self.abort_exit_batch_inner(
                 inner,
                 Some(&batch.operation_id),
@@ -606,12 +606,22 @@ impl BrowserService {
                 .group(&guard.group_id)
                 .and_then(|group| group.active_tab_id.clone())
         });
+        inner.exit_finalize = Some(super::service::ExitFinalizeState {
+            operation_id: batch.operation_id.clone(),
+            pending: batch
+                .windows
+                .iter()
+                .map(|window| window.window.clone())
+                .collect(),
+        });
         with_guards(self, |store| {
             for window in &batch.windows {
                 store
                     .close_guards
                     .retain(|guard| !(guard.exit_batch && guard.owner == window.window));
-                store.window_holds.retain(|hold| hold.window != window.window);
+                store
+                    .window_holds
+                    .retain(|hold| hold.window != window.window);
             }
             store
                 .exit_batches
@@ -646,6 +656,13 @@ impl BrowserService {
             "cancelled",
             "exit-cancelled",
         );
+        if inner
+            .exit_finalize
+            .as_ref()
+            .is_some_and(|state| state.operation_id == operation_id)
+        {
+            inner.exit_finalize = None;
+        }
         Ok(BrowserApplyResult::with_result(
             inner.session.revision,
             serde_json::json!({
@@ -684,7 +701,9 @@ impl BrowserService {
                 store
                     .close_guards
                     .retain(|guard| !(guard.exit_batch && guard.owner == window.window));
-                store.window_holds.retain(|hold| hold.window != window.window);
+                store
+                    .window_holds
+                    .retain(|hold| hold.window != window.window);
             }
             Some(batch)
         });

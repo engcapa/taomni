@@ -5,8 +5,8 @@
 //! never run inside the trusted shell webview.
 
 pub mod checkpoint;
-mod close_docs;
 pub mod close_coordinator;
+mod close_docs;
 pub mod close_exit;
 mod close_exit_types;
 pub mod close_guard;
@@ -26,6 +26,7 @@ pub mod service;
 pub mod service_prefs;
 pub mod session;
 pub mod session_apply;
+pub(crate) mod session_claim;
 pub mod session_data;
 pub mod session_driver;
 pub(crate) mod session_load;

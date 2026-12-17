@@ -37,6 +37,40 @@ fn incomplete_custom(network: &BrowserNetworkPreferences) -> bool {
 }
 
 impl BrowserService {
+    /// Preflight for a user-initiated application proxy change: when the
+    /// browser follows the app proxy and live pages exist, report the affected
+    /// views and leave protection BEFORE the app proxy config is persisted.
+    pub(crate) fn app_proxy_change_preflight(
+        self: &Arc<Self>,
+        db: &Connection,
+    ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
+        let inner = self.lock();
+        let prefs = preferences::read_preferences(db)?;
+        if prefs.network.mode != "app" {
+            return Ok(None);
+        }
+        let transport = inner_transport(self, &inner);
+        let frozen = Self::rebuild_frozen_tabs(&inner, transport.as_ref());
+        if frozen.is_empty() {
+            return Ok(None);
+        }
+        let probe = probe_leave_for(transport.as_ref(), &frozen);
+        let rebuild_views: Vec<String> = frozen.iter().map(|tab| tab.tab_id.clone()).collect();
+        Ok(Some(BrowserLeaveRequirement {
+            token: "app-proxy-change".into(),
+            state: leave_state_str(probe.state).to_string(),
+            items: probe
+                .items
+                .iter()
+                .map(|item| BrowserLeaveItem {
+                    tab_id: item.tab_id.clone(),
+                    source: item.source.clone(),
+                })
+                .collect(),
+            platform_leave_supported: probe.supported,
+            rebuild_views,
+        }))
+    }
     fn notice_proxy_failed(error: &BrowserError) -> NoticeDelta {
         NoticeDelta {
             tab_id: None,

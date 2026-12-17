@@ -146,11 +146,25 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     case "pin": {
       const tab = requireTab(action.tabId);
       tab.pinned = action.pinned ?? !tab.pinned;
+      state.placeholderTabs = (state.placeholderTabs ?? []).filter((id) => id !== tab.id);
       const ordered = sortedTabs(group);
       ordered.sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.order - b.order);
       ordered.forEach((item, position) => { item.order = position; });
       bump();
       return finish("snapshot");
+    }
+    case "tab.claim": {
+      const tab = requireTab(action.tabId);
+      const placeholders = state.placeholderTabs ?? [];
+      const claimed = placeholders.includes(tab.id);
+      if (claimed) {
+        state.placeholderTabs = placeholders.filter((id) => id !== tab.id);
+        bump();
+        saveState(state);
+        emitSnapshot(state, label);
+        return ok({ claimed: true });
+      }
+      return ok({ claimed: false });
     }
     case "navigate": {
       const tab = requireTab(action.tabId);
@@ -163,6 +177,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
         offerDownload(state, label, tab.id, href);
         return ok({ download: true });
       }
+      state.placeholderTabs = (state.placeholderTabs ?? []).filter((id) => id !== tab.id);
       startNavigation(state, label, tab, href, { kind: "push" });
       return ok();
     }

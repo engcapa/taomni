@@ -11,6 +11,7 @@ import {
   discardMock,
   emitExitStatus,
   harness,
+  lastExitOperationId,
   localTab,
   readyTabs,
   resetCloseHarness,
@@ -93,7 +94,7 @@ describe("S03 exit across windows", () => {
     // Main's own decisions are done, but the exit must wait for browser-x.
     await vi.waitFor(() => expect(actionsOfType("close.prepare").length).toBeGreaterThan(0));
     expect(actionsOfType("close.commit")).toHaveLength(0);
-    emitExitStatus({ operationId: "", window: "browser-x", sourceWindow: "browser-x", status: "approved" });
+    emitExitStatus({ operationId: lastExitOperationId(), window: "browser-x", sourceWindow: "browser-x", status: "approved" });
     await expect(run).resolves.toBe(true);
     expect(actionsOfType("close.commit")).toHaveLength(1);
     // Discard is deferred until the exit commits.
@@ -112,7 +113,7 @@ describe("S03 exit across windows", () => {
     await waitForPrompt(0);
     submitBrowserCloseDecision("discard");
     await vi.waitFor(() => expect(actionsOfType("close.prepare").length).toBeGreaterThan(0));
-    emitExitStatus({ operationId: "", window: "browser-x", sourceWindow: "browser-x", status: "cancelled" });
+    emitExitStatus({ operationId: lastExitOperationId(), window: "browser-x", sourceWindow: "browser-x", status: "cancelled" });
     await expect(run).resolves.toBe(false);
     expect(actionsOfType("close.commit")).toHaveLength(0);
     expect(discardMock).not.toHaveBeenCalled();
@@ -132,7 +133,7 @@ describe("S03 exit across windows", () => {
     expect(useBrowserStore.getState().snapshot).toBeNull();
     submitBrowserCloseDecision("discard");
     await vi.waitFor(() => expect(useBrowserClosePromptStore.getState().active).toBe(false));
-    emitExitStatus({ operationId: "", window: "browser-x", sourceWindow: "browser-x", status: "approved" });
+    emitExitStatus({ operationId: lastExitOperationId(), window: "browser-x", sourceWindow: "browser-x", status: "approved" });
     await expect(run).resolves.toBe(true);
     expect(discardMock).not.toHaveBeenCalled();
     expect(useDocumentStore.getState().documents["/docs/hidden.html"]?.dirty).toBe(true);
@@ -172,7 +173,7 @@ describe("S03 exit across windows", () => {
     expect(actionsOfType("close.commit")).toHaveLength(1);
     expect(discardMock).not.toHaveBeenCalled();
     expect(useDocumentStore.getState().documents["/docs/b.html"]?.dirty).toBe(true);
-    emitExitStatus({ status: "finalized" });
+    emitExitStatus({ operationId: "exit-main", status: "finalized" });
     expect(discardMock).toHaveBeenCalledTimes(1);
     expect(discardMock).toHaveBeenCalledWith("/docs/b.html");
   });

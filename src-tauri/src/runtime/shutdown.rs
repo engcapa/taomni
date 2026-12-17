@@ -12,7 +12,6 @@ pub(crate) enum ExitAction {
 pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result<(), String> {
     let quiet = std::sync::Mutex::new(None);
     let restarting = !matches!(&action, ExitAction::Quit);
-    let await_handoff = matches!(&action, ExitAction::UpgradeMfa(_));
     let (completion, finished) = tokio::sync::oneshot::channel();
     app.state::<crate::app_exit::ExitGate>()
         .run(
@@ -50,13 +49,36 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                         let _ = completion.send(Err(error));
                         return;
                     }
+                    // Last fallible cleanup succeeded: let every window apply
+                    // and acknowledge finalized browser discards before any
+                    // window or native view is destroyed.
+                    let finalize = app
+                        .state::<AppState>()
+                        .core
+                        .browser
+                        .peek_service()
+                        .and_then(|service| service.request_exit_finalize().map(|op| (service, op)));
+                    if let Some((service, operation_id)) = finalize {
+                        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2500);
+                        while service.exit_finalize_pending(&operation_id)
+                            && tokio::time::Instant::now() < deadline
+                        {
+                            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        }
+                    }
                     app.state::<AppState>().core.browser.shutdown(&app);
                     crate::webview_recovery::closing_all(&app);
                     app.state::<crate::app_exit::ExitGate>()
                         .allow_platform_exit();
                     match action {
-                        ExitAction::Quit => app.exit(0),
-                        ExitAction::Restart => app.restart(),
+                        ExitAction::Quit => {
+                            let _ = completion.send(Ok(()));
+                            app.exit(0);
+                        }
+                        ExitAction::Restart => {
+                            let _ = completion.send(Ok(()));
+                            app.restart();
+                        }
                         ExitAction::UpgradeMfa(handoff) => match handoff.approve() {
                             Ok(approval) => {
                                 app.manage(approval);
@@ -74,9 +96,7 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
             },
         )
         .await?;
-    if await_handoff {
-        finished.await.map_err(|error| error.to_string())??;
-    }
+    finished.await.map_err(|error| error.to_string())??;
     Ok(())
 }
 

@@ -4,13 +4,13 @@ use super::close_guard::{
     FrozenTab, MergeContext, MergeStart, TransferGuard, close_detached_window_now, freeze_tab,
     leave_covered, probe_leave_for, with_guards,
 };
-use super::view_transport::LeaveProbeState;
 use super::model::*;
 use super::service::{BrowserService, EmitJob, Inner};
 use super::session::*;
 use super::session_transfer::{spawn_timeout, transfer_ready_now};
 use super::store::now_ms;
 use super::transfer_ops::{current_plan, synthetic_transfer_guard, validate_transfer_frozen};
+use super::view_transport::LeaveProbeState;
 use super::view_transport::{ViewTransport, inner_transport, sync_visible};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -305,9 +305,10 @@ impl BrowserService {
                     target.tabs.iter().any(|tab| !tab.is_unused_placeholder());
                 if !target_has_user_page && !moved_ordered.is_empty() {
                     target.tabs.retain(|tab| !tab.is_unused_placeholder());
-                    if existing_target_active.as_ref().is_some_and(|active| {
-                        target.tabs.iter().all(|tab| &tab.id != active)
-                    }) {
+                    if existing_target_active
+                        .as_ref()
+                        .is_some_and(|active| target.tabs.iter().all(|tab| &tab.id != active))
+                    {
                         existing_target_active = None;
                     }
                 }
@@ -387,6 +388,34 @@ impl BrowserService {
         // blank tabs are never loaded; Loading tabs without a view are claimed
         // once through the shared R06 scheduler.
         self.start_pending_loads(inner, app, &transfer.target_group_id);
+        let stay_ids = if guard.stay_tab_ids.is_empty() {
+            plan.stay_ids.clone()
+        } else {
+            guard.stay_tab_ids.clone()
+        };
+        let moved_ids: Vec<String> = guard
+            .frozen
+            .iter()
+            .map(|tab| tab.tab_id.clone())
+            .filter(|id| !stay_ids.contains(id))
+            .collect();
+        self.push_change(
+            inner,
+            &source_window,
+            "transfer",
+            None,
+            None,
+            serde_json::json!({
+                "transferId": transfer.id.clone(),
+                "status": "committed",
+                "sourceWindow": source_window.clone(),
+                "sourceGroupId": transfer.source_group_id.clone(),
+                "targetWindow": transfer.target_window.clone(),
+                "targetGroupId": transfer.target_group_id.clone(),
+                "movedTabIds": moved_ids,
+                "stayTabIds": stay_ids,
+            }),
+        );
     }
 
     /// Roll back a pending transfer without partial mutation; native views are
@@ -491,6 +520,25 @@ impl BrowserService {
             self.push_notice_delta(inner, &window, notice);
             self.push_snapshot(inner, &window);
         }
+        let status = match reason {
+            "transfer-timeout" => "timeout",
+            "transfer-aborted" => "aborted",
+            _ => "rolled_back",
+        };
+        self.push_change(
+            inner,
+            &transfer.source_window,
+            "transfer",
+            None,
+            None,
+            serde_json::json!({
+                "transferId": transfer.id.clone(),
+                "status": status,
+                "sourceWindow": transfer.source_window.clone(),
+                "sourceGroupId": transfer.source_group_id.clone(),
+                "reason": reason,
+            }),
+        );
         let _ = app;
     }
 

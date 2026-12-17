@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { browserAppProxyPreflight } from "../../lib/ipc/browser";
+import { requestLeaveConfirmation } from "../../lib/browser/closeCoordinator";
 import { Network, Loader2 } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import {
@@ -100,9 +102,30 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
   // Persist a change. Every field except the password is non-secret, so we
   // auto-save it (consistent with the other settings panels).
   const persist = async (patch: Partial<AppProxyConfig>) => {
+    const previous = cfg;
     const next = { ...cfg, ...patch };
     setCfg(next);
     try {
+      if (!onSave && JSON.stringify(previous) !== JSON.stringify(next)) {
+        try {
+          const requirement = await browserAppProxyPreflight();
+          if (requirement) {
+            const confirmed = await requestLeaveConfirmation({
+              intent: "switch",
+              leave: requirement.items,
+              platformLeaveSupported: requirement.platformLeaveSupported,
+              generic: requirement.state === "unknown",
+              reloadCount: requirement.rebuildViews.length,
+            });
+            if (!confirmed) {
+              setCfg(previous);
+              return;
+            }
+          }
+        } catch {
+          /* preflight unavailable: backend still fails closed without direct fallback */
+        }
+      }
       await (onSave ? onSave(next) : saveAppProxyConfig(next));
     } catch (e) {
       setMsg({ ok: false, text: String(e) });

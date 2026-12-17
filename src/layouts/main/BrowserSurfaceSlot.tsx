@@ -1,5 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useT } from "../../lib/i18n";
+import { BrowserCloseDialog } from "../../components/browser/BrowserCloseDialog";
+import { BrowserLeaveConfirmDialog } from "../../components/browser/BrowserLeaveConfirmDialog";
 
 const BrowserWorkspace = lazy(() =>
   import("../../components/browser/BrowserWorkspace").then((module) => ({ default: module.BrowserWorkspace })),
@@ -19,8 +21,15 @@ export interface BrowserSurfaceSlotProps {
  */
 export function BrowserSurfaceSlot({ active, tabStripHost }: BrowserSurfaceSlotProps) {
   const t = useT();
-  if (!active) return null;
+  const dialogs = (
+    <>
+      <BrowserCloseDialog />
+      <BrowserLeaveConfirmDialog />
+    </>
+  );
+  if (!active) return dialogs;
   return (
+    <>
     <div data-testid="browser-surface-slot" className="flex min-h-0 flex-1 flex-col">
       <Suspense
         fallback={(
@@ -36,5 +45,7 @@ export function BrowserSurfaceSlot({ active, tabStripHost }: BrowserSurfaceSlotP
         <BrowserWorkspace tabStripHost={tabStripHost} />
       </Suspense>
     </div>
+    {dialogs}
+    </>
   );
 }

@@ -25,8 +25,8 @@ use super::store::now_ms;
 use crate::runtime::paths::ProfilePaths;
 use rusqlite::Connection;
 use std::collections::HashSet;
-use std::sync::mpsc::Sender;
 use std::path::PathBuf;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -93,6 +93,11 @@ pub(crate) enum EmitJob {
     },
 }
 
+pub(crate) struct ExitFinalizeState {
+    pub(crate) operation_id: String,
+    pub(crate) pending: HashSet<String>,
+}
+
 pub(crate) struct Inner {
     pub(crate) session: SessionState,
     pub(crate) pending: Option<PendingData>,
@@ -123,6 +128,7 @@ pub(crate) struct Inner {
     pub(crate) closing_windows: HashSet<String>,
     pub(crate) site_clear_pending: bool,
     pub(crate) key_notice_emitted: bool,
+    pub(crate) exit_finalize: Option<ExitFinalizeState>,
     pub(crate) outbox: Vec<EmitJob>,
     pub(crate) init_lock: Arc<Mutex<()>>,
     pub(crate) event_sender: Option<Sender<ServiceEvent>>,
@@ -156,6 +162,7 @@ impl Inner {
             closing_windows: HashSet::new(),
             site_clear_pending: false,
             key_notice_emitted: false,
+            exit_finalize: None,
             outbox: Vec::new(),
             init_lock: Arc::new(Mutex::new(())),
             event_sender: None,
@@ -273,7 +280,12 @@ impl BrowserRuntime {
         self.service().on_vault_locked();
     }
 
-    pub(crate) fn on_vault_unlocked(&self, db: &Connection, vault: &crate::vault::Vault, app: &AppHandle) {
+    pub(crate) fn on_vault_unlocked(
+        &self,
+        db: &Connection,
+        vault: &crate::vault::Vault,
+        app: &AppHandle,
+    ) {
         if let Some(service) = self.peek_service() {
             service.on_vault_unlocked(db, vault, app);
         }
@@ -393,8 +405,9 @@ pub(crate) fn is_trusted_shell_label(label: &str) -> bool {
 
 mod checkpointing;
 mod engine;
-mod gate;
 mod events;
+mod exit_finalize;
+mod gate;
 mod lifecycle;
 mod proxy_switch;
 
