@@ -237,11 +237,6 @@ impl PlatformDriver {
                 detail_id: "wkwebview-find-count-unavailable".into(),
             },
             CapabilityLimitation {
-                capability: "title-live-updates".into(),
-                code: "LIMITED".into(),
-                detail_id: "title-updated-on-navigation-events".into(),
-            },
-            CapabilityLimitation {
                 capability: "popup-opener".into(),
                 code: "UNSUPPORTED".into(),
                 detail_id: "new-window-opener-blocked".into(),
