@@ -105,6 +105,21 @@ describe("BrowserAddressBar", () => {
     resetBrowserStoreForTests();
   });
 
+  it("keeps the caret after typing before the pending location selection frame", () => {
+    vi.useFakeTimers();
+    try {
+      render(<BrowserAddressBar tab={makeTab()} />);
+      const input = screen.getByTestId("browser-address") as HTMLInputElement;
+      act(() => emitBrowserUiEvent({ type: "location" }));
+      fireEvent.change(input, { target: { value: "http://localhost" } });
+      act(() => vi.advanceTimersByTime(32));
+      expect(input.selectionStart).toBe(input.value.length);
+      expect(input.selectionEnd).toBe(input.value.length);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows committed/pending URLs, the search engine name and an insecure badge for HTTP", async () => {
     const view = render(<BrowserAddressBar tab={makeTab({ committedUrl: "http://intranet.example:8080/a" })} />);
     await waitFor(() => expect(screen.getByTestId("browser-search-engine")).toHaveTextContent("Google"));

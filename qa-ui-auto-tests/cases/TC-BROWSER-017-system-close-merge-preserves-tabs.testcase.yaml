@@ -74,6 +74,7 @@ steps:
 - right_click: '[data-testid="browser-tab"][data-phase="blank"]'
 - wait_for: '[data-testid="browser-tab-menu-pin"]'
 - click: '[data-testid="browser-tab-menu-pin"]'
+- wait_for: '[data-testid="browser-tab"][data-phase="blank"][data-pinned="true"]'
 - assert_attribute:
     selector: '[data-testid="browser-tab"][data-phase="blank"]'
     name: data-pinned
@@ -168,19 +169,19 @@ verification:
       state; closing that detached window through its production system-close request merges exactly those two tabs back into main without consuming
       the user-created blank tab or adding a placeholder page, and the local file bytes remain unchanged.
     actions:
-    - 25
-    - 34
-    - 36
-    - 45
+    - 26
+    - 35
+    - 37
+    - 46
     - 16
     - 23
-    - 26
-    - 37
-    - 39
+    - 27
+    - 38
+    - 40
     checkpoints:
-    - step: 35
+    - step: 36
       expectation: Focusing the address restores the unsubmitted draft draft.example/before.
-    - step: 46
+    - step: 47
       expectation: Focusing the address restores the unsubmitted draft draft.example/after.
     - step: 15
       expectation: The local HTML tab is open in the browser group.
@@ -190,46 +191,46 @@ verification:
       expectation: The group holds the local tab and the manual blank tab.
     - step: 20
       expectation: The pre-move snapshot has the local tab followed by the active blank tab.
-    - step: 24
+    - step: 25
       expectation: The user-created blank tab is pinned.
-    - step: 28
+    - step: 29
       expectation: The detached browser window is shown.
-    - step: 30
+    - step: 31
       expectation: Both tabs move into the detached window.
-    - step: 32
-      expectation: The detached window keeps both source tab IDs/order, the active blank tab and the local tab.
     - step: 33
+      expectation: The detached window keeps both source tab IDs/order, the active blank tab and the local tab.
+    - step: 34
       expectation: The user-created blank tab stays pinned after moving.
-    - step: 40
+    - step: 41
       expectation: The main window reopens the merged browser group after system close.
-    - step: 43
-      expectation: System close merges exactly the same two tab IDs/order back into main with no extra placeholder page.
     - step: 44
+      expectation: System close merges exactly the same two tab IDs/order back into main with no extra placeholder page.
+    - step: 45
       expectation: The user-created blank tab is still pinned after the system-close merge.
-    - step: 47
-      expectation: The local HTML tab survives the system-close merge.
     - step: 48
-      expectation: The local HTML file bytes are unchanged by the move and system-close merge.
+      expectation: The local HTML tab survives the system-close merge.
     - step: 49
+      expectation: The local HTML file bytes are unchanged by the move and system-close merge.
+    - step: 50
       expectation: The system-close merge flow leaves runtime errors empty.
     results:
-    - 35
-    - 46
+    - 36
+    - 47
     - 15
     - 17
     - 18
     - 20
-    - 24
-    - 28
-    - 30
-    - 32
+    - 25
+    - 29
+    - 31
     - 33
-    - 40
-    - 43
+    - 34
+    - 41
     - 44
-    - 47
+    - 45
     - 48
     - 49
+    - 50
   visual:
   - check: Detached and merged browser chrome, pinned blank tab and local tab remain legible in both themes.
     method: manual

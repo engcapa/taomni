@@ -2,6 +2,35 @@
 //! second view with different browser arguments for an existing profile.
 use tauri::{AppHandle, WebviewWindowBuilder};
 
+#[cfg(windows)]
+static QA_SHELL_ARGUMENTS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// EdgeDriver injects overrides that take precedence over WebView2's explicit
+/// options. Keep them on the shell builders only. Otherwise an isolated site
+/// tries to reuse the shell profile with incompatible proxy arguments.
+#[cfg(windows)]
+pub(crate) fn prepare_qa_driver(identifier: &str) {
+    if identifier != crate::QA_APP_ID
+        || (std::env::var_os("NEWMOB_DATA_DIR").is_none()
+            && std::env::var_os("TAOMNI_QA_WEBVIEW_DIR").is_none())
+    {
+        return;
+    }
+    let Ok(arguments) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") else {
+        return;
+    };
+    if !arguments.contains("--remote-debugging-port=") {
+        return;
+    }
+    let _ = QA_SHELL_ARGUMENTS.set(arguments);
+    // SAFETY: Windows permits environment changes. Run once before building
+    // any windows, never swap process overrides during a navigation.
+    unsafe {
+        std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER");
+        std::env::remove_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
+    }
+}
+
 pub(crate) fn configure<'a>(
     app: &AppHandle,
     mut builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
@@ -26,7 +55,11 @@ pub(crate) fn configure<'a>(
             builder = builder.data_directory(directory);
         }
         #[cfg(target_os = "windows")]
-        if let Ok(arguments) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+        if let Some(arguments) = QA_SHELL_ARGUMENTS
+            .get()
+            .cloned()
+            .or_else(|| std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok())
+        {
             if !arguments.trim().is_empty() {
                 builder = builder.additional_browser_args(&arguments);
             }

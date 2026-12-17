@@ -148,10 +148,13 @@ pub async fn browser_exit_prepare(
     if label != "main" {
         return Err(policy("exit-owner"));
     }
-    run(app, move |_app, state| {
+    run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
         let service = runtime.service();
+        // Exit may be the first browser command. The recheck needs a live
+        // event sink even when no browser window has ever acquired a lease.
+        service.attach_app(app);
         service.exit_prepare(&docs)
     })
     .await

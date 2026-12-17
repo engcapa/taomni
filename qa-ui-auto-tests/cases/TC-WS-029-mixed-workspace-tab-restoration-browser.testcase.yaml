@@ -109,7 +109,6 @@ steps:
     attribute: data-tab-title
     equals:
     - Restored shell
-    - README.md
     - qa-restore-ssh
     - qa-restore-sftp
     - qa-restore-postgresql
@@ -118,6 +117,9 @@ steps:
     - qa-restore-rdp
     - qa-restore-vnc
     - qa-restore-file
+- assert_count:
+    selector: '[data-testid="workspace-tab-strip"] [data-editor-tab-key$=":README.md"][data-active="true"]'
+    equal: 1
 - reload_window: null
 - click: '[data-testid="nav-mode-workspaces"]'
 - assert_items:
@@ -125,7 +127,6 @@ steps:
     attribute: data-tab-title
     equals:
     - Restored shell
-    - README.md
     - qa-restore-ssh
     - qa-restore-sftp
     - qa-restore-postgresql
@@ -134,10 +135,13 @@ steps:
     - qa-restore-rdp
     - qa-restore-vnc
     - qa-restore-file
+- assert_count:
+    selector: '[data-testid="workspace-tab-strip"] [data-editor-tab-key$=":README.md"][data-active="true"]'
+    equal: 1
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: README.md
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":README.md"][data-active="true"]'
+    name: data-dirty
+    equals: 'true'
 - wait_for: '[data-testid="workspace-file-editor"][data-path="README.md"][data-dirty="true"]'
 - assert_attribute:
     selector: '[data-testid="workspace-file-editor"][data-path="README.md"]'
@@ -256,9 +260,8 @@ verification:
     - 68
     - 69
     - 70
-    - 72
     - 73
-    - 79
+    - 74
     - 81
     - 83
     - 85
@@ -268,15 +271,16 @@ verification:
     - 93
     - 95
     - 97
-    - 98
     - 99
+    - 100
     - 101
-    - 102
     - 103
     - 104
+    - 105
     - 106
-    - 107
-    - 110
+    - 108
+    - 109
+    - 112
     checkpoints:
     - step: 8
       expectation: '{"wait_for": "[data-testid=\"workspace-fs-modal\"]"}'
@@ -322,46 +326,44 @@ verification:
     - step: 62
       expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-file\"]"}'
     - step: 71
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab\"]", "attribute": "data-tab-title", "equals": ["Restored shell", "README.md",
-        "qa-restore-ssh", "qa-restore-sftp", "qa-restore-postgresql", "qa-restore-redis", "qa-restore-hbaseshell", "qa-restore-rdp", "qa-restore-vnc", "qa-restore-file"]}}'
-    - step: 74
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab\"]", "attribute": "data-tab-title", "equals": ["Restored shell", "README.md",
-        "qa-restore-ssh", "qa-restore-sftp", "qa-restore-postgresql", "qa-restore-redis", "qa-restore-hbaseshell", "qa-restore-rdp", "qa-restore-vnc", "qa-restore-file"]}}'
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab\"]", "attribute": "data-tab-title", "equals": ["Restored shell", "qa-restore-ssh", "qa-restore-sftp", "qa-restore-postgresql", "qa-restore-redis", "qa-restore-hbaseshell", "qa-restore-rdp", "qa-restore-vnc", "qa-restore-file"]}}'
     - step: 75
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-tab\"][data-active=\"true\"]", "name": "data-tab-title", "equals": "README.md"}}'
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab\"]", "attribute": "data-tab-title", "equals": ["Restored shell", "qa-restore-ssh", "qa-restore-sftp", "qa-restore-postgresql", "qa-restore-redis", "qa-restore-hbaseshell", "qa-restore-rdp", "qa-restore-vnc", "qa-restore-file"]}}'
     - step: 77
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key$=\":README.md\"][data-active=\"true\"]", "name": "data-dirty", "equals": "true"}}'
+    - step: 79
       expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-file-editor\"][data-path=\"README.md\"]", "name": "data-dirty", "equals":
         "true"}}'
-    - step: 78
-      expectation: '{"assert_text": {"selector": "[data-testid=\"workspace-file-editor\"][data-path=\"README.md\"] .cm-content", "contains": "QA_RESTORED_UNSAVED_DRAFT"}}'
     - step: 80
-      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-ssh\"]"}'
+      expectation: '{"assert_text": {"selector": "[data-testid=\"workspace-file-editor\"][data-path=\"README.md\"] .cm-content", "contains": "QA_RESTORED_UNSAVED_DRAFT"}}'
     - step: 82
-      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-sftp\"]"}'
+      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-ssh\"]"}'
     - step: 84
-      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-localshell\"]"}'
+      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-sftp\"]"}'
     - step: 86
-      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-postgresql\"]"}'
+      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-localshell\"]"}'
     - step: 88
-      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-redis\"]"}'
+      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-postgresql\"]"}'
     - step: 90
-      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-hbaseshell\"]"}'
+      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-redis\"]"}'
     - step: 92
-      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-rdp\"]"}'
+      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-hbaseshell\"]"}'
     - step: 94
-      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-vnc\"]"}'
+      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-rdp\"]"}'
     - step: 96
+      expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-vnc\"]"}'
+    - step: 98
       expectation: '{"wait_for": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-file\"]"}'
-    - step: 100
+    - step: 102
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab\"]", "attribute": "data-tab-title", "equals": ["Restored shell", "README.md",
         "qa-restore-ssh", "qa-restore-postgresql", "qa-restore-redis", "qa-restore-hbaseshell", "qa-restore-rdp", "qa-restore-vnc", "qa-restore-file"]}}'
-    - step: 105
+    - step: 107
       expectation: '{"assert_not_visible": "[data-testid=\"session-tree-item\"][data-session-name=\"qa-restore-ssh\"]"}'
-    - step: 108
+    - step: 110
       expectation: '{"wait_for": "[data-testid=\"workspace-session-unavailable\"][data-state=\"missing\"]"}'
-    - step: 109
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-ssh\"]", "equal": 0}}'
     - step: 111
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-session-pane\"][data-session-id=\"qa-restore-ssh\"]", "equal": 0}}'
+    - step: 113
       expectation: '{"assert_text": {"selector": "[data-testid=\"workspace-file-editor\"][data-path=\"README.md\"] .cm-content", "contains": "QA_RESTORED_UNSAVED_DRAFT"}}'
     results:
     - 8
@@ -386,10 +388,9 @@ verification:
     - 60
     - 62
     - 71
-    - 74
     - 75
     - 77
-    - 78
+    - 79
     - 80
     - 82
     - 84
@@ -399,29 +400,30 @@ verification:
     - 92
     - 94
     - 96
-    - 100
-    - 105
-    - 108
-    - 109
+    - 98
+    - 102
+    - 107
+    - 110
     - 111
+    - 113
   - id: R2
     requirement: Workspace tab overflow is reachable with explicit left/right controls, and the remaining title-bar area remains a native window drag target.
     actions:
-    - 112
     - 114
     - 116
+    - 118
     results:
-    - 113
     - 115
     - 117
+    - 119
     checkpoints:
-    - step: 112
+    - step: 114
       expectation: '{"assert_visible": "[data-testid=\"workspace-tab-scroll-left\"]"}'
-    - step: 113
-      expectation: '{"assert_visible": "[data-testid=\"workspace-tab-scroll-right\"]"}'
     - step: 115
-      expectation: '{"eval_readonly": {"expression": "document.querySelector(''[data-testid''+String.fromCharCode(61)+''\\\"workspace-tab-scroll-area\\\"]'').scrollLeft > 0", "expect_truthy": true}}'
+      expectation: '{"assert_visible": "[data-testid=\"workspace-tab-scroll-right\"]"}'
     - step: 117
+      expectation: '{"eval_readonly": {"expression": "document.querySelector(''[data-testid''+String.fromCharCode(61)+''\"workspace-tab-scroll-area\"]'').scrollLeft > 0", "expect_truthy": true}}'
+    - step: 119
       expectation: '{"assert_visible": "[data-testid=\"workspace-tab-drag-region\"]"}'
   native:
   - check: Real IPC/disk/SSH/SFTP and process restart are covered by TC-WS-030.
