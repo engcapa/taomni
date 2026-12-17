@@ -3,9 +3,9 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 import { loadResizableLayout, saveResizableLayout } from "../../lib/resizableLayout";
 import { FloatingToolButton } from "../floating-toolbar/FloatingToolButton";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { GitBranch, X } from "lucide-react";
+import { GitBranch } from "lucide-react";
 import { gitProbePath } from "../../lib/git";
-import { IconButton } from "../ui/IconButton";
+import { PanelControls } from "../ui/PanelControls";
 import { useViewerLabels } from "../viewer/viewerLabels";
 import { GitPanel } from "./GitPanel";
 
@@ -55,7 +55,7 @@ export function GitSidebar({ path, repoRoot, active, onShow, onPreview, previewA
         aria-pressed={open} aria-disabled={!root} title={hint} onClick={toggle}>
         <GitBranch aria-hidden="true" />Git<span className="sr-only">{hint}</span>
       </button>, toolbar)}
-    <Group id={id} orientation="horizontal" className="relative min-h-0 min-w-0 flex-1"
+    <Group data-pane-owner="" id={id} orientation="horizontal" className="relative min-h-0 min-w-0 flex-1"
       defaultLayout={loadResizableLayout(layoutId, ["content", "git"])}
       onLayoutChanged={(layout) => { if (layout.git != null) saveResizableLayout(layoutId)(layout); }}>
       <Panel id="content" className="min-w-0" minSize="20%">
@@ -74,12 +74,12 @@ export function GitSidebar({ path, repoRoot, active, onShow, onPreview, previewA
         <Separator data-git-sidebar-resize="true" aria-label={label("调整 Git 侧栏宽度", "Resize Git sidebar")}
           className="taomni-platform-resizer" />
         <Panel id="git" defaultSize="42%" minSize="280px" maxSize="80%">
-          <aside data-testid="git-sidebar" data-repo={root} className="flex h-full min-w-0 flex-col overflow-hidden">
+          <aside data-expandable-pane="" data-testid="git-sidebar" data-repo={root} className="flex h-full min-w-0 flex-col overflow-hidden">
             <header className="flex h-8 shrink-0 items-center gap-2 px-2">
               <span className="min-w-0 flex-1 truncate" title={root}>Git · {root}</span>
               {onPreview && <button className="taomni-btn" type="button" data-testid="git-sidebar-preview"
                 onClick={() => { setExpanded(""); onPreview(); }}>{label("预览", "Preview")}</button>}
-              <IconButton type="button" data-testid="git-sidebar-hide" label={hideLabel} onClick={toggle}><X /></IconButton>
+              <PanelControls name="git-sidebar" close={{ id: "git-sidebar-hide", label: hideLabel, action: toggle }} />
             </header>
             <div className="min-h-0 min-w-0 flex-1">
               <GitPanel key={root} compact embedded visible={active} repoRoot={root} />

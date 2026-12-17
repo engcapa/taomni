@@ -1,5 +1,8 @@
+import { terminalTarget, viewportLinks } from "./viewportLinks";
+import { ViewportLinksDialog, type LinkSnapshot } from "./ViewportLinksDialog";
+import { useViewerLabels } from "../../viewer/viewerLabels";
 import { terminalPathMenu } from "./fileLinks";
-import { useCallback, useEffect, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Terminal } from "@xterm/xterm";
 import { isCustomTerminalTheme, resolveTerminalTheme, type TerminalProfile, type TerminalSyntaxMode } from "../../../lib/terminalProfile";
 import { resolveThemeId } from "../../../lib/themes";
@@ -24,6 +27,7 @@ export interface UseTerminalContextMenuContext {
   effectiveReadOnly: boolean;
   openSearch: () => void;
   gitToggle: { cwd: string | null; onOpen: () => void; } | undefined;
+  remoteCwd?: import("react").RefObject<string | null>;
   localCwd?: import("react").RefObject<string | null>;
   sftpToggle?: import("./types").TerminalPanelProps["sftpToggle"];
   explorerToggle?: import("./types").TerminalPanelProps["explorerToggle"];
@@ -79,6 +83,7 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
     openSearch,
     gitToggle,
     localCwd,
+    remoteCwd,
     sftpToggle,
     explorerToggle,
     gitState,
@@ -119,8 +124,14 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
     rightClickBehavior,
   } = context;
 
+  const label = useViewerLabels();
+  const [snapshot, setSnapshot] = useState<LinkSnapshot>();
   const buildContextMenu = useCallback((): MenuItem[] => {
-    const hasSelection = !!getActiveTerminalSelectionText();
+    const selection = getActiveTerminalSelectionText();
+    const hasSelection = !!selection;
+    const cwd = localCwd?.current ?? remoteCwd?.current ?? null;
+    const selected = sftpToggle?.onReveal && terminalTarget(selection, cwd, true);
+    const reveal = sftpToggle?.onReveal;
     const copyShortcut = isMac ? "Cmd+C" : "Ctrl+Shift+C";
     const pasteShortcut = isMac ? "Cmd+V" : "Ctrl+Shift+V / Shift+Insert";
     const customTheme = isCustomTerminalTheme(themeName) ? resolveTerminalTheme(themeName) : null;
@@ -145,6 +156,18 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
       { label: "Paste", shortcut: pasteShortcut, onClick: () => void pasteFromClipboard(), disabled: effectiveReadOnly },
       { label: "Find", shortcut: "Ctrl+Shift+F", onClick: openSearch },
       ...(localCwd ? terminalPathMenu(termRef.current, getActiveTerminalSelectionText(), localCwd.current, tabId, setStatusMessage) : []),
+      ...(selected && selected.kind !== "url" && reveal ? [{
+        label: label("在 SFTP 中显示所选路径", "Show selected path in SFTP"),
+        testId: "terminal-context-reveal-sftp", onClick: () => reveal(selected.path, cwd),
+      }] : []),
+      ...(localCwd || reveal ? [{
+        label: label("识别可视区中的路径和链接…", "Find paths and links in view…"),
+        testId: "terminal-context-links",
+        onClick: () => {
+          const terminal = termRef.current;
+          if (terminal) setSnapshot({ terminal, links: viewportLinks(terminal, cwd, !!reveal), tabId, cwd, reveal });
+        },
+      }] : []),
       ...(sftpToggle ? [{
         label: t("terminal.sftpFloatingOpen"), testId: "terminal-context-sftp",
         disabled: sftpToggle.open, onClick: sftpToggle.onToggle,
@@ -300,9 +323,11 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
     fontSize,
     fullscreen,
     getActiveTerminalSelectionText,
+    label,
     gitState.kind,
     gitToggle,
     localCwd,
+    remoteCwd,
     sftpToggle,
     explorerToggle,
     increaseFontSize,
@@ -366,5 +391,8 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
     pasteFromClipboard,
     rightClickBehavior,
   ]);
-  return { handleTerminalContextMenu };
+  return {
+    handleTerminalContextMenu,
+    linkDialog: snapshot && <ViewportLinksDialog snapshot={snapshot} close={() => setSnapshot(undefined)} />,
+  };
 }

@@ -1,3 +1,5 @@
+import { openExplorer } from "../../../lib/explorer/openExplorer";
+import { requestFileReveal } from "../../filebrowser/useFileReveal";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "../../../lib/clipboard";
 import { loadTerminalDefaultProfile } from "../../../lib/terminalProfile";
@@ -83,6 +85,15 @@ export function gitFileMenuItems(
       onClick: () => run(() => writeText(targets.map((target) => (
         targets.length > 1 && target.repoName ? `${target.repoName}: ${target.path}` : target.path
       )).join("\n")), "Copied relative path"),
+    },
+    {
+      label: getLocale().startsWith("zh") ? "在 Tao 文件浏览器中显示" : "Show in Tao File Explorer",
+      testId: "git-file-reveal-tao",
+      disabled: !contextTarget,
+      onClick: () => contextTarget && run(async () => {
+        const id = await openExplorer(directory);
+        requestFileReveal(id, "local", gitFileAbsolutePath(contextTarget));
+      }, directory),
     },
     {
       label: "Reveal in Explorer",

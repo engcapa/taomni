@@ -1,10 +1,11 @@
+import { ExplorerTerminalDock } from "./ExplorerTerminalDock";
 import { vi } from "vitest";
 vi.unmock("react-resizable-panels");
 vi.mock("../editor/workspace/panels/TerminalDockPanel", () => ({
   TerminalDockPanel: ({ actions }: { actions: React.ReactNode }) => <div>{actions}</div>,
 }));
 import { installShellHarness, mountShell, row, rows, selection, native, filesystem, file, TAB } from "./tests/explorerShellHarness";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { getExplorerClipboard } from "./explorerClipboard";
 import { useSftpStore } from "../../stores/sftpStore";
@@ -42,10 +43,16 @@ describe("Explorer mounted context and command workflows", () => {
   });
 
   it("keeps a local terminal dock in Explorer when Sessions also offers an external terminal", async () => {
-    const { props } = await mountShell();
+    const props = { onOpenTerminal: vi.fn() };
+    const view = (cwd: string) => <ExplorerTerminalDock instance="explorer" cwd={cwd} visible>
+      {() => <button type="button" onClick={() => props.onOpenTerminal(cwd)}>{cwd}</button>}
+    </ExplorerTerminalDock>;
+    const { rerender } = render(view("/fixture"));
     const toggle = screen.getByTestId("explorer-cmd-local-terminal");
     fireEvent.click(toggle);
     const dock = screen.getByTestId("explorer-terminal-dock");
+    rerender(view("/other"));
+    expect(screen.getByTestId("explorer-terminal-dock")).toBe(dock);
     expect(dock).toBeVisible();
     const separator = screen.getByRole("separator", { name: "Resize local terminal" });
     expect(separator).toHaveAttribute("aria-orientation", "horizontal");

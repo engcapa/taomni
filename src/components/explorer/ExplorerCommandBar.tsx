@@ -16,10 +16,8 @@ import { officeFileTypes } from "../../lib/openFile/documentCreation";
 import { EXPLORER_TEXT_FILE_TYPES } from "./explorerFileTypes";
 import { useArchiveCompression } from "../viewer/ArchiveCompression";
 
-export function ExplorerCommandBar({ gitToolbar, dockVisible, onToggleDock, path, workspaceId, selected, operations, onOpenTerminal, onOpenExplorer, previewVisible, onTogglePreview, navigationId, onToggleNavigation }: {
+export function ExplorerCommandBar({ gitToolbar, path, workspaceId, selected, operations, onOpenTerminal, onOpenExplorer, previewVisible, onTogglePreview, navigationId, onToggleNavigation }: {
   gitToolbar: (node: HTMLSpanElement | null) => void;
-  dockVisible: boolean;
-  onToggleDock: () => void;
   path: string; workspaceId?: string; selected: FileEntry[]; operations: ExplorerOperations;
   onOpenTerminal: (path: string) => void; onOpenExplorer: (path: string, forceNew?: boolean) => void;
   previewVisible: boolean; onTogglePreview: () => void;
@@ -83,10 +81,6 @@ export function ExplorerCommandBar({ gitToolbar, dockVisible, onToggleDock, path
         {preferences.navVisible ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
       </button>
       <button type="button" className="ex-cbtn pri" data-testid="explorer-cmd-new" disabled={operations.busy || !path} onClick={(event) => show(event, newMenu)}><Plus />{label("新建", "New")}<ChevronDown className="ex-car" /></button>
-      <button type="button" data-testid="explorer-cmd-local-terminal" disabled={!path}
-        className={`ex-cbtn ${dockVisible ? "on" : ""}`} aria-pressed={dockVisible}
-        title={dockVisible ? label("收起本地终端", "Hide local terminal") : label("在当前目录打开本地终端", "Open a local terminal in this folder")}
-        onClick={onToggleDock}><Terminal aria-hidden="true" />{label("本地终端", "Local terminal")}</button>
       <span className="inline-flex shrink-0" ref={gitToolbar} />
       <span className="ex-vsep" />
       <button type="button" className="ex-cbtn" {...compression.controls} data-testid="archive-compression-new">

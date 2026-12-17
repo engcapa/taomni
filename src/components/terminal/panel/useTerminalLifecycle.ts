@@ -87,7 +87,7 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
     closeSearch: interaction.closeSearch,
     acceptInlineSuggestion: commands.acceptInlineSuggestion,
   });
-  const { handleTerminalContextMenu } = useTerminalContextMenu({
+  const { handleTerminalContextMenu, linkDialog } = useTerminalContextMenu({
     getActiveTerminalSelectionText: interaction.getActiveTerminalSelectionText,
     isMac,
     themeName: panel.themeName,
@@ -101,6 +101,7 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
     gitToggle,
     sftpToggle,
     explorerToggle,
+    remoteCwd: sftpToggle ? panel.latestCwdRef : undefined,
     localCwd: panel.isLocal ? panel.latestCwdRef : undefined,
     gitState: interaction.gitState,
     increaseFontSize: commands.increaseFontSize,
@@ -432,6 +433,7 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
   }, [interaction.handleLocalFilePaths, panel.isLocal, isMac, interaction.pasteTextIntoTerminal, panel.setStatusMessage]);
   return {
     handleTerminalContextMenu,
+    linkDialog,
     handleTerminalMouseDownCapture,
     handleTerminalMouseUpCapture,
     handleMiddleClick,

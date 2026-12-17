@@ -1,5 +1,6 @@
+import { PanelControls } from "../../ui/PanelControls";
 import { IconButton } from "../../ui/IconButton";
-import { Link2, Map, Maximize2, PanelRightClose } from "lucide-react";
+import { Link2, Map, ExternalLink } from "lucide-react";
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from "react-resizable-panels";
 import { useT } from "../../../lib/i18n";
 import { submitSshAuthResponse } from "../../../lib/ipc";
@@ -110,7 +111,7 @@ export function FileBrowserView(inputs: FileBrowserViewProps) {
   const mfaPrompt = connection.mfaPrompt;
 
   return ((
-    <div data-testid="sftp-browser" className="w-full h-full flex flex-col" style={{ background: "var(--taomni-bg)" }}>
+    <div data-testid="sftp-browser" data-expandable-pane="" className="w-full h-full flex flex-col" style={{ background: "var(--taomni-bg)" }}>
       {props.showHeader && (
         <div
           className="h-6 px-2 flex items-center text-ui-small font-semibold border-b shrink-0 gap-1"
@@ -145,21 +146,12 @@ export function FileBrowserView(inputs: FileBrowserViewProps) {
               label={t("fileBrowser.detachOpenInWindow")}
               onClick={props.onDetach}
             >
-              <Maximize2 className="w-3 h-3" />
+              <ExternalLink className="w-3 h-3" />
             </IconButton>
           )}
-          {props.onClose && (
-            <button
-              data-testid="sftp-close"
-              type="button"
-              className="px-1 hover:bg-[var(--taomni-hover)] rounded"
-              title={t("fileBrowser.hideSftpPanel")}
-              aria-label={t("fileBrowser.hideSftpPanel")}
-              onClick={props.onClose}
-            >
-              <PanelRightClose className="w-3 h-3" />
-            </button>
-          )}
+          {props.onClose && <PanelControls name="sftp" close={{
+            id: "sftp-close", label: t("fileBrowser.hideSftpPanel"), action: props.onClose,
+          }} />}
         </div>
       )}
       {showCwdToolbar && (

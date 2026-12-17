@@ -1,6 +1,7 @@
+import { PanelControls } from "../../ui/PanelControls";
 import { IconButton } from "../../ui/IconButton";
 import { useState } from "react";
-import { ChevronDown, Pencil, Settings, X } from "lucide-react";
+import { ChevronDown, Pencil, Settings } from "lucide-react";
 import { HtmlThumbnail } from "./HtmlThumbnail";
 import { fileOpenMenu } from "../fileOpenMenu";
 import { openFile, classifyFile, supportsFileViewer, UnavailableFileHandlerError } from "../../../lib/openFile";
@@ -80,7 +81,7 @@ export function ExplorerPreviewPane({ entries, currentPath, tabId, workspaceId, 
 
   return (
     <aside
-      data-testid="explorer-preview"
+      data-testid="explorer-preview" data-expandable-pane=""
       data-preview-kind={preview.kind}
       data-position={preferences.previewPosition}
       aria-label={label("预览", "Preview")}
@@ -91,7 +92,8 @@ export function ExplorerPreviewPane({ entries, currentPath, tabId, workspaceId, 
         <span>{label("预览", "Preview")}</span>
         <span className="ex-pv-spacer" />
         <IconButton type="button" className="ex-pv-ibtn" data-testid="explorer-preview-settings" label={label("预览选项", "Preview options")} onClick={settings}><Settings /></IconButton>
-        <IconButton type="button" className="ex-pv-ibtn" data-testid="explorer-preview-close" label={label("关闭预览 (Alt+P)", "Close preview (Alt+P)")} onClick={onClose}><X /></IconButton>
+        <PanelControls name="explorer-preview" bottom={preferences.previewPosition === "bottom"}
+          close={{ id: "explorer-preview-close", label: label("关闭预览 (Alt+P)", "Close preview (Alt+P)"), action: onClose }} />
       </div>
       <div className="ex-pv-body">
         {entries.length === 0 ? (

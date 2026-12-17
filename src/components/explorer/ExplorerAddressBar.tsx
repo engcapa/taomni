@@ -65,7 +65,7 @@ export function ExplorerAddressBar({ tabId, pane, home, search, addressRef, onFi
       <IconButton type="button" className="ex-nbtn" data-testid="explorer-up" label={label("上一级 (Alt+↑)", "Up (Alt+↑)")} disabled={!path || path === "/" || path === "\\\\"} onClick={() => void navigateUp(tabId, "local")}><ArrowUp /></IconButton>
       <IconButton type="button" className="ex-nbtn" data-testid="explorer-refresh" label={label("刷新 (F5)", "Refresh (F5)")} disabled={pane?.loading} onClick={() => void refreshPane(tabId, "local")}><RefreshCw className={pane?.loading ? "animate-spin" : ""} /></IconButton>
       <div className="ex-address" data-testid="explorer-address-bar" onClick={(event) => {
-        if ((event.target as HTMLElement).closest("button")) return;
+        if (editing || (event.target as HTMLElement).closest("button, input")) return;
         setEditing(true);
         setValue(path);
         requestAnimationFrame(() => { addressRef.current?.focus(); addressRef.current?.select(); });

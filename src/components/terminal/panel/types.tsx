@@ -109,6 +109,7 @@ export interface TerminalPanelProps {
   /** When set, the floating toolbar shows an SFTP toggle button. Only used
    *  for SSH terminals where the parent owns the attached SFTP sidebar. */
   sftpToggle?: {
+    onReveal?: (path: string, cwd?: string | null) => void;
     open: boolean;
     onToggle: () => void;
   };

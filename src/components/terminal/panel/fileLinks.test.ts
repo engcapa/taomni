@@ -1,14 +1,14 @@
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openFile } from "../../../lib/openFile";
-import { sftpStat } from "../../../lib/sftp";
+import { sftpOpenPath, sftpStat } from "../../../lib/sftp";
 import { fileOpenWorkspaceForTab } from "../../../lib/fileOpenContext";
 import { useAppStore } from "../../../stores/appStore";
 import { installTerminalFileLinks, terminalPathMenu } from "./fileLinks";
 import type { TerminalSessionLifecycleContext } from "./sessionContracts";
 
 vi.mock("../../../lib/openFile", () => ({ openFile: vi.fn(async () => "viewer") }));
-vi.mock("../../../lib/sftp", () => ({ sftpStat: vi.fn(async () => ({ fileType: "file" })), effectiveFileType: (entry: { fileType: string }) => entry.fileType }));
+vi.mock("../../../lib/sftp", () => ({ sftpOpenPath: vi.fn(), sftpStat: vi.fn(async () => ({ fileType: "file" })), effectiveFileType: (entry: { fileType: string }) => entry.fileType }));
 vi.mock("../../../lib/runtime", () => ({ getAppPlatform: () => "linux" }));
 vi.mock("../../../lib/fileOpenContext", () => ({ fileOpenWorkspaceForTab: vi.fn(() => "workspace") }));
 
@@ -53,6 +53,12 @@ describe("terminal local file links", () => {
     expect(dispose).toHaveBeenCalledOnce();
     // Disposing clears hover state so stale hovered links no longer appear in menus.
     expect(terminalPathMenu(terminal, "", "/tmp", "terminal", vi.fn())).toEqual([]);
+  });
+  it("uses the system association only for the chosen file without its line suffix", async () => {
+    const actions = terminalPathMenu(null, "./notes.txt:13", "/work", undefined, vi.fn());
+    actions.find((action) => action.testId === "terminal-context-open-system")!.onClick();
+    await vi.waitFor(() => expect(sftpOpenPath).toHaveBeenCalledWith("/work/notes.txt"));
+    expect(openFile).not.toHaveBeenCalled();
   });
   it("uses Command on macOS and never treats SSH output as a local file", async () => {
     const local = setup(true, true);

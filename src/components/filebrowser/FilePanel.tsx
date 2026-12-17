@@ -1,3 +1,4 @@
+import { useFileReveal } from "./useFileReveal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCustomDropTarget, type CustomDragData } from "../../lib/customDnD";
 import { useT } from "../../lib/i18n";
@@ -159,6 +160,8 @@ export function FilePanel({
   useEffect(() => {
     setSelection(sessionId, side, []);
   }, [sessionId, side, setSelection, pane?.path]);
+  useFileReveal(sessionId, side, !store && (side === "remote" || !pane?.loading),
+    listRef, onFilterTextChange);
 
   useEffect(() => {
     if (side !== "remote" || !onUploadPathsFromDisk) return;

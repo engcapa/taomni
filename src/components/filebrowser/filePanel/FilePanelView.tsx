@@ -436,6 +436,7 @@ export function FilePanelView(inputs: FilePanelViewProps) {
               <tr
                 key={entry.path}
                 data-row
+                data-selected={pane.selection.includes(entry.path)}
                 onPointerDown={(e) => interactions.handleRowPointerDown(entry, e)}
                 className="cursor-default select-none"
                 style={{
