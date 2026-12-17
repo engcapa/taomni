@@ -7,6 +7,7 @@
 //! `set_proxy`. Events are always flushed after releasing the state lock.
 
 use super::*;
+use std::sync::Arc;
 use tauri::Manager;
 
 /// Notice code/detail helper for a route gate failure.
@@ -27,7 +28,7 @@ impl BrowserService {
     /// other) background networking, revoke local grants/transports and pause
     /// downloads. Nothing is auto-replayed after unlock; the user retries
     /// explicitly.
-    pub(crate) fn on_vault_locked(&self) {
+    pub(crate) fn on_vault_locked(self: &Arc<Self>) {
         let error = vault_locked_error();
         let tab_error = gate_tab_error(&error);
         let plan = {
@@ -46,18 +47,26 @@ impl BrowserService {
                 true,
                 true,
             );
-            plan.hide_windows = inner
-                .session
-                .groups
-                .iter()
-                .map(|group| group.window_label.clone())
-                .collect();
-            plan.hide_windows.sort();
-            plan.hide_windows.dedup();
+            plan.hide_windows = all_session_windows(&inner);
             plan.block_driver = true;
             plan
         };
-        self.apply_gate_plan(plan);
+        let block_result = self.apply_gate_plan(plan);
+        if let Err(block_error) = block_result {
+            // Lock/network block keeps priority: stay failed, keep every view
+            // torn down (apply_gate_plan did that) and report that old egress
+            // could not be confirmed stopped.
+            let error = block_unconfirmed_error(&block_error);
+            let mut inner = self.lock();
+            if !inner.down {
+                if matches!(inner.route, RouteState::Ready(_)) {
+                    inner.route = RouteState::Failed(vault_locked_error());
+                    inner.route_applied_version = 0;
+                    inner.network_version = inner.network_version.wrapping_add(1).max(1);
+                }
+                self.push_notice_to_leases(&mut inner, proxy_failed_notice(&error));
+            }
+        }
         self.flush();
     }
 
@@ -139,7 +148,7 @@ impl BrowserService {
     /// HTML keeps its own proxy scope; only active local network previews in
     /// `app` mode are revoked.
     pub(crate) fn on_app_proxy_changed(
-        &self,
+        self: &Arc<Self>,
         db: &Connection,
         vault: &crate::vault::Vault,
         app: &AppHandle,
@@ -151,7 +160,7 @@ impl BrowserService {
     /// the state lock while resolving, applying the driver, blocking native
     /// views or flushing events (R10).
     pub(crate) fn apply_app_proxy_changed(
-        &self,
+        self: &Arc<Self>,
         db: &Connection,
         vault: &crate::vault::Vault,
         app: Option<&AppHandle>,
@@ -191,11 +200,18 @@ impl BrowserService {
                         true,
                         revoke_local,
                     );
+                    plan.hide_windows = all_session_windows(&inner);
                     plan.block_driver = true;
                     self.push_notice_to_leases(&mut inner, proxy_failed_notice(&error));
                     plan
                 };
-                self.apply_gate_plan(plan);
+                if let Err(block_error) = self.apply_gate_plan(plan) {
+                    let block_error = block_unconfirmed_error(&block_error);
+                    let mut inner = self.lock();
+                    if !inner.down {
+                        self.push_notice_to_leases(&mut inner, proxy_failed_notice(&block_error));
+                    }
+                }
                 self.flush();
                 return;
             }
@@ -230,6 +246,7 @@ impl BrowserService {
                             self.persist_checkpoint(&mut inner, MAIN_WINDOW);
                             Some(GatePlan {
                                 driver: None,
+                                transport: None,
                                 download: None,
                                 local: inner.local.clone(),
                                 destroy_tabs: Vec::new(),
@@ -242,7 +259,7 @@ impl BrowserService {
                     }
                 };
                 if let Some(plan) = plan {
-                    self.apply_gate_plan(plan);
+                    let _ = self.apply_gate_plan(plan);
                     self.flush();
                 }
             }
@@ -266,10 +283,34 @@ impl BrowserService {
                 true,
                 revoke_local,
             );
+            plan.hide_windows = all_session_windows(&inner);
             plan.block_driver = true;
             (version, plan)
         };
-        self.apply_gate_plan(plan);
+        if let Err(block_error) = self.apply_gate_plan(plan) {
+            // Block failure keeps the gate closed: never apply the new route
+            // on top of unconfirmed old egress. Report the block error and
+            // leave every active tab failed with its retry target.
+            let error = block_unconfirmed_error(&block_error);
+            let tab_error = gate_tab_error(&error);
+            {
+                let mut inner = self.lock();
+                if !inner.down && inner.network_version == version {
+                    inner.route = RouteState::Failed(error.clone());
+                    inner.route_applied_version = 0;
+                    let changed = inner.refresh_gate_failed_tab_errors(&tab_error);
+                    if !changed.is_empty() {
+                        inner.session.bump();
+                        for (tab, window) in &changed {
+                            self.push_tab_event(&mut inner, tab, window);
+                        }
+                    }
+                    self.push_notice_to_leases(&mut inner, proxy_failed_notice(&error));
+                }
+            }
+            self.flush();
+            return;
+        }
 
         let resolution = Self::resolve_route_for_prefs(&app_proxy_path, &prefs, db, vault);
         let outcome = match resolution {
@@ -508,7 +549,6 @@ impl BrowserService {
             inner.session.groups.clear();
         }
     }
-
 }
 
 pub(crate) fn on_profile_restored(data: &std::path::Path) {
@@ -524,4 +564,3 @@ pub(crate) fn on_profile_restored(data: &std::path::Path) {
     let _ = history.set_site_clear_pending();
     let _ = history.clear_recently_closed();
 }
-

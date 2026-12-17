@@ -1,12 +1,15 @@
 id: TC-BROWSER-004
 title: 'Native browser mixed-tab transfer: loaded, deferred, local HTML and blank tabs between main and detached windows'
-description: 'AC-04 / AC-R05 / AC-R02 (native-only). Restores a two-tab group with Page A loaded and Docs deferred, then adds
-  a local HTML tab (B) and a blank tab (C). Moving the four-tab group triggers the shared dirty-draft transfer preflight for
-  B: Cancel aborts with no detached window and unchanged bytes; Discard proceeds. The detached window owns all four logical
-  tabs once, keeps Page A active, keeps the deferred Docs tab at zero new requests until selected, and makes the moved local
-  tab ask for a fresh grant (default network blocked, no inherited preview/network). Reattaching keeps four tabs and the Docs
-  selection. Moving B alone leaves the other three in main, keeps one owner per logical tab, and reattaching restores four
-  tabs with unchanged bytes. Failure rollback and leave/reload warning remain explicit Rust/manual gaps.'
+description: 'AC-04 / AC-R05 / AC-R02 (native-only). Restores a two-tab group with Page A loaded and Docs deferred, then adds a local HTML tab
+  (B) and a blank tab (C). Moving the four-tab group triggers the shared dirty-draft transfer preflight for B: Cancel aborts with no detached
+  window and unchanged bytes; Discard proceeds. The detached window owns all four logical tabs once, keeps Page A active, keeps the deferred Docs
+  tab at zero new requests until selected, and makes the moved local tab ask for a fresh grant (default network blocked, no inherited preview/network).
+  Reattaching keeps four tabs and the Docs selection. Moving B alone leaves the other three in main, keeps one owner per logical tab, and reattaching
+  restores four tabs with unchanged bytes. R3 (S01/S07) adds a user-created pinned blank tab and two dirty local HTML tabs: Discard on report.html
+  then Cancel on batch.html aborts with all five tabs, drafts and bytes intact; after retry/discard the detached and reattached groups keep the
+  exact five tab IDs/order, pinned blank tab, active tab and a typed-but-unsubmitted address draft on the preserved user-created blank tab (Rust
+  placeholder tests cited in the native checklist). Failure rollback, cross-window application exit/timeout and leave/reload warning remain explicit
+  Rust/manual gaps.'
 modes:
 - native
 covers:
@@ -26,7 +29,7 @@ ui_standard:
 - UI-DND-05
 - UI-TAB-03
 - UI-WIN-02
-timeout_sec: 360
+timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-browser-004
@@ -287,6 +290,261 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: browser-window-transfer.png
 - assert_no_runtime_errors: null
+- record_browser_tabs:
+    label: r3-start
+- assert_browser_tabs:
+    label: r3-start
+    count: 4
+    kinds:
+    - web
+    - web
+    - web
+    - local
+    active_kind: local
+    unique_ids: true
+    surface_detached: false
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 2
+- record_browser_tabs:
+    label: r3-five
+- assert_browser_tabs:
+    label: r3-five
+    count: 5
+    kinds:
+    - web
+    - web
+    - web
+    - local
+    - local
+    preserve_ids_from: r3-start
+    active_kind: local
+    phase_counts:
+      blank: 1
+    unique_ids: true
+    surface_detached: false
+- click: '[data-testid="browser-tab"]:nth-child(4)'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- S01_XFER_REPORT -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="browser-tab"]:nth-child(5)'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- S01_XFER_BATCH -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- click: '[data-testid="browser-move-group"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-intent
+    equals: transfer
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-total
+    equals: '2'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: report.html
+- click: '[data-testid="browser-close-discard"]'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: batch.html
+    timeout_sec: 10
+- click: '[data-testid="browser-close-cancel"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 5
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 2
+- assert_not_visible: '[data-testid="browser-window"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- click: '[data-testid="browser-tab"]:nth-child(4)'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: S01_XFER_REPORT
+    timeout_sec: 8
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- click: '[data-testid="browser-tab"]:nth-child(5)'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: S01_XFER_BATCH
+    timeout_sec: 8
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- click: '[data-testid="browser-tab"]:nth-child(3)'
+- wait_for: '[data-testid="browser-home"]'
+- right_click: '[data-testid="browser-tab"]:nth-child(3)'
+- wait_for: '[data-testid="browser-tab-menu-pin"]'
+- click: '[data-testid="browser-tab-menu-pin"]'
+- assert_attribute:
+    selector: '[data-testid="browser-tab"]:nth-child(3)'
+    name: data-pinned
+    equals: 'true'
+- click: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: https://draft.example/s07
+- record_browser_tabs:
+    label: r3-pinned
+- assert_browser_tabs:
+    label: r3-pinned
+    count: 5
+    kinds:
+    - web
+    - web
+    - web
+    - local
+    - local
+    preserve_ids_from: r3-five
+    active_index: 2
+    active_kind: web
+    phase_counts:
+      blank: 1
+    unique_ids: true
+    surface_detached: false
+- click: '[data-testid="browser-move-group"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: report.html
+- click: '[data-testid="browser-close-discard"]'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: batch.html
+    timeout_sec: 10
+- click: '[data-testid="browser-close-discard"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-window"]'
+- wait_for: '[data-testid="browser-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 5
+- record_browser_tabs:
+    label: r3-detached
+- assert_browser_tabs:
+    label: r3-detached
+    same_ids_as: r3-pinned
+    count: 5
+    kinds:
+    - web
+    - web
+    - web
+    - local
+    - local
+    active_index: 2
+    active_kind: web
+    phase_counts:
+      blank: 1
+    unique_ids: true
+    surface_detached: true
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- click: '[data-testid="browser-reattach"]'
+- switch_window:
+    selector: '[data-testid="sidebar-rail"]'
+    timeout_sec: 20
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-tab"]'
+- record_browser_tabs:
+    label: r3-merged
+- assert_browser_tabs:
+    label: r3-merged
+    same_ids_as: r3-detached
+    count: 5
+    kinds:
+    - web
+    - web
+    - web
+    - local
+    - local
+    active_index: 2
+    active_kind: web
+    phase_counts:
+      blank: 1
+    unique_ids: true
+    surface_detached: false
+- assert_attribute:
+    selector: '[data-testid="browser-tab"]:nth-child(3)'
+    name: data-pinned
+    equals: 'true'
+- click: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/s07')
+    expect_truthy: true
+    timeout_sec: 10
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- assert_no_runtime_errors: null
+- screenshot: browser-s01-s07-transfer-ids.png
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
@@ -294,9 +552,9 @@ verification:
     ui_standard:
     - UI-DND-05
     - UI-WIN-02
-    requirement: 'A mixed group (A loaded, D restored-deferred, B local HTML, C blank) moves to a detached window after a
-      dirty-draft transfer preflight: Cancel aborts with no transfer, Discard leaves disk unchanged and moves the whole group
-      once; the detached window owns all four tabs and selecting D triggers its deferred load once.'
+    requirement: 'A mixed group (A loaded, D restored-deferred, B local HTML, C blank) moves to a detached window after a dirty-draft transfer
+      preflight: Cancel aborts with no transfer, Discard leaves disk unchanged and moves the whole group once; the detached window owns all four
+      tabs and selecting D triggers its deferred load once.'
     actions:
     - 6
     - 7
@@ -453,8 +711,8 @@ verification:
     - UI-DND-05
     - UI-TAB-03
     - UI-WIN-02
-    requirement: A single non-active local HTML tab moves to its own detached window while the main window keeps the other
-      three tabs, and reattaching restores the single four-tab group without changing file bytes.
+    requirement: A single non-active local HTML tab moves to its own detached window while the main window keeps the other three tabs, and reattaching
+      restores the single four-tab group without changing file bytes.
     actions:
     - 97
     - 99
@@ -494,19 +752,194 @@ verification:
     - 114
     - 115
     - 116
+  - id: R3
+    ui_standard:
+    - UI-DND-05
+    - UI-TAB-03
+    - UI-WIN-02
+    requirement: 'With a user-created blank tab among five tabs and two dirty local HTML tabs (report.html, batch.html), moving the group prompts
+      per document: Discard on report.html then Cancel on batch.html aborts with all five tabs, both drafts and disk bytes intact. Pinning the
+      blank tab, retrying and discarding both detaches the exact same five tab IDs/order with the pinned blank and active local tab preserved,
+      and reattaching restores the same IDs/order/active tab without adding a placeholder page, while a typed-but-unsubmitted address draft on
+      the preserved user-created blank tab survives the round trip.'
+    actions:
+    - 121
+    - 130
+    - 141
+    - 149
+    - 159
+    - 165
+    - 167
+    - 174
+    - 181
+    - 188
+    - 192
+    - 194
+    - 195
+    - 198
+    - 201
+    - 203
+    - 212
+    - 214
+    - 220
+    checkpoints:
+    - step: 120
+      expectation: At R3 start the main window owns the four known tabs with the local report tab active.
+    - step: 129
+      expectation: Reopening report.html keeps exactly one local tab.
+    - step: 138
+      expectation: Opening batch.html creates a second local tab.
+    - step: 140
+      expectation: The five-tab set preserves the earlier IDs/order, appends both local tabs, keeps the blank tab and makes the new local tab
+        active.
+    - step: 148
+      expectation: Editing report.html marks it dirty.
+    - step: 156
+      expectation: Editing batch.html marks it dirty.
+    - step: 157
+      expectation: The report draft edit leaves disk bytes unchanged.
+    - step: 158
+      expectation: The batch draft edit leaves disk bytes unchanged.
+    - step: 160
+      expectation: Moving the group with two dirty local tabs opens the transfer preflight.
+    - step: 161
+      expectation: The transfer preflight focuses Cancel initially.
+    - step: 162
+      expectation: The transfer dialog metadata marks a transfer intent.
+    - step: 163
+      expectation: The transfer dialog reports two dirty documents.
+    - step: 164
+      expectation: The first transfer prompt names report.html.
+    - step: 166
+      expectation: After Discard on report.html the prompt advances to batch.html.
+    - step: 168
+      expectation: Cancelling the batch transfer closes the dialog.
+    - step: 169
+      expectation: Cancelling the batch transfer keeps all five tabs.
+    - step: 170
+      expectation: Cancelling the batch transfer keeps both local tabs.
+    - step: 171
+      expectation: Cancelling the batch transfer opens no detached window.
+    - step: 172
+      expectation: Cancelling the batch transfer leaves report.html bytes unchanged.
+    - step: 173
+      expectation: Cancelling the batch transfer leaves batch.html bytes unchanged.
+    - step: 178
+      expectation: The earlier Discard intent did not clear report.html's dirty state.
+    - step: 179
+      expectation: report.html still contains its draft edit after the batch cancel.
+    - step: 180
+      expectation: report.html on disk is still unchanged.
+    - step: 185
+      expectation: batch.html kept its unsaved draft after the batch cancel.
+    - step: 186
+      expectation: batch.html still contains its draft edit after the batch cancel.
+    - step: 187
+      expectation: batch.html on disk is still unchanged.
+    - step: 193
+      expectation: The user-created blank tab is pinned before moving.
+    - step: 197
+      expectation: The pinned snapshot preserves all five tab IDs/order, keeps one blank tab and makes the blank tab active.
+    - step: 199
+      expectation: The retried transfer opens the shared preflight.
+    - step: 200
+      expectation: The first retried transfer prompt names report.html.
+    - step: 202
+      expectation: Discarding the first document advances the transfer prompt to batch.html.
+    - step: 205
+      expectation: Discarding both dirty documents opens the detached window.
+    - step: 207
+      expectation: The detached window owns all five tabs.
+    - step: 209
+      expectation: The detached window keeps the exact five source tab IDs/order, the pinned blank tab and the moved active blank tab.
+    - step: 210
+      expectation: Moving the group leaves report.html bytes unchanged on disk.
+    - step: 211
+      expectation: Moving the group leaves batch.html bytes unchanged on disk.
+    - step: 218
+      expectation: Reattaching restores exactly the same five tab IDs/order, the pinned blank tab and the active blank tab with no placeholder
+        page.
+    - step: 219
+      expectation: The user-created blank tab is still pinned after reattach.
+    - step: 221
+      expectation: After reattach the active blank tab's address bar still shows the typed but unsubmitted draft, proving the preserved tab ID
+        kept the user's address draft.
+    - step: 222
+      expectation: Reattach leaves report.html bytes unchanged on disk.
+    - step: 223
+      expectation: Reattach leaves batch.html bytes unchanged on disk.
+    - step: 224
+      expectation: The S01/S07 transfer cycle leaves runtime errors empty.
+    results:
+    - 140
+    - 148
+    - 156
+    - 160
+    - 161
+    - 162
+    - 163
+    - 164
+    - 166
+    - 168
+    - 169
+    - 170
+    - 171
+    - 172
+    - 173
+    - 178
+    - 179
+    - 180
+    - 185
+    - 186
+    - 187
+    - 193
+    - 197
+    - 200
+    - 202
+    - 205
+    - 207
+    - 209
+    - 218
+    - 219
+    - 221
+    - 222
+    - 223
+    - 224
   visual:
   - check: Detached browser chrome, tab strip and reattach action remain legible in both themes.
     method: manual
     reason: Screenshot supports visual review; window ownership, request counts and file bytes are asserted functionally.
   native:
-  - check: Real WebKitGTK detached window transfer for mixed logical tabs (loaded web, deferred restore, local HTML needs-open,
-      blank), draft transfer preflight and single-tab move/reattach with exactly one owner.
+  - check: Real WebKitGTK detached window transfer for mixed logical tabs (loaded web, deferred restore, local HTML needs-open, blank), draft
+      transfer preflight and single-tab move/reattach with exactly one owner.
     method: automated
-    reason: 'Native-only case: real Core window creation/reparent plus independent origin request counts, host file bytes
-      and detached-window DOM prove ownership and zero deferred/local network before grant/selection.'
-  - check: Transfer failure rollback (target closed during prepare, timeout, oversize/non-live pages), target-window OS close
-      path and platform leave/reload warning dialog.
+    reason: 'Native-only case: real Core window creation/reparent plus independent origin request counts, host file bytes and detached-window
+      DOM prove ownership and zero deferred/local network before grant/selection.'
+  - check: Transfer failure rollback (target closed during prepare, timeout, oversize/non-live pages), target-window OS close path and platform
+      leave/reload warning dialog.
     method: manual
-    reason: No native fault-injection hook exists for closing the target window mid-prepare; Rust transfer/session tests cover
-      rollback and stay/reload semantics. The leave/reload confirm dialog is tracked with TC-BROWSER-006/012 and remains a
-      manual gap here.
+    reason: No native fault-injection hook exists for closing the target window mid-prepare; Rust transfer/session tests cover rollback and stay/reload
+      semantics. Placeholder preservation is owned by Rust browser::tests::placeholder (incl. unmounted_main_reattach_preserves_ids_and_adds_no_extra_blank_tab,
+      mounted_main_unused_placeholder_is_replaced_by_reattach, existing_content_and_user_created_pinned_edited_blanks_survive_reattach, reattach_rollback_preserves_original_target_set_then_retry_commits,
+      reattach_into_recreated_main_group_adds_no_placeholder, system_close_merge_preserves_existing_content_and_user_blank) and restore::restore_replaces_only_auto_placeholder_and_keeps_user_blanks.
+      Leave/reload dialogs are covered by TC-BROWSER-014/015/016; clean system-close merge by TC-BROWSER-017. Hosted Windows/macOS native prompt
+      runs remain explicit gaps.
+  - check: S03 application exit from main while main is on Explorer and only a detached window has dirty edits; two-window exit cancel; >1500
+      ms detached close delay preserving the window and allowing retry; detached system-close merge and main-content controls.
+    method: manual
+    reason: native_restart_app observes/approves prompts only in the current window and Linux X11 close automation requires a unique owned window,
+      so it cannot yet drive a prompt that renders inside a detached window; no product delay knob exists for the 1500 ms window-hold path. Rust
+      close_window.rs/transfer tests own timeout, cancel and retry semantics; TC-009 R4 and TC-004 R2/R3 automate the reachable reattach/transfer/blank-ID
+      paths and TC-BROWSER-015 covers generic unsupported warnings. This remains an explicit native evidence gap rather than a faked pass. R3
+      additionally verifies that a typed-but-unsubmitted address draft on a preserved user-created blank tab survives detach/reattach. Typed drafts
+      on a Core auto-placeholder are renderer-only and Core cannot see them; until the frontend claims the placeholder on address edit (or passes
+      draft ownership metadata), an auto-placeholder consumed by merge/restore can still drop that draft. This remains a recorded gap, not asserted
+      as pass.
+  - check: Typed-but-unsubmitted address draft held in a Core auto-placeholder when the placeholder is consumed by reattach/restore.
+    method: manual
+    reason: 'Core marks only Core-created placeholders consumable (is_unused_placeholder) and cannot observe renderer addressDrafts; no QA hook
+      or IPC claims a placeholder on address edit. R3 proves the user-created-blank case (placeholder=false, preserved ID and renderer draft).
+      Proposed contract if lead authorizes it: an idempotent browser_apply claim/markUserOwned(tab_id) action sets TabState::mark_user_owned()
+      without bumping revision or changing layout, and frontend setAddressDraft(tabId, nonempty) calls it once per tab so is_unused_placeholder()
+      excludes that tab from restore/reopen/merge. Detached-window draft carry needs draft values in transfer prepare/commit metadata and is a
+      separate, more invasive gap. Neither is asserted as pass.'

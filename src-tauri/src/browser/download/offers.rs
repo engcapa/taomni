@@ -105,9 +105,13 @@ fn take_decision(state: &mut ManagerState, decision_id: &str) -> Option<Decision
 
 impl DownloadManager {
     /// Create a short-lived offer. Only `ManagedGet` requires an HTTP(S) GET
-    /// proven replay-safe by the driver; `EngineManaged` offers accept any
-    /// method (including unknown) and bind the opaque engine transfer id.
-    /// Invalid/non-replayable requests are rejected before any offer exists.
+    /// proven replay-safe by the driver: the observed method must be `GET`,
+    /// and the final response URI, status and MIME type must have been read
+    /// from the native response (a missing fact is never guessed). The final
+    /// URI must equal the requested URL (any redirect is engine-owned).
+    /// `EngineManaged` offers accept any method (including `UNKNOWN`) and bind
+    /// the opaque engine transfer id. Invalid/non-replayable requests are
+    /// rejected before any offer exists.
     pub fn create_offer(
         &self,
         request: DownloadRequest,
@@ -155,14 +159,18 @@ impl DownloadManager {
         };
         let expected_final_url = match transport {
             DownloadTransport::ManagedGet => {
-                if let Some(final_url) = &final_url {
-                    if final_url != &url {
-                        // A redirected request depends on redirect/site
-                        // identity; it may never replay as a plain GET.
-                        return Err(unsupported("redirected-download"));
-                    }
+                let Some(final_url) = final_url else {
+                    // Without the native final URL we cannot prove the replay
+                    // ends on the same representation; never guess a public
+                    // GET from request metadata alone.
+                    return Err(unsupported("final-url-missing"));
+                };
+                if final_url != url {
+                    // A redirected request depends on redirect/site identity;
+                    // it may never replay as a plain GET.
+                    return Err(unsupported("redirected-download"));
                 }
-                final_url
+                Some(final_url)
             }
             DownloadTransport::EngineManaged => final_url,
         };
@@ -200,10 +208,22 @@ impl DownloadManager {
                 Some(id.to_owned())
             }
         };
-        if transport == DownloadTransport::ManagedGet
-            && request.status.is_some_and(|status| status != 200)
-        {
-            return Err(unsupported("non-200-response"));
+        if transport == DownloadTransport::ManagedGet {
+            let Some(status) = request.status else {
+                return Err(unsupported("status-missing"));
+            };
+            if status != 200 {
+                return Err(unsupported("non-200-response"));
+            }
+            if request
+                .mime
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .is_none()
+            {
+                return Err(unsupported("mime-missing"));
+            }
         }
         let display_host = policy::display_host(&url);
         let suggested_name = policy::sanitize_download_filename(&request.suggested_name);

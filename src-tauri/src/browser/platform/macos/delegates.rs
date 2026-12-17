@@ -12,7 +12,7 @@ use super::super::decide::{
 use super::PlatformInner;
 use super::state::{self, PendingNav};
 use crate::browser::driver::DriverEvent;
-use crate::browser::model::{BrowserError, DownloadTransport};
+use crate::browser::model::BrowserError;
 use crate::browser::policy;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, ProtocolObject};
@@ -47,7 +47,7 @@ fn action_request(action: &WKNavigationAction) -> Retained<NSURLRequest> {
     unsafe { action.request() }
 }
 
-fn request_url(request: &NSURLRequest) -> String {
+pub(super) fn request_url(request: &NSURLRequest) -> String {
     request
         .URL()
         .and_then(|url| url.absoluteString())
@@ -55,12 +55,24 @@ fn request_url(request: &NSURLRequest) -> String {
         .unwrap_or_default()
 }
 
-fn request_method(request: &NSURLRequest) -> String {
+/// Observed native request method; `None` when the engine did not expose it.
+/// Callers must never substitute `GET` for a missing method.
+pub(super) fn request_method_opt(request: &NSURLRequest) -> Option<String> {
     request
         .HTTPMethod()
         .map(|method| method.to_string().to_ascii_uppercase())
         .filter(|method| !method.is_empty())
-        .unwrap_or_else(|| "GET".to_string())
+}
+
+/// Whether the native request carries credentials in exposed headers. Cookie
+/// names/values are never retained; only their presence is observed.
+pub(super) fn request_credentials(request: &NSURLRequest) -> bool {
+    let Some(headers) = request.allHTTPHeaderFields() else {
+        return false;
+    };
+    ["Cookie", "Authorization", "Proxy-Authorization"]
+        .iter()
+        .any(|name| headers.objectForKey(&NSString::from_str(name)).is_some())
 }
 
 fn nav_type(action: &WKNavigationAction) -> objc2_web_kit::WKNavigationType {
@@ -210,20 +222,20 @@ define_class!(
                     pending
                         .as_ref()
                         .map(|nav| nav.method.clone())
-                        .unwrap_or_else(|| "GET".to_string()),
+                        .filter(|method| !method.is_empty()),
                     pending
                         .as_ref()
                         .map(|nav| nav.user_gesture)
                         .unwrap_or(false),
                 )
             })
-            .unwrap_or_else(|| (webview_url(webview), "GET".to_string(), false));
+            .unwrap_or_else(|| (webview_url(webview), None, false));
             if let Ok(valid) = decide::validate_target_url(&url) {
                 inner.emit(DriverEvent::LoadStarted {
                     tab_id: tab,
                     url: valid,
                     is_main_frame: true,
-                    method: Some(method),
+                    method,
                     user_gesture: gesture,
                     is_redirect: false,
                 });
@@ -365,7 +377,7 @@ fn handle_navigation_policy(
     let tab = delegate.ivars().tab_id.clone();
     let request = action_request(action);
     let uri = request_url(&request);
-    let method = request_method(&request);
+    let method = request_method_opt(&request).unwrap_or_default();
     let nav = nav_type(action);
     let gesture = is_gesture(nav);
     let should_download = action.respondsToSelector(sel!(shouldPerformDownload))
@@ -497,22 +509,28 @@ define_class!(
             suggested_filename: &NSString,
             completion_handler: &block2::Block<dyn Fn(*mut NSURL)>,
         ) {
-            handle_download(self, download, response, suggested_filename);
-            // Nil destination cancels the engine download; Core owns the
-            // managed transfer and never lets WebKit write a file.
-            unsafe { (*completion_handler).call((null_mut(),)) };
+            dispatch_download(
+                self,
+                download,
+                response,
+                suggested_filename,
+                completion_handler,
+            );
         }
 
         #[unsafe(method(downloadDidFinish:))]
-        fn download_did_finish(&self, _download: &WKDownload) {}
+        fn download_did_finish(&self, download: &WKDownload) {
+            super::downloads::mark_finished(download);
+        }
 
         #[unsafe(method(download:didFailWithError:resumeData:))]
         fn download_did_fail(
             &self,
-            _download: &WKDownload,
-            _error: &NSError,
+            download: &WKDownload,
+            error: &NSError,
             _resume_data: &objc2_foundation::NSData,
         ) {
+            super::downloads::mark_failed(download, error);
         }
     }
 );
@@ -530,45 +548,34 @@ impl DownloadDelegate {
     }
 }
 
-fn handle_download(
+fn dispatch_download(
     delegate: &DownloadDelegate,
     download: &WKDownload,
     response: &NSURLResponse,
     suggested_filename: &NSString,
+    completion_handler: &block2::Block<dyn Fn(*mut NSURL)>,
 ) {
     let inner = &delegate.ivars().inner;
     let tab = &delegate.ivars().tab_id;
     let Some(request) = (unsafe { download.originalRequest() }) else {
-        return;
-    };
-    let uri = request_url(&request);
-    let Ok(url) = decide::validate_target_url(&uri) else {
+        // Without the original request no method/identity evidence exists;
+        // cancel the engine download rather than guessing a public GET.
+        unsafe { (*completion_handler).call((null_mut(),)) };
         inner.emit(DriverEvent::PermissionDenied {
             tab_id: tab.clone(),
             kind: "download".to_string(),
         });
         return;
     };
-    let suggested = suggested_filename.to_string();
-    let suggested_name = decide::download_file_name(Some(&suggested), &url);
-    let mime = unsafe { response.MIMEType() }.map(|value| value.to_string());
-    let length = unsafe { response.expectedContentLength() };
-    let size = (length > 0).then_some(length as u64);
-    inner.emit(DriverEvent::DownloadRequested {
-        tab_id: tab.clone(),
-        url,
-        method: request_method(&request),
-        suggested_name,
-        size,
-        mime,
-        etag: None,
-        last_modified: None,
-        digest_sha256: None,
-        transport: DownloadTransport::ManagedGet,
-        final_url: None,
-        status: None,
-        engine_transfer_id: None,
-    });
+    super::downloads::handle_download(
+        inner,
+        tab,
+        download,
+        &request,
+        response,
+        &suggested_filename.to_string(),
+        completion_handler,
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -657,7 +664,7 @@ fn handle_new_window(delegate: &UiDelegate, action: &WKNavigationAction) {
     let tab = &delegate.ivars().tab_id;
     let request = action_request(action);
     let uri = request_url(&request);
-    let method = request_method(&request);
+    let method = request_method_opt(&request).unwrap_or_default();
     let nav = nav_type(action);
     if inner.is_blocked() || !inner.route_configured() {
         inner.emit(DriverEvent::NewWindowBlocked {

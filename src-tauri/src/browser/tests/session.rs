@@ -685,11 +685,58 @@ fn new_tab_requests_from_driver_make_targeted_notices_and_tabs() {
         last_modified: None,
         digest_sha256: None,
         transport: DownloadTransport::ManagedGet,
-        final_url: None,
+        final_url: Some("https://example.org/download".into()),
         status: Some(200),
         engine_transfer_id: None,
     });
     let events = h.events();
     let notice = events.iter().find(|event| event.payload["kind"] == "notice").unwrap();
     assert_eq!(notice.payload["delta"]["code"], "download-post");
+    assert_eq!(notice.payload["delta"]["action"], "open-system");
+    assert_eq!(notice.payload["delta"]["url"], "https://example.org/download");
+
+    // Download interception rejections carry a return-to-origin action and a
+    // stable reason; no task/offer is created and credentials/URLs stay safe.
+    for (reason, code) in [
+        ("auth-required", "download-auth-required"),
+        ("login-page", "download-login-page"),
+        ("unsupported-response", "download-unsupported"),
+    ] {
+        h.drive(DriverEvent::DownloadRejected {
+            tab_id: opener.clone(),
+            url: "https://example.org/auth/download".into(),
+            reason: reason.into(),
+        });
+        let events = h.events();
+        let notice = events
+            .iter()
+            .find(|event| event.payload["kind"] == "notice")
+            .expect("download rejection notice");
+        assert_eq!(notice.payload["delta"]["code"], code, "reason {reason}");
+        assert_eq!(notice.payload["delta"]["detailId"], reason);
+        assert_eq!(notice.payload["delta"]["action"], "open-system");
+        assert_eq!(
+            notice.payload["delta"]["url"],
+            "https://example.org/auth/download"
+        );
+    }
+    let snapshot = h.snapshot("main", &lease);
+    assert!(snapshot.offers.is_empty() && snapshot.downloads.is_empty());
+
+    // One-time/signed download URLs must not leak their query/token into the
+    // renderer notice; only the origin/path is exposed.
+    h.drive(DriverEvent::DownloadRejected {
+        tab_id: opener.clone(),
+        url: "https://example.org/auth/download?token=secret-value#frag".into(),
+        reason: "one-time-url".into(),
+    });
+    let events = h.events();
+    let notice = events
+        .iter()
+        .find(|event| event.payload["kind"] == "notice")
+        .expect("one-time rejection notice");
+    assert_eq!(notice.payload["delta"]["detailId"], "one-time-url");
+    assert_eq!(notice.payload["delta"]["url"], "https://example.org/auth/download");
+    let serialized = notice.payload.to_string();
+    assert!(!serialized.contains("secret-value"));
 }

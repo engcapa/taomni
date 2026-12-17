@@ -6,6 +6,7 @@ use crate::runtime::paths::ProfilePaths;
 const NOW: u64 = 1_800_000_000_000;
 
 mod txn;
+mod conflict;
 
 fn open(dir: &tempfile::TempDir) -> (ProfilePaths, HistoryStore) {
     let paths = ProfilePaths::isolated(dir.path());

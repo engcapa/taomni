@@ -13,7 +13,11 @@ pub struct BrowserOpenRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum OpenResource {
     Home,
     Web { url: String },
@@ -109,6 +113,34 @@ pub struct BrowserPreferencesWriteResult {
     pub revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preferences: Option<BrowserPreferences>,
+    /// Present when the browser proxy switch would rebuild live views and the
+    /// shell must confirm the destructive impact first (S04/S02).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leave_required: Option<BrowserLeaveRequirement>,
+}
+
+/// One page the shell must confirm before a destructive proxy rebuild.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserLeaveItem {
+    pub tab_id: String,
+    /// Sanitized `scheme://host[:port]` origin only.
+    pub source: String,
+}
+
+/// Stateless confirmation requirement for a proxy switch that rebuilds views.
+/// `token` binds the confirmation to the exact revision, target route, live
+/// views and leave probe; a retry must echo it with `confirmedLeave`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserLeaveRequirement {
+    pub token: String,
+    /// `needs-confirm` (page leave guard) or `unknown` (platform could not
+    /// verify; explicit impact confirmation required).
+    pub state: String,
+    pub items: Vec<BrowserLeaveItem>,
+    pub platform_leave_supported: bool,
+    pub rebuild_views: Vec<String>,
 }
 
 /// Frozen local-document snapshot supplied by the shell for a destructive
@@ -144,9 +176,12 @@ pub struct LocalDocDecision {
     pub decision: String,
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum BrowserAction {
     Create {
         #[serde(default)]
@@ -298,12 +333,20 @@ pub enum BrowserAction {
     PreferencesWrite {
         expected_revision: u64,
         preferences: BrowserPreferences,
+        #[serde(default)]
+        confirmed_leave: Vec<String>,
+        #[serde(default)]
+        leave_token: Option<String>,
     },
     #[serde(rename = "network.read")]
     NetworkRead,
     #[serde(rename = "network.write")]
     NetworkWrite {
         network: BrowserNetworkPreferences,
+        #[serde(default)]
+        confirmed_leave: Vec<String>,
+        #[serde(default)]
+        leave_token: Option<String>,
     },
     #[serde(rename = "transfer.prepare")]
     TransferPrepare {
@@ -388,15 +431,24 @@ pub struct LocalOpenAction {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum LibraryOperation {
-    Add { title: String, url: String },
+    Add {
+        title: String,
+        url: String,
+    },
     Update {
         id: String,
         title: String,
         url: String,
     },
-    Remove { id: String },
+    Remove {
+        id: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -467,10 +519,8 @@ mod tests {
 
     #[test]
     fn action_wire_names_follow_the_design_contract() {
-        let action: BrowserAction = serde_json::from_str(
-            r#"{"type":"local.open","grantId":"g1","tabId":"t1"}"#,
-        )
-        .unwrap();
+        let action: BrowserAction =
+            serde_json::from_str(r#"{"type":"local.open","grantId":"g1","tabId":"t1"}"#).unwrap();
         assert!(matches!(action, BrowserAction::LocalOpen(_)));
         let action: BrowserAction =
             serde_json::from_str(r#"{"type":"transfer.prepare","tabIds":["a"],"target":"main"}"#)
@@ -486,8 +536,7 @@ mod tests {
             serde_json::from_str(r#"{"type":"library.apply","operation":{"kind":"add","title":"T","url":"https://example.org/"}}"#)
                 .unwrap();
         assert!(matches!(action, BrowserAction::LibraryApply { .. }));
-        let action: BrowserAction =
-            serde_json::from_str(r#"{"type":"preferences.read"}"#).unwrap();
+        let action: BrowserAction = serde_json::from_str(r#"{"type":"preferences.read"}"#).unwrap();
         assert!(matches!(action, BrowserAction::PreferencesRead));
         let action: BrowserAction =
             serde_json::from_str(r#"{"type":"history.clear","clearRestore":true}"#).unwrap();

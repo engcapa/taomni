@@ -21,7 +21,10 @@ pub(crate) fn safe_notice_url(url: &str) -> Option<String> {
 
 fn new_window_blocked_code(reason: &str) -> &'static str {
     match reason {
-        "post" | "non-get" => "new-window-post",
+        // `unknown-method` means the adapter could not rule out a cross-window
+        // form/POST submission; surface the same return-to-system-browser
+        // notice instead of guessing GET.
+        "post" | "non-get" | "unknown-method" => "new-window-post",
         "opener" => "new-window-opener",
         _ => "popup-blocked",
     }
@@ -82,6 +85,7 @@ impl BrowserService {
                     return;
                 };
                 let canonical = parsed.to_string();
+                let method_known = method.is_some();
                 let method = normalize_method(method);
                 let Some((group_index, tab_index)) = inner.session.locate_tab(&tab_id) else {
                     return;
@@ -102,8 +106,9 @@ impl BrowserService {
                             return;
                         }
                         tab.pending_url = Some(canonical.clone());
-                        if tab.nav_method.is_none() && method.is_some() {
+                        if method_known {
                             tab.nav_method = method;
+                            tab.nav_method_known = true;
                         }
                         tab.phase = TabPhase::Loading;
                     } else if same_pending {
@@ -116,8 +121,9 @@ impl BrowserService {
                         ) {
                             return;
                         }
-                        if method.is_some() {
+                        if method_known {
                             tab.nav_method = method;
+                            tab.nav_method_known = true;
                         }
                         tab.phase = TabPhase::Loading;
                         tab.error = None;
@@ -135,8 +141,7 @@ impl BrowserService {
                         return;
                     } else {
                         // Page-initiated navigation (link click, form, history).
-                        let nav_method = method;
-                        tab.begin_navigation(nav_method);
+                        tab.begin_navigation_known(method, method_known);
                         tab.pending_url = Some(canonical.clone());
                     }
                 }
@@ -164,6 +169,7 @@ impl BrowserService {
                     }
                     tab.committed_url = Some(canonical.clone());
                     tab.committed_method = tab.nav_method.clone();
+                    tab.committed_method_known = tab.nav_method_known;
                     tab.nav_committed = true;
                     tab.pending_url = Some(canonical.clone());
                     tab.error = None;
@@ -199,6 +205,7 @@ impl BrowserService {
                     let tab = &mut inner.session.groups[group_index].tabs[tab_index];
                     tab.committed_url = Some(canonical.clone());
                     tab.committed_method = tab.nav_method.clone();
+                    tab.committed_method_known = tab.nav_method_known;
                     tab.pending_url = None;
                     tab.phase = TabPhase::Ready;
                     tab.error = None;
@@ -349,7 +356,8 @@ impl BrowserService {
                     } else {
                         let same = tab.committed_url.as_deref() == Some(canonical.as_str());
                         tab.committed_url = Some(canonical.clone());
-                        tab.committed_method = None;
+                        tab.committed_method = tab.nav_method.clone();
+                        tab.committed_method_known = tab.nav_method_known;
                         if tab.phase == TabPhase::Ready {
                             tab.pending_url = None;
                         } else {
@@ -462,7 +470,7 @@ impl BrowserService {
                     1.0,
                 );
                 tab.id = new_id("tab");
-                tab.begin_navigation(None);
+                tab.begin_navigation(Some("GET".to_string()));
                 tab.pending_url = Some(canonical.clone());
                 let new_tab_id = tab.id.clone();
                 if let Some(group) = inner.session.group_mut(&group_id) {

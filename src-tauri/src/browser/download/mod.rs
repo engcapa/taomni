@@ -504,11 +504,14 @@ impl DownloadManager {
                     // An explicit restart re-records the representation's
                     // validators from the new response; the original MIME
                     // type and final URL stay as identity guardrails so a
-                    // login page can never be accepted on retry.
+                    // login page can never be accepted on retry. The restart
+                    // fact belongs to this task until it completes, so the
+                    // panel keeps showing the per-task restart hint after
+                    // closing/reopening and across any later resume.
                     record.etag = None;
                     record.strong_etag = None;
                     record.last_modified = None;
-                    record.restarted = false;
+                    record.restarted = true;
                     record.received_bytes = 0;
                     record.total_bytes = None;
                     record.publish_pending = false;
@@ -516,7 +519,11 @@ impl DownloadManager {
                 Plan::ResetKeepExpectations => {
                     record.offer_total = None;
                     record.actual_sha256 = None;
-                    record.restarted = false;
+                    // Preserve an existing restart fact: a restarted download
+                    // that is cancelled or fails integrity verification is
+                    // still the same restarted task until it completes. A
+                    // normal cancelled/integrity-failed task never had the
+                    // flag set in the first place.
                     record.received_bytes = 0;
                     record.publish_pending = false;
                 }

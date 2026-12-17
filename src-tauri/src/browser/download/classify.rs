@@ -7,6 +7,9 @@
 //!   anonymous, replay-safe public `GET` whose response did not redirect and
 //!   is not an auth/login page. Core may cancel the engine and replay it with
 //!   the independent client, then enforce the recorded identity evidence.
+//!   Missing request method, final URL, status or MIME evidence never reaches
+//!   `ManagedGet`: those observations stay engine-owned (or are rejected when
+//!   the adapter cannot capture the single native response).
 //! - [`InterceptionDecision::EngineManaged`]: identity depends on the native
 //!   engine (site cookies/auth, redirects, one-time URLs, `Set-Cookie`, non-GET
 //!   or unknown methods, partial responses). The engine keeps its single
@@ -52,6 +55,45 @@ pub struct InterceptionFacts {
     pub has_content_disposition: bool,
 }
 
+/// Response metadata forwarded to Core after classification (never header
+/// values except allowlisted validators/digest). Missing values stay `None`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DownloadMetadata {
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
+    pub digest_sha256: Option<String>,
+    pub size: Option<u64>,
+}
+
+/// Normalized facts carried by one `DownloadRequested` event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadEventFacts {
+    /// Observed native method, or `UNKNOWN` when the adapter could not read it.
+    pub method: String,
+    pub url: String,
+    pub final_url: Option<String>,
+    pub status: Option<u16>,
+    pub mime: Option<String>,
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
+    pub digest_sha256: Option<String>,
+    pub size: Option<u64>,
+}
+
+/// Adapter-independent outcome of classifying one native download.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DownloadPlan {
+    /// Confirmed anonymous public GET: Core may cancel the engine and replay.
+    ManagedGet(DownloadEventFacts),
+    /// The engine owns the single native response; Core must not re-issue it.
+    EngineManaged {
+        reason: &'static str,
+        facts: DownloadEventFacts,
+    },
+    /// Unsafe response or no native capture available: create no offer/task.
+    Reject { reason: &'static str },
+}
+
 /// Classification outcome for one native download interception.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InterceptionDecision {
@@ -83,6 +125,55 @@ pub fn normalized_url_key(raw: &str) -> Option<String> {
     }
     parsed.set_fragment(None);
     Some(parsed.to_string())
+}
+
+/// Cookie scope needed to decide whether a stored cookie could be attached to
+/// a native request. Values are compared locally and never logged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CookieScope {
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+}
+
+/// Whether a stored cookie may apply to `raw_url`. Conservative: a cookie for
+/// a matching domain/path (or any secure-cookie match) counts as site identity
+/// even if it would not actually be sent, so identity-dependent requests stay
+/// engine-owned.
+pub fn cookie_applies_to_url(scope: &CookieScope, raw_url: &str) -> bool {
+    let Ok(url) = Url::parse(raw_url.trim()) else {
+        return true;
+    };
+    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    if host.is_empty() {
+        return true;
+    }
+    let domain = scope
+        .domain
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
+    if domain.is_empty() {
+        return true;
+    }
+    let host_matches = host == domain || host.ends_with(&format!(".{domain}"));
+    if !host_matches {
+        return false;
+    }
+    if scope.secure && url.scheme() != "https" {
+        return false;
+    }
+    let cookie_path = scope.path.trim();
+    let cookie_path = if cookie_path.is_empty() {
+        "/"
+    } else {
+        cookie_path
+    };
+    let request_path = url.path();
+    request_path == cookie_path
+        || (request_path.starts_with(cookie_path)
+            && (cookie_path.ends_with('/')
+                || request_path.as_bytes().get(cookie_path.len()) == Some(&b'/')))
 }
 
 /// Whether `raw` carries one-time / signed-URL / auth indicators in userinfo
@@ -278,6 +369,9 @@ pub fn classify_interception(
         },
         None => None,
     };
+    // A missing final response URI means redirect/login evidence is unknown;
+    // the request may never be treated as a replay-safe public GET.
+    let final_missing = final_key.is_none();
     let redirected = final_key
         .as_deref()
         .is_some_and(|resolved| resolved != request_key.as_str());
@@ -339,13 +433,22 @@ pub fn classify_interception(
             "unknown-method"
         });
     }
+    if final_missing {
+        return engine("unknown-final-url");
+    }
+    if facts.status.is_none() {
+        return engine("unknown-status");
+    }
+    if content_type.is_none() {
+        return engine("unknown-content-type");
+    }
     if facts.request_has_credentials {
         return engine("request-credentials");
     }
     if facts.response_sets_cookie {
         return engine("set-cookie");
     }
-    if one_time_url(&facts.request_url) {
+    if one_time_url(&facts.request_url) || facts.final_url.as_deref().is_some_and(one_time_url) {
         return engine("one-time-url");
     }
     if redirected {
@@ -358,5 +461,75 @@ pub fn classify_interception(
         None => InterceptionDecision::ProbeCookies,
         Some(true) => engine("site-cookies"),
         Some(false) => InterceptionDecision::ManagedGet,
+    }
+}
+
+/// Turn one classification into a platform-independent download plan.
+///
+/// `can_capture_engine` is true only when the adapter can keep the native
+/// request and write its single response to the private engine temp file.
+/// When it is false, non-replayable or unproven observations are rejected
+/// instead of being silently promoted to an anonymous `ManagedGet`.
+pub fn plan_interception(
+    facts: &InterceptionFacts,
+    site_has_cookies: Option<bool>,
+    metadata: &DownloadMetadata,
+    can_capture_engine: bool,
+) -> DownloadPlan {
+    let event_facts = |method: String| DownloadEventFacts {
+        method,
+        url: facts.request_url.trim().to_string(),
+        final_url: facts
+            .final_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+        status: facts.status,
+        mime: facts
+            .content_type
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+        etag: metadata.etag.clone(),
+        last_modified: metadata.last_modified.clone(),
+        digest_sha256: metadata.digest_sha256.clone(),
+        size: metadata.size,
+    };
+    let observed_method = facts
+        .method
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| value.to_ascii_uppercase())
+        .unwrap_or_else(|| "UNKNOWN".to_string());
+    match classify_interception(facts, site_has_cookies) {
+        InterceptionDecision::ManagedGet => DownloadPlan::ManagedGet(event_facts("GET".into())),
+        InterceptionDecision::EngineManaged { reason } => {
+            if can_capture_engine {
+                DownloadPlan::EngineManaged {
+                    reason,
+                    facts: event_facts(observed_method),
+                }
+            } else {
+                DownloadPlan::Reject {
+                    reason: "engine-unavailable",
+                }
+            }
+        }
+        InterceptionDecision::Reject { reason } => DownloadPlan::Reject { reason },
+        InterceptionDecision::ProbeCookies => {
+            if can_capture_engine {
+                DownloadPlan::EngineManaged {
+                    reason: "site-identity-unknown",
+                    facts: event_facts(observed_method),
+                }
+            } else {
+                DownloadPlan::Reject {
+                    reason: "site-identity-unknown",
+                }
+            }
+        }
     }
 }

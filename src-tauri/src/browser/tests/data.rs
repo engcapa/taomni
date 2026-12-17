@@ -78,7 +78,12 @@ fn preferences_action_uses_base_revision_and_returns_conflict_payload() {
     let ok = h.apply(
         "main",
         &lease,
-        BrowserAction::PreferencesWrite { expected_revision: prefs.revision, preferences: prefs.clone() },
+        BrowserAction::PreferencesWrite {
+            expected_revision: prefs.revision,
+            preferences: prefs.clone(),
+            confirmed_leave: Vec::new(),
+            leave_token: None,
+        },
     );
     assert!(ok.accepted);
     assert!(ok.revision > base);
@@ -95,7 +100,12 @@ fn preferences_action_uses_base_revision_and_returns_conflict_payload() {
         "main",
         &lease,
         base,
-        BrowserAction::PreferencesWrite { expected_revision: prefs.revision + 1, preferences: next.clone() },
+        BrowserAction::PreferencesWrite {
+            expected_revision: prefs.revision + 1,
+            preferences: next.clone(),
+            confirmed_leave: Vec::new(),
+            leave_token: None,
+        },
     );
     assert!(!conflict.accepted);
     assert!(conflict.result.is_none());
@@ -107,7 +117,12 @@ fn preferences_action_uses_base_revision_and_returns_conflict_payload() {
         "main",
         &lease,
         current_rev,
-        BrowserAction::PreferencesWrite { expected_revision: prefs.revision, preferences: next },
+        BrowserAction::PreferencesWrite {
+            expected_revision: prefs.revision,
+            preferences: next,
+            confirmed_leave: Vec::new(),
+            leave_token: None,
+        },
     );
     assert!(!conflict.accepted);
     assert_eq!(conflict.result.unwrap()["preferences"]["linkTarget"], "system");
@@ -130,7 +145,15 @@ fn network_write_resolves_route_and_refreshes_downloads() {
     network.custom.host = "127.0.0.1".into();
     network.custom.port = 3128;
     network.custom.password_ref.clear();
-    let write = h.apply("main", &lease, BrowserAction::NetworkWrite { network: network.clone() });
+    let write = h.apply(
+        "main",
+        &lease,
+        BrowserAction::NetworkWrite {
+            network: network.clone(),
+            confirmed_leave: Vec::new(),
+            leave_token: None,
+        },
+    );
     let value = write.result.unwrap();
     assert_eq!(value["accepted"], true);
     assert_eq!(value["network"]["mode"], "custom");
@@ -151,7 +174,11 @@ fn network_write_resolves_route_and_refreshes_downloads() {
             &lease,
             h.rev(),
             "req-net-bad",
-            BrowserAction::NetworkWrite { network: bad },
+            BrowserAction::NetworkWrite {
+                network: bad,
+                confirmed_leave: Vec::new(),
+                leave_token: None,
+            },
         )
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::ProxyFailed);
@@ -353,7 +380,7 @@ fn download_offer_owner_binding_and_cancel_choose() {
         last_modified: None,
         digest_sha256: None,
         transport: DownloadTransport::ManagedGet,
-        final_url: None,
+        final_url: Some("https://example.org/file/data.bin".into()),
         status: Some(200),
         engine_transfer_id: None,
     });
@@ -400,12 +427,12 @@ fn download_events_do_not_bump_session_revision() {
         method: "GET".into(),
         suggested_name: "other.bin".into(),
         size: None,
-        mime: None,
+        mime: Some("application/octet-stream".into()),
         etag: None,
         last_modified: None,
         digest_sha256: None,
         transport: DownloadTransport::ManagedGet,
-        final_url: None,
+        final_url: Some("https://example.org/file/other.bin".into()),
         status: Some(200),
         engine_transfer_id: None,
     });

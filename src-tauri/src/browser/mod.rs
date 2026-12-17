@@ -5,7 +5,10 @@
 //! never run inside the trusted shell webview.
 
 pub mod checkpoint;
+mod close_docs;
 pub mod close_coordinator;
+pub mod close_exit;
+mod close_exit_types;
 pub mod close_guard;
 pub mod commands;
 pub mod crypto;

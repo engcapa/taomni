@@ -9,6 +9,7 @@
 //! lock or route.
 
 use super::*;
+use crate::browser::view_transport::{ViewTransport, inner_transport};
 
 /// Vault lock admission error (also used as the route state while locked).
 pub(crate) fn vault_locked_error() -> BrowserError {
@@ -36,10 +37,34 @@ pub(crate) fn route_changed_error() -> BrowserError {
     BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-changed")
 }
 
+/// Notice shown when the native block could not confirm old egress stopped.
+pub(crate) fn block_unconfirmed_error(error: &BrowserError) -> BrowserError {
+    BrowserError::new(ErrorCode::ProxyFailed, true)
+        .detail(error.detail_id.as_deref().unwrap_or("network-block"))
+}
+
+/// Every window currently owning browser tabs (used to cover pages on lock or
+/// a policy change before the native views are torn down).
+pub(crate) fn all_session_windows(inner: &Inner) -> Vec<String> {
+    let mut windows: Vec<String> = inner
+        .session
+        .groups
+        .iter()
+        .map(|group| group.window_label.clone())
+        .collect();
+    windows.sort();
+    windows.dedup();
+    windows
+}
+
 /// Native work collected under the state lock and executed after releasing it
 /// (or inline when the caller already owns a larger action critical section).
 pub(crate) struct GatePlan {
     pub driver: Option<Arc<Driver>>,
+    /// View operations go through the transport seam (native driver in
+    /// production, observable mock in tests) so S04 rebuild/leave paths can be
+    /// asserted without WebKit.
+    pub transport: Option<Arc<dyn ViewTransport>>,
     pub download: Option<Arc<DownloadManager>>,
     pub local: Option<Arc<LocalService>>,
     pub destroy_tabs: Vec<String>,
@@ -157,17 +182,40 @@ impl BrowserService {
     /// views, hide windows, revoke local transports, pause downloads). Does not
     /// take the state lock; callers release it first unless already inside a
     /// larger action critical section.
-    pub(crate) fn apply_gate_plan(&self, plan: GatePlan) {
+    ///
+    /// Returns the native block result. A failed block never reopens the gate:
+    /// views are still destroyed below, callers keep the route `Failed` and
+    /// surface the block error so the user knows old egress could not be
+    /// confirmed stopped (S04.2).
+    pub(crate) fn apply_gate_plan(&self, plan: GatePlan) -> Result<(), BrowserError> {
         let driver = plan.driver.clone();
-        if plan.block_driver {
-            if let Err(error) = self.block_driver(driver.as_ref()) {
-                tracing::warn!(
-                    detail = error.detail_id.as_deref().unwrap_or("route-block"),
-                    "Browser network block could not be confirmed by the native driver"
-                );
+        let block_result = if plan.block_driver {
+            match self.block_driver(driver.as_ref()) {
+                Ok(()) => Ok(()),
+                Err(error) => {
+                    tracing::warn!(
+                        detail = error.detail_id.as_deref().unwrap_or("route-block"),
+                        "Browser network block could not be confirmed by the native driver"
+                    );
+                    Err(error)
+                }
             }
-        }
-        if let Some(driver) = driver.as_ref() {
+        } else {
+            Ok(())
+        };
+        if let Some(transport) = plan.transport.as_ref() {
+            for tab in &plan.destroy_tabs {
+                #[cfg(test)]
+                {
+                    let mut control = self.test.lock().unwrap_or_else(|e| e.into_inner());
+                    control.destroy_calls.push(tab.clone());
+                }
+                transport.destroy_view(tab);
+            }
+            for window in &plan.hide_windows {
+                let _ = transport.hide_window_views(window);
+            }
+        } else if let Some(driver) = driver.as_ref() {
             for tab in &plan.destroy_tabs {
                 #[cfg(test)]
                 {
@@ -190,6 +238,7 @@ impl BrowserService {
                 let _ = download.on_network_changed();
             }
         }
+        block_result
     }
 
     /// Begin a route apply attempt: bump the monotonic gate version and mark
@@ -360,7 +409,7 @@ impl BrowserService {
     /// every non-blank web tab with a retry target preserved, and return
     /// `(version, plan)` for the native work to run after releasing the lock.
     pub(crate) fn close_gate_locked(
-        &self,
+        self: &Arc<Self>,
         inner: &mut Inner,
         state: RouteState,
         tab_error: &BrowserError,
@@ -394,6 +443,7 @@ impl BrowserService {
         }
         let plan = GatePlan {
             driver: inner.driver.clone(),
+            transport: Some(inner_transport(self, inner)),
             download: inner.download.clone(),
             local: inner.local.clone(),
             destroy_tabs,
@@ -486,8 +536,10 @@ impl Inner {
 
     /// Mark every non-blank web tab failed on a closed gate while preserving a
     /// retry target (`pending_url` = in-flight target or last committed URL)
-    /// and dropping `view_ready` so the native view is torn down. Returns the
-    /// tab ids whose views must be destroyed and the affected window labels.
+    /// and dropping `view_ready` so the native view is torn down. Deferred
+    /// restored tabs keep their phase and pending target and are never loaded
+    /// early (S04). Returns the tab ids whose views must be destroyed and the
+    /// affected window labels.
     pub(crate) fn mark_web_tabs_failed_for_gate(
         &mut self,
         error: &BrowserError,
@@ -497,13 +549,21 @@ impl Inner {
         for group in &mut self.session.groups {
             let mut group_changed = false;
             for tab in &mut group.tabs {
-                if tab.kind != TabKind::Web || tab.phase == TabPhase::Blank {
+                if tab.kind != TabKind::Web
+                    || matches!(tab.phase, TabPhase::Blank | TabPhase::Deferred)
+                {
                     continue;
                 }
-                let target = tab
-                    .pending_url
-                    .clone()
-                    .or_else(|| tab.committed_url.clone());
+                let target = match tab.pending_url.clone() {
+                    Some(pending) => Some(pending),
+                    None => tab.committed_url.clone().map(|committed| {
+                        // The retry target becomes the committed URL; carry its
+                        // original method so replay gating stays accurate.
+                        tab.nav_method = tab.committed_method.clone();
+                        tab.nav_method_known = tab.committed_method_known;
+                        committed
+                    }),
+                };
                 if target.is_none() && !tab.view_ready {
                     continue;
                 }

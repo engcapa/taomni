@@ -1,6 +1,13 @@
 id: TC-BROWSER-011
 title: Browser keyboard shortcuts, layered Escape, overflow zoom and two-theme chrome
-description: 'AC-11. In the browser surface: Ctrl+T adds a tab, Ctrl+Tab cycles back to the first page, Ctrl+W closes the active tab, Ctrl+F opens Find with one match for Page A and Escape closes it, Ctrl+= raises zoom to 110 percent (observed in the overflow menu) and reset returns to 100 percent, Ctrl+L focuses the address bar, and layered Escape closes both the overflow menu and the bookmark dialog. The title-bar theme cycle walks Light -> Dark -> Follow system and the root data-app-theme attributes follow. Native OS key delivery, IME, narrow width, font-size endpoints and multi-display remain unverified in this pass.'
+description: 'AC-11. In the browser surface: Ctrl+T adds a tab, Ctrl+Tab cycles back to the first page, Ctrl+W closes the active tab, Ctrl+F opens
+  Find with one match for Page A and Escape closes it, Ctrl+= raises zoom to 110 percent (observed in the overflow menu) and reset returns to
+  100 percent, Ctrl+L focuses the address bar, and layered Escape closes both the overflow menu and the bookmark dialog. The title-bar theme cycle
+  walks Light -> Dark -> Follow system and the root data-app-theme attributes follow. R4 (S01) additionally proves Ctrl+W cancel (Escape and Cancel
+  button) keeps the draft text, dirty banner, tab and disk bytes before a later Discard closes without writing. Native OS key delivery, IME, narrow
+  width, font-size endpoints and multi-display remain unverified in this pass. S03 application exit across windows, hidden-main exit, >1500 ms
+  detached close delay and retry-success are recorded in TC-BROWSER-004''s native checklist/Rust tests because detached-window prompt automation
+  and a delay knob are not available.'
 modes:
 - browser
 - native
@@ -149,7 +156,8 @@ steps:
 - click: '[data-testid="browser-address"]'
 - assert_focus_on: '[data-testid="browser-address"]'
 - eval_readonly:
-    expression: "!document.querySelector('[data-testid\\u003d\"browser-address\"]').readOnly && !document.querySelector('[data-testid\\u003d\"browser-address\"]').disabled && document.querySelector('[data-testid\\u003d\"browser-address\"]').value.endsWith('/a')"
+    expression: '!document.querySelector(''[data-testid\u003d"browser-address"]'').readOnly && !document.querySelector(''[data-testid\u003d"browser-address"]'').disabled
+      && document.querySelector(''[data-testid\u003d"browser-address"]'').value.endsWith(''/a'')'
     expect_truthy: true
     timeout_sec: 10
 - click: '[data-testid="browser-downloads"]'
@@ -214,6 +222,19 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: R02_CTRLW
+    timeout_sec: 8
+- press:
+    key: Control+w
+- wait_for: '[data-testid="browser-close-dialog"]'
+- click: '[data-testid="browser-close-cancel"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_sha}
 - press:
     key: Control+w
 - wait_for: '[data-testid="browser-close-dialog"]'
@@ -234,7 +255,8 @@ verification:
   - id: R1
     ui_standard:
     - UI-KEY-05
-    requirement: Browser keyboard shortcuts create and cycle tabs, close the active tab, open and close Find, focus the address bar and adjust zoom through the overflow menu.
+    requirement: Browser keyboard shortcuts create and cycle tabs, close the active tab, open and close Find, focus the address bar and adjust
+      zoom through the overflow menu.
     actions:
     - 10
     - 13
@@ -275,7 +297,8 @@ verification:
   - id: R2
     ui_standard:
     - UI-WIN-01
-    requirement: 'Layered Escape dismisses transient browser chrome: the find bar, the open overflow menu and a modal dialog each close without leaving orphan layers.'
+    requirement: 'Layered Escape dismisses transient browser chrome: the find bar, the open overflow menu and a modal dialog each close without
+      leaving orphan layers.'
     actions:
     - 28
     - 39
@@ -301,7 +324,8 @@ verification:
     ui_standard:
     - UI-ZOOM-02
     - UI-I18N-04
-    requirement: The application theme cycles Light -> Dark -> Follow system with the root theme attributes following, so browser chrome stays legible in both themes.
+    requirement: The application theme cycles Light -> Dark -> Follow system with the root theme attributes following, so browser chrome stays
+      legible in both themes.
     actions:
     - 47
     - 48
@@ -325,7 +349,9 @@ verification:
     - UI-DLG-04
     - UI-DLG-10
     - UI-DST-02
-    requirement: Pressing Ctrl/Cmd+W on a dirty local HTML tab opens the shared close dialog with Cancel focused; Escape cancels without closing the tab or touching disk, and Discard closes the tab leaving the original bytes unchanged.
+    requirement: Pressing Ctrl/Cmd+W on a dirty local HTML tab opens the shared close dialog with Cancel focused; Escape and the Cancel button
+      both keep the tab, the draft source text, the dirty banner and unchanged disk bytes, and a later Discard closes the tab leaving the original
+      bytes unchanged.
     actions:
     - 82
     - 85
@@ -335,7 +361,10 @@ verification:
     - 91
     - 96
     - 101
-    - 103
+    - 102
+    - 104
+    - 108
+    - 110
     checkpoints:
     - step: 84
       expectation: The local HTML tab opens with its preview loaded.
@@ -359,15 +388,25 @@ verification:
       expectation: Cancelling keeps the dirty banner and unsaved draft visible.
     - step: 100
       expectation: Cancelling leaves the original fixture bytes unchanged on disk.
-    - step: 102
-      expectation: Ctrl+W after cancel reopens the close dialog.
-    - step: 104
-      expectation: Discarding closes the local tab and returns to the remaining web page.
+    - step: 101
+      expectation: The cancelled Ctrl+W keeps the draft text in the source editor.
+    - step: 103
+      expectation: A second Ctrl+W after cancel reopens the close dialog fresh.
     - step: 105
-      expectation: No local browser tab remains after discard.
+      expectation: Cancelling from the close dialog keeps the local tab.
     - step: 106
-      expectation: Discarding leaves the original fixture bytes unchanged.
+      expectation: Cancelling from the close dialog keeps the dirty banner.
     - step: 107
+      expectation: Cancelling from the close dialog leaves disk bytes unchanged.
+    - step: 109
+      expectation: Ctrl+W after cancel reopens the close dialog.
+    - step: 111
+      expectation: Discarding closes the local tab and returns to the remaining web page.
+    - step: 112
+      expectation: No local browser tab remains after discard.
+    - step: 113
+      expectation: Discarding leaves the original fixture bytes unchanged.
+    - step: 114
       expectation: The dirty close shortcut flow leaves runtime errors empty.
     results:
     - 84
@@ -381,16 +420,22 @@ verification:
     - 98
     - 99
     - 100
-    - 102
-    - 104
+    - 101
+    - 103
     - 105
     - 106
     - 107
+    - 109
+    - 111
+    - 112
+    - 113
+    - 114
   - id: R5
     ui_standard:
     - UI-FOC-02
     - UI-INP-06
-    requirement: Rapid browser/Explorer switching keeps one ready browser group with an editable, focusable address bar, restores the committed page, creates no duplicate download, and performs no duplicate navigation.
+    requirement: Rapid browser/Explorer switching keeps one ready browser group with an editable, focusable address bar, restores the committed
+      page, creates no duplicate download, and performs no duplicate navigation.
     actions:
     - 55
     - 58
@@ -431,10 +476,24 @@ verification:
     - 73
     - 74
   visual:
-  - check: Browser chrome, find bar, overflow menu, bookmark dialog and both themes remain legible; 1.5 font-size endpoints, narrow width and long-address overflow need visual review.
+  - check: Browser chrome, find bar, overflow menu, bookmark dialog and both themes remain legible; 1.5 font-size endpoints, narrow width and
+      long-address overflow need visual review.
     method: manual
     reason: Screenshots support visual review; DOM shortcut and theme attributes own functional assertions.
   native:
-  - check: OS key delivery (native_keys), IME composition (native_ime_keys/fcitx5), multi-display, font-size endpoints and Chinese locale are not asserted by this shared step set.
+  - check: OS key delivery (native_keys), IME composition (native_ime_keys/fcitx5), multi-display, font-size endpoints and Chinese locale are
+      not asserted by this shared step set.
     method: manual
-    reason: Browser mode supplies DOM keyboard events; real OS/IME and display-matrix evidence requires the native QA binary and matching platform runners, which are pending.
+    reason: Browser mode supplies DOM keyboard events; real OS/IME and display-matrix evidence requires the native QA binary and matching platform
+      runners, which are pending.
+  - check: S01 shortcut close cancel keeps the dirty draft across Escape and Cancel-button paths; batch discard-then-cancel is covered by TC-BROWSER-008
+      R6 and TC-BROWSER-004 R3.
+    method: automated
+    reason: R4 runs in both modes against the shared close coordinator and real fixture bytes; native additionally exercises real WebKitGTK key
+      delivery for Ctrl+W and the local protocol/disk boundary.
+  - check: 'S03 application exit across main/Explorer/detached windows: dirty detached edits, two-window cancel, >1500 ms hold timeout preserving
+      the window, and retry success.'
+    method: manual
+    reason: TC-BROWSER-011 automates Ctrl+W draft cancellation and local close retry; multi-window exit prompts render in the window owning the
+      tabs, and native_restart_app can only operate the current window, so the cross-window exit/timeout path is covered by Rust close_window/transfer
+      tests and the explicit manual checklist in TC-BROWSER-004 instead of a faked browser step.

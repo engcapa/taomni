@@ -21,9 +21,18 @@ export function BrowserLeaveConfirmDialog() {
   const request = prompt.request;
   if (!prompt.active || !request) return null;
   const transfer = request.intent === "transfer";
+  const switching = request.intent === "switch";
   const generic = request.generic || (!request.platformLeaveSupported && request.leave.length === 0);
-  const title = transfer ? t("browser.closePrompt.leaveTransferTitle") : t("browser.closePrompt.leaveTitle");
-  const body = transfer ? t("browser.closePrompt.leaveTransferBody") : t("browser.closePrompt.leaveBody");
+  const title = transfer
+    ? t("browser.closePrompt.leaveTransferTitle")
+    : switching
+      ? t("browser.closePrompt.leaveSwitchTitle")
+      : t("browser.closePrompt.leaveTitle");
+  const body = transfer
+    ? t("browser.closePrompt.leaveTransferBody")
+    : switching
+      ? t("browser.closePrompt.leaveSwitchBody")
+      : t("browser.closePrompt.leaveBody");
   return (
     <Modal
       key={`${request.intent}:${request.leave.map((item) => item.tabId).join(",")}:${request.reloadCount}:${generic}`}
@@ -33,10 +42,14 @@ export function BrowserLeaveConfirmDialog() {
       onCancel={() => submitBrowserLeaveDecision(false)}
       footer={<>
         <Button data-testid="browser-leave-cancel" onClick={() => submitBrowserLeaveDecision(false)}>
-          {transfer ? t("browser.transferStay") : t("browser.closePrompt.cancel")}
+          {transfer ? t("browser.transferStay") : switching ? t("browser.closePrompt.cancel") : t("browser.closePrompt.cancel")}
         </Button>
         <Button variant="primary" data-testid="browser-leave-confirm" onClick={() => submitBrowserLeaveDecision(true)}>
-          {transfer ? t("browser.transferReload") : t("browser.closePrompt.leaveConfirm")}
+          {transfer
+            ? t("browser.transferReload")
+            : switching
+              ? t("browser.closePrompt.leaveSwitchConfirm")
+              : t("browser.closePrompt.leaveConfirm")}
         </Button>
       </>}
     >

@@ -399,12 +399,7 @@ fn restore_commit_failure_at_write_delete_or_commit_rolls_back_and_retries() {
 
         // Retry commits working + pending delete atomically.
         let outcome = reopened.commit_restore(&next, 4).unwrap();
-        assert_eq!(
-            outcome,
-            RestoreCommitOutcome::Committed {
-                working_saved: true
-            }
-        );
+        assert_eq!(outcome, RestoreCommitOutcome::Committed);
         assert!(raw_pending(&reopened).is_none(), "{point:?}");
         assert_eq!(raw_working(&reopened).unwrap().1, 6, "{point:?}");
         drop(reopened);
@@ -464,8 +459,9 @@ fn restore_commit_rejects_stale_or_newer_pending_and_preserves_newer_working() {
         Some((9, "newer-pending".into()))
     );
 
-    // A newer-schema working row is preserved; only the matching pending row is
-    // consumed and the caller is told working was not written.
+    // A newer-schema working row cannot be safely replaced: the conflict is
+    // retryable, both rows and the readable pending ciphertext are preserved,
+    // and nothing is consumed.
     store
         .conn
         .execute("DELETE FROM pending_restore WHERE id = 1", [])
@@ -477,6 +473,14 @@ fn restore_commit_rejects_stale_or_newer_pending_and_preserves_newer_working() {
             Some("a"),
         ))
         .unwrap();
+    let (_, _, _, original_extras): (i64, i64, String, String) = store
+        .conn
+        .query_row(
+            "SELECT schema, generation, payload_enc, extras_enc FROM checkpoints WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap();
     store
         .conn
         .execute(
@@ -484,15 +488,51 @@ fn restore_commit_rejects_stale_or_newer_pending_and_preserves_newer_working() {
             [],
         )
         .unwrap();
+    let pending_before = raw_pending(&store).expect("pending row before conflict");
     let outcome = store.commit_restore(&next, 4).unwrap();
     assert_eq!(
         outcome,
-        RestoreCommitOutcome::Committed {
-            working_saved: false
+        RestoreCommitOutcome::Retryable {
+            reason: "checkpoint-schema"
         }
     );
+    assert_eq!(raw_pending(&store), Some(pending_before));
+    assert_eq!(
+        pending_ids(&mut store),
+        ["a"],
+        "readable pending record stays intact"
+    );
+    assert_eq!(
+        raw_working(&store).map(|(schema, generation, _, _)| (schema, generation)),
+        Some((9, 5))
+    );
+    let (_, _, payload_enc, extras_enc) = store
+        .conn
+        .query_row(
+            "SELECT schema, generation, payload_enc, extras_enc FROM checkpoints WHERE id = 1",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        (payload_enc.as_str(), extras_enc.as_str()),
+        ("newer-working", original_extras.as_str())
+    );
+    // Once the working row is normal again the same restore commits and consumes
+    // exactly the pending generation it wrote.
+    store
+        .conn
+        .execute(
+            "UPDATE checkpoints SET schema = 1, payload_enc = '', extras_enc = '' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        store.commit_restore(&next, 4).unwrap(),
+        RestoreCommitOutcome::Committed
+    );
     assert!(raw_pending(&store).is_none());
-    assert_eq!(raw_working(&store).map(|(schema, _, _, _)| schema), Some(9));
+    assert_eq!(raw_working(&store).unwrap().1, 6);
 }
 
 #[test]
@@ -520,9 +560,13 @@ fn restore_commit_key_unavailable_preserves_pending_and_old_working() {
 
     let mut blocked = HistoryStore::open(&paths).unwrap();
     let next = working(6, false, group("a", &[("a", "https://example.org/a", "A")]));
-    let error = blocked.commit_restore(&next, 4).unwrap_err();
-    assert_eq!(error.code, ErrorCode::StorageFailed);
-    assert_eq!(error.detail_id.as_deref(), Some("key-unavailable"));
+    let outcome = blocked.commit_restore(&next, 4).unwrap();
+    assert_eq!(
+        outcome,
+        RestoreCommitOutcome::Retryable {
+            reason: "key-unavailable"
+        }
+    );
     assert_eq!(raw_working(&blocked).unwrap().1, 5);
     assert_eq!(raw_pending(&blocked).map(|row| row.1), Some(4));
 
@@ -531,12 +575,7 @@ fn restore_commit_key_unavailable_preserves_pending_and_old_working() {
     drop(blocked);
     let mut healed = HistoryStore::open(&paths).unwrap();
     let outcome = healed.commit_restore(&next, 4).unwrap();
-    assert_eq!(
-        outcome,
-        RestoreCommitOutcome::Committed {
-            working_saved: true
-        }
-    );
+    assert_eq!(outcome, RestoreCommitOutcome::Committed);
     assert_eq!(raw_working(&healed).unwrap().1, 6);
     assert!(raw_pending(&healed).is_none());
 }

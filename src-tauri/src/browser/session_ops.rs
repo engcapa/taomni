@@ -228,16 +228,32 @@ fn target_lease_or_create(
         }
     }
     let mut pending_target = false;
+    let transfer_targeting_window = inner
+        .session
+        .transfers
+        .iter()
+        .any(|transfer| transfer.target_window == caller);
     for transfer in &mut inner.session.transfers {
         if transfer.target_window == caller && transfer.target_group_id == target_group_id {
             transfer.target_mounted = true;
             pending_target = true;
         }
     }
-    // Empty non-target groups get a blank new-tab page.
-    if !pending_target && inner.session.groups[group_index].tabs.is_empty() {
-        let mut tab = TabState::blank();
+    // Empty groups get a New-tab placeholder, except mount targets of a pending
+    // transfer: the transfer will populate the group, and creating a placeholder
+    // here would leave an extra blank tab once the tabs arrive.
+    if !pending_target
+        && !transfer_targeting_window
+        && inner.session.groups[group_index].tabs.is_empty()
+    {
+        let mut tab = TabState::placeholder();
         tab.id = new_id("tab");
+        if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
+            eprintln!(
+                "[browser-debug] placeholder reason=mount caller={caller} group={target_group_id} tab={}",
+                tab.id
+            );
+        }
         let group = &mut inner.session.groups[group_index];
         group.active_tab_id = Some(tab.id.clone());
         group.tabs.push(tab);

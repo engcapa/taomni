@@ -26,7 +26,10 @@ pub enum TabPhase {
 
 impl TabPhase {
     pub fn can_navigate_forward(self) -> bool {
-        matches!(self, Self::Blank | Self::Deferred | Self::Ready | Self::Stopped)
+        matches!(
+            self,
+            Self::Blank | Self::Deferred | Self::Ready | Self::Stopped
+        )
     }
 }
 
@@ -57,6 +60,22 @@ pub struct LocalTabSnapshot {
     pub proxy_mode: Option<String>,
 }
 
+/// Method-aware retry target for a failed/crashed page (S04). A fresh `GET`
+/// replay is only allowed when the original navigation method is known to be
+/// GET; `POST` and engine-unknown methods are not replayable and must send the
+/// user back to the origin instead of silently changing request semantics.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RetryTarget {
+    pub url: String,
+    /// Normalized original method when known (`GET`, `POST`, ...); `None` means
+    /// the engine did not report a method and replay is not safe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    /// True only when the original method is known to be `GET`.
+    pub replayable: bool,
+}
+
 /// Authoritative tab projection (design §5.1). `committedUrl` is only written
 /// after the native engine commits a navigation; `pendingUrl` carries the
 /// requested target while a load is in flight or a restored page is deferred.
@@ -77,6 +96,9 @@ pub struct TabSnapshot {
     pub zoom: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<BrowserError>,
+    /// Present for failed/crashed pages that still have a retry target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry: Option<RetryTarget>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local: Option<LocalTabSnapshot>,
 }
@@ -126,7 +148,6 @@ pub struct PendingRestoreSnapshot {
     pub prompt_dismissed: bool,
     pub total_restorable: usize,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -234,7 +255,6 @@ impl Default for BrowserPreferences {
     }
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserLinkTarget {
@@ -266,7 +286,6 @@ impl BrowserRect {
         self.width <= 0.0 || self.height <= 0.0
     }
 }
-
 
 /// Plain-text title sanitization: strip controls, bidi overrides and bound size.
 pub fn sanitize_title(raw: &str) -> String {
@@ -304,7 +323,6 @@ pub fn title_fallback(url: Option<&str>) -> String {
         })
         .unwrap_or_default()
 }
-
 
 #[cfg(test)]
 mod tests {

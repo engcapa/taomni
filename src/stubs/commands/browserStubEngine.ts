@@ -139,6 +139,7 @@ export function startNavigation(
   tab.phase = "loading";
   tab.pendingUrl = href;
   delete tab.error;
+  delete tab.retry;
   navOps.set(tab.id, {
     label,
     tabId: tab.id,
@@ -174,6 +175,7 @@ function commitNavigation(tabId: string, navId: number): void {
     tab.phase = "failed";
     tab.error = browserError(op.failCode, true, "stub-network");
     tab.pendingUrl = op.requestedUrl;
+    tab.retry = { url: op.requestedUrl, method: "GET", replayable: true };
     saveState(state);
     emitTab(state, label, tab);
     browserQa.navigations.push({ url: op.requestedUrl, ts: Date.now(), failed: true } as never);
@@ -186,6 +188,7 @@ function commitNavigation(tabId: string, navId: number): void {
   tab.pendingUrl = null;
   tab.title = page.title;
   delete tab.error;
+  delete tab.retry;
   // History stack update.
   const stack = state.tabHistory[tab.id] ?? { entries: [], index: -1 };
   if (op.kind === "push") {

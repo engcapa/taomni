@@ -321,6 +321,7 @@
 - `[data-testid="browser-restore-list-clear"]` — display — F-BROWSER-1.browser-restore-list-clear
 - `[data-testid="browser-restore-session"]` — interactive — F-BROWSER-1.browser-restore-session
 - `[data-testid="browser-retry"]` — interactive — F-BROWSER-1.browser-retry
+- `[data-testid="browser-retry-blocked"]` — display [optional] — F-BROWSER-1.browser-retry-blocked
 - `[data-testid="browser-settings-modified-links"]` — display — F-BROWSER-1.browser-settings-modified-links
 - `[data-testid="browser-site-data-clear"]` — display — F-BROWSER-1.browser-site-data-clear
 - `[data-testid="browser-site-link-download"]` — interactive — F-BROWSER-1.browser-site-link-download

@@ -670,7 +670,10 @@ fn http_416_without_digest_requires_restart_and_retry_redownloads_from_zero() {
         task.actual_sha256.as_deref(),
         Some(sha256_hex(&body).as_str())
     );
-    assert!(!task.restarted);
+    assert!(
+        task.restarted,
+        "an explicit whole-file retry keeps the restart hint"
+    );
     let requests = server.requests();
     assert_eq!(requests.len(), 3);
     assert!(
@@ -727,6 +730,7 @@ fn http_416_after_resource_shrank_requires_restart_then_redownloads_new_length()
         Some(sha256_hex(&smaller).as_str())
     );
     assert_eq!(task.expected_sha256, None);
+    assert!(task.restarted, "explicit restart re-records a new length");
     let requests = server.requests();
     assert_eq!(requests.len(), 3);
     assert!(requests[2].header("range").is_none());

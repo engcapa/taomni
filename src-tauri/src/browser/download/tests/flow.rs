@@ -272,7 +272,7 @@ fn non_get_and_malformed_requests_never_create_an_offer() {
                     last_modified: None,
                     digest_sha256: None,
                     transport: crate::browser::model::DownloadTransport::ManagedGet,
-                    final_url: None,
+                    final_url: Some(url.into()),
                     status: Some(200),
                     engine_transfer_id: None,
                     route_version: None,
@@ -600,7 +600,7 @@ fn pause_then_resume_in_session_uses_range_if_range_and_verifies() {
 }
 
 #[test]
-fn redirects_to_valid_targets_work_and_reserved_or_looping_redirects_fail() {
+fn redirects_to_other_targets_require_source_and_reserved_or_looping_redirects_fail() {
     multi_thread().block_on(async {
         let body = body_of(900);
         let server = TestServer::start(body.clone());
@@ -610,8 +610,18 @@ fn redirects_to_valid_targets_work_and_reserved_or_looping_redirects_fail() {
         let dir = tempfile::tempdir().unwrap();
         let harness = Harness::new();
         let (task_id, target) = harness.start(&server.url("/start.bin"), dir.path(), "out.bin");
-        harness.wait_state(&task_id, State::Completed, WAIT).await;
-        assert_eq!(std::fs::read(&target).unwrap(), body);
+        // A managed replay must end on the native response's final URL. A
+        // redirect changes the representation's identity, so the replay is
+        // rejected as `final-url-changed` and no artifact is written.
+        let task = harness.wait_terminal(&task_id, WAIT).await;
+        assert_eq!(task.state, State::NeedsSource);
+        let error = task.error.as_ref().unwrap();
+        assert_eq!(error.code, ErrorCode::SourceChanged);
+        assert_eq!(error.detail_id.as_deref(), Some("final-url-changed"));
+        assert!(
+            !target.exists(),
+            "redirected replay never writes the target"
+        );
         let requests = server.requests();
         assert_eq!(requests.len(), 2);
         assert_eq!(requests[1].target, "/final.bin");
@@ -717,7 +727,7 @@ fn suggested_names_are_sanitized_and_mime_kept() {
                 last_modified: None,
                 digest_sha256: None,
                 transport: crate::browser::model::DownloadTransport::ManagedGet,
-                final_url: None,
+                final_url: Some("https://example.org/a?b=1#frag".into()),
                 status: Some(200),
                 engine_transfer_id: None,
                 route_version: None,

@@ -33,6 +33,12 @@ import {
   waitForDecision,
   type DirtyBrowserDocument,
 } from "./closePromptStore";
+import {
+  cancelDiscardSettlement,
+  makeDiscardIntent,
+  watchDiscardSettlement,
+  type DiscardIntent,
+} from "./closeDiscard";
 
 interface TransferContext {
   tabIds: string[];
@@ -132,7 +138,12 @@ function buildTransferContext(selectedIds: readonly string[]): { ctx: TransferCo
   return { ctx, entries: transferPromptEntries(items) };
 }
 
-function validateTransfer(ctx: TransferContext, entries: readonly DirtyBrowserDocument[], index: number): "ok" | "changed" | "unavailable" {
+function validateTransfer(
+  ctx: TransferContext,
+  entries: readonly DirtyBrowserDocument[],
+  index: number,
+  pendingDiscards: ReadonlyMap<string, number> = new Map(),
+): "ok" | "changed" | "unavailable" {
   const state = useBrowserStore.getState();
   if (
     state.status !== "ready"
@@ -167,12 +178,19 @@ function validateTransfer(ctx: TransferContext, entries: readonly DirtyBrowserDo
     const key = documentPathKey(item.local.path);
     const document = documents[key];
     if (!document?.dirty) continue;
+    // Deferred discard intent at the same frozen version counts as resolved;
+    // any newer edit drops the exemption and invalidates the transfer.
+    if (pendingDiscards.get(key) === document.revision) continue;
     const expectedEntry = expectedByTab.get(item.tabId);
     if (!expectedEntry) return "changed";
     expected.push({ tabId: item.tabId, key, editVersion: document.revision, conflict: Boolean(document.external) });
     if (document.revision !== expectedEntry.editVersion || Boolean(document.external) !== expectedEntry.conflict) return "changed";
   }
   return expected.every((entry) => expectedByTab.has(entry.tabId)) && expected.length === expectedByTab.size ? "ok" : "changed";
+}
+
+function transferWatchKey(tabIds: readonly string[]): string {
+  return `transfer:${[...tabIds].sort().join(",")}`;
 }
 
 export async function prepareBrowserTransfer(
@@ -191,6 +209,8 @@ export async function prepareBrowserTransfer(
       let entries = built.entries;
       let index = 0;
       let restart = false;
+      const discardIntents: DiscardIntent[] = [];
+      const pendingDiscards = () => new Map(discardIntents.map((item) => [item.key, item.editVersion] as const));
       while (index < entries.length) {
         const entry = entries[index];
         const operationId = nextOperationId();
@@ -207,7 +227,8 @@ export async function prepareBrowserTransfer(
         let decided = false;
         while (!decided) {
           const decision = await waitForDecision();
-          const check = validateTransfer(ctx, entries, index);
+          const pending = pendingDiscards();
+          const check = validateTransfer(ctx, entries, index, pending);
           if (check !== "ok") {
             closePrompt();
             if (check === "unavailable") return { ...empty, reason: "unavailable" };
@@ -236,27 +257,31 @@ export async function prepareBrowserTransfer(
               useBrowserClosePromptStore.setState({ pending: null, error: decisionError(current.path, error) });
               continue;
             }
-          } else {
-            useBrowserClosePromptStore.setState({ pending: "discard", error: null });
-            try {
-              await useDocumentStore.getState().discard(current.path);
-            } catch (error) {
-              useBrowserClosePromptStore.setState({ pending: null, error: decisionError(current.path, error) });
-              continue;
+            const after = useDocumentStore.getState().documents[entry.key];
+            if (!after || after.dirty) {
+              closePrompt();
+              restart = true;
+              break;
             }
+            for (const tabId of entry.tabIds) resolved.set(tabId, { decision: "saved", editVersion: entry.editVersion });
+          } else {
+            // Deferred: keep the draft (and disk recovery copy) intact until
+            // Core proves the transfer actually moved the tabs.
+            useBrowserClosePromptStore.setState({ pending: null, error: null });
+            discardIntents.push(makeDiscardIntent({
+              path: current.path,
+              editVersion: entry.editVersion,
+              tabIds: entry.tabIds,
+              operationId,
+              intent: "transfer",
+            }));
+            for (const tabId of entry.tabIds) resolved.set(tabId, { decision: "discarded", editVersion: entry.editVersion });
           }
-          const after = useDocumentStore.getState().documents[entry.key];
-          if (!after || after.dirty) {
-            closePrompt();
-            restart = true;
-            break;
-          }
-          for (const tabId of entry.tabIds) resolved.set(tabId, { decision: decision === "save" ? "saved" : "discarded", editVersion: entry.editVersion });
           decided = true;
         }
         if (restart) break;
         index += 1;
-        const afterCheck = validateTransfer(ctx, entries, index);
+        const afterCheck = validateTransfer(ctx, entries, index, pendingDiscards());
         if (afterCheck !== "ok") {
           closePrompt();
           if (afterCheck === "unavailable") return { ...empty, reason: "unavailable" };
@@ -266,9 +291,14 @@ export async function prepareBrowserTransfer(
       }
       closePrompt();
       if (restart) continue;
-      if (validateTransfer(ctx, entries, entries.length) !== "ok") continue;
+      if (validateTransfer(ctx, entries, entries.length, pendingDiscards()) !== "ok") continue;
       const finalState = useBrowserStore.getState();
       if (finalState.status !== "ready" || !finalState.leaseId) return { ...empty, reason: "unavailable" };
+      // A transfer is only successful once the moved tabs actually leave this
+      // window's snapshot; rollback/abort/timeout times out without releasing.
+      if (discardIntents.length > 0) {
+        watchDiscardSettlement(transferWatchKey(ctx.tabIds), { tabIds: ctx.tabIds, intents: discardIntents });
+      }
       return {
         ok: true,
         reason: "ready",
@@ -313,7 +343,7 @@ async function confirmTransferBlocked(
         intent: "transfer",
         leave,
         platformLeaveSupported: supported,
-        generic: leave.length === 0 && !supported,
+        generic: payload.leaveState === "unknown" || (payload.leaveState === undefined && leave.length === 0 && !supported),
         reloadCount: 0,
       });
       if (!ok) {
@@ -346,14 +376,22 @@ export async function confirmBrowserTransfer(
     intent: "transfer",
     leave: result.leave ?? [],
     platformLeaveSupported: result.platformLeaveSupported,
-    generic: !result.platformLeaveSupported && (result.leave?.length ?? 0) === 0,
+    // Unknown probe state (unsupported platform, timeout, missing view) keeps
+    // loaded pages behind the conservative impact warning; a lossless move has
+    // requiresReloadConfirm=false and never reaches this prompt.
+    generic: result.leaveState === "unknown"
+      || (result.leaveState === undefined && !result.platformLeaveSupported && (result.leave?.length ?? 0) === 0),
     reloadCount: result.reloadTabIds?.length ?? 0,
   });
   if (!confirmed) {
+    cancelDiscardSettlement(transferWatchKey(result.tabIds));
     try { await sendBrowserAction({ type: "transfer.abort", transferId: result.transferId }, { baseRevision: useBrowserStore.getState().revision }); } catch { /* best effort */ }
     return { ok: false, reason: "cancelled" };
   }
   const outcome = await confirmTransferBlocked(result.transferId, (result.leave ?? []).map((item) => item.tabId));
-  if (!outcome.ok) return { ok: false, reason: outcome.reason };
+  if (!outcome.ok) {
+    cancelDiscardSettlement(transferWatchKey(result.tabIds));
+    return { ok: false, reason: outcome.reason };
+  }
   return { ok: true, reason: "confirmed" };
 }

@@ -584,7 +584,7 @@ impl Harness {
                 last_modified: None,
                 digest_sha256: None,
                 transport: DownloadTransport::ManagedGet,
-                final_url: None,
+                final_url: Some(url.into()),
                 status: Some(200),
                 engine_transfer_id: None,
                 route_version: None,

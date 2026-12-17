@@ -9,6 +9,7 @@
 use super::model::*;
 use super::preferences;
 use super::service::{BrowserService, Inner};
+use super::service_prefs::PreferencesConfirmation;
 use super::session::*;
 use super::session_ops::{enter_action, policy, Entered};
 use rusqlite::Connection;
@@ -313,7 +314,13 @@ impl BrowserService {
                 BrowserAction::PreferencesWrite {
                     expected_revision,
                     preferences,
+                    confirmed_leave,
+                    leave_token,
                 } => {
+                    let confirmation = PreferencesConfirmation {
+                        confirmed_leave,
+                        leave_token,
+                    };
                     let result = Self::write_preferences_locked(
                         self,
                         &mut inner,
@@ -322,12 +329,23 @@ impl BrowserService {
                         vault,
                         expected_revision,
                         &preferences,
+                        &confirmation,
                     )?;
                     if result.accepted {
                         Ok(BrowserApplyResult::with_result(
                             inner.session.revision,
                             serde_json::json!({ "preferences": result.preferences }),
                         ))
+                    } else if let Some(leave_required) = result.leave_required {
+                        Ok(BrowserApplyResult {
+                            accepted: false,
+                            revision: inner.session.revision,
+                            operation_id: None,
+                            result: Some(serde_json::json!({
+                                "preferences": result.preferences,
+                                "leaveRequired": leave_required,
+                            })),
+                        })
                     } else {
                         let mut conflict =
                             BrowserApplyResult::conflict(inner.session.revision);
@@ -341,9 +359,24 @@ impl BrowserService {
                     let value = Self::network_read_locked(&inner, db)?;
                     Ok(BrowserApplyResult::with_result(inner.session.revision, value))
                 }
-                BrowserAction::NetworkWrite { network } => {
-                    let value =
-                        Self::network_write_locked(self, &mut inner, app, db, vault, network)?;
+                BrowserAction::NetworkWrite {
+                    network,
+                    confirmed_leave,
+                    leave_token,
+                } => {
+                    let confirmation = PreferencesConfirmation {
+                        confirmed_leave,
+                        leave_token,
+                    };
+                    let value = Self::network_write_locked(
+                        self,
+                        &mut inner,
+                        app,
+                        db,
+                        vault,
+                        network,
+                        &confirmation,
+                    )?;
                     let revision = inner.session.revision;
                     Ok(BrowserApplyResult::with_result(revision, value))
                 }

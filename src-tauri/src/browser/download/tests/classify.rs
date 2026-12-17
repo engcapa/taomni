@@ -3,8 +3,9 @@
 //! audited here.
 
 use crate::browser::download::classify::{
-    InterceptionDecision as Decision, InterceptionFacts, classify_interception, download_like_url,
-    login_like_url, normalized_url_key, one_time_url,
+    CookieScope, DownloadMetadata, DownloadPlan, InterceptionDecision as Decision,
+    InterceptionFacts, classify_interception, cookie_applies_to_url, download_like_url,
+    login_like_url, normalized_url_key, one_time_url, plan_interception,
 };
 
 const FILE_URL: &str = "https://example.org/download/report.bin";
@@ -350,4 +351,308 @@ fn url_helpers_detect_login_download_and_one_time_shapes() {
     );
     assert_eq!(normalized_url_key("http://user:pass@example.org/a"), None);
     assert_eq!(normalized_url_key("not a url"), None);
+}
+
+fn metadata_with_digest() -> DownloadMetadata {
+    DownloadMetadata {
+        etag: Some("\"v1\"".into()),
+        last_modified: Some("Wed, 16 Dec 2026 00:00:00 GMT".into()),
+        digest_sha256: Some("ab".repeat(32)),
+        size: Some(2048),
+    }
+}
+
+#[test]
+fn native_event_plan_replays_only_a_complete_anonymous_public_get() {
+    let facts = anonymous_get();
+    let plan = plan_interception(&facts, Some(false), &metadata_with_digest(), true);
+    let DownloadPlan::ManagedGet(event) = plan else {
+        panic!("complete anonymous public GET must map to ManagedGet");
+    };
+    assert_eq!(event.method, "GET");
+    assert_eq!(event.url, FILE_URL);
+    assert_eq!(event.final_url.as_deref(), Some(FILE_URL));
+    assert_eq!(event.status, Some(200));
+    assert_eq!(event.mime.as_deref(), Some("application/octet-stream"));
+    assert_eq!(event.size, Some(2048));
+    assert_eq!(event.etag.as_deref(), Some("\"v1\""));
+    assert!(event.digest_sha256.is_some());
+}
+
+#[test]
+fn windows_missing_method_final_url_status_or_mime_never_becomes_managed_get() {
+    // Windows WebView2 could not expose the request method: event keeps
+    // UNKNOWN and the request stays engine-owned.
+    let mut facts = anonymous_get();
+    facts.method = None;
+    let plan = plan_interception(&facts, Some(false), &metadata_with_digest(), true);
+    let DownloadPlan::EngineManaged {
+        reason,
+        facts: event,
+    } = plan
+    else {
+        panic!("unknown method must stay engine-owned");
+    };
+    assert_eq!(reason, "unknown-method");
+    assert_eq!(event.method, "UNKNOWN");
+
+    // Missing final URL (response event did not expose the final URI).
+    let mut facts = anonymous_get();
+    facts.final_url = None;
+    let plan = plan_interception(&facts, Some(false), &metadata_with_digest(), true);
+    let DownloadPlan::EngineManaged {
+        reason,
+        facts: event,
+    } = plan
+    else {
+        panic!("missing final URL must never become ManagedGet");
+    };
+    assert_eq!(reason, "unknown-final-url");
+    assert_eq!(event.final_url, None);
+    assert_eq!(event.method, "GET");
+
+    // Missing status or MIME means the response identity is unproven.
+    for (facts, expected) in [
+        (
+            {
+                let mut value = anonymous_get();
+                value.status = None;
+                value
+            },
+            "unknown-status",
+        ),
+        (
+            {
+                let mut value = anonymous_get();
+                value.content_type = None;
+                value
+            },
+            "unknown-content-type",
+        ),
+    ] {
+        let plan = plan_interception(&facts, Some(false), &metadata_with_digest(), true);
+        assert!(matches!(
+            plan,
+            DownloadPlan::EngineManaged { reason, .. } if reason == expected
+        ));
+    }
+}
+
+#[test]
+fn same_length_identity_download_never_replays_as_anonymous_get() {
+    let metadata = DownloadMetadata {
+        etag: None,
+        last_modified: None,
+        digest_sha256: None,
+        size: Some(2048),
+    };
+    // Equal length to the anonymous case, but any identity evidence routes the
+    // download to the native single response. Length alone never proves the
+    // anonymous representation.
+    for (facts, site_cookies, reason) in [
+        (
+            {
+                let mut value = anonymous_get();
+                value.request_has_credentials = true;
+                value
+            },
+            Some(false),
+            "request-credentials",
+        ),
+        (
+            {
+                let mut value = anonymous_get();
+                value.response_sets_cookie = true;
+                value
+            },
+            Some(false),
+            "set-cookie",
+        ),
+        (anonymous_get(), Some(true), "site-cookies"),
+        (
+            {
+                let mut value = anonymous_get();
+                value.request_url = "https://example.org/download/report.bin?token=opaque".into();
+                value.final_url = Some(value.request_url.clone());
+                value
+            },
+            Some(false),
+            "one-time-url",
+        ),
+    ] {
+        let plan = plan_interception(&facts, site_cookies, &metadata, true);
+        assert!(
+            matches!(
+                plan,
+                DownloadPlan::EngineManaged { reason: actual, .. } if actual == reason
+            ),
+            "expected {reason}, got {plan:?}"
+        );
+    }
+}
+
+#[test]
+fn missing_content_length_still_replays_proven_public_get() {
+    let facts = anonymous_get();
+    let metadata = DownloadMetadata {
+        size: None,
+        ..Default::default()
+    };
+    let plan = plan_interception(&facts, Some(false), &metadata, true);
+    let DownloadPlan::ManagedGet(event) = plan else {
+        panic!("proven public GET without length must stay replayable");
+    };
+    assert_eq!(event.size, None);
+}
+
+#[test]
+fn login_redirect_and_one_time_final_url_stay_non_replayable() {
+    let mut facts = anonymous_get();
+    facts.request_url = "https://example.org/auth/download".into();
+    facts.final_url = Some("https://example.org/login?next=/auth/download".into());
+    facts.content_type = Some("text/html; charset=utf-8".into());
+    let plan = plan_interception(&facts, Some(true), &metadata_with_digest(), true);
+    assert_eq!(
+        plan,
+        DownloadPlan::Reject {
+            reason: "login-page"
+        }
+    );
+
+    // A clean request URL that redirects to a signed/CDN URL is engine-owned.
+    let mut facts = anonymous_get();
+    facts.request_url = "https://example.org/export".into();
+    facts.final_url = Some("https://cdn.example.net/file?sig=opaque".into());
+    let plan = plan_interception(&facts, Some(false), &metadata_with_digest(), true);
+    assert!(matches!(
+        plan,
+        DownloadPlan::EngineManaged { reason, facts: event }
+            if reason == "one-time-url"
+                && event.final_url.as_deref()
+                    == Some("https://cdn.example.net/file?sig=opaque")
+    ));
+}
+
+#[test]
+fn native_adapters_without_engine_capture_reject_instead_of_guessing_get() {
+    let mut facts = anonymous_get();
+    facts.method = Some("POST".into());
+    let plan = plan_interception(&facts, Some(false), &metadata_with_digest(), false);
+    assert_eq!(
+        plan,
+        DownloadPlan::Reject {
+            reason: "engine-unavailable"
+        }
+    );
+
+    let facts = anonymous_get();
+    // Unproven site identity (cookie probe unavailable) also fails closed when
+    // no native single-response capture exists.
+    let plan = plan_interception(&facts, None, &metadata_with_digest(), false);
+    assert_eq!(
+        plan,
+        DownloadPlan::Reject {
+            reason: "site-identity-unknown"
+        }
+    );
+    let plan = plan_interception(&facts, None, &metadata_with_digest(), true);
+    assert!(matches!(
+        plan,
+        DownloadPlan::EngineManaged { reason, .. } if reason == "site-identity-unknown"
+    ));
+}
+
+#[test]
+fn cookie_scope_matching_is_conservative_and_host_bounded() {
+    let scope = |domain: &str, path: &str, secure: bool| CookieScope {
+        domain: domain.into(),
+        path: path.into(),
+        secure,
+    };
+    assert!(cookie_applies_to_url(
+        &scope(".example.org", "/download", true),
+        "https://files.example.org/download/report.bin"
+    ));
+    assert!(cookie_applies_to_url(
+        &scope("example.org", "/", false),
+        "https://example.org/download/report.bin"
+    ));
+    assert!(!cookie_applies_to_url(
+        &scope("example.org", "/", false),
+        "https://notexample.org/download/report.bin"
+    ));
+    assert!(!cookie_applies_to_url(
+        &scope("example.org", "/other", false),
+        "https://example.org/download/report.bin"
+    ));
+    assert!(!cookie_applies_to_url(
+        &scope("example.org", "/", true),
+        "http://example.org/download/report.bin"
+    ));
+    assert!(cookie_applies_to_url(
+        &scope("example.org", "", false),
+        "https://example.org/download/report.bin"
+    ));
+}
+
+#[test]
+fn macos_original_request_and_final_response_map_to_shared_decision() {
+    // WKDownload exposes the original request (method/headers) and the final
+    // response (URL/status/headers). Anonymous public GET carries validators.
+    let mut facts = anonymous_get();
+    facts.request_url = "https://example.org/files/report.bin".into();
+    facts.final_url = Some("https://example.org/files/report.bin".into());
+    let metadata = metadata_with_digest();
+    let plan = plan_interception(&facts, Some(false), &metadata, true);
+    let DownloadPlan::ManagedGet(event) = plan else {
+        panic!("anonymous macOS GET should replay only with complete proof");
+    };
+    assert_eq!(event.method, "GET");
+    assert_eq!(event.final_url.as_deref(), Some(facts.request_url.as_str()));
+    assert_eq!(event.size, Some(2048));
+    assert_eq!(event.etag.as_deref(), Some("\"v1\""));
+    assert_eq!(
+        event.last_modified.as_deref(),
+        Some("Wed, 16 Dec 2026 00:00:00 GMT")
+    );
+    assert!(event.digest_sha256.is_some());
+
+    // A form POST keeps POST and never becomes a replayable GET; the native
+    // single response owns it.
+    let mut post = anonymous_get();
+    post.method = Some("POST".into());
+    let plan = plan_interception(&post, Some(false), &metadata, true);
+    assert!(matches!(
+        plan,
+        DownloadPlan::EngineManaged {
+            reason: "non-get",
+            facts: event,
+        } if event.method == "POST"
+    ));
+
+    // Final response URL differs from the requested URL: redirect evidence
+    // keeps the original request engine-owned and records the final URI.
+    let mut redirected = anonymous_get();
+    redirected.request_url = "https://example.org/start.bin".into();
+    redirected.final_url = Some("https://cdn.example.net/report.bin".into());
+    let plan = plan_interception(&redirected, Some(false), &metadata, true);
+    assert!(matches!(
+        plan,
+        DownloadPlan::EngineManaged {
+            reason: "redirect",
+            facts: event,
+        } if event.final_url.as_deref() == Some("https://cdn.example.net/report.bin")
+    ));
+
+    // Redirected 200 HTML login page is rejected before any offer/task.
+    let mut login = anonymous_get();
+    login.request_url = "https://example.org/auth/export".into();
+    login.final_url = Some("https://example.org/login?next=/auth/export".into());
+    login.content_type = Some("text/html; charset=utf-8".into());
+    assert_eq!(
+        plan_interception(&login, Some(true), &metadata, true),
+        DownloadPlan::Reject {
+            reason: "login-page"
+        }
+    );
 }

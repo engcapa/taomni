@@ -20,15 +20,26 @@ use super::service::{BrowserService, EmitJob, Inner};
 use super::session::*;
 use super::session_ops::{ensure_unlocked, locate_owned_tab};
 use super::store::now_ms;
-use super::view_transport::{LeaveItem, LeaveProbe, ViewTransport};
+use super::view_transport::{LeaveItem, LeaveProbe, LeaveProbeState, ViewTransport};
+use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
+
+pub(crate) use super::close_docs::{
+    DecisionOutcome, validate_close_decisions, validate_close_docs, validate_exit_main_docs,
+    validate_transfer_docs,
+};
+pub(crate) use super::close_exit_types::{
+    ExitBatch, ExitRequestEvent, ExitStatusEvent, ExitWindow, ExitWindowStatus,
+};
 
 /// How long a prepared close may wait for the shell's save/discard decisions.
 pub(crate) const CLOSE_GUARD_TTL_MS: u64 = 10 * 60 * 1000;
 /// Fallback merge when a native close request reaches Core but the shell never
 /// starts close preflight (old build / dead renderer) within this window.
 pub(crate) const WINDOW_CLOSE_HOLD_MS: u64 = 1_500;
+/// How long an app-exit batch may wait for all participating windows.
+pub(crate) const EXIT_BATCH_TTL_MS: u64 = 10 * 60 * 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CloseKind {
@@ -78,6 +89,12 @@ pub(crate) struct FrozenTab {
     pub title: String,
     pub pinned: bool,
     pub local: Option<FrozenLocal>,
+    /// Web tab that currently holds a loaded page (not blank/deferred/crashed).
+    /// Only these pages can hold unsaved form input or a leave guard.
+    pub loaded_web: bool,
+    /// Sanitized `scheme://host[:port]` origin of the committed/pending page,
+    /// used as a safe label when the platform cannot verify leave state.
+    pub leave_source: String,
 }
 
 /// Frozen local-document snapshot validated against Core local-tab state.
@@ -105,7 +122,11 @@ pub(crate) struct CloseGuard {
     pub leave: Vec<LeaveItem>,
     pub platform_leave_supported: bool,
     pub created_at: u64,
+    /// Part of an app-exit batch: commit confirms/approves instead of
+    /// closing or merging tabs, and the window stays open until process exit.
+    pub exit_batch: bool,
 }
+
 
 #[derive(Debug, Clone)]
 pub(crate) struct WindowCloseHold {
@@ -132,6 +153,9 @@ pub(crate) struct TransferGuard {
     pub platform_leave_supported: bool,
     pub confirmed_leave: Vec<String>,
     pub merge_back: bool,
+    /// True when this merge was started by the 1500 ms window-close fallback
+    /// (proven lossless/empty window) rather than an explicit user commit.
+    pub auto_timeout: bool,
     /// Native views already reparented by this commit; rollback relocates them.
     pub moved_view_ids: Vec<String>,
     pub created_at: u64,
@@ -163,6 +187,7 @@ pub(crate) struct GuardStore {
     pub close_guards: Vec<CloseGuard>,
     pub window_holds: Vec<WindowCloseHold>,
     pub transfer_guards: Vec<TransferGuard>,
+    pub exit_batches: Vec<ExitBatch>,
 }
 
 struct ServiceGuards {
@@ -217,6 +242,28 @@ pub(crate) fn prune_expired(store: &mut GuardStore, now: u64) {
     store
         .window_holds
         .retain(|hold| now.saturating_sub(hold.created_at) < CLOSE_GUARD_TTL_MS);
+    let expired_batches: Vec<String> = store
+        .exit_batches
+        .iter()
+        .filter(|batch| now.saturating_sub(batch.created_at) >= EXIT_BATCH_TTL_MS)
+        .map(|batch| batch.operation_id.clone())
+        .collect();
+    for operation_id in expired_batches {
+        if let Some(batch) = store
+            .exit_batches
+            .iter()
+            .find(|batch| batch.operation_id == operation_id)
+            .cloned()
+        {
+            store.close_guards.retain(|guard| !guard.exit_batch);
+            for window in &batch.windows {
+                store.window_holds.retain(|hold| hold.window != window.window);
+            }
+        }
+        store
+            .exit_batches
+            .retain(|batch| batch.operation_id != operation_id);
+    }
 }
 
 /// True while a close guard (or pending window-close hold) owns `window`.
@@ -346,7 +393,48 @@ fn freeze_local(tab: &TabState) -> Option<FrozenLocal> {
 }
 
 /// Freeze one live tab into the guard representation.
+/// True when a web tab holds a live page that could carry unsaved form input.
+/// Blank, deferred and crashed tabs have no page state to lose.
+pub(crate) fn is_loaded_web(tab: &TabState) -> bool {
+    tab.kind == TabKind::Web
+        && !matches!(
+            tab.phase,
+            TabPhase::Blank | TabPhase::Deferred | TabPhase::Crashed
+        )
+        && (tab.committed_url.is_some()
+            || matches!(
+                tab.phase,
+                TabPhase::Loading | TabPhase::Ready | TabPhase::Stopped
+            ))
+}
+
+/// Sanitized `scheme://host[:port]` origin only; never path, query, userinfo
+/// or credentials.
+pub(crate) fn sanitize_leave_source(uri: &str) -> String {
+    let Ok(parsed) = url::Url::parse(uri) else {
+        return "page".to_string();
+    };
+    let Some(host) = parsed.host_str() else {
+        return "page".to_string();
+    };
+    let host = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    match parsed.port() {
+        Some(port) => format!("{}://{}:{}", parsed.scheme(), host, port),
+        None => format!("{}://{}", parsed.scheme(), host),
+    }
+}
+
 pub(crate) fn freeze_tab(tab: &TabState) -> FrozenTab {
+    let loaded_web = is_loaded_web(tab);
+    let source_url = tab
+        .committed_url
+        .as_deref()
+        .or(tab.pending_url.as_deref())
+        .unwrap_or_default();
     FrozenTab {
         tab_id: tab.id.clone(),
         kind: tab.kind,
@@ -356,6 +444,8 @@ pub(crate) fn freeze_tab(tab: &TabState) -> FrozenTab {
         title: tab.title.clone(),
         pinned: tab.pinned,
         local: freeze_local(tab),
+        loaded_web,
+        leave_source: sanitize_leave_source(source_url),
     }
 }
 
@@ -391,96 +481,6 @@ fn local_matches(frozen: &FrozenLocal, tab: &TabState) -> bool {
         && local.preview.is_some() == frozen.preview_present
 }
 
-fn doc_detail(prefix: &str, suffix: &str) -> BrowserError {
-    BrowserError::new(ErrorCode::PolicyDenied, false).detail(format!("{prefix}-doc-{suffix}"))
-}
-
-fn validate_doc_snapshots(
-    tabs: &[FrozenTab],
-    docs: &[LocalDocSnapshot],
-    require_decision: bool,
-) -> Result<Vec<FrozenDoc>, BrowserError> {
-    let prefix = if require_decision {
-        "transfer"
-    } else {
-        "close"
-    };
-    let local_by_tab: HashMap<&str, &FrozenTab> = tabs
-        .iter()
-        .filter(|tab| tab.local.is_some())
-        .map(|tab| (tab.tab_id.as_str(), tab))
-        .collect();
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut frozen = Vec::with_capacity(local_by_tab.len());
-    for snapshot in docs {
-        let tab_id = snapshot.tab_id.as_str();
-        let Some(tab) = local_by_tab.get(tab_id) else {
-            return Err(doc_detail(prefix, "target"));
-        };
-        if !seen.insert(tab_id) {
-            return Err(doc_detail(prefix, "duplicate"));
-        }
-        let Some(local) = tab.local.as_ref() else {
-            return Err(doc_detail(prefix, "target"));
-        };
-        if snapshot.path != local.path && snapshot.path != local.canonical_path {
-            return Err(doc_detail(prefix, "path"));
-        }
-        if snapshot.read_only != local.read_only {
-            return Err(doc_detail(prefix, "readonly"));
-        }
-        if require_decision {
-            match snapshot.decision.as_deref() {
-                Some("saved") if local.read_only => {
-                    return Err(BrowserError::new(ErrorCode::PolicyDenied, false)
-                        .detail("transfer-doc-readonly"));
-                }
-                Some("saved") | Some("discarded") => {}
-                Some("none") | None if !snapshot.dirty => {}
-                _ => {
-                    return Err(doc_detail(prefix, "decision"));
-                }
-            }
-        }
-        frozen.push(FrozenDoc {
-            tab_id: tab.tab_id.clone(),
-            path: local.path.clone(),
-            edit_version: snapshot.edit_version,
-            dirty: snapshot.dirty,
-            read_only: local.read_only,
-            can_save: !local.read_only,
-        });
-    }
-    for tab in tabs {
-        if tab.local.is_some() && !seen.contains(tab.tab_id.as_str()) {
-            return Err(doc_detail(prefix, "missing"));
-        }
-    }
-    // Keep frozen docs in frozen-tab order for deterministic output.
-    frozen.sort_by_key(|doc| {
-        tabs.iter()
-            .position(|tab| tab.tab_id == doc.tab_id)
-            .unwrap_or(usize::MAX)
-    });
-    Ok(frozen)
-}
-
-/// Validate shell local-document snapshots for `close.prepare`.
-pub(crate) fn validate_close_docs(
-    tabs: &[FrozenTab],
-    docs: &[LocalDocSnapshot],
-) -> Result<Vec<FrozenDoc>, BrowserError> {
-    validate_doc_snapshots(tabs, docs, false)
-}
-
-/// Validate shell local-document snapshots (with pre-collected decisions) for
-/// destructive `transfer.prepare`.
-pub(crate) fn validate_transfer_docs(
-    tabs: &[FrozenTab],
-    docs: &[LocalDocSnapshot],
-) -> Result<Vec<FrozenDoc>, BrowserError> {
-    validate_doc_snapshots(tabs, docs, true)
-}
 
 /// Revalidate a frozen close target set against current session state.
 pub(crate) fn revalidate_close_tabs(inner: &Inner, guard: &CloseGuard) -> Result<(), BrowserError> {
@@ -562,66 +562,6 @@ pub(crate) fn revalidate_close_tabs(inner: &Inner, guard: &CloseGuard) -> Result
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DecisionOutcome {
-    Proceed,
-    Cancelled,
-}
-
-/// Validate shell decisions for the frozen dirty/clean local documents.
-pub(crate) fn validate_close_decisions(
-    guard: &CloseGuard,
-    decisions: &[LocalDocDecision],
-) -> Result<DecisionOutcome, BrowserError> {
-    let docs: HashMap<&str, &FrozenDoc> = guard
-        .docs
-        .iter()
-        .map(|doc| (doc.tab_id.as_str(), doc))
-        .collect();
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut cancelled = false;
-    for decision in decisions {
-        let Some(doc) = docs.get(decision.tab_id.as_str()) else {
-            return Err(
-                BrowserError::new(ErrorCode::PolicyDenied, false).detail("close-decision-target")
-            );
-        };
-        if !seen.insert(decision.tab_id.as_str()) {
-            return Err(BrowserError::new(ErrorCode::PolicyDenied, false)
-                .detail("close-decision-duplicate"));
-        }
-        if decision.edit_version != doc.edit_version {
-            return Err(BrowserError::stale_owner("close-stale"));
-        }
-        match decision.decision.as_str() {
-            "saved" => {
-                if !doc.can_save {
-                    return Err(
-                        BrowserError::new(ErrorCode::PolicyDenied, false).detail("close-readonly")
-                    );
-                }
-            }
-            "discarded" => {}
-            "cancelled" => cancelled = true,
-            _ => {
-                return Err(
-                    BrowserError::new(ErrorCode::PolicyDenied, false).detail("close-decision")
-                );
-            }
-        }
-    }
-    if cancelled {
-        return Ok(DecisionOutcome::Cancelled);
-    }
-    for doc in &guard.docs {
-        if doc.dirty && !seen.contains(doc.tab_id.as_str()) {
-            return Err(
-                BrowserError::new(ErrorCode::PolicyDenied, false).detail("close-decision-missing")
-            );
-        }
-    }
-    Ok(DecisionOutcome::Proceed)
-}
 
 pub(crate) fn leave_json(items: &[LeaveItem]) -> Vec<serde_json::Value> {
     items
@@ -630,41 +570,81 @@ pub(crate) fn leave_json(items: &[LeaveItem]) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// Non-destructive leave probe for the web tabs among `tabs`.
+/// Non-destructive leave probe for the loaded web pages among `tabs`.
+///
+/// Blank/deferred/crashed pages and lossless moves produce an empty `Allowed`
+/// probe and no prompt. When the transport cannot verify a loaded page, Core
+/// keeps it as an explicit confirmation item and marks the probe `Unknown`.
 pub(crate) fn probe_leave_for(transport: &dyn ViewTransport, tabs: &[FrozenTab]) -> LeaveProbe {
     if !transport.engine_present() {
-        return LeaveProbe {
-            supported: true,
-            items: Vec::new(),
-        };
+        return LeaveProbe::allowed(true);
     }
-    let ids: Vec<String> = tabs
+    let loaded: Vec<&FrozenTab> = tabs
         .iter()
-        .filter(|tab| tab.kind == TabKind::Web)
-        .map(|tab| tab.tab_id.clone())
+        .filter(|tab| tab.kind == TabKind::Web && tab.loaded_web)
         .collect();
-    if ids.is_empty() {
-        return LeaveProbe {
-            supported: true,
-            items: Vec::new(),
-        };
+    if loaded.is_empty() {
+        return LeaveProbe::allowed(true);
     }
-    let mut probe = transport.probe_leave(&ids);
-    probe
-        .items
-        .retain(|item| ids.iter().any(|id| id == &item.tab_id));
-    if !probe.supported {
-        probe.items.clear();
+    let by_id: HashMap<&str, &FrozenTab> = loaded
+        .iter()
+        .map(|tab| (tab.tab_id.as_str(), *tab))
+        .collect();
+    let ids: Vec<String> = loaded.iter().map(|tab| tab.tab_id.clone()).collect();
+    let mut raw = transport.probe_leave(&ids);
+    raw.items
+        .retain(|item| by_id.contains_key(item.tab_id.as_str()));
+    let mut unknown: Vec<String> = raw
+        .unknown_ids
+        .into_iter()
+        .filter(|id| by_id.contains_key(id.as_str()))
+        .collect();
+    if raw.state == LeaveProbeState::NeedsConfirm && raw.items.is_empty() {
+        unknown = ids.clone();
     }
-    probe
+    if raw.state == LeaveProbeState::Unknown && unknown.is_empty() && raw.items.is_empty() {
+        unknown = ids.clone();
+    }
+    if raw.state == LeaveProbeState::Allowed && !raw.items.is_empty() {
+        raw.state = LeaveProbeState::NeedsConfirm;
+    }
+    let mut confirm_items = raw.items.clone();
+    let mut seen: HashSet<String> = confirm_items.iter().map(|item| item.tab_id.clone()).collect();
+    for id in &unknown {
+        if seen.insert(id.clone()) {
+            if let Some(tab) = by_id.get(id.as_str()) {
+                confirm_items.push(LeaveItem {
+                    tab_id: id.clone(),
+                    source: tab.leave_source.clone(),
+                });
+            }
+        }
+    }
+    let state = if confirm_items.is_empty() {
+        LeaveProbeState::Allowed
+    } else if unknown.is_empty() {
+        LeaveProbeState::NeedsConfirm
+    } else {
+        LeaveProbeState::Unknown
+    };
+    LeaveProbe {
+        state,
+        items: confirm_items,
+        unknown_ids: Vec::new(),
+        supported: raw.supported,
+    }
 }
 
-/// True when every currently blocked leave page was confirmed by the shell.
+/// True when every page requiring confirmation was confirmed by the shell.
 pub(crate) fn leave_covered(probe: &LeaveProbe, confirmed: &[String]) -> bool {
     probe
         .items
         .iter()
         .all(|item| confirmed.iter().any(|id| id == &item.tab_id))
+}
+
+pub(crate) fn leave_state_str(state: LeaveProbeState) -> &'static str {
+    state.as_str()
 }
 
 pub(crate) fn item_json(tab: &FrozenTab, order: usize, docs: &[FrozenDoc]) -> serde_json::Value {
@@ -676,6 +656,7 @@ pub(crate) fn item_json(tab: &FrozenTab, order: usize, docs: &[FrozenDoc]) -> se
         "order": order,
         "navId": tab.nav_id,
         "phase": tab.phase,
+        "loaded": tab.loaded_web,
     });
     if let Some(local) = tab.local.as_ref() {
         value["local"] = serde_json::json!({

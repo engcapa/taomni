@@ -37,6 +37,7 @@ QUIESCENT_KEYS = {
 }
 BROWSER_REQUESTS_KEYS = {"path", "url_contains", "count", "at_least", "at_most", "timeout_sec"}
 SITE_CLICK_KEYS = {"browser_selector", "native_page", "native_target", "settle_ms", "timeout_sec"}
+SITE_TYPE_KEYS = {"native_page", "native_target", "keys", "click", "settle_ms", "timeout_sec"}
 
 
 def _is_dict(args: Any) -> bool:
@@ -569,6 +570,87 @@ def browser_site_click_browser(ctx: Any, args: Any) -> str:
 def browser_site_click_native(ctx: Any, args: Any) -> str:
     args = _validate_keys("browser_site_click", args, SITE_CLICK_KEYS)
     return _native_click(ctx, args)
+
+
+def browser_site_type_native(ctx: Any, args: Any) -> str:
+    """Click a fixture target, then deliver real X11 XTest keys to the native page.
+
+    ``click: false`` skips the pointer step so a case can prove that focus
+    returned to the page (for example after cancelling a leave warning).
+    """
+    args = _validate_keys("browser_site_type", args, SITE_TYPE_KEYS)
+    keys = args.get("keys")
+    if not isinstance(keys, list) or not keys or not all(isinstance(key, str) and key for key in keys):
+        raise StepError("browser_site_type: keys must be a non-empty list of key chords")
+    do_click = args.get("click", True)
+    if not isinstance(do_click, bool):
+        raise StepError("browser_site_type: click must be a boolean")
+    page = args.get("native_page")
+    target = args.get("native_target")
+    if not isinstance(page, str) or not page:
+        raise StepError("browser_site_type: native_page is required")
+    if do_click and (not isinstance(target, str) or not target):
+        raise StepError("browser_site_type: clicking requires native_target")
+    if target is not None and not isinstance(target, str):
+        raise StepError("browser_site_type: native_target must be a string")
+    if getattr(ctx, "dry_run", False):
+        return "dry-run: native browser page keys not injected"
+    if platform.system() != "Linux":
+        raise StepError(
+            f"browser_site_type: real OS keyboard input for native browser content is only implemented on Linux X11 "
+            f"(got {platform.system()})"
+        )
+    if not os.environ.get("DISPLAY") or os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland":
+        raise StepError("browser_site_type: real OS keyboard input requires a Linux X11 display")
+    started = round(time.time() * 1000)
+    receipt: dict[str, Any] = {
+        "mode": "native", "transport": "X11 XTest keys on native browser WebView",
+        "page": page, "target": target, "click": do_click,
+        "keys": keys, "dispatched": False, "passed": False, "started_at_unix_ms": started,
+    }
+    try:
+        if do_click:
+            _native_click(ctx, {
+                "native_page": page,
+                "native_target": target,
+                "settle_ms": args.get("settle_ms", 250),
+                "timeout_sec": args.get("timeout_sec", 15),
+            })
+        state = ctx.session.execute("return (" + NATIVE_PAGE_STATE_JS.strip() + ");")
+        if not isinstance(state, dict):
+            raise StepError(f"browser_site_type: unexpected native page state {state!r}")
+        address = str(state.get("address") or "")
+        parsed = urlsplit(address)
+        if parsed.path != page:
+            raise StepError(
+                f"browser_site_type: active native page {parsed.path!r} does not match expected {page!r}"
+            )
+        from native_pointer_buttons import _native_window
+        window = _native_window(ctx.session)
+        title = window.get("title")
+        if not isinstance(title, str) or not title:
+            raise StepError(f"browser_site_type: native window title unavailable: {window!r}")
+        window_id, pid = _owned_window(ctx.session.application, title)
+        activate = _xdotool("windowactivate", "--sync", window_id)
+        if activate.returncode:
+            raise StepError(f"browser_site_type: could not activate owned window: {activate.stderr.strip()}")
+        focus = _xdotool("windowfocus", "--sync", window_id)
+        if focus.returncode:
+            raise StepError(f"browser_site_type: could not focus owned window: {focus.stderr.strip()}")
+        time.sleep(0.12)
+        from .native_steps import _inject_x11_keys
+        _inject_x11_keys(keys)
+        time.sleep(0.12)
+        receipt.update(
+            dispatched=True, passed=True, window_id=window_id, pid=pid,
+            window_title=title, address=address,
+            finished_at_unix_ms=round(time.time() * 1000),
+        )
+        return f"native OS keys {keys!r} injected into controlled page {page}"
+    finally:
+        receipt["finished_at_unix_ms"] = receipt.get("finished_at_unix_ms") or round(time.time() * 1000)
+        with (Path(ctx.case_dir) / "browser-site-input.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(receipt, ensure_ascii=False) + "\n")
 
 
 def assert_site_quiescent_browser(ctx: Any, args: Any) -> str:

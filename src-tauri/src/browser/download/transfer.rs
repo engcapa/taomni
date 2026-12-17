@@ -391,9 +391,12 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
                 record.total_bytes = total;
                 record.received_bytes = 0;
                 record.actual_sha256 = None;
-                if restarted {
-                    record.restarted = true;
-                }
+                // A full 200 to a Range request marks the restart. Never clear
+                // a restart fact already set by an explicit whole-file Retry:
+                // the retried request starts at byte zero, so `restarted` is
+                // false here while the task-level fact stays true until the
+                // download completes (and survives panel/app reopen).
+                record.restarted |= restarted;
                 record.state = DownloadState::Downloading;
                 record.error = None;
                 record.restart_reason = None;

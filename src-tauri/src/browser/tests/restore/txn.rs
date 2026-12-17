@@ -10,7 +10,7 @@ use crate::browser::paths;
 use crate::browser::session_restore::{reset_restore_load_attempts, restore_load_attempts};
 use rusqlite::{Connection, OptionalExtension};
 
-fn raw_working(h: &Harness) -> Option<(i64, i64, bool)> {
+pub(super) fn raw_working(h: &Harness) -> Option<(i64, i64, bool)> {
     let conn = Connection::open(paths::browsing_db_path(&h.paths)).unwrap();
     conn.query_row(
         "SELECT schema, generation, clean_exit FROM checkpoints WHERE id = 1",
@@ -33,7 +33,7 @@ fn raw_pending(h: &Harness) -> Option<(i64, i64)> {
 }
 
 /// Drain the test driver-boundary load trace recorded by `load_tab_view`.
-fn take_driver_loads(h: &Harness) -> Vec<String> {
+pub(super) fn take_driver_loads(h: &Harness) -> Vec<String> {
     let mut inner = h.service.lock();
     inner
         .session
@@ -158,17 +158,17 @@ fn startup_migration_faults_keep_old_generations_and_retry_merges_once() {
     }
 }
 
-struct RestoreSeed {
-    h: Harness,
-    lease: LeaseRef,
-    pending_generation: u64,
-    fresh_id: String,
-    one_id: String,
-    two_id: String,
-    working_generation: i64,
+pub(super) struct RestoreSeed {
+    pub(super) h: Harness,
+    pub(super) lease: LeaseRef,
+    pub(super) pending_generation: u64,
+    pub(super) fresh_id: String,
+    pub(super) one_id: String,
+    pub(super) two_id: String,
+    pub(super) working_generation: i64,
 }
 
-fn seed_restore_with_fresh_page() -> RestoreSeed {
+pub(super) fn seed_restore_with_fresh_page() -> RestoreSeed {
     let mut h = Harness::new();
     let mount = h.open_main();
     let lease = LeaseRef::from_mount(&mount);

@@ -96,11 +96,14 @@ export function BrowserSurface({ narrow, panelOpen }: BrowserSurfaceProps) {
 
   const retry = () => {
     if (!tab) return;
+    // Only replay a target whose original method is known GET (S04): a fresh
+    // GET for POST/unknown requests would silently change request semantics.
+    if (!tab.retry?.replayable) return;
     // Retry the navigation that failed, even when an earlier page is still
     // committed (a failed navigation keeps the previous committed URL). Reload
     // would otherwise silently reopen the old page instead of retrying.
-    if (tab.phase === "failed" && tab.pendingUrl) {
-      void runBrowserAction({ type: "navigate", tabId: tab.id, url: tab.pendingUrl });
+    if (tab.phase === "failed") {
+      void runBrowserAction({ type: "navigate", tabId: tab.id, url: tab.retry.url });
       return;
     }
     void runBrowserAction({ type: "reload", tabId: tab.id });
@@ -161,6 +164,7 @@ export function BrowserSurface({ narrow, panelOpen }: BrowserSurfaceProps) {
           <div className="browser-native-slot" data-testid="browser-native-view-slot" aria-hidden="true" />
           <BrowserErrorView
             tab={errorTab}
+            retryAllowed={Boolean(errorTab.retry?.replayable)}
             onRetry={retry}
             onBack={() => void executeBrowserCommand("back", { source: "error-view" })}
             onHome={openHome}

@@ -1,6 +1,14 @@
 id: TC-BROWSER-009
 title: Normal web links default to the built-in browser, switch to the system browser and support one-shot overrides
-description: 'AC-09. Opens table.md from Explorer and clicks its rendered https://example.test table link: the default internal preference creates exactly one browser tab with the target URL and keeps the Markdown document. Settings -> Browser -> Link target switches to system (persisted, modified badge), after which the same click dispatches exactly one system open (browser stub external-opens array; native $BROWSER recorder via browser_site_system_log) without adding a tab. Right-click and Shift+F10 link menus expose internal/system/copy rows; a one-shot internal override opens a second tab without a duplicate system dispatch, and a later normal click still follows the system default. mailto:, attachment authorization and signed Mail combinations remain with TC-BROWSER-012 and existing cases.'
+description: 'AC-09 / S07. Opens table.md from Explorer and clicks its rendered https://example.test table link: the default internal preference
+  creates exactly one browser tab with the target URL and keeps the Markdown document. Settings -> Browser -> Link target switches to system (persisted,
+  modified badge), after which the same click dispatches exactly one system open (browser stub external-opens array; native $BROWSER recorder
+  via browser_site_system_log) without adding a tab. Right-click and Shift+F10 link menus expose internal/system/copy rows; a one-shot internal
+  override opens a second tab without a duplicate system dispatch, and a later normal click still follows the system default. S07 then stages
+  real transfer/merge: moving the two-tab group keeps both tab IDs/order in the detached window, receiving a controlled Markdown link appends
+  the third and active Page B tab with /b count 1, reattaching restores exactly those three IDs in order (no extra blank placeholder), opening
+  local HTML appends tab 4, and its confirmed internal link appends tab 5 while /b stays at one request. Existing main-window content remains
+  intact throughout. mailto:, attachment authorization and signed Mail combinations remain with TC-BROWSER-012.'
 modes:
 - browser
 - native
@@ -21,7 +29,7 @@ ui_standard:
 - UI-MNU-08
 - UI-MNU-10
 - UI-OTH-04
-timeout_sec: 240
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-browser-009
@@ -134,6 +142,17 @@ steps:
     equal: 2
 - screenshot: browser-link-target.png
 - assert_no_runtime_errors: null
+- record_browser_tabs:
+    label: main-2
+- assert_browser_tabs:
+    label: main-2
+    count: 2
+    kinds:
+    - web
+    - web
+    active_kind: web
+    unique_ids: true
+    surface_detached: false
 - click: '[data-testid="browser-move-group"]'
 - switch_window:
     selector: '[data-testid="browser-window"]'
@@ -143,6 +162,18 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 2
+- record_browser_tabs:
+    label: detached-2
+- assert_browser_tabs:
+    label: detached-2
+    count: 2
+    kinds:
+    - web
+    - web
+    same_ids_as: main-2
+    active_kind: web
+    unique_ids: true
+    surface_detached: true
 - switch_window:
     selector: '[data-testid="sidebar-rail"]'
     timeout_sec: 20
@@ -191,9 +222,27 @@ steps:
     expression: document.querySelector('[data-testid\u003d"browser-address"]').value === '${fixture.browser_site_origin}/b'
     expect_truthy: true
     timeout_sec: 10
-- assert_site_quiescent:
-    path: /b
-    idle_ms: 900
+- wait: 0.9
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
+- record_browser_tabs:
+    label: detached-3
+- assert_browser_tabs:
+    label: detached-3
+    count: 3
+    kinds:
+    - web
+    - web
+    - web
+    preserve_ids_from: detached-2
+    active_index: 2
+    active_title_contains: Page B
+    unique_ids: true
+    surface_detached: true
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 3
 - click: '[data-testid="browser-reattach"]'
 - switch_window:
     selector: '[data-testid="sidebar-rail"]'
@@ -205,6 +254,39 @@ steps:
     selector: '[data-testid="markdown-editor"]'
     contains: Controlled link
 - assert_visible: '[data-testid="markdown-editor"] a[href="${fixture.browser_site_origin}/b"]'
+- assert_browser_requests:
+    path: /b
+    count: 1
+    timeout_sec: 2
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-tab"]'
+- record_browser_tabs:
+    label: main-3
+- assert_browser_tabs:
+    label: main-3
+    count: 3
+    kinds:
+    - web
+    - web
+    - web
+    same_ids_as: detached-3
+    active_index: 2
+    active_title_contains: Page B
+    phase_counts:
+      blank: 0
+    unique_ids: true
+    surface_detached: false
+- assert_browser_requests:
+    path: /b
+    count: 1
+    timeout_sec: 2
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- assert_text:
+    selector: '[data-testid="markdown-editor"]'
+    contains: Controlled link
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="browser-link.html"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="browser-link.html"]'
@@ -213,6 +295,26 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-tab"][data-kind="local"]'
     equal: 1
+- record_browser_tabs:
+    label: main-4
+- assert_browser_tabs:
+    label: main-4
+    count: 4
+    kinds:
+    - web
+    - web
+    - web
+    - local
+    preserve_ids_from: main-3
+    active_kind: local
+    phase_counts:
+      blank: 0
+    unique_ids: true
+    surface_detached: false
+- assert_browser_requests:
+    path: /b
+    count: 1
+    timeout_sec: 2
 - click_in_frame:
     frame: '[data-testid="html-frame"]'
     selector: a#external-public
@@ -228,6 +330,24 @@ steps:
     path: /b
     count: 1
     timeout_sec: 2
+- record_browser_tabs:
+    label: main-5
+- assert_browser_tabs:
+    label: main-5
+    count: 5
+    kinds:
+    - web
+    - web
+    - web
+    - local
+    - web
+    preserve_ids_from: main-4
+    active_index: 4
+    active_kind: web
+    phase_counts:
+      blank: 0
+    unique_ids: true
+    surface_detached: false
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 5
@@ -254,17 +374,19 @@ verification:
   - id: R1
     ui_standard:
     - UI-MNU-08
-    requirement: 'A Markdown table link defaults to the built-in browser: it creates one browser tab with the target address, keeps the Markdown document, and dispatches no system open.'
+    requirement: 'A Markdown table link defaults to the built-in browser: it creates one browser tab with the target address, keeps the Markdown
+      document, and dispatches no system open.'
     actions:
     - 14
     - 20
+    - 21
     checkpoints:
     - step: 13
       expectation: The rendered Markdown table exposes the safe link anchor.
     - step: 16
       expectation: Clicking the link creates exactly one browser tab.
     - step: 17
-      expectation: The link opens a single active built-in browser tab targeting the host (native unreachable host shows its trusted error page; the address bar is authoritative).
+      expectation: The link opens a single active built-in browser tab.
     - step: 18
       expectation: The address bar shows the target URL.
     - step: 19
@@ -282,10 +404,12 @@ verification:
     ui_standard:
     - UI-MNU-08
     - UI-OTH-04
-    requirement: The browser link-target preference switches to system in settings, persists, and makes a normal link click dispatch to the system browser exactly once without adding a tab.
+    requirement: The browser link-target preference switches to system in settings, persists, and makes a normal link click dispatch to the system
+      browser exactly once without adding a tab.
     actions:
     - 28
     - 34
+    - 37
     checkpoints:
     - step: 27
       expectation: The initial default target is the built-in browser.
@@ -313,11 +437,12 @@ verification:
     ui_standard:
     - UI-MNU-08
     - UI-MNU-10
-    requirement: Right-click and Shift+F10 expose the shared link menu; a one-shot internal override opens a second browser tab without a system dispatch, and later normal clicks keep the system default.
+    requirement: Right-click and Shift+F10 expose the shared link menu; a one-shot internal override opens a second browser tab without a system
+      dispatch, and later normal clicks keep the system default.
     actions:
-    - 43
     - 47
     - 53
+    - 57
     - 59
     checkpoints:
     - step: 44
@@ -342,7 +467,7 @@ verification:
       expectation: After the single overrides, a normal click still uses the persisted system default.
     - step: 64
       expectation: The system default adds no further browser tabs.
-    - step: 66
+    - step: 61
       expectation: The link dispatch flows leave runtime healthy.
     results:
     - 44
@@ -356,124 +481,155 @@ verification:
     - 58
     - 60
     - 64
-    - 66
+    - 61
   - id: R4
     ui_standard:
     - UI-MNU-08
     - UI-MNU-10
     - UI-OTH-04
-    requirement: With only a mounted detached browser group, opening a controlled Markdown link adds one active tab in that detached window; after reattaching, a link in a mounted main-window local HTML tab opens one active web tab in the same group while keeping the local tab, and the loopback controlled link never requests the origin.
+    requirement: With only a mounted detached browser group, opening a controlled Markdown link adds one active tab in that detached window and
+      preserves the moved 2-tab IDs and order; reattaching restores exactly those 3 tab IDs in order with no placeholder blank tab, then local
+      HTML and its internal link append tabs 4 and 5 while keeping each earlier tab ID and /b at one request.
     actions:
-    - 67
-    - 72
-    - 75
-    - 78
-    - 80
+    - 69
+    - 70
+    - 76
     - 82
-    - 87
-    - 94
-    - 101
-    - 103
-    - 107
+    - 86
+    - 88
+    - 91
+    - 102
     - 110
-    - 111
+    - 116
+    - 122
+    - 129
+    - 132
+    - 133
     checkpoints:
-    - step: 69
-      expectation: The detached browser window is shown with the moved group.
+    - step: 68
+      expectation: Before the move the main window owns exactly two web tabs.
     - step: 71
+      expectation: The detached browser window is shown with the moved group.
+    - step: 73
       expectation: Exactly two tabs were moved into the detached window.
-    - step: 76
+    - step: 75
+      expectation: The moved tabs keep the exact two source tab IDs, order and active state.
+    - step: 80
       expectation: The main window Explorer lists the controlled Markdown document.
-    - step: 77
-      expectation: No controlled /b request reaches the origin before the link click.
-    - step: 79
-      expectation: The controlled Markdown document opens in the main window.
     - step: 81
-      expectation: The shared link context menu offers the internal-browser action.
+      expectation: No controlled /b request reaches the origin before the link click.
     - step: 83
-      expectation: The one-shot internal override sends exactly one /b request to the origin.
+      expectation: The controlled Markdown document opens in the main window.
     - step: 85
-      expectation: Opening the internal link in the detached window leaves the main window Markdown document mounted and intact (it still shows Controlled link).
-    - step: 86
-      expectation: The internal override sends no system-browser open for the controlled URL.
+      expectation: The shared link context menu offers the internal-browser action.
+    - step: 87
+      expectation: The one-shot internal override sends exactly one /b request to the origin.
     - step: 89
-      expectation: The detached window now owns exactly three tabs.
+      expectation: Opening the internal link in the detached window leaves the main window Markdown document mounted and intact.
     - step: 90
-      expectation: Exactly one detached-window tab is active after the link opens.
-    - step: 91
-      expectation: The new active tab shows Page B.
-    - step: 92
-      expectation: The detached address bar shows the controlled /b URL.
+      expectation: The internal override sends no system-browser open for the controlled URL.
     - step: 93
-      expectation: No duplicate /b request arrives after the mounted link opens.
-    - step: 98
-      expectation: Returning to the main window still shows the original Markdown editor.
-    - step: 99
-      expectation: The original controlled Markdown heading is intact.
+      expectation: The detached window now owns exactly three tabs.
+    - step: 94
+      expectation: Exactly one detached-window tab is active after the link opens.
+    - step: 95
+      expectation: The new active tab shows Page B.
+    - step: 96
+      expectation: The detached address bar shows the controlled /b URL.
     - step: 100
-      expectation: The original controlled link is still present in the Markdown editor.
-    - step: 102
-      expectation: The Explorer lists the controlled local HTML document.
-    - step: 106
-      expectation: The controlled local HTML document opens as a local tab in the mounted main window and exactly one local tab exists before the local link is clicked.
+      expectation: Receiving the link keeps the two moved IDs in order and appends the new Page B tab as the active third tab.
+    - step: 98
+      expectation: A quiet interval after the link open produces no duplicate /b request.
+    - step: 101
+      expectation: No duplicate /b request arrives while the link tab is mounted in the detached window.
+    - step: 107
+      expectation: Returning to the main window still shows the original Markdown editor content.
     - step: 108
-      expectation: Clicking the public link inside the local HTML frame opens the parent confirmation dialog.
+      expectation: The original controlled link is still present after reattach.
     - step: 109
-      expectation: The external-link confirmation focuses Cancel initially.
-    - step: 112
-      expectation: Confirming the internal target closes the dialog.
-    - step: 113
-      expectation: The controlled /b URL is requested exactly once in total; clicking the loopback link never reaches the origin.
+      expectation: Reattaching adds no duplicate /b request.
     - step: 114
-      expectation: The mounted main window now owns five tabs (three existing web tabs, the local tab plus the public web tab).
+      expectation: Reattaching restores exactly the same three tab IDs in the same order, with Page B active and no blank placeholder tab.
     - step: 115
+      expectation: The three-tab merged group still owns the single /b request.
+    - step: 125
+      expectation: The controlled local HTML document opens as a local tab in the mounted main window.
+    - step: 127
+      expectation: Opening local HTML preserves the three existing tab IDs in order and appends the local tab as active tab 4 with no blank placeholder.
+    - step: 128
+      expectation: Opening the local tab adds no /b request.
+    - step: 131
+      expectation: The external-link confirmation focuses Cancel initially.
+    - step: 137
+      expectation: Confirming the internal target preserves the four existing tab IDs in order and appends the new active web tab as tab 5 with
+        no blank placeholder.
+    - step: 138
+      expectation: The mounted main window now owns five tabs (three existing web tabs, the local tab plus the public web tab).
+    - step: 139
       expectation: Exactly one main-window tab is active after the local link opens.
-    - step: 116
+    - step: 140
       expectation: The active tab after the local link opens is the new web tab.
-    - step: 117
+    - step: 141
       expectation: The local HTML tab remains alongside the new web tab.
-    - step: 118
+    - step: 142
       expectation: The local HTML link confirmation dispatches no system-browser open.
-    - step: 121
+    - step: 143
       expectation: Mounted-window link opening leaves runtime errors empty.
     results:
-    - 69
+    - 68
     - 71
-    - 76
-    - 77
-    - 79
+    - 73
+    - 75
+    - 80
     - 81
     - 83
     - 85
-    - 86
+    - 87
     - 89
     - 90
-    - 91
-    - 92
     - 93
-    - 98
-    - 99
+    - 94
+    - 95
+    - 96
     - 100
-    - 102
-    - 106
+    - 98
+    - 101
+    - 107
     - 108
     - 109
-    - 112
-    - 113
     - 114
     - 115
-    - 116
-    - 117
-    - 118
-    - 121
+    - 125
+    - 127
+    - 128
+    - 131
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+    - 142
+    - 143
   visual:
   - check: The Markdown table link, shared link menu and link-target radio remain legible in both themes.
     method: manual
     reason: Screenshots support visual review; DOM menu items and dispatch counts own behavior.
   native:
-  - check: In the packaged WebKitGTK shell, the normal link click opens a real browser page and the system target reaches the isolated $BROWSER recorder once per dispatch; native link-target persistence is stored by Core. The appended R06 flow also drives a real detached window and a mounted local HTML link with controlled-origin request counts.
+  - check: In the packaged WebKitGTK shell, the normal link click opens a real browser page and the system target reaches the isolated $BROWSER
+      recorder once per dispatch; native link-target persistence is stored by Core. The appended R06/S07 flow drives real detached/reattached
+      windows, preserves exact tab IDs across move/link/merge/local/internal stages, and checks controlled-origin /b counts.
     method: automated
-    reason: Native assertions use the controlled browser_site origin request log, the isolated $BROWSER/xdg-open recorder and real WebKitGTK windows; browser mode projects the same preferences and stub request counts but cannot certify native window/WebView ownership.
+    reason: Native assertions use request_browser_tabs/assert_browser_tabs over the real shell DOM, the controlled browser_site origin request
+      log, the isolated $BROWSER recorder and real WebKitGTK windows; browser mode projects the same preferences and stub request counts but cannot
+      certify native window/WebView ownership or Core transfer identity.
+  - check: Existing main-window content, user-created blank tabs (including pinned blanks) and detached-window system-close merge are covered
+      by TC-BROWSER-004 R3 and TC-BROWSER-017; the S07 Core transfer tests cover mounted and unmounted main reattach plus rollback.
+    method: manual
+    reason: This case's R4 flow keeps explicit reattach and proves the staged ID/count/order/active/request contract; dirty-document transfer
+      prompts live in native-only TC-BROWSER-004 R3 and clean system-close merge in TC-BROWSER-017, so no 1.5 s auto-merge timing is assumed here.
+      Rust Core tests own exact rollback and placeholder-consumption semantics. Rust browser::tests::placeholder covers unmounted/mounted main
+      reattach, user blank/pinned/edited preservation, rollback and system-close merge; restore::restore_replaces_only_auto_placeholder_and_keeps_user_blanks
+      covers restore.
   - check: mailto:, attachment authorization, relative file links and signed Mail combinations are not part of this case.
     method: manual
     reason: TC-BROWSER-012 and the existing terminal/Markdown cases own those preserved paths.

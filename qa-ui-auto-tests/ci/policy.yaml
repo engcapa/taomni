@@ -1548,6 +1548,9 @@ cases:
 - TC-BROWSER-012
 - TC-BROWSER-013
 - TC-BROWSER-014
+- TC-BROWSER-015
+- TC-BROWSER-016
+- TC-BROWSER-017
 - TC-UIC-DLG-browser-data-clear
 - TC-UIC-DLG-browser-local-proxy
 - TC-UIC-DLG-browser-proxy

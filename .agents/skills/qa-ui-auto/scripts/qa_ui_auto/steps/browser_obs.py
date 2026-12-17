@@ -47,6 +47,20 @@ def step_browser_site_click(ctx: StepContext, args: Any) -> None:
     browser_site_click_browser(ctx, args)
 
 
+@verb("record_browser_tabs")
+def step_record_browser_tabs(ctx: StepContext, args: Any) -> None:
+    from ..browser_tab_observations import browser_record
+
+    browser_record(ctx, args)
+
+
+@verb("assert_browser_tabs")
+def step_assert_browser_tabs(ctx: StepContext, args: Any) -> None:
+    from ..browser_tab_observations import browser_assert
+
+    browser_assert(ctx, args)
+
+
 def _native_only(verb_name: str):
     def run(ctx: StepContext, args: Any) -> None:
         if getattr(ctx, "dry_run", False):
@@ -57,6 +71,11 @@ def _native_only(verb_name: str):
         )
 
     return run
+
+
+@verb("browser_site_type")
+def step_browser_site_type(ctx: StepContext, args: Any) -> None:
+    _native_only("browser_site_type")(ctx, args)
 
 
 @verb("assert_site_requests")

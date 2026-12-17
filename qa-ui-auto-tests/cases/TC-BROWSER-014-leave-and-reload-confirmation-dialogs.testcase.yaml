@@ -1,13 +1,11 @@
 id: TC-BROWSER-014
 title: Browser leave and reload confirmation dialogs guard web pages during transfer and close
-description: 'AC-R02 / AC-R05 (browser-mode stub projection). Seeds the browser_site scenario with a guarded
-  /guard page, platformLeaveSupported=true and transferRequiresReload=true. Moving a two-web-tab group opens
-  the shared leave dialog with transfer intent, two reload pages and the guarded source origin; Keep here
-  aborts without opening a detached window, while Move and reload moves the group. Closing the guarded tab
-  opens the same dialog with close intent and the source origin; Cancel keeps the tab, and Close and discard
-  closes only that tab. Native Linux beforeunload probing, unsupported-platform generic warnings and
-  native transfer reload warnings are covered by Rust tests and explicit native checklists; this case
-  claims browser-stub projection only.'
+description: AC-R02 / AC-R05 (browser-mode stub projection; S02). Seeds the browser_site scenario with a guarded /guard page, platformLeaveSupported=true
+  and transferRequiresReload=true. Moving a two-web-tab group opens the shared leave dialog with transfer intent, two reload pages and the guarded
+  source origin; Keep here aborts without opening a detached window, while Move and reload moves the group. Closing the guarded tab by its close
+  button or middle-click opens the same dialog with close intent and the source origin; Cancel keeps the tab, and Close and discard closes only
+  that tab. Unsupported-platform conservative generic warnings (Windows/macOS semantics) are projected by TC-BROWSER-015; real Linux beforeunload
+  probing with OS form input is covered by native-only TC-BROWSER-016. This case claims browser-stub dialog projection only.
 modes:
 - browser
 covers:
@@ -128,6 +126,22 @@ steps:
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Guarded Form
+- middle_click: '[data-testid="browser-tab"][data-active="true"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-intent
+    equals: close
+- assert_visible: '[data-testid="browser-leave-sources"]'
+- assert_visible: '[data-testid="browser-leave-source"]'
+- click: '[data-testid="browser-leave-cancel"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Guarded Form
 - click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
 - wait_for: '[data-testid="browser-leave-dialog"]'
 - click: '[data-testid="browser-leave-confirm"]'
@@ -152,7 +166,8 @@ verification:
     - UI-DLG-10
     - UI-DST-02
     - UI-WIN-02
-    requirement: Moving a two-web-tab group with a guarded page warns about reloading pages and lists the guarded source; Keep here cancels without opening a detached window, while Move and reload moves the group.
+    requirement: Moving a two-web-tab group with a guarded page warns about reloading pages and lists the guarded source; Keep here cancels without
+      opening a detached window, while Move and reload moves the group.
     actions:
     - 14
     - 23
@@ -212,13 +227,16 @@ verification:
     - UI-DLG-04
     - UI-DLG-10
     - UI-DST-02
-    requirement: Closing a guarded web tab asks for leave confirmation with its source listed; Cancel keeps the tab, and Close and discard closes only that tab.
+    requirement: Closing a guarded web tab by its close button or middle-click asks for leave confirmation with its source listed; Cancel keeps
+      the tab, and Close and discard closes only that tab.
     actions:
     - 40
     - 42
     - 49
     - 53
-    - 55
+    - 58
+    - 62
+    - 64
     checkpoints:
     - step: 41
       expectation: Selecting the guarded tab shows its page.
@@ -240,11 +258,25 @@ verification:
       expectation: Cancelling keeps both tabs in the browser group.
     - step: 52
       expectation: Cancelling keeps the guarded page active.
+    - step: 54
+      expectation: Middle-clicking the guarded tab opens the same close leave dialog.
+    - step: 55
+      expectation: The middle-click leave dialog metadata marks a close intent.
     - step: 56
-      expectation: Confirming Close and discard closes the leave dialog.
+      expectation: The middle-click leave dialog lists the guarded source.
     - step: 57
+      expectation: The guarded source entry is rendered for the middle-click close.
+    - step: 59
+      expectation: Cancelling the middle-click close dismisses the leave dialog.
+    - step: 60
+      expectation: Cancelling the middle-click close keeps both tabs.
+    - step: 61
+      expectation: Cancelling the middle-click close keeps the guarded tab active.
+    - step: 65
+      expectation: Confirming Close and discard closes the leave dialog.
+    - step: 66
       expectation: Only the guarded tab is closed.
-    - step: 58
+    - step: 67
       expectation: The remaining Page A tab becomes active.
     results:
     - 41
@@ -257,14 +289,25 @@ verification:
     - 50
     - 51
     - 52
+    - 54
+    - 55
     - 56
     - 57
-    - 58
+    - 59
+    - 60
+    - 61
+    - 65
+    - 66
+    - 67
   visual:
   - check: Leave/reload dialog title, source list and footer actions remain legible in both themes.
     method: manual
     reason: Screenshot supports visual review; dialog metadata and tab state own behavioral assertions.
   native:
-  - check: Linux beforeunload leave probe, Windows/macOS unsupported-platform generic warning, non-live transfer reload warning and blocked-commit re-prompting.
+  - check: Linux beforeunload leave probe, Windows/macOS unsupported-platform conservative generic warning, non-live transfer reload warning and
+      blocked-commit re-prompting.
     method: manual
-    reason: This browser-mode case proves the shared dialog/coordinator layout against the honest stub projection (platformLeaveSupported/leave/transferRequiresReload knobs). Linux probe_leave and Core transfer/close guards are covered by Rust tests; hosted Windows/macOS native runs remain unverified locally and are listed as explicit gaps.
+    reason: This browser-mode case proves the shared dialog/coordinator layout against the honest stub projection (platformLeaveSupported/leave/transferRequiresReload
+      knobs). TC-BROWSER-015 projects unsupported-platform generic warnings in browser mode; TC-BROWSER-016 drives real OS form input, WebKitGTK
+      beforeunload probing, cancel content/focus/page-count/request-count checks and one-shot confirm close; Windows/macOS native runs remain
+      explicit gaps.

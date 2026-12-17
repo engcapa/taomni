@@ -21656,6 +21656,10 @@ controls:
   - id: browser-retry
     selector: '[data-testid="browser-retry"]'
     kind: interactive
+  - id: browser-retry-blocked
+    selector: '[data-testid="browser-retry-blocked"]'
+    kind: display
+    optional: true
   - id: browser-settings-modified-links
     selector: '[data-testid="browser-settings-modified-links"]'
     kind: display

@@ -116,6 +116,14 @@ function actionsOf(type: string): BrowserAction[] {
     .filter((action) => action.type === type);
 }
 
+function downloadRow(fileName: string): HTMLElement {
+  const row = screen
+    .getAllByTestId("browser-download-task")
+    .find((item) => item.getAttribute("data-file-name") === fileName);
+  if (!row) throw new Error(`missing download row for ${fileName}`);
+  return row;
+}
+
 describe("browser panels and dialogs", () => {
   beforeEach(() => {
     mocks.apply.mockReset();
@@ -229,6 +237,247 @@ describe("browser panels and dialogs", () => {
     setStore({ downloads: [] });
     render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
     expect(screen.getByTestId("browser-downloads-empty")).toBeInTheDocument();
+  });
+
+  it("downloads: explicit whole-file Retry marks only the chosen task row and keeps the hint after completion and panel reopen", async () => {
+    const slow = task({
+      id: "task-slow",
+      fileName: "slow.bin",
+      targetPath: "/tmp/slow.bin",
+      state: "completed",
+      receivedBytes: 8000,
+      totalBytes: 8000,
+      percent: 100,
+      canPause: false,
+      canCancel: false,
+      canResume: false,
+      canRetry: false,
+      canCleanup: false,
+    });
+    const other = task({
+      id: "task-other",
+      fileName: "other.bin",
+      targetPath: "/tmp/other.bin",
+      state: "restartRequired",
+      restarted: false,
+      receivedBytes: 0,
+      totalBytes: null,
+      percent: null,
+      canPause: false,
+      canCancel: false,
+      canResume: false,
+      canRetry: true,
+      canCleanup: false,
+      error: { code: "SOURCE_CHANGED", retryable: true },
+    });
+    const changedRestart = task({
+      id: "task-changed",
+      fileName: "changed.bin",
+      targetPath: "/tmp/changed.bin",
+      state: "restartRequired",
+      restarted: false,
+      receivedBytes: 0,
+      totalBytes: null,
+      percent: null,
+      canPause: false,
+      canCancel: false,
+      canResume: false,
+      canRetry: true,
+      canCleanup: false,
+      error: { code: "SOURCE_CHANGED", retryable: true },
+    });
+    setStore({ downloads: [changedRestart, other, slow] });
+    let view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(downloadRow("changed.bin")).toHaveAttribute("data-task-id", "task-changed");
+    expect(within(downloadRow("changed.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+    expect(within(downloadRow("other.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+
+    // Retry is scoped to the clicked task row, not any restartRequired row.
+    fireEvent.click(within(downloadRow("changed.bin")).getByTestId("browser-download-retry"));
+    await waitFor(() => expect(actionsOf("download.retry")[0]).toMatchObject({ taskId: "task-changed" }));
+
+    // The backend snapshot now carries restarted=true while downloading; a
+    // closed and reopened panel (unmount/remount) must show the hint on that row.
+    const changedDownloading = task({
+      id: "task-changed",
+      fileName: "changed.bin",
+      targetPath: "/tmp/changed.bin",
+      state: "downloading",
+      restarted: true,
+      receivedBytes: 1024,
+      totalBytes: 12000,
+      percent: 8.5,
+      canPause: true,
+      canCancel: true,
+      canResume: false,
+      canRetry: false,
+      canCleanup: false,
+    });
+    view.unmount();
+    setStore({ downloads: [changedDownloading, other, slow] });
+    view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(within(downloadRow("changed.bin")).getByTestId("browser-download-restarted")).toBeInTheDocument();
+    expect(within(downloadRow("other.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+    expect(within(downloadRow("slow.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+
+    // Completion and another reopen keep the per-task hint and never leak it
+    // to the untouched restartRequired row.
+    const changedDone = task({
+      id: "task-changed",
+      fileName: "changed.bin",
+      targetPath: "/tmp/changed.bin",
+      state: "completed",
+      restarted: true,
+      receivedBytes: 12000,
+      totalBytes: 12000,
+      percent: 100,
+      canPause: false,
+      canCancel: false,
+      canResume: false,
+      canRetry: false,
+      canCleanup: false,
+    });
+    view.unmount();
+    setStore({ downloads: [changedDone, other, slow] });
+    view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    const doneRow = downloadRow("changed.bin");
+    expect(doneRow).toHaveAttribute("data-state", "completed");
+    expect(within(doneRow).getByTestId("browser-download-restarted")).toBeInTheDocument();
+    expect(within(downloadRow("other.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+    expect(within(downloadRow("slow.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+    view.unmount();
+  });
+
+  it("downloads: Range-ignored 200 full restart hint stays on the slow-changed row across panel reopen", () => {
+    const slowNormal = task({
+      id: "task-slow",
+      fileName: "slow.bin",
+      targetPath: "/tmp/slow.bin",
+      state: "completed",
+      restarted: false,
+      receivedBytes: 8000,
+      totalBytes: 8000,
+      percent: 100,
+      canPause: false,
+      canCancel: false,
+      canResume: false,
+      canRetry: false,
+      canCleanup: false,
+    });
+    const slowChangedDownloading = task({
+      id: "task-slow-changed",
+      fileName: "slow-changed.bin",
+      targetPath: "/tmp/slow-changed.bin",
+      state: "downloading",
+      restarted: true,
+      receivedBytes: 2048,
+      totalBytes: 9000,
+      percent: 22.8,
+      canPause: true,
+      canCancel: true,
+      canResume: false,
+      canRetry: false,
+      canCleanup: false,
+    });
+    setStore({ downloads: [slowChangedDownloading, slowNormal] });
+    let view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(within(downloadRow("slow-changed.bin")).getByTestId("browser-download-restarted")).toBeInTheDocument();
+    expect(within(downloadRow("slow.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+
+    // Closing and reopening the panel while the restarted transfer runs.
+    view.unmount();
+    view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(within(downloadRow("slow-changed.bin")).getByTestId("browser-download-restarted")).toBeInTheDocument();
+    expect(within(downloadRow("slow.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+
+    // The full 200 restart completes with the new representation; another
+    // reopen still renders the hint on the completed row only.
+    view.unmount();
+    setStore({
+      downloads: [
+        task({
+          id: "task-slow-changed",
+          fileName: "slow-changed.bin",
+          targetPath: "/tmp/slow-changed.bin",
+          state: "completed",
+          restarted: true,
+          receivedBytes: 9000,
+          totalBytes: 9000,
+          percent: 100,
+          canPause: false,
+          canCancel: false,
+          canResume: false,
+          canRetry: false,
+          canCleanup: false,
+        }),
+        slowNormal,
+      ],
+    });
+    view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(downloadRow("slow-changed.bin")).toHaveAttribute("data-state", "completed");
+    expect(within(downloadRow("slow-changed.bin")).getByTestId("browser-download-restarted")).toBeInTheDocument();
+    expect(within(downloadRow("slow.bin")).queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+    view.unmount();
+  });
+
+  it("downloads: normal first download, 206 resume and local publish-only retry never show the restart hint", async () => {
+    const normalDownloading = task({
+      id: "task-normal",
+      fileName: "normal.bin",
+      targetPath: "/tmp/normal.bin",
+      state: "downloading",
+      restarted: false,
+    });
+    const publishFailed = task({
+      id: "task-publish",
+      fileName: "publish.bin",
+      targetPath: "/tmp/publish.bin",
+      state: "failed",
+      restarted: false,
+      receivedBytes: 12000,
+      totalBytes: 12000,
+      percent: 100,
+      canPause: false,
+      canCancel: false,
+      canResume: false,
+      canRetry: true,
+      canCleanup: true,
+      error: { code: "OVERWRITE_REQUIRED", retryable: true },
+    });
+    setStore({ downloads: [normalDownloading, publishFailed] });
+    let view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(screen.queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+
+    fireEvent.click(within(downloadRow("publish.bin")).getByTestId("browser-download-retry"));
+    await waitFor(() => expect(actionsOf("download.retry")[0]).toMatchObject({ taskId: "task-publish" }));
+
+    // Local publish-only retry completes from the verified partial (no network
+    // restart), so neither row may show the restart hint.
+    view.unmount();
+    setStore({
+      downloads: [
+        task({
+          ...normalDownloading,
+          state: "completed",
+          receivedBytes: 8000,
+          totalBytes: 8000,
+          percent: 100,
+          canPause: false,
+          canCancel: false,
+        }),
+        task({
+          ...publishFailed,
+          state: "completed",
+          restarted: false,
+          error: undefined,
+          canRetry: false,
+          canCleanup: false,
+        }),
+      ],
+    });
+    view = render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(screen.queryByTestId("browser-download-restarted")).not.toBeInTheDocument();
+    view.unmount();
   });
 
   it("bookmarks: opens, edits, removes with undo and handles empty/error states", async () => {

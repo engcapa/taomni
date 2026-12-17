@@ -18,6 +18,7 @@
 //!   route is applied (`route-unset`) or while blocked (`network-blocked`).
 
 mod admission;
+mod downloads;
 mod environment;
 mod handlers;
 mod ops;
@@ -27,7 +28,9 @@ mod view;
 use super::decide::{WindowLayout, clamp_zoom};
 use super::proxy::{UpstreamKind, UpstreamProxy};
 use super::site::SitePaths;
-use crate::browser::driver::{DriverEvent, DriverSink, LeaveProtection, ViewSpec};
+use crate::browser::driver::{
+    DriverEvent, DriverSink, LeaveProbeOutcome, LeaveProtection, ViewSpec,
+};
 use crate::browser::model::{
     BrowserError, BrowserRect, CapabilityLimitation, Caps, EngineDownloadState,
     EngineDownloadStatus, ErrorCode,
@@ -307,16 +310,6 @@ impl PlatformDriver {
         let find_supported = environment::supports_find(&inner.engine);
         let mut limitations = vec![
             CapabilityLimitation {
-                capability: "download-native-response".into(),
-                code: "UNSUPPORTED".into(),
-                detail_id: "download-managed-get-only".into(),
-            },
-            CapabilityLimitation {
-                capability: "download-engine-managed".into(),
-                code: "UNSUPPORTED".into(),
-                detail_id: "engine-managed-download-unavailable".into(),
-            },
-            CapabilityLimitation {
                 capability: "proxy-auth".into(),
                 code: "UNSUPPORTED".into(),
                 detail_id: "windows-proxy-auth-unavailable".into(),
@@ -345,7 +338,7 @@ impl PlatformDriver {
             persistent_sites: true,
             live_move: true,
             find: find_supported,
-            download_kinds: vec!["managed-get".into()],
+            download_kinds: vec!["managed-get".into(), "native-response".into()],
             engine: inner.engine.clone(),
             limitations,
         }
@@ -429,27 +422,50 @@ impl PlatformDriver {
 
     pub fn engine_download_status(
         &self,
-        _transfer_id: &str,
+        transfer_id: &str,
     ) -> Result<EngineDownloadStatus, BrowserError> {
-        // This adapter never owns an engine-managed transfer: downloads are
-        // cancelled at interception and fulfilled by Core's managed client.
-        Ok(EngineDownloadStatus {
-            state: EngineDownloadState::Unknown,
-            received_bytes: 0,
-            total_bytes: None,
-            failure: None,
+        let Some(app) = self.inner.app() else {
+            return Ok(EngineDownloadStatus {
+                state: EngineDownloadState::Unknown,
+                received_bytes: 0,
+                total_bytes: None,
+                failure: None,
+            });
+        };
+        let id = transfer_id.to_string();
+        dispatch_app(&app, self.inner.clone(), move || {
+            Ok(downloads::engine_status(&id))
         })
     }
 
-    pub fn cancel_engine_download(&self, _transfer_id: &str) -> Result<(), BrowserError> {
+    pub fn cancel_engine_download(&self, transfer_id: &str) -> Result<(), BrowserError> {
+        let Some(app) = self.inner.app() else {
+            return Ok(());
+        };
+        let id = transfer_id.to_string();
+        dispatch_app(&app, self.inner.clone(), move || {
+            downloads::engine_cancel(&id);
+            Ok(())
+        })?;
         Ok(())
     }
 
     pub fn probe_leave(&self, _tab_ids: &[String]) -> Result<Vec<LeaveProtection>, BrowserError> {
         // WebView2 has no non-destructive way to raise a real `beforeunload`
         // dialog: closing or navigating would destroy page state. Never fake
-        // a synthetic-event heuristic; Core falls back safely.
+        // a synthetic-event heuristic; Core asks for explicit confirmation.
         Err(BrowserError::new(ErrorCode::Unavailable, false).detail("leave-probe-unsupported"))
+    }
+
+    /// Every loaded page is `Unknown` on this platform; Core promotes them to
+    /// explicit impact-confirmation targets instead of assuming they are safe.
+    pub fn probe_leave_outcome(
+        &self,
+        tab_ids: &[String],
+    ) -> Result<LeaveProbeOutcome, BrowserError> {
+        Ok(LeaveProbeOutcome::Unknown {
+            tab_ids: tab_ids.to_vec(),
+        })
     }
 
     pub fn held_views(&self, tab_ids: &[String]) -> Result<Vec<String>, BrowserError> {

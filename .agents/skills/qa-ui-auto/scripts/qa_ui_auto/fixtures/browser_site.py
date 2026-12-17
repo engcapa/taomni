@@ -107,10 +107,11 @@ def _setup(ctx):
         # Browser-mode stub projection for the leave/reload confirmation case:
         # scenario knobs are read by browserStubClose.ts; native mode uses the
         # real Linux beforeunload probe or reports the platform fallback.
-        if ctx.case_id == "TC-BROWSER-014":
+        if ctx.case_id in ("TC-BROWSER-014", "TC-BROWSER-015"):
+            supported = ctx.case_id == "TC-BROWSER-014"
             scenario.update({
                 "leave": [{"url": servers.origin + "/guard", "source": servers.origin}],
-                "platformLeaveSupported": True,
+                "platformLeaveSupported": supported,
                 "transferRequiresReload": True,
             })
         # Fixtures run before the first `open` step; navigate to the app origin
@@ -155,6 +156,7 @@ def _setup(ctx):
             "download": "/download", "noLength": "/download/no-length",
             "htmlDownload": "/download/html", "loginRedirect": "/download/login-redirect",
             "changed": "/download/changing", "slow": "/download/slow",
+            "slowChanged": "/download/slow-changed",
             "range": "/download/range", "probePage": "/probe-page",
             "stream": "/stream", "websocket": "/ws",
             "cookieSet": "/cookie/set", "cookieCheck": "/cookie/check",

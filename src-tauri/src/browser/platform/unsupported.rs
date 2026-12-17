@@ -9,7 +9,7 @@
 //! `window.ipc`, and a WebView2/WKWebView path must be built and verified on
 //! its own target runner before it can be advertised.
 
-use crate::browser::driver::{DriverSink, LeaveProtection, ViewSpec};
+use crate::browser::driver::{DriverSink, LeaveProbeOutcome, LeaveProtection, ViewSpec};
 use crate::browser::model::{
     BrowserError, BrowserRect, Caps, EngineDownloadState, EngineDownloadStatus, ErrorCode,
 };
@@ -84,6 +84,18 @@ impl PlatformDriver {
 
     pub fn probe_leave(&self, _tab_ids: &[String]) -> Result<Vec<LeaveProtection>, BrowserError> {
         Err(BrowserError::new(ErrorCode::Unavailable, false).detail("leave-probe-unsupported"))
+    }
+
+    /// This platform cannot probe `beforeunload` non-destructively, so every
+    /// loaded page is reported as `Unknown` and Core asks for an explicit
+    /// impact confirmation instead of assuming the page is safe to destroy.
+    pub fn probe_leave_outcome(
+        &self,
+        tab_ids: &[String],
+    ) -> Result<LeaveProbeOutcome, BrowserError> {
+        Ok(LeaveProbeOutcome::Unknown {
+            tab_ids: tab_ids.to_vec(),
+        })
     }
 
     pub fn held_views(&self, _tab_ids: &[String]) -> Result<Vec<String>, BrowserError> {

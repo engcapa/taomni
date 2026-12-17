@@ -610,6 +610,7 @@ pub(super) fn destroy_window_main(inner: &Arc<PlatformInner>, label: &str) {
 }
 
 pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), BrowserError> {
+    super::downloads::engine_cancel_all();
     for entry in state::drain_driver(inner.id) {
         destroy_entry(entry);
     }

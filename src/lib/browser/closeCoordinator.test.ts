@@ -1,52 +1,63 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BrowserAction, BrowserSnapshot, BrowserTab } from "../ipc/browser";
-import { documentPathKey } from "../openFile/pathIdentity";
-
-const harness = vi.hoisted(() => ({
-  applyCalls: [] as { action: BrowserAction; baseRevision: number; leaseId: string; epoch: number }[],
-  snapshotResult: null as BrowserSnapshot | null,
-  snapshot: null as BrowserSnapshot | null,
-  guards: new Map<string, {
-    operationId: string;
-    kind: "tab" | "others" | "right" | "all" | "window";
-    anchorTabId?: string;
-    tabIds: string[];
-    revision: number;
-    docs: { tabId: string; path: string; editVersion: number; dirty: boolean; readOnly: boolean; canSave: boolean }[];
-    leave: { tabId: string; source: string }[];
-    platformLeaveSupported: boolean;
-    destructive: boolean;
-  }>(),
-  guardCounter: 0,
-  conflictPrepareOnce: false,
-  conflictCommitOnce: false,
-  failCommitOnce: false,
-  leave: [] as { tabId: string; source: string }[],
-  platformLeaveSupported: true,
-  commitLeaveExtra: [] as { tabId: string; source: string }[],
-  requiresReloadConfirm: false,
-  transferGuards: new Map<string, { transferId: string; tabIds: string[]; requiresReloadConfirm: boolean }>(),
-  transferConfirmBlockedOnce: false,
-  transferConfirmLeave: [] as { tabId: string; source: string }[],
-}));
+import type { BrowserAction } from "../ipc/browser";
+import {
+  actionsOfType,
+  closeHarnessAfterEach,
+  discardMock,
+  harness,
+  localTab,
+  readyTabs,
+  releaseMock,
+  resetCloseHarness,
+  saveMock,
+  seedDoc,
+  snapshotOf,
+  waitForLeave,
+  waitForPrompt,
+  webTab,
+} from "./closeTestSupport";
 
 vi.mock("../ipc/browser", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../ipc/browser")>();
+  type Hooks = import("./closeTestSupport").CloseTestHooks;
+  const hooks = () => (globalThis as unknown as { __closeTestHooks?: Hooks }).__closeTestHooks;
   return {
     ...actual,
     browserApply: vi.fn(async (args: { action: BrowserAction; baseRevision: number; leaseId: string; epoch: number }) => {
-      harness.applyCalls.push({ action: args.action, baseRevision: args.baseRevision, leaseId: args.leaseId, epoch: args.epoch });
-      return fakeApply(args);
+      const current = hooks();
+      if (!current) throw new Error("close test hooks missing");
+      return current.apply(args);
     }),
-    browserSnapshot: vi.fn(async () => harness.snapshotResult),
+    browserSnapshot: vi.fn(async () => hooks()?.snapshot() ?? null),
     browserRelease: vi.fn(async () => undefined),
     listenBrowserChanges: vi.fn(async () => () => undefined),
     listenBrowserOpenRequests: vi.fn(async () => () => undefined),
     listenBrowserPreferences: vi.fn(async () => () => undefined),
+    listenBrowserCommands: vi.fn(async () => () => undefined),
+    browserExitPrepare: vi.fn(async (docs: import("../ipc/browser").LocalDocSnapshot[]) => {
+      const current = hooks();
+      if (!current) throw new Error("close test hooks missing");
+      return current.exitPrepare(docs);
+    }),
+    browserExitCommit: vi.fn(async (operationId: string, decisions: import("../ipc/browser").LocalDocDecision[], confirmedLeave: string[]) => {
+      const current = hooks();
+      if (!current) throw new Error("close test hooks missing");
+      return current.exitCommit(operationId, decisions, confirmedLeave);
+    }),
+    browserExitCancel: vi.fn(async (operationId: string) => {
+      const current = hooks();
+      if (!current) throw new Error("close test hooks missing");
+      return current.exitCancel(operationId);
+    }),
+    listenBrowserExitStatus: vi.fn(async (handler: (event: import("../ipc/browser").BrowserExitStatusEvent) => void) => {
+      hooks()?.registerExitStatus(handler);
+      return () => undefined;
+    }),
+    listenBrowserExitRequests: vi.fn(async () => () => undefined),
   };
 });
 
-import { resetBrowserStoreForTests, useBrowserStore } from "../../stores/browserStore";
+import { useBrowserStore } from "../../stores/browserStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import {
   browserCloseTabIds,
@@ -57,315 +68,16 @@ import {
   prepareBrowserTransfer,
   requestBrowserClose,
   requestBrowserWindowClose,
-  resetBrowserCloseCoordinatorForTests,
   resetBrowserWindowCloseApproval,
   submitBrowserCloseDecision,
   useBrowserClosePromptStore,
   useBrowserLeavePromptStore,
   type BrowserTransferPrepareResult,
 } from "./closeCoordinator";
-import { resetLocalHtmlTransferStateForTests } from "./localHtmlTransferState";
 
-const saveMock = vi.fn<(path: string) => Promise<void>>();
-const discardMock = vi.fn<(path: string) => void>();
-const releaseMock = vi.fn<(path: string) => void>();
+beforeEach(resetCloseHarness);
+afterEach(closeHarnessAfterEach);
 
-function webTab(id: string, order: number, url = `https://example.test/${id}`): BrowserTab {
-  return {
-    id, kind: "web", order, pinned: false, title: `Page ${id}`, committedUrl: url,
-    pendingUrl: null, navId: 1, phase: "ready", canGoBack: false, canGoForward: false, zoom: 1,
-  };
-}
-
-function localTab(id: string, order: number, path: string, local: Partial<NonNullable<BrowserTab["local"]>> = {}): BrowserTab {
-  return {
-    id, kind: "local", order, pinned: false, title: path.split("/").pop() ?? path, committedUrl: null,
-    pendingUrl: null, navId: 1, phase: "ready", canGoBack: false, canGoForward: false, zoom: 1,
-    local: {
-      path, name: path.split("/").pop() ?? path, allowScripts: true, allowNetwork: false,
-      needsOpen: false, documentGeneration: 1, source: "local", ...local,
-    },
-  };
-}
-
-function docFor(path: string, overrides: Record<string, unknown> = {}) {
-  return {
-    key: documentPathKey(path), path, kind: "html", content: "<h1>draft</h1>", savedContent: "<h1>saved</h1>",
-    savedHash: "hash", encoding: "UTF-8", savedEncoding: "UTF-8", bom: false, savedBom: false, eol: "LF", savedEol: "LF",
-    originalLineEndings: [], dirty: true, mtime: 1, size: 10, readOnly: false, loading: false, saving: false,
-    large: false, truncated: false, revision: 3, chunkOffset: 0, nextOffset: 10, eof: true, ...overrides,
-  };
-}
-
-function seedDoc(path: string, overrides: Record<string, unknown> = {}): void {
-  const document = docFor(path, overrides);
-  useDocumentStore.setState((state) => ({ documents: { ...state.documents, [document.key]: document as never } }));
-}
-
-function snapshotOf(tabs: BrowserTab[], activeTabId?: string, revision = 5): BrowserSnapshot {
-  return {
-    revision,
-    group: { id: "group-main", windowLabel: "main", activeTabId: activeTabId ?? tabs[0]?.id ?? null, tabs },
-    pendingRestore: null, downloads: [], offers: [], decisions: [],
-  };
-}
-
-function readyTabs(tabs: BrowserTab[], options: { activeTabId?: string; revision?: number; epoch?: number; leaseId?: string } = {}): BrowserSnapshot {
-  const revision = options.revision ?? 5;
-  const snapshot = snapshotOf(tabs, options.activeTabId, revision);
-  harness.snapshot = snapshot;
-  useBrowserStore.setState({
-    status: "ready",
-    mountId: "browser-mount-main-1",
-    leaseId: options.leaseId ?? "lease-1",
-    epoch: options.epoch ?? 7,
-    groupId: "group-main",
-    windowLabel: "main",
-    revision,
-    snapshot,
-    notices: [],
-    transfer: null,
-  });
-  return snapshot;
-}
-
-function ordered(snapshot: BrowserSnapshot): BrowserTab[] {
-  return [...snapshot.group.tabs].sort((a, b) => a.order - b.order);
-}
-
-function targetIdsFor(kind: string, anchor: string | undefined, snapshot: BrowserSnapshot): string[] {
-  const tabs = ordered(snapshot);
-  if (kind === "window" || kind === "all") return tabs.map((tab) => tab.id);
-  const index = tabs.findIndex((tab) => tab.id === anchor);
-  if (kind === "tab") return anchor ? [anchor] : [];
-  if (kind === "others") return tabs.filter((tab) => tab.id !== anchor).map((tab) => tab.id);
-  return tabs.slice(index + 1).map((tab) => tab.id);
-}
-
-function itemsFor(snapshot: BrowserSnapshot, tabIds: string[], docs: { tabId: string; path: string; editVersion: number; dirty: boolean; readOnly: boolean; canSave: boolean }[]) {
-  return tabIds.map((id, order) => {
-    const tab = snapshot.group.tabs.find((item) => item.id === id)!;
-    const doc = docs.find((entry) => entry.tabId === id);
-    return {
-      tabId: tab.id, kind: tab.kind, title: tab.title, pinned: tab.pinned, order, navId: tab.navId, phase: tab.phase,
-      ...(tab.local ? { local: {
-        path: tab.local.path, name: tab.local.name,
-        ...(tab.local.readOnlyReason ? { readOnlyReason: tab.local.readOnlyReason } : {}),
-        documentGeneration: tab.local.documentGeneration, needsOpen: tab.local.needsOpen,
-        source: tab.local.source, allowNetwork: tab.local.allowNetwork, hasPreview: Boolean(tab.local.preview),
-      } } : {}),
-      ...(doc ? { doc: { path: doc.path, editVersion: doc.editVersion, dirty: doc.dirty, readOnly: doc.readOnly, canSave: doc.canSave } } : {}),
-    };
-  });
-}
-
-function ok(result: unknown, revision = harness.snapshot?.revision ?? 5) {
-  return { accepted: true, revision, result };
-}
-
-async function fakeApply(args: { action: BrowserAction; baseRevision: number; leaseId: string; epoch: number }) {
-  const snapshot = harness.snapshot;
-  if (!snapshot) throw { code: "STALE_OWNER", retryable: false, detailId: "group" };
-  const action = args.action;
-  if (action.type === "close.prepare") {
-    if (harness.conflictPrepareOnce) {
-      harness.conflictPrepareOnce = false;
-      const next = { ...snapshot, revision: snapshot.revision + 1 };
-      harness.snapshot = next;
-      harness.snapshotResult = next;
-      return { accepted: false, revision: next.revision };
-    }
-    const tabIds = targetIdsFor(action.kind, action.tabId, snapshot);
-    const localTabs = tabIds.map((id) => snapshot.group.tabs.find((tab) => tab.id === id)!).filter((tab) => tab.kind === "local");
-    for (const tab of localTabs) {
-      const entries = action.docs.filter((doc) => doc.tabId === tab.id);
-      if (entries.length === 0) throw { code: "POLICY_DENIED", retryable: false, detailId: "close-doc-missing" };
-      if (entries.length > 1) throw { code: "POLICY_DENIED", retryable: false, detailId: "close-doc-duplicate" };
-      if (entries[0].path !== tab.local!.path) throw { code: "POLICY_DENIED", retryable: false, detailId: "close-doc-path" };
-      if (Boolean(entries[0].readOnly) !== Boolean(tab.local!.readOnlyReason)) {
-        throw { code: "POLICY_DENIED", retryable: false, detailId: "close-doc-readonly" };
-      }
-    }
-    if (action.docs.length !== localTabs.length) throw { code: "POLICY_DENIED", retryable: false, detailId: "close-doc-target" };
-    const docs = action.docs.map((doc) => ({
-      tabId: doc.tabId, path: doc.path, editVersion: doc.editVersion ?? 0,
-      dirty: Boolean(doc.dirty), readOnly: Boolean(doc.readOnly), canSave: !doc.readOnly,
-    }));
-    const operationId = `op-${++harness.guardCounter}`;
-    const leave = harness.leave.filter((item) => tabIds.includes(item.tabId));
-    const destructive = action.kind === "window" ? harness.snapshot?.group.windowLabel === "main" : true;
-    harness.guards.set(operationId, {
-      operationId, kind: action.kind, anchorTabId: action.tabId, tabIds, revision: snapshot.revision,
-      docs, leave, platformLeaveSupported: harness.platformLeaveSupported, destructive,
-    });
-    return ok({
-      operationId, kind: action.kind, target: action.kind === "window" ? "window" : "close",
-      ownerWindow: snapshot.group.windowLabel, groupId: snapshot.group.id, revision: snapshot.revision,
-      tabIds, items: itemsFor(snapshot, tabIds, docs), dirty: docs.filter((doc) => doc.dirty),
-      leave, platformLeaveSupported: harness.platformLeaveSupported, destructive,
-    });
-  }
-  if (action.type === "close.commit") {
-    const guard = harness.guards.get(action.operationId);
-    if (!guard) throw { code: "STALE_OWNER", retryable: false, detailId: "close-stale" };
-    if (harness.conflictCommitOnce) {
-      harness.conflictCommitOnce = false;
-      harness.guards.delete(action.operationId);
-      const next = { ...snapshot, revision: snapshot.revision + 1 };
-      harness.snapshot = next;
-      harness.snapshotResult = next;
-      throw { code: "STALE_OWNER", retryable: false, detailId: "close-stale" };
-    }
-    if (harness.failCommitOnce) {
-      harness.failCommitOnce = false;
-      harness.guards.delete(action.operationId);
-      throw { code: "UNAVAILABLE", retryable: true, detailId: "commit-failed" };
-    }
-    if (snapshot.revision !== guard.revision) {
-      harness.guards.delete(action.operationId);
-      throw { code: "STALE_OWNER", retryable: false, detailId: "close-stale" };
-    }
-    const extra = harness.commitLeaveExtra.filter((item) => !action.confirmedLeave?.includes(item.tabId));
-    const allLeave = [...guard.leave, ...harness.commitLeaveExtra];
-    if (allLeave.length > 0 && (extra.length > 0 || guard.leave.some((item) => !action.confirmedLeave?.includes(item.tabId)))) {
-      return ok({
-        operationId: action.operationId, cancelled: false, blocked: true, mode: "leave-required",
-        leave: allLeave, platformLeaveSupported: harness.platformLeaveSupported,
-        closedTabs: [], activeTabId: snapshot.group.activeTabId, merged: false, closing: false,
-      });
-    }
-    const decisions = action.decisions ?? [];
-    if (decisions.some((decision) => decision.decision === "cancelled")) {
-      harness.guards.delete(action.operationId);
-      return ok({ operationId: action.operationId, cancelled: true, blocked: false, mode: "cancelled", closedTabs: [], activeTabId: snapshot.group.activeTabId, merged: false, closing: false });
-    }
-    const seen = new Set(decisions.map((decision) => decision.tabId));
-    if (guard.docs.some((doc) => doc.dirty && !seen.has(doc.tabId))) {
-      throw { code: "POLICY_DENIED", retryable: false, detailId: "close-decision-missing" };
-    }
-    harness.guards.delete(action.operationId);
-    if (guard.kind === "window") {
-      return ok({ operationId: action.operationId, cancelled: false, blocked: false, mode: "confirmed", closedTabs: [], activeTabId: snapshot.group.activeTabId, merged: false, closing: false });
-    }
-    return ok({
-      operationId: action.operationId, cancelled: false, blocked: false, mode: "closed",
-      closedTabs: guard.tabIds, activeTabId: null, merged: false, closing: false,
-    });
-  }
-  if (action.type === "close.cancel") {
-    const existed = harness.guards.delete(action.operationId);
-    return ok({ operationId: action.operationId, cancelled: true, already: !existed, closedTabs: [] });
-  }
-  if (action.type === "transfer.prepare") {
-    const tabIds = action.tabIds;
-    const docs = action.docs ?? [];
-    const localTabs = tabIds.map((id) => snapshot.group.tabs.find((tab) => tab.id === id)!).filter((tab) => tab.kind === "local");
-    for (const tab of localTabs) {
-      const entry = docs.find((doc) => doc.tabId === tab.id);
-      if (!entry) throw { code: "POLICY_DENIED", retryable: false, detailId: "transfer-doc-missing" };
-      if (Boolean(entry.readOnly) !== Boolean(tab.local!.readOnlyReason)) throw { code: "POLICY_DENIED", retryable: false, detailId: "transfer-doc-readonly" };
-      if (entry.dirty && entry.decision !== "saved" && entry.decision !== "discarded") throw { code: "POLICY_DENIED", retryable: false, detailId: "transfer-doc-decision" };
-    }
-    const transferId = `xfer-${++harness.guardCounter}`;
-    const requiresReloadConfirm = harness.requiresReloadConfirm;
-    const reloadTabIds = requiresReloadConfirm ? tabIds.filter((id) => snapshot.group.tabs.find((tab) => tab.id === id)?.kind === "web") : [];
-    if (requiresReloadConfirm) harness.transferGuards.set(transferId, { transferId, tabIds, requiresReloadConfirm });
-    const frozen = docs.map((doc) => ({ tabId: doc.tabId, path: doc.path, editVersion: doc.editVersion ?? 0, dirty: Boolean(doc.dirty), readOnly: Boolean(doc.readOnly), canSave: !doc.readOnly }));
-    return ok({
-      transferId, operationId: transferId, targetWindow: action.target === "main" ? "main" : "browser-x",
-      targetGroupId: "group-x", target: action.target, tabIds,
-      items: itemsFor(snapshot, tabIds, frozen), dirty: frozen.filter((doc) => doc.dirty),
-      requiresReloadConfirm, reloadTabIds, stayTabIds: [],
-      leave: requiresReloadConfirm ? harness.leave.filter((item) => reloadTabIds.includes(item.tabId)) : [],
-      platformLeaveSupported: harness.platformLeaveSupported, destructive: requiresReloadConfirm,
-    });
-  }
-  if (action.type === "transfer.confirm") {
-    const guard = harness.transferGuards.get(action.transferId);
-    if (!guard) return ok({ transferId: action.transferId, confirmed: true, blocked: false, already: true, committed: true });
-    if (harness.transferConfirmBlockedOnce) {
-      harness.transferConfirmBlockedOnce = false;
-      return ok({ transferId: action.transferId, confirmed: false, blocked: true, leave: harness.transferConfirmLeave, platformLeaveSupported: true, committed: false });
-    }
-    harness.transferGuards.delete(action.transferId);
-    return ok({ transferId: action.transferId, confirmed: true, blocked: false, committed: true });
-  }
-  if (action.type === "transfer.abort") {
-    harness.transferGuards.delete(action.transferId);
-    return ok({ transferId: action.transferId, aborted: true });
-  }
-  return ok(undefined);
-}
-
-function actionsOfType(type: string) {
-  return harness.applyCalls.map((call) => call.action).filter((action) => action.type === type);
-}
-
-async function waitForPrompt(index = 0): Promise<void> {
-  await vi.waitFor(() => {
-    const prompt = useBrowserClosePromptStore.getState();
-    expect(prompt.active).toBe(true);
-    expect(prompt.index).toBe(index);
-  });
-}
-
-async function waitForLeave(): Promise<void> {
-  await vi.waitFor(() => expect(useBrowserLeavePromptStore.getState().active).toBe(true));
-}
-
-beforeEach(() => {
-  resetBrowserStoreForTests();
-  resetBrowserCloseCoordinatorForTests();
-  resetLocalHtmlTransferStateForTests();
-  harness.applyCalls = [];
-  harness.snapshot = null;
-  harness.snapshotResult = null;
-  harness.guards.clear();
-  harness.guardCounter = 0;
-  harness.conflictPrepareOnce = false;
-  harness.conflictCommitOnce = false;
-  harness.failCommitOnce = false;
-  harness.leave = [];
-  harness.platformLeaveSupported = true;
-  harness.commitLeaveExtra = [];
-  harness.requiresReloadConfirm = false;
-  harness.transferGuards.clear();
-  harness.transferConfirmBlockedOnce = false;
-  harness.transferConfirmLeave = [];
-  saveMock.mockReset();
-  discardMock.mockReset();
-  releaseMock.mockReset();
-  useDocumentStore.setState({
-    documents: {},
-    moduleDrafts: {},
-    save: saveMock as never,
-    discard: discardMock as never,
-    release: releaseMock as never,
-  });
-  saveMock.mockImplementation(async (path: string) => {
-    const key = documentPathKey(path);
-    useDocumentStore.setState((state) => {
-      const document = state.documents[key];
-      if (!document) return state;
-      return { documents: { ...state.documents, [key]: { ...document, dirty: false, savedContent: document.content, revision: document.revision + 1 } } };
-    });
-  });
-  discardMock.mockImplementation((path: string) => {
-    const key = documentPathKey(path);
-    useDocumentStore.setState((state) => {
-      const document = state.documents[key];
-      if (!document) return state;
-      return { documents: { ...state.documents, [key]: { ...document, dirty: false, content: document.savedContent, revision: document.revision + 1 } } };
-    });
-  });
-});
-
-afterEach(() => {
-  resetBrowserCloseCoordinatorForTests();
-  resetBrowserStoreForTests();
-  resetLocalHtmlTransferStateForTests();
-  vi.restoreAllMocks();
-});
 describe("browserCloseTabIds and dirty collection", () => {
   it("freezes close candidates in visible tab order for every close command", () => {
     const snapshot = snapshotOf([webTab("a", 0), webTab("b", 1), webTab("c", 2), webTab("d", 3)], "b");
@@ -572,10 +284,18 @@ describe("requestBrowserClose", () => {
     const run = requestBrowserClose("close", { tabId: "local" });
     await waitForPrompt();
     submitBrowserCloseDecision("discard");
+    // The deferred discard survives the stale rejection, so the restarted
+    // preflight re-prompts for the same still-dirty document.
+    await vi.waitFor(() => {
+      expect(actionsOfType("close.prepare")).toHaveLength(2);
+      expect(useBrowserClosePromptStore.getState().active).toBe(true);
+    });
+    expect(actionsOfType("close.commit")).toHaveLength(1);
+    expect(harness.applyCalls.filter((call) => call.action.type === "close.prepare").map((call) => call.baseRevision)).toEqual([5, 6]);
+    submitBrowserCloseDecision("discard");
     await expect(run).resolves.toMatchObject({ closed: true });
-    const prepares = harness.applyCalls.filter((call) => call.action.type === "close.prepare");
-    expect(prepares.map((call) => call.baseRevision)).toEqual([5, 6]);
     expect(actionsOfType("close.commit")).toHaveLength(2);
+    expect(discardMock).toHaveBeenCalledTimes(1);
   });
   it("re-prompts for leave after Core blocks a commit with a newly blocked page", async () => {
     readyTabs([webTab("web", 0)]);

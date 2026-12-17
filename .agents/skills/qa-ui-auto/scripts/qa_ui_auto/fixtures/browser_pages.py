@@ -86,7 +86,7 @@ TARGET_RECTS: dict[str, dict[str, tuple[int, int]]] = {
     "/downloads": {
         "public-download": (16, 66),
         "auth-download": (16, 110),
-        "login-redirect": (16, 154),
+        "login-redirect": (276, 330),
         "nolength": (16, 198),
         "changed": (16, 242),
         "html": (16, 286),
@@ -101,6 +101,8 @@ TARGET_RECTS: dict[str, dict[str, tuple[int, int]]] = {
     },
     "/one-time": {"onetime-download": (16, 66)},
     "/export": {"post-export": (16, 66)},
+    "/guard": {"guard-input": (16, 242)},
+    "/form": {"form-input": (16, 66), "post-submit": (16, 242)},
 }
 
 
@@ -149,6 +151,7 @@ STYLE = (
     "[data-click]{position:fixed;display:flex;align-items:center;justify-content:center;"
     "width:240px;height:36px;box-sizing:border-box;border:1px solid #888;border-radius:4px;"
     "background:#eee;color:#111;text-decoration:none;font:14px sans-serif;cursor:pointer}"
+    "input[data-click]{background:#fff;padding:0 8px;cursor:text}"
 )
 
 
@@ -189,6 +192,13 @@ def _page_rects(page: str) -> dict[str, tuple[int, int]]:
         return {"browser-site-link-onetime": TARGET_RECTS["/one-time"]["onetime-download"]}
     if page == "/export":
         return {"browser-site-post-export": TARGET_RECTS["/export"]["post-export"]}
+    if page == "/guard":
+        return {"browser-site-guard-input": TARGET_RECTS["/guard"]["guard-input"]}
+    if page == "/form":
+        return {
+            "browser-site-form-input": TARGET_RECTS["/form"]["form-input"],
+            "browser-site-form-submit": TARGET_RECTS["/form"]["post-submit"],
+        }
     return {}
 
 
@@ -232,7 +242,7 @@ def home_page(page_path: str, origin: str, nonce: str) -> str:
             + _anchor("browser-site-link-onetime-page", "/one-time", "One-time download page")
             + _anchor("browser-site-link-export-page", "/export", "POST export page")
             + _anchor("browser-site-link-nolength-slow", "/download/no-length?chunks=40&delay_ms=200", "Slow unknown-length download", download=True)
-            + _anchor("browser-site-link-slow-changed", "/download/slow?mode=changed&chunks=36&delay_ms=150", "Changed-validator slow download", download=True)
+            + _anchor("browser-site-link-slow-changed", "/download/slow-changed?chunks=36&delay_ms=150", "Changed-validator slow download", download=True)
             + _anchor("browser-site-link-range-416", "/download/range?mode=416", "Range 416 download", download=True)
             + _anchor("browser-site-link-range-ignore", "/download/range?mode=ignore-range", "Ignored-range download", download=True)
         )
@@ -340,6 +350,7 @@ def page(path: str, origin: str, nonce: str) -> str:
         title, heading, testid = PAGES[route]
         anchors = ""
         script = ""
+        extra = ""
         if route == "/a":
             anchors = _anchor("browser-site-link-b", "/b", "Go to B")
         elif route == "/b":
@@ -375,23 +386,44 @@ def page(path: str, origin: str, nonce: str) -> str:
                 "try{await fetch('/permission-report?nonce='+encodeURIComponent(" + json.dumps(nonce) + ")+'&geo='+geo+'&media='+media)}catch(_){}})();"
             )
         elif route == "/guard":
+            extra = (
+                '<input data-testid="browser-site-guard-input" data-click type="text" '
+                'aria-label="Guarded draft" autocomplete="off">'
+            )
             script = (
-                "window.__QA_GUARD_ARMED=true;"
-                "window.addEventListener('beforeunload',function(event){event.preventDefault();event.returnValue='';});"
+                ";(() => {"
+                "const input=document.querySelector('[data-testid=browser-site-guard-input]');"
+                "if(!input)return;"
+                "const nonce=" + json.dumps(nonce) + ";"
+                "let armed=false;"
+                "const report=(event,extra)=>fetch('/guard-report?event='+event+'&nonce='+encodeURIComponent(nonce)+(extra||''),{cache:'no-store'}).catch(()=>{});"
+                "const arm=()=>{if(armed)return;armed=true;window.__QA_GUARD_ARMED=true;report('armed');"
+                "window.addEventListener('beforeunload',function(event){event.preventDefault();event.returnValue='';});};"
+                "input.addEventListener('input',()=>{arm();report('input','&value='+encodeURIComponent(input.value));});"
+                "input.addEventListener('focus',()=>report('focus'));"
+                "input.addEventListener('blur',()=>report('blur'));"
+                "})();"
+            )
+        elif route == "/form":
+            extra = (
+                '<form method="post" action="http://127.0.0.1:1/browser-post-fail">'
+                '<input data-testid="browser-site-form-input" data-click type="text" name="draft" '
+                'aria-label="Form draft" autocomplete="off">'
+                '<button data-testid="browser-site-form-submit" data-click type="submit">Submit via POST</button>'
+                "</form>"
             )
         elif route == "/cookies":
             script = (
                 "document.cookie='browser_qa_cookie=" + nonce + "; path=/; max-age=3600';"
                 "fetch('/cookie-report?nonce='+encodeURIComponent(" + json.dumps(nonce) + ")+'&cookie='+encodeURIComponent(document.cookie.includes('browser_qa_cookie')?'present':'absent')).catch(()=>{});"
             )
-        extra = ""
         if route == "/search":
             query = parse_qs(urlsplit(path).query).get("q", [""])[0]
             title, heading, testid = "Search Result", "Search Result", "browser-site-search"
             extra = f'<p data-testid="browser-site-search-echo">{query}</p>'
         return (
             f'<!doctype html><html><head><meta charset="utf-8"><title>{title}</title>'
-            f"<style>{STYLE}</style></head>"
+            f"<style>{STYLE}{_rect_css(route)}</style></head>"
             f'<body data-testid="{testid}"><h1 data-testid="browser-site-heading">{heading}</h1>'
             f'{anchors}{extra}<div data-testid="browser-site-isolation-result"></div>'
             f'<div data-testid="browser-site-permissions-result"></div>'

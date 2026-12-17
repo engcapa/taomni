@@ -14,6 +14,7 @@ import {
   defaultBrowserPreferences,
   type BrowserPreferences,
 } from "../../../lib/ipc/browser";
+import { requestLeaveConfirmation } from "../../../lib/browser/closeCoordinator";
 
 export type BrowserPreferencesSaveLabel =
   | "linkTarget"
@@ -63,6 +64,8 @@ type WriteOutcome =
   | { ok: true; preferences: BrowserPreferences }
   | { ok: false; error: string };
 
+type ConfirmationOutcome = WriteOutcome | { ok: false; cancelled: true };
+
 // One serialized write chain per module. A failed save never blocks the next
 // one, and only the newest attempt publishes status (serialization guarantees
 // there is only one in flight at a time).
@@ -80,7 +83,7 @@ function samePreferences(a: BrowserPreferences, b: BrowserPreferences): boolean 
 async function writeWithConflictRetry(
   base: BrowserPreferences,
   mutate: (preferences: BrowserPreferences) => BrowserPreferences,
-): Promise<WriteOutcome> {
+): Promise<ConfirmationOutcome> {
   let latest = base;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let next: BrowserPreferences;
@@ -91,12 +94,33 @@ async function writeWithConflictRetry(
     }
     if (samePreferences(next, latest)) return { ok: true, preferences: latest };
     try {
-      const result = await browserPreferencesWrite(latest.revision, next);
+      let result = await browserPreferencesWrite(latest.revision, next);
+      if (result.leaveRequired) {
+        // Destructive proxy rebuild (S04/S02): confirm the exact live views
+        // before Core blocks old egress or destroys anything. Cancelling keeps
+        // the old config, pages and downloads untouched.
+        const requirement = result.leaveRequired;
+        const confirmed = await requestLeaveConfirmation({
+          intent: "switch",
+          leave: requirement.items,
+          platformLeaveSupported: requirement.platformLeaveSupported,
+          generic: requirement.state === "unknown",
+          reloadCount: requirement.rebuildViews.length,
+        });
+        if (!confirmed) return { ok: false, cancelled: true };
+        result = await browserPreferencesWrite(latest.revision, next, {
+          confirmedLeave: requirement.items.map((item) => item.tabId),
+          leaveToken: requirement.token,
+        });
+      }
       if (result.accepted) {
         return {
           ok: true,
           preferences: result.preferences ?? { ...next, revision: result.revision },
         };
+      }
+      if (result.leaveRequired) {
+        return { ok: false, error: "Browser pages changed while confirming; retry to apply the edit." };
       }
       if (!result.conflict) {
         return { ok: false, error: "The browser preference write was rejected." };
@@ -167,6 +191,10 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
       }
       set({ saving: true, error: null, errorKind: null, justSaved: false, lastFailed: null });
       const outcome = await writeWithConflictRetry(current, mutate);
+      if ("cancelled" in outcome) {
+        set({ saving: false, error: null, errorKind: null, lastFailed: null, justSaved: false });
+        return false;
+      }
       if (outcome.ok) {
         set({
           confirmed: outcome.preferences,

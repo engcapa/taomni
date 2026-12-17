@@ -19,12 +19,15 @@
 //!   closed and reports an explicit limitation.
 
 mod delegates;
+mod downloads;
 mod environment;
 mod state;
 mod view;
 
 use super::decide::{WindowLayout, clamp_zoom};
-use crate::browser::driver::{DriverEvent, DriverSink, LeaveProtection, ViewSpec};
+use crate::browser::driver::{
+    DriverEvent, DriverSink, LeaveProbeOutcome, LeaveProtection, ViewSpec,
+};
 use crate::browser::model::{
     BrowserError, BrowserRect, CapabilityLimitation, Caps, EngineDownloadState,
     EngineDownloadStatus, ErrorCode,
@@ -219,16 +222,6 @@ impl PlatformDriver {
         }
         let mut limitations = vec![
             CapabilityLimitation {
-                capability: "download-native-response".into(),
-                code: "UNSUPPORTED".into(),
-                detail_id: "download-managed-get-only".into(),
-            },
-            CapabilityLimitation {
-                capability: "download-engine-managed".into(),
-                code: "UNSUPPORTED".into(),
-                detail_id: "engine-managed-download-unavailable".into(),
-            },
-            CapabilityLimitation {
                 capability: "proxy-auth".into(),
                 code: "UNSUPPORTED".into(),
                 detail_id: "macos-proxy-auth-unavailable".into(),
@@ -286,7 +279,7 @@ impl PlatformDriver {
             persistent_sites: routes_ok,
             live_move: true,
             find: false,
-            download_kinds: vec!["managed-get".into()],
+            download_kinds: vec!["managed-get".into(), "native-response".into()],
             engine: inner.engine.clone(),
             limitations,
         }
@@ -378,17 +371,29 @@ impl PlatformDriver {
 
     pub fn engine_download_status(
         &self,
-        _transfer_id: &str,
+        transfer_id: &str,
     ) -> Result<EngineDownloadStatus, BrowserError> {
-        Ok(EngineDownloadStatus {
-            state: EngineDownloadState::Unknown,
-            received_bytes: 0,
-            total_bytes: None,
-            failure: None,
-        })
+        let Some(app) = self.inner.app() else {
+            return Ok(EngineDownloadStatus {
+                state: EngineDownloadState::Unknown,
+                received_bytes: 0,
+                total_bytes: None,
+                failure: None,
+            });
+        };
+        let id = transfer_id.to_string();
+        dispatch_main(&app, move || Ok(downloads::engine_status(&id)))
     }
 
-    pub fn cancel_engine_download(&self, _transfer_id: &str) -> Result<(), BrowserError> {
+    pub fn cancel_engine_download(&self, transfer_id: &str) -> Result<(), BrowserError> {
+        let Some(app) = self.inner.app() else {
+            return Ok(());
+        };
+        let id = transfer_id.to_string();
+        dispatch_main(&app, move || {
+            downloads::engine_cancel(&id);
+            Ok(())
+        })?;
         Ok(())
     }
 
@@ -396,6 +401,17 @@ impl PlatformDriver {
         // WKWebView has no non-destructive API that raises the real
         // `beforeunload` confirmation without navigating/closing the page.
         Err(BrowserError::new(ErrorCode::Unavailable, false).detail("leave-probe-unsupported"))
+    }
+
+    /// Every loaded page is `Unknown` on this platform; Core promotes them to
+    /// explicit impact-confirmation targets instead of assuming they are safe.
+    pub fn probe_leave_outcome(
+        &self,
+        tab_ids: &[String],
+    ) -> Result<LeaveProbeOutcome, BrowserError> {
+        Ok(LeaveProbeOutcome::Unknown {
+            tab_ids: tab_ids.to_vec(),
+        })
     }
 
     pub fn held_views(&self, tab_ids: &[String]) -> Result<Vec<String>, BrowserError> {

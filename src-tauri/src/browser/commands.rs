@@ -9,7 +9,7 @@
 use super::model::*;
 use super::preferences::{self, ClearOptions};
 use super::service::{BrowserRuntime, is_trusted_shell_label};
-use super::service_prefs::ClearResult;
+use super::service_prefs::{ClearResult, PreferencesConfirmation};
 use crate::state::AppState;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -135,6 +135,68 @@ pub async fn browser_open(
     .await
 }
 
+/// App-exit preflight entry point (review S03). Unlike `browser_apply` this
+/// does not require a browser lease: the main window may be on Explorer while
+/// hidden browser groups and detached windows still hold edits/pages.
+#[tauri::command]
+pub async fn browser_exit_prepare(
+    app: AppHandle,
+    window: WebviewWindow,
+    docs: Vec<LocalDocSnapshot>,
+) -> Result<BrowserApplyResult, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    if label != "main" {
+        return Err(policy("exit-owner"));
+    }
+    run(app, move |_app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        service.exit_prepare(&docs)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_exit_commit(
+    app: AppHandle,
+    window: WebviewWindow,
+    operation_id: String,
+    decisions: Vec<LocalDocDecision>,
+    confirmed_leave: Vec<String>,
+) -> Result<BrowserApplyResult, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    if label != "main" {
+        return Err(policy("exit-owner"));
+    }
+    run(app, move |_app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        service.exit_commit(&operation_id, &decisions, &confirmed_leave)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_exit_cancel(
+    app: AppHandle,
+    window: WebviewWindow,
+    operation_id: String,
+) -> Result<BrowserApplyResult, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    if label != "main" {
+        return Err(policy("exit-owner"));
+    }
+    run(app, move |_app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        service.exit_cancel(&operation_id)
+    })
+    .await
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn browser_apply(
@@ -248,6 +310,8 @@ pub async fn browser_preferences_write(
     window: WebviewWindow,
     expected_revision: u64,
     preferences: BrowserPreferences,
+    confirmed_leave: Option<Vec<String>>,
+    leave_token: Option<String>,
 ) -> Result<BrowserPreferencesWriteResult, BrowserError> {
     let label = trusted_shell(&app, &window)?;
     let _ = label;
@@ -256,12 +320,17 @@ pub async fn browser_preferences_write(
         runtime.sync_generation();
         let service = runtime.service();
         with_db(state, |db| {
-            service.write_preferences_flow(
+            let confirmation = PreferencesConfirmation {
+                confirmed_leave: confirmed_leave.unwrap_or_default(),
+                leave_token,
+            };
+            service.write_preferences_flow_confirmed(
                 Some(app),
                 db,
                 &state.core.vault,
                 expected_revision,
                 &preferences,
+                &confirmation,
             )
         })
     })
@@ -319,6 +388,9 @@ pub(crate) fn handles(command: &str) -> bool {
         "browser_request_open"
             | "browser_open"
             | "browser_apply"
+            | "browser_exit_prepare"
+            | "browser_exit_commit"
+            | "browser_exit_cancel"
             | "browser_snapshot"
             | "browser_release"
             | "browser_local_grant"
@@ -334,6 +406,9 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_request_open,
         browser_open,
         browser_apply,
+        browser_exit_prepare,
+        browser_exit_commit,
+        browser_exit_cancel,
         browser_snapshot,
         browser_release,
         browser_local_grant,

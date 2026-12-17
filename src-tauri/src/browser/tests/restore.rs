@@ -5,6 +5,7 @@ use crate::browser::paths;
 use crate::browser::service::on_profile_restored;
 
 mod txn;
+mod version_conflict;
 
 #[test]
 fn clean_exit_restore_loads_only_last_active_and_keeps_others_deferred() {
@@ -121,6 +122,92 @@ fn clean_exit_restore_loads_only_last_active_and_keeps_others_deferred() {
     // restored active page (two) adds its own visit at ready.
     assert_eq!(entries.len(), 4);
     assert_eq!(entries[0]["url"], "https://example.org/two");
+}
+
+#[test]
+fn restore_replaces_only_auto_placeholder_and_keeps_user_blanks() {
+    let mut h = Harness::new();
+    let mount = h.open_main();
+    let lease = LeaseRef::from_mount(&mount);
+    let one = h.open_url(&lease, "https://example.org/one", "One");
+    h.exit_clean().unwrap();
+    h.restart();
+
+    let mount = h.open_main();
+    let lease = LeaseRef::from_mount(&mount);
+    let snapshot = h.snapshot("main", &lease);
+    assert!(snapshot.pending_restore.is_some());
+    let placeholder = snapshot.group.tabs[0].id.clone();
+    assert_eq!(snapshot.group.tabs[0].phase, TabPhase::Blank);
+
+    // User-created blank, pinned blank and address-edited blank coexist with
+    // the pending restore prompt.
+    let create_blank = || -> String {
+        h.apply(
+            "main",
+            &lease,
+            BrowserAction::Create {
+                url: None,
+                active: Some(false),
+                pinned: None,
+                background: None,
+            },
+        )
+        .result
+        .unwrap()["tabId"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let user_blank = create_blank();
+    let pinned_blank = create_blank();
+    assert!(
+        h.apply(
+            "main",
+            &lease,
+            BrowserAction::Pin {
+                tab_id: pinned_blank.clone(),
+                pinned: Some(true),
+            },
+        )
+        .accepted
+    );
+    let edited_blank = create_blank();
+    let edited_url = "https://example.org/draft";
+    assert!(
+        h.apply(
+            "main",
+            &lease,
+            BrowserAction::Navigate {
+                tab_id: edited_blank.clone(),
+                url: edited_url.into(),
+            },
+        )
+        .accepted
+    );
+
+    let restored = h.apply("main", &lease, BrowserAction::SessionRestore { generation: None });
+    assert!(restored.accepted);
+    assert_eq!(restored.result.unwrap()["restored"], 1);
+    let snapshot = h.snapshot("main", &lease);
+    let ids: Vec<&str> = snapshot.group.tabs.iter().map(|tab| tab.id.as_str()).collect();
+    assert!(
+        !ids.contains(&placeholder.as_str()),
+        "unused auto placeholder is consumed by restore"
+    );
+    assert!(ids.contains(&user_blank.as_str()), "user-created blank kept");
+    assert!(ids.contains(&pinned_blank.as_str()), "pinned blank kept");
+    assert!(ids.contains(&edited_blank.as_str()), "edited blank kept");
+    assert!(ids.contains(&one.as_str()));
+    assert_eq!(ids.last(), Some(&one.as_str()), "restored page appended");
+    let by_id = |id: &str| snapshot.group.tabs.iter().find(|tab| tab.id == id).unwrap();
+    assert_eq!(by_id(&user_blank).phase, TabPhase::Blank);
+    assert!(by_id(&user_blank).pending_url.is_none());
+    assert!(!by_id(&user_blank).pinned);
+    assert!(by_id(&pinned_blank).pinned);
+    assert_eq!(by_id(&edited_blank).pending_url.as_deref(), Some(edited_url));
+    assert_eq!(by_id(&one).phase, TabPhase::Loading);
+    assert_eq!(snapshot.group.active_tab_id.as_deref(), Some(one.as_str()));
 }
 
 #[test]

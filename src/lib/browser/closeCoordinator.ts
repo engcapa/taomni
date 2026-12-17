@@ -9,10 +9,9 @@
  * guard). Transfer preflight lives in `transferCoordinator.ts`.
  */
 import { documentPathKey } from "../openFile/pathIdentity";
-import { toBrowserError, type BrowserSnapshot, type LocalDocDecision, type LocalDocSnapshot } from "../ipc/browser";
+import { toBrowserError, type LocalDocDecision } from "../ipc/browser";
 import { pushBrowserNotice, useBrowserStore } from "../../stores/browserStore";
 import { useDocumentStore } from "../../stores/documentStore";
-import { viewerReleaseTemp } from "../viewer";
 import {
   beginOperation,
   endOperation,
@@ -38,12 +37,38 @@ import {
   closePrompt,
   decisionError,
   requestLeaveConfirmation,
+  restoreBrowserPageFocus,
   useBrowserClosePromptStore,
   waitForDecision,
   type BrowserCloseIntent,
   type DirtyBrowserDocument,
 } from "./closePromptStore";
-import { resetLocalHtmlTabUiState, retainLocalHtmlForTransfer, stashLocalHtmlTransferUiState } from "./localHtmlTransferState";
+import { retainLocalHtmlForTransfer, stashLocalHtmlTransferUiState } from "./localHtmlTransferState";
+import {
+  applyDiscardIntents,
+  makeDiscardIntent,
+  resetDiscardSettlementForTests,
+  watchDiscardSettlement,
+  type DiscardIntent,
+} from "./closeDiscard";
+import {
+  browserCloseTabIds,
+  collectLocalDocSnapshots,
+  collectLocalResources,
+  releaseClosedLocalResources,
+  remainingLocalKeys,
+} from "./closeResources";
+import { queueExitDiscardIntents, resetExitCoordinatorForTests } from "./exitCoordinator";
+export { browserCloseTabIds, collectDirtyLocalDocuments } from "./closeResources";
+export {
+  cancelBrowserExitDiscards,
+  finalizeBrowserExit,
+  finalizeBrowserExitDiscards,
+  guardBrowserCloseBeforeExit,
+  handleBrowserExitRequest,
+  handleBrowserExitStatus,
+  releaseBrowserExitGuard,
+} from "./exitCoordinator";
 
 export type {
   BrowserCloseKind,
@@ -60,7 +85,14 @@ export type {
   BrowserTransferConfirmResult,
 } from "./closeProtocol";
 export type { BrowserCloseIntent, DirtyBrowserDocument, BrowserClosePromptError, BrowserClosePromptState } from "./closePromptStore";
-export { submitBrowserCloseDecision, submitBrowserLeaveDecision, useBrowserClosePromptStore, useBrowserLeavePromptStore } from "./closePromptStore";
+export {
+  closeLeavePrompt,
+  requestLeaveConfirmation,
+  submitBrowserCloseDecision,
+  submitBrowserLeaveDecision,
+  useBrowserClosePromptStore,
+  useBrowserLeavePromptStore,
+} from "./closePromptStore";
 export { prepareBrowserTransfer, confirmBrowserTransfer } from "./transferCoordinator";
 
 interface CloseContext {
@@ -75,7 +107,6 @@ const PREPARE_ATTEMPTS = 4;
 
 let windowCloseApproved = false;
 let windowCloseRetentionRelease: (() => void) | null = null;
-
 function legacyKindOf(coreKind: CoreCloseKind): BrowserCloseKind {
   if (coreKind === "tab") return "close";
   if (coreKind === "others") return "closeOthers";
@@ -84,81 +115,11 @@ function legacyKindOf(coreKind: CoreCloseKind): BrowserCloseKind {
 }
 
 /** Candidate tab ids to close for a command, in visible tab order. */
-export function browserCloseTabIds(
-  kind: BrowserCloseKind,
-  anchorTabId: string | undefined,
-  snapshot: BrowserSnapshot,
-): string[] | null {
-  const tabs = orderedTabs(snapshot);
-  if (kind === "closeAll") return tabs.map((tab) => tab.id);
-  if (kind === "close") {
-    const tab = tabs.find((item) => item.id === anchorTabId);
-    return tab ? [tab.id] : null;
-  }
-  const index = tabs.findIndex((item) => item.id === anchorTabId);
-  if (index < 0) return null;
-  if (kind === "closeOthers") return tabs.filter((_, position) => position !== index).map((tab) => tab.id);
-  return tabs.slice(index + 1).map((tab) => tab.id);
-}
 
-/** Dirty local documents for a tab set (deduped by canonical path). */
-export function collectDirtyLocalDocuments(
-  tabIds: readonly string[],
-  snapshot: BrowserSnapshot | null = useBrowserStore.getState().snapshot,
-): DirtyBrowserDocument[] {
-  if (!snapshot) return [];
-  const wanted = new Set(tabIds);
-  const documents = useDocumentStore.getState().documents;
-  const seen = new Set<string>();
-  const dirty: DirtyBrowserDocument[] = [];
-  for (const tab of orderedTabs(snapshot)) {
-    if (!wanted.has(tab.id) || tab.kind !== "local") continue;
-    const local = tab.local;
-    if (!local?.path) continue;
-    const key = documentPathKey(local.path);
-    if (seen.has(key)) continue;
-    const document = documents[key];
-    if (!document?.dirty) continue;
-    seen.add(key);
-    const readOnlyReason = local.readOnlyReason ?? document.readOnlyReason;
-    dirty.push({
-      tabId: tab.id,
-      tabIds: [tab.id],
-      path: local.path,
-      key,
-      name: local.name || local.path,
-      editVersion: document.revision,
-      readOnly: Boolean(readOnlyReason || document.readOnly),
-      canSave: !readOnlyReason && !document.readOnly,
-      ...(readOnlyReason ? { readOnlyReason } : {}),
-      conflict: Boolean(document.external),
-      source: local.source,
-    });
-  }
-  return dirty;
-}
-
-/** One shell document snapshot per target local tab (never missing). */
-function collectLocalDocSnapshots(tabIds: readonly string[], snapshot: BrowserSnapshot): LocalDocSnapshot[] {
-  const wanted = new Set(tabIds);
-  const documents = useDocumentStore.getState().documents;
-  const docs: LocalDocSnapshot[] = [];
-  for (const tab of orderedTabs(snapshot)) {
-    if (!wanted.has(tab.id) || tab.kind !== "local" || !tab.local) continue;
-    const document = documents[documentPathKey(tab.local.path)];
-    docs.push({
-      tabId: tab.id,
-      path: tab.local.path,
-      editVersion: document?.revision ?? 0,
-      dirty: Boolean(document?.dirty),
-      readOnly: Boolean(tab.local.readOnlyReason),
-      decision: "none",
-    });
-  }
-  return docs;
-}
-
-function currentDirtyFor(prepared: CoreClosePrepareResult): ExpectedDirty[] {
+function currentDirtyFor(
+  prepared: CoreClosePrepareResult,
+  pendingDiscards: ReadonlyMap<string, number> = new Map(),
+): ExpectedDirty[] {
   const documents = useDocumentStore.getState().documents;
   const result: ExpectedDirty[] = [];
   for (const item of prepared.items) {
@@ -166,6 +127,10 @@ function currentDirtyFor(prepared: CoreClosePrepareResult): ExpectedDirty[] {
     const key = documentPathKey(item.local.path);
     const document = documents[key];
     if (!document?.dirty) continue;
+    // A discard choice is only an intent until the operation commits; while
+    // it is pending at the same frozen version the still-dirty document counts
+    // as resolved. A newer version drops the exemption and invalidates the run.
+    if (pendingDiscards.get(key) === document.revision) continue;
     result.push({ tabId: item.tabId, key, editVersion: document.revision, conflict: Boolean(document.external) });
   }
   return result;
@@ -199,6 +164,7 @@ function validatePreparedClose(
   ctx: CloseContext,
   entries: readonly DirtyBrowserDocument[],
   index: number,
+  pendingDiscards: ReadonlyMap<string, number> = new Map(),
 ): "ok" | "changed" | "unavailable" {
   const state = useBrowserStore.getState();
   if (
@@ -222,10 +188,10 @@ function validatePreparedClose(
     if (!tab || tab.kind !== item.kind || tab.navId !== item.navId) return "changed";
     if (item.local && (tab.kind !== "local" || !tab.local || tab.local.path !== item.local.path)) return "changed";
   }
-  return sameDirty(currentDirtyFor(ctx.prepared), expectedDirtyFor(entries, index, ctx.prepared)) ? "ok" : "changed";
+  return sameDirty(currentDirtyFor(ctx.prepared, pendingDiscards), expectedDirtyFor(entries, index, ctx.prepared)) ? "ok" : "changed";
 }
 
-function buildPromptEntries(prepared: CoreClosePrepareResult): DirtyBrowserDocument[] {
+export function buildPromptEntries(prepared: CoreClosePrepareResult): DirtyBrowserDocument[] {
   const items = new Map(prepared.items.map((item) => [item.tabId, item] as const));
   const documents = useDocumentStore.getState().documents;
   const groups = new Map<string, DirtyBrowserDocument>();
@@ -260,17 +226,11 @@ function buildPromptEntries(prepared: CoreClosePrepareResult): DirtyBrowserDocum
 
 async function resolveCloseLeave(
   ctx: CloseContext,
-  coreKind: CoreCloseKind,
   intent: BrowserCloseIntent,
 ): Promise<{ ok: true; confirmedLeave: string[] } | { ok: false }> {
   const prepared = ctx.prepared;
   const leave = prepared.leave ?? [];
-  const batch = coreKind === "others" || coreKind === "right" || coreKind === "all" || coreKind === "window";
-  const generic = leave.length === 0
-    && Boolean(prepared.destructive)
-    && !prepared.platformLeaveSupported
-    && batch
-    && prepared.items.some((item) => item.kind === "web");
+  const generic = needsGenericImpactWarning(prepared);
   if (leave.length === 0 && !generic) return { ok: true, confirmedLeave: [] };
   const confirmed = await requestLeaveConfirmation({
     intent,
@@ -283,19 +243,45 @@ async function resolveCloseLeave(
   return { ok: true, confirmedLeave: leave.map((item) => item.tabId) };
 }
 
-async function confirmCommitLeave(
-  prepared: CoreClosePrepareResult,
-  commit: CoreCloseCommitResult,
+/**
+ * Conservative impact warning when the platform could not verify leave state
+ * for an actual loaded web page (or reported blockers). Blank/unloaded pages
+ * and lossless live moves never trigger it.
+ */
+export function needsGenericImpactWarning(prepared: Pick<CoreClosePrepareResult, "destructive" | "platformLeaveSupported" | "leave" | "leaveState" | "items">): boolean {
+  if (!prepared.destructive) return false;
+  const leave = prepared.leave ?? [];
+  const unknown = prepared.leaveState === "unknown"
+    || (!prepared.platformLeaveSupported && prepared.leaveState === undefined);
+  if (!unknown) return false;
+  if (leave.length > 0) return true;
+  return prepared.items.some((item) => item.kind === "web" && item.loaded !== false
+    && item.phase !== "blank" && item.phase !== "deferred" && item.phase !== "crashed");
+}
+
+type LeaveCommitPayload = Pick<CoreCloseCommitResult, "leave" | "platformLeaveSupported" | "leaveState">;
+
+export async function confirmCommitLeave(
+  prepared: Pick<CoreClosePrepareResult, "destructive" | "platformLeaveSupported" | "leave" | "leaveState" | "items">,
+  commit: LeaveCommitPayload,
   intent: BrowserCloseIntent,
   alreadyConfirmed: readonly string[],
 ): Promise<{ ok: true; confirmedLeave: string[] } | { ok: false }> {
   const leave = commit.leave ?? [];
   const supported = commit.platformLeaveSupported ?? prepared.platformLeaveSupported;
+  const leaveState = commit.leaveState ?? prepared.leaveState;
+  const generic = needsGenericImpactWarning({
+    destructive: prepared.destructive,
+    platformLeaveSupported: supported,
+    leave,
+    leaveState,
+    items: prepared.items,
+  });
   const confirmed = await requestLeaveConfirmation({
     intent,
     leave,
     platformLeaveSupported: supported,
-    generic: leave.length === 0 && !supported,
+    generic,
     reloadCount: 0,
   });
   if (!confirmed) return { ok: false };
@@ -308,6 +294,11 @@ async function confirmCommitLeave(
 interface DocDecisionOutcome {
   status: "decided" | "cancelled" | "changed" | "unavailable";
   decisions: LocalDocDecision[];
+  discardIntents: DiscardIntent[];
+}
+
+function pendingDiscardMap(intents: readonly DiscardIntent[]): Map<string, number> {
+  return new Map(intents.map((intent) => [intent.key, intent.editVersion] as const));
 }
 
 async function runPreparedDocDecisions(
@@ -317,13 +308,19 @@ async function runPreparedDocDecisions(
   intent: BrowserCloseIntent,
 ): Promise<DocDecisionOutcome> {
   const decisions: LocalDocDecision[] = [];
-  if (entries.length === 0) return { status: "decided", decisions };
+  const discardIntents: DiscardIntent[] = [];
+  if (entries.length === 0) return { status: "decided", decisions, discardIntents };
+  const promptIntent: BrowserCloseIntent = intent === "exit"
+    || ctx.prepared.exitBatch
+    || (ctx.prepared.ownerWindow === "main" && ctx.prepared.kind === "window")
+    ? "exit"
+    : "close";
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
     useBrowserClosePromptStore.setState({
       active: true,
       operationId,
-      intent,
+      intent: promptIntent,
       entries,
       index,
       pending: null,
@@ -333,19 +330,20 @@ async function runPreparedDocDecisions(
     let decided = false;
     while (!decided) {
       const decision = await waitForDecision();
-      const check = validatePreparedClose(ctx, entries, index);
+      const pending = pendingDiscardMap(discardIntents);
+      const check = validatePreparedClose(ctx, entries, index, pending);
       if (check !== "ok") {
         closePrompt();
-        return { status: check, decisions };
+        return { status: check, decisions, discardIntents: [] };
       }
       if (decision === "cancel") {
         closePrompt();
-        return { status: "cancelled", decisions };
+        return { status: "cancelled", decisions, discardIntents: [] };
       }
       const current = useDocumentStore.getState().documents[entry.key];
       if (!current || !current.dirty || current.revision !== entry.editVersion) {
         closePrompt();
-        return { status: "changed", decisions };
+        return { status: "changed", decisions, discardIntents: [] };
       }
       if (decision === "save") {
         if (!entry.canSave || current.readOnly) {
@@ -359,90 +357,42 @@ async function runPreparedDocDecisions(
           useBrowserClosePromptStore.setState({ pending: null, error: decisionError(current.path, error) });
           continue;
         }
-      } else {
-        useBrowserClosePromptStore.setState({ pending: "discard", error: null });
-        try {
-          await useDocumentStore.getState().discard(current.path);
-        } catch (error) {
-          useBrowserClosePromptStore.setState({ pending: null, error: decisionError(current.path, error) });
-          continue;
+        const after = useDocumentStore.getState().documents[entry.key];
+        if (!after || after.dirty) {
+          closePrompt();
+          return { status: "changed", decisions, discardIntents: [] };
         }
-      }
-      const after = useDocumentStore.getState().documents[entry.key];
-      if (!after || after.dirty) {
-        closePrompt();
-        return { status: "changed", decisions };
-      }
-      for (const tabId of entry.tabIds) {
-        decisions.push({ tabId, editVersion: entry.editVersion, decision: decision === "save" ? "saved" : "discarded" });
+        for (const tabId of entry.tabIds) {
+          decisions.push({ tabId, editVersion: entry.editVersion, decision: "saved" });
+        }
+      } else {
+        // Discard is only an intent bound to path/version/owner/operation.
+        // The document, encoding/BOM/EOL, drafts and temp copies stay intact
+        // until `runCloseFlow` observes the final successful commit.
+        useBrowserClosePromptStore.setState({ pending: null, error: null });
+        discardIntents.push(makeDiscardIntent({
+          path: current.path,
+          editVersion: entry.editVersion,
+          tabIds: entry.tabIds,
+          operationId,
+          intent: promptIntent,
+        }));
+        for (const tabId of entry.tabIds) {
+          decisions.push({ tabId, editVersion: entry.editVersion, decision: "discarded" });
+        }
       }
       decided = true;
     }
-    const remainingCheck = validatePreparedClose(ctx, entries, index + 1);
+    const remainingCheck = validatePreparedClose(ctx, entries, index + 1, pendingDiscardMap(discardIntents));
     if (remainingCheck !== "ok") {
       closePrompt();
-      return { status: remainingCheck, decisions };
+      return { status: remainingCheck, decisions, discardIntents: [] };
     }
   }
   closePrompt();
-  return { status: "decided", decisions };
+  return { status: "decided", decisions, discardIntents };
 }
 
-interface LocalTabResource {
-  tabId: string;
-  path: string;
-  key: string;
-  temporary: boolean;
-  readOnly: boolean;
-}
-
-function collectLocalResources(prepared: CoreClosePrepareResult): LocalTabResource[] {
-  const resources: LocalTabResource[] = [];
-  for (const item of prepared.items) {
-    if (!item.local) continue;
-    const temporary = item.local.source === "remote-temp" || item.local.source === "mail-attachment";
-    resources.push({
-      tabId: item.tabId,
-      path: item.local.path,
-      key: documentPathKey(item.local.path),
-      temporary,
-      readOnly: Boolean(item.local.readOnlyReason),
-    });
-  }
-  return resources;
-}
-
-/**
- * Release resources for closed background local tabs. The active tab's pane
- * unmounts through LocalHtmlPane cleanup; background tabs are never rendered
- * at close time, so the coordinator releases them once no other tab still owns
- * the same canonical path.
- */
-function releaseClosedLocalResources(
-  resources: readonly LocalTabResource[],
-  remainingKeys: ReadonlySet<string>,
-  activeTabId: string | null,
-): void {
-  const store = useDocumentStore.getState();
-  for (const resource of resources) {
-    if (resource.tabId === activeTabId || remainingKeys.has(resource.key)) continue;
-    resetLocalHtmlTabUiState(resource.tabId);
-    if (store.documents[resource.key]) {
-      store.release(resource.path);
-    } else if (resource.temporary) {
-      void viewerReleaseTemp(resource.path).catch(() => undefined);
-    }
-  }
-}
-
-function remainingLocalKeys(closedIds: ReadonlySet<string>, snapshot: BrowserSnapshot): Set<string> {
-  const keys = new Set<string>();
-  for (const tab of orderedTabs(snapshot)) {
-    if (closedIds.has(tab.id) || tab.kind !== "local" || !tab.local?.path) continue;
-    keys.add(documentPathKey(tab.local.path));
-  }
-  return keys;
-}
 
 interface RunCloseOptions {
   tabId?: string;
@@ -456,7 +406,7 @@ type CloseRunOutcome =
   | { status: "cancelled" | "busy" | "unavailable" | "changed" | "noop" }
   | { status: "failed"; keepApproval?: boolean };
 
-async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOptions): Promise<CloseRunOutcome> {
+export async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOptions): Promise<CloseRunOutcome> {
   const legacyKind = legacyKindOf(coreKind);
   let lastError: unknown = null;
   for (let attempt = 0; attempt < MAX_RESTARTS; attempt += 1) {
@@ -520,7 +470,7 @@ async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOptions): 
       await sendCloseCancel(prepared.operationId);
       return { status: "noop" };
     }
-    const leave = await resolveCloseLeave(ctx, coreKind, options.intent);
+    const leave = await resolveCloseLeave(ctx, options.intent);
     if (!leave.ok) {
       await sendCloseCancel(prepared.operationId);
       return { status: "cancelled" };
@@ -534,7 +484,7 @@ async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOptions): 
       if (docOutcome.status === "unavailable") return { status: "unavailable" };
       continue;
     }
-    if (validatePreparedClose(ctx, entries, entries.length) !== "ok") {
+    if (validatePreparedClose(ctx, entries, entries.length, pendingDiscardMap(docOutcome.discardIntents)) !== "ok") {
       await sendCloseCancel(prepared.operationId);
       continue;
     }
@@ -629,9 +579,44 @@ async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOptions): 
       const resources = closedIds.size === 0 ? closingLocal : closingLocal.filter((resource) => closedIds.has(resource.tabId));
       releaseClosedLocalResources(resources, preCommitRemaining, preCommitActiveTabId);
     }
+    settleCloseDiscards(coreKind, prepared, resultCommit, docOutcome.discardIntents, preCommitRemaining);
     return { status: "done", prepared, commit: resultCommit, tabIds: prepared.tabIds };
   }
   return { status: "changed" };
+}
+
+/**
+ * Release deferred discard intents only after the operation actually
+ * succeeded. Exit keeps them pending until the application exit commits;
+ * window merges wait for the lossless handoff when it did not commit inline.
+ */
+function settleCloseDiscards(
+  coreKind: CoreCloseKind,
+  prepared: CoreClosePrepareResult,
+  commit: CoreCloseCommitResult,
+  intents: readonly DiscardIntent[],
+  remainingKeys: ReadonlySet<string>,
+): void {
+  if (intents.length === 0) return;
+  if (prepared.exitBatch || (coreKind === "window" && prepared.ownerWindow === "main")) {
+    // App-exit preflight (main or detached child): the caller applies these
+    // only after exitApp commits; later exit-step cancellation clears them.
+    queueExitDiscardIntents(intents);
+    return;
+  }
+  if (commit.mode === "closed" || (commit.mode === "confirmed" && coreKind !== "window")) {
+    applyDiscardIntents(intents, { remainingKeys });
+    return;
+  }
+  if (commit.mode === "merge") {
+    if (commit.merged === true && commit.closing === true) {
+      applyDiscardIntents(intents, { remainingKeys: new Set() });
+      return;
+    }
+    if (commit.merged === false || !commit.closing) {
+      watchDiscardSettlement(prepared.operationId, { tabIds: prepared.tabIds, intents });
+    }
+  }
 }
 
 /** Shared close coordinator entry point (tab strip, menu, keyboard commands). */
@@ -655,6 +640,7 @@ export async function requestBrowserClose(
         mode: mode === "closed" || mode === "merge" || mode === "confirmed" ? mode : undefined,
       };
     }
+    if (outcome.status === "cancelled") restoreBrowserPageFocus();
     return {
       handled: outcome.status !== "unavailable",
       closed: false,
@@ -709,12 +695,20 @@ export async function requestBrowserWindowClose(): Promise<BrowserWindowCloseRes
       const stayTabsRemain = mode === "merge" && outcome.commit.merged === true && outcome.commit.closing === false;
       const approved = !stayTabsRemain && (mode === "merge" || mode === "closed" || mode === "confirmed");
       if (!approved) resetBrowserWindowCloseApproval();
+      if (approved && mode === "merge" && outcome.commit.merged === false) {
+        // Merge is still in flight; release discard intents when it settles.
+        watchDiscardSettlement(outcome.prepared.operationId, {
+          tabIds: outcome.prepared.tabIds,
+          intents: [],
+        });
+      }
       return { approved, reason: "done", mode: approved ? mode : undefined };
     }
     if (outcome.status === "failed" && outcome.keepApproval) {
       return { approved: windowCloseApproved, reason: "failed" };
     }
     resetBrowserWindowCloseApproval();
+    if (outcome.status === "cancelled") restoreBrowserPageFocus();
     return { approved: false, reason: outcome.status };
   } catch {
     closePrompt();
@@ -739,30 +733,13 @@ function retainLocalTabsForWindowMerge(prepared: CoreClosePrepareResult | null):
   return release;
 }
 
-/** Main-window exit guard: Core-confirmed window close without mutation. */
-export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
-  if (!beginOperation("exit")) return false;
-  try {
-    const state = useBrowserStore.getState();
-    if (state.status !== "ready" || !state.snapshot) return true;
-    const outcome = await runCloseFlow("window", { intent: "exit" });
-    return outcome.status === "done";
-  } catch {
-    closePrompt();
-    closeLeavePrompt();
-    return false;
-  } finally {
-    closePrompt();
-    closeLeavePrompt();
-    endOperation();
-  }
-}
-
 /** Test hook: drop prompt/operation state between cases. */
 export function resetBrowserCloseCoordinatorForTests(): void {
   resetOperationStateForTests();
   windowCloseApproved = false;
   windowCloseRetentionRelease = null;
+  resetExitCoordinatorForTests();
+  resetDiscardSettlementForTests();
   closePrompt();
   closeLeavePrompt();
 }

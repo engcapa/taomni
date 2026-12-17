@@ -105,10 +105,18 @@ impl BrowserService {
             {
                 return Ok(cached);
             }
+            // While a merge/transfer targets the main window, prefer it even if
+            // its group is still empty (the exiting detached window must not
+            // keep receiving new opens during the merge).
             let main_has_tabs = inner
                 .session
                 .main_group()
-                .is_some_and(|group| !group.tabs.is_empty());
+                .is_some_and(|group| !group.tabs.is_empty())
+                || inner
+                    .session
+                    .transfers
+                    .iter()
+                    .any(|transfer| transfer.target_window == MAIN_WINDOW);
             let latest_detached = inner
                 .session
                 .groups
@@ -276,9 +284,19 @@ impl BrowserService {
         let tab_id: Option<String>;
         let resource_for_event = match resource {
             PlannedResource::Home => {
-                if target_was_empty {
-                    let mut tab = TabState::blank();
+                let transfer_pending = inner.session.transfers.iter().any(|transfer| {
+                    transfer.target_window == target_window
+                        && transfer.target_group_id == target_group_id
+                });
+                if target_was_empty && !transfer_pending {
+                    let mut tab = TabState::placeholder();
                     tab.id = new_id("tab");
+                    if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
+                        eprintln!(
+                            "[browser-debug] placeholder reason=home caller={caller} group={target_group_id} tab={}",
+                            tab.id
+                        );
+                    }
                     let group = inner
                         .session
                         .group_mut(&target_group_id)
@@ -293,6 +311,11 @@ impl BrowserService {
                             .unwrap_or_default(),
                     );
                     changed = true;
+                } else if target_was_empty {
+                    // A merge/transfer is about to populate this empty target
+                    // group; do not create a placeholder that would survive as
+                    // an extra blank tab beside the incoming pages.
+                    tab_id = None;
                 } else {
                     tab_id = inner
                         .session
@@ -310,7 +333,7 @@ impl BrowserService {
                     1.0,
                 );
                 tab.id = new_id("tab");
-                tab.begin_navigation(None);
+                tab.begin_navigation(Some("GET".to_string()));
                 tab.pending_url = Some(url.clone());
                 tab_id = Some(tab.id.clone());
                 let group = inner

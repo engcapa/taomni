@@ -7,10 +7,11 @@
 
 use super::super::decide::{self, NavigationVerdict};
 use super::admission;
+use super::downloads;
 use super::state::{self};
 use super::{PlatformInner, proxy_failed};
 use crate::browser::driver::DriverEvent;
-use crate::browser::model::{BrowserError, DownloadTransport};
+use crate::browser::model::BrowserError;
 use crate::browser::policy;
 use std::sync::Arc;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -19,11 +20,12 @@ use webview2_com::{
     NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
     SourceChangedEventHandler, WebResourceRequestedEventHandler,
+    WebResourceResponseReceivedEventHandler,
 };
 use windows::Win32::System::Com::IStream;
 use windows::core::{Interface, PWSTR, w};
 
-fn take_uri(getter: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>) -> String {
+pub(super) fn take_uri(getter: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>) -> String {
     let mut ptr = PWSTR::null();
     if getter(&mut ptr).is_ok() {
         webview2_com::take_pwstr(ptr)
@@ -484,10 +486,41 @@ pub(super) fn attach_handlers(
         }
     }
 
-    // --- Download interception: cancel the engine transfer, report metadata
+    // --- Resource observations for download identity evidence ---------------
+    //
+    // WebView2 does not expose method/status/headers directly on the download
+    // operation; WebResourceRequested (request method/credentials) and
+    // WebResourceResponseReceived (final response status/headers/redirects)
+    // provide the evidence the shared classifier requires. Values are reduced
+    // to allowlisted metadata immediately; cookies/headers are never logged.
     {
         let inner = inner.clone();
         let tab = tab.to_string();
+        let webview2: ICoreWebView2_2 = webview
+            .cast()
+            .map_err(|_| BrowserError::unavailable("web-resource-response"))?;
+        unsafe {
+            webview2
+                .add_WebResourceResponseReceived(
+                    &WebResourceResponseReceivedEventHandler::create(Box::new(
+                        move |_webview, args| {
+                            if let Some(args) = args {
+                                downloads::record_response(&inner, &tab, &args);
+                            }
+                            Ok(())
+                        },
+                    )),
+                    &mut token,
+                )
+                .map_err(|_| BrowserError::unavailable("web-resource-response"))?;
+        }
+    }
+
+    // --- Download interception: classify evidence, capture natively or replay
+    {
+        let inner = inner.clone();
+        let tab = tab.to_string();
+        let webview_for_download = webview.clone();
         let webview4: ICoreWebView2_4 = webview
             .cast()
             .map_err(|_| BrowserError::unavailable("download"))?;
@@ -498,43 +531,12 @@ pub(super) fn attach_handlers(
                         let Some(args) = args else {
                             return Ok(());
                         };
-                        // Never let the engine write a file before Core has
-                        // chosen a destination and started a managed transfer.
-                        let _ = args.SetCancel(true);
-                        let _ = args.SetHandled(true);
-                        let mut operation_uri = String::new();
-                        let mut total: i64 = 0;
-                        if let Ok(operation) = args.DownloadOperation() {
-                            operation_uri = take_uri(|ptr| operation.Uri(ptr));
-                            let _ = operation.TotalBytesToReceive(&mut total);
-                        }
-                        let raw_path = take_uri(|ptr| args.ResultFilePath(ptr));
-                        let Ok(url) = decide::validate_target_url(&operation_uri) else {
-                            inner.emit(DriverEvent::PermissionDenied {
-                                tab_id: tab.clone(),
-                                kind: "download".to_string(),
-                            });
-                            return Ok(());
-                        };
-                        let suggested = std::path::Path::new(&raw_path)
-                            .file_name()
-                            .and_then(|name| name.to_str());
-                        let suggested_name = decide::download_file_name(suggested, &url);
-                        inner.emit(DriverEvent::DownloadRequested {
-                            tab_id: tab.clone(),
-                            url,
-                            method: "GET".to_string(),
-                            suggested_name,
-                            size: (total > 0).then_some(total as u64),
-                            mime: None,
-                            etag: None,
-                            last_modified: None,
-                            digest_sha256: None,
-                            transport: DownloadTransport::ManagedGet,
-                            final_url: None,
-                            status: None,
-                            engine_transfer_id: None,
-                        });
+                        downloads::handle_download_starting(
+                            &inner,
+                            &tab,
+                            &webview_for_download,
+                            &args,
+                        );
                         Ok(())
                     })),
                     &mut token,
@@ -561,6 +563,7 @@ pub(super) fn attach_handlers(
                         let Ok(request) = args.Request() else {
                             return Ok(());
                         };
+                        downloads::record_request(&tab, &request);
                         let uri = take_uri(|ptr| request.Uri(ptr));
                         let Ok(parsed) = url::Url::parse(&uri) else {
                             return Ok(());

@@ -81,6 +81,16 @@ pub(crate) enum EmitJob {
     Preferences {
         revision: u64,
     },
+    /// Ask a detached window to run its part of an app-exit preflight (S03).
+    ExitRequest {
+        window: String,
+        event: crate::browser::close_guard::ExitRequestEvent,
+    },
+    /// Report app-exit batch progress/abort to participating windows (S03).
+    ExitStatus {
+        window: String,
+        event: crate::browser::close_guard::ExitStatusEvent,
+    },
 }
 
 pub(crate) struct Inner {
@@ -386,8 +396,11 @@ mod engine;
 mod gate;
 mod events;
 mod lifecycle;
+mod proxy_switch;
 
 pub(crate) use gate::{
-    GatePlan, gate_tab_error, route_changed_error, route_changing_error, vault_locked_error,
+    GatePlan, all_session_windows, block_unconfirmed_error, gate_tab_error, route_changed_error,
+    route_changing_error, vault_locked_error,
 };
 pub(crate) use lifecycle::on_profile_restored;
+pub(crate) use proxy_switch::PreferencesConfirmation;

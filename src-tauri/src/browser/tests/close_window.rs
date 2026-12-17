@@ -113,31 +113,6 @@ fn main_window_exit_preflight_confirm_is_non_destructive_and_leave_retries_in_pl
     assert_eq!(group_tab_ids(&h, &lease), before);
 }
 
-fn detached_window_with_tab(h: &Harness) -> (LeaseRef, String, LeaseRef, String) {
-    let mount = h.open_main();
-    let main_lease = LeaseRef::from_mount(&mount);
-    let t1 = h.open_url(&main_lease, "https://example.org/one", "One");
-    let prepared = h.apply(
-        "main",
-        &main_lease,
-        BrowserAction::TransferPrepare {
-            tab_ids: vec![t1.clone()],
-            target: "detached".into(),
-            docs: vec![],
-        },
-    );
-    assert!(prepared.accepted, "prepare transfer: {prepared:?}");
-    let value = prepared.result.unwrap();
-    let transfer_id = value["transferId"].as_str().unwrap().to_string();
-    let target_window = value["targetWindow"].as_str().unwrap().to_string();
-    let target_mount = h.open_window(&target_window, "mount-det", Some(&transfer_id));
-    let target_lease = LeaseRef::from_mount(&target_mount);
-    assert!(
-        h.apply(&target_window, &target_lease, layout(900.0, 600.0, 1))
-            .accepted
-    );
-    (main_lease, t1, target_lease, target_window)
-}
 
 #[test]
 fn detached_close_hold_falls_back_only_when_preflight_never_starts() {

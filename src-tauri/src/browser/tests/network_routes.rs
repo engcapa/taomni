@@ -7,6 +7,7 @@ use crate::browser::model::*;
 use crate::browser::network::EgressMode;
 use crate::browser::preferences::{self, PreferencesWriteOutcome};
 use crate::browser::service::{RouteState, TestEvent};
+use crate::browser::view_transport::{MockTransport, TransportCall, install_test_transport};
 use crate::proxy::AppProxyConfig;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -264,4 +265,111 @@ fn dedicated_browser_proxy_not_overwritten_by_global_app_proxy_change() {
     let route = h2.service.prepare_route(&h2.db, &h2.vault).unwrap();
     assert_eq!(route.mode, EgressMode::Custom);
     assert_eq!(route.label, "http://127.0.0.1:3128");
+}
+
+#[test]
+fn app_proxy_block_failure_stays_failed_and_preserves_deferred_page() {
+    let h = Harness::new();
+    attach_driver(&h);
+    let app_path = app_proxy_config_path(&h);
+    write_app_proxy(&app_path, &app_proxy_direct());
+    write_prefs_direct(&h, |prefs| {
+        prefs.network.mode = "app".into();
+        prefs.local_html.network.mode = "app".into();
+    });
+    let mock = MockTransport::new(true);
+    install_test_transport(&h.service, mock.clone());
+    let mount = h.open_main();
+    let lease = LeaseRef::from_mount(&mount);
+    let active_id = h.open_url(&lease, URL_A, "A");
+    mock.hold(&[active_id.as_str()]);
+    // A restored-but-not-selected deferred page with its pending target.
+    let deferred_id = h
+        .apply(
+            "main",
+            &lease,
+            BrowserAction::Create {
+                url: None,
+                active: Some(false),
+                pinned: None,
+                background: None,
+            },
+        )
+        .result
+        .unwrap()["tabId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    h.apply(
+        "main",
+        &lease,
+        BrowserAction::Select {
+            tab_id: active_id.clone(),
+        },
+    );
+    {
+        let mut inner = h.service.lock();
+        let tab = inner.session.tab_mut(&deferred_id).unwrap();
+        tab.pending_url = Some("https://example.org/deferred".into());
+        tab.nav_method_known = true;
+        tab.phase = TabPhase::Deferred;
+        tab.view_ready = false;
+    }
+    h.events();
+    test_control(&h).block_error =
+        Some(BrowserError::new(ErrorCode::Unavailable, true).detail("network-block-failed"));
+    test_control(&h).apply_calls.clear();
+
+    h.service.apply_app_proxy_changed(&h.db, &h.vault, None);
+
+    // Block failure keeps the gate closed; the new route is never applied on
+    // top of unconfirmed old egress, and the failure is reported.
+    let error = admit_error(&h).expect("blocked gate");
+    assert_eq!(error.code, ErrorCode::ProxyFailed);
+    assert_eq!(error.detail_id.as_deref(), Some("network-block-failed"));
+    assert!(matches!(h.service.lock().route, RouteState::Failed(_)));
+    assert!(test_control(&h).apply_calls.is_empty());
+    {
+        let control = test_control(&h);
+        assert!(control.block_calls >= 1);
+        assert!(control.destroy_calls.contains(&active_id));
+        assert!(!control.destroy_calls.contains(&deferred_id));
+    }
+    let events = h.events();
+    assert!(
+        notices(&events)
+            .iter()
+            .any(|(_, code, detail)| code == "PROXY_FAILED"
+                && detail.as_deref() == Some("network-block-failed"))
+    );
+    let active = h.tab("main", &lease, &active_id).unwrap();
+    assert_eq!(active.phase, TabPhase::Failed);
+    assert_eq!(active.pending_url.as_deref(), Some(URL_A));
+    let deferred = h.tab("main", &lease, &deferred_id).unwrap();
+    assert_eq!(deferred.phase, TabPhase::Deferred);
+    assert_eq!(
+        deferred.pending_url.as_deref(),
+        Some("https://example.org/deferred")
+    );
+    assert!(deferred.retry.is_none());
+    assert!(mock.calls().iter().any(
+        |call| matches!(call, TransportCall::HideWindow(window) if window.as_str() == "main")
+    ));
+
+    // Once the native block succeeds, a later policy re-check resolves and
+    // applies the route, but neither the failed nor the deferred page replays.
+    test_control(&h).block_error = None;
+    h.events();
+    h.service.apply_app_proxy_changed(&h.db, &h.vault, None);
+    assert!(route_is_ready(&h));
+    assert_eq!(
+        h.tab("main", &lease, &active_id).unwrap().phase,
+        TabPhase::Failed
+    );
+    let deferred = h.tab("main", &lease, &deferred_id).unwrap();
+    assert_eq!(deferred.phase, TabPhase::Deferred);
+    assert_eq!(
+        deferred.pending_url.as_deref(),
+        Some("https://example.org/deferred")
+    );
 }

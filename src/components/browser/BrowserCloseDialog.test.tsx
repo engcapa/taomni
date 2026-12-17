@@ -21,6 +21,24 @@ vi.mock("../../lib/ipc/browser", async (importOriginal) => {
     listenBrowserChanges: vi.fn(async () => () => undefined),
     listenBrowserOpenRequests: vi.fn(async () => () => undefined),
     listenBrowserPreferences: vi.fn(async () => () => undefined),
+    listenBrowserCommands: vi.fn(async () => () => undefined),
+    listenBrowserExitRequests: vi.fn(async () => () => undefined),
+    listenBrowserExitStatus: vi.fn(async () => () => undefined),
+    browserExitPrepare: vi.fn(async (docs: import("../../lib/ipc/browser").LocalDocSnapshot[]) => {
+      harness.applyCalls.push({ action: { type: "close.prepare", kind: "window", docs }, baseRevision: 5 });
+      const result = fakeApply({ type: "close.prepare", kind: "window", docs });
+      const value = result.result as Record<string, unknown>;
+      return { ...result, result: { ...value, exitBatch: true, exitWindows: [{ window: "main", groupId: "group-main", hasLease: true, status: "pending", tabIds: value.tabIds ?? [], localTabs: [] }] } };
+    }),
+    browserExitCommit: vi.fn(async (operationId: string, decisions: import("../../lib/ipc/browser").LocalDocDecision[], confirmedLeave: string[]) => {
+      harness.applyCalls.push({ action: { type: "close.commit", operationId, decisions, confirmedLeave }, baseRevision: 5 });
+      const result = fakeApply({ type: "close.commit", operationId, decisions, confirmedLeave });
+      return { ...result, result: { ...(result.result as Record<string, unknown>), exitBatch: true } };
+    }),
+    browserExitCancel: vi.fn(async (operationId: string) => {
+      harness.applyCalls.push({ action: { type: "close.cancel", operationId }, baseRevision: 5 });
+      return fakeApply({ type: "close.cancel", operationId });
+    }),
   };
 });
 

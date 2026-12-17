@@ -293,9 +293,15 @@ fn uncommitted_custom_proxy_edits_keep_confirmed_route_and_driver_refusal_restor
         preferences::read_preferences(&h.db).unwrap().network.mode,
         confirmed_prefs.network.mode
     );
+    // S04: a refused live route change restores the old route without
+    // destroying views or losing the loaded page.
     let tab = h.tab("main", &lease, &tab_id).unwrap();
-    assert_eq!(tab.phase, TabPhase::Failed);
-    assert_eq!(tab.pending_url.as_deref(), Some(URL_A));
+    assert_eq!(tab.phase, TabPhase::Ready);
+    assert_eq!(tab.committed_url.as_deref(), Some(URL_A));
+    assert_eq!(tab.pending_url, None);
+    assert!(tab.error.is_none());
+    assert!(test_control(&h).destroy_calls.is_empty());
+    assert_eq!(test_control(&h).block_calls, 0);
     let events = h.events();
     assert!(
         notices(&events)
@@ -314,6 +320,10 @@ fn uncommitted_custom_proxy_edits_keep_confirmed_route_and_driver_refusal_restor
         },
     );
     assert!(retried.accepted);
+    assert_eq!(
+        h.tab("main", &lease, &tab_id).unwrap().phase,
+        TabPhase::Loading
+    );
 }
 
 #[test]

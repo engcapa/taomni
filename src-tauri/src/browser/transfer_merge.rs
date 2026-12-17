@@ -4,6 +4,7 @@ use super::close_guard::{
     FrozenTab, MergeContext, MergeStart, TransferGuard, close_detached_window_now, freeze_tab,
     leave_covered, probe_leave_for, with_guards,
 };
+use super::view_transport::LeaveProbeState;
 use super::model::*;
 use super::service::{BrowserService, EmitJob, Inner};
 use super::session::*;
@@ -159,19 +160,8 @@ impl BrowserService {
                     .cloned()
                     .collect();
                 let probe = probe_leave_for(transport.as_ref(), &reload_tabs);
-                let covered = if probe.supported {
-                    leave_covered(&probe, &guard.confirmed_leave)
-                } else if !guard.platform_leave_supported && !guard.leave.is_empty() {
-                    leave_covered(
-                        &super::view_transport::LeaveProbe {
-                            supported: false,
-                            items: guard.leave.clone(),
-                        },
-                        &guard.confirmed_leave,
-                    )
-                } else {
-                    true
-                };
+                let covered = probe.state == LeaveProbeState::Allowed
+                    || leave_covered(&probe, &guard.confirmed_leave);
                 if !covered {
                     self.rollback_transfer_locked(
                         inner,
@@ -197,7 +187,7 @@ impl BrowserService {
                     .clone()
                     .or_else(|| tab.committed_url.clone());
                 if let Some(url) = url {
-                    tab.begin_navigation(None);
+                    tab.begin_navigation(Some("GET".to_string()));
                     tab.pending_url = Some(url);
                 }
                 tab.view_ready = false;
@@ -266,6 +256,9 @@ impl BrowserService {
             if tab.kind == TabKind::Local {
                 local_handoff(&mut tab);
             }
+            // A tab the user moved with its group is permanently user-owned;
+            // a moved auto-placeholder must never be consumed by a later merge.
+            tab.mark_user_owned();
             moved_ordered.push(tab);
         }
         let mut remaining: Vec<TabState> = Vec::new();
@@ -296,13 +289,28 @@ impl BrowserService {
             .clone()
             .filter(|id| moved_set.contains(id.as_str()))
             .or_else(|| moved_ordered.last().map(|tab| tab.id.clone()));
-        let existing_target_active = inner
+        let mut existing_target_active = inner
             .session
             .group(&transfer.target_group_id)
             .and_then(|group| group.active_tab_id.clone());
         let source_empty_detached = remaining.is_empty() && source.kind == GroupKind::Detached;
         {
             if let Some(target) = inner.session.group_mut(&transfer.target_group_id) {
+                // Only consume an unused Core auto-placeholder when the target
+                // has no user pages of its own: the incoming transfer replaces
+                // that placeholder instead of appending after it (which left an
+                // extra "New tab" in merge-back). User-created blanks and
+                // pinned/edited/moved-in pages are preserved.
+                let target_has_user_page =
+                    target.tabs.iter().any(|tab| !tab.is_unused_placeholder());
+                if !target_has_user_page && !moved_ordered.is_empty() {
+                    target.tabs.retain(|tab| !tab.is_unused_placeholder());
+                    if existing_target_active.as_ref().is_some_and(|active| {
+                        target.tabs.iter().all(|tab| &tab.id != active)
+                    }) {
+                        existing_target_active = None;
+                    }
+                }
                 target.tabs.extend(moved_ordered.iter().cloned());
                 if let Some(active) = target_active.as_ref() {
                     target.active_tab_id = Some(active.clone());
@@ -556,6 +564,7 @@ impl BrowserService {
         let transfer_id = new_id("xfer");
         let frozen: Vec<FrozenTab> = group.tabs.iter().map(freeze_tab).collect();
         let tab_ids: Vec<String> = frozen.iter().map(|tab| tab.tab_id.clone()).collect();
+        let auto_timeout = context.is_none();
         let (docs, confirmed_reload, leave, platform_leave_supported, confirmed_leave) =
             match context {
                 Some(context) => (
@@ -602,6 +611,7 @@ impl BrowserService {
                 platform_leave_supported,
                 confirmed_leave,
                 merge_back: true,
+                auto_timeout,
                 moved_view_ids: Vec::new(),
                 created_at: now_ms(),
             });

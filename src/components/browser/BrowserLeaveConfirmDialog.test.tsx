@@ -13,69 +13,84 @@ const harness = vi.hoisted(() => ({
 
 vi.mock("../../lib/ipc/browser", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/ipc/browser")>();
+  const applyMock = async (args: { action: BrowserAction }) => {
+    harness.applyCalls.push(args.action);
+    const action = args.action;
+    const state = await import("../../stores/browserStore");
+    const snapshot = state.useBrowserStore.getState().snapshot;
+    const revision = snapshot?.revision ?? 5;
+    if (action.type === "close.prepare") {
+      const tabs = snapshot?.group.tabs ?? [];
+      return {
+        accepted: true,
+        revision,
+        result: {
+          operationId: "op-1", kind: action.kind, target: action.kind === "window" ? "window" : "close",
+          ownerWindow: snapshot?.group.windowLabel ?? "main", groupId: snapshot?.group.id ?? "group-main",
+          revision, tabIds: tabs.map((tab) => tab.id),
+          items: tabs.map((tab, order) => ({ tabId: tab.id, kind: tab.kind, title: tab.title, pinned: tab.pinned, order, navId: tab.navId, phase: tab.phase })),
+          dirty: [], leave: harness.leave, platformLeaveSupported: harness.platformLeaveSupported, destructive: true,
+          leaveState: harness.platformLeaveSupported ? "needs-confirm" : "unknown",
+        },
+      };
+    }
+    if (action.type === "close.commit") {
+      return {
+        accepted: true,
+        revision,
+        result: {
+          operationId: action.operationId, cancelled: false, blocked: false, mode: "confirmed",
+          closedTabs: [], activeTabId: snapshot?.group.activeTabId ?? null, merged: false, closing: false,
+        },
+      };
+    }
+    if (action.type === "transfer.prepare") {
+      const transferId = "xfer-1";
+      return {
+        accepted: true,
+        revision,
+        result: {
+          transferId, operationId: transferId, targetWindow: "browser-x", targetGroupId: "group-x", target: action.target,
+          tabIds: action.tabIds, items: [], dirty: [], requiresReloadConfirm: harness.requiresReloadConfirm,
+          reloadTabIds: harness.reloadTabIds, stayTabIds: [], leave: harness.leave,
+          platformLeaveSupported: harness.platformLeaveSupported, destructive: harness.requiresReloadConfirm,
+        },
+      };
+    }
+    if (action.type === "transfer.confirm") {
+      if (harness.blockedOnce) {
+        harness.blockedOnce = false;
+        return {
+          accepted: true,
+          revision,
+          result: { transferId: action.transferId, confirmed: false, blocked: true, leave: harness.leave, platformLeaveSupported: true, committed: false },
+        };
+      }
+      return { accepted: true, revision, result: { transferId: action.transferId, confirmed: true, blocked: false, committed: true } };
+    }
+    return { accepted: true, revision, result: undefined };
+  };
   return {
     ...actual,
-    browserApply: vi.fn(async (args: { action: BrowserAction }) => {
-      harness.applyCalls.push(args.action);
-      const action = args.action;
-      const state = await import("../../stores/browserStore");
-      const snapshot = state.useBrowserStore.getState().snapshot;
-      const revision = snapshot?.revision ?? 5;
-      if (action.type === "close.prepare") {
-        const tabs = snapshot?.group.tabs ?? [];
-        return {
-          accepted: true,
-          revision,
-          result: {
-            operationId: "op-1", kind: action.kind, target: action.kind === "window" ? "window" : "close",
-            ownerWindow: snapshot?.group.windowLabel ?? "main", groupId: snapshot?.group.id ?? "group-main",
-            revision, tabIds: tabs.map((tab) => tab.id),
-            items: tabs.map((tab, order) => ({ tabId: tab.id, kind: tab.kind, title: tab.title, pinned: tab.pinned, order, navId: tab.navId, phase: tab.phase })),
-            dirty: [], leave: harness.leave, platformLeaveSupported: harness.platformLeaveSupported, destructive: true,
-          },
-        };
-      }
-      if (action.type === "close.commit") {
-        return {
-          accepted: true,
-          revision,
-          result: {
-            operationId: action.operationId, cancelled: false, blocked: false, mode: "confirmed",
-            closedTabs: [], activeTabId: snapshot?.group.activeTabId ?? null, merged: false, closing: false,
-          },
-        };
-      }
-      if (action.type === "transfer.prepare") {
-        const transferId = "xfer-1";
-        return {
-          accepted: true,
-          revision,
-          result: {
-            transferId, operationId: transferId, targetWindow: "browser-x", targetGroupId: "group-x", target: action.target,
-            tabIds: action.tabIds, items: [], dirty: [], requiresReloadConfirm: harness.requiresReloadConfirm,
-            reloadTabIds: harness.reloadTabIds, stayTabIds: [], leave: harness.leave,
-            platformLeaveSupported: harness.platformLeaveSupported, destructive: harness.requiresReloadConfirm,
-          },
-        };
-      }
-      if (action.type === "transfer.confirm") {
-        if (harness.blockedOnce) {
-          harness.blockedOnce = false;
-          return {
-            accepted: true,
-            revision,
-            result: { transferId: action.transferId, confirmed: false, blocked: true, leave: harness.leave, platformLeaveSupported: true, committed: false },
-          };
-        }
-        return { accepted: true, revision, result: { transferId: action.transferId, confirmed: true, blocked: false, committed: true } };
-      }
-      return { accepted: true, revision, result: undefined };
-    }),
+    browserApply: vi.fn(applyMock),
     browserSnapshot: vi.fn(async () => null),
     browserRelease: vi.fn(async () => undefined),
     listenBrowserChanges: vi.fn(async () => () => undefined),
     listenBrowserOpenRequests: vi.fn(async () => () => undefined),
     listenBrowserPreferences: vi.fn(async () => () => undefined),
+    listenBrowserCommands: vi.fn(async () => () => undefined),
+    listenBrowserExitRequests: vi.fn(async () => () => undefined),
+    listenBrowserExitStatus: vi.fn(async () => () => undefined),
+    browserExitPrepare: vi.fn(async (docs: import("../../lib/ipc/browser").LocalDocSnapshot[]) => {
+      const result = await applyMock({ action: { type: "close.prepare", kind: "window", docs } });
+      const value = result.result as Record<string, unknown>;
+      return { ...result, result: { ...value, exitBatch: true, exitWindows: [{ window: "main", groupId: "group-main", hasLease: true, status: "pending", tabIds: value.tabIds ?? [], localTabs: [] }] } };
+    }),
+    browserExitCommit: vi.fn(async (operationId: string, decisions: import("../../lib/ipc/browser").LocalDocDecision[], confirmedLeave: string[]) => {
+      const result = await applyMock({ action: { type: "close.commit", operationId, decisions, confirmedLeave } });
+      return { ...result, result: { ...(result.result as Record<string, unknown>), exitBatch: true } };
+    }),
+    browserExitCancel: vi.fn(async (operationId: string) => applyMock({ action: { type: "close.cancel", operationId } })),
   };
 });
 
@@ -160,7 +175,7 @@ describe("BrowserLeaveConfirmDialog", () => {
     fireEvent.keyDown(screen.getByTestId("browser-leave-cancel"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("browser-leave-dialog")).toBeNull());
     await expect(run).resolves.toBe(false);
-    expect(harness.applyCalls.map((action) => action.type)).toEqual(["close.prepare", "close.cancel"]);
+    expect(harness.applyCalls.map((action) => action.type)).toEqual(["close.prepare", "focus", "close.cancel"]);
   });
 
   it("shows the generic unsupported warning for destructive window close and confirms leave", async () => {

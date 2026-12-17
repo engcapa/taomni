@@ -8,7 +8,9 @@
 //! Restore is transactional and split into two phases:
 //! 1. assemble the post-restore session and working checkpoint in independent
 //!    temporary structures and commit (working write + matching pending delete)
-//!    in one SQLite transaction;
+//!    in one SQLite transaction; if the working row cannot be safely replaced
+//!    (newer schema, unconsumed generation or unavailable key) both rows stay
+//!    untouched and a retryable version-conflict result is returned;
 //! 2. only after commit replace in-memory state and schedule the active-only
 //!    native load, so a failed transaction never touches the live session or
 //!    starts network requests.
@@ -113,8 +115,8 @@ impl BrowserService {
             };
             history.commit_restore(&checkpoint, pending.generation)?
         };
-        let working_saved = match outcome {
-            RestoreCommitOutcome::Committed { working_saved } => working_saved,
+        match outcome {
+            RestoreCommitOutcome::Committed => {}
             RestoreCommitOutcome::StalePending => {
                 let revision = inner.session.revision;
                 return Ok(BrowserApplyResult::with_result(
@@ -127,7 +129,39 @@ impl BrowserService {
                     }),
                 ));
             }
-        };
+            RestoreCommitOutcome::Retryable { reason } => {
+                // The working row cannot be safely replaced: keep the pending
+                // row, the in-memory prompt and every live page untouched, and
+                // dispatch no native load. The user may retry once the working
+                // checkpoint is read/writable again.
+                self.push_notice(
+                    inner,
+                    &ctx.window,
+                    None,
+                    "STORAGE_FAILED",
+                    Some(reason),
+                    Some("retry"),
+                    None,
+                );
+                let version_conflict = matches!(
+                    reason,
+                    "checkpoint-schema" | "checkpoint-unconsumed" | "checkpoint-stale"
+                );
+                let revision = inner.session.revision;
+                return Ok(BrowserApplyResult::with_result(
+                    revision,
+                    serde_json::json!({
+                        "restored": 0,
+                        "stale": false,
+                        "retryable": true,
+                        "versionConflict": version_conflict,
+                        "reason": if version_conflict { "version-conflict" } else { "retryable" },
+                        "detail": reason,
+                        "generation": pending.generation,
+                    }),
+                ));
+            }
+        }
 
         // Commit succeeded: replace in-memory state, then schedule the
         // active-only native load (never during the transaction).
@@ -151,9 +185,7 @@ impl BrowserService {
         }
         inner.pending = None;
         inner.prompt_dismissed = false;
-        if working_saved {
-            inner.working_generation = working_generation;
-        }
+        inner.working_generation = working_generation;
         inner.session.bump();
         let load_ok = self.schedule_restored_load(
             inner,
@@ -343,7 +375,7 @@ impl BrowserService {
             None => {
                 let id = new_id("grp");
                 let seq = inner.session.next_seq();
-                let mut tab = TabState::blank();
+                let mut tab = TabState::placeholder();
                 tab.id = new_id("tab");
                 let tab_id = tab.id.clone();
                 inner.session.groups.push(GroupState {
@@ -423,12 +455,12 @@ fn assemble_restored(
         .iter()
         .any(|entry| entry.status == RestoreStatus::Restorable);
     if has_restorable {
-        // The placeholder new-tab page shown before a manual restore is
-        // replaced by the restored group; pages the user actually opened
-        // before restoring are kept.
+        // Only Core's unused auto-placeholder is replaced by the restored
+        // group; user-created blanks, pinned/edited blanks and any page the
+        // user opened (or moved in) before restoring are kept.
         group
             .tabs
-            .retain(|tab| !(tab.kind == TabKind::Web && tab.phase == TabPhase::Blank));
+            .retain(|tab| !tab.is_unused_placeholder());
         if let Some(active) = group.active_tab_id.clone() {
             if !group.tabs.iter().any(|tab| tab.id == active) {
                 group.active_tab_id = None;
@@ -436,7 +468,7 @@ fn assemble_restored(
         }
     } else if group.tabs.is_empty() {
         // Ensure the target group always has a page if nothing is restored.
-        let mut blank = TabState::blank();
+        let mut blank = TabState::placeholder();
         blank.id = new_id("tab");
         group.active_tab_id = Some(blank.id.clone());
         group.tabs.push(blank);
@@ -502,6 +534,8 @@ fn assemble_restored(
                 };
                 tab.local = None;
                 tab.nav_method = None;
+                // Restored web entries are checkpointed GET targets only.
+                tab.nav_method_known = true;
                 tab.nav_committed = false;
                 let tab_id = tab.id.clone();
                 existing_web.push(url);
@@ -605,7 +639,7 @@ fn assemble_restored(
     }
     summary.added = created.len();
     if group.tabs.is_empty() {
-        let mut blank = TabState::blank();
+        let mut blank = TabState::placeholder();
         blank.id = new_id("tab");
         group.active_tab_id = Some(blank.id.clone());
         group.tabs.push(blank);

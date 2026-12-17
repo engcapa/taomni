@@ -5700,6 +5700,206 @@
               ]
             }
           ]
+        },
+        "record_browser_tabs": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Mode-branching browser chrome observation: records the active window's ordered logical tab set (data-tab-id, kind, phase, active, pinned, title, raw data-* attributes) as a labelled snapshot in browser-tab-snapshots.jsonl. DOM chrome evidence only; native page content and origin request counts stay separate observers.",
+          "required": [
+            "label"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "browser_site_type": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Native Linux/X11 only: click a fixture-known target on the active native browser page (unless click=false), activate the owned window and deliver real XTest key chords to the focused page control. Never reads remote page DOM; assertions read controlled-origin reports and chrome state. Browser mode rejects it.",
+          "required": [
+            "native_page",
+            "keys"
+          ],
+          "properties": {
+            "native_page": {
+              "type": "string",
+              "minLength": 1
+            },
+            "native_target": {
+              "type": "string",
+              "minLength": 1
+            },
+            "keys": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "click": {
+              "type": "boolean"
+            },
+            "settle_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          }
+        },
+        "assert_browser_tabs": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Mode-branching browser chrome assertion over the ordered tab set in the active window, optionally comparing against an earlier record_browser_tabs snapshot to prove ID/order preservation after move, link, merge or close.",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "phases": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "phase_counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "kind_counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "active_index": {
+              "type": "integer",
+              "minimum": -64,
+              "maximum": 64
+            },
+            "active_kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "active_title_contains": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unique_ids": {
+              "type": "boolean"
+            },
+            "same_ids_as": {
+              "type": "string",
+              "minLength": 1
+            },
+            "preserve_ids_from": {
+              "type": "string",
+              "minLength": 1
+            },
+            "same_active_as": {
+              "type": "string",
+              "minLength": 1
+            },
+            "surface_detached": {
+              "type": "boolean"
+            },
+            "timeout_sec": {
+              "type": "number",
+              "minimum": 0.1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "count"
+              ]
+            },
+            {
+              "required": [
+                "kinds"
+              ]
+            },
+            {
+              "required": [
+                "phases"
+              ]
+            },
+            {
+              "required": [
+                "phase_counts"
+              ]
+            },
+            {
+              "required": [
+                "kind_counts"
+              ]
+            },
+            {
+              "required": [
+                "active_index"
+              ]
+            },
+            {
+              "required": [
+                "active_kind"
+              ]
+            },
+            {
+              "required": [
+                "active_title_contains"
+              ]
+            },
+            {
+              "required": [
+                "unique_ids"
+              ]
+            },
+            {
+              "required": [
+                "same_ids_as"
+              ]
+            },
+            {
+              "required": [
+                "preserve_ids_from"
+              ]
+            },
+            {
+              "required": [
+                "same_active_as"
+              ]
+            },
+            {
+              "required": [
+                "surface_detached"
+              ]
+            }
+          ]
         }
       }
     },

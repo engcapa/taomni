@@ -198,13 +198,18 @@ fn mixed_tabs_live_move_moves_only_actual_views_and_hands_off_all_logical_tabs()
             .iter()
             .map(|t| t.id.as_str())
             .collect::<Vec<_>>(),
-        vec![t0.as_str(), a.as_str(), b.as_str(), c.as_str(), d.as_str()]
+        vec![a.as_str(), b.as_str(), c.as_str(), d.as_str()],
+        "reattach replaces main's unused auto placeholder instead of appending after it"
     );
     assert_eq!(
         main_snapshot.group.active_tab_id.as_deref(),
         Some(a.as_str())
     );
-    for id in [&t0, &a, &b, &c, &d] {
+    assert!(
+        h.tab("main", &main_lease, &t0).is_none(),
+        "auto placeholder t0 was consumed by the merge"
+    );
+    for id in [&a, &b, &c, &d] {
         assert_single_owner(&h, id.as_str(), "main");
     }
     let reattached_b = main_snapshot

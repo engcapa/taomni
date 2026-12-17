@@ -614,7 +614,9 @@ fn close_leave_protection_blocks_until_confirmed_or_reports_unsupported() {
     assert!(h.tab("main", &lease, &web).is_none());
 
     // A platform that cannot probe non-destructively reports the capability
-    // gap; commit proceeds (the shell showed a generic destructive warning).
+    // gap plus every loaded page as an explicit confirmation target. Commit
+    // without that confirmation blocks instead of treating the page as safe;
+    // blank pages do not add confirmation noise.
     let web2 = h.open_url(&lease, "https://example.org/plain", "Plain");
     *mock.leave_supported.lock().unwrap() = false;
     let prepared = h.apply(
@@ -628,6 +630,55 @@ fn close_leave_protection_blocks_until_confirmed_or_reports_unsupported() {
     );
     let value = prepared.result.unwrap();
     assert_eq!(value["platformLeaveSupported"], false);
+    assert_eq!(value["leaveState"], "unknown");
+    assert_eq!(value["leave"].as_array().unwrap().len(), 1);
+    assert_eq!(value["leave"][0]["tabId"], web2.as_str());
+    assert_eq!(value["leave"][0]["source"], "https://example.org");
+    let op = value["operationId"].as_str().unwrap().to_string();
+    let blocked = h.apply(
+        "main",
+        &lease,
+        BrowserAction::CloseCommit {
+            operation_id: op.clone(),
+            decisions: vec![],
+            confirmed_leave: vec![],
+        },
+    );
+    let blocked_value = blocked.result.unwrap();
+    assert_eq!(blocked_value["blocked"], true);
+    assert_eq!(blocked_value["mode"], "leave-required");
+    assert_eq!(blocked_value["leaveState"], "unknown");
+    assert!(h.tab("main", &lease, &web2).is_some());
+    let committed = h.apply(
+        "main",
+        &lease,
+        BrowserAction::CloseCommit {
+            operation_id: op,
+            decisions: vec![],
+            confirmed_leave: vec![web2.clone()],
+        },
+    );
+    assert_eq!(committed.result.unwrap()["mode"], "closed");
+    assert!(h.tab("main", &lease, &web2).is_none());
+    assert!(
+        mock.calls()
+            .iter()
+            .any(|call| matches!(call, TransportCall::ProbeLeave { .. }))
+    );
+
+    // A blank New tab on an unsupported platform needs no impact prompt.
+    let blank = create_blank(&h, &lease);
+    let prepared = h.apply(
+        "main",
+        &lease,
+        BrowserAction::ClosePrepare {
+            kind: "tab".into(),
+            tab_id: Some(blank.clone()),
+            docs: vec![],
+        },
+    );
+    let value = prepared.result.unwrap();
+    assert_eq!(value["leaveState"], "allowed");
     assert!(value["leave"].as_array().unwrap().is_empty());
     let op = value["operationId"].as_str().unwrap().to_string();
     let committed = h.apply(
@@ -640,10 +691,4 @@ fn close_leave_protection_blocks_until_confirmed_or_reports_unsupported() {
         },
     );
     assert_eq!(committed.result.unwrap()["mode"], "closed");
-    assert!(h.tab("main", &lease, &web2).is_none());
-    assert!(
-        mock.calls()
-            .iter()
-            .any(|call| matches!(call, TransportCall::ProbeLeave { .. }))
-    );
 }

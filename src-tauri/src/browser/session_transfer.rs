@@ -20,8 +20,7 @@ use super::session::*;
 use super::session_ops::{ActionCtx, ensure_unlocked, locate_owned_tab, stale};
 use super::store::now_ms;
 use super::transfer_ops::{current_plan, validate_transfer_frozen};
-use super::view_transport::LeaveItem;
-use super::view_transport::inner_transport;
+use super::view_transport::{LeaveProbe, LeaveProbeState, inner_transport};
 use std::sync::Arc;
 use tauri::AppHandle;
 
@@ -162,18 +161,19 @@ impl BrowserService {
             .collect();
         let plan = current_plan(transport.as_ref(), &frozen, &current);
         let destructive = plan.requires_reload_confirm;
-        let (leave, platform_leave_supported): (Vec<LeaveItem>, bool) =
-            if destructive && transport.engine_present() {
-                let reload_tabs: Vec<super::close_guard::FrozenTab> = frozen
-                    .iter()
-                    .filter(|tab| plan.reload_ids.iter().any(|id| id == &tab.tab_id))
-                    .cloned()
-                    .collect();
-                let probe = probe_leave_for(transport.as_ref(), &reload_tabs);
-                (probe.items, probe.supported)
-            } else {
-                (Vec::new(), true)
-            };
+        let probe: LeaveProbe = if destructive && transport.engine_present() {
+            let reload_tabs: Vec<super::close_guard::FrozenTab> = frozen
+                .iter()
+                .filter(|tab| plan.reload_ids.iter().any(|id| id == &tab.tab_id))
+                .cloned()
+                .collect();
+            probe_leave_for(transport.as_ref(), &reload_tabs)
+        } else {
+            LeaveProbe::allowed(true)
+        };
+        let leave = probe.items.clone();
+        let platform_leave_supported = probe.supported;
+        let leave_state = probe.state;
         let created_at = now_ms();
         let transfer_id = new_id("xfer");
         let operation_id = transfer_id.clone();
@@ -263,6 +263,7 @@ impl BrowserService {
                 platform_leave_supported,
                 confirmed_leave: Vec::new(),
                 merge_back: false,
+                auto_timeout: false,
                 moved_view_ids: Vec::new(),
                 created_at,
             });
@@ -307,6 +308,7 @@ impl BrowserService {
                 "stayTabIds": plan.stay_ids,
                 "leave": leave_json(&leave),
                 "platformLeaveSupported": platform_leave_supported,
+                "leaveState": super::close_guard::leave_state_str(leave_state),
                 "destructive": destructive,
             }),
         ))
@@ -429,6 +431,7 @@ impl BrowserService {
         let live = transport.live_move() || !transport.engine_present();
         let mut leave = guard.leave.clone();
         let mut platform_leave_supported = guard.platform_leave_supported;
+        let mut leave_state = LeaveProbeState::Allowed;
         if !live && !plan.reload_ids.is_empty() && transport.engine_present() {
             let reload_tabs: Vec<super::close_guard::FrozenTab> = guard
                 .frozen
@@ -437,7 +440,9 @@ impl BrowserService {
                 .cloned()
                 .collect();
             let probe = probe_leave_for(transport.as_ref(), &reload_tabs);
-            if probe.supported && !super::close_guard::leave_covered(&probe, confirmed_leave) {
+            if probe.state != LeaveProbeState::Allowed
+                && !super::close_guard::leave_covered(&probe, confirmed_leave)
+            {
                 let revision = inner.session.revision;
                 return Ok(BrowserApplyResult::with_result(
                     revision,
@@ -446,15 +451,15 @@ impl BrowserService {
                         "confirmed": false,
                         "blocked": true,
                         "leave": leave_json(&probe.items),
-                        "platformLeaveSupported": true,
+                        "platformLeaveSupported": probe.supported,
+                        "leaveState": super::close_guard::leave_state_str(probe.state),
                         "committed": false,
                     }),
                 ));
             }
-            if probe.supported {
-                leave = probe.items.clone();
-            }
+            leave = probe.items.clone();
             platform_leave_supported = probe.supported;
+            leave_state = probe.state;
         }
         with_guards(self, |store| {
             if let Some(guard) = store

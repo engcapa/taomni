@@ -180,7 +180,7 @@ impl BrowserService {
                 pinned,
                 1.0,
             );
-            tab.begin_navigation(None);
+            tab.begin_navigation(Some("GET".to_string()));
             tab.pending_url = Some(url.clone());
             tab
         } else {
@@ -255,7 +255,7 @@ impl BrowserService {
         if needs_load {
             if let Some(tab) = inner.session.tab_mut(tab_id) {
                 let url = tab.pending_url.clone();
-                tab.begin_navigation(None);
+                tab.begin_navigation(Some("GET".to_string()));
                 tab.pending_url = url;
             }
             if !load_tab_view(inner, app, tab_id) {
@@ -311,6 +311,7 @@ impl BrowserService {
         {
             let tab = &mut inner.session.groups[group_index].tabs[tab_index];
             tab.pinned = pinned.unwrap_or(!tab.pinned);
+            tab.mark_user_owned();
         }
         inner.session.bump();
         let window = ctx.window.clone();
@@ -342,7 +343,8 @@ impl BrowserService {
         }
         {
             let tab = &mut inner.session.groups[group_index].tabs[tab_index];
-            tab.begin_navigation(None);
+            tab.mark_user_owned();
+            tab.begin_navigation(Some("GET".to_string()));
             tab.pending_url = Some(url.clone());
         }
         let mut failed = false;
@@ -418,7 +420,7 @@ impl BrowserService {
         ensure_not_vault_locked(inner)?;
         require_route(inner)?;
         let window = ctx.window.clone();
-        let (kind, view_ready, committed, pending, crashed) = {
+        let (kind, view_ready, committed, pending, crashed, committed_method, committed_known, pending_method, pending_known) = {
             let tab = &inner.session.groups[group_index].tabs[tab_index];
             (
                 tab.kind,
@@ -426,6 +428,10 @@ impl BrowserService {
                 tab.committed_url.clone(),
                 tab.pending_url.clone(),
                 tab.phase == TabPhase::Crashed,
+                tab.committed_method.clone(),
+                tab.committed_method_known,
+                tab.nav_method.clone(),
+                tab.nav_method_known,
             )
         };
         if kind != TabKind::Web {
@@ -452,12 +458,24 @@ impl BrowserService {
                 serde_json::json!({ "reloading": false, "reason": "blank" }),
             ));
         };
+        // A rebuild replay (failed/crashed page without a live view) is a fresh
+        // GET. Only a target whose original method is known GET may be replayed;
+        // POST/unknown targets must return to the origin instead of changing
+        // request semantics (S04).
+        let replayable = if committed.is_some() {
+            committed_known && is_get_method(committed_method.as_deref())
+        } else {
+            pending_known && is_get_method(pending_method.as_deref())
+        };
+        if !replayable {
+            return Err(BrowserError::new(ErrorCode::PolicyDenied, false).detail("replay-method"));
+        }
         {
             let tab = inner
                 .session
                 .tab_mut(tab_id)
                 .ok_or_else(|| not_found("tab"))?;
-            tab.begin_navigation(None);
+            tab.begin_navigation(Some("GET".to_string()));
             tab.pending_url = Some(url);
             tab.view_ready = false;
         }
@@ -747,7 +765,7 @@ impl BrowserService {
             clamp_zoom(closed.zoom),
         );
         tab.id = new_id("tab");
-        tab.begin_navigation(None);
+        tab.begin_navigation(Some("GET".to_string()));
         tab.pending_url = Some(closed.url.clone());
         let tab_id = tab.id.clone();
         {
@@ -755,11 +773,9 @@ impl BrowserService {
                 .session
                 .group_mut(&ctx.group_id)
                 .ok_or_else(|| stale("group"))?;
-            // Reopen in a window that only has blank new-tab pages replaces
-            // them instead of accumulating an extra empty tab.
-            group.tabs.retain(|existing| {
-                !(existing.kind == TabKind::Web && existing.phase == TabPhase::Blank)
-            });
+            // Reopen replaces only an unused Core auto-placeholder; user-created
+            // blanks, pinned/edited blanks and moved-in pages are preserved.
+            group.tabs.retain(|existing| !existing.is_unused_placeholder());
             group.active_tab_id = Some(tab_id.clone());
             group.tabs.push(tab);
         }

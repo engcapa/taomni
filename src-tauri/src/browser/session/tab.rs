@@ -4,8 +4,8 @@ use super::new_id;
 use crate::browser::checkpoint::{CheckpointGroup, CheckpointTab};
 use crate::browser::local::LocalOpened;
 use crate::browser::model::{
-    title_fallback, BrowserError, LocalPreview, LocalTabSnapshot, RestoreEntry, RestoreStatus,
-    TabKind, TabPhase, TabSnapshot, DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM,
+    BrowserError, DEFAULT_ZOOM, LocalPreview, LocalTabSnapshot, MAX_ZOOM, MIN_ZOOM, RestoreEntry,
+    RestoreStatus, RetryTarget, TabKind, TabPhase, TabSnapshot, title_fallback,
 };
 use crate::browser::policy::validate_web_url;
 
@@ -119,11 +119,21 @@ pub(crate) struct TabState {
     pub zoom: f64,
     pub error: Option<BrowserError>,
     pub local: Option<LocalTabState>,
+    /// True only for a Core-created automatic New-tab placeholder (empty group
+    /// mount, Home request or close-all replacement) that the user has not
+    /// claimed. Never serialized; user-created blanks, pinned/edited blanks and
+    /// blanks moved with a group keep this false.
+    pub placeholder: bool,
     // Internal navigation tracking (not serialized).
     /// Method of the in-flight/last navigation; `None` means GET.
     pub nav_method: Option<String>,
+    /// Whether `nav_method` was reported/issued explicitly. `false` with
+    /// `nav_method == None` means the engine method is unknown, not GET.
+    pub nav_method_known: bool,
     /// Method that produced `committed_url`; `None` means GET.
     pub committed_method: Option<String>,
+    /// Whether `committed_method` is known (see `nav_method_known`).
+    pub committed_method_known: bool,
     /// Whether the current navigation is known to have committed.
     pub nav_committed: bool,
     /// Whether history was already recorded for the current navigation.
@@ -137,7 +147,13 @@ pub(crate) struct TabState {
 }
 
 impl TabState {
-    pub fn web(url: Option<String>, title: String, phase: TabPhase, pinned: bool, zoom: f64) -> Self {
+    pub fn web(
+        url: Option<String>,
+        title: String,
+        phase: TabPhase,
+        pinned: bool,
+        zoom: f64,
+    ) -> Self {
         Self {
             id: new_id("tab"),
             kind: TabKind::Web,
@@ -152,8 +168,11 @@ impl TabState {
             zoom: clamp_zoom(zoom),
             error: None,
             local: None,
+            placeholder: false,
             nav_method: None,
+            nav_method_known: false,
             committed_method: None,
+            committed_method_known: false,
             nav_committed: false,
             nav_history_recorded: false,
             view_ready: false,
@@ -164,6 +183,30 @@ impl TabState {
 
     pub fn blank() -> Self {
         Self::web(None, String::new(), TabPhase::Blank, false, DEFAULT_ZOOM)
+    }
+
+    /// Core-created automatic New-tab placeholder for an empty group.
+    pub fn placeholder() -> Self {
+        let mut tab = Self::blank();
+        tab.placeholder = true;
+        tab
+    }
+
+    /// True only when this is still an unused Core auto-placeholder: blank,
+    /// unpinned and never given a navigation target. User-created blanks and
+    /// blanks moved as part of a group are not consumable.
+    pub fn is_unused_placeholder(&self) -> bool {
+        self.placeholder
+            && self.kind == TabKind::Web
+            && self.phase == TabPhase::Blank
+            && !self.pinned
+            && self.pending_url.is_none()
+            && self.committed_url.is_none()
+    }
+
+    /// Any user claim (create, pin, navigate, transfer) makes the tab permanent.
+    pub fn mark_user_owned(&mut self) {
+        self.placeholder = false;
     }
 
     pub fn to_snapshot(&self, order: usize) -> TabSnapshot {
@@ -181,6 +224,7 @@ impl TabState {
             can_go_forward: self.can_go_forward,
             zoom: self.zoom,
             error: self.error.clone(),
+            retry: self.retry_target(),
             local: self.local.as_ref().map(LocalTabState::to_snapshot),
         }
     }
@@ -188,7 +232,15 @@ impl TabState {
     /// Next navigation generation. Every explicit navigation increments it so
     /// late results from a previous navigation can be discarded by the UI.
     pub fn begin_navigation(&mut self, method: Option<String>) {
+        let known = method.is_some();
+        self.begin_navigation_known(method, known);
+    }
+
+    /// Like `begin_navigation`, with an explicit known-method flag for engine
+    /// events where a normalized GET (`None`) still proves the method is GET.
+    pub fn begin_navigation_known(&mut self, method: Option<String>, known: bool) {
         self.nav_id = self.nav_id.saturating_add(1);
+        self.nav_method_known = known;
         self.nav_method = normalize_method(method);
         self.nav_committed = false;
         self.nav_history_recorded = false;
@@ -200,12 +252,40 @@ impl TabState {
         is_get_method(self.nav_method.as_deref())
     }
 
+    /// Method-aware retry target for failed/crashed pages. Only a navigation
+    /// whose original method is known to be GET may be replayed as a fresh GET.
+    pub fn retry_target(&self) -> Option<RetryTarget> {
+        if !matches!(self.phase, TabPhase::Failed | TabPhase::Crashed) {
+            return None;
+        }
+        let (url, method, known) = match self.pending_url.as_deref() {
+            Some(pending) => (pending, self.nav_method.as_deref(), self.nav_method_known),
+            None => (
+                self.committed_url.as_deref()?,
+                self.committed_method.as_deref(),
+                self.committed_method_known,
+            ),
+        };
+        let normalized = normalize_method(method.map(str::to_string));
+        let replayable = known && is_get_method(normalized.as_deref());
+        Some(RetryTarget {
+            url: url.to_string(),
+            method: if known {
+                Some(normalized.unwrap_or_else(|| "GET".into()))
+            } else {
+                None
+            },
+            replayable,
+        })
+    }
+
     /// Title used for history/checkpoint when the page supplied none.
     pub fn effective_title(&self, url: Option<&str>) -> String {
         if !self.title.trim().is_empty() {
             self.title.clone()
         } else {
-            url.map(|value| title_fallback(Some(value))).unwrap_or_default()
+            url.map(|value| title_fallback(Some(value)))
+                .unwrap_or_default()
         }
     }
 }
@@ -257,7 +337,11 @@ pub(crate) fn checkpoint_tab(tab: &TabState) -> Option<CheckpointTab> {
                 path,
                 title: {
                     let title = tab.effective_title(None);
-                    if title.is_empty() { local.name.clone() } else { title }
+                    if title.is_empty() {
+                        local.name.clone()
+                    } else {
+                        title
+                    }
                 },
                 pinned: tab.pinned,
                 zoom: tab.zoom,
@@ -317,7 +401,11 @@ fn web_entry(tab: &TabState, url: &str) -> CheckpointTab {
             url: parsed.to_string(),
             title: {
                 let title = tab.effective_title(Some(&parsed.to_string()));
-                if title.is_empty() { title_fallback(Some(&parsed.to_string())) } else { title }
+                if title.is_empty() {
+                    title_fallback(Some(&parsed.to_string()))
+                } else {
+                    title
+                }
             },
             pinned: tab.pinned,
             zoom: tab.zoom,
@@ -331,7 +419,11 @@ fn unrestorable_web(tab: &TabState, reason: &str) -> CheckpointTab {
     CheckpointTab::Unrestorable {
         id: tab.id.clone(),
         kind: TabKind::Web,
-        title: if title.is_empty() { "page".into() } else { title },
+        title: if title.is_empty() {
+            "page".into()
+        } else {
+            title
+        },
         reason: reason.into(),
         pinned: tab.pinned,
         zoom: tab.zoom,
@@ -340,9 +432,7 @@ fn unrestorable_web(tab: &TabState, reason: &str) -> CheckpointTab {
 
 /// Normalize a checkout entry list from checkpoint types back into restore
 /// entries for the pending set (used by tests and the recovery path).
-pub(crate) fn restore_entries_from_checkpoint(
-    groups: &[CheckpointGroup],
-) -> Vec<RestoreEntry> {
+pub(crate) fn restore_entries_from_checkpoint(groups: &[CheckpointGroup]) -> Vec<RestoreEntry> {
     let mut entries = Vec::new();
     for group in groups {
         for tab in &group.tabs {

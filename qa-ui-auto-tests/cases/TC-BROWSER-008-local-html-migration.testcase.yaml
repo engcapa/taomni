@@ -1,6 +1,14 @@
 id: TC-BROWSER-008
 title: Local HTML opens as one browser local tab with migrated policy, console, devices and confirmed external links
-description: AC-03/AC-08. Opens report.html from Explorer through the passive sanitized thumbnail into exactly one browser local tab, proves the migrated legacy htmlScripts=false policy keeps author scripts disabled, records the default blocked network policy and console markers, clears the console, measures mobile 390 / tablet 768 / 75 percent zoom 576 and split source, saves a split edit back to the fixture bytes and refreshes, then cancels and confirms an external link (single system open, no new tab) and reopens the same path. Read-only temporary copies and restore/pending boundaries remain with TC-FILE-OPEN-049/TC-BROWSER-005 and are recorded as unverified in this harness.
+description: AC-03/AC-08. Opens report.html from Explorer through the passive sanitized thumbnail into exactly one browser local tab, proves the
+  migrated legacy htmlScripts=false policy keeps author scripts disabled, records the default blocked network policy and console markers, clears
+  the console, measures mobile 390 / tablet 768 / 75 percent zoom 576 and split source, saves a split edit back to the fixture bytes and refreshes,
+  then cancels and confirms an external link (single system open, no new tab) and reopens the same path. R5 covers dirty close save/cancel/discard;
+  R6 (S01) opens two dirty local HTML tabs (report.html, batch.html) and proves Close all with Discard on the first document then Cancel on the
+  second keeps both tabs, both drafts and disk bytes intact, while retrying and discarding both closes them once without writing. R7 (S04) proves
+  a browser proxy mode switch preserves the local HTML tab, its unsaved draft and its default blocked-network grant policy without writing disk
+  bytes. Read-only temporary copies and restore/pending boundaries remain with TC-FILE-OPEN-049/TC-BROWSER-005 and are recorded as unverified
+  in this harness.
 modes:
 - browser
 - native
@@ -24,7 +32,7 @@ ui_standard:
 - UI-DST-02
 - UI-DLG-04
 - UI-DLG-10
-timeout_sec: 240
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-browser-008
@@ -273,13 +281,239 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: browser-r02-close-dialog.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 2
+- record_browser_tabs:
+    label: s01-two-local
+- assert_browser_tabs:
+    label: s01-two-local
+    kind_counts:
+      local: 2
+    active_kind: local
+    unique_ids: true
+    surface_detached: false
+- click: '[data-testid="browser-tab"]:nth-last-child(2)'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- S01_REPORT -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="browser-tab"]:last-child'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- S01_BATCH -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- wait_for: '[data-testid="browser-tab-menu-close-all"]'
+- click: '[data-testid="browser-tab-menu-close-all"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-close-meta"]'
+    name: data-total
+    equals: '2'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: report.html
+- click: '[data-testid="browser-close-discard"]'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: batch.html
+    timeout_sec: 10
+- click: '[data-testid="browser-close-cancel"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- record_browser_tabs:
+    label: s01-after-cancel
+- assert_browser_tabs:
+    label: s01-after-cancel
+    same_ids_as: s01-two-local
+    kind_counts:
+      local: 2
+    unique_ids: true
+    surface_detached: false
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- click: '[data-testid="browser-tab"]:nth-last-child(2)'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: S01_REPORT
+    timeout_sec: 8
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- click: '[data-testid="browser-tab"]:last-child'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: S01_BATCH
+    timeout_sec: 8
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- wait_for: '[data-testid="browser-tab-menu-close-all"]'
+- click: '[data-testid="browser-tab-menu-close-all"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: report.html
+- click: '[data-testid="browser-close-discard"]'
+- assert_text:
+    selector: '[data-testid="browser-close-path"]'
+    contains: batch.html
+    timeout_sec: 10
+- click: '[data-testid="browser-close-discard"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- wait_for: '[data-testid="browser-home"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 0
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/batch.html
+    sha256: ${fixture.file_open_batch_sha}
+- assert_no_runtime_errors: null
+- screenshot: browser-s01-batch-cancel.png
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="html-network-banner"]'
+    contains: Network requests blocked
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press:
+    selector: '[data-testid="html-source"] .cm-content'
+    key: Control+End
+    macos_key: Meta+End
+- type: <!-- S04_GRANT -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- wait_for: '[data-testid="browser-proxy-mode"]'
+- select_option:
+    selector: '[data-testid="browser-proxy-mode"]'
+    value: none
+- wait: 0.8
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="html-network-banner"]'
+    contains: Network requests blocked
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: S04_GRANT
+    timeout_sec: 8
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- wait_for: '[data-testid="browser-proxy-mode"]'
+- select_option:
+    selector: '[data-testid="browser-proxy-mode"]'
+    value: app
+- wait: 0.8
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="html-network-banner"]'
+    contains: Network requests blocked
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_no_runtime_errors: null
+- screenshot: browser-s04-local-grant.png
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
   - id: R1
     ui_standard:
     - UI-TAB-03
-    requirement: Explorer shows a passive sanitized HTML thumbnail and opening it creates exactly one browser local tab without scripts, network or extra tabs.
+    requirement: Explorer shows a passive sanitized HTML thumbnail and opening it creates exactly one browser local tab without scripts, network
+      or extra tabs.
     actions:
     - 11
     - 16
@@ -312,7 +546,8 @@ verification:
   - id: R2
     ui_standard:
     - UI-DLG-04
-    requirement: 'The legacy htmlScripts=false preference is migrated into browser local HTML settings: author scripts do not run, the blocked-network banner and console markers reflect the migrated policy, and the console can be cleared.'
+    requirement: 'The legacy htmlScripts=false preference is migrated into browser local HTML settings: author scripts do not run, the blocked-network
+      banner and console markers reflect the migrated policy, and the console can be cleared.'
     actions:
     - 3
     - 25
@@ -344,7 +579,8 @@ verification:
     ui_standard:
     - UI-TAB-03
     - UI-DST-02
-    requirement: Device presets and zoom change the measured frame, split mode shows the real source, and saving an edit refreshes the preview and persists bytes.
+    requirement: Device presets and zoom change the measured frame, split mode shows the real source, and saving an edit refreshes the preview
+      and persists bytes.
     actions:
     - 32
     - 34
@@ -389,7 +625,8 @@ verification:
   - id: R4
     ui_standard:
     - UI-DLG-04
-    requirement: 'An external link from the local page requires parent confirmation: Cancel dispatches nothing, and a confirmed system open dispatches exactly once without adding a tab; reopening the same path reuses the single local tab.'
+    requirement: 'An external link from the local page requires parent confirmation: Cancel dispatches nothing, and a confirmed system open dispatches
+      exactly once without adding a tab; reopening the same path reuses the single local tab.'
     actions:
     - 57
     - 62
@@ -445,7 +682,8 @@ verification:
     - UI-DLG-04
     - UI-DLG-10
     - UI-DST-02
-    requirement: Closing a dirty local HTML tab uses the shared dialog; Cancel preserves the tab and draft, Save writes the draft then closes the tab, and Discard closes without writing the discarded draft.
+    requirement: Closing a dirty local HTML tab uses the shared dialog; Cancel preserves the tab and draft, Save writes the draft then closes
+      the tab, and Discard closes without writing the discarded draft.
     actions:
     - 86
     - 88
@@ -533,17 +771,193 @@ verification:
     - 130
     - 131
     - 132
+  - id: R6
+    ui_standard:
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    requirement: 'With two dirty local HTML tabs, Close all prompts per document: Discard on the first document followed by Cancel on the second
+      aborts with both tabs, both drafts and disk bytes intact (no earlier discard is finalized); retrying and discarding both closes both tabs
+      once and still leaves the saved disk bytes unchanged.'
+    actions:
+    - 138
+    - 147
+    - 155
+    - 161
+    - 163
+    - 169
+    - 173
+    - 175
+    - 180
+    - 182
+    - 188
+    - 195
+    - 202
+    - 204
+    - 207
+    - 209
+    checkpoints:
+    - step: 152
+      expectation: Two local HTML tabs are open after reopening report.html and batch.html.
+    - step: 154
+      expectation: The two-tab projection contains exactly two local HTML tabs (any auto blank placeholder is outside the local set).
+    - step: 162
+      expectation: Editing the first local tab marks it dirty.
+    - step: 170
+      expectation: Editing the second local tab marks it dirty.
+    - step: 171
+      expectation: Editing report.html leaves the saved file bytes unchanged.
+    - step: 172
+      expectation: Editing batch.html leaves the original file bytes unchanged.
+    - step: 178
+      expectation: Close all reports two dirty documents.
+    - step: 179
+      expectation: The first close prompt names report.html.
+    - step: 181
+      expectation: After discarding the first document the dialog advances to batch.html.
+    - step: 183
+      expectation: Cancelling closes the batch dialog.
+    - step: 185
+      expectation: Cancelling keeps the exact same tab IDs/order and both local HTML tabs.
+    - step: 186
+      expectation: Cancelling leaves report.html bytes unchanged.
+    - step: 187
+      expectation: Cancelling leaves batch.html bytes unchanged.
+    - step: 192
+      expectation: The earlier Discard intent did not clear report.html's dirty state.
+    - step: 193
+      expectation: report.html still contains the discarded-then-cancelled draft edit.
+    - step: 194
+      expectation: report.html on disk still matches the pre-edit saved bytes.
+    - step: 199
+      expectation: batch.html also kept its unsaved draft after cancel.
+    - step: 200
+      expectation: batch.html still contains its draft edit.
+    - step: 201
+      expectation: batch.html on disk is unchanged.
+    - step: 206
+      expectation: The retried Close all prompts report.html first.
+    - step: 208
+      expectation: Discarding the first dirty document advances to batch.html.
+    - step: 210
+      expectation: Discarding both documents closes the dialog.
+    - step: 211
+      expectation: After successful close-all the browser shows the new-tab page.
+    - step: 212
+      expectation: No local HTML tab remains after the successful close-all.
+    - step: 213
+      expectation: Successful discard leaves report.html's saved bytes unchanged on disk.
+    - step: 214
+      expectation: Successful discard leaves batch.html's bytes unchanged on disk.
+    - step: 215
+      expectation: The S01 batch close flow leaves runtime errors empty.
+    results:
+    - 154
+    - 162
+    - 170
+    - 178
+    - 179
+    - 181
+    - 183
+    - 185
+    - 186
+    - 187
+    - 192
+    - 193
+    - 194
+    - 199
+    - 200
+    - 201
+    - 206
+    - 208
+    - 210
+    - 211
+    - 212
+    - 213
+    - 214
+    - 215
+  - id: R7
+    ui_standard:
+    - UI-TAB-03
+    - UI-DST-02
+    - UI-DLG-04
+    requirement: Changing the browser proxy mode while a dirty local HTML tab is open preserves the local tab, its unsaved source draft and its
+      default blocked-network grant policy; the draft is not written to disk and switching the route back leaves the same local grant state intact.
+    actions:
+    - 221
+    - 230
+    - 239
+    - 252
+    - 256
+    checkpoints:
+    - step: 226
+      expectation: A single local HTML tab opens with its preview loaded.
+    - step: 227
+      expectation: The reopened local tab starts with blocked network policy.
+    - step: 233
+      expectation: Editing the source marks the local draft dirty.
+    - step: 234
+      expectation: The dirty edit does not change report.html on disk.
+    - step: 238
+      expectation: The browser proxy mode exposes the direct option.
+    - step: 244
+      expectation: The local HTML tab survives the proxy switch as the only local tab.
+    - step: 245
+      expectation: Exactly one tab remains active after the proxy switch.
+    - step: 246
+      expectation: The local tab keeps its blocked-network grant policy after the proxy switch.
+    - step: 247
+      expectation: The unsaved local draft survives the proxy switch.
+    - step: 250
+      expectation: The draft source still contains the edit marker after the proxy switch.
+    - step: 251
+      expectation: The local draft was not written to disk during the proxy switch.
+    - step: 255
+      expectation: The browser proxy mode exposes the follow-app option.
+    - step: 262
+      expectation: Switching the route back preserves the local tab and its blocked-network policy.
+    - step: 263
+      expectation: Switching the route back preserves the dirty local draft.
+    - step: 264
+      expectation: The local grant proxy checks leave runtime errors empty.
+    results:
+    - 227
+    - 233
+    - 245
+    - 246
+    - 247
+    - 250
+    - 251
+    - 262
+    - 263
+    - 264
   visual:
   - check: Local HTML toolbar, badge, banner, device widths, close dialog and console layout remain legible in both themes.
     method: manual
     reason: Screenshots support visual review; DOM geometry and byte assertions own behavior.
   native:
-  - check: The packaged WebKitGTK shell renders report.html through the native local protocol, writes the real fixture file and delivers the confirmed link to the OS browser once.
+  - check: The packaged WebKitGTK shell renders report.html through the native local protocol, writes the real fixture file and delivers the confirmed
+      link to the OS browser once.
     method: automated
-    reason: Native run reuses the same fixture bytes, assert_file_open_bytes and host-file checks plus the closedPort/link observers; the confirmed system-open OS receipt needs the native xdg-open observer.
+    reason: Native run reuses the same fixture bytes, assert_file_open_bytes and host-file checks plus the closedPort/link observers; the confirmed
+      system-open OS receipt needs the native xdg-open observer.
   - check: Read-only temporary copies (SFTP/mail attachment) and pending restore cards are exercised by TC-FILE-OPEN-049 and TC-BROWSER-005.
     method: manual
     reason: This case covers the normal local path; temporary ownership and restart boundaries live in their own cases.
-  - check: Real dirty-document close coordination (save before close, discard, cancel batch) and native window-exit protection with unsaved local HTML.
+  - check: Real dirty-document close coordination (save before close, discard, cancel batch) and native window-exit protection with unsaved local
+      HTML.
     method: automated
-    reason: The appended R5 flow exercises the shared browser close dialog in both modes with real fixture bytes; window-exit escalation and batch second-doc cancel are covered by TC-BROWSER-002/014 and TC-BROWSER-005, with leave/reload protection tracked separately.
+    reason: The appended R5 flow exercises the shared browser close dialog in both modes with real fixture bytes; window-exit escalation and batch
+      second-doc cancel are covered by TC-BROWSER-002/014 and TC-BROWSER-005, with leave/reload protection tracked separately.
+  - check: S01 batch close intent retention across two native local HTML tabs (Discard then Cancel) and clean discard on retry.
+    method: automated
+    reason: R6 runs in both modes with real fixture bytes and the shared close dialog; native additionally proves the WebKitGTK local protocol/draft/disk
+      boundary, while browser mode uses VFS and the stub close protocol.
+  - check: S04 local HTML grant/draft preservation across user browser proxy mode changes; proxy-switch destructive rebuild prompts and prefs-save
+      rollback.
+    method: manual
+    reason: R7 runs in both modes with real bytes/VFS and local blocked-network observations; it does not simulate a proxy switch that rebuilds
+      native views (Windows route-restart-required) or a preference write failure. Those are covered by Core/Rust tests plus the browser-mode
+      leave-required projection; native granted-network destinations remain outside this local-blocked case.

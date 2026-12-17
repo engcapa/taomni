@@ -603,7 +603,10 @@ class _Handler(BaseHTTPRequestHandler):
                          events=[("validator-changed", {"path": path, "ordinal": ordinal, "etag": etag})] if ordinal > 1 else [])
             return
         if path == "/download/slow":
-            self._origin_slow(base, method, query)
+            self._origin_slow(base, method, query, changed=False)
+            return
+        if path == "/download/slow-changed":
+            self._origin_slow(base, method, query, changed=True)
             return
         if path == "/download/range":
             self._origin_range(base, method, query)
@@ -756,12 +759,17 @@ class _Handler(BaseHTTPRequestHandler):
                       ("Content-Range", content_range), *common],
                      events=[("range-served", event), ("validator-changed", {"path": "/download/range", "etag": etag})] if mode == "changed" and event.get("ordinal", 0) > 1 else [("range-served", event)])
 
-    def _origin_slow(self, base: dict, method: str, query) -> None:
-        changed = query.get("mode", ["default"])[0] == "changed"
-        ordinal = self.owner.bump_count("/download/slow")
-        # Changed-validator slow mode keeps the initial validator for the probe
-        # and the managed body, then switches to v2 before a pause/resume Range
-        # request so the resume receives a full 200 re-download.
+    def _origin_slow(self, base: dict, method: str, query, *, changed: bool) -> None:
+        path = base["path"]
+        # Each slow endpoint has its own request counter: running the normal
+        # slow download first must never advance the changed-validator scenario
+        # (or vice versa), so single-case and sequential runs agree.
+        ordinal = self.owner.bump_count(path)
+        # Normal slow downloads always stay on v1 and answer a matching Range
+        # with 206. The changed-validator endpoint keeps v1 for the native probe
+        # and the fresh managed GET (ordinals 1-2), then switches to v2 at the
+        # pause/resume Range request so If-Range mismatches and the resume gets
+        # a full 200 re-download of the new representation.
         if changed and ordinal > 2:
             body, etag = pages.SLOW_CHANGED_BYTES, pages.ETAG_SLOW_CHANGED_B
         else:
@@ -775,7 +783,7 @@ class _Handler(BaseHTTPRequestHandler):
         if parsed == "invalid":
             self._finish(base, method, 416, b"", None,
                          [("Content-Range", f"bytes */{total}"), ("ETag", etag)],
-                         events=[("range-rejected", {"path": "/download/slow", "header": header})])
+                         events=[("range-rejected", {"path": path, "header": header})])
             return
         if parsed is not None and (not if_range or if_range in (etag, pages.LAST_MODIFIED)):
             start, end = parsed
@@ -785,10 +793,10 @@ class _Handler(BaseHTTPRequestHandler):
         request = {**base, "status": status, "etag": etag}
         self.owner.record("request", **request)
         if changed and ordinal > 2:
-            self.owner.record("validator-changed", path="/download/slow", ordinal=ordinal, etag=etag)
+            self.owner.record("validator-changed", path=path, ordinal=ordinal, etag=etag)
         if status == 206:
             start, end = parsed  # type: ignore[misc]
-            self.owner.record("range-served", path="/download/slow", start=start, end=end,
+            self.owner.record("range-served", path=path, start=start, end=end,
                               total=total, etag=etag, server="origin", via=base.get("via"))
         headers = [("Content-Disposition", f'attachment; filename="{pages.SLOW_NAME}"'),
                    ("ETag", etag), ("Last-Modified", pages.LAST_MODIFIED), ("Accept-Ranges", "bytes")]
@@ -805,7 +813,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
         if method == "HEAD":
-            self.owner.record("response", seq=base.get("seq"), status=status, path="/download/slow", method=method,
+            self.owner.record("response", seq=base.get("seq"), status=status, path=path, method=method,
                               bytes_sent=0, cancelled=False, etag=etag, range=header or None,
                               if_range=if_range or None, server="origin", via=base.get("via"))
             return
@@ -839,11 +847,11 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             with self.owner.lock:
                 self.owner.connections.discard(self.connection)
-        self.owner.record("response", seq=base.get("seq"), status=status, path="/download/slow", method=method,
+        self.owner.record("response", seq=base.get("seq"), status=status, path=path, method=method,
                           bytes_sent=sent, cancelled=cancelled, chunks=index, etag=etag,
                           range=header or None, if_range=if_range or None, server="origin", via=base.get("via"))
         if cancelled:
-            self.owner.record("download-cancelled", path="/download/slow", bytes_sent=sent,
+            self.owner.record("download-cancelled", path=path, bytes_sent=sent,
                               range=header or None, server="origin", via=base.get("via"))
 
     # ── auth / cookies / one-time / export ─────────────────────────────
@@ -1062,4 +1070,3 @@ class _Handler(BaseHTTPRequestHandler):
                      bytes_sent=sent, cancelled=cancelled, server=route, via=route)
         if cancelled:
             owner.record("proxy-cancelled", route=route, path=base["path"], bytes_sent=sent)
-

@@ -278,6 +278,20 @@ impl BrowserService {
                     EmitJob::Preferences { revision } => {
                         self.emit_preferences(&app, revision);
                     }
+                    EmitJob::ExitRequest { window, event } => {
+                        let _ = app.emit_to(
+                            tauri::EventTarget::labeled(window),
+                            "browser://exit-request",
+                            event,
+                        );
+                    }
+                    EmitJob::ExitStatus { window, event } => {
+                        let _ = app.emit_to(
+                            tauri::EventTarget::labeled(window),
+                            "browser://exit-status",
+                            event,
+                        );
+                    }
                 }
             }
         }
@@ -336,6 +350,16 @@ impl BrowserService {
                     target: "*trusted-shells*".into(),
                     name: "browser://preferences".into(),
                     payload: serde_json::json!({ "revision": revision }),
+                }),
+                EmitJob::ExitRequest { window, event } => recorded.push(TestEvent {
+                    target: window,
+                    name: "browser://exit-request".into(),
+                    payload: serde_json::to_value(event).unwrap_or(serde_json::Value::Null),
+                }),
+                EmitJob::ExitStatus { window, event } => recorded.push(TestEvent {
+                    target: window,
+                    name: "browser://exit-status".into(),
+                    payload: serde_json::to_value(event).unwrap_or(serde_json::Value::Null),
                 }),
             }
         }

@@ -49,6 +49,13 @@ interface DocumentState {
   checkExternal: (path: string) => Promise<void>;
   keepMine: (path: string) => void;
   discard: (path: string) => void;
+  /**
+   * Apply a deferred discard selected during a browser close/transfer/exit
+   * only if the document still matches the frozen edit version. Returns false
+   * when newer edits exist (left intact). When the pane already released the
+   * matching draft, prune its recovery backup instead.
+   */
+  discardIfVersion: (path: string, editVersion: number) => boolean;
   readChunk: (path: string, offset: number) => Promise<void>;
   release: (path: string) => void;
   flushDrafts: () => void;
@@ -58,6 +65,8 @@ interface DocumentState {
 }
 const opening = new Map<string, Promise<void>>();
 const saving = new Map<string, Promise<void>>();
+/** Last released edit version per canonical key, for deferred discard checks. */
+const lastReleased = new Map<string, { revision: number; dirty: boolean }>();
 const checking = new Map<string, number>();
 const generations = new Map<string, number>();
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -470,6 +479,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       // backup on the next open (AC-02 discard semantics).
       void getCoreNotepadBackupManager().pruneDoc(documentPathKey(path)).catch(() => {});
     },
+    discardIfVersion(path, editVersion) {
+      const key = documentPathKey(path);
+      const current = get().documents[key];
+      if (current) {
+        if (current.revision !== editVersion) return false;
+        if (current.dirty) get().discard(path);
+        return true;
+      }
+      const released = lastReleased.get(key);
+      if (released && released.revision !== editVersion) return false;
+      lastReleased.delete(key);
+      // The pane cleanup already released the matching dirty draft; its
+      // recovery backup must not resurrect discarded content on the next open.
+      void getCoreNotepadBackupManager().pruneDoc(key).catch(() => {});
+      try { removeViewerDraftEntries([key]); } catch { /* ignore storage failures */ }
+      return true;
+    },
     async readChunk(path, offset) {
       const current = get().documents[documentPathKey(path)];
       if (!current?.large || current.loading) return;
@@ -493,6 +519,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       saving.delete(key);
       checking.delete(key);
       const current = get().documents[key];
+      if (current) lastReleased.set(key, { revision: current.revision, dirty: current.dirty });
       if (current?.readOnlyReason) void viewerReleaseTemp(path).catch(() => {});
       // Closing a clean document removes its recovery snapshot so a later
       // external change cannot be shadowed by stale backup content; releasing

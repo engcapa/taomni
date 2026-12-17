@@ -131,8 +131,8 @@ fn gate_pauses_active_downloads_and_resume_fails_closed_until_retry() {
         last_modified: None,
         digest_sha256: None,
         transport: DownloadTransport::ManagedGet,
-        final_url: None,
-        status: None,
+        final_url: Some(format!("http://127.0.0.1:{port}/file.bin")),
+        status: Some(200),
         engine_transfer_id: None,
     });
     let snapshot = h.snapshot("main", &lease);

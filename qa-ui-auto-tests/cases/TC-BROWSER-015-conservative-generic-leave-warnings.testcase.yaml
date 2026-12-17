@@ -1,0 +1,319 @@
+id: TC-BROWSER-015
+title: Conservative generic leave warnings on platforms without leave probing
+description: AC-R02 / AC-R05 (browser-mode stub projection; S02 Windows/macOS semantics). Seeds browser_site with platformLeaveSupported=false
+  and transferRequiresReload=true. Closing a blank new tab shows no warning. Closing a loaded Page A tab shows browser-leave-dialog with data-generic=true
+  and generic impact text; Cancel keeps both tabs and the active page. Moving or reattaching the two-web-tab group warns generically about reloading
+  two pages; Cancel aborts, Confirm moves/reattaches both tabs. Closing the guarded tab warns generically and closes exactly once after Confirm.
+  Core may additionally list sanitized unknown leave sources in native Windows/macOS runs; this browser projection asserts only generic metadata
+  and behavior. Real Linux beforeunload probing is covered by native-only TC-BROWSER-016.
+modes:
+- browser
+covers:
+- F-BROWSER-1
+- F-WS-1
+tags:
+- p1
+- browser
+- dialog
+- transfer
+- safety
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-TAB-03
+- UI-TAB-05
+- UI-DLG-04
+- UI-DLG-10
+- UI-DST-02
+- UI-WIN-02
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-015
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/guard
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Guarded Form
+    timeout_sec: 20
+- click: '[data-testid="browser-new-tab"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+    timeout_sec: 20
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-tab"][data-phase="blank"]'
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+    timeout_sec: 10
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- assert_focus_on: '[data-testid="browser-leave-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-intent
+    equals: close
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-generic
+    equals: 'true'
+- assert_visible: '[data-testid="browser-leave-generic"]'
+- click: '[data-testid="browser-leave-cancel"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+    timeout_sec: 10
+- click: '[data-testid="browser-move-group"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- assert_focus_on: '[data-testid="browser-leave-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-intent
+    equals: transfer
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-generic
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-reload-count
+    equals: '2'
+- assert_visible: '[data-testid="browser-leave-generic"]'
+- click: '[data-testid="browser-leave-cancel"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_not_visible: '[data-testid="browser-window"]'
+- click: '[data-testid="browser-move-group"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- click: '[data-testid="browser-leave-confirm"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-window"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+    timeout_sec: 15
+- click: '[data-testid="browser-reattach"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-generic
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-reload-count
+    equals: '2'
+- click: '[data-testid="browser-leave-confirm"]'
+- switch_window:
+    selector: '[data-testid="sidebar-rail"]'
+    timeout_sec: 20
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- click: '[data-testid="browser-tab"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Guarded Form
+    timeout_sec: 10
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-leave-dialog"]'
+- assert_visible: '[data-testid="browser-leave-generic"]'
+- click: '[data-testid="browser-leave-confirm"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+    timeout_sec: 10
+- assert_no_runtime_errors: null
+- screenshot: browser-leave-generic-unsupported.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    requirement: On a platform that cannot probe leave (Windows/macOS semantics), closing a single loaded web page shows the conservative generic
+      leave warning with Cancel focused; cancelling keeps both tabs and the active page, confirming the guarded tab closes exactly once, while
+      closing a blank new tab shows no warning.
+    actions:
+    - 16
+    - 20
+    - 26
+    - 56
+    - 58
+    - 61
+    checkpoints:
+    - step: 15
+      expectation: A manually created blank new-tab page is active.
+    - step: 17
+      expectation: Closing a blank page shows no conservative leave warning.
+    - step: 18
+      expectation: Closing the blank page keeps both loaded tabs.
+    - step: 21
+      expectation: Closing a loaded web page opens the generic leave warning.
+    - step: 22
+      expectation: The warning focuses its safe Cancel action initially.
+    - step: 23
+      expectation: The warning metadata marks a close intent.
+    - step: 24
+      expectation: The warning metadata marks the platform warning as generic.
+    - step: 25
+      expectation: The conservative generic impact warning text is visible.
+    - step: 27
+      expectation: Cancelling closes the leave warning.
+    - step: 28
+      expectation: Cancelling keeps both loaded tabs.
+    - step: 29
+      expectation: Cancelling keeps the active loaded page.
+    - step: 59
+      expectation: Closing the guarded tab asks for the conservative leave warning.
+    - step: 60
+      expectation: The guarded-tab close uses the generic warning.
+    - step: 62
+      expectation: Confirming closes the leave warning.
+    - step: 63
+      expectation: Confirming removes only the guarded tab.
+    - step: 64
+      expectation: The remaining loaded Page A tab becomes active.
+    - step: 65
+      expectation: The generic-warning close flows leave runtime errors empty.
+    results:
+    - 17
+    - 18
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+    - 59
+    - 60
+    - 62
+    - 63
+    - 64
+    - 65
+  - id: R2
+    ui_standard:
+    - UI-TAB-03
+    - UI-TAB-05
+    - UI-DLG-04
+    - UI-DLG-10
+    - UI-DST-02
+    - UI-WIN-02
+    requirement: On the same conservative platform, a non-live group move and reattach warn generically about reloading two web pages; Cancel
+      aborts the move with tabs intact, and confirming moves/reattaches both tabs.
+    actions:
+    - 30
+    - 37
+    - 41
+    - 43
+    - 48
+    - 52
+    checkpoints:
+    - step: 31
+      expectation: Moving the loaded group opens the reload warning.
+    - step: 32
+      expectation: The transfer warning focuses its safe action initially.
+    - step: 33
+      expectation: The warning metadata marks a transfer intent.
+    - step: 34
+      expectation: The transfer warning metadata marks the platform warning as generic.
+    - step: 35
+      expectation: The warning reports two web pages that will reload.
+    - step: 36
+      expectation: The generic impact text is shown for the transfer.
+    - step: 38
+      expectation: Cancelling closes the transfer warning.
+    - step: 39
+      expectation: Cancelling keeps both tabs in the source window.
+    - step: 40
+      expectation: Cancelling opens no detached window.
+    - step: 45
+      expectation: Confirming moves the group into a detached window.
+    - step: 46
+      expectation: The detached window owns both moved tabs.
+    - step: 47
+      expectation: The moved active Page A tab remains active.
+    - step: 49
+      expectation: Reattaching opens the generic reload warning.
+    - step: 50
+      expectation: The reattach warning is generic.
+    - step: 51
+      expectation: The reattach warning reports two pages.
+    - step: 55
+      expectation: Confirming restores both tabs to the main window.
+    - step: 67
+      expectation: The generic transfer flows leave runtime errors empty.
+    results:
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 39
+    - 40
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 55
+    - 67
+  visual:
+  - check: Generic leave warnings, source-free text and footer actions remain legible in both themes.
+    method: manual
+    reason: Screenshot supports visual review; metadata, visibility and tab state own functional assertions.
+  native:
+  - check: Windows/macOS conservative generic warning for single loaded close, non-live group move and reattach; blank pages and live moves show
+      no warning.
+    method: manual
+    reason: This browser-mode case projects the unsupported-platform branch through the honest browser stub scenario (platformLeaveSupported=false,
+      transferRequiresReload=true). Native Linux beforeunload probing is automated in TC-BROWSER-016; hosted Windows/macOS native runs remain
+      explicit unverified gaps.

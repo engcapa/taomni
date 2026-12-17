@@ -16,6 +16,8 @@ import { useBrowserStore } from "../../stores/browserStore";
 export type BrowserCloseKind = "close" | "closeOthers" | "closeRight" | "closeAll";
 export type CoreCloseKind = "tab" | "others" | "right" | "all" | "window";
 export type OperationKind = "close" | "transfer" | "exit";
+/** Explicit tri-state leave verification result reported by Core (review S02). */
+export type LeaveProbeState = "allowed" | "needs-confirm" | "unknown";
 
 export const MAX_RESTARTS = 5;
 export const COMMIT_ATTEMPTS = 3;
@@ -67,6 +69,8 @@ export interface CoreLocalItem {
     allowNetwork: boolean;
     hasPreview: boolean;
   };
+  /** Web tab that currently holds a loaded page (not blank/deferred/crashed). */
+  loaded?: boolean;
   doc?: { path: string; editVersion: number; dirty: boolean; readOnly: boolean; canSave: boolean };
 }
 
@@ -95,7 +99,10 @@ export interface CoreClosePrepareResult {
   dirty: CoreCloseDirty[];
   leave: CoreLeaveItem[];
   platformLeaveSupported: boolean;
+  leaveState?: LeaveProbeState;
   destructive: boolean;
+  /** Part of an app-exit batch: commit confirms/approves without closing. */
+  exitBatch?: boolean;
 }
 
 export interface CoreCloseCommitResult {
@@ -110,6 +117,7 @@ export interface CoreCloseCommitResult {
   transferId?: string;
   leave?: CoreLeaveItem[];
   platformLeaveSupported?: boolean;
+  leaveState?: LeaveProbeState;
 }
 
 export interface BrowserTransferPrepareResult {
@@ -126,6 +134,7 @@ export interface BrowserTransferPrepareResult {
   stayTabIds: string[];
   leave: CoreLeaveItem[];
   platformLeaveSupported: boolean;
+  leaveState?: LeaveProbeState;
   destructive: boolean;
 }
 
@@ -135,6 +144,7 @@ export interface CoreTransferConfirmResult {
   blocked: boolean;
   leave?: CoreLeaveItem[];
   platformLeaveSupported?: boolean;
+  leaveState?: LeaveProbeState;
   committed?: boolean;
   already?: boolean;
 }
@@ -144,6 +154,50 @@ export interface ExpectedDirty {
   key: string;
   editVersion: number;
   conflict: boolean;
+}
+
+/** Per-window entry in an app-exit preflight response (S03). */
+export interface CoreExitWindow {
+  window: string;
+  groupId: string;
+  hasLease: boolean;
+  status: "pending" | "approved" | "cancelled" | "failed";
+  tabIds: string[];
+  localTabs: { tabId: string; path: string; name: string }[];
+}
+
+export interface CoreExitPrepareResult {
+  operationId: string;
+  kind: "window";
+  target: "window";
+  ownerWindow: string;
+  groupId: string;
+  revision: number;
+  tabIds: string[];
+  items: CoreLocalItem[];
+  dirty: CoreCloseDirty[];
+  leave: CoreLeaveItem[];
+  platformLeaveSupported: boolean;
+  leaveState?: LeaveProbeState;
+  destructive: boolean;
+  exitBatch?: boolean;
+  exitWindows?: CoreExitWindow[];
+}
+
+export interface CoreExitCommitResult {
+  operationId: string;
+  cancelled: boolean;
+  blocked: boolean;
+  mode: "closed" | "cancelled" | "leave-required" | "merge" | "confirmed" | "exit-pending";
+  closedTabs: string[];
+  activeTabId: string | null;
+  merged: boolean;
+  closing: boolean;
+  exitPending?: string[];
+  leave?: CoreLeaveItem[];
+  platformLeaveSupported?: boolean;
+  leaveState?: LeaveProbeState;
+  exitBatch?: boolean;
 }
 
 export interface BrowserCloseResult {

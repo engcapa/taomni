@@ -9,6 +9,8 @@ import { browserErrorHint, browserErrorText } from "./browserUi";
 
 export interface BrowserErrorViewProps {
   tab: BrowserTab;
+  /** False when the failure cannot be replayed as a fresh GET (POST/unknown). */
+  retryAllowed?: boolean;
   onRetry: () => void;
   onBack: () => void;
   onHome: () => void;
@@ -25,19 +27,22 @@ function errorOf(tab: BrowserTab): BrowserError {
  * crashed navigations. TLS failures never offer an "ignore" shortcut; details
  * copied here never include the page URL or native exception text.
  */
-export function BrowserErrorView({ tab, onRetry, onBack, onHome, onOpenSystem }: BrowserErrorViewProps) {
+export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, onHome, onOpenSystem }: BrowserErrorViewProps) {
   const t = useT();
   const error = errorOf(tab);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const methodBlocked = !retryAllowed && tab.retry !== undefined && !tab.retry.replayable;
   const detailText = useMemo(() => {
     const lines = [
       `${t("browser.errorCodeLabel")}: ${error.code}`,
-      `Retryable: ${error.retryable ? "yes" : "no"}`,
+      methodBlocked
+        ? `Retry blocked: original request method ${tab.retry?.method ?? "unknown"}`
+        : `Retryable: ${error.retryable ? "yes" : "no"}`,
     ];
     if (error.detailId) lines.push(`Reference: ${error.detailId}`);
     return lines.join("\n");
-  }, [error.code, error.detailId, error.retryable, t]);
+  }, [error.code, error.detailId, error.retryable, methodBlocked, tab.retry?.method, t]);
 
   const copy = async () => {
     try {
@@ -50,7 +55,7 @@ export function BrowserErrorView({ tab, onRetry, onBack, onHome, onOpenSystem }:
     }
   };
 
-  const canRetry = error.retryable !== false && error.code !== "UNSUPPORTED";
+  const canRetry = retryAllowed && error.retryable !== false && error.code !== "UNSUPPORTED";
   const isProxy = error.code === "PROXY_FAILED";
   const urlText = tab.committedUrl ?? tab.pendingUrl ?? "";
 
@@ -96,7 +101,11 @@ export function BrowserErrorView({ tab, onRetry, onBack, onHome, onOpenSystem }:
             </Button>
           )}
         </div>
-        {!canRetry && <p className="browser-dialog-note">{t("browser.errorNotRetryable")}</p>}
+        {!canRetry && (
+          <p className="browser-dialog-note" data-testid="browser-retry-blocked">
+            {methodBlocked ? t("browser.errorMethodNotReplayable") : t("browser.errorNotRetryable")}
+          </p>
+        )}
         <details className="browser-error-details">
           <summary>{t("browser.errorDetailsLabel")}</summary>
           <pre data-testid="browser-error-details">{detailText}</pre>

@@ -92,22 +92,27 @@ pub(super) fn is_page_crash(kind: COREWEBVIEW2_PROCESS_FAILED_KIND) -> bool {
         || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
 }
 
-/// WebView2 exposes no navigation type for `NewWindowRequested`. A request
-/// without a user gesture is treated as a script popup (`Other`) and blocked;
-/// a user-initiated request is admitted as a GET link/form tab without opener.
-/// This admits gesture-driven `window.open` as a new tab (documented
-/// limitation: the engine cannot distinguish it from `target=_blank`).
+/// WebView2 exposes neither the request method nor the navigation type for
+/// `NewWindowRequested`. A user gesture only proves that the user acted; it
+/// cannot prove a GET link (a cross-window form/POST looks identical). Popups
+/// are therefore blocked: without a gesture as `popup`, with a gesture as
+/// `unknown-method` (mapped to the same return-to-system-browser notice), never
+/// inferred as GET.
 pub(super) fn classify_popup(uri: &str, user_initiated: bool) -> NewWindowVerdict {
     let action = NewWindowAction {
         uri: uri.to_string(),
-        method: "GET".to_string(),
+        // With a gesture the method is unknown on WebView2; leave it empty so
+        // the shared classifier blocks instead of guessing GET. Without a
+        // gesture the popup is blocked regardless; the placeholder GET only
+        // lets the script-popup reason win after URL validation.
+        method: if user_initiated {
+            String::new()
+        } else {
+            "GET".to_string()
+        },
         user_gesture: user_initiated,
         is_redirect: false,
-        nav_type: if user_initiated {
-            WindowNavType::Link
-        } else {
-            WindowNavType::Other
-        },
+        nav_type: WindowNavType::Other,
     };
     decide::classify_new_window(&action)
 }
@@ -138,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn ungated_popup_is_blocked_and_gesture_link_is_a_request() {
+    fn gesture_does_not_turn_unknown_new_window_method_into_get() {
         assert!(matches!(
             classify_popup("https://example.com/", false),
             NewWindowVerdict::Blocked {
@@ -148,7 +153,10 @@ mod tests {
         ));
         assert!(matches!(
             classify_popup("https://example.com/page", true),
-            NewWindowVerdict::Request { .. }
+            NewWindowVerdict::Blocked {
+                reason: "unknown-method",
+                ..
+            }
         ));
         assert!(matches!(
             classify_popup("javascript:alert(1)", true),

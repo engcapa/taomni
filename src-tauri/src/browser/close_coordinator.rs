@@ -2,19 +2,21 @@
 //! and batch closes, window close merge-back, and the atomic batch commit.
 
 use super::close_guard::{
-    CloseGuard, CloseKind, DecisionOutcome, MergeContext, WindowCloseHold, dirty_json, drop_guard,
-    freeze_tabs, item_json, leave_covered, leave_json, probe_leave_for, prune_expired,
-    revalidate_close_tabs, validate_close_decisions, validate_close_docs, with_guards,
+    CloseGuard, CloseKind, DecisionOutcome, ExitBatch, ExitRequestEvent, ExitStatusEvent, ExitWindow,
+    ExitWindowStatus, FrozenDoc, FrozenTab, MergeContext, WindowCloseHold, dirty_json, drop_guard,
+    freeze_tabs, item_json,
+    leave_covered, leave_json, leave_state_str, probe_leave_for, prune_expired, revalidate_close_tabs,
+    validate_close_decisions, validate_close_docs, validate_exit_main_docs, with_guards,
 };
 use super::model::*;
-use super::service::{BrowserService, Inner};
-use super::session::{MAIN_WINDOW, TabState, new_id, successor_after_close};
+use super::service::{BrowserService, EmitJob, Inner};
+use super::session::{GroupState, MAIN_WINDOW, TabState, new_id, successor_after_close};
 use super::session_ops::{ActionCtx, ensure_unlocked, locate_owned_tab};
 use super::session_tab_support::{
     destroy_tab_resources, finish_after_tab_change, new_blank_tab, record_closed,
 };
 use super::store::now_ms;
-use super::view_transport::{LeaveProbe, ViewTransport, inner_transport, sync_visible};
+use super::view_transport::{ViewTransport, inner_transport, sync_visible};
 use std::collections::HashSet;
 use std::sync::Arc;
 use tauri::AppHandle;
@@ -65,6 +67,41 @@ impl BrowserService {
             }
             Ok(())
         })?;
+        // A detached window whose exit batch is pending attaches as an exit
+        // child: commit approves its decisions/probe instead of merging.
+        let exit_child = if kind == CloseKind::Window && window != MAIN_WINDOW {
+            let active = with_guards(self, |store| {
+                store
+                    .exit_batches
+                    .iter()
+                    .find(|batch| batch.window(&window).is_some())
+                    .cloned()
+            });
+            match active {
+                Some(batch) => {
+                    let Some(entry) = batch.window(&window) else {
+                        return Err(BrowserError::stale_owner("exit-stale"));
+                    };
+                    if entry.group_id != ctx.group_id
+                        || entry.status != super::close_guard::ExitWindowStatus::Pending
+                        || entry.guard_operation_id.is_some()
+                    {
+                        self.abort_exit_batch_inner(
+                            inner,
+                            Some(&batch.operation_id),
+                            &window,
+                            "failed",
+                            "exit-stale",
+                        );
+                        return Err(BrowserError::stale_owner("exit-stale"));
+                    }
+                    true
+                }
+                None => false,
+            }
+        } else {
+            false
+        };
         let tab_id_clean = tab_id.map(str::trim).filter(|value| !value.is_empty());
         let anchor = match kind {
             CloseKind::Tab | CloseKind::Others | CloseKind::Right => {
@@ -104,17 +141,19 @@ impl BrowserService {
         let frozen = freeze_tabs(inner, &ctx.group_id, &target_ids)?;
         let frozen_docs = validate_close_docs(&frozen, docs)?;
         let transport = inner_transport(self, inner);
-        let destructive = match kind {
-            CloseKind::Window => window == MAIN_WINDOW || !transport.live_move(),
-            _ => true,
+        let destructive = if exit_child {
+            // App exit destroys every native view, even on live-move platforms.
+            true
+        } else {
+            match kind {
+                CloseKind::Window => window == MAIN_WINDOW || !transport.live_move(),
+                _ => true,
+            }
         };
         let probe = if destructive && transport.engine_present() {
             probe_leave_for(transport.as_ref(), &frozen)
         } else {
-            LeaveProbe {
-                supported: true,
-                items: Vec::new(),
-            }
+            super::view_transport::LeaveProbe::allowed(true)
         };
         let operation_id = new_id("close");
         let guard = CloseGuard {
@@ -130,6 +169,7 @@ impl BrowserService {
             leave: probe.items.clone(),
             platform_leave_supported: probe.supported,
             created_at: now,
+            exit_batch: exit_child,
         };
         let revision = guard.revision;
         let response_items = guard
@@ -141,12 +181,24 @@ impl BrowserService {
         let dirty = dirty_json(&guard.docs);
         let leave = leave_json(&guard.leave);
         let platform_leave_supported = guard.platform_leave_supported;
+        let leave_state = leave_state_str(probe.state);
         let tab_ids = guard.tab_ids.clone();
         let group_id = guard.group_id.clone();
         with_guards(self, |store| {
             store.close_guards.retain(|guard| guard.owner != ctx.window);
             store.close_guards.push(guard);
-            if kind == CloseKind::Window {
+            if exit_child {
+                store.window_holds.retain(|hold| hold.window != ctx.window);
+                if let Some(batch) = store
+                    .exit_batches
+                    .iter_mut()
+                    .find(|batch| batch.window(&ctx.window).is_some())
+                {
+                    if let Some(entry) = batch.window_mut(&ctx.window) {
+                        entry.guard_operation_id = Some(operation_id.clone());
+                    }
+                }
+            } else if kind == CloseKind::Window {
                 if let Some(hold) = store
                     .window_holds
                     .iter_mut()
@@ -178,7 +230,9 @@ impl BrowserService {
                 "dirty": dirty,
                 "leave": leave,
                 "platformLeaveSupported": platform_leave_supported,
+                "leaveState": leave_state,
                 "destructive": destructive,
+                "exitBatch": exit_child,
             }),
         ))
     }
@@ -207,6 +261,12 @@ impl BrowserService {
         };
         if guard.owner != ctx.window {
             return Err(BrowserError::stale_owner("close-owner"));
+        }
+        if guard.exit_batch {
+            if guard.owner == MAIN_WINDOW {
+                return self.act_exit_commit(inner, operation_id, decisions, confirmed_leave);
+            }
+            return self.act_exit_child_commit(inner, &guard, decisions, confirmed_leave);
         }
         if inner.session.revision != guard.revision {
             drop_guard(self, &guard.operation_id, &guard.owner, true);
@@ -252,26 +312,13 @@ impl BrowserService {
             _ => true,
         };
         if destructive && transport.engine_present() {
+            // Re-probe inside the commit critical section: a page that started
+            // blocking, navigated, was replaced or can no longer be verified
+            // must not slip through on an earlier confirmation.
             let probe = probe_leave_for(transport.as_ref(), &guard.tabs);
-            let blocked = if probe.supported {
-                !leave_covered(&probe, confirmed_leave)
-            } else if !guard.platform_leave_supported && !guard.leave.is_empty() {
-                !leave_covered(
-                    &LeaveProbe {
-                        supported: false,
-                        items: guard.leave.clone(),
-                    },
-                    confirmed_leave,
-                )
-            } else {
-                false
-            };
-            if blocked {
-                let items = if probe.supported {
-                    probe.items.clone()
-                } else {
-                    guard.leave.clone()
-                };
+            if probe.state != super::view_transport::LeaveProbeState::Allowed
+                && !leave_covered(&probe, confirmed_leave)
+            {
                 let revision = inner.session.revision;
                 return Ok(BrowserApplyResult::with_result(
                     revision,
@@ -280,8 +327,9 @@ impl BrowserService {
                         "cancelled": false,
                         "blocked": true,
                         "mode": "leave-required",
-                        "leave": leave_json(&items),
+                        "leave": leave_json(&probe.items),
                         "platformLeaveSupported": probe.supported,
+                        "leaveState": leave_state_str(probe.state),
                         "closedTabs": [],
                         "activeTabId": inner.session.group(&guard.group_id).and_then(|g| g.active_tab_id.clone()),
                         "merged": false,
@@ -369,6 +417,51 @@ impl BrowserService {
         operation_id: &str,
     ) -> Result<BrowserApplyResult, BrowserError> {
         let operation_id = operation_id.trim();
+        let exit_abort = with_guards(self, |store| {
+            prune_expired(store, now_ms());
+            if let Some(guard) = store
+                .close_guards
+                .iter()
+                .find(|guard| guard.operation_id == operation_id)
+            {
+                if guard.owner != ctx.window {
+                    return Err(BrowserError::stale_owner("close-owner"));
+                }
+                if guard.exit_batch {
+                    return Ok(Some((guard.owner.clone(), None)));
+                }
+                return Ok(None);
+            }
+            if let Some(batch) = store
+                .exit_batches
+                .iter()
+                .find(|batch| batch.window(&ctx.window).is_some())
+            {
+                return Ok(Some((
+                    ctx.window.clone(),
+                    Some(batch.operation_id.clone()),
+                )));
+            }
+            Ok(None)
+        })?;
+        if let Some((source, batch_operation)) = exit_abort {
+            self.abort_exit_batch_inner(
+                inner,
+                batch_operation.as_deref(),
+                &source,
+                "cancelled",
+                "exit-cancelled",
+            );
+            return Ok(BrowserApplyResult::with_result(
+                inner.session.revision,
+                serde_json::json!({
+                    "operationId": operation_id,
+                    "cancelled": true,
+                    "already": false,
+                    "closedTabs": [],
+                }),
+            ));
+        }
         let outcome = with_guards(self, |store| {
             prune_expired(store, now_ms());
             if let Some(index) = store

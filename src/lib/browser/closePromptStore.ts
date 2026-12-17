@@ -5,9 +5,12 @@
  */
 import { create } from "zustand";
 import { documentPathKey } from "../openFile/pathIdentity";
+import { useBrowserStore } from "../../stores/browserStore";
 import { useDocumentStore } from "../../stores/documentStore";
 
 export type BrowserCloseIntent = "close" | "transfer" | "exit";
+/** Leave-impact prompt contexts; `"switch"` is a destructive proxy/route rebuild (S04). */
+export type BrowserLeaveIntent = BrowserCloseIntent | "switch";
 
 export interface DirtyBrowserDocument {
   /** Primary tab; `tabIds` holds every frozen dirty tab sharing this path. */
@@ -44,10 +47,13 @@ export interface BrowserClosePromptState {
 }
 
 export interface BrowserLeavePromptRequest {
-  intent: BrowserCloseIntent;
+  intent: BrowserLeaveIntent;
   leave: { tabId: string; source: string }[];
   platformLeaveSupported: boolean;
-  /** Platform cannot probe leave: show the generic form-input warning. */
+  /**
+   * Show the conservative form-input impact warning: the platform/engine
+   * could not verify leave state for these loaded pages (S02).
+   */
   generic: boolean;
   reloadCount: number;
 }
@@ -106,6 +112,22 @@ export function closePrompt(): void {
   useBrowserClosePromptStore.setState({ ...initialPromptState });
 }
 
+/**
+ * Abort all pending close/leave prompts (app-exit batch aborted by another
+ * window or by a later exit step). Resolves them as cancel/deny so every
+ * coordinator unwinds without discarding drafts.
+ */
+export function abortPendingPrompts(): void {
+  const decision = decisionResolve;
+  const leave = leaveResolve;
+  decisionResolve = null;
+  leaveResolve = null;
+  closePrompt();
+  closeLeavePrompt();
+  if (decision) decision("cancel");
+  if (leave) leave(false);
+}
+
 export function closeLeavePrompt(): void {
   leaveResolve = null;
   useBrowserLeavePromptStore.setState({ ...initialLeaveState });
@@ -148,4 +170,18 @@ export function submitBrowserLeaveDecision(confirmed: boolean): void {
   leaveResolve = null;
   closeLeavePrompt();
   resolve(confirmed);
+}
+
+
+/**
+ * Best-effort return of GTK focus to the active native web page after a
+ * cancelled close/leave prompt (review S02). Without this the shell retained
+ * focus and typing/IME input did not reach the page's form field.
+ */
+export function restoreBrowserPageFocus(): void {
+  const state = useBrowserStore.getState();
+  if (state.status !== "ready" || !state.snapshot) return;
+  const active = state.snapshot.group.tabs.find((tab) => tab.id === state.snapshot?.group.activeTabId);
+  if (!active || active.kind !== "web") return;
+  void state.applyBrowserAction({ type: "focus", target: "page", tabId: active.id }).catch(() => undefined);
 }

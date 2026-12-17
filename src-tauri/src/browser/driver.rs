@@ -21,7 +21,7 @@
 //! The driver never logs URLs, query strings or proxy credentials.
 
 use crate::browser::model::{
-    BrowserError, BrowserRect, Caps, DownloadTransport, EngineDownloadStatus,
+    BrowserError, BrowserRect, Caps, DownloadTransport, EngineDownloadStatus, ErrorCode,
 };
 use crate::browser::network::ResolvedEgress;
 use crate::browser::platform::PlatformDriver;
@@ -49,6 +49,21 @@ pub struct ViewSpec {
 pub struct LeaveProtection {
     pub tab_id: String,
     pub source: String,
+}
+
+/// Explicit tri-state result of a non-destructive leave probe (review S02).
+///
+/// `Allowed` means every queried loaded page was verified and none blocks.
+/// `NeedsConfirm` lists pages that reported an active leave guard.
+/// `Unknown` lists loaded pages whose guard state could not be verified
+/// (unsupported platform, timeout, missing/replaced view or navigation during
+/// the probe). Callers must treat unknown pages conservatively as requiring an
+/// explicit impact confirmation, never as allowed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaveProbeOutcome {
+    Allowed,
+    NeedsConfirm(Vec<LeaveProtection>),
+    Unknown { tab_ids: Vec<String> },
 }
 
 /// Events emitted to the Core browser service. Signatures are frozen by the
@@ -231,7 +246,23 @@ impl Driver {
         &self,
         tab_ids: &[String],
     ) -> Result<Vec<LeaveProtection>, BrowserError> {
-        self.inner.probe_leave(tab_ids)
+        match self.inner.probe_leave_outcome(tab_ids)? {
+            LeaveProbeOutcome::Allowed => Ok(Vec::new()),
+            LeaveProbeOutcome::NeedsConfirm(items) => Ok(items),
+            LeaveProbeOutcome::Unknown { .. } => {
+                Err(BrowserError::new(ErrorCode::Unavailable, false).detail("leave-probe-unknown"))
+            }
+        }
+    }
+
+    /// Tri-state non-destructive leave probe (review S02). Guarantees that a
+    /// page whose guard state could not be verified is reported as `Unknown`
+    /// instead of an empty "allowed" list.
+    pub fn probe_leave_outcome(
+        &self,
+        tab_ids: &[String],
+    ) -> Result<LeaveProbeOutcome, BrowserError> {
+        self.inner.probe_leave_outcome(tab_ids)
     }
 
     /// Native views actually held by the driver for the given tab ids. Used

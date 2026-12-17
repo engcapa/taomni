@@ -204,8 +204,14 @@ pub(crate) fn destroy_tab_resources(inner: &mut Inner, tab_id: &str, window: &st
 
 pub(crate) fn new_blank_tab(inner: &mut Inner, group_id: &str) -> Option<String> {
     let group = inner.session.group_mut(group_id)?;
-    let mut tab = TabState::blank();
+    let mut tab = TabState::placeholder();
     tab.id = new_id("tab");
+    if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
+        eprintln!(
+            "[browser-debug] placeholder reason=close-replacement group={group_id} tab={}",
+            tab.id
+        );
+    }
     let id = tab.id.clone();
     group.active_tab_id = Some(id.clone());
     group.tabs.push(tab);

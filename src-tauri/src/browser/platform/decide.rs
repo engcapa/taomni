@@ -176,7 +176,8 @@ pub enum NewWindowVerdict {
 }
 
 /// Admit a new-window request per design §3.2:
-/// - only GET, with a real user gesture, for a non-reserved HTTP(S) URL;
+/// - only a known GET, with a real user gesture, for a non-reserved HTTP(S)
+///   URL; a missing/`UNKNOWN` method is never inferred as GET (`unknown-method`);
 /// - `POST`/other methods are blocked as-is (`post` / `non-get`), never
 ///   downgraded;
 /// - script-initiated windows (`window.open`, WebKit `NavigationType::Other`)
@@ -214,12 +215,13 @@ pub fn classify_new_window(action: &NewWindowAction) -> NewWindowVerdict {
             };
         }
     }
+    // A user gesture proves only that the user acted; it never proves the
+    // request method. An adapter that cannot read the native method must pass
+    // an empty/`UNKNOWN` value and is blocked rather than guessed as GET.
     let method = action.method.trim().to_ascii_uppercase();
-    let method = if method.is_empty() {
-        "GET".to_string()
-    } else {
-        method
-    };
+    if method.is_empty() || method == "UNKNOWN" {
+        return blocked("unknown-method");
+    }
     if method == "POST" {
         return blocked("post");
     }

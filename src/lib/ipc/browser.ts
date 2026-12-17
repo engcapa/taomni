@@ -14,6 +14,8 @@ export const BROWSER_CHANGE_EVENT = "browser://change";
 export const BROWSER_OPEN_REQUEST_EVENT = "browser://open-request";
 export const BROWSER_PREFERENCES_EVENT = "browser://preferences";
 export const BROWSER_COMMAND_EVENT = "browser://command";
+export const BROWSER_EXIT_REQUEST_EVENT = "browser://exit-request";
+export const BROWSER_EXIT_STATUS_EVENT = "browser://exit-status";
 export const DEFAULT_SEARCH_TEMPLATE = "https://www.bing.com/search?q={query}";
 export const GOOGLE_SEARCH_TEMPLATE = "https://www.google.com/search?q={query}";
 export const DUCKDUCKGO_SEARCH_TEMPLATE = "https://duckduckgo.com/?q={query}";
@@ -137,7 +139,17 @@ export interface BrowserTab {
   canGoForward: boolean;
   zoom: number;
   error?: BrowserError;
+  /** Method-aware retry target for failed/crashed pages (S04). */
+  retry?: BrowserRetryTarget;
   local?: BrowserLocalTab;
+}
+
+export interface BrowserRetryTarget {
+  url: string;
+  /** Normalized original method when known; absent means engine-unknown. */
+  method?: string;
+  /** True only when the original request was a known GET. */
+  replayable: boolean;
 }
 
 /** Alias matching the Core wire name for a tab projection. */
@@ -301,6 +313,22 @@ export interface BrowserPreferencesWriteResult {
   conflict: boolean;
   revision: number;
   preferences?: BrowserPreferences;
+  /** Present when a browser proxy switch needs explicit leave/rebuild confirmation. */
+  leaveRequired?: BrowserLeaveRequirement;
+}
+
+export interface BrowserLeaveItem {
+  tabId: string;
+  /** Sanitized `scheme://host[:port]` origin only. */
+  source: string;
+}
+
+export interface BrowserLeaveRequirement {
+  token: string;
+  state: "needs-confirm" | "unknown";
+  items: BrowserLeaveItem[];
+  platformLeaveSupported: boolean;
+  rebuildViews: string[];
 }
 
 export interface BrowserDataClearOptions {
@@ -442,9 +470,9 @@ export type BrowserAction =
   | { type: "library.apply"; operation: BrowserLibraryOperation }
   | { type: "siteData.clear" }
   | { type: "preferences.read" }
-  | { type: "preferences.write"; expectedRevision: number; preferences: BrowserPreferences }
+  | { type: "preferences.write"; expectedRevision: number; preferences: BrowserPreferences; confirmedLeave?: string[]; leaveToken?: string }
   | { type: "network.read" }
-  | { type: "network.write"; network: BrowserNetworkPreferences }
+  | { type: "network.write"; network: BrowserNetworkPreferences; confirmedLeave?: string[]; leaveToken?: string }
   | { type: "transfer.prepare"; tabIds: string[]; target: "detached" | "main"; docs?: LocalDocSnapshot[] }
   | { type: "transfer.confirm"; transferId: string; confirmedLeave?: string[] }
   | { type: "transfer.ready"; transferId: string }
@@ -567,10 +595,13 @@ export async function browserPreferencesRead(): Promise<BrowserPreferences> {
 export async function browserPreferencesWrite(
   expectedRevision: number,
   preferences: BrowserPreferences,
+  confirmation?: { confirmedLeave?: string[]; leaveToken?: string },
 ): Promise<BrowserPreferencesWriteResult> {
   return invoke<BrowserPreferencesWriteResult>("browser_preferences_write", {
     expectedRevision,
     preferences,
+    ...(confirmation?.confirmedLeave ? { confirmedLeave: confirmation.confirmedLeave } : {}),
+    ...(confirmation?.leaveToken ? { leaveToken: confirmation.leaveToken } : {}),
   });
 }
 
@@ -596,8 +627,55 @@ export function listenBrowserChanges(handler: (change: BrowserChange) => void): 
   return listen<BrowserChange>(BROWSER_CHANGE_EVENT, (event) => handler(event.payload));
 }
 
+/** Directed request for a detached window to run its app-exit preflight (S03). */
+export interface BrowserExitRequestEvent {
+  operationId: string;
+  window: string;
+  groupId: string;
+  intent: "exit";
+}
+
+/** Directed app-exit batch status transition (S03). */
+export interface BrowserExitStatusEvent {
+  operationId: string;
+  window: string;
+  sourceWindow: string;
+  status: "approved" | "cancelled" | "failed" | "aborted" | "finalized";
+  reason?: string;
+  remaining: string[];
+}
+
+/**
+ * App-exit preflight (review S03). These commands intentionally do not need a
+ * browser lease: the main window may be on Explorer while hidden groups and
+ * detached windows still hold edits.
+ */
+export async function browserExitPrepare(docs: LocalDocSnapshot[]): Promise<BrowserApplyResult> {
+  return invoke<BrowserApplyResult>("browser_exit_prepare", { docs });
+}
+
+export async function browserExitCommit(
+  operationId: string,
+  decisions: LocalDocDecision[],
+  confirmedLeave: string[],
+): Promise<BrowserApplyResult> {
+  return invoke<BrowserApplyResult>("browser_exit_commit", { operationId, decisions, confirmedLeave });
+}
+
+export async function browserExitCancel(operationId: string): Promise<BrowserApplyResult> {
+  return invoke<BrowserApplyResult>("browser_exit_cancel", { operationId });
+}
+
 export function listenBrowserOpenRequests(handler: (request: BrowserOpenRequestEvent) => void): Promise<UnlistenFn> {
   return listen<BrowserOpenRequestEvent>(BROWSER_OPEN_REQUEST_EVENT, (event) => handler(event.payload));
+}
+
+export function listenBrowserExitRequests(handler: (event: BrowserExitRequestEvent) => void): Promise<UnlistenFn> {
+  return listen<BrowserExitRequestEvent>(BROWSER_EXIT_REQUEST_EVENT, (event) => handler(event.payload));
+}
+
+export function listenBrowserExitStatus(handler: (event: BrowserExitStatusEvent) => void): Promise<UnlistenFn> {
+  return listen<BrowserExitStatusEvent>(BROWSER_EXIT_STATUS_EVENT, (event) => handler(event.payload));
 }
 
 export function listenBrowserPreferences(handler: (event: { revision: number }) => void): Promise<UnlistenFn> {

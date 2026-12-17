@@ -35,12 +35,17 @@ pub(super) struct PendingHeader {
 /// Result of atomically persisting a confirmed restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RestoreCommitOutcome {
-    /// Working checkpoint written (or deliberately preserved because a newer
-    /// schema row exists) and the matching pending generation deleted.
-    Committed { working_saved: bool },
+    /// Working checkpoint written and the matching pending generation deleted
+    /// in one transaction.
+    Committed,
     /// The pending row is absent, belongs to another generation, or uses a
     /// newer schema; nothing was changed.
     StalePending,
+    /// The working row cannot be safely replaced (a newer-schema or unconsumed
+    /// working row exists, or the local key is unavailable). Both rows and all
+    /// ciphertext stay untouched so the caller can keep the restore prompt and
+    /// retry once normal state returns.
+    Retryable { reason: &'static str },
 }
 
 /// Result of atomically discarding one pending generation.
@@ -346,7 +351,9 @@ impl HistoryStore {
 
     /// Commit a confirmed restore: write the post-restore working checkpoint
     /// and delete the pending row matching `expected_generation` in one
-    /// transaction, preserving newer-schema working rows.
+    /// transaction. A newer-schema or unconsumed working row, or an
+    /// unavailable local key, blocks the write without touching either row:
+    /// the caller receives a retryable outcome and can retry later.
     pub fn commit_restore(
         &mut self,
         checkpoint: &WorkingCheckpoint,
@@ -364,7 +371,17 @@ impl HistoryStore {
                 serde_json::to_string(&payload).map_err(|_| storage("checkpoint-encode"))?;
             let extras_json =
                 serde_json::to_string(&extras).map_err(|_| storage("checkpoint-encode"))?;
-            let cipher = self.ensure_cipher(true)?.clone();
+            let cipher = match self.ensure_cipher(true) {
+                Ok(cipher) => cipher.clone(),
+                Err(error) if key_problem(&error) => {
+                    let reason = match error.detail_id.as_deref() {
+                        Some("key-permissions") => "key-permissions",
+                        _ => "key-unavailable",
+                    };
+                    return Ok(RestoreCommitOutcome::Retryable { reason });
+                }
+                Err(error) => return Err(error),
+            };
             Some((
                 cipher.seal_text(CTX_WORKING, &payload_json)?,
                 cipher.seal_text(CTX_EXTRAS, &extras_json)?,
@@ -386,31 +403,41 @@ impl HistoryStore {
             (Some(old), Some(new)) if old == new => {}
             _ => return Err(storage("checkpoint-stale")),
         }
-        let skip_working = current
+        if current
             .as_ref()
-            .is_some_and(|header| header.schema > CHECKPOINT_SCHEMA as i64);
-        if !skip_working {
-            if current
-                .as_ref()
-                .and_then(|header| unconsumed_working(header, checkpoint.generation))
-                .is_some()
-            {
-                return Err(storage("checkpoint-unconsumed"));
-            }
-            let (payload_enc, extras_enc) = sealed.as_ref().expect("sealed working payload");
-            #[cfg(test)]
-            faults::maybe_fail(faults::FaultPoint::RestoreWriteWorking, "checkpoint-write")?;
-            write_working_row(
-                &tx,
-                checkpoint.generation,
-                checkpoint.clean_exit,
-                CHECKPOINT_SCHEMA as i64,
-                payload_enc,
-                extras_enc,
-                None,
-                now_ms(),
-            )?;
+            .is_some_and(|header| header.schema > CHECKPOINT_SCHEMA as i64)
+        {
+            // Never overwrite newer-version data, and never consume the readable
+            // pending generation while the working row cannot be replaced.
+            return Ok(RestoreCommitOutcome::Retryable {
+                reason: "checkpoint-schema",
+            });
         }
+        if current
+            .as_ref()
+            .and_then(|header| unconsumed_working(header, checkpoint.generation))
+            .is_some()
+        {
+            // An older complete working generation was never consumed; keep
+            // both records so neither the pending set nor that generation is
+            // lost, and let the caller retry once the working row is normal.
+            return Ok(RestoreCommitOutcome::Retryable {
+                reason: "checkpoint-unconsumed",
+            });
+        }
+        let (payload_enc, extras_enc) = sealed.as_ref().expect("sealed working payload");
+        #[cfg(test)]
+        faults::maybe_fail(faults::FaultPoint::RestoreWriteWorking, "checkpoint-write")?;
+        write_working_row(
+            &tx,
+            checkpoint.generation,
+            checkpoint.clean_exit,
+            CHECKPOINT_SCHEMA as i64,
+            payload_enc,
+            extras_enc,
+            None,
+            now_ms(),
+        )?;
         #[cfg(test)]
         faults::maybe_fail(faults::FaultPoint::RestoreDeletePending, "checkpoint-clear")?;
         let deleted = tx
@@ -430,9 +457,7 @@ impl HistoryStore {
         #[cfg(test)]
         faults::maybe_fail(faults::FaultPoint::RestoreCommit, "checkpoint-write")?;
         tx.commit().map_err(|_| storage("checkpoint-write"))?;
-        Ok(RestoreCommitOutcome::Committed {
-            working_saved: !skip_working,
-        })
+        Ok(RestoreCommitOutcome::Committed)
     }
 }
 

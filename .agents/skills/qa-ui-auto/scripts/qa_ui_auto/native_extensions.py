@@ -220,12 +220,17 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
         assert_site_quiescent,
         assert_site_requests,
         browser_site_click_native,
+        browser_site_type_native,
     )
     register_verb("assert_browser_requests")(assert_browser_requests_native)
     register_verb("assert_site_requests")(assert_site_requests)
     register_verb("assert_site_events")(assert_site_events)
     register_verb("assert_site_quiescent")(assert_site_quiescent)
     register_verb("browser_site_click")(browser_site_click_native)
+    register_verb("browser_site_type")(browser_site_type_native)
+    from .browser_tab_observations import native_assert as assert_browser_tabs, native_record as record_browser_tabs
+    register_verb("record_browser_tabs")(record_browser_tabs)
+    register_verb("assert_browser_tabs")(assert_browser_tabs)
     from .explorer_preview_visibility import native as show_explorer_preview
     register_verb("show_explorer_preview")(show_explorer_preview)
     from .viewer_raster import native as viewer_raster

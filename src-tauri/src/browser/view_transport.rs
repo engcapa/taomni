@@ -25,13 +25,50 @@ pub(crate) struct LeaveItem {
     pub source: String,
 }
 
-/// Outcome of a non-destructive leave probe. `supported == false` means the
-/// platform could not probe without destroying views; callers then fall back to
-/// a generic destructive-impact confirmation.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Explicit tri-state leave probe result (review S02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeaveProbeState {
+    /// Every loaded page was verified and none blocks the destructive action.
+    Allowed,
+    /// One or more loaded pages reported an active leave guard.
+    NeedsConfirm,
+    /// At least one loaded page could not be verified (unsupported platform,
+    /// timeout, missing/replaced view, navigation in flight). Callers must ask
+    /// for an explicit impact confirmation; never treat this as allowed.
+    Unknown,
+}
+
+impl LeaveProbeState {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Allowed => "allowed",
+            Self::NeedsConfirm => "needs-confirm",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// Outcome of a non-destructive leave probe. `items` are the pages requiring
+/// explicit confirmation; `unknown_ids` are loaded tab ids a transport could
+/// not verify (Core maps them to sanitized `LeaveItem`s). `supported == false`
+/// means the platform has no reliable native probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LeaveProbe {
-    pub supported: bool,
+    pub state: LeaveProbeState,
     pub items: Vec<LeaveItem>,
+    pub unknown_ids: Vec<String>,
+    pub supported: bool,
+}
+
+impl LeaveProbe {
+    pub(crate) fn allowed(supported: bool) -> Self {
+        Self {
+            state: LeaveProbeState::Allowed,
+            items: Vec::new(),
+            unknown_ids: Vec::new(),
+            supported,
+        }
+    }
 }
 
 /// Native view operations needed outside the per-pane driver paths.
@@ -111,9 +148,10 @@ impl ViewTransport for DriverTransport {
     }
 
     fn probe_leave(&self, tab_ids: &[String]) -> LeaveProbe {
-        match self.driver.probe_leave(tab_ids) {
-            Ok(items) => LeaveProbe {
-                supported: true,
+        match self.driver.probe_leave_outcome(tab_ids) {
+            Ok(super::driver::LeaveProbeOutcome::Allowed) => LeaveProbe::allowed(true),
+            Ok(super::driver::LeaveProbeOutcome::NeedsConfirm(items)) => LeaveProbe {
+                state: LeaveProbeState::NeedsConfirm,
                 items: items
                     .into_iter()
                     .map(|item| LeaveItem {
@@ -121,14 +159,22 @@ impl ViewTransport for DriverTransport {
                         source: item.source,
                     })
                     .collect(),
+                unknown_ids: Vec::new(),
+                supported: true,
             },
-            // A platform that cannot probe without a destructive close reports
-            // an unsupported capability; Core then asks the shell for a generic
-            // destructive-impact confirmation instead of pretending no page
-            // protects its state.
-            Err(_) => LeaveProbe {
-                supported: false,
+            Ok(super::driver::LeaveProbeOutcome::Unknown { tab_ids }) => LeaveProbe {
+                state: LeaveProbeState::Unknown,
                 items: Vec::new(),
+                unknown_ids: tab_ids,
+                supported: false,
+            },
+            // Probe unavailable (no display/app, timeout or missing view): every
+            // queried loaded page is unknown, never silently allowed.
+            Err(_) => LeaveProbe {
+                state: LeaveProbeState::Unknown,
+                items: Vec::new(),
+                unknown_ids: tab_ids.to_vec(),
+                supported: false,
             },
         }
     }
@@ -172,10 +218,7 @@ impl ViewTransport for HeadlessTransport {
     fn hide_window_views(&self, _window: &str) {}
 
     fn probe_leave(&self, _tab_ids: &[String]) -> LeaveProbe {
-        LeaveProbe {
-            supported: true,
-            items: Vec::new(),
-        }
+        LeaveProbe::allowed(true)
     }
 
     fn held_views(&self, _tab_ids: &[String]) -> Option<Vec<String>> {
@@ -225,6 +268,8 @@ mod mock {
         pub move_error: Mutex<Option<BrowserError>>,
         pub leave_supported: Mutex<bool>,
         pub leave_blocked: Mutex<Vec<LeaveItem>>,
+        /// Loaded tabs the fake driver could not verify (timeout/missing view).
+        pub leave_unknown: Mutex<Vec<LeaveItem>>,
     }
 
     impl MockTransport {
@@ -238,6 +283,7 @@ mod mock {
                 move_error: Mutex::new(None),
                 leave_supported: Mutex::new(true),
                 leave_blocked: Mutex::new(Vec::new()),
+                leave_unknown: Mutex::new(Vec::new()),
             })
         }
 
@@ -255,6 +301,13 @@ mod mock {
 
         pub(crate) fn block_leave(&self, tab_id: &str, source: &str) {
             self.leave_blocked.lock().unwrap().push(LeaveItem {
+                tab_id: tab_id.to_string(),
+                source: source.to_string(),
+            });
+        }
+
+        pub(crate) fn unknown_leave(&self, tab_id: &str, source: &str) {
+            self.leave_unknown.lock().unwrap().push(LeaveItem {
                 tab_id: tab_id.to_string(),
                 source: source.to_string(),
             });
@@ -334,17 +387,50 @@ mod mock {
                 tab_ids: tab_ids.to_vec(),
             });
             let supported = *self.leave_supported.lock().unwrap();
-            let items = if supported {
-                let blocked = self.leave_blocked.lock().unwrap();
-                blocked
-                    .iter()
-                    .filter(|item| tab_ids.iter().any(|id| id == &item.tab_id))
-                    .cloned()
-                    .collect()
+            if !supported {
+                return LeaveProbe {
+                    state: LeaveProbeState::Unknown,
+                    items: Vec::new(),
+                    unknown_ids: tab_ids.to_vec(),
+                    supported: false,
+                };
+            }
+            let blocked: Vec<LeaveItem> = self
+                .leave_blocked
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|item| tab_ids.iter().any(|id| id == &item.tab_id))
+                .cloned()
+                .collect();
+            let unknown: Vec<LeaveItem> = self
+                .leave_unknown
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|item| tab_ids.iter().any(|id| id == &item.tab_id))
+                .cloned()
+                .collect();
+            if !unknown.is_empty() {
+                let mut items = blocked;
+                items.extend(unknown.iter().cloned());
+                return LeaveProbe {
+                    state: LeaveProbeState::Unknown,
+                    items,
+                    unknown_ids: unknown.into_iter().map(|item| item.tab_id).collect(),
+                    supported: true,
+                };
+            }
+            if blocked.is_empty() {
+                LeaveProbe::allowed(true)
             } else {
-                Vec::new()
-            };
-            LeaveProbe { supported, items }
+                LeaveProbe {
+                    state: LeaveProbeState::NeedsConfirm,
+                    items: blocked,
+                    unknown_ids: Vec::new(),
+                    supported: true,
+                }
+            }
         }
 
         fn held_views(&self, tab_ids: &[String]) -> Option<Vec<String>> {

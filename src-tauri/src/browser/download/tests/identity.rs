@@ -438,3 +438,155 @@ fn managed_offer_rejects_non_get_and_redirected_identity_before_any_state() {
     assert_eq!(error.detail_id.as_deref(), Some("auth-required"));
     assert!(!harness.events().is_empty());
 }
+
+#[test]
+fn core_rejects_managed_get_missing_final_url_status_or_mime() {
+    let harness = Harness::new();
+    let base = |url: &str| DownloadRequest {
+        tab_id: "tab-1".into(),
+        url: url.into(),
+        method: "GET".into(),
+        suggested_name: "x.bin".into(),
+        size: None,
+        mime: Some("application/octet-stream".into()),
+        etag: None,
+        last_modified: None,
+        digest_sha256: None,
+        transport: DownloadTransport::ManagedGet,
+        final_url: Some(url.into()),
+        status: Some(200),
+        engine_transfer_id: None,
+        route_version: None,
+    };
+    let reject = |request: DownloadRequest| -> Option<String> {
+        let error = harness
+            .manager
+            .create_offer(request, "main")
+            .expect_err("incomplete identity must be rejected");
+        assert_eq!(error.code, ErrorCode::Unsupported);
+        error.detail_id
+    };
+
+    // The driver could not prove the final URI: never guess a public GET.
+    let mut missing_final = base("https://example.org/download/x.bin");
+    missing_final.final_url = None;
+    assert_eq!(reject(missing_final).as_deref(), Some("final-url-missing"));
+
+    let mut missing_status = base("https://example.org/download/x.bin");
+    missing_status.status = None;
+    assert_eq!(reject(missing_status).as_deref(), Some("status-missing"));
+
+    let mut missing_mime = base("https://example.org/download/x.bin");
+    missing_mime.mime = None;
+    assert_eq!(reject(missing_mime).as_deref(), Some("mime-missing"));
+
+    // A non-GET or unknown method is rejected before any other fact matters.
+    for method in ["", "UNKNOWN", "POST", "PUT"] {
+        let mut request = base("https://example.org/download/x.bin");
+        request.method = method.into();
+        assert_eq!(
+            reject(request).as_deref(),
+            Some("non-replayable-download"),
+            "method {method:?}"
+        );
+    }
+
+    let (tasks, offers, decisions) = harness.manager.snapshot();
+    assert!(offers.is_empty() && tasks.is_empty() && decisions.is_empty());
+}
+
+#[test]
+fn non_replayable_identity_download_uses_one_native_response_and_zero_replays() {
+    multi_thread().block_on(async {
+        // The origin would answer any replay with a same-length but different
+        // anonymous file; the engine capture must win and no request may be
+        // issued by Core.
+        let captured = body_of(2048);
+        let anonymous = captured
+            .iter()
+            .map(|byte| byte.wrapping_add(11))
+            .collect::<Vec<_>>();
+        let server = TestServer::start(anonymous.clone());
+        let url = server.url("/auth/export");
+        let harness = Harness::new();
+        let fake = harness.attach_fake_engine();
+        let transfer_id = "identity-capture-0001";
+        harness.write_engine_temp(transfer_id, &captured);
+        fake.finished(
+            transfer_id,
+            captured.len() as u64,
+            Some(captured.len() as u64),
+        );
+        // Windows/macOS cannot always observe the method; UNKNOWN must stay
+        // engine-owned and never be rewritten to GET.
+        let offer = harness
+            .make_engine_offer(
+                transfer_id,
+                &url,
+                "export.bin",
+                "UNKNOWN",
+                Some(&url),
+                Some("application/octet-stream"),
+                Some(captured.len() as u64),
+            )
+            .unwrap()
+            .expect("engine offer");
+        assert_eq!(offer.kind, "native-response");
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("export.bin");
+        std::fs::write(&target, b"old-artifact").unwrap();
+        let task_id = harness
+            .choose(&offer.offer_id, &target, true)
+            .task_id
+            .expect("task");
+        let task = harness.wait_terminal(&task_id, WAIT).await;
+        assert_eq!(task.state, State::Completed);
+        assert_eq!(task.transport, DownloadTransport::EngineManaged);
+        assert_eq!(task.received_bytes, captured.len() as u64);
+        assert_eq!(std::fs::read(&target).unwrap(), captured);
+        assert_eq!(
+            server.request_count(),
+            0,
+            "an engine-managed identity download must make zero second requests"
+        );
+        assert!(!harness.engine_temp_exists(transfer_id));
+    });
+}
+
+#[test]
+fn proven_public_get_without_content_length_completes_in_one_request() {
+    multi_thread().block_on(async {
+        let body = body_of(1500);
+        let server = TestServer::start(body.clone());
+        server.set_default(Reply::resource_with(ResourceOptions {
+            no_content_length: true,
+            etag: None,
+            ..Default::default()
+        }));
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("nolength.bin");
+        let harness = Harness::new();
+        let url = server.url("/download/no-length");
+        let offer = harness
+            .make_offer_with_identity(
+                &url,
+                "nolength.bin",
+                Some(&url),
+                Some("application/octet-stream"),
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+            .expect("offer");
+        let task_id = harness
+            .choose(&offer.offer_id, &target, false)
+            .task_id
+            .expect("task");
+        let task = harness.wait_terminal(&task_id, WAIT).await;
+        assert_eq!(task.state, State::Completed);
+        assert_eq!(task.transport, DownloadTransport::ManagedGet);
+        assert_eq!(std::fs::read(&target).unwrap(), body);
+        assert_eq!(server.request_count(), 1);
+    });
+}

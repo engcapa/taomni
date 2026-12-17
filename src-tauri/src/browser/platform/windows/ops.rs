@@ -403,6 +403,7 @@ pub(super) fn destroy_view_main(inner: &Arc<PlatformInner>, tab: &str) {
     };
     let label = entry.window_label.clone();
     super::view::close_entry(entry);
+    super::downloads::prune_tab(tab);
     inner
         .view_count
         .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
@@ -423,6 +424,7 @@ pub(super) fn destroy_window_main(inner: &Arc<PlatformInner>, label: &str) {
     for entry in state::take_window_views(inner.id, label) {
         let tab = entry.tab_id.clone();
         super::view::close_entry(entry);
+        super::downloads::prune_tab(&tab);
         inner
             .view_count
             .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
@@ -441,6 +443,7 @@ pub(super) fn destroy_window_main(inner: &Arc<PlatformInner>, label: &str) {
 /// Tear down every view and the environment so no further network activity is
 /// possible. The driver remains blocked until a successful `set_proxy`.
 pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), BrowserError> {
+    super::downloads::engine_cancel_all();
     let mut failed = false;
     for entry in state::drain_driver(inner.id) {
         let close_ok = unsafe { entry.controller.Close().is_ok() };

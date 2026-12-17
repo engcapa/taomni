@@ -12,6 +12,17 @@ use super::DownloadRequest;
 use super::engine::EngineHooks;
 use std::sync::Arc;
 
+/// Download notices are surfaced to the renderer and system-browser action
+/// only needs the origin/path; never expose query strings (one-time tokens,
+/// signed URLs) or fragments in the notice payload.
+fn safe_download_notice_url(url: &str) -> Option<String> {
+    let safe = safe_notice_url(url)?;
+    let mut parsed = url::Url::parse(&safe).ok()?;
+    parsed.set_query(None);
+    parsed.set_fragment(None);
+    Some(parsed.to_string())
+}
+
 impl BrowserService {
     /// Handle one `DownloadRequested` or `DownloadRejected` driver event.
     /// Caller owns the `Inner` guard and flushes after this returns.
@@ -36,7 +47,7 @@ impl BrowserService {
                     .session
                     .tab_window(&tab_id)
                     .unwrap_or_else(|| MAIN_WINDOW.to_string());
-                let safe_url = safe_notice_url(&url);
+                let safe_url = safe_download_notice_url(&url);
                 // Only a replay-safe managed GET may be replayed; a non-GET or
                 // unknown method must never be rewritten to GET. Engine-owned
                 // captures keep their native method/identity and are accepted
@@ -54,7 +65,7 @@ impl BrowserService {
                         Some(&tab_id),
                         code,
                         Some("non-get-download"),
-                        safe_url.as_ref().map(|_| "openExternal"),
+                        safe_url.as_ref().map(|_| "open-system"),
                         safe_url.as_deref(),
                     );
                     return;
@@ -73,8 +84,8 @@ impl BrowserService {
                         Some(&tab_id),
                         "download-blocked",
                         Some("downloads-unavailable"),
-                        None,
-                        None,
+                        safe_url.as_ref().map(|_| "open-system"),
+                        safe_url.as_deref(),
                     );
                     return;
                 };
@@ -137,11 +148,11 @@ impl BrowserService {
                             }
                             _ => "download-blocked",
                         };
-                        let action = if transport == DownloadTransport::ManagedGet {
-                            safe_url.as_ref().map(|_| "openExternal")
-                        } else {
-                            None
-                        };
+                        // Every rejection keeps a return-to-origin action: the
+                        // browser tab stays on the site and the notice opens
+                        // it in the system browser instead of re-issuing the
+                        // non-replayable request here.
+                        let action = safe_url.as_ref().map(|_| "open-system");
                         self.push_notice(
                             inner,
                             &owner,
@@ -163,10 +174,11 @@ impl BrowserService {
                     .session
                     .tab_window(&tab_id)
                     .unwrap_or_else(|| MAIN_WINDOW.to_string());
-                let safe_url = safe_notice_url(&url);
+                let safe_url = safe_download_notice_url(&url);
                 let code = match reason.as_str() {
                     "auth-required" => "download-auth-required",
                     "login-page" => "download-login-page",
+                    "post" | "non-get" => "download-post",
                     _ => "download-unsupported",
                 };
                 self.push_notice(
@@ -175,7 +187,7 @@ impl BrowserService {
                     Some(tab_id.as_str()),
                     code,
                     Some(reason.as_str()),
-                    None,
+                    safe_url.as_ref().map(|_| "open-system"),
                     safe_url.as_deref(),
                 );
                 return;

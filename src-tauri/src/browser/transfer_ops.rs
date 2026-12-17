@@ -223,6 +223,7 @@ pub(crate) fn synthetic_transfer_guard(
         platform_leave_supported: true,
         confirmed_leave: Vec::new(),
         merge_back: transfer.close_source_on_commit,
+        auto_timeout: false,
         moved_view_ids: Vec::new(),
         created_at,
     })

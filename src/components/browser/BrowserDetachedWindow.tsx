@@ -3,7 +3,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useT } from "../../lib/i18n";
 import { getAppPlatform, isTauriRuntime } from "../../lib/runtime";
 import { closeCurrentBrowserWindow, detectBrowserRoute } from "../../lib/browser/browserWindow";
+import { listenBrowserExitRequests } from "../../lib/ipc/browser";
 import {
+  handleBrowserExitRequest,
   isBrowserWindowCloseApproved,
   requestBrowserWindowClose,
   resetBrowserWindowCloseApproval,
@@ -88,6 +90,25 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
       unlisten?.();
     };
   }, [status]);
+
+  // S03: app exit asks every detached window to resolve its local documents
+  // and leave confirmations before the main window commits the exit. The
+  // window stays open until the process exits or the batch is cancelled.
+  useEffect(() => {
+    if (!isTauriRuntime() || typeof listenBrowserExitRequests !== "function") return undefined;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listenBrowserExitRequests((request) => {
+      void handleBrowserExitRequest(request);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    }).catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   const closeWindow = () => {
     if (isTauriRuntime()) {

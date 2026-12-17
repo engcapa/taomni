@@ -334,6 +334,15 @@ through the shell `browser-native-view-slot` rectangle and window geometry
 (`browser-site-clicks.jsonl`); it never reads or queries remote WebView DOM.
 Linux X11 only; unavailable platforms fail explicitly with no synthetic fallback.
 
+`browser_site_type: {native_page, native_target?, keys, click?, settle_ms?,
+timeout_sec?}` is native Linux/X11 only. It optionally clicks a
+fixture-known target on the active native browser page, then activates and
+focuses the owned X11 window and injects real XTest key chords into the
+focused page control (`browser-site-input.jsonl`). Use `click: false` after
+cancelling a prompt to prove keyboard focus returned to the page; page-side
+content/focus evidence must come from controlled-origin reports
+(`assert_site_requests`), never remote WebView DOM. Browser mode rejects it.
+
 `assert_site_requests: {path?, query_contains?, tag?, method?, route?, role?,
 identity?, auth?, persist?, session?, cookie?, stale_auth?, authorization?,
 status?, range_contains?, if_range_contains?, count|at_least|at_most, timeout_sec?}`
@@ -356,6 +365,20 @@ settle_ms?, timeout_sec?}` is native-only and proves that no new matching
 origin/proxy log record arrives for `idle_ms` after the boundary (route change,
 proxy failure, vault lock, cancellation). Use it for old-egress silence and
 periodic/stream/WebSocket stop checks. Browser mode rejects this verb.
+
+`record_browser_tabs: {label, note?}` and `assert_browser_tabs:
+{label?, count?, kinds?, phases?, phase_counts?, kind_counts?, active_index?,
+active_kind?, active_title_contains?, unique_ids?, same_ids_as?,
+preserve_ids_from?, same_active_as?, surface_detached?, timeout_sec?}` observe
+the active window's browser chrome tab set in both modes
+(`browser-tab-snapshots.jsonl`: ordered `data-tab-id`, `kind`, `phase`, active,
+pinned, title and raw `data-*` attributes). `same_ids_as` requires the exact
+previous ID order; `preserve_ids_from` requires an earlier snapshot's IDs to
+survive in order (allowing added tabs); `same_active_as` requires the same
+single active tab ID as the earlier snapshot. Use for move/link/merge/close ownership and placeholder
+regressions; the snapshot is DOM chrome evidence, not native page-content,
+origin-request or OS-input proof, and the preceding `switch_window` selects
+which window is observed.
 
 `assert_browser_requests: {path?|url_contains?, count|at_least|at_most,
 timeout_sec?}` is cross-mode: browser reads the stub's request projection

@@ -28,7 +28,9 @@ function NoticeRow({ notice }: { notice: BrowserNoticeItem }) {
 
   const runAction = () => {
     if (action === "open-system") {
-      void executeBrowserCommand("openInSystem", { source: "notice" });
+      // Target the tab that owns the notice so a rejected download returns to
+      // its origin site even if another tab became active meanwhile.
+      void executeBrowserCommand("openInSystem", { source: "notice", tabId: notice.tabId });
     } else if (action === "show-downloads") {
       void executeBrowserCommand("downloads", { source: "notice" });
     } else if (action === "open-settings") {

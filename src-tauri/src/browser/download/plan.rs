@@ -231,6 +231,9 @@ fn plan_full(input: &AttemptInput<'_>, facts: &ResponseFacts<'_>) -> AttemptPlan
         }
         identity.expected_total = length.or(hint);
         identity.refresh_validators(facts.headers);
+        // A first GET from byte zero is never itself a restart; an explicit
+        // whole-file Retry sets the task's restart fact before this response,
+        // and the worker preserves it.
         return AttemptPlan::Fresh {
             total: identity.expected_total,
             segment: length,

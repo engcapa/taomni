@@ -6,13 +6,11 @@
 //! and download manager and emits directed notifications.
 
 use super::model::*;
-use super::network::{EgressMode, ResolvedEgress};
+use super::network::ResolvedEgress;
 use super::paths;
-use super::preferences::{self, ClearOptions, PreferencesWriteOutcome};
-use super::service::{
-    BrowserService, EmitJob, Inner, RouteState, gate_tab_error, route_changed_error,
-    route_changing_error,
-};
+use super::preferences::{self, ClearOptions};
+pub(crate) use super::service::PreferencesConfirmation;
+use super::service::{BrowserService, Inner, RouteState};
 use super::session::MAIN_WINDOW;
 use crate::runtime::paths::ProfilePaths;
 use rusqlite::Connection;
@@ -31,15 +29,6 @@ pub(crate) struct ClearFailure {
 pub(crate) struct ClearResult {
     pub cleared: Vec<String>,
     pub failed: Vec<ClearFailure>,
-}
-
-/// A custom proxy that is structurally allowed to be saved even though it
-/// cannot be resolved yet (the editor can be finished later). Navigation with
-/// it fails closed with `PROXY_FAILED`.
-fn incomplete_custom(network: &BrowserNetworkPreferences) -> bool {
-    network.mode == "custom"
-        && (network.custom.host.trim().is_empty()
-            || (network.custom.mode == "session" && network.custom.session_id.trim().is_empty()))
 }
 
 fn route_json(route: &ResolvedEgress) -> serde_json::Value {
@@ -72,7 +61,7 @@ impl BrowserService {
         Self::ensure_accepting_locked(&inner)
     }
 
-    fn ensure_accepting_locked(inner: &Inner) -> Result<(), BrowserError> {
+    pub(crate) fn ensure_accepting_locked(inner: &Inner) -> Result<(), BrowserError> {
         if inner.down {
             return Err(BrowserError::unavailable("shutting-down"));
         }
@@ -81,258 +70,9 @@ impl BrowserService {
         }
         Ok(())
     }
+}
 
-    fn notice_proxy_failed(error: &BrowserError) -> NoticeDelta {
-        NoticeDelta {
-            tab_id: None,
-            code: "PROXY_FAILED".into(),
-            detail_id: error.detail_id.clone(),
-            action: Some("retry".into()),
-            url: None,
-        }
-    }
-
-    /// Restore the last confirmed route after a failed/uncommitted browser
-    /// preference write. Runs under the state lock (caller already owns the
-    /// action critical section). If the old route was Ready the driver is
-    /// re-applied and the gate reopens; otherwise the gate stays blocked.
-    fn restore_old_route_locked(&self, inner: &mut Inner, old_route: &RouteState, old_ready: bool) {
-        inner.network_version = inner.network_version.wrapping_add(1).max(1);
-        let version = inner.network_version;
-        let driver = inner.driver.clone();
-        let restored_error = match old_route {
-            RouteState::Ready(route) if old_ready => {
-                match self.apply_route_to_driver(driver.as_ref(), route) {
-                    Ok(()) => {
-                        inner.route = RouteState::Ready(route.clone());
-                        inner.route_applied_version = version;
-                        let changed = inner.refresh_gate_failed_tab_errors(&route_changed_error());
-                        for (tab, window) in changed {
-                            self.push_tab_event(inner, &tab, &window);
-                        }
-                        inner.session.bump();
-                        self.push_snapshots_for_leases(inner);
-                        None
-                    }
-                    Err(error) => {
-                        let _ = self.block_driver(driver.as_ref());
-                        Some(gate_tab_error(&error))
-                    }
-                }
-            }
-            RouteState::Failed(error) => {
-                let _ = self.block_driver(driver.as_ref());
-                Some(gate_tab_error(error))
-            }
-            _ => {
-                let _ = self.block_driver(driver.as_ref());
-                Some(gate_tab_error(
-                    &BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unset"),
-                ))
-            }
-        };
-        if let Some(tab_error) = restored_error {
-            let route_error = match old_route {
-                RouteState::Failed(error) => error.clone(),
-                _ => tab_error.clone(),
-            };
-            inner.route = RouteState::Failed(route_error);
-            inner.route_applied_version = 0;
-            let changed = inner.refresh_gate_failed_tab_errors(&tab_error);
-            for (tab, window) in changed {
-                self.push_tab_event(inner, &tab, &window);
-            }
-            inner.session.bump();
-            self.push_snapshots_for_leases(inner);
-        }
-    }
-
-    /// Locked core of the preference write; the caller holds the state lock.
-    /// `browser_apply preferences.write` calls this directly so validation,
-    /// route resolution, the CAS write and the revision bump are one critical
-    /// section.
-    ///
-    /// R03 policy:
-    /// - An uncommitted browser-specific edit that fails validation, route
-    ///   resolution, CAS or persistence keeps the last confirmed config and
-    ///   old route untouched (conflicts/failures are rejected before any gate
-    ///   close; a driver refusal restores the old route).
-    /// - A confirmed browser route change closes old egress first (admission,
-    ///   native block, failed tabs with retry target, paused downloads) and
-    ///   only marks the route Ready after the driver confirms `set_proxy`.
-    /// - An allowed incomplete custom proxy saves but leaves the route Failed
-    ///   and the gate blocked (never direct).
-    /// - Local HTML network changes stay in their own proxy scope and are not
-    ///   applied to browser/download routes.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn write_preferences_locked(
-        self: &Arc<Self>,
-        inner: &mut Inner,
-        app: Option<&AppHandle>,
-        db: &Connection,
-        vault: &crate::vault::Vault,
-        expected_revision: u64,
-        preferences: &BrowserPreferences,
-    ) -> Result<BrowserPreferencesWriteResult, BrowserError> {
-        let _ = app;
-        Self::ensure_accepting_locked(inner)?;
-        preferences::validate_preferences(preferences)?;
-        let current = preferences::read_preferences(db)?;
-        // Stale revision: an uncommitted edit is rejected before touching the
-        // confirmed route/old egress.
-        if expected_revision != current.revision {
-            return Ok(BrowserPreferencesWriteResult {
-                accepted: false,
-                conflict: true,
-                revision: current.revision,
-                preferences: Some(current),
-            });
-        }
-        let browser_changed = current.network != preferences.network;
-        let local_changed = current.local_html.network != preferences.local_html.network;
-        // A browser egress change while the vault is locked cannot be applied
-        // or confirmed; reject it rather than reopening native egress. Unlock
-        // re-resolves the persisted policy explicitly.
-        if browser_changed && inner.vault_locked {
-            return Err(crate::browser::service::vault_locked_error());
-        }
-        let app_proxy_path = Self::app_proxy_path(inner);
-
-        // Resolve the new browser route before mutating anything. A complete
-        // route that cannot resolve keeps the last confirmed preferences and
-        // route; an incomplete custom proxy may be saved and fails closed.
-        let mut new_route: Option<RouteState> = None;
-        if browser_changed {
-            match Self::resolve_route_for_prefs(&app_proxy_path, preferences, db, vault) {
-                Ok(route) => new_route = Some(RouteState::Ready(route)),
-                Err(error) => {
-                    if incomplete_custom(&preferences.network) {
-                        new_route = Some(RouteState::Failed(error));
-                    } else {
-                        return Err(error);
-                    }
-                }
-            }
-        }
-        let old_route = inner.route.clone();
-        let old_ready = matches!(&old_route, RouteState::Ready(_))
-            && inner.route_applied_version == inner.network_version;
-        let route_changes = match &new_route {
-            Some(RouteState::Ready(new_route)) => {
-                !(old_ready
-                    && matches!(&old_route, RouteState::Ready(old) if old.version == new_route.version))
-            }
-            Some(_) => true,
-            None => false,
-        };
-
-        let mut gate_version: Option<u64> = None;
-        if browser_changed && route_changes {
-            let new_state = new_route.clone().expect("route state");
-            let tab_error = match &new_state {
-                RouteState::Failed(error) => gate_tab_error(error),
-                _ => gate_tab_error(&route_changing_error()),
-            };
-            // Close old egress first: no new admissions, native block, views
-            // torn down, tabs failed with retry target, downloads paused. Local
-            // HTML keeps its own proxy scope and is not revoked here.
-            let (version, mut plan) =
-                self.close_gate_locked(inner, RouteState::Pending, &tab_error, true, false);
-            plan.block_driver = true;
-            self.apply_gate_plan(plan);
-            gate_version = Some(version);
-            if let RouteState::Ready(route) = &new_state {
-                if let Err(error) = self.apply_route_to_driver(inner.driver.clone().as_ref(), route)
-                {
-                    // Driver refused the new route: restore the last confirmed
-                    // route (old egress) and report the failure; stored prefs
-                    // are unchanged.
-                    self.restore_old_route_locked(inner, &old_route, old_ready);
-                    self.push_notice_to_leases(inner, Self::notice_proxy_failed(&error));
-                    return Err(error);
-                }
-            }
-        }
-
-        // Persist the confirmed preferences (CAS was pre-checked under the DB
-        // lock; write_preferences re-checks atomically).
-        let outcome = match preferences::write_preferences(db, expected_revision, preferences) {
-            Ok(outcome) => outcome,
-            Err(error) => {
-                if browser_changed && route_changes {
-                    self.restore_old_route_locked(inner, &old_route, old_ready);
-                }
-                return Err(error);
-            }
-        };
-        match outcome {
-            PreferencesWriteOutcome::Conflict(current) => {
-                if browser_changed && route_changes {
-                    self.restore_old_route_locked(inner, &old_route, old_ready);
-                }
-                Ok(BrowserPreferencesWriteResult {
-                    accepted: false,
-                    conflict: true,
-                    revision: current.revision,
-                    preferences: Some(current),
-                })
-            }
-            PreferencesWriteOutcome::Accepted(saved) => {
-                if let Some(version) = gate_version {
-                    match &new_route {
-                        Some(RouteState::Ready(route)) => {
-                            inner.route = RouteState::Ready(route.clone());
-                            inner.route_applied_version = version;
-                            let changed =
-                                inner.refresh_gate_failed_tab_errors(&route_changed_error());
-                            for (tab, window) in changed {
-                                self.push_tab_event(inner, &tab, &window);
-                            }
-                        }
-                        Some(RouteState::Failed(error)) => {
-                            inner.route = RouteState::Failed(error.clone());
-                            inner.route_applied_version = 0;
-                            let tab_error = gate_tab_error(error);
-                            let changed = inner.refresh_gate_failed_tab_errors(&tab_error);
-                            for (tab, window) in changed {
-                                self.push_tab_event(inner, &tab, &window);
-                            }
-                            self.push_notice_to_leases(inner, Self::notice_proxy_failed(error));
-                        }
-                        _ => {}
-                    }
-                }
-                // Local HTML egress is a separate scope: revoke only active
-                // local network previews holding the old local route; browser
-                // route, tabs and downloads are untouched.
-                if local_changed && inner.has_active_local_network() {
-                    let local = inner.local.clone();
-                    let affected = inner.mark_local_previews_revoked();
-                    if !affected.is_empty() {
-                        inner.session.bump();
-                        for window in &affected {
-                            self.push_snapshot(inner, window);
-                        }
-                        if let Some(local) = local {
-                            let _ = local.invalidate_all();
-                        }
-                    }
-                }
-                inner.session.bump();
-                self.push_snapshots_for_leases(inner);
-                inner.outbox.push(EmitJob::Preferences {
-                    revision: saved.revision,
-                });
-                Ok(BrowserPreferencesWriteResult {
-                    accepted: true,
-                    conflict: false,
-                    revision: saved.revision,
-                    preferences: Some(saved),
-                })
-            }
-        }
-    }
-
+impl BrowserService {
     /// Core preference write flow used by the `browser_preferences_write` command.
     pub(crate) fn write_preferences_flow(
         self: &Arc<Self>,
@@ -341,6 +81,28 @@ impl BrowserService {
         vault: &crate::vault::Vault,
         expected_revision: u64,
         preferences: &BrowserPreferences,
+    ) -> Result<BrowserPreferencesWriteResult, BrowserError> {
+        self.write_preferences_flow_confirmed(
+            app,
+            db,
+            vault,
+            expected_revision,
+            preferences,
+            &PreferencesConfirmation::default(),
+        )
+    }
+
+    /// Preference write flow with optional shell leave confirmation echoed from
+    /// a prior `leaveRequired` response.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn write_preferences_flow_confirmed(
+        self: &Arc<Self>,
+        app: Option<&AppHandle>,
+        db: &Connection,
+        vault: &crate::vault::Vault,
+        expected_revision: u64,
+        preferences: &BrowserPreferences,
+        confirmation: &PreferencesConfirmation,
     ) -> Result<BrowserPreferencesWriteResult, BrowserError> {
         if let Some(app) = app {
             self.attach_app(app);
@@ -355,6 +117,7 @@ impl BrowserService {
                 vault,
                 expected_revision,
                 preferences,
+                confirmation,
             )
         };
         self.flush();
@@ -393,6 +156,7 @@ impl BrowserService {
         db: &Connection,
         vault: &crate::vault::Vault,
         network: BrowserNetworkPreferences,
+        confirmation: &PreferencesConfirmation,
     ) -> Result<serde_json::Value, BrowserError> {
         let current = preferences::read_preferences(db)?;
         if current.network == network {
@@ -408,14 +172,33 @@ impl BrowserService {
         }
         let mut next = current.clone();
         next.network = network.clone();
-        let result =
-            Self::write_preferences_locked(self, inner, app, db, vault, current.revision, &next)?;
+        let result = Self::write_preferences_locked(
+            self,
+            inner,
+            app,
+            db,
+            vault,
+            current.revision,
+            &next,
+            confirmation,
+        )?;
+        let (route_value, route_error) = route_or_error(&inner.route);
+        if let Some(leave_required) = result.leave_required.clone() {
+            return Ok(serde_json::json!({
+                "accepted": false,
+                "conflict": false,
+                "leaveRequired": leave_required,
+                "revision": current.revision,
+                "network": current.network,
+                "route": route_value,
+                "routeError": route_error,
+            }));
+        }
         if !result.accepted {
             return Err(
                 BrowserError::new(ErrorCode::StaleOwner, true).detail("preferences-revision")
             );
         }
-        let (route_value, route_error) = route_or_error(&inner.route);
         let saved = result.preferences.unwrap_or(next);
         Ok(serde_json::json!({
             "accepted": true,
@@ -436,12 +219,29 @@ impl BrowserService {
         vault: &crate::vault::Vault,
         network: BrowserNetworkPreferences,
     ) -> Result<serde_json::Value, BrowserError> {
+        self.network_write_flow_confirmed(
+            app,
+            db,
+            vault,
+            network,
+            &PreferencesConfirmation::default(),
+        )
+    }
+
+    pub(crate) fn network_write_flow_confirmed(
+        self: &Arc<Self>,
+        app: Option<&AppHandle>,
+        db: &Connection,
+        vault: &crate::vault::Vault,
+        network: BrowserNetworkPreferences,
+        confirmation: &PreferencesConfirmation,
+    ) -> Result<serde_json::Value, BrowserError> {
         if let Some(app) = app {
             self.attach_app(app);
         }
         let result = {
             let mut inner = self.lock();
-            Self::network_write_locked(self, &mut inner, app, db, vault, network)
+            Self::network_write_locked(self, &mut inner, app, db, vault, network, confirmation)
         };
         self.flush();
         result
@@ -689,6 +489,8 @@ fn remove_site_dirs(paths: &ProfilePaths) -> Result<(), BrowserError> {
 
 /// True when the selected egress matches the given mode; used by tests.
 #[cfg(test)]
-pub(crate) fn egress_mode_of(network: &BrowserNetworkPreferences) -> Option<EgressMode> {
-    EgressMode::parse(&network.mode).ok()
+pub(crate) fn egress_mode_of(
+    network: &BrowserNetworkPreferences,
+) -> Option<crate::browser::network::EgressMode> {
+    crate::browser::network::EgressMode::parse(&network.mode).ok()
 }

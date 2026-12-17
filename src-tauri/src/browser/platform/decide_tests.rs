@@ -206,6 +206,41 @@ mod tests {
     }
 
     #[test]
+    fn missing_or_unknown_new_window_method_is_blocked_not_guessed_get() {
+        // Windows WebView2 cannot expose the request method; a user gesture
+        // alone must never turn a cross-window form/POST into a GET tab.
+        for method in ["", "UNKNOWN", "unknown", "  "] {
+            for nav in [
+                WindowNavType::Link,
+                WindowNavType::Form,
+                WindowNavType::Other,
+            ] {
+                assert_eq!(
+                    classify_new_window(&action("https://example.org/form", method, true, nav)),
+                    NewWindowVerdict::Blocked {
+                        url: "https://example.org/form".into(),
+                        reason: "unknown-method",
+                    },
+                    "method {method:?} nav {nav:?}"
+                );
+            }
+        }
+        // Cross-window form POST is still blocked as POST, never downgraded.
+        assert_eq!(
+            classify_new_window(&action(
+                "https://example.org/form",
+                "POST",
+                true,
+                WindowNavType::Form
+            )),
+            NewWindowVerdict::Blocked {
+                url: "https://example.org/form".into(),
+                reason: "post",
+            }
+        );
+    }
+
+    #[test]
     fn load_failures_map_to_stable_error_codes_without_urls() {
         let cancelled = map_load_failure(LoadFailureKind::Cancelled, false);
         assert_eq!(cancelled.code, ErrorCode::Cancelled);
