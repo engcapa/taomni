@@ -15,7 +15,7 @@ import yaml
 from qa_ui_auto.behavior_contract import is_check
 from qa_ui_auto.ci import capabilities
 from qa_ui_auto.fixtures import sockscap_legacy
-from qa_ui_auto.fixtures.module_signed_archive import load_artifact, platform_key, restore_package_source, setup, setup_mfa
+from qa_ui_auto.fixtures.module_signed_archive import load_artifact, platform_key, restore_package_source, setup, setup_mail, setup_mfa
 from qa_ui_auto.module_qa_versions import (
     MAIL_LIFECYCLE_CASE,
     MFA_LIFECYCLE_CASE,
@@ -36,6 +36,15 @@ ROOT = Path(__file__).resolve().parents[4]
 
 
 class OfficialModuleArtifactTests(unittest.TestCase):
+    def test_browser_mail_link_case_requires_the_native_signed_artifact(self):
+        ctx = SimpleNamespace(case_id="TC-BROWSER-012", cfg={"app": {"mode": "native"}})
+        with patch.dict(os.environ, {"QA_SIGNED_MAIL_ROOT": ""}):
+            with self.assertRaisesRegex(RuntimeError, "QA_SIGNED_MAIL_ROOT"):
+                setup_mail(ctx)
+            ctx.cfg["app"]["mode"] = "browser"
+            with self.assertRaisesRegex(RuntimeError, "native package verifier"):
+                setup_mail(ctx)
+
     def test_local_retained_restore_preserves_the_actual_module_revision(self):
         ctx = SimpleNamespace(case_id="TC-MODULES-104", cfg={})
         current, retained = "a" * 40, "b" * 40

@@ -83,6 +83,7 @@ import {
   resetBrowserStoreForTests,
   selectInFlightDownloadCount,
   setBrowserWindowHidden,
+  tabShowsNativeView,
   useBrowserStore,
 } from "./browserStore";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../lib/settingsNavigation";
@@ -178,6 +179,20 @@ describe("browserStore", () => {
     expect(state.epoch).toBe(7);
     expect(state.revision).toBe(5);
     expect(state.snapshot?.group.tabs).toHaveLength(1);
+  });
+
+  it("shows the native page when a new navigation omits the previous download policy error", async () => {
+    await mountBrowser();
+    const active = () => useBrowserStore.getState().snapshot!.group.tabs[0];
+    emitChange({ revision: 6, delta: tab({
+      phase: "failed", error: { code: "POLICY_DENIED", retryable: false },
+    }) });
+    expect(tabShowsNativeView(active())).toBe(false);
+    emitChange({ revision: 7, navId: 3, delta: tab({ navId: 3, phase: "loading" }) });
+    expect(active().error).toBeUndefined();
+    expect(tabShowsNativeView(active())).toBe(true);
+    emitChange({ revision: 8, navId: 3, delta: tab({ navId: 3, phase: "ready" }) });
+    expect(tabShowsNativeView(active())).toBe(true);
   });
 
   it("drops stale epochs, duplicate revisions and superseded navigations, and re-reads on gaps", async () => {

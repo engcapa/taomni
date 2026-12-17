@@ -25,6 +25,12 @@ timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-directory-performance
+# These timings measure the Code Workspace editor. HTML previews now open
+# in Browser by default, while ordinary text can use the Notepad editor.
+- seed_storage:
+    key: taomni.fileOpen.preferences.v1
+    value: '{"associations":{"html":"workspace","txt":"workspace","json":"workspace"}}'
+- reload_window: null
 - observe_language_startup: null
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
@@ -82,50 +88,50 @@ verification:
     requirement: Before opening a file HOME starts zero snapshots; opening and switching ordinary documents finds their nearest repository once,
       keeps its real M badge and respects 150ms frame baseline + 10% tolerance (165ms limit) and unchanged 1500ms content budget.
     actions:
-    - 4
     - 6
-    - 7
     - 8
     - 9
-    - 13
-    - 15
-    - 16
-    - 17
-    results:
-    - 5
     - 10
     - 11
-    - 16
+    - 15
     - 17
+    - 18
+    - 19
+    results:
+    - 7
+    - 12
+    - 13
     - 18
     - 19
     - 20
     - 21
+    - 22
+    - 23
     checkpoints:
-    - step: 5
+    - step: 7
       expectation: 'wait_for: ''[data-testid="code-workspace-tree-empty"]'''
-    - step: 10
+    - step: 12
       expectation: 'wait_for: ''[data-testid="code-workspace-tree-root"]'''
-    - step: 11
+    - step: 13
       expectation: "assert_language_startup:\n  commands:\n    git_snapshot:\n      equal: 0\n  quiet_ms: 500"
-    - step: 16
+    - step: 18
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"${fixture.workspace_home_documents_path}/notes.txt\"\
         ]'\n  expected: ${fixture.workspace_notes_text}\n  event: dblclick\n  label: cold-notes\n  require_highlight: false\n  require_editor_reuse:\
         \ false"
-    - step: 17
+    - step: 19
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"${fixture.workspace_home_documents_path}/page.html\"\
         ]'\n  expected: ${fixture.workspace_html_text}\n  event: dblclick\n  label: cold-html\n  require_highlight: true\n  require_editor_reuse:\
         \ true"
-    - step: 18
+    - step: 20
       expectation: "wait_for: '[data-testid=\"code-workspace-tree-file\"][data-path=\"${fixture.workspace_home_documents_path}/notes.txt\"]\n\
         \  [data-testid=\"code-workspace-git-status\"]'"
-    - step: 19
+    - step: 21
       expectation: "assert_text:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"${fixture.workspace_home_documents_path}/notes.txt\"\
         ]\n    [data-testid=\"code-workspace-git-status\"]'\n  contains: M"
-    - step: 20
+    - step: 22
       expectation: "assert_language_startup:\n  commands:\n    workspace_detect_git_roots:\n      min: 3\n    git_snapshot:\n      equal: 1\n\
         \    sdk_resolve_workspace:\n      equal: 0\n    lsp_detect_servers:\n      equal: 0\n  quiet_ms: 1000"
-    - step: 21
+    - step: 23
       expectation: 'assert_no_runtime_errors: null'
   native:
   - check: Real HOME ancestor lookup, Git snapshot process and modified file state.

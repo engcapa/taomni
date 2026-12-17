@@ -54,11 +54,11 @@ steps:
     contains: Live table
 - assert_visible: '[data-testid="markdown-editor"] a[href="https://example.test"]'
 - click: '[data-testid="markdown-editor"] a[href="https://example.test"]'
-- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"]'
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
-- assert_visible: '[data-testid="browser-tab"][data-active="true"]'
+- assert_visible: '[data-testid="browser-workspace"]'
 - eval_readonly:
     expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('example.test')
     expect_truthy: true
@@ -386,7 +386,7 @@ verification:
     - step: 16
       expectation: Clicking the link creates exactly one browser tab.
     - step: 17
-      expectation: The link opens a single active built-in browser tab.
+      expectation: The built-in browser workspace is visible with the active tab.
     - step: 18
       expectation: The address bar shows the target URL.
     - step: 19

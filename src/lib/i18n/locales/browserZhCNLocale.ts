@@ -5,6 +5,9 @@ import type { BrowserLocaleShape } from "./browserEnLocale";
 
 export const browserZhCN: BrowserLocaleShape = {
   browser: {
+    exitCheckTitle: "未能确认浏览器退出状态",
+    exitCheckMessage: "有窗口未确认当前浏览器状态，Taomni 已取消退出。请检查打开的窗口后重试。",
+    retryExit: "重试退出",
     title: "浏览器",
     windowTitle: "浏览器",
     tabStripLabel: "浏览器标签页",
