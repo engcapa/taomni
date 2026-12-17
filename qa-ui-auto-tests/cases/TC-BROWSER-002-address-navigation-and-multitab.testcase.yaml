@@ -109,7 +109,11 @@ steps:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Server Error
 - click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
-- wait: 0.5
+- platform_choice:
+    platforms: [macOS, Windows]
+    dialog: '[data-testid="browser-leave-dialog"]:has([data-testid="browser-leave-meta"][data-intent="close"][data-generic="true"])'
+    click: '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]'
+    absent_sec: 0.5
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
@@ -117,6 +121,11 @@ steps:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Docs
 - click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- platform_choice:
+    platforms: [macOS, Windows]
+    dialog: '[data-testid="browser-leave-dialog"]:has([data-testid="browser-leave-meta"][data-intent="close"][data-generic="true"])'
+    click: '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]'
+    absent_sec: 0.5
 - wait_for: '[data-testid="browser-home"]'
 - assert_count:
     selector: '[data-testid="browser-tab"]'
@@ -255,6 +264,11 @@ steps:
 - right_click: '[data-testid="browser-tab"][data-active="true"]'
 - wait_for: '[data-testid="browser-tab-menu-close-others"]'
 - click: '[data-testid="browser-tab-menu-close-others"]'
+- platform_choice:
+    platforms: [macOS, Windows]
+    dialog: '[data-testid="browser-leave-dialog"]:has([data-testid="browser-leave-meta"][data-intent="close"][data-generic="true"])'
+    click: '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]'
+    absent_sec: 0.5
 - wait_for: '[data-testid="browser-close-dialog"]'
 - assert_focus_on: '[data-testid="browser-close-cancel"]'
 - assert_attribute:
@@ -300,6 +314,11 @@ steps:
 - right_click: '[data-testid="browser-tab"][data-active="true"]'
 - wait_for: '[data-testid="browser-tab-menu-close-others"]'
 - click: '[data-testid="browser-tab-menu-close-others"]'
+- platform_choice:
+    platforms: [macOS, Windows]
+    dialog: '[data-testid="browser-leave-dialog"]:has([data-testid="browser-leave-meta"][data-intent="close"][data-generic="true"])'
+    click: '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]'
+    absent_sec: 0.5
 - wait_for: '[data-testid="browser-close-dialog"]'
 - assert_text:
     selector: '[data-testid="browser-close-path"]'
@@ -357,7 +376,7 @@ verification:
   - id: R2
     ui_standard: [UI-TAB-02, UI-TAB-05]
     requirement: New tab, tab selection, close succession and reopen operate on the active tab without losing other tabs.
-    actions: [31, 34, 35, 37, 39, 43, 47, 49]
+    actions: [31, 34, 35, 37, 39, 40, 43, 44, 48, 50]
     checkpoints:
     - {step: 32, expectation: 'The new-tab page focuses the address bar.'}
     - {step: 33, expectation: 'A second tab is created.'}
@@ -365,36 +384,36 @@ verification:
     - {step: 38, expectation: 'Selecting the other tab shows its own committed page.'}
     - {step: 41, expectation: 'Closing the active tab leaves one tab.'}
     - {step: 42, expectation: 'The successor Docs tab becomes active.'}
-    - {step: 44, expectation: 'Closing the last tab shows the local new-tab page.'}
-    - {step: 45, expectation: 'Exactly one tab remains after closing the last page.'}
-    - {step: 46, expectation: 'The fresh new tab focuses the address bar.'}
-    - {step: 50, expectation: 'Reopen restores the closed Docs page.'}
-    results: [32, 33, 36, 38, 41, 42, 44, 45, 46, 50]
+    - {step: 45, expectation: 'Closing the last tab shows the local new-tab page.'}
+    - {step: 46, expectation: 'Exactly one tab remains after closing the last page.'}
+    - {step: 47, expectation: 'The fresh new tab focuses the address bar.'}
+    - {step: 51, expectation: 'Reopen restores the closed Docs page.'}
+    results: [32, 33, 36, 38, 41, 42, 45, 46, 47, 51]
   - id: R3
     ui_standard: [UI-SRF-02]
     requirement: Slow loads can be stopped, refused connections show a trusted retryable error, and script pop-ups are blocked without adding a tab.
-    actions: [51, 52, 54, 56, 57, 60, 62, 63]
+    actions: [52, 53, 55, 57, 58, 61, 63, 64]
     checkpoints:
-    - {step: 53, expectation: 'While /slow is loading the toolbar exposes Stop.'}
-    - {step: 55, expectation: 'Stopping returns the toolbar to Reload.'}
-    - {step: 58, expectation: 'A refused connection shows the trusted error view.'}
-    - {step: 59, expectation: 'The trusted error view offers retry.'}
-    - {step: 61, expectation: 'Retrying the refused navigation still reports an error.'}
-    - {step: 64, expectation: 'An ungated script pop-up is blocked with a popup-blocked notice.'}
-    - {step: 65, expectation: 'Blocking the pop-up did not add a tab.'}
-    results: [53, 55, 58, 59, 61, 64, 65]
+    - {step: 54, expectation: 'While /slow is loading the toolbar exposes Stop.'}
+    - {step: 56, expectation: 'Stopping returns the toolbar to Reload.'}
+    - {step: 59, expectation: 'A refused connection shows the trusted error view.'}
+    - {step: 60, expectation: 'The trusted error view offers retry.'}
+    - {step: 62, expectation: 'Retrying the refused navigation still reports an error.'}
+    - {step: 65, expectation: 'An ungated script pop-up is blocked with a popup-blocked notice.'}
+    - {step: 66, expectation: 'Blocking the pop-up did not add a tab.'}
+    results: [54, 56, 59, 60, 62, 65, 66]
   - id: R4
     ui_standard: [UI-INP-06]
     requirement: Invalid explicit addresses and credential URLs fail in place with the draft preserved and are neither navigated nor sent as searches; ordinary Chinese text shows the local search hint only.
-    actions: [66, 67, 71, 72, 75]
+    actions: [67, 68, 72, 73, 76]
     checkpoints:
-    - {step: 68, expectation: 'A javascript URL shows an inline address error.'}
-    - {step: 69, expectation: 'The rejected draft remains in the address bar.'}
-    - {step: 70, expectation: 'The rejected input did not create or change tabs.'}
-    - {step: 73, expectation: 'A credential URL is rejected with an inline error.'}
-    - {step: 76, expectation: 'Plain Chinese text shows a search hint.'}
-    - {step: 77, expectation: 'Plain Chinese text is not treated as an error.'}
-    results: [68, 69, 70, 73, 76, 77]
+    - {step: 69, expectation: 'A javascript URL shows an inline address error.'}
+    - {step: 70, expectation: 'The rejected draft remains in the address bar.'}
+    - {step: 71, expectation: 'The rejected input did not create or change tabs.'}
+    - {step: 74, expectation: 'A credential URL is rejected with an inline error.'}
+    - {step: 77, expectation: 'Plain Chinese text shows a search hint.'}
+    - {step: 78, expectation: 'Plain Chinese text is not treated as an error.'}
+    results: [69, 70, 71, 74, 77, 78]
   - id: R5
     ui_standard:
     - UI-TAB-03
@@ -404,153 +423,155 @@ verification:
     - UI-DST-02
     requirement: Batch closing dirty local HTML tabs prompts in order with the safe Cancel focus; cancelling the second document aborts the batch with no tab closed while the first saved document is written and the remaining drafts/bytes stay intact; later discard batches close only the confirmed tabs without writing discarded drafts.
     actions:
-    - 88
-    - 91
-    - 94
-    - 96
+    - 89
+    - 92
+    - 95
     - 97
     - 98
-    - 103
-    - 106
-    - 108
+    - 99
+    - 104
+    - 107
     - 109
     - 110
-    - 115
-    - 118
-    - 120
+    - 111
+    - 116
+    - 119
     - 121
     - 122
-    - 125
-    - 127
-    - 134
-    - 138
-    - 145
-    - 147
-    - 151
-    - 156
-    - 158
-    checkpoints:
-    - step: 93
-      expectation: The first local HTML report opens with its preview loaded.
-    - step: 95
-      expectation: The report source editor is shown in split mode.
-    - step: 99
-      expectation: Editing the report source marks it dirty.
-    - step: 105
-      expectation: The second local HTML page opens with its preview loaded.
-    - step: 107
-      expectation: The second source editor is shown in split mode.
-    - step: 111
-      expectation: Editing the second source marks it dirty.
-    - step: 117
-      expectation: The third local HTML page opens with its preview loaded.
-    - step: 119
-      expectation: The third source editor is shown in split mode.
-    - step: 123
-      expectation: Editing the third source marks it dirty.
-    - step: 124
-      expectation: Three local browser tabs exist with three dirty documents.
-    - step: 128
-      expectation: Close Others on the active batch tab opens the shared close dialog.
-    - step: 129
-      expectation: The batch close dialog focuses Cancel initially.
-    - step: 130
-      expectation: The dialog metadata marks a close intent.
-    - step: 131
-      expectation: The batch has two dirty documents to decide.
-    - step: 132
-      expectation: The dialog starts at the first dirty document.
-    - step: 133
-      expectation: The first prompt names the report.html document.
-    - step: 135
-      expectation: After saving the first document the dialog advances to next.html.
-    - step: 136
-      expectation: The progress text shows the second of two documents.
-    - step: 137
-      expectation: Each new dirty decision restores Cancel focus.
-    - step: 139
-      expectation: Cancelling the second document closes the dialog.
-    - step: 140
-      expectation: Cancelling the batch leaves all three local tabs open.
-    - step: 141
-      expectation: The remaining dirty batch draft and banner are still shown.
-    - step: 142
-      expectation: The first confirmed Save wrote the report bytes to disk.
-    - step: 143
-      expectation: The cancelled second document was not written to disk.
-    - step: 144
-      expectation: The third dirty document was not written to disk.
-    - step: 146
-      expectation: The close-others context action is offered again on the active tab.
-    - step: 148
-      expectation: The second batch close opens the dialog again.
-    - step: 149
-      expectation: Only the still-dirty next.html document is prompted now.
-    - step: 150
-      expectation: The second batch prompts exactly one dirty document.
-    - step: 152
-      expectation: Discarding the batch closes the dialog.
-    - step: 153
-      expectation: Discarding the batch closes only the two other tabs, leaving the active batch tab.
-    - step: 154
-      expectation: The active batch tab keeps its dirty draft after discarding the other tabs.
-    - step: 155
-      expectation: Discarding next.html leaves its file bytes unchanged.
-    - step: 157
-      expectation: Closing the last dirty local tab opens the close dialog again.
-    - step: 159
-      expectation: Discarding closes the dialog.
-    - step: 160
-      expectation: Discarding the last local tab shows the browser new-tab page.
-    - step: 161
-      expectation: No local tabs remain after the batch discard flow.
-    - step: 162
-      expectation: Discarding batch.html leaves its file bytes unchanged.
-    - step: 163
-      expectation: The earlier saved report.html bytes remain on disk.
-    - step: 164
-      expectation: Batch close save/cancel/discard flows leave runtime errors empty.
-    results:
-    - 93
-    - 95
-    - 99
-    - 105
-    - 107
-    - 111
-    - 117
-    - 119
     - 123
-    - 124
+    - 126
     - 128
     - 129
+    - 136
+    - 140
+    - 147
+    - 149
+    - 150
+    - 154
+    - 159
+    - 161
+    checkpoints:
+    - step: 94
+      expectation: The first local HTML report opens with its preview loaded.
+    - step: 96
+      expectation: The report source editor is shown in split mode.
+    - step: 100
+      expectation: Editing the report source marks it dirty.
+    - step: 106
+      expectation: The second local HTML page opens with its preview loaded.
+    - step: 108
+      expectation: The second source editor is shown in split mode.
+    - step: 112
+      expectation: Editing the second source marks it dirty.
+    - step: 118
+      expectation: The third local HTML page opens with its preview loaded.
+    - step: 120
+      expectation: The third source editor is shown in split mode.
+    - step: 124
+      expectation: Editing the third source marks it dirty.
+    - step: 125
+      expectation: Three local browser tabs exist with three dirty documents.
+    - step: 130
+      expectation: Close Others on the active batch tab opens the shared close dialog.
+    - step: 131
+      expectation: The batch close dialog focuses Cancel initially.
+    - step: 132
+      expectation: The dialog metadata marks a close intent.
+    - step: 133
+      expectation: The batch has two dirty documents to decide.
+    - step: 134
+      expectation: The dialog starts at the first dirty document.
+    - step: 135
+      expectation: The first prompt names the report.html document.
+    - step: 137
+      expectation: After saving the first document the dialog advances to next.html.
+    - step: 138
+      expectation: The progress text shows the second of two documents.
+    - step: 139
+      expectation: Each new dirty decision restores Cancel focus.
+    - step: 141
+      expectation: Cancelling the second document closes the dialog.
+    - step: 142
+      expectation: Cancelling the batch leaves all three local tabs open.
+    - step: 143
+      expectation: The remaining dirty batch draft and banner are still shown.
+    - step: 144
+      expectation: The first confirmed Save wrote the report bytes to disk.
+    - step: 145
+      expectation: The cancelled second document was not written to disk.
+    - step: 146
+      expectation: The third dirty document was not written to disk.
+    - step: 148
+      expectation: The close-others context action is offered again on the active tab.
+    - step: 151
+      expectation: The second batch close opens the dialog again.
+    - step: 152
+      expectation: Only the still-dirty next.html document is prompted now.
+    - step: 153
+      expectation: The second batch prompts exactly one dirty document.
+    - step: 155
+      expectation: Discarding the batch closes the dialog.
+    - step: 156
+      expectation: Discarding the batch closes only the two other tabs, leaving the active batch tab.
+    - step: 157
+      expectation: The active batch tab keeps its dirty draft after discarding the other tabs.
+    - step: 158
+      expectation: Discarding next.html leaves its file bytes unchanged.
+    - step: 160
+      expectation: Closing the last dirty local tab opens the close dialog again.
+    - step: 162
+      expectation: Discarding closes the dialog.
+    - step: 163
+      expectation: Discarding the last local tab shows the browser new-tab page.
+    - step: 164
+      expectation: No local tabs remain after the batch discard flow.
+    - step: 165
+      expectation: Discarding batch.html leaves its file bytes unchanged.
+    - step: 166
+      expectation: The earlier saved report.html bytes remain on disk.
+    - step: 167
+      expectation: Batch close save/cancel/discard flows leave runtime errors empty.
+    results:
+    - 94
+    - 96
+    - 100
+    - 106
+    - 108
+    - 112
+    - 118
+    - 120
+    - 124
+    - 125
     - 130
     - 131
     - 132
     - 133
+    - 134
     - 135
-    - 136
     - 137
+    - 138
     - 139
-    - 140
     - 141
     - 142
     - 143
     - 144
+    - 145
     - 146
     - 148
-    - 149
-    - 150
+    - 151
     - 152
     - 153
-    - 154
     - 155
+    - 156
     - 157
-    - 159
+    - 158
     - 160
-    - 161
     - 162
     - 163
     - 164
+    - 165
+    - 166
+    - 167
   visual:
   - check: Address error, pop-up notice, loading/stop, tab strip and dirty close dialog remain legible in both themes.
     method: manual
