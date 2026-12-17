@@ -2216,6 +2216,34 @@ controls:
     selector: '[data-testid="context-menu"]'
     kind: display
     optional: true          # only after right_click
+  - id: xterm-input
+    selector: '.xterm-helper-textarea'
+    kind: interactive
+    optional: true
+  - id: terminal-context-links
+    selector: '[data-testid="terminal-context-links"]'
+    kind: interactive
+    optional: true
+  - id: terminal-context-reveal-sftp
+    selector: '[data-testid="terminal-context-reveal-sftp"]'
+    kind: interactive
+    optional: true
+  - id: terminal-context-open-system
+    selector: '[data-testid="terminal-context-open-system"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-dialog
+    selector: '[data-testid="terminal-links-dialog"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-first
+    selector: '[data-testid="terminal-links-first"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-close
+    selector: '[data-testid="terminal-links-close"]'
+    kind: interactive
+    optional: true
   - id: terminal-context-font-select     # inside Appearance custom panel
     selector: '[data-testid="terminal-context-font-select"]'
     kind: interactive
@@ -3361,6 +3389,10 @@ controls:
     selector: '[data-testid="session-hbase-section"]'
     kind: display
     optional: true        # only present for HBaseShell; body owned by F-DB-3
+  - id: sftp-maximize
+    selector: '[data-testid="sftp-maximize"]'
+    kind: interactive
+    optional: true
   - id: sftp-mappings-body
     selector: '[data-testid="session-sftp-mappings-section"]'
     kind: display
@@ -12761,6 +12793,22 @@ controls:
   - id: git-file-copy-relative-path
     selector: '[data-testid="git-file-copy-relative-path"]'
     kind: interactive
+  - id: git-log-diff-maximize
+    selector: '.git-log-view [data-testid="git-diff-maximize"]'
+    kind: interactive
+    optional: true
+  - id: git-file-reveal-tao
+    selector: '[data-testid="git-file-reveal-tao"]'
+    kind: interactive
+    optional: true
+  - id: git-diff-maximize
+    selector: '[data-testid="git-diff-maximize"]'
+    kind: interactive
+    optional: true
+  - id: git-sidebar-maximize
+    selector: '[data-testid="git-sidebar-maximize"]'
+    kind: interactive
+    optional: true
   - id: git-file-reveal
     selector: '[data-testid="git-file-reveal"]'
     kind: interactive
@@ -17007,6 +17055,10 @@ controls:
   - id: explorer-preview-bottom
     selector: '[data-testid="explorer-preview-bottom"]'
     kind: interactive
+  - id: explorer-preview-maximize
+    selector: '[data-testid="explorer-preview-maximize"]'
+    kind: interactive
+    optional: true
   - id: explorer-preview-close
     selector: '[data-testid="explorer-preview-close"]'
     kind: interactive

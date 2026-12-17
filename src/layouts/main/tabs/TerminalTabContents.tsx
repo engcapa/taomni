@@ -1,3 +1,4 @@
+import { requestFileReveal } from "../../../components/filebrowser/useFileReveal";
 import { sshBrowserMode } from "../../../lib/sshSessionOptions";
 import { useAppStore } from "../../../stores/appStore";
 import { parseSessionOptions } from "../../../lib/terminalProfile";
@@ -230,6 +231,10 @@ export function TerminalTabContents(inputs: TerminalTabContentsProps) {
               sftpToggle={!terminalSplitVisible && tab.ssh && sshBrowserMode(parseSessionOptions(tab.ssh.optionsJson).sshBrowser) !== "disabled" ? {
                 open: sidebarOpen,
                 onToggle: () => toggleTerminalSftp(tab),
+                onReveal: (path, cwd) => {
+                  requestFileReveal("attached-" + tab.id, "remote", path, cwd || terminalCwdsRef.current[tab.id]);
+                  setAttachedSidebars((previous) => ({ ...previous, [tab.id]: true }));
+                },
               } : undefined}
               explorerToggle={!tab.ssh && !tab.commandTerminal ? {
                 onOpen: (forceNew) => { void openTerminalExplorer(async () => terminalCwdsRef.current[tab.id] ?? await queryTerminalCwd(tab.id), forceNew); },
@@ -381,7 +386,7 @@ export function TerminalTabContents(inputs: TerminalTabContentsProps) {
               {/* Always render the PanelGroup so the terminal Panel
                               stays mounted across sidebar open/close. */}
               <div className={terminalSplitVisible ? "flex-1 min-h-0" : "h-full"}>
-                <PanelGroup
+                <PanelGroup data-pane-owner=""
                   orientation="horizontal"
                   id={`terminal-sftp-${tab.id}`}
                   defaultLayout={loadResizableLayout(

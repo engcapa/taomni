@@ -503,23 +503,11 @@ export function scrollChunkIntoView(view: EditorView, chunk: Chunk, side: "a" | 
   const from = side === "a" ? chunk.fromA : chunk.fromB;
   const anchor = clampNumber(from, 0, docLength);
   const lineStart = docLength === 0 ? 0 : view.state.doc.lineAt(anchor).from;
-  const scrollerRect = view.scrollDOM.getBoundingClientRect();
-  const contentRect = view.contentDOM.getBoundingClientRect();
-  const contentOrigin = contentRect.width > 0 && scrollerRect.width > 0
-    ? contentRect.left - scrollerRect.left + view.scrollDOM.scrollLeft
-    : 0;
-  view.dispatch({
-    selection: { anchor: lineStart },
-    effects: EditorView.scrollIntoView(lineStart, {
-      y: "center",
-      x: "start",
-      // Align the text origin rather than the gutter edge. Without this,
-      // CodeMirror treats the line-number gutter as a horizontal offset.
-      xMargin: Math.max(0, contentOrigin),
-    }),
-  });
-  // CodeMirror applies the scroll effect during its next measure. Set the
-  // horizontal origin immediately as well so navigation never exposes a
-  // transient horizontal offset to the next interaction or assertion.
+  // CodeMirror's scrollIntoView also scrolls every scrollable ancestor.
+  // Limit the jump to this editor so a narrow sidebar keeps its toolbar.
+  view.dispatch({ selection: { anchor: lineStart } });
+  const line = view.lineBlockAt(lineStart);
+  view.scrollDOM.scrollTop = Math.max(0, view.documentPadding.top + line.top
+    - (view.scrollDOM.clientHeight - line.height) / 2);
   view.scrollDOM.scrollLeft = 0;
 }

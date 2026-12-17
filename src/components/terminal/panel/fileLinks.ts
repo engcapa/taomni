@@ -2,7 +2,7 @@ import type { ILink, Terminal } from "@xterm/xterm";
 import { openFile } from "../../../lib/openFile";
 import { fileOpenWorkspaceForTab } from "../../../lib/fileOpenContext";
 import { findFilePathLinks, parseFilePathLink, type FilePathLink } from "../../../lib/filePathLinks";
-import { effectiveFileType, sftpStat } from "../../../lib/sftp";
+import { effectiveFileType, sftpOpenPath, sftpStat } from "../../../lib/sftp";
 import { getLocale } from "../../../lib/i18n";
 import { getAppPlatform } from "../../../lib/runtime";
 import { normalizeLocalStartCwd } from "../../../lib/terminalCwd";
@@ -60,11 +60,12 @@ export function terminalPathMenu(term: Terminal | null, selection: string, cwd: 
   const link = selection.trim() ? parseFilePathLink(selection, cwd) : term && hovered.get(term);
   if (!link) return [];
   const zh = getLocale().startsWith("zh");
-  const open = async () => {
+  const open = async (system = false) => {
     const path = normalizeLocalStartCwd(link.path, getAppPlatform());
     if (!path || effectiveFileType(await sftpStat("", path, "local")) !== "file") {
       throw new Error(zh ? "不是本地文件" : "Not a local file");
     }
+    if (system) return sftpOpenPath(path);
     await openFile(path, { context: "terminal-link", mode: "taomni",
       workspaceId: tabId ? fileOpenWorkspaceForTab(tabId) : undefined, line: link.line });
   };
@@ -72,5 +73,9 @@ export function terminalPathMenu(term: Terminal | null, selection: string, cwd: 
     label: zh ? "使用 Taomni 打开" : "Open with Taomni",
     testId: "terminal-context-open-file",
     onClick: () => void open().catch((error) => report(String(error))),
+  }, {
+    label: zh ? "使用系统默认应用打开" : "Open with system default app",
+    testId: "terminal-context-open-system",
+    onClick: () => void open(true).catch((error) => report(String(error))),
   }];
 }

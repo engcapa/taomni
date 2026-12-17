@@ -1,0 +1,59 @@
+id: TC-PANELS-003
+title: SSH visible targets open the matching SFTP pane and select the remote file
+covers: [F7.3, F3.1]
+fixtures: [reset_db, ssh_posix_required, file_open_entries]
+modes: [browser, native]
+tags: [terminal, sftp, regression]
+ui_standard: [UI-PNL-03, UI-MNU-01]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-panel-ssh
+- seed_storage: {key: taomni.quickConnectVisible, value: 'true'}
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- fill: {selector: '[data-testid="qc-input"]', value: 'ssh://${cfg.ssh_posix.user}@${cfg.ssh_posix.host}:${cfg.ssh_posix.port}'}
+- click: '[data-testid="qc-submit"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- fill: {selector: '[data-testid="auth-password"]', value: '${env.QA_POSIX_SSH_PASSWORD}'}
+- click: '[data-testid="auth-submit"]'
+- wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo ${fixture.file_open_entry_remote}/remote.txt', submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: 'remote\.txt'}
+- right_click: '[data-testid="terminal-pane"] .xterm-screen'
+- click: '[data-testid="terminal-context-links"]'
+- assert_visible: '[data-testid="terminal-links-dialog"] [title="${fixture.file_open_entry_remote}/remote.txt"]'
+- click: '[data-testid="terminal-links-dialog"] [title="${fixture.file_open_entry_remote}/remote.txt"]'
+- wait_for: '[data-testid="sftp-remote-list"] tr[title="${fixture.file_open_entry_remote}/remote.txt"][data-selected="true"]'
+- click: '[data-testid="sftp-maximize"]'
+- assert_not_visible: '[data-testid="terminal-pane"]'
+- assert_visible: '[data-testid="sftp-remote-list"] tr[data-selected="true"]'
+- click: '[data-testid="sftp-maximize"]'
+- assert_visible: '[data-testid="terminal-pane"]'
+- right_click: '[data-testid="terminal-pane"] .xterm-screen'
+- click: '[data-testid="terminal-context-links"]'
+- click: '[data-testid="terminal-links-dialog"] [title="${fixture.file_open_entry_remote}/remote.txt"]'
+- wait_for: '[data-testid="sftp-remote-list"] tr[title="${fixture.file_open_entry_remote}/remote.txt"][data-selected="true"]'
+- click: '[data-testid="sftp-close"]'
+- assert_not_visible: '[data-testid="sftp-browser"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: locate
+    ui_standard: [UI-MNU-01, UI-PNL-03]
+    requirement: Follow the SSH path into the correct remote directory on first open and reuse.
+    actions: [12, 14, 15, 17, 19, 22, 24, 25, 26, 28]
+    checkpoints:
+    - {step: 16, expectation: The visible path is listed in the dialog.}
+    - {step: 18, expectation: The actual file is selected after attachment.}
+    - {step: 20, expectation: Expansion hides the SSH pane.}
+    - {step: 21, expectation: Selection survives expansion.}
+    - {step: 23, expectation: Restore returns to the SSH pane.}
+    - {step: 27, expectation: Reusing SFTP leaves the requested file selected.}
+    - {step: 29, expectation: Collapse hides SFTP.}
+    results: [16, 18, 20, 21, 23, 27, 29]
+  visual:
+  - {check: Terminal visibility, method: automated, reason: Checks both panel states.}
+  native:
+  - {check: SSH and SFTP, method: automated, reason: A disposable remote file is created via SFTP.}

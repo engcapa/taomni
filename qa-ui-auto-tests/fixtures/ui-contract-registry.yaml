@@ -1,5 +1,26 @@
 # Each entry reaches a private desktop control through its product UI.
 dialogs:
+  - slug: terminal-links
+    title: Terminal links dialog keeps keyboard focus and returns to the original PTY
+    covers: [F1.2]
+    fixtures: [reset_db]
+    modes: [native]
+    tags: [terminal]
+    panel: terminal-links-dialog
+    heading: Paths and links in view
+    first: terminal-links-first
+    last: terminal-links-close
+    return_to: terminal-input
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-term-links
+      - click: '[data-testid="side-tab-sessions"]'
+      - click: '[data-testid="new-local-terminal"]'
+      - wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+      - terminal_input: {selector: '.xterm-helper-textarea', text: 'echo https://example.org/path', submit: true}
+      - assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: 'https://example.org/path'}
+      - right_click: '[data-testid="terminal-pane"] .xterm-screen'
+      - click: '[data-testid="terminal-context-links"]'
   - slug: taoffice-drawio-save-as-browser
     title: The draw.io format chooser keeps keyboard focus within the owning window
     covers: [F-FILEOPEN-1]

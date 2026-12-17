@@ -1,6 +1,7 @@
 import "./tests/terminalPanel/harness";
-import { cleanup } from "@testing-library/react";
-import { afterEach, beforeEach, describe, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TerminalPanel } from "./TerminalPanel";
 import { useAppStore } from "../../stores/appStore";
 import { registerTerminalPanelClipboard3Cases } from "./tests/terminalPanel/clipboard3.cases";
 import { registerTerminalPanelClipboard4Cases } from "./tests/terminalPanel/clipboard4.cases";
@@ -64,6 +65,21 @@ describe("TerminalPanel focus behavior", () => {
   registerTerminalPanelClipboard5Cases();
   registerTerminalPanelClipboard6Cases();
   registerTerminalPanelClipboard7Cases();
+  it.each([false, true])("reveals a selected SSH file without toggling SFTP (open=%s)", async (open) => {
+    const onReveal = vi.fn();
+    const onToggle = vi.fn();
+    render(<TerminalPanel visible sftpToggle={{ open, onToggle, onReveal }}
+      ssh={{ sessionId: "ssh", host: "localhost", port: 22, username: "test", authMethod: "Password", authData: "test" }} />);
+    await waitFor(() => expect(terminalMocks.terminalCtor).toHaveBeenCalled());
+    const terminal = terminalMocks.terminalCtor.mock.results[0].value;
+    terminal.getSelection.mockReturnValue("/tmp/target.txt");
+    fireEvent.contextMenu(screen.getByTestId("terminal-pane"));
+    expect(screen.queryByTestId("terminal-context-open-system")).toBeNull();
+    fireEvent.click(await screen.findByTestId("terminal-context-reveal-sftp"));
+    expect(onReveal).toHaveBeenCalledWith("/tmp/target.txt", null);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
   registerTerminalPanelClipboard8Cases();
   registerAuthListenerCases();
 });

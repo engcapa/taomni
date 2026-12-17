@@ -59,6 +59,8 @@ steps:
 - terminal_file_link:
     action: context
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"]'
+- hover: '[data-testid="terminal-context-open-system"]'
+- assert_visible: '[data-testid="terminal-context-open-system"]'
 - click: '[data-testid="terminal-context-open-file"]'
 - wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
 - assert_items:
@@ -129,52 +131,56 @@ verification:
     - 12
     - 14
     - 15
+    - 17
     checkpoints:
     - step: 5
       expectation: A real native local PTY reaches idle prompt readiness.
     - step: 16
-      expectation: Tao Notepad displays the active document.
-    - step: 17
-      expectation: Viewer editor contains the complete actual file contents.
+      expectation: The native path menu also offers the system default application.
     - step: 18
-      expectation: Independent host SHA256 remains original.
+      expectation: Tao Notepad displays the active document.
     - step: 19
+      expectation: Viewer editor contains the complete actual file contents.
+    - step: 20
+      expectation: Independent host SHA256 remains original.
+    - step: 21
       expectation: First terminal activation creates one viewer.
     results:
     - 16
-    - 17
     - 18
     - 19
+    - 20
+    - 21
   - id: R2
     ui_standard: [UI-PNL-08, UI-PAT-15]
     requirement: Repeated link activation dedupes the same scope and closing its viewer preserves a working native terminal.
     actions:
-    - 20
-    - 24
+    - 22
+    - 26
+    - 27
+    - 31
+    - 32
+    - 35
+    checkpoints:
+    - step: 25
+      expectation: Manual return to the terminal remains active beyond the former 3-second delayed viewer activation window.
+    - step: 29
+      expectation: The second trusted activation reuses the only viewer.
+    - step: 30
+      expectation: Reused host retains exact file content.
+    - step: 36
+      expectation: Anchored output proves a separate command actually executed after viewer close.
+    - step: 37
+      expectation: Entry and close lifecycle left host file bytes unchanged.
+    - step: 38
+      expectation: No uncaught runtime exception across terminal/viewer activation.
+    results:
     - 25
     - 29
     - 30
-    - 33
-    checkpoints:
-    - step: 23
-      expectation: Manual return to the terminal remains active beyond the former 3-second delayed viewer activation window.
-    - step: 27
-      expectation: The second trusted activation reuses the only viewer.
-    - step: 28
-      expectation: Reused host retains exact file content.
-    - step: 34
-      expectation: Anchored output proves a separate command actually executed after viewer close.
-    - step: 35
-      expectation: Entry and close lifecycle left host file bytes unchanged.
-    - step: 36
-      expectation: No uncaught runtime exception across terminal/viewer activation.
-    results:
-    - 23
-    - 27
-    - 28
-    - 34
-    - 35
     - 36
+    - 37
+    - 38
   visual:
   - check: Terminal link activation and viewer chrome
     method: manual

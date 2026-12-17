@@ -1,3 +1,4 @@
+import { PanelControls } from "../ui/PanelControls";
 import { IconButton } from "../ui/IconButton";
 import "./diff/styles";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -365,7 +366,7 @@ export function DiffViewer({
 
   return (
     <div
-      data-testid="git-diff-viewer"
+      data-testid="git-diff-viewer" data-expandable-pane=""
       data-path={pair.path}
       data-repo-root={repoRoot ?? undefined}
       className="h-full min-h-0 min-w-0 w-full flex flex-col bg-[var(--taomni-panel-bg)]"
@@ -389,7 +390,7 @@ export function DiffViewer({
           ) : null}
         </div>
       ) : null}
-      <div className="h-10 shrink-0 flex items-center gap-2 px-3 border-b border-[var(--taomni-divider)] text-ui-body bg-[var(--taomni-chrome-bg)]">
+      <div className="min-h-10 shrink-0 flex flex-wrap items-center gap-1 px-2 py-1 border-b border-[var(--taomni-divider)] text-ui-body bg-[var(--taomni-chrome-bg)]">
         <div className="inline-flex rounded-md p-0.5 bg-[var(--taomni-hover)] border border-[var(--taomni-divider)]">
           <button
             type="button"
@@ -491,6 +492,7 @@ export function DiffViewer({
           >
             <ChevronDown className="w-4 h-4" />
           </IconButton>
+          <PanelControls name="git-diff" />
         </div>
       </div>
       <div ref={hostRef} className="taomni-diff-host flex-1 min-h-0 min-w-0 w-full overflow-hidden" />

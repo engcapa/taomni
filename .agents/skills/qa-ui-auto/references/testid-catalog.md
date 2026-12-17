@@ -1480,6 +1480,7 @@
 - `[data-testid="explorer-preview"]` — display — F-EXPLORER-1.explorer-preview
 - `[data-testid="explorer-preview-action-error"]` — display — F-EXPLORER-1.explorer-preview-action-error
 - `[data-testid="explorer-preview-bottom"]` — interactive — F-EXPLORER-1.explorer-preview-bottom
+- `[data-testid="explorer-preview-maximize"]` — interactive [optional] — F-EXPLORER-1.explorer-preview-maximize
 - `[data-testid="explorer-preview-close"]` — interactive — F-EXPLORER-1.explorer-preview-close
 - `[data-testid="explorer-preview-copy-path"]` — interactive — F-EXPLORER-1.explorer-preview-copy-path
 - `[data-testid="explorer-preview-csv"]` — display — F-EXPLORER-1.explorer-preview-csv
@@ -2656,6 +2657,10 @@
 - `button[aria-label="More change actions"]` — interactive — F26.1.git-changes-more-actions
 - `[data-testid="git-file-copy-path"]` — interactive — F26.1.git-file-copy-path
 - `[data-testid="git-file-copy-relative-path"]` — interactive — F26.1.git-file-copy-relative-path
+- `.git-log-view [data-testid="git-diff-maximize"]` — interactive [optional] — F26.1.git-log-diff-maximize
+- `[data-testid="git-file-reveal-tao"]` — interactive [optional] — F26.1.git-file-reveal-tao
+- `[data-testid="git-diff-maximize"]` — interactive [optional] — F26.1.git-diff-maximize
+- `[data-testid="git-sidebar-maximize"]` — interactive [optional] — F26.1.git-sidebar-maximize
 - `[data-testid="git-file-reveal"]` — interactive — F26.1.git-file-reveal
 - `[data-testid="git-file-open-terminal"]` — interactive — F26.1.git-file-open-terminal
 - `[data-testid="git-panel"]` — display — F26.1.git-panel
@@ -4699,6 +4704,7 @@
 - `[data-testid="session-section-network"]` — interactive — F6.3.section-network
 - `[data-testid="session-section-database"]` — interactive [optional] — F6.3.section-database
 - `[data-testid="session-hbase-section"]` — display [optional] — F6.3.hbase-section
+- `[data-testid="sftp-maximize"]` — interactive [optional] — F6.3.sftp-maximize
 - `[data-testid="session-sftp-mappings-section"]` — display [optional] — F6.3.sftp-mappings-body
 - `[data-testid="advanced-ssh-settings"]` — display — F6.3.advanced-body
 - `[data-testid="session-x11-forwarding-toggle"]` — interactive — F6.3.advanced-x11-forwarding
@@ -5394,6 +5400,13 @@
 - `[data-testid="attached-sftp-toggle"]` — interactive [optional] — F2.2.attached-sftp-toggle
 - `[data-testid="tab-chat-toggle"]` — interactive [optional] — F2.2.tab-chat-toggle
 - `[data-testid="context-menu"]` — display [optional] — F2.2.context-menu
+- `.xterm-helper-textarea` — interactive [optional] — F2.2.xterm-input
+- `[data-testid="terminal-context-links"]` — interactive [optional] — F2.2.terminal-context-links
+- `[data-testid="terminal-context-reveal-sftp"]` — interactive [optional] — F2.2.terminal-context-reveal-sftp
+- `[data-testid="terminal-context-open-system"]` — interactive [optional] — F2.2.terminal-context-open-system
+- `[data-testid="terminal-links-dialog"]` — interactive [optional] — F2.2.terminal-links-dialog
+- `[data-testid="terminal-links-first"]` — interactive [optional] — F2.2.terminal-links-first
+- `[data-testid="terminal-links-close"]` — interactive [optional] — F2.2.terminal-links-close
 - `[data-testid="terminal-context-font-select"]` — interactive [optional] — F2.2.terminal-context-font-select
 - `[data-testid="terminal-context-font-size"]` — interactive [optional] — F2.2.terminal-context-font-size
 

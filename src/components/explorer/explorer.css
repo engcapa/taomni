@@ -61,7 +61,8 @@
 .ex-cbtn.pri>svg:first-child { color:var(--ex-accent); }
 .ex-vsep { width:1px; height:18px; background:var(--ex-divider); margin:0 5px; flex-shrink:0; }
 .ex-sp { flex:1; }
-.ex-shell [data-panel][hidden] { display:none !important; }
+.ex-terminal-group > [data-panel][hidden] { display:none !important; }
+.ex-terminal-group { --ex-divider:var(--taomni-divider); --ex-accent:var(--taomni-accent); }
 .ex-terminal-resize { height:6px; cursor:row-resize; position:relative; }
 .ex-terminal-resize::after { content:""; position:absolute; inset:2px 0 auto; height:1px; background:var(--ex-divider); }
 .ex-terminal-resize:is(:hover,:focus-visible,[data-separator="active"])::after { background:var(--ex-accent); height:2px; }
