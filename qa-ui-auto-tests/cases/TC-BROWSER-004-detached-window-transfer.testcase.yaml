@@ -70,7 +70,8 @@ steps:
     path: /docs
     count: 1
     timeout_sec: 10
-- native_restart_app: null
+- native_restart_app:
+    macos_browser_exit_count: 2
 - wait_for: '[data-testid="sidebar-rail"]'
 - click: '[data-testid="side-tab-browser"]'
 - wait_for:

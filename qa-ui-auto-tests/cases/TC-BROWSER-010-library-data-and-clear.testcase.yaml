@@ -177,6 +177,7 @@ steps:
     count: 1
     timeout_sec: 5
 - native_restart_app:
+    macos_browser_exit_count: 1
     expect_exit_confirmation:
       title: Exit
       message: There are 2 open tabs. Exit Taomni and close them?
@@ -306,6 +307,7 @@ steps:
     count: 1
     timeout_sec: 10
 - native_restart_app:
+    macos_browser_exit_count: 1
     expect_exit_confirmation:
       title: Exit
       message: There are 2 open tabs. Exit Taomni and close them?

@@ -4274,6 +4274,12 @@
                     }
                   }
                 },
+                "macos_browser_exit_count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "description": "Require a generic exit warning with this many current browser_site origins on the macOS QA bridge."
+                },
                 "preserve_dirty_drafts": {
                   "const": true,
                   "description": "Explicitly approve the viewer close dialog's Keep draft action before a native cold restart."

@@ -90,7 +90,8 @@ steps:
     path: /one
     count: 1
     timeout_sec: 1
-- native_restart_app: null
+- native_restart_app:
+    macos_browser_exit_count: 3
 - wait_for: '[data-testid="sidebar-rail"]'
 - click: '[data-testid="side-tab-browser"]'
 - wait_for:

@@ -11,12 +11,22 @@ from .steps import StepError
 @_verb("native_restart_app")
 def restart_application(ctx, args):
     expected = None
+    sources = None
     preserve_dirty_drafts = False
     verify_mode_lease = False
     if args is not None:
         if (not isinstance(args, dict) or not args
-                or not set(args) <= {"expect_exit_confirmation", "preserve_dirty_drafts", "verify_mode_lease"}):
+                or not set(args) <= {"expect_exit_confirmation", "preserve_dirty_drafts", "verify_mode_lease", "macos_browser_exit_count"}):
             raise StepError("native_restart_app: expected exit, draft retention or mode lease options")
+        if "macos_browser_exit_count" in args:
+            count = args["macos_browser_exit_count"]
+            if type(count) is not int or not 1 <= count <= 100:
+                raise StepError("macos_browser_exit_count requires a positive browser tab count")
+            if ctx.session.transport == "macOS WKWebView bridge":
+                origin = ctx.fixture_context.values.get("browser_site_origin")
+                if not origin or not origin.startswith("http://127.0.0.1:"):
+                    raise StepError("Browser exit approval requires the current loopback fixture")
+                sources = [origin] * count
         if "preserve_dirty_drafts" in args:
             if args["preserve_dirty_drafts"] is not True:
                 raise StepError("native_restart_app: preserve_dirty_drafts must be true when present")
@@ -35,10 +45,12 @@ def restart_application(ctx, args):
         raise StepError("native_restart_app: this session has no owned application launcher")
     try:
         # Keep no-argument launchers/cases compatible; opt-in is never implicit.
-        if expected is None and not preserve_dirty_drafts and not verify_mode_lease:
+        if expected is None and sources is None and not preserve_dirty_drafts and not verify_mode_lease:
             result = restart()
         else:
             options = {"expect_exit_confirmation": expected} if expected is not None else {}
+            if sources is not None:
+                options["browser_exit_sources"] = sources
             if preserve_dirty_drafts:
                 options["preserve_dirty_drafts"] = True
             if verify_mode_lease:
