@@ -27,10 +27,18 @@ function host(layout: WorkspaceHostIntegration["canvasLayout"], count = 4, activ
 function expectPanes(expected: string[], active: string) {
   const current = ui();
   const leaves = getAllLeafNodes(current.layoutTreeV2);
-  expect(leaves.map((leaf) => leaf.activeKey).sort()).toEqual([...expected].sort());
+  expect(leaves.map((leaf) => leaf.activeKey)).toEqual(expected);
+  if (expected.length === 2) {
+    expect(current.layoutTreeV2).toMatchObject({ orientation: "vertical" });
+  } else if (expected.length > 2) {
+    expect(current.layoutTreeV2).toMatchObject({
+      orientation: "horizontal",
+      children: [{ orientation: "vertical" }, expected.length === 4 ? { orientation: "vertical" } : { type: "leaf" }],
+    });
+  }
   expect(validateTreeGroupConsistency(current.layoutTreeV2, current.editorGroups)).toMatchObject({ consistent: true, errors: [] });
   expect(current.editorGroups[current.activeEditorGroupId].activeKey).toBe(active);
-  expect(Object.values(current.editorGroups).flatMap((group) => group.openOrder)).toEqual(expect.arrayContaining(keys));
+  expect(Object.values(current.editorGroups).flatMap((group) => group.openOrder).sort()).toEqual([...keys].sort());
 }
 
 describe("workspace toolbar canvas uses the live editor layout", () => {
@@ -51,6 +59,26 @@ describe("workspace toolbar canvas uses the live editor layout", () => {
     expectPanes(keys.slice(0, count), keys[0]);
     expect(ui().openFiles).toBe(buffers);
     expect(Object.values(ui().editorGroups).flatMap((group) => group.pinnedKeys)).toContain(keys[0]);
+  });
+
+  it("restores tab order, pins and preview after distributing documents across panes", () => {
+    const store = useCodeWorkspaceStore.getState();
+    store.updateEditorGroup(instanceId, "primary", (group) => ({
+      ...group, pinnedKeys: [keys[1]], previewKey: keys[3],
+    }));
+    const { rerender } = renderHook((request) => useWorkspaceHostCanvas(request, instanceId, true), {
+      initialProps: host("grid", 4, 3),
+    });
+    expectPanes(keys, keys[3]);
+    const leaves = getAllLeafNodes(ui().layoutTreeV2);
+    expect(ui().editorGroups[leaves[1].id].pinnedKeys).toEqual([keys[1]]);
+    expect(ui().editorGroups[leaves[3].id].previewKey).toBe(keys[3]);
+    rerender(host("split", 4, 1));
+    expectPanes(keys.slice(0, 2), keys[1]);
+    rerender(host("single", 4, 1));
+    expect(ui().editorGroups.primary).toMatchObject({
+      openOrder: keys, activeKey: keys[1], pinnedKeys: [keys[1]], previewKey: keys[3],
+    });
   });
 
   it("supports repeated grid → split → grid → single transitions from the active secondary leaf", () => {

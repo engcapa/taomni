@@ -14673,6 +14673,7 @@ files:
 - src/components/workspace/WorkspaceMainPanel.tsx
 - src/components/workspace/WorkspaceBottomDock.tsx
 - src/components/workspace/useWorkspaceCodeHost.ts
+- src/components/workspace/useWorkspaceCanvasTabs.ts
 - src/components/workspace/WorkspaceGitPanel.tsx
 - src/components/workspace/WorkspaceSessionPickerModal.tsx
 - src/components/workspace/WorkspaceSessionPane.tsx
@@ -15541,6 +15542,8 @@ controls:
 -->
 
 Workspaces 模式左栏提供工作区切换器（默认工作区不可删除）、多根文件树（新建文件/目录、添加/移除根目录）、工作区标签条与打开任意会话入口；画布内含编辑器、Git 面板与隔离会话。
+
+工作区工具栏的左右分屏按标签顺序并排显示，网格从左到右逐行排列。点击已显示的文档只切换焦点。TC-WS-052 检查窗格坐标、焦点和草稿，TC-WS-053 检查关闭文件与编辑器独立分屏，TC-WS-054 检查重启后的顺序和保存结果（#991、#992）。
 
 Issue #792 的生产 Project 树沿用 F25.1 的根/目录/文件行控件（不新增 QA hook/testid）：根由 `data-root-id`/`data-root-path`/`data-tree-kind=root` 标识，目录由 `data-root-id`/`data-path`/`data-tree-kind=dir` 标识，统一悬停 `data-drop-target=true`。TC-WS-087/088 同时 covers F25.1/F-WS-2，拒绝文件行与实际空白命中，并通过隔离 source/root1/root2 全量哈希与目录集断言证明不污染。两个用例都是合成事件入口；native 额外证明真实导入 IPC/磁盘的边界，不能宣称真实文件管理器/OS 拖拽手势已验证。
 

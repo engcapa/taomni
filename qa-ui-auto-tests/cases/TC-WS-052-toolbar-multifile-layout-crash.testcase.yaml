@@ -22,7 +22,7 @@ fixtures:
 - reset_db
 - workspace_explorer
 timeout_sec: 300
-ui_standard: [UI-TAB-03]
+ui_standard: [UI-TAB-03, UI-PNL-08]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-canvas-crash
@@ -110,10 +110,10 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:src/index.ts
-    - root:root-1:Draft2.txt
     - root:root-1:README.md
+    - root:root-1:Draft2.txt
     - root:root-1:Draft10.txt
+    - root:root-1:src/index.ts
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="workspace-layout-split"]'
 - assert_no_runtime_errors: null
@@ -128,8 +128,8 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:src/index.ts
     - root:root-1:README.md
+    - root:root-1:src/index.ts
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="platform-layout-grid"]'
 - assert_no_runtime_errors: null
@@ -144,10 +144,10 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:src/index.ts
-    - root:root-1:Draft2.txt
     - root:root-1:README.md
+    - root:root-1:Draft2.txt
     - root:root-1:Draft10.txt
+    - root:root-1:src/index.ts
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="workspace-layout-split"]'
 - assert_no_runtime_errors: null
@@ -162,8 +162,8 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:src/index.ts
     - root:root-1:README.md
+    - root:root-1:src/index.ts
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="platform-layout-grid"]'
 - assert_no_runtime_errors: null
@@ -178,10 +178,10 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:src/index.ts
-    - root:root-1:Draft2.txt
     - root:root-1:README.md
+    - root:root-1:Draft2.txt
     - root:root-1:Draft10.txt
+    - root:root-1:src/index.ts
 - click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Draft2.txt"]'
 - assert_count:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
@@ -231,10 +231,10 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:src/index.ts
-    - root:root-1:Draft2.txt
     - root:root-1:README.md
+    - root:root-1:Draft2.txt
     - root:root-1:Draft10.txt
+    - root:root-1:src/index.ts
 - click: '[data-testid="nav-mode-home"]'
 - assert_no_runtime_errors: null
 - click: '[data-testid="nav-mode-workspaces"]'
@@ -287,9 +287,98 @@ steps:
     equals: QA_CANVAS_3_UNSAVED
 - assert_no_runtime_errors: null
 - screenshot: workspace-canvas-four-files.png
+- click: '[data-testid="titlebar-actions-more"]'
+- click: '[data-testid="platform-layout-grid"]'
+- assert_items: &grid_buffers
+    selector: '[data-testid="workspace-file-editor"] .cm-content'
+    equals: [QA_CANVAS_0_UNSAVED, QA_CANVAS_1_UNSAVED, QA_CANVAS_2_UNSAVED, QA_CANVAS_3_UNSAVED]
+- eval_readonly:
+    timeout_sec: 5
+    expression: >-
+      document.querySelectorAll('main[data-editor-group-id]')[0].getBoundingClientRect().right <=
+      document.querySelectorAll('main[data-editor-group-id]')[1].getBoundingClientRect().left &&
+      document.querySelectorAll('main[data-editor-group-id]')[0].getBoundingClientRect().bottom <=
+      document.querySelectorAll('main[data-editor-group-id]')[2].getBoundingClientRect().top
+- click: '[data-testid="code-workspace-editor-split"] > [data-group] > [data-panel]:first-child [data-panel]:last-child .cm-content'
+- assert_focus_within: '[data-testid="workspace-file-editor"][data-path="Draft2.txt"] main[data-active-group="true"]'
+- assert_items: *grid_buffers
+- click: '[data-testid="code-workspace-editor-split"] > [data-group] > [data-panel]:last-child [data-panel]:first-child .cm-content'
+- assert_focus_within: '[data-testid="workspace-file-editor"][data-path="Draft10.txt"] main[data-active-group="true"]'
+- assert_items: *grid_buffers
+- click: '[data-testid="code-workspace-editor-split"] > [data-group] > [data-panel]:last-child [data-panel]:last-child .cm-content'
+- assert_focus_within: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] main[data-active-group="true"]'
+- assert_items: *grid_buffers
+- eval_readonly:
+    expression: >-
+      document.querySelectorAll('main[data-editor-group-id]')[2].getBoundingClientRect().right <=
+      document.querySelectorAll('main[data-editor-group-id]')[3].getBoundingClientRect().left &&
+      document.querySelectorAll('main[data-editor-group-id]')[1].getBoundingClientRect().bottom <=
+      document.querySelectorAll('main[data-editor-group-id]')[3].getBoundingClientRect().top
+- click: '[data-testid="titlebar-actions-more"]'
+- click: '[data-testid="workspace-layout-split"]'
+- assert_items: &split_buffers
+    selector: '[data-testid="workspace-file-editor"] .cm-content'
+    equals: [QA_CANVAS_0_UNSAVED, QA_CANVAS_3_UNSAVED]
+- eval_readonly:
+    timeout_sec: 5
+    expression: >-
+      document.querySelectorAll('main[data-editor-group-id]')[0].getBoundingClientRect().right <=
+      document.querySelectorAll('main[data-editor-group-id]')[1].getBoundingClientRect().left &&
+      Math.abs(document.querySelectorAll('main[data-editor-group-id]')[0].getBoundingClientRect().top -
+      document.querySelectorAll('main[data-editor-group-id]')[1].getBoundingClientRect().top) < 2
+- click: '[data-testid="code-workspace-editor-split"] > [data-group] > [data-panel]:first-child .cm-content'
+- assert_focus_within: '[data-testid="workspace-file-editor"][data-path="README.md"] main[data-active-group="true"]'
+- assert_items: *split_buffers
+- click: '[data-testid="code-workspace-editor-split"] > [data-group] > [data-panel]:last-child .cm-content'
+- assert_focus_within: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] main[data-active-group="true"]'
+- assert_items: *split_buffers
+- screenshot: workspace-split-focus.png
+- assert_no_runtime_errors: null
+- click: '[data-testid="titlebar-actions-more"]'
+- click: '[data-testid="platform-layout-grid"]'
+- assert_items: *grid_buffers
+- assert_items: &tab_order
+    selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key]'
+    attribute: data-editor-tab-key
+    equals: [root:root-1:README.md, root:root-1:Draft2.txt, root:root-1:Draft10.txt, root:root-1:src/index.ts]
+- screenshot: workspace-grid-focus.png
+- click: '[data-testid="titlebar-actions-more"]'
+- click: '[data-testid="platform-layout-single"]'
+- assert_items: *tab_order
+- assert_text_equals:
+    selector: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] .cm-content'
+    equals: QA_CANVAS_3_UNSAVED
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: stable-pane-focus
+    ui_standard: [UI-PNL-08]
+    requirement: The grid reads across each row and split panes sit side by side. Focus changes keep each draft in place.
+    actions: [125, 126, 129, 132, 135, 139, 140, 143, 146, 151, 152, 156, 157]
+    results: [127, 128, 130, 131, 133, 134, 136, 137, 138, 141, 142, 144, 145, 147, 148, 150, 153, 154, 158, 159, 160]
+    checkpoints:
+    - {step: 127, expectation: Four drafts appear in opening order.}
+    - {step: 128, expectation: README sits left of Draft2 and above Draft10.}
+    - {step: 130, expectation: Draft2 has focus in the upper right.}
+    - {step: 131, expectation: All four drafts stay in place.}
+    - {step: 133, expectation: Draft10 has focus in the lower left.}
+    - {step: 134, expectation: All four drafts stay in place.}
+    - {step: 136, expectation: The TypeScript file has focus in the lower right.}
+    - {step: 137, expectation: All four drafts stay in place.}
+    - {step: 138, expectation: The last editor stays below Draft2 and right of Draft10.}
+    - {step: 141, expectation: The first and selected drafts are visible.}
+    - {step: 142, expectation: The editors share a row without overlap.}
+    - {step: 144, expectation: README has focus on the left.}
+    - {step: 145, expectation: Both drafts stay in place.}
+    - {step: 147, expectation: The TypeScript file has focus on the right.}
+    - {step: 148, expectation: Both drafts stay in place.}
+    - {step: 150, expectation: No runtime errors occurred.}
+    - {step: 153, expectation: Returning to grid restores all drafts in order.}
+    - {step: 154, expectation: Each file has one tab in opening order.}
+    - {step: 158, expectation: Single view retains the same four tabs in order.}
+    - {step: 159, expectation: Single view displays the selected TypeScript draft.}
+    - {step: 160, expectation: No runtime errors occurred during the final transitions.}
   - id: R1
     ui_standard: [UI-TAB-03]
     requirement: Two and four panes display distinct requested files across repeated toolbar layout changes; every unsaved buffer survives.
@@ -320,7 +409,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 41
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt", "root:root-1:Draft10.txt", "root:root-1:src/index.ts"]}}'
     - step: 44
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 45
@@ -329,7 +418,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
     - step: 47
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:README.md"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:src/index.ts"]}}'
     - step: 50
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 51
@@ -338,7 +427,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 53
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt", "root:root-1:Draft10.txt", "root:root-1:src/index.ts"]}}'
     - step: 56
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 57
@@ -347,7 +436,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
     - step: 59
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:README.md"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:src/index.ts"]}}'
     - step: 62
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 63
@@ -356,7 +445,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 65
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt", "root:root-1:Draft10.txt", "root:root-1:src/index.ts"]}}'
     - step: 67
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 68
@@ -443,7 +532,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
     - step: 91
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt", "root:root-1:Draft10.txt", "root:root-1:src/index.ts"]}}'
     - step: 93
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 95
