@@ -27,3 +27,66 @@ it("persists an embedded proxy without reading or overwriting application settin
   await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ host: "independent.proxy", password_ref: "vault:feature" })));
   expect(ipc.mock.calls.some(([command]) => command === "get_app_proxy_config" || command === "save_app_proxy_config")).toBe(false);
 });
+
+it("review keeps the old proxy if protection cannot be checked", async () => {
+  ipc.mockClear();
+  ipc.mockImplementation(async (command) => {
+    if (command === "get_app_proxy_config") return { enabled: true, mode: "manual", kind: "http",
+      host: "old", port: 3128, session_id: "", username: "", password_ref: "" };
+    if (command === "list_sessions") return [];
+    if (command === "browser_app_proxy_preflight") throw new Error("not available");
+    return null;
+  });
+  render(<AppProxyPanel />);
+  fireEvent.change(await screen.findByPlaceholderText("Proxy host"), { target: { value: "new.local" } });
+  await waitFor(() => expect(ipc.mock.calls.some(([c]) => c === "browser_app_proxy_preflight")).toBe(true));
+  expect(ipc.mock.calls.filter(([c]) => c === "save_app_proxy_config")).toHaveLength(0);
+});
+
+it("round5 restores the last persisted proxy after two rapid edits", async () => {
+  ipc.mockClear();
+  let available = false;
+  ipc.mockImplementation(async (command) => {
+    if (command === "get_app_proxy_config") return { enabled: true, mode: "manual",
+      kind: "http", host: "old", port: 3128, session_id: "", username: "", password_ref: "" };
+    if (command === "list_sessions") return [];
+    if (!available && command === "browser_app_proxy_preflight") throw new Error("preflight offline");
+    return null;
+  });
+  render(<AppProxyPanel />);
+  const host = await screen.findByPlaceholderText("Proxy host");
+  fireEvent.change(host, { target: { value: "first" } });
+  fireEvent.change(host, { target: { value: "second" } });
+  await waitFor(() => expect(host).not.toHaveValue("second"));
+  expect(ipc.mock.calls.filter(([c]) => c === "save_app_proxy_config")).toHaveLength(0);
+  expect.soft(host).toHaveValue("old");
+  available = true;
+  fireEvent.change(screen.getByPlaceholderText("Port"), { target: { value: "8080" } });
+  await waitFor(() => expect(ipc.mock.calls.some(([c]) => c === "save_app_proxy_config")).toBe(true));
+  expect(ipc).toHaveBeenCalledWith("save_app_proxy_config", {
+    config: expect.objectContaining({ host: "old", port: 8080 }),
+  });
+});
+
+it("round5 keeps the password if saving as a proxy session fails preflight", async () => {
+  ipc.mockClear();
+  ipc.mockImplementation(async (command) => {
+    if (command === "get_app_proxy_config") return { enabled: true, mode: "manual",
+      kind: "http", host: "old", port: 3128, session_id: "", username: "", password_ref: "" };
+    if (command === "list_sessions") return [];
+    if (command === "vault_status") return { state: "unlocked" };
+    if (command === "vault_put") return { reference: "vault:fake" };
+    if (command === "browser_app_proxy_preflight") throw new Error("preflight offline");
+    return null;
+  });
+  render(<AppProxyPanel testIdPrefix="r5" />);
+  const password = await screen.findByTestId("r5-password");
+  fireEvent.change(password, { target: { value: "qa-example" } });
+  const button = screen.getByTestId("r5-save-as-session");
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(ipc.mock.calls.filter(([c]) => c === "save_app_proxy_config")).toHaveLength(0);
+  expect.soft(password).toHaveValue("qa-example");
+  expect.soft(screen.queryByText("Proxy session saved")).toBeNull();
+  expect(screen.queryByText(/preflight offline/)).not.toBeNull();
+});

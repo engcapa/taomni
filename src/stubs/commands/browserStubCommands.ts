@@ -42,7 +42,7 @@ import { emitTo } from "../tauri-event";
 import { validateSearchTemplate, validateWebUrl } from "../../lib/browser/url";
 import { applyAction, resetBrowserStubActionsForTests } from "./browserStubActions";
 import { clearBrowsingData, resetBrowserStubEngineForTests, startNavigation } from "./browserStubEngine";
-import { stubExitCancel, stubExitCommit, stubExitPrepare } from "./browserStubExit";
+import { stubExitCancel, stubExitCommit, stubExitFinalizeAck, stubExitPrepare } from "./browserStubExit";
 
 function validateLease(state: BrowserStubState, leaseId: string, epoch: number): StubLease {
   const lease = Object.values(state.leases).find((item) => item.leaseId === leaseId);
@@ -303,8 +303,10 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       const state = loadState();
       return stubExitCancel(state, String(args.operationId ?? "")) as T;
     }
-    case "browser_exit_finalize_ack":
-      return { accepted: true } as T;
+    case "browser_exit_finalize_ack": {
+      const state = loadState();
+      return stubExitFinalizeAck(state, String(args.operationId ?? ""), currentWindowLabel()) as T;
+    }
     case "browser_app_proxy_preflight":
       return null as T;
     case "open_external_url": {

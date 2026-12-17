@@ -27,7 +27,7 @@ import {
   stashAddressDraftsForTransfer,
   stashLocalHtmlTransferUiState,
 } from "./localHtmlTransferState";
-import { handleBrowserTransferReceipt, watchTransferSettlement } from "./closeDiscard";
+import { watchTransferSettlement } from "./closeDiscard";
 
 export const BROWSER_COMMAND_IDS = [
   "location",
@@ -218,7 +218,6 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
       clearTransferNow();
       return false;
     }
-    let confirmedCommitted = false;
     if (prepareResult.requiresReloadConfirm) {
       // Non-live moves warn about reload/leave impact before Core commits.
       const confirmed = await confirmBrowserTransfer(prepareResult);
@@ -228,28 +227,20 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
         clearTransferNow();
         return false;
       }
-      confirmedCommitted = Boolean(confirmed.committed);
     }
     const settlementIntents = preflight.discardIntents ?? [];
     if (settlementIntents.length > 0) {
-      if (prepareResult.committed || confirmedCommitted) {
-        handleBrowserTransferReceipt({
-          transferId: prepareResult.transferId,
-          status: "committed",
-          sourceWindow: preflight.windowLabel,
-          sourceGroupId: preflight.groupId ?? undefined,
-          movedTabIds: preflight.tabIds.filter((id) => !(prepareResult.stayTabIds ?? []).includes(id)),
-          stayTabIds: prepareResult.stayTabIds ?? [],
-        });
-      } else {
-        watchTransferSettlement({
-          transferId: prepareResult.transferId,
-          tabIds: preflight.tabIds,
-          intents: settlementIntents,
-          sourceWindow: preflight.windowLabel,
-          sourceGroupId: preflight.groupId ?? undefined,
-        });
-      }
+      watchTransferSettlement({
+        transferId: prepareResult.transferId,
+        tabIds: preflight.tabIds,
+        intents: settlementIntents,
+        sourceWindow: preflight.windowLabel,
+        sourceGroupId: preflight.groupId ?? undefined,
+        sourceLeaseId: preflight.leaseId ?? undefined,
+        sourceEpoch: preflight.epoch,
+      });
+      // Core emits the authoritative terminal receipt with the exact moved and
+      // stay sets. Prep/confirm booleans never synthesize a committed receipt.
     }
     watchTransferSettlementLegacy(preflight.tabIds, (succeeded) => {
       if (!succeeded) { releaseRetention(); dropAddressDraftHandoff(); }

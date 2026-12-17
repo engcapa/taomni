@@ -5,7 +5,6 @@
  * confirmations; exit commits only after every window accepts. Deferred
  * discards are applied only after `exitApp` commits.
  */
-import { documentPathKey } from "../openFile/pathIdentity";
 import {
   browserExitCancel,
   browserExitCommit,
@@ -17,6 +16,7 @@ import {
   type LocalDocDecision,
   type LocalDocSnapshot,
 } from "../ipc/browser";
+import { documentPathKey } from "../openFile/pathIdentity";
 import { useBrowserStore } from "../../stores/browserStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { applyDiscardIntents, makeDiscardIntent, type DiscardIntent } from "./closeDiscard";
@@ -47,6 +47,14 @@ import {
 } from "./closeProtocol";
 import { collectLocalDocSnapshots } from "./closeResources";
 import {
+  buildExitDocManifest,
+  buildExitPageManifest,
+  manifestStillValid,
+  pagesStillValid,
+  type ExitDocManifest,
+  type ExitPageManifestEntry,
+} from "./exitGuardManifest";
+import {
   buildPromptEntries,
   confirmCommitLeave,
   needsGenericImpactWarning,
@@ -57,15 +65,6 @@ interface PendingExitDiscards {
   batchId: string;
   intents: DiscardIntent[];
 }
-interface ExitDocManifestEntry {
-  key: string;
-  path: string;
-  editVersion: number;
-  dirty: boolean;
-}
-type ExitDocManifest = ExitDocManifestEntry[];
-let exitPendingDiscards: PendingExitDiscards | null = null;
-let childExitBatchId: string | null = null;
 interface ExitMonitorState {
   operationId: string;
   pending: Set<string>;
@@ -73,7 +72,16 @@ interface ExitMonitorState {
   reason: string | null;
   waiters: Set<() => void>;
 }
-let exitGuardHeld: { operationId: string; windows: CoreExitWindow[]; manifest: ExitDocManifest } | null = null;
+let exitPendingDiscards: PendingExitDiscards | null = null;
+let childExitBatchId: string | null = null;
+let exitGuardHeld: {
+  operationId: string;
+  windows: CoreExitWindow[];
+  manifest: ExitDocManifest;
+  pages: ExitPageManifestEntry[] | null;
+  aborted: boolean;
+} | null = null;
+let childApprovalWatcher: (() => void) | null = null;
 let exitMonitor: ExitMonitorState | null = null;
 let exitStatusListener: Promise<void> | null = null;
 const EXIT_WAIT_TIMEOUT_MS = 120_000;
@@ -95,6 +103,8 @@ export function resetExitCoordinatorForTests(): void {
   exitGuardHeld = null;
   exitMonitor = null;
   exitStatusListener = null;
+  childApprovalWatcher?.();
+  childApprovalWatcher = null;
 }
 
 export function finalizeBrowserExitDiscards(batchId?: string): void {
@@ -110,50 +120,12 @@ export function cancelBrowserExitDiscards(): void {
   exitPendingDiscards = null;
 }
 
-function buildExitDocManifest(prepared: CoreExitPrepareResult): ExitDocManifest {
-  const documents = useDocumentStore.getState().documents;
-  const seen = new Set<string>();
-  const manifest: ExitDocManifest = [];
-  const addPath = (path: string) => {
-    const key = documentPathKey(path);
-    if (seen.has(key)) return;
-    seen.add(key);
-    const document = documents[key];
-    if (!document) return;
-    manifest.push({
-      key,
-      path,
-      editVersion: document.revision,
-      dirty: Boolean(document.dirty),
-    });
-  };
-  for (const item of prepared.items) {
-    if (item.local) addPath(item.local.path);
-  }
-  for (const window of prepared.exitWindows ?? []) {
-    for (const local of window.localTabs ?? []) addPath(local.path);
-  }
-  return manifest;
-}
-
-function manifestStillValid(manifest: ExitDocManifest): boolean {
-  const documents = useDocumentStore.getState().documents;
-  for (const entry of manifest) {
-    const current = documents[entry.key];
-    if (!current) {
-      if (entry.dirty) return false;
-      continue;
-    }
-    if (Boolean(current.dirty) !== entry.dirty) return false;
-    if (current.revision !== entry.editVersion) return false;
-  }
-  return true;
-}
-
-/** Re-check the frozen main-window document manifest right before exit commit. */
+/** Re-check the frozen main-window document and page manifests right before exit commit. */
 export function verifyBrowserExitGuard(): boolean {
   if (!exitGuardHeld) return false;
+  if (exitGuardHeld.aborted) return false;
   if (!manifestStillValid(exitGuardHeld.manifest)) return false;
+  if (!pagesStillValid(exitGuardHeld.pages)) return false;
   if (exitMonitor?.aborted) return false;
   return true;
 }
@@ -247,6 +219,10 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
   if (event.status === "finalized") {
     // Empty or unrelated batch ids can never release a newer batch's drafts.
     if (!matchesActive || (exitPendingDiscards && exitPendingDiscards.batchId !== operationId)) return;
+    if (childExitBatchId === operationId) {
+      childApprovalWatcher?.();
+      childApprovalWatcher = null;
+    }
     finalizeBrowserExitDiscards(operationId);
     if (exitGuardHeld?.operationId === operationId) {
       exitGuardHeld = null;
@@ -258,11 +234,18 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
   }
   if (event.status === "aborted" && event.sourceWindow === "main") {
     if (!matchesActive) return;
+    if (exitGuardHeld?.operationId === operationId) exitGuardHeld.aborted = true;
     abortPendingPrompts();
     closePrompt();
     closeLeavePrompt();
     cancelBrowserExitDiscards();
-    resetExitMonitor();
+    if (childExitBatchId === operationId) childExitBatchId = null;
+    if (monitor && monitor.operationId === operationId) {
+      monitor.aborted = true;
+      monitor.reason = event.reason ?? "aborted";
+      monitor.pending.clear();
+      notifyExitMonitor();
+    }
     return;
   }
   if (!operationId) return;
@@ -276,6 +259,15 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
     }
     notifyExitMonitor();
   }
+  // Any abort/cancel/fail invalidates the held guard so a late retry cannot
+  // commit against stale local approvals.
+  if (
+    matchesActive
+    && (event.status === "cancelled" || event.status === "failed" || event.status === "aborted")
+    && exitGuardHeld?.operationId === operationId
+  ) {
+    exitGuardHeld.aborted = true;
+  }
   // A detached window whose prompt is still open is told to unwind when
   // another window cancels/fails the exit batch.
   if (
@@ -287,19 +279,22 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
     closePrompt();
     closeLeavePrompt();
     cancelBrowserExitDiscards();
+    if (childExitBatchId === operationId) childExitBatchId = null;
   }
 }
 
 async function broadcastExitStatus(
   operationId: string,
   status: "aborted" | "finalized",
+  windowLabel = "main",
+  sourceWindow = "main",
 ): Promise<void> {
   try {
     const { emit } = await import("@tauri-apps/api/event");
     await emit("browser://exit-status", {
       operationId,
-      window: "main",
-      sourceWindow: "main",
+      window: windowLabel,
+      sourceWindow,
       status,
       remaining: [],
     });
@@ -492,6 +487,74 @@ export async function releaseBrowserExitGuard(): Promise<void> {
 }
 
 /**
+ * Keep the child window's local approval bound to the frozen lease/pages and
+ * document revisions. A new edit after approval aborts the batch instead of
+ * letting finalized discards apply to an unseen revision.
+ */
+function watchChildApproval(operationId: string): void {
+  childApprovalWatcher?.();
+  const state = useBrowserStore.getState();
+  const frozenLeaseId = state.leaseId;
+  const frozenEpoch = state.epoch;
+  const frozenGroupId = state.groupId ?? null;
+  const frozenWindow = state.windowLabel ?? null;
+  const frozenPages = buildExitPageManifest();
+  const frozenDocs = new Map(
+    Object.entries(useDocumentStore.getState().documents).map(([key, doc]) => [
+      key,
+      { revision: doc.revision, dirty: Boolean(doc.dirty) },
+    ]),
+  );
+  let aborted = false;
+  const check = () => {
+    if (aborted || childExitBatchId !== operationId) return;
+    const current = useBrowserStore.getState();
+    const docsNow = useDocumentStore.getState().documents;
+    let changed = current.status !== "ready"
+      || current.leaseId !== frozenLeaseId
+      || current.epoch !== frozenEpoch
+      || (current.groupId ?? null) !== frozenGroupId
+      || (current.windowLabel ?? null) !== frozenWindow
+      || !pagesStillValid(frozenPages);
+    if (!changed) {
+      for (const [key, doc] of Object.entries(docsNow)) {
+        const frozen = frozenDocs.get(key);
+        if (!frozen) {
+          if (doc.dirty) changed = true;
+          continue;
+        }
+        if (doc.revision !== frozen.revision || Boolean(doc.dirty) !== frozen.dirty) {
+          changed = true;
+        }
+      }
+      if (!changed) {
+        for (const key of frozenDocs.keys()) {
+          if (!docsNow[key]) changed = true;
+        }
+      }
+    }
+    if (!changed) return;
+    aborted = true;
+    childApprovalWatcher?.();
+    childApprovalWatcher = null;
+    if (exitPendingDiscards?.batchId === operationId) exitPendingDiscards = null;
+    if (childExitBatchId === operationId) childExitBatchId = null;
+    void broadcastExitStatus(
+      operationId,
+      "aborted",
+      frozenWindow ?? "main",
+      frozenWindow ?? "main",
+    );
+  };
+  const unsubDoc = useDocumentStore.subscribe(check);
+  const unsubBrowser = useBrowserStore.subscribe(check);
+  childApprovalWatcher = () => {
+    unsubDoc();
+    unsubBrowser();
+  };
+}
+
+/**
  * Detached-window side of an app-exit preflight. Core asks the window to
  * collect its own local document decisions and leave confirmations; commit
  * approves its part of the batch without merging or closing the window.
@@ -506,15 +569,18 @@ export async function handleBrowserExitRequest(request: BrowserExitRequestEvent)
     const outcome = await runCloseFlow("window", { intent: "exit", exitBatchId: request.operationId });
     if (outcome.status !== "done") {
       if (exitPendingDiscards?.batchId === request.operationId) exitPendingDiscards = null;
+      if (childExitBatchId === request.operationId) childExitBatchId = null;
       closePrompt();
       closeLeavePrompt();
+    } else {
+      watchChildApproval(request.operationId);
     }
   } catch {
     if (exitPendingDiscards?.batchId === request.operationId) exitPendingDiscards = null;
+    if (childExitBatchId === request.operationId) childExitBatchId = null;
     closePrompt();
     closeLeavePrompt();
   } finally {
-    if (childExitBatchId === request.operationId) childExitBatchId = null;
     closePrompt();
     closeLeavePrompt();
     endOperation();
@@ -658,7 +724,13 @@ export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
         await abortExitPreflight(ready.operationId);
         continue;
       }
-      exitGuardHeld = { operationId: ready.operationId, windows: exitWindows, manifest };
+      exitGuardHeld = {
+        operationId: ready.operationId,
+        windows: exitWindows,
+        manifest,
+        pages: buildExitPageManifest(),
+        aborted: false,
+      };
       resetExitMonitor();
       keepOperation = true;
       return true;

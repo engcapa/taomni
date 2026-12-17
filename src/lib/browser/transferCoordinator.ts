@@ -347,9 +347,10 @@ async function confirmTransferBlocked(
       confirmed = [...new Set([...confirmed, ...leave.map((item) => item.tabId)])];
       continue;
     }
-    if (payload.confirmed || payload.committed || payload.already) {
-      return { ok: true, confirmedLeave: confirmed, committed: Boolean(payload.committed || payload.already) };
+    if (payload.confirmed || payload.committed) {
+      return { ok: true, confirmedLeave: confirmed, committed: Boolean(payload.committed) };
     }
+    // `already: true` alone (rolled back/timeout/unknown) is never success.
     return { ok: false, reason: "failed" };
   }
   return { ok: false, reason: "failed" };

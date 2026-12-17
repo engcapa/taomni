@@ -42,13 +42,33 @@ export function makeDiscardIntent(input: {
   };
 }
 
+export type TransferTerminalStatus = "committed" | "rolled_back" | "aborted" | "timeout" | "failed";
+
 export interface TransferReceipt {
   transferId: string;
-  status: "committed" | "rolled_back" | "aborted" | "timeout" | "failed";
+  status: TransferTerminalStatus;
   sourceWindow?: string;
   sourceGroupId?: string;
+  sourceLeaseId?: string;
+  sourceEpoch?: number;
   movedTabIds?: readonly string[];
   stayTabIds?: readonly string[];
+}
+
+export interface TransferCommittedReceipt extends TransferReceipt {
+  status: "committed";
+  sourceWindow: string;
+  sourceGroupId: string;
+  sourceLeaseId: string;
+  sourceEpoch: number;
+  movedTabIds: readonly string[];
+  stayTabIds: readonly string[];
+}
+
+export interface TransferReceiptEnvelope {
+  epoch?: number;
+  groupId?: string;
+  sourceWindow?: string;
 }
 
 export interface ApplyDiscardOptions {
@@ -113,30 +133,101 @@ const settlementWatches = new Map<string, () => void>();
 const transferReceiptCache = new Map<string, TransferReceipt>();
 interface TransferWatch {
   transferId: string;
+  frozenTabIds: readonly string[];
   expectedSourceWindow?: string;
   expectedSourceGroupId?: string;
-  settle: (receipt: TransferReceipt) => void;
+  expectedSourceLeaseId?: string;
+  expectedSourceEpoch?: number;
+  settle: (receipt: TransferCommittedReceipt) => void;
   cancel: () => void;
 }
 const transferWatches = new Map<string, TransferWatch>();
 
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function validStringSet(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string" && item.length > 0);
+}
+
+/** Validate a terminal receipt; successful receipts must carry complete source and exact sets. */
+function isCompleteCommittedReceipt(value: TransferReceipt): value is TransferCommittedReceipt {
+  return value.status === "committed"
+    && nonEmptyString(value.sourceWindow)
+    && nonEmptyString(value.sourceGroupId)
+    && nonEmptyString(value.sourceLeaseId)
+    && typeof value.sourceEpoch === "number"
+    && Number.isFinite(value.sourceEpoch)
+    && validStringSet(value.movedTabIds)
+    && validStringSet(value.stayTabIds);
+}
+
+function receiptSetsValid(
+  receipt: TransferCommittedReceipt,
+  frozenTabIds: readonly string[],
+): boolean {
+  const moved = receipt.movedTabIds;
+  const stay = receipt.stayTabIds;
+  if (moved.length === 0 && stay.length === 0) return frozenTabIds.length === 0;
+  if (new Set(moved).size !== moved.length || new Set(stay).size !== stay.length) return false;
+  const staySet = new Set(stay);
+  if (moved.some((id) => staySet.has(id))) return false;
+  const union = new Set([...moved, ...stay]);
+  if (union.size !== frozenTabIds.length) return false;
+  return frozenTabIds.every((id) => union.has(id));
+}
+
+function receiptMatchesWatch(receipt: TransferReceipt, watch: TransferWatch): boolean {
+  if (receipt.status === "committed" && !isCompleteCommittedReceipt(receipt)) return false;
+  if (watch.expectedSourceEpoch !== undefined) {
+    if (receipt.sourceEpoch !== undefined && receipt.sourceEpoch !== watch.expectedSourceEpoch) return false;
+    if (isCompleteCommittedReceipt(receipt) && receipt.sourceEpoch !== watch.expectedSourceEpoch) return false;
+  }
+  if (watch.expectedSourceLeaseId) {
+    if (receipt.sourceLeaseId !== undefined && receipt.sourceLeaseId !== watch.expectedSourceLeaseId) return false;
+    if (isCompleteCommittedReceipt(receipt) && receipt.sourceLeaseId !== watch.expectedSourceLeaseId) return false;
+  }
+  if (watch.expectedSourceWindow) {
+    if (receipt.sourceWindow !== undefined && receipt.sourceWindow !== watch.expectedSourceWindow) return false;
+    if (isCompleteCommittedReceipt(receipt) && receipt.sourceWindow !== watch.expectedSourceWindow) return false;
+  }
+  if (watch.expectedSourceGroupId) {
+    if (receipt.sourceGroupId !== undefined && receipt.sourceGroupId !== watch.expectedSourceGroupId) return false;
+    if (isCompleteCommittedReceipt(receipt) && receipt.sourceGroupId !== watch.expectedSourceGroupId) return false;
+  }
+  if (isCompleteCommittedReceipt(receipt) && !receiptSetsValid(receipt, watch.frozenTabIds)) return false;
+  return true;
+}
+
 /** Reduce a Core `browser://change` transfer status receipt (or test event). */
-export function handleBrowserTransferReceipt(raw: unknown): void {
+export function handleBrowserTransferReceipt(raw: unknown, envelope?: TransferReceiptEnvelope): void {
   if (!raw || typeof raw !== "object") return;
   const value = raw as Partial<TransferReceipt>;
-  if (typeof value.transferId !== "string" || !value.transferId) return;
+  if (!nonEmptyString(value.transferId)) return;
   if (!["committed", "rolled_back", "aborted", "timeout", "failed"].includes(String(value.status))) return;
   const receipt = value as TransferReceipt;
-  transferReceiptCache.set(receipt.transferId, receipt);
-  if (transferReceiptCache.size > 64) {
-    const oldest = transferReceiptCache.keys().next().value;
-    if (oldest) transferReceiptCache.delete(oldest);
-  }
+  if (receipt.status === "committed" && !isCompleteCommittedReceipt(receipt)) return;
   const watch = transferWatches.get(receipt.transferId);
+  if (envelope) {
+    if (envelope.epoch !== undefined && watch?.expectedSourceEpoch !== undefined && envelope.epoch !== watch.expectedSourceEpoch) return;
+    if (envelope.groupId && watch?.expectedSourceGroupId && envelope.groupId !== watch.expectedSourceGroupId) return;
+    if (envelope.sourceWindow && watch?.expectedSourceWindow && envelope.sourceWindow !== watch.expectedSourceWindow) return;
+  }
+  if (watch && !receiptMatchesWatch(receipt, watch)) return;
+  // Never let an invalid event overwrite a valid cached terminal state.
+  const previous = transferReceiptCache.get(receipt.transferId);
+  if (previous?.status === "committed" && receipt.status !== "committed") {
+    // keep committed terminal state
+  } else if (!(previous?.status === "committed" && receipt.status === "committed")) {
+    transferReceiptCache.set(receipt.transferId, receipt);
+    if (transferReceiptCache.size > 64) {
+      const oldest = transferReceiptCache.keys().next().value;
+      if (oldest) transferReceiptCache.delete(oldest);
+    }
+  }
   if (!watch) return;
-  if (watch.expectedSourceWindow && receipt.sourceWindow && watch.expectedSourceWindow !== receipt.sourceWindow) return;
-  if (watch.expectedSourceGroupId && receipt.sourceGroupId && watch.expectedSourceGroupId !== receipt.sourceGroupId) return;
-  if (receipt.status === "committed") watch.settle(receipt);
+  if (receipt.status === "committed" && isCompleteCommittedReceipt(receipt)) watch.settle(receipt);
   else watch.cancel();
 }
 
@@ -150,9 +241,16 @@ export function watchTransferSettlement(options: {
   intents: readonly DiscardIntent[];
   sourceWindow?: string;
   sourceGroupId?: string;
+  sourceLeaseId?: string;
+  sourceEpoch?: number;
   timeoutMs?: number;
 }): () => void {
   const { transferId, tabIds, intents } = options;
+  const state = useBrowserStore.getState();
+  const expectedSourceWindow = options.sourceWindow ?? state.windowLabel ?? undefined;
+  const expectedSourceGroupId = options.sourceGroupId ?? state.groupId ?? undefined;
+  const expectedSourceLeaseId = options.sourceLeaseId ?? state.leaseId ?? undefined;
+  const expectedSourceEpoch = options.sourceEpoch ?? state.epoch;
   cancelTransferSettlement(transferId);
   if (intents.length === 0) return () => undefined;
   let done = false;
@@ -164,17 +262,25 @@ export function watchTransferSettlement(options: {
     transferWatches.delete(transferId);
     settlementWatches.delete(`transfer:${transferId}`);
   };
-  const settle = (receipt: TransferReceipt) => {
+  const settle = (receipt: TransferCommittedReceipt) => {
     if (done) return;
-    const stay = new Set(receipt.stayTabIds ?? []);
-    if (stay.size > 0 && tabIds.some((id) => stay.has(id))) {
-      // Partial move: only apply when no requested tab stayed; keeping the
-      // draft is the safe outcome for ambiguous partial settlement.
-      cleanup();
-      return;
-    }
-    const moved = new Set(receipt.movedTabIds ?? tabIds);
-    if (moved.size === 0) { cleanup(); return; }
+    // The source window must still own the frozen lease/epoch/group; a
+    // remounted or released window can never apply an old intent.
+    const current = useBrowserStore.getState();
+    if (current.status !== "ready") { cleanup(); return; }
+    if (current.leaseId !== expectedSourceLeaseId || current.epoch !== expectedSourceEpoch) { cleanup(); return; }
+    if (expectedSourceWindow && (current.windowLabel ?? undefined) !== expectedSourceWindow) { cleanup(); return; }
+    if (expectedSourceGroupId && (current.groupId ?? undefined) !== expectedSourceGroupId) { cleanup(); return; }
+    if (receipt.sourceWindow !== expectedSourceWindow) { cleanup(); return; }
+    if (receipt.sourceGroupId !== expectedSourceGroupId) { cleanup(); return; }
+    if (receipt.sourceLeaseId !== expectedSourceLeaseId) { cleanup(); return; }
+    if (receipt.sourceEpoch !== expectedSourceEpoch) { cleanup(); return; }
+    if (!receiptSetsValid(receipt, tabIds)) { cleanup(); return; }
+    const moved = new Set(receipt.movedTabIds);
+    const stay = new Set(receipt.stayTabIds);
+    const eligible = intents.filter((intent) =>
+      intent.tabIds.length > 0 && intent.tabIds.every((id) => moved.has(id) && !stay.has(id)));
+    if (eligible.length === 0) { cleanup(); return; }
     const snapshot = useBrowserStore.getState().snapshot;
     const remaining = snapshot?.group.tabs ?? [];
     const remainingKeys = new Set<string>();
@@ -185,13 +291,16 @@ export function watchTransferSettlement(options: {
       if (tab.kind === "local" && tab.local?.path) remainingKeys.add(documentPathKey(tab.local.path));
     }
     cleanup();
-    applyDiscardIntents(intents, { remainingKeys, remainingTabIds });
+    applyDiscardIntents(eligible, { remainingKeys, remainingTabIds });
   };
   const cancel = () => cleanup();
   transferWatches.set(transferId, {
     transferId,
-    ...(options.sourceWindow ? { expectedSourceWindow: options.sourceWindow } : {}),
-    ...(options.sourceGroupId ? { expectedSourceGroupId: options.sourceGroupId } : {}),
+    frozenTabIds: [...tabIds],
+    ...(expectedSourceWindow ? { expectedSourceWindow } : {}),
+    ...(expectedSourceGroupId ? { expectedSourceGroupId } : {}),
+    ...(expectedSourceLeaseId ? { expectedSourceLeaseId } : {}),
+    ...(expectedSourceEpoch !== undefined ? { expectedSourceEpoch } : {}),
     settle,
     cancel,
   });

@@ -211,82 +211,109 @@ export function takeLocalHtmlTransferUiState(tabId: string): Pick<LocalHtmlTabUi
 
 
 /* ------------------------------------------------------------------ */
-/* Cross-window address draft handoff (transient text only).             */
+/* Cross-window address draft handoff (in-memory, never persisted).      */
 /* ------------------------------------------------------------------ */
 
-const ADDRESS_DRAFT_KEY = "taomni.browser.addressDraftTransfer.v1";
-
-interface StoredAddressDraft {
+interface PendingAddressDraft {
   text: string;
   expiresAt: number;
+  sourceWindow?: string;
+  sourceGroupId?: string;
 }
 
-function readAddressDraftMap(): Record<string, StoredAddressDraft> {
-  try {
-    if (typeof localStorage === "undefined") return {};
-    const raw = localStorage.getItem(ADDRESS_DRAFT_KEY);
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const result: Record<string, StoredAddressDraft> = {};
-    const now = Date.now();
-    for (const [tabId, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!tabId || !value || typeof value !== "object") continue;
-      const entry = value as Partial<StoredAddressDraft>;
-      if (typeof entry.text !== "string" || entry.text.length === 0 || entry.text.length > 4096) continue;
-      if (typeof entry.expiresAt !== "number" || entry.expiresAt <= now) continue;
-      result[tabId] = { text: entry.text, expiresAt: entry.expiresAt };
-    }
-    return result;
-  } catch {
-    return {};
+export interface AddressDraftSourceContext {
+  windowLabel?: string | null;
+  groupId?: string | null;
+}
+
+let addressDraftSourceProvider: (() => AddressDraftSourceContext) | null = null;
+
+export function setAddressDraftSourceProvider(provider: (() => AddressDraftSourceContext) | null): void {
+  addressDraftSourceProvider = provider;
+}
+
+// Renderer instances can reload independently; keep this short-lived,
+// non-persistent handoff on the shared process global so module-cache resets
+// (and the Core-hosted equivalent) do not lose the stashed text. Never write
+// address text to localStorage, logs, checkpoints or history.
+const ADDRESS_DRAFT_GLOBAL_KEY = "__taomniBrowserAddressDraftsV1";
+type AddressDraftMap = Map<string, PendingAddressDraft>;
+function pendingDraftMap(): AddressDraftMap {
+  const holder = globalThis as unknown as Record<string, unknown>;
+  let map = holder[ADDRESS_DRAFT_GLOBAL_KEY] as AddressDraftMap | undefined;
+  if (!(map instanceof Map)) {
+    map = new Map<string, PendingAddressDraft>();
+    holder[ADDRESS_DRAFT_GLOBAL_KEY] = map;
+  }
+  return map;
+}
+const pendingAddressDrafts = {
+  get(tabId: string) { return pendingDraftMap().get(tabId); },
+  set(tabId: string, entry: PendingAddressDraft) { pendingDraftMap().set(tabId, entry); },
+  delete(tabId: string) { return pendingDraftMap().delete(tabId); },
+  clear() { pendingDraftMap().clear(); },
+  [Symbol.iterator]() { return pendingDraftMap()[Symbol.iterator](); },
+};
+
+function prunePendingAddressDrafts(): void {
+  const now = Date.now();
+  for (const [tabId, entry] of pendingAddressDrafts) {
+    if (entry.expiresAt <= now) pendingAddressDrafts.delete(tabId);
   }
 }
 
-function writeAddressDraftMap(map: Record<string, StoredAddressDraft>): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    if (Object.keys(map).length === 0) localStorage.removeItem(ADDRESS_DRAFT_KEY);
-    else localStorage.setItem(ADDRESS_DRAFT_KEY, JSON.stringify(map));
-  } catch {
-    /* storage unavailable: draft stays in its owning window */
-  }
-}
-
-/** Stash uncommitted address text only for tabs being moved. */
+/** Keep an uncommitted address only in memory for a pending transfer. */
 export function stashAddressDraftsForTransfer(drafts: Readonly<Record<string, string | undefined>>): void {
-  const entries = Object.entries(drafts).filter(([, text]) => typeof text === "string" && text.length > 0);
-  if (entries.length === 0) return;
-  const map = readAddressDraftMap();
+  prunePendingAddressDrafts();
   const expiresAt = Date.now() + TRANSFER_TTL_MS;
-  for (const [tabId, text] of entries) {
-    map[tabId] = { text: text as string, expiresAt };
+  const source = addressDraftSourceProvider?.();
+  for (const [tabId, text] of Object.entries(drafts)) {
+    if (typeof text !== "string" || text.length === 0 || text.length > 4096) continue;
+    pendingAddressDrafts.set(tabId, {
+      text,
+      expiresAt,
+      ...(source?.windowLabel ? { sourceWindow: source.windowLabel } : {}),
+      ...(source?.groupId ? { sourceGroupId: source.groupId } : {}),
+    });
   }
-  writeAddressDraftMap(map);
 }
 
-/** Consume handed-off address text once in an approved target window. */
-export function takeAddressDraftForTransfer(tabId: string): string | null {
-  const map = readAddressDraftMap();
-  const entry = map[tabId];
+/**
+ * Consume handed-off address text once when the destination window first
+ * receives the moved tab. A snapshot already owning a draft keeps it.
+ */
+export function peekOrTakeAddressDraftForTransfer(
+  tabId: string,
+  alreadyOwned: boolean,
+  destination?: { windowLabel?: string | null; groupId?: string | null },
+): string | null {
+  prunePendingAddressDrafts();
+  const entry = pendingAddressDrafts.get(tabId);
   if (!entry) return null;
-  delete map[tabId];
-  writeAddressDraftMap(map);
+  // The source window (including after a refresh/re-lease of the same window)
+  // can never claim the draft; only a different destination may take it.
+  const sourceDestination = Boolean(destination && (
+    (entry.sourceGroupId && destination.groupId === entry.sourceGroupId)
+    || (
+      entry.sourceWindow
+      && destination.windowLabel === entry.sourceWindow
+      && (!entry.sourceGroupId || !destination.groupId || destination.groupId === entry.sourceGroupId)
+    )
+  ));
+  if (sourceDestination) return null;
+  // A destination that already has newer user input wins; consume the stale
+  // handoff so it cannot overwrite that input later.
+  if (alreadyOwned) {
+    if (destination) pendingAddressDrafts.delete(tabId);
+    return null;
+  }
+  pendingAddressDrafts.delete(tabId);
   return entry.text;
 }
 
 /** Drop stashed drafts when a transfer is rejected/cancelled/rolled back. */
 export function clearAddressDraftTransfer(tabIds: readonly string[]): void {
-  if (tabIds.length === 0) return;
-  const map = readAddressDraftMap();
-  let changed = false;
-  for (const tabId of tabIds) {
-    if (map[tabId]) {
-      delete map[tabId];
-      changed = true;
-    }
-  }
-  if (changed) writeAddressDraftMap(map);
+  for (const tabId of tabIds) pendingAddressDrafts.delete(tabId);
 }
 
 /* ------------------------------------------------------------------ */
@@ -335,9 +362,10 @@ export function resetLocalHtmlTransferStateForTests(): void {
   states.clear();
   retainedTabs.clear();
   try {
+    pendingAddressDrafts.clear();
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(TRANSFER_STATE_KEY);
-      localStorage.removeItem(ADDRESS_DRAFT_KEY);
+      localStorage.removeItem("taomni.browser.addressDraftTransfer.v1");
     }
   } catch {
     /* ignore */

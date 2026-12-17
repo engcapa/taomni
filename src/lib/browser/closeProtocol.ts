@@ -139,6 +139,7 @@ export interface BrowserTransferPrepareResult {
   leaveState?: LeaveProbeState;
   destructive: boolean;
   committed?: boolean;
+  movedTabIds?: string[];
 }
 
 export interface CoreTransferConfirmResult {

@@ -122,6 +122,8 @@ pub(crate) struct TransferState {
     pub operation_id: String,
     pub source_window: String,
     pub source_group_id: String,
+    pub source_lease_id: String,
+    pub source_epoch: u64,
     pub target_window: String,
     pub target_group_id: String,
     pub target_kind: GroupKind,

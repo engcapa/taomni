@@ -29,6 +29,7 @@ pub mod session_apply;
 pub(crate) mod session_claim;
 pub mod session_data;
 pub mod session_driver;
+pub(crate) mod session_layout;
 pub(crate) mod session_load;
 pub mod session_local;
 pub mod session_open;

@@ -93,9 +93,17 @@ pub(crate) enum EmitJob {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExitFinalizePhase {
+    Approved,
+    Emitted,
+}
+
 pub(crate) struct ExitFinalizeState {
     pub(crate) operation_id: String,
+    pub(crate) windows: Vec<String>,
     pub(crate) pending: HashSet<String>,
+    pub(crate) phase: ExitFinalizePhase,
 }
 
 pub(crate) struct Inner {

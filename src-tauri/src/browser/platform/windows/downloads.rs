@@ -80,45 +80,60 @@ fn unknown_status() -> EngineDownloadStatus {
     }
 }
 
-fn header_present(headers: &ICoreWebView2HttpRequestHeaders, name: PCWSTR) -> bool {
+/// Tri-state presence check: `None` means the query itself failed and the
+/// field must be treated as unknown, never as absent.
+fn header_present(headers: &ICoreWebView2HttpRequestHeaders, name: PCWSTR) -> Result<bool, ()> {
     let mut present = windows::core::BOOL::default();
-    unsafe { headers.Contains(name, &mut present).is_ok() && present.as_bool() }
+    if unsafe { headers.Contains(name, &mut present) }.is_ok() {
+        Ok(present.as_bool())
+    } else {
+        Err(())
+    }
 }
 
-fn request_credentials(headers: &ICoreWebView2HttpRequestHeaders) -> bool {
-    ["Cookie", "Authorization", "Proxy-Authorization"]
-        .iter()
-        .any(|name| {
-            header_present(
-                headers,
-                match *name {
-                    "Cookie" => w!("Cookie"),
-                    "Authorization" => w!("Authorization"),
-                    _ => w!("Proxy-Authorization"),
-                },
-            )
-        })
+fn request_credentials(headers: &ICoreWebView2HttpRequestHeaders) -> Result<bool, ()> {
+    let mut present = false;
+    for name in ["Cookie", "Authorization", "Proxy-Authorization"] {
+        let result = header_present(
+            headers,
+            match name {
+                "Cookie" => w!("Cookie"),
+                "Authorization" => w!("Authorization"),
+                _ => w!("Proxy-Authorization"),
+            },
+        )?;
+        present = present || result;
+    }
+    Ok(present)
 }
 
-fn response_header(headers: &ICoreWebView2HttpResponseHeaders, name: PCWSTR) -> Option<String> {
+fn response_header(
+    headers: &ICoreWebView2HttpResponseHeaders,
+    name: PCWSTR,
+) -> Result<Option<String>, ()> {
     let mut ptr = PWSTR::null();
     if unsafe { headers.GetHeader(name, &mut ptr) }.is_ok() {
         let value = webview2_com::take_pwstr(ptr);
         let value = value.trim().to_string();
         if !value.is_empty() {
-            return Some(value);
+            return Ok(Some(value));
         }
+        Ok(None)
+    } else {
+        Err(())
     }
-    None
 }
 
 fn response_header_any(
     headers: &ICoreWebView2HttpResponseHeaders,
     names: &[PCWSTR],
-) -> Option<String> {
-    names
-        .iter()
-        .find_map(|name| response_header(headers, *name))
+) -> Result<Option<String>, ()> {
+    for name in names {
+        if let Some(value) = response_header(headers, *name)? {
+            return Ok(Some(value));
+        }
+    }
+    Ok(None)
 }
 
 fn normalized_uri(raw: &str) -> Option<String> {
@@ -134,15 +149,17 @@ pub(super) fn record_request(tab: &str, request: &ICoreWebView2WebResourceReques
     let raw_method = take_uri(|ptr| unsafe { request.Method(ptr) });
     let raw_method = raw_method.trim().to_ascii_uppercase();
     let headers = unsafe { request.Headers() };
-    let headers_known = headers.is_ok();
+    let (headers_known, has_credentials) = match headers {
+        Ok(headers) => match request_credentials(&headers) {
+            Ok(value) => (true, value),
+            Err(()) => (false, true),
+        },
+        Err(_) => (false, true),
+    };
     let method = if headers_known {
         (!raw_method.is_empty()).then_some(raw_method)
     } else {
         None
-    };
-    let has_credentials = match headers {
-        Ok(headers) => request_credentials(&headers),
-        Err(_) => true,
     };
     OBSERVATIONS.with(|observations| {
         observations.borrow_mut().record_request(
@@ -187,29 +204,41 @@ pub(super) fn record_response(
     let headers = unsafe { response.Headers() };
     let response_headers_known = headers.is_ok();
     let headers = headers.ok();
-    let header = |name: PCWSTR| {
-        headers
-            .as_ref()
-            .and_then(|headers| response_header(headers, name))
+    let mut response_headers_valid = response_headers_known;
+    let read_header = |name: PCWSTR, valid: &mut bool| match headers.as_ref() {
+        Some(headers) => match response_header(headers, name) {
+            Ok(value) => value,
+            Err(()) => {
+                *valid = false;
+                None
+            }
+        },
+        None => None,
     };
-    let content_type = header(w!("Content-Type"));
-    let has_content_disposition = header(w!("Content-Disposition")).is_some();
-    let response_sets_cookie = header(w!("Set-Cookie")).is_some();
-    let etag = header(w!("ETag"));
-    let last_modified = header(w!("Last-Modified"));
-    let digest_sha256 = headers
-        .as_ref()
-        .and_then(|headers| {
-            response_header_any(
-                headers,
-                &[w!("Digest"), w!("Content-Digest"), w!("Repr-Digest")],
-            )
-        })
-        .and_then(|value| decide::parse_digest_sha256(&value));
-    let size =
-        header(w!("Content-Length")).and_then(|value| decide::parse_content_length(Some(&value)));
+    let content_type = read_header(w!("Content-Type"), &mut response_headers_valid);
+    let has_content_disposition =
+        read_header(w!("Content-Disposition"), &mut response_headers_valid).is_some();
+    let response_sets_cookie =
+        read_header(w!("Set-Cookie"), &mut response_headers_valid).is_some();
+    let etag = read_header(w!("ETag"), &mut response_headers_valid);
+    let last_modified = read_header(w!("Last-Modified"), &mut response_headers_valid);
+    let digest_sha256 = match headers.as_ref() {
+        Some(headers) => match response_header_any(
+            headers,
+            &[w!("Digest"), w!("Content-Digest"), w!("Repr-Digest")],
+        ) {
+            Ok(value) => value.and_then(|value| decide::parse_digest_sha256(&value)),
+            Err(()) => {
+                response_headers_valid = false;
+                None
+            }
+        },
+        None => None,
+    };
+    let size = read_header(w!("Content-Length"), &mut response_headers_valid)
+        .and_then(|value| decide::parse_content_length(Some(&value)));
     let redirect_target = if status.is_some_and(|value| (300..=399).contains(&value)) {
-        header(w!("Location")).and_then(|location| {
+        read_header(w!("Location"), &mut response_headers_valid).and_then(|location| {
             let base = url::Url::parse(&request_uri).ok()?;
             let joined = base.join(&location).ok()?;
             normalized_uri(joined.as_str())
@@ -219,18 +248,22 @@ pub(super) fn record_response(
     };
     let request_headers = unsafe { request.Headers() };
     let request_headers_known = request_headers.is_ok();
-    let method = if request_headers_known && response_headers_known {
+    let (request_values_known, has_credentials) = match request_headers {
+        Ok(headers) => match request_credentials(&headers) {
+            Ok(value) => (true, value),
+            Err(()) => (false, true),
+        },
+        Err(_) => (false, true),
+    };
+    let headers_known =
+        request_headers_known && request_values_known && response_headers_valid;
+    let method = if headers_known {
         let raw = take_uri(|ptr| unsafe { request.Method(ptr) });
         let raw = raw.trim().to_ascii_uppercase();
         (!raw.is_empty()).then_some(raw)
     } else {
         None
     };
-    let has_credentials = match request_headers {
-        Ok(headers) => request_credentials(&headers),
-        Err(_) => true,
-    };
-    let headers_known = request_headers_known && response_headers_known;
     OBSERVATIONS.with(|observations| {
         observations.borrow_mut().record_response(
             tab,

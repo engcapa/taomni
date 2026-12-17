@@ -608,11 +608,13 @@ impl BrowserService {
         });
         inner.exit_finalize = Some(super::service::ExitFinalizeState {
             operation_id: batch.operation_id.clone(),
-            pending: batch
+            windows: batch
                 .windows
                 .iter()
                 .map(|window| window.window.clone())
                 .collect(),
+            pending: std::collections::HashSet::new(),
+            phase: super::service::ExitFinalizePhase::Approved,
         });
         with_guards(self, |store| {
             for window in &batch.windows {

@@ -1,8 +1,9 @@
 //! R05 transfer commit, rollback and merge-back implementation.
 
 use super::close_guard::{
-    FrozenTab, MergeContext, MergeStart, TransferGuard, close_detached_window_now, freeze_tab,
-    leave_covered, probe_leave_for, with_guards,
+    FrozenTab, MergeContext, MergeStart, TransferGuard, TransferTerminal,
+    close_detached_window_now, freeze_tab, leave_covered, probe_leave_for, record_transfer_terminal,
+    with_guards,
 };
 use super::model::*;
 use super::service::{BrowserService, EmitJob, Inner};
@@ -366,10 +367,6 @@ impl BrowserService {
             if let Some(local) = inner.local.clone() {
                 let _ = local.close_window(&source_window);
             }
-            inner.closing_windows.insert(source_window.clone());
-            inner.outbox.push(EmitJob::CloseWindow {
-                window: source_window.clone(),
-            });
             if let Some(download) = inner.download.clone() {
                 let _ = download.transfer_owner(&source_window, &target_window);
             }
@@ -399,6 +396,16 @@ impl BrowserService {
             .map(|tab| tab.tab_id.clone())
             .filter(|id| !stay_ids.contains(id))
             .collect();
+        record_transfer_terminal(self, TransferTerminal {
+            transfer_id: transfer.id.clone(),
+            status: "committed".into(),
+            source_window: source_window.clone(),
+            source_group_id: transfer.source_group_id.clone(),
+            source_lease_id: transfer.source_lease_id.clone(),
+            source_epoch: transfer.source_epoch,
+            moved_tab_ids: moved_ids.clone(),
+            stay_tab_ids: stay_ids.clone(),
+        });
         self.push_change(
             inner,
             &source_window,
@@ -410,12 +417,22 @@ impl BrowserService {
                 "status": "committed",
                 "sourceWindow": source_window.clone(),
                 "sourceGroupId": transfer.source_group_id.clone(),
+                "sourceLeaseId": transfer.source_lease_id.clone(),
+                "sourceEpoch": transfer.source_epoch,
                 "targetWindow": transfer.target_window.clone(),
                 "targetGroupId": transfer.target_group_id.clone(),
                 "movedTabIds": moved_ids,
                 "stayTabIds": stay_ids,
             }),
         );
+        if source_empty_detached {
+            // Destroy the source only after the success receipt has been
+            // queued; the renderer gets the terminal event before teardown.
+            inner.closing_windows.insert(source_window.clone());
+            inner.outbox.push(EmitJob::CloseWindow {
+                window: source_window.clone(),
+            });
+        }
     }
 
     /// Roll back a pending transfer without partial mutation; native views are
@@ -441,6 +458,16 @@ impl BrowserService {
             eprintln!("[browser-debug] rollback xfer={transfer_id} reason={reason}");
         }
         let transfer = inner.session.transfers.remove(position);
+        record_transfer_terminal(self, TransferTerminal {
+            transfer_id: transfer.id.clone(),
+            status: if reason.contains("timeout") { "timeout".into() } else { "rolled_back".into() },
+            source_window: transfer.source_window.clone(),
+            source_group_id: transfer.source_group_id.clone(),
+            source_lease_id: transfer.source_lease_id.clone(),
+            source_epoch: transfer.source_epoch,
+            moved_tab_ids: Vec::new(),
+            stay_tab_ids: transfer.tab_ids.clone(),
+        });
         let guard = with_guards(self, |store| {
             let index = store
                 .transfer_guards
@@ -536,6 +563,8 @@ impl BrowserService {
                 "status": status,
                 "sourceWindow": transfer.source_window.clone(),
                 "sourceGroupId": transfer.source_group_id.clone(),
+                "sourceLeaseId": transfer.source_lease_id.clone(),
+                "sourceEpoch": transfer.source_epoch,
                 "reason": reason,
             }),
         );
@@ -629,6 +658,20 @@ impl BrowserService {
             operation_id: transfer_id.clone(),
             source_window: label.to_string(),
             source_group_id: group.id.clone(),
+            source_lease_id: inner
+                .session
+                .leases
+                .iter()
+                .find(|lease| lease.window_label == label && lease.group_id == group.id)
+                .map(|lease| lease.lease_id.clone())
+                .unwrap_or_default(),
+            source_epoch: inner
+                .session
+                .leases
+                .iter()
+                .find(|lease| lease.window_label == label && lease.group_id == group.id)
+                .map(|lease| lease.epoch)
+                .unwrap_or(0),
             target_window: MAIN_WINDOW.into(),
             target_group_id: target_group_id.clone(),
             target_kind: GroupKind::Main,

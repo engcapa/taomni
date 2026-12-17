@@ -22,6 +22,8 @@ use tauri::AppHandle;
 pub(crate) struct ActionCtx {
     pub window: String,
     pub group_id: String,
+    pub lease_id: String,
+    pub epoch: u64,
 }
 
 pub(crate) enum Entered {
@@ -92,8 +94,10 @@ pub(crate) fn enter_action(
         )));
     }
     Ok(Entered::Proceed(ActionCtx {
-        window: lease.window_label,
-        group_id: lease.group_id,
+        window: lease.window_label.clone(),
+        group_id: lease.group_id.clone(),
+        lease_id: lease.lease_id.clone(),
+        epoch: lease.epoch,
     }))
 }
 

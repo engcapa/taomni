@@ -65,6 +65,14 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                         {
                             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                         }
+                        if service.exit_finalize_pending(&operation_id) {
+                            let pending = service.exit_finalize_pending_windows(&operation_id);
+                            tracing::warn!(
+                                operation = %operation_id,
+                                pending_windows = ?pending,
+                                "Browser exit finalized acknowledgement timed out; continuing teardown"
+                            );
+                        }
                     }
                     app.state::<AppState>().core.browser.shutdown(&app);
                     crate::webview_recovery::closing_all(&app);

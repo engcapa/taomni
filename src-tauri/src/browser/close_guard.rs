@@ -183,12 +183,53 @@ pub(crate) struct MergeStart {
     pub no_tabs: bool,
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct TransferTerminal {
+    pub transfer_id: String,
+    pub status: String,
+    pub source_window: String,
+    pub source_group_id: String,
+    pub source_lease_id: String,
+    pub source_epoch: u64,
+    pub moved_tab_ids: Vec<String>,
+    pub stay_tab_ids: Vec<String>,
+}
+
 #[derive(Default)]
 pub(crate) struct GuardStore {
     pub close_guards: Vec<CloseGuard>,
     pub window_holds: Vec<WindowCloseHold>,
     pub transfer_guards: Vec<TransferGuard>,
     pub exit_batches: Vec<ExitBatch>,
+    pub transfer_terminals: Vec<TransferTerminal>,
+}
+
+pub(crate) fn record_transfer_terminal(
+    service: &Arc<BrowserService>,
+    terminal: TransferTerminal,
+) {
+    with_guards(service, |store| {
+        store
+            .transfer_terminals
+            .retain(|entry| entry.transfer_id != terminal.transfer_id);
+        store.transfer_terminals.push(terminal);
+        if store.transfer_terminals.len() > 128 {
+            store.transfer_terminals.remove(0);
+        }
+    });
+}
+
+pub(crate) fn transfer_terminal(
+    service: &Arc<BrowserService>,
+    transfer_id: &str,
+) -> Option<TransferTerminal> {
+    with_guards(service, |store| {
+        store
+            .transfer_terminals
+            .iter()
+            .find(|entry| entry.transfer_id == transfer_id)
+            .cloned()
+    })
 }
 
 struct ServiceGuards {

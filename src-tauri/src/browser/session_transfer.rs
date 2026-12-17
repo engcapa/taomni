@@ -96,6 +96,22 @@ pub(crate) fn spawn_timeout(service: &Arc<BrowserService>, transfer_id: &str) {
         });
 }
 
+fn terminal_response(terminal: &super::close_guard::TransferTerminal, already: bool) -> serde_json::Value {
+    let committed = terminal.status == "committed";
+    serde_json::json!({
+        "transferId": terminal.transfer_id,
+        "status": terminal.status,
+        "sourceWindow": terminal.source_window,
+        "sourceGroupId": terminal.source_group_id,
+        "sourceLeaseId": terminal.source_lease_id,
+        "sourceEpoch": terminal.source_epoch,
+        "movedTabIds": terminal.moved_tab_ids,
+        "stayTabIds": terminal.stay_tab_ids,
+        "committed": committed,
+        "already": already,
+    })
+}
+
 impl BrowserService {
     pub(crate) fn act_transfer_prepare(
         self: &Arc<Self>,
@@ -233,6 +249,8 @@ impl BrowserService {
             operation_id: operation_id.clone(),
             source_window: ctx.window.clone(),
             source_group_id: ctx.group_id.clone(),
+            source_lease_id: ctx.lease_id.clone(),
+            source_epoch: ctx.epoch,
             target_window: target_window.clone(),
             target_group_id: target_group_id.clone(),
             target_kind,
@@ -287,7 +305,27 @@ impl BrowserService {
         }
         spawn_timeout(self, &transfer_id);
         let revision = inner.session.revision;
-        let committed = inner.session.transfer(&transfer_id).is_none();
+        let committed = inner.session.transfer(&transfer_id).is_none()
+            && frozen.iter().any(|tab| {
+                inner
+                    .session
+                    .group(&ctx.group_id)
+                    .is_none_or(|group| !group.tabs.iter().any(|live| live.id == tab.tab_id))
+            });
+        let moved_tab_ids: Vec<String> = if committed {
+            frozen
+                .iter()
+                .map(|tab| tab.tab_id.clone())
+                .filter(|id| {
+                    inner
+                        .session
+                        .group(&ctx.group_id)
+                        .is_none_or(|group| !group.tabs.iter().any(|live| &live.id == id))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let items: Vec<serde_json::Value> = frozen
             .iter()
             .enumerate()
@@ -312,6 +350,7 @@ impl BrowserService {
                 "leaveState": super::close_guard::leave_state_str(leave_state),
                 "destructive": destructive,
                 "committed": committed,
+                "movedTabIds": moved_tab_ids,
             }),
         ))
     }
@@ -325,10 +364,13 @@ impl BrowserService {
     ) -> Result<BrowserApplyResult, BrowserError> {
         let Some(transfer) = inner.session.transfer(transfer_id).cloned() else {
             let revision = inner.session.revision;
-            return Ok(BrowserApplyResult::with_result(
-                revision,
-                serde_json::json!({ "committed": true, "already": true }),
-            ));
+            return match super::close_guard::transfer_terminal(self, transfer_id) {
+                Some(terminal) => Ok(BrowserApplyResult::with_result(
+                    revision,
+                    terminal_response(&terminal, true),
+                )),
+                None => Err(stale("transfer-stale")),
+            };
         };
         if transfer.source_window != ctx.window && transfer.target_window != ctx.window {
             return Err(stale("transfer-owner"));
@@ -347,12 +389,15 @@ impl BrowserService {
             }
         }
         let revision = inner.session.revision;
-        Ok(BrowserApplyResult::with_result(
-            revision,
-            serde_json::json!({
-                "committed": inner.session.transfer(transfer_id).is_none(),
-            }),
-        ))
+        let payload = if inner.session.transfer(transfer_id).is_none() {
+            match super::close_guard::transfer_terminal(self, transfer_id) {
+                Some(terminal) => terminal_response(&terminal, false),
+                None => serde_json::json!({ "transferId": transfer_id, "committed": false }),
+            }
+        } else {
+            serde_json::json!({ "transferId": transfer_id, "committed": false, "ready": true })
+        };
+        Ok(BrowserApplyResult::with_result(revision, payload))
     }
 
     pub(crate) fn act_transfer_abort(
@@ -392,16 +437,29 @@ impl BrowserService {
     ) -> Result<BrowserApplyResult, BrowserError> {
         let Some(transfer) = inner.session.transfer(transfer_id).cloned() else {
             let revision = inner.session.revision;
-            return Ok(BrowserApplyResult::with_result(
-                revision,
-                serde_json::json!({
-                    "transferId": transfer_id,
-                    "confirmed": true,
-                    "blocked": false,
-                    "already": true,
-                    "committed": true,
-                }),
-            ));
+            return match super::close_guard::transfer_terminal(self, transfer_id) {
+                Some(terminal) => {
+                    let committed = terminal.status == "committed";
+                    Ok(BrowserApplyResult::with_result(
+                        revision,
+                        serde_json::json!({
+                            "transferId": transfer_id,
+                            "confirmed": committed,
+                            "blocked": false,
+                            "already": true,
+                            "committed": committed,
+                            "status": terminal.status,
+                            "sourceWindow": terminal.source_window,
+                            "sourceGroupId": terminal.source_group_id,
+                            "sourceLeaseId": terminal.source_lease_id,
+                            "sourceEpoch": terminal.source_epoch,
+                            "movedTabIds": terminal.moved_tab_ids,
+                            "stayTabIds": terminal.stay_tab_ids,
+                        }),
+                    ))
+                }
+                None => Err(stale("transfer-stale")),
+            };
         };
         if transfer.source_window != ctx.window && transfer.target_window != ctx.window {
             return Err(stale("transfer-owner"));
@@ -484,15 +542,40 @@ impl BrowserService {
             }
         }
         let revision = inner.session.revision;
-        Ok(BrowserApplyResult::with_result(
-            revision,
+        let payload = if inner.session.transfer(transfer_id).is_none() {
+            match super::close_guard::transfer_terminal(self, transfer_id) {
+                Some(terminal) => {
+                    let committed = terminal.status == "committed";
+                    serde_json::json!({
+                        "transferId": transfer_id,
+                        "confirmed": committed,
+                        "blocked": false,
+                        "committed": committed,
+                        "status": terminal.status,
+                        "sourceWindow": terminal.source_window,
+                        "sourceGroupId": terminal.source_group_id,
+                        "sourceLeaseId": terminal.source_lease_id,
+                        "sourceEpoch": terminal.source_epoch,
+                        "movedTabIds": terminal.moved_tab_ids,
+                        "stayTabIds": terminal.stay_tab_ids,
+                    })
+                }
+                None => serde_json::json!({
+                    "transferId": transfer_id,
+                    "confirmed": true,
+                    "blocked": false,
+                    "committed": false,
+                }),
+            }
+        } else {
             serde_json::json!({
                 "transferId": transfer_id,
                 "confirmed": true,
                 "blocked": false,
-                "committed": inner.session.transfer(transfer_id).is_none(),
-            }),
-        ))
+                "committed": false,
+            })
+        };
+        Ok(BrowserApplyResult::with_result(revision, payload))
     }
 
     /// Rollback a pending transfer without holding the state lock.

@@ -41,6 +41,9 @@ export interface StubExitBatch {
 export interface StubExitFinalize {
   operationId: string;
   windows: string[];
+  phase: "approved" | "emitted" | "ended" | "cancelled";
+  sentWindows?: string[];
+  acked?: string[];
 }
 
 function itemsForGroup(group: BrowserGroup | undefined, docs: readonly LocalDocSnapshot[]) {
@@ -161,6 +164,7 @@ export function stubExitPrepare(state: BrowserStubState, docs: readonly LocalDoc
   const operationId = nextId(state, "exit");
   const batch: StubExitBatch = { operationId, revision, createdAt: Date.now(), docs: [...docs], windows };
   state.exitBatch = batch;
+  delete state.pendingExitFinalize;
   saveState(state);
   for (const entry of windows) {
     if (entry.window === "main" || entry.status !== "pending") continue;
@@ -296,6 +300,7 @@ export function stubExitCommit(
   state.pendingExitFinalize = {
     operationId,
     windows: batch.windows.map((entry) => entry.window),
+    phase: "approved",
   };
   saveState(state);
   return {
@@ -320,6 +325,11 @@ export function stubExitCancel(state: BrowserStubState, operationId: string): Br
   const batch = state.exitBatch;
   const existed = Boolean(batch && batch.operationId === operationId);
   if (batch && existed) abortBatch(state, batch, "main", "cancelled", "exit-cancelled");
+  if (state.pendingExitFinalize?.operationId === operationId) {
+    state.pendingExitFinalize.phase = "cancelled";
+    delete state.pendingExitFinalize;
+    saveState(state);
+  }
   return {
     accepted: true,
     revision: state.revision,
@@ -390,7 +400,7 @@ export function finalizeStubExitOnExitApp(): void {
   const state = loadStateSafe();
   if (!state) return;
   const pending = state.pendingExitFinalize;
-  if (!pending) return;
+  if (!pending || pending.phase !== "approved") return;
   const batch: StubExitBatch = {
     operationId: pending.operationId,
     revision: state.revision,
@@ -405,9 +415,27 @@ export function finalizeStubExitOnExitApp(): void {
       localTabs: [],
     })),
   };
-  delete state.pendingExitFinalize;
+  pending.phase = "emitted";
+  pending.sentWindows = [...pending.windows];
+  pending.acked = [];
   saveState(state);
   emitExitStatus(state, batch, "main", "finalized");
+}
+
+/** Acknowledge finalized discards once per participating preview window. */
+export function stubExitFinalizeAck(state: BrowserStubState, operationId: string, window: string): { accepted: boolean } {
+  const pending = state.pendingExitFinalize;
+  if (!pending || pending.operationId !== operationId) return { accepted: false };
+  if (pending.phase !== "emitted") return { accepted: false };
+  if (!(pending.sentWindows ?? []).includes(window)) return { accepted: false };
+  const acked = pending.acked ?? [];
+  if (acked.includes(window)) return { accepted: false };
+  pending.acked = [...acked, window];
+  if (pending.windows.every((entry) => pending.acked?.includes(entry))) {
+    pending.phase = "ended";
+  }
+  saveState(state);
+  return { accepted: true };
 }
 
 function loadStateSafe(): BrowserStubState | null {

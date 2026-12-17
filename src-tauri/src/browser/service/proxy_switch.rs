@@ -37,27 +37,85 @@ fn incomplete_custom(network: &BrowserNetworkPreferences) -> bool {
 }
 
 impl BrowserService {
-    /// Preflight for a user-initiated application proxy change: when the
-    /// browser follows the app proxy and live pages exist, report the affected
-    /// views and leave protection BEFORE the app proxy config is persisted.
-    pub(crate) fn app_proxy_change_preflight(
+    /// Shared deterministic preflight/token calculation for applications
+    /// proxy changes. Binds the current persisted and planned app-proxy config,
+    /// browser preference revision, session/lease/group/tab generation and the
+    /// leave probe result. Always returns a token when the browser follows the
+    /// app proxy, even with zero affected live pages, so a page appearing
+    /// between preflight and save still invalidates approval.
+    fn app_proxy_preflight_requirement(
         self: &Arc<Self>,
+        inner: &Inner,
         db: &Connection,
+        planned: Option<&crate::proxy::AppProxyConfig>,
+        config_path: Option<&std::path::Path>,
     ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
-        let inner = self.lock();
         let prefs = preferences::read_preferences(db)?;
         if prefs.network.mode != "app" {
             return Ok(None);
         }
-        let transport = inner_transport(self, &inner);
-        let frozen = Self::rebuild_frozen_tabs(&inner, transport.as_ref());
-        if frozen.is_empty() {
-            return Ok(None);
-        }
+        let path = config_path
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_else(|| Self::app_proxy_path(inner));
+        let current_config = crate::proxy::AppProxyConfig::load_strict(&path).unwrap_or_default();
+        let transport = inner_transport(self, inner);
+        let frozen = Self::rebuild_frozen_tabs(inner, transport.as_ref());
         let probe = probe_leave_for(transport.as_ref(), &frozen);
         let rebuild_views: Vec<String> = frozen.iter().map(|tab| tab.tab_id.clone()).collect();
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut feed = |bytes: &[u8]| {
+            for byte in bytes {
+                hash ^= *byte as u64;
+                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        };
+        feed(b"browser-app-proxy-preflight-v2");
+        feed(serde_json::to_string(&current_config).unwrap_or_default().as_bytes());
+        if let Some(planned) = planned {
+            feed(serde_json::to_string(planned).unwrap_or_default().as_bytes());
+        }
+        feed(&prefs.revision.to_le_bytes());
+        feed(&inner.session.epoch.to_le_bytes());
+        feed(&inner.session.revision.to_le_bytes());
+        let mut leases: Vec<&crate::browser::session::LeaseState> =
+            inner.session.leases.iter().collect();
+        leases.sort_by(|a, b| a.window_label.cmp(&b.window_label));
+        for lease in leases {
+            feed(lease.window_label.as_bytes());
+            feed(lease.group_id.as_bytes());
+            feed(lease.lease_id.as_bytes());
+            feed(&lease.epoch.to_le_bytes());
+        }
+        let mut groups: Vec<&crate::browser::session::GroupState> =
+            inner.session.groups.iter().collect();
+        groups.sort_by(|a, b| a.window_label.cmp(&b.window_label));
+        for group in groups {
+            feed(group.id.as_bytes());
+            feed(group.window_label.as_bytes());
+            for tab in &group.tabs {
+                feed(tab.id.as_bytes());
+                feed(&tab.nav_id.to_le_bytes());
+                feed(format!("{:?}", tab.kind).as_bytes());
+                feed(format!("{:?}", tab.phase).as_bytes());
+                if let Some(local) = tab.local.as_ref() {
+                    feed(local.path.as_bytes());
+                    feed(&local.document_generation.to_le_bytes());
+                }
+            }
+        }
+        for tab in &frozen {
+            feed(tab.tab_id.as_bytes());
+            feed(&tab.nav_id.to_le_bytes());
+            feed(format!("{:?}", tab.phase).as_bytes());
+            feed(tab.leave_source.as_bytes());
+        }
+        feed(leave_state_str(probe.state).as_bytes());
+        for item in &probe.items {
+            feed(item.tab_id.as_bytes());
+            feed(item.source.as_bytes());
+        }
         Ok(Some(BrowserLeaveRequirement {
-            token: "app-proxy-change".into(),
+            token: format!("{hash:016x}"),
             state: leave_state_str(probe.state).to_string(),
             items: probe
                 .items
@@ -71,6 +129,40 @@ impl BrowserService {
             rebuild_views,
         }))
     }
+
+    /// Preflight for a user-initiated application proxy change.
+    pub(crate) fn app_proxy_change_preflight(
+        self: &Arc<Self>,
+        db: &Connection,
+        planned: Option<&crate::proxy::AppProxyConfig>,
+    ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
+        let inner = self.lock();
+        self.app_proxy_preflight_requirement(&inner, db, planned, None)
+    }
+
+    /// Atomically validate the approved preflight token and persist the app
+    /// proxy config while holding the browser state lock, so no page/lease or
+    /// browser preference mutation can slip between validation and the write.
+    pub(crate) fn save_app_proxy_config_approved(
+        self: &Arc<Self>,
+        db: &Connection,
+        config: &crate::proxy::AppProxyConfig,
+        path: &std::path::Path,
+        token: &str,
+    ) -> Result<(), String> {
+        let inner = self.lock();
+        let requirement = self
+            .app_proxy_preflight_requirement(&inner, db, Some(config), Some(path))
+            .map_err(|_| "proxy-preflight-stale".to_string())?;
+        let Some(requirement) = requirement else {
+            return Err("proxy-preflight-stale".into());
+        };
+        if requirement.token != token {
+            return Err("proxy-preflight-stale".into());
+        }
+        config.save(&path.to_path_buf()).map_err(|e| e.to_string())
+    }
+
     fn notice_proxy_failed(error: &BrowserError) -> NoticeDelta {
         NoticeDelta {
             tab_id: None,

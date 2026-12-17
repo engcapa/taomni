@@ -48,7 +48,7 @@ import {
   applyDiscardIntents,
   makeDiscardIntent,
   resetDiscardSettlementForTests,
-  watchDiscardSettlement,
+  watchTransferSettlement,
   type DiscardIntent,
 } from "./closeDiscard";
 import {
@@ -102,6 +102,7 @@ interface CloseContext {
   leaseId: string;
   epoch: number;
   groupId: string | null;
+  windowLabel?: string;
 }
 
 const PREPARE_ATTEMPTS = 4;
@@ -449,6 +450,7 @@ export async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOpt
           leaseId: state.leaseId,
           epoch: state.epoch,
           groupId: state.groupId,
+          windowLabel: state.windowLabel ?? undefined,
         };
         break;
       } catch (error) {
@@ -582,7 +584,15 @@ export async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOpt
       const resources = closedIds.size === 0 ? closingLocal : closingLocal.filter((resource) => closedIds.has(resource.tabId));
       releaseClosedLocalResources(resources, preCommitRemaining, preCommitActiveTabId);
     }
-    settleCloseDiscards(coreKind, prepared, resultCommit, docOutcome.discardIntents, preCommitRemaining, options.exitBatchId);
+    settleCloseDiscards(
+      coreKind,
+      prepared,
+      resultCommit,
+      docOutcome.discardIntents,
+      preCommitRemaining,
+      options.exitBatchId,
+      ctx,
+    );
     return { status: "done", prepared, commit: resultCommit, tabIds: prepared.tabIds };
   }
   return { status: "changed" };
@@ -599,7 +609,8 @@ function settleCloseDiscards(
   commit: CoreCloseCommitResult,
   intents: readonly DiscardIntent[],
   remainingKeys: ReadonlySet<string>,
-  exitBatchId?: string,
+  exitBatchId: string | undefined,
+  source: Pick<CloseContext, "leaseId" | "epoch" | "groupId"> & { windowLabel?: string },
 ): void {
   if (intents.length === 0) return;
   if (prepared.exitBatch || (coreKind === "window" && prepared.ownerWindow === "main")) {
@@ -615,11 +626,30 @@ function settleCloseDiscards(
   }
   if (commit.mode === "merge") {
     if (commit.merged === true && commit.closing === true) {
+      // System/window merge-back must still own the frozen source lease/epoch
+      // and group; a relabelled/relaunched renderer can never apply old drafts.
+      const state = useBrowserStore.getState();
+      if (
+        state.status !== "ready"
+        || state.leaseId !== source.leaseId
+        || state.epoch !== source.epoch
+        || (state.groupId ?? null) !== (source.groupId ?? null)
+      ) {
+        return;
+      }
       applyDiscardIntents(intents, { remainingKeys: new Set() });
       return;
     }
-    if (commit.merged === false || !commit.closing) {
-      watchDiscardSettlement(prepared.operationId, { tabIds: prepared.tabIds, intents });
+    if ((commit.merged === false || !commit.closing) && commit.transferId) {
+      watchTransferSettlement({
+        transferId: commit.transferId,
+        tabIds: prepared.tabIds,
+        intents,
+        sourceWindow: source.windowLabel ?? prepared.ownerWindow,
+        sourceGroupId: source.groupId ?? prepared.groupId,
+        sourceLeaseId: source.leaseId,
+        sourceEpoch: source.epoch,
+      });
     }
   }
 }
@@ -700,13 +730,7 @@ export async function requestBrowserWindowClose(): Promise<BrowserWindowCloseRes
       const stayTabsRemain = mode === "merge" && outcome.commit.merged === true && outcome.commit.closing === false;
       const approved = !stayTabsRemain && (mode === "merge" || mode === "closed" || mode === "confirmed");
       if (!approved) resetBrowserWindowCloseApproval();
-      if (approved && mode === "merge" && outcome.commit.merged === false) {
-        // Merge is still in flight; release discard intents when it settles.
-        watchDiscardSettlement(outcome.prepared.operationId, {
-          tabIds: outcome.prepared.tabIds,
-          intents: [],
-        });
-      }
+
       return { approved, reason: "done", mode: approved ? mode : undefined };
     }
     if (outcome.status === "failed" && outcome.keepApproval) {

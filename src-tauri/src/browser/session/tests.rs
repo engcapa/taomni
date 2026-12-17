@@ -132,6 +132,8 @@ fn transfer_locking_and_epoch_invalidation() {
         operation_id: "op-1".into(),
         source_window: MAIN_WINDOW.into(),
         source_group_id: session.main_group().unwrap().id.clone(),
+        source_lease_id: String::new(),
+        source_epoch: 0,
         target_window: "browser-aaaa".into(),
         target_group_id: "grp-target".into(),
         target_kind: GroupKind::Detached,

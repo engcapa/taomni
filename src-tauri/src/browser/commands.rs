@@ -402,13 +402,14 @@ pub async fn browser_data_clear(
 pub async fn browser_app_proxy_preflight(
     app: AppHandle,
     window: WebviewWindow,
+    config: Option<crate::proxy::AppProxyConfig>,
 ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
     let _label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
         let Some(service) = state.core.browser.peek_service() else {
             return Ok(None);
         };
-        with_db(state, |db| service.app_proxy_change_preflight(db))
+        with_db(state, |db| service.app_proxy_change_preflight(db, config.as_ref()))
     })
     .await
 }

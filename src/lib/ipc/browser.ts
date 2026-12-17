@@ -680,8 +680,13 @@ export interface BrowserAppProxyLeaveRequirement {
   rebuildViews: string[];
 }
 
-export async function browserAppProxyPreflight(): Promise<BrowserAppProxyLeaveRequirement | null> {
-  return invoke<BrowserAppProxyLeaveRequirement | null>("browser_app_proxy_preflight");
+export async function browserAppProxyPreflight(
+  config?: import("./proxy").AppProxyConfig,
+): Promise<BrowserAppProxyLeaveRequirement | null> {
+  return invoke<BrowserAppProxyLeaveRequirement | null>(
+    "browser_app_proxy_preflight",
+    config ? { config } : undefined,
+  );
 }
 
 export function listenBrowserOpenRequests(handler: (request: BrowserOpenRequestEvent) => void): Promise<UnlistenFn> {

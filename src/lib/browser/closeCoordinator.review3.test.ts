@@ -177,7 +177,7 @@ describe("review round 3", () => {
     // A snapshot without the tab is not a success receipt.
     useBrowserStore.setState((state) => ({ snapshot: state.snapshot ? { ...state.snapshot, group: { ...state.snapshot.group, tabs: [webTab("w", 1)] } } : null }));
     expect(discardMock).not.toHaveBeenCalled();
-    handleBrowserTransferReceipt({ transferId: "xfer-1", status: "committed", movedTabIds: ["a"], sourceWindow: "main", sourceGroupId: "group-main" });
+    handleBrowserTransferReceipt({ transferId: "xfer-1", status: "committed", movedTabIds: ["a"], stayTabIds: [], sourceWindow: "main", sourceGroupId: "group-main", sourceLeaseId: "lease-1", sourceEpoch: 7 });
     expect(discardMock).toHaveBeenCalledTimes(1);
     resetDiscardSettlementForTests();
     void actionsOfType;

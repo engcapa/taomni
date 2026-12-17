@@ -39,6 +39,7 @@ import {
   type BrowserProjection,
 } from "../lib/browser/browserChangeReducer";
 import { withTransferredAddressDrafts } from "../lib/browser/addressDrafts";
+import { setAddressDraftSourceProvider } from "../lib/browser/localHtmlTransferState";
 import { currentBrowserWindowLabelSync } from "../lib/browser/browserWindow";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../lib/settingsNavigation";
 import {
@@ -56,30 +57,18 @@ import {
 } from "../lib/browser/browserLayout";
 import { BROWSER_PENDING_GRANT_TTL_MS, emptyBrowserCaps } from "../lib/browser/browserConstants";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  BrowserBookmarkDialogState,
+  BrowserLocalNavState,
+  BrowserNoticeItem,
+} from "./browserStoreTypes";
+export type {
+  BrowserBookmarkDialogState,
+  BrowserLocalNavState,
+  BrowserNoticeItem,
+} from "./browserStoreTypes";
 
 export type BrowserPanel = "downloads" | "bookmarks" | "history" | null;
-
-export interface BrowserNoticeItem {
-  id: string;
-  code: string;
-  detailId?: string;
-  tabId?: string;
-  action?: string;
-  createdAt: number;
-}
-
-export interface BrowserBookmarkDialogState {
-  mode: "add" | "edit";
-  bookmarkId?: string;
-  url: string;
-  title: string;
-}
-
-export interface BrowserLocalNavState {
-  history: string[];
-  index: number;
-  draft: string;
-}
 
 export interface BrowserViewState {
   mounted: boolean;
@@ -591,7 +580,12 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   applyBrowserChange(change) {
     const state = get();
     if (change.kind === "transfer") {
-      void import("../lib/browser/closeDiscard").then(({ handleBrowserTransferReceipt }) => handleBrowserTransferReceipt(change.delta));
+      if (state.status !== "ready") return;
+      if (change.epoch !== state.epoch) return;
+      if (state.groupId && change.groupId && change.groupId !== state.groupId) return;
+      const envelope = { epoch: change.epoch, groupId: change.groupId };
+      void import("../lib/browser/closeDiscard").then(({ handleBrowserTransferReceipt }) =>
+        handleBrowserTransferReceipt(change.delta, envelope));
       return;
     }
     if (state.status !== "ready") return;
@@ -712,6 +706,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     set((state) => ({ pageFocusToken: state.pageFocusToken + 1 }));
   },
 }));
+
+setAddressDraftSourceProvider(() => {
+  const state = useBrowserStore.getState();
+  return { windowLabel: state.windowLabel, groupId: state.groupId };
+});
 
 /* Named action wrappers used by browser components and html-dev's LocalHtmlPane. */
 

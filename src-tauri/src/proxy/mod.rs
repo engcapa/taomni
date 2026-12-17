@@ -350,12 +350,25 @@ pub async fn get_app_proxy_config(_state: State<'_, AppState>) -> Result<AppProx
 #[tauri::command]
 pub async fn save_app_proxy_config(
     config: AppProxyConfig,
+    approval_token: Option<String>,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    config
-        .save(&default_app_proxy_path())
-        .map_err(|e| e.to_string())?;
+    let path = default_app_proxy_path();
+    if let Some(token) = approval_token {
+        let db = state
+            .core
+            .db
+            .lock()
+            .map_err(|_| "Database unavailable".to_string())?;
+        let Some(service) = state.core.browser.peek_service() else {
+            return Err("proxy-preflight-stale".into());
+        };
+        service.save_app_proxy_config_approved(&db, &config, &path, &token)?;
+        drop(db);
+    } else {
+        config.save(&path).map_err(|e| e.to_string())?;
+    }
     // A browser route set to "app" follows the Settings proxy: refresh it now
     // (no direct fallback; failures are reported as PROXY_FAILED by the browser).
     if let Ok(db) = state.core.db.lock() {
