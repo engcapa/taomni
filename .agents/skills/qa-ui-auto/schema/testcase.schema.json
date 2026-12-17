@@ -597,6 +597,16 @@
             }
           }
         },
+        "activate_app_menu": {
+          "type": "object",
+          "required": ["submenu", "item", "macos_action"],
+          "properties": {
+            "submenu": { "type": "string", "pattern": "^[A-Za-z0-9_:-]+$" },
+            "item": { "type": "string", "pattern": "^[A-Za-z0-9_:-]+$" },
+            "macos_action": { "type": "string", "pattern": "^[A-Za-z0-9_:-]+$" }
+          },
+          "additionalProperties": false
+        },
         "native_about": {
           "type": "null"
         },

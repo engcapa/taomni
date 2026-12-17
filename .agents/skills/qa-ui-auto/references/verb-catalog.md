@@ -499,6 +499,7 @@ Edit/window actions need the [macOS OS checks](macos-ui-compatibility.md).
 
 | Verb | Arguments | Behavior |
 |---|---|---|
+| `activate_app_menu` | `{submenu, item, macos_action}` | Click the main menu, hover the submenu and click its visible item in the renderer. Native macOS uses the installed AppKit action, verifies it is enabled and activates it once. |
 | `native_about` | `null` | macOS QA bridge activates the installed AppKit NSMenu About item; requires enabled real menu and runs its native event/frontend callback. Does not synthesize app state or a command. |
 | `native_menu` | `{path: [zero-based indices] \| action: id, enabled?, checked?, activate?}` | macOS QA only. An action id locates its path in the current installed menu specification; the actual flags and activation always use AppKit NSMenu. Saves every native observation. Requires enabled or checked; activation additionally requires enabled=true and an actual enabled leaf. Sends one native activation, with no retry of uncertain delivery. Does not enumerate Tauri resource wrappers or synthesize renderer state. |
 

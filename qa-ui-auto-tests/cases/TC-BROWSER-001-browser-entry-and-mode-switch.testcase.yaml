@@ -82,10 +82,10 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
-- click: '[data-testid="app-main-menu"]'
-- hover: '[data-testid="context-menu-item-tools"]'
-- wait_for: '[data-testid="context-menu-item-browser"]'
-- click: '[data-testid="context-menu-item-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- activate_app_menu: {submenu: tools, item: browser, macos_action: browser}
 - wait_for: '[data-testid="browser-workspace"]'
 - wait_for: '[data-testid="browser-tab"]'
 - assert_count:
@@ -153,8 +153,8 @@ verification:
     checkpoints:
     - {step: 12, expectation: 'The rail order is Home, Workspaces, Sessions, Browser, Explorer, Tao Notepad, TaOffice, Tools.'}
     - {step: 40, expectation: 'The tools panel exposes the Browser entry below Calculator.'}
-    - {step: 47, expectation: 'The app menu Tools submenu exposes the Browser entry.'}
-    - {step: 51, expectation: 'Opening via the menu keeps exactly one browser tab.'}
+    - {step: 47, expectation: 'Browser is hidden before opening it through the application menu.'}
+    - {step: 51, expectation: 'Activating the visible Browser item in the application menu restores exactly one browser tab.'}
     results: [12, 40, 47, 51]
   - id: R2
     ui_standard: [UI-TAB-01, UI-TIP-02]

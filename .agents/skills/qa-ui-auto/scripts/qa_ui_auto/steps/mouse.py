@@ -304,3 +304,11 @@ def step_drag_path(ctx: StepContext, args: Any) -> None:
             mouse.move(box["x"] + p["x"], box["y"] + p["y"], steps=8)
     finally:
         mouse.up()
+
+
+@verb("activate_app_menu")
+def activate_menu(ctx: StepContext, args: Any) -> str:
+    from . import REGISTRY
+    from ..native_app_menu import activate_app_menu
+
+    return activate_app_menu(ctx, args, REGISTRY, appkit=False)

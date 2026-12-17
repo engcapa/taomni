@@ -72,6 +72,13 @@ def _native_click_in_frame(ctx, args):
 
 
 def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
+    import platform
+    from .native_app_menu import activate_app_menu
+
+    @register_verb("activate_app_menu")
+    def activate_menu(ctx, args):
+        return activate_app_menu(ctx, args, verbs, appkit=platform.system() == "Darwin")
+
     from . import ui_control_assertions
     for name in ui_control_assertions.VERBS:
         register_verb(name)(ui_control_assertions.native(name))
