@@ -118,6 +118,7 @@ function setupTerminalSession(controllerContext: TerminalSessionLifecycleContext
     onOpenError: (message) => controllerContext.setStatusMessage(message),
   });
   term.open(el);
+  if (term.textarea) term.textarea.dataset.testid = "terminal-input";
   const fileLinks = installTerminalFileLinks(term, controllerContext);
   installTerminalComposition({
     term,

@@ -38,8 +38,8 @@ steps:
     expression: >-
       document.querySelectorAll('.pdf-workspace-surface')[0].dataset.groupId !==
       document.querySelectorAll('.pdf-workspace-surface')[1].dataset.groupId &&
-      Math.abs(document.querySelectorAll('.pdf-workspace-surface iframe')[0].getBoundingClientRect().y -
-      document.querySelectorAll('.pdf-workspace-surface iframe')[1].getBoundingClientRect().y) > 100
+      document.querySelectorAll('.pdf-workspace-surface iframe')[0].getBoundingClientRect().right <=
+      document.querySelectorAll('.pdf-workspace-surface iframe')[1].getBoundingClientRect().left
 - screenshot: workspace-pdf-pair.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
@@ -58,11 +58,11 @@ verification:
     - {step: 22, expectation: The workspace contains a split.}
     - {step: 23, expectation: The report frame is visible and ready.}
     - {step: 24, expectation: The form frame is visible and ready.}
-    - {step: 25, expectation: The two visible frames belong to different groups.}
+    - {step: 25, expectation: The two visible frames belong to different groups and sit side by side.}
     - {step: 27, expectation: The report bytes are unchanged.}
     - {step: 28, expectation: The form bytes are unchanged.}
     - {step: 29, expectation: Neither frame raises a runtime error.}
   visual:
-  - {check: Visible split, method: automated, reason: Measure both rendered frames and compare their group identities and vertical positions.}
+  - {check: Visible split, method: automated, reason: Compare group identities and check both frames share one row without overlap.}
   native:
   - {check: Signed PDF module, method: automated, reason: Install the module and verify both files on disk.}

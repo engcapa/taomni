@@ -370,6 +370,7 @@ export function TerminalPanelView(props: TerminalPanelViewProps) {
       )}
 
       {panel.contextMenu.render}
+      {lifecycle.linkDialog}
       {panel.pasteConfirmDialog}
       {panel.terminalDefaultsConfirmDialog}
 

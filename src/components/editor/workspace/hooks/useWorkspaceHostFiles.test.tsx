@@ -62,6 +62,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("workspace host request ownership", () => {
+  it("selects the visible split without duplicating its file in the first tab strip", async () => {
+    const first = { ...host(), canvasLayout: "split" as const, paneFiles: refs };
+    const ports = dependencies(first);
+    const { rerender } = renderHook((request) => useWorkspaceHostFiles({ ...ports, host: request }), { initialProps: first });
+    await act(async () => undefined);
+    const pair = getAllLeafNodes(ui().layoutTreeV2);
+    expect(pair.map((leaf) => leaf.activeKey)).toEqual(keys);
+    rerender({ ...first, activeFile: refs[1] });
+    await act(async () => undefined);
+    expect(ui().activeEditorGroupId).toBe(pair[1].id);
+    expect(getAllLeafNodes(ui().layoutTreeV2)).toEqual(pair);
+  });
+
   it("applies a layout-only request made while cold-restored files are still opening", async () => {
     const store = useCodeWorkspaceStore.getState();
     store.updateEditorGroup(instanceId, "primary", (group) => ({ ...group, openOrder: [keys[0]] }));

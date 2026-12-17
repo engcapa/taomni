@@ -1,3 +1,5 @@
+import { ExplorerTerminalDock } from "./ExplorerTerminalDock";
+import { parentPath } from "../../lib/filePaths";
 import { useExplorerDetachHost } from "./explorerDetachHost";
 import { PageZoomPanel } from "../ui/PageZoomPanel";
 import { useEffect, useMemo, useState } from "react";
@@ -20,27 +22,33 @@ export function ExplorerPlatformView({ visible, onOpenTerminal }: {
   const label = useExplorerLabels();
   useEffect(() => { if (visible) setStarted(true); }, [visible]);
   if (!started && !visible) return null;
+  const current = tabs.find((tab) => tab.id === activeTabId);
+  const cwd = current?.fileBrowser?.initialPath || (current?.fileViewer?.path ? parentPath(current.fileViewer.path) : "");
   return <div data-testid="explorer-platform-view" className="relative min-h-0 min-w-0 flex-1" style={{ display: visible ? "block" : "none" }}>
-    {tabs.map((tab) => <PageZoomPanel active={visible && activeTabId === tab.id && tab.type === "file-browser"} key={tab.id} className="absolute inset-0" style={{ display: activeTabId === tab.id ? "block" : "none" }}>
-      {tab.type === "file-browser" && tab.fileBrowser && <ExplorerTabPane
-        tabId={tab.id}
-        initialPath={tab.fileBrowser.initialPath}
-        active={visible && activeTabId === tab.id}
-        onOpenTerminal={onOpenTerminal}
-      />}
-      {tab.type === "file-viewer" && tab.fileViewer && <ViewerShell
-        viewer={tab.fileViewer}
-        detachHost={visible && activeTabId === tab.id ? detachHost : null}
-        active={visible && activeTabId === tab.id}
-        host="explorer"
-      />}
-    </PageZoomPanel>)}
-    {!tabs.length && <div data-testid="explorer-empty-state" className="flex h-full flex-col items-center justify-center gap-3 text-[var(--taomni-text-muted)]">
-      <FolderOpen className="h-8 w-8" />
-      <span>{label("在独立工作区中浏览和编辑本地文件。", "Browse and edit local files in the dedicated workspace.")}</span>
-      <button type="button" className="taomni-btn" data-testid="explorer-open-home" onClick={() => { void openExplorer(); }}>
-        {label("打开主目录", "Open home directory")}
-      </button>
-    </div>}
+    <ExplorerTerminalDock instance="explorer" visible={visible} cwd={cwd}>
+      {() => <>
+        {tabs.map((tab) => <PageZoomPanel active={visible && activeTabId === tab.id && tab.type === "file-browser"} key={tab.id} className="absolute inset-0" style={{ display: activeTabId === tab.id ? "block" : "none" }}>
+          {tab.type === "file-browser" && tab.fileBrowser && <ExplorerTabPane
+            tabId={tab.id}
+            initialPath={tab.fileBrowser.initialPath}
+            active={visible && activeTabId === tab.id}
+            onOpenTerminal={onOpenTerminal}
+          />}
+          {tab.type === "file-viewer" && tab.fileViewer && <ViewerShell
+            viewer={tab.fileViewer}
+            detachHost={visible && activeTabId === tab.id ? detachHost : null}
+            active={visible && activeTabId === tab.id}
+            host="explorer"
+          />}
+        </PageZoomPanel>)}
+        {!tabs.length && <div data-testid="explorer-empty-state" className="flex h-full flex-col items-center justify-center gap-3 text-[var(--taomni-text-muted)]">
+          <FolderOpen className="h-8 w-8" />
+          <span>{label("在独立工作区中浏览和编辑本地文件。", "Browse and edit local files in the dedicated workspace.")}</span>
+          <button type="button" className="taomni-btn" data-testid="explorer-open-home" onClick={() => { void openExplorer(); }}>
+            {label("打开主目录", "Open home directory")}
+          </button>
+        </div>}
+      </>}
+    </ExplorerTerminalDock>
   </div>;
 }

@@ -1,0 +1,36 @@
+.taomni-pane-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--taomni-text-muted);
+}
+.taomni-pane-actions > button:is(:hover, :active, [aria-pressed="true"]) {
+  color: var(--taomni-text);
+  background: var(--taomni-hover);
+}
+.taomni-pane-actions > button:focus-visible { outline: 2px solid var(--taomni-focus-ring); }
+.taomni-pane-actions > button > svg.lucide { width: 14px; height: 14px; }
+
+/* Use the tab as the containing block without resizing any splitter. */
+.taomni-pane-boundary {
+  position: relative;
+  isolation: isolate;
+  visibility: hidden;
+}
+.taomni-pane-ancestor {
+  position: static !important;
+  overflow: visible !important;
+  contain: none !important;
+}
+.taomni-pane-expanded:not(.taomni-pane-ancestor) {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+  visibility: visible;
+  z-index: var(--taomni-z-sticky);
+}

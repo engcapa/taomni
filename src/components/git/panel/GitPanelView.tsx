@@ -216,7 +216,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
   return ((
     <div
       ref={rootRef}
-      data-testid="git-panel"
+      data-testid="git-panel" data-git-owner=""
       className="h-full w-full min-h-0 flex flex-col bg-[var(--taomni-bg)] text-[var(--taomni-text)]"
     >
       <header className={`${compact ? "min-h-9 flex-wrap px-1 py-1" : embedded ? "h-9 px-2" : "h-10 px-3"} shrink-0 flex items-center gap-2 border-b border-[var(--taomni-divider)] bg-[var(--taomni-quick-bg)]`}>

@@ -71,6 +71,11 @@ export function ExplorerFileList(inputs: FilePanelViewProps) {
     const index = entries.findIndex((entry) => entry.path === operations.renamePath);
     if (index >= 0) virtual.scrollToIndex(Math.floor(index / columns), { align: "auto" });
   }, [operations.renamePath, columns, entries, virtual]);
+  useEffect(() => {
+    if (pane.selection.length !== 1) return;
+    const index = entries.findIndex((entry) => entry.path === pane.selection[0]);
+    if (index >= 0) virtual.scrollToIndex(Math.floor(index / columns), { align: "auto" });
+  }, [pane.selection, columns, entries, virtual]);
   const virtualItems = virtual.getVirtualItems();
   // Small directories are cheap to mount in full and avoid stale virtual
   // ranges while TanStack waits for its first ResizeObserver measurement.

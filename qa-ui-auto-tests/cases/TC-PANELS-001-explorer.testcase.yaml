@@ -1,0 +1,61 @@
+id: TC-PANELS-001
+title: Explorer address editing and preview expansion preserve the selected document
+modes: [browser, native]
+covers: [F-EXPLORER-1]
+fixtures: [reset_db, explorer_files]
+tags: [explorer, ui-contract]
+ui_standard: [UI-PNL-03, UI-PNL-08, UI-INP-01]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-panel-explorer
+- seed_storage: {key: taomni.explorer.view.v1, value: '{"preview":false}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="sidebar-tool-window-rail"] [data-testid="explorer-cmd-local-terminal"]'
+- press: {selector: '[data-testid="explorer-tab"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: 'edit'}
+- click: '[data-testid="explorer-address"]'
+- eval_readonly:
+    expression: 'document.activeElement.value === "edit" && document.activeElement.selectionStart === 4 && document.activeElement.selectionEnd === 4'
+    expect_truthy: true
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.explorer_previews}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- click: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
+- click: '[data-testid="explorer-cmd-preview"]'
+- wait_for: '[data-testid="explorer-preview-text"]'
+- click: '[data-testid="explorer-preview-maximize"]'
+- eval_readonly:
+    expression: 'Math.abs(document.querySelector(".ex-pv").offsetWidth - document.querySelector(".ex-shell").offsetWidth) < 3 && Math.abs(document.querySelector(".ex-pv").offsetHeight - document.querySelector(".ex-shell").offsetHeight) < 3'
+    expect_truthy: true
+- assert_text: {selector: '[data-testid="explorer-preview-text"]', contains: Explorer preview text}
+- screenshot: preview-expanded.png
+- press: {selector: '[data-testid="explorer-preview-maximize"]', key: Enter}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="notes.txt"][aria-selected="true"]'
+- click: '[data-testid="explorer-preview-close"]'
+- assert_not_visible: '[data-testid="explorer-preview"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: address
+    ui_standard: [UI-INP-01]
+    requirement: Clicking past the end keeps typed text and places the caret at the end.
+    actions: [7, 8, 9]
+    checkpoints:
+    - {step: 10, expectation: The input retains the draft and the selection is collapsed at its end.}
+    results: [10]
+  - id: preview
+    ui_standard: [UI-PNL-03, UI-PNL-08]
+    requirement: The shared rail and preview controls retain the directory selection.
+    actions: [5, 11, 12, 13, 14, 16, 20, 22]
+    checkpoints:
+    - {step: 6, expectation: The dock opens from the middle rail.}
+    - {step: 17, expectation: The preview fills both axes.}
+    - {step: 18, expectation: The selected file remains readable.}
+    - {step: 21, expectation: Restoring keeps the original row selected.}
+    - {step: 23, expectation: Collapse hides the panel.}
+    results: [6, 17, 18, 21, 23]
+  visual:
+  - {check: Expanded document, method: automated, reason: Measures both dimensions.}
+  native:
+  - {check: WebView2 and disk, method: automated, reason: Reads the native preview fixture.}

@@ -43,8 +43,8 @@ steps:
 - assert_pattern: {selector: '[data-testid="explorer-terminal-dock"] [data-testid="terminal-pane"]', regex: '(?m)^true\s*$'}
 - eval_readonly:
     expression: >-
-      document.querySelector('.ex-shell .lucide-chevron-down:is(button:has(> .lucide-plus) + button > svg)').closest('button').textContent === '' &&
-      document.querySelector('.ex-shell button:has(> .lucide-plus) + button').getBoundingClientRect().top -
+      document.querySelector('.ex-terminal-group [data-panel]:last-child .lucide-chevron-down:is(button:has(> .lucide-plus) + button > svg)').closest('button').textContent === '' &&
+      document.querySelector('.ex-terminal-group [data-panel]:last-child button:has(> .lucide-plus) + button').getBoundingClientRect().top -
       document.querySelector('.ex-terminal-resize').getBoundingClientRect().bottom < 10
     expect_truthy: true
 - drag_to: {from: '[data-explorer-terminal-resize="true"]', by: {dx: 0, dy: -95, steps: 12}}
