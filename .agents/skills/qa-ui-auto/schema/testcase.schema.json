@@ -5034,7 +5034,7 @@
             "dialog",
             "click"
           ],
-          "description": "Native-only: on the listed platforms the dialog must appear and `click` answers it; elsewhere it must stay absent.",
+          "description": "On the listed native platforms the dialog must appear and click answers it. The dialog must stay absent in browser mode and on other native platforms.",
           "properties": {
             "platforms": {
               "type": "array",

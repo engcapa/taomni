@@ -67,7 +67,11 @@ steps:
 - press:
     key: Control+w
     macos_key: Meta+w
-- wait: 0.5
+- platform_choice:
+    platforms: [macOS, Windows]
+    dialog: '[data-testid="browser-leave-dialog"]:has([data-testid="browser-leave-meta"][data-intent="close"][data-generic="true"])'
+    click: '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]'
+    absent_sec: 0.5
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
@@ -269,6 +273,7 @@ verification:
     - 10
     - 13
     - 16
+    - 17
     - 23
     - 30
     - 32
@@ -279,7 +284,7 @@ verification:
     - step: 15
       expectation: Ctrl+Tab cycles to the original Page A tab.
     - step: 18
-      expectation: Ctrl+W closes the active tab and leaves one tab.
+      expectation: Close leaves one tab after the generic leave confirmation on native macOS and Windows.
     - step: 24
       expectation: Ctrl+F opens the find bar.
     - step: 27

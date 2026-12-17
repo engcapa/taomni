@@ -312,3 +312,17 @@ def activate_menu(ctx: StepContext, args: Any) -> str:
     from ..native_app_menu import activate_app_menu
 
     return activate_app_menu(ctx, args, REGISTRY, appkit=False)
+
+
+@verb("platform_choice")
+def assert_native_prompt_absent(ctx: StepContext, args: Any) -> str:
+    """Renderer previews must never display a native-platform prompt."""
+    dialog = args["dialog"]
+    deadline = time.monotonic() + float(args.get("absent_sec", 3))
+    while True:
+        if ctx.page.locator(dialog).is_visible():
+            raise StepError(f"platform_choice: unexpected native prompt in browser mode: {dialog}")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return f"Native prompt remained absent in browser mode: {dialog}"
+        ctx.page.wait_for_timeout(min(100, remaining * 1000))
