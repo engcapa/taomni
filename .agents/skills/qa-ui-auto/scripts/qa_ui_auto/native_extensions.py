@@ -51,11 +51,17 @@ def _native_click_in_frame(ctx, args):
     """Click inside a cross-origin local-HTML frame at a fixture-known point."""
     from .steps import StepError
     import json
-    if not isinstance(args, dict) or not isinstance(args.get("frame"), str):
+    if not isinstance(args, dict) or not all(isinstance(args.get(k), str) for k in ("frame", "selector")):
         raise StepError("click_in_frame: expected {frame, selector, point?}")
     point = args.get("point")
     if not isinstance(point, dict) or "x" not in point or "y" not in point:
         raise StepError("click_in_frame: native requires a frame-relative point {x, y}")
+    import platform
+    if platform.system() == "Darwin" and args["frame"] == '[data-testid="html-frame"]':
+        # WebDriver pointer events stop at the opaque frame in WKWebView.
+        from .html_preview_observation import click_html_point
+        return click_html_point(ctx, "native", args["selector"], point["x"], point["y"])
+
     rect = ctx.session.execute(
         "return (()=>{const el=document.querySelector(" + json.dumps(args["frame"]) + ");"
         "if(!el)return null;const r=el.getBoundingClientRect();"

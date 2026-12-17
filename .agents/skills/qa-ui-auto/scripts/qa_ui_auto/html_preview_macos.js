@@ -85,6 +85,7 @@ if (action === "hover") {
     events.keyCode(120); // F2 commits the draw.io label.
   }
 } else {
+  if (!process.frontmost()) throw new Error("The QA window lost pointer focus");
   const down=$.CGEventCreateMouseEvent(null,1,point,0);
   const up=$.CGEventCreateMouseEvent(null,2,point,0);
   if(!down||!up)throw new Error("CoreGraphics mouse event unavailable; Accessibility/input permission required");

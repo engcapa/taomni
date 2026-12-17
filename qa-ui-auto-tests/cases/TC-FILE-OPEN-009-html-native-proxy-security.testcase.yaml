@@ -243,11 +243,11 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: html-native-network-closed.png
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     requirement: The actual WebView resolves local assets and cannot reach parent/native IPC; default HTTP requests never reach the origin.
-    actions: [9]
+    actions: [9, 12]
     checkpoints:
     - step: 11
       expectation: The page commits in a browser local tab and the local preview is loaded.

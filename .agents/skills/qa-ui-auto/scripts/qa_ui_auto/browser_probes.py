@@ -1,7 +1,7 @@
 """Observers and real OS input for the controlled browser origin fixture.
 
 Native mode reads the independent loopback origin/proxy JSONL log and dispatches
-real X11 pointer input at fixture-known page coordinates relative to the shell's
+real X11 or macOS pointer input at fixture-known page coordinates relative to the shell's
 native-view slot.  Browser mode only reads the browser stub's request projection
 or clicks a stub DOM control; it never claims native network, identity, proxy or
 OS-input evidence.
@@ -444,12 +444,12 @@ def _native_click(ctx: Any, args: dict) -> str:
     target_name = args.get("native_target")
     if not isinstance(page, str) or not page or not isinstance(target_name, str) or not target_name:
         raise StepError("browser_site_click: native mode requires native_page and native_target")
-    if platform.system() != "Linux":
-        raise StepError(
-            f"browser_site_click: real OS pointer input for native browser content is only implemented on Linux X11 "
-            f"(got {platform.system()}); remote DOM/testid lookup is unavailable by design"
-        )
-    if not os.environ.get("DISPLAY") or os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland":
+    system = platform.system()
+    if system not in {"Darwin", "Linux"}:
+        raise StepError(f"browser_site_click: no OS pointer implementation for {system}")
+    if system == "Linux" and (
+        not os.environ.get("DISPLAY") or os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland"
+    ):
         raise StepError("browser_site_click: real OS pointer input requires a Linux X11 display")
     manifest = _require_native_manifest(ctx)
     targets = manifest.get("clickTargets", {}).get(page, {})
@@ -496,6 +496,27 @@ def _native_click(ctx: Any, args: dict) -> str:
         raise StepError(f"browser_site_click: view slot changed before input: {state!r}")
     if int(slot["width"]) <= target["x"] or int(slot["height"]) <= target["y"]:
         raise StepError(f"browser_site_click: target {target_name} lies outside the native view slot {slot}")
+    vx = float(slot["x"]) + float(target["x"])
+    vy = float(slot["y"]) + float(target["y"])
+    if not (0 <= vx < viewport["width"] and 0 <= vy < viewport["height"]):
+        raise StepError(f"browser_site_click: computed viewport point ({vx},{vy}) is outside {viewport}")
+    if system == "Darwin":
+        from .html_preview_observation import click_macos_viewport
+        current = urlsplit(str(state.get("address") or ""))
+        if current.path != page or f"{current.scheme}://{current.netloc}" != origin:
+            raise StepError("browser_site_click: controlled page changed before input")
+        point = {"x": vx, "y": vy, "viewport": viewport}
+        receipt = {
+            "mode": "native", "page": page, "target": target_name, "slot": slot,
+            "viewport_point": point, "dispatched": False, "passed": False,
+        }
+        try:
+            click_macos_viewport(ctx, point, receipt)
+            receipt["passed"] = True
+            return f"OS pointer clicked {page} target {target_name}"
+        finally:
+            with (Path(ctx.case_dir) / "browser-site-clicks.jsonl").open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(receipt) + "\n")
     # Own the native top-level window before any pointer input.
     try:
         from native_pointer_buttons import _native_window
@@ -507,10 +528,6 @@ def _native_click(ctx: Any, args: dict) -> str:
         raise StepError(f"browser_site_click: native window title unavailable: {window!r}")
     window_id, pid = _owned_window(ctx.session.application, title)
     geometry = _window_geometry(window_id)
-    vx = float(slot["x"]) + float(target["x"])
-    vy = float(slot["y"]) + float(target["y"])
-    if not (0 <= vx < viewport["width"] and 0 <= vy < viewport["height"]):
-        raise StepError(f"browser_site_click: computed viewport point ({vx},{vy}) is outside {viewport}")
     local_x = round(vx * geometry["width"] / viewport["width"])
     local_y = round(vy * geometry["height"] / viewport["height"])
     root_x, root_y = geometry["x"] + local_x, geometry["y"] + local_y

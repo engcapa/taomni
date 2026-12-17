@@ -307,8 +307,10 @@ W3C input; browser uses Playwright mouse. No parent handler or state mutation.
 
 `click_in_frame: {frame, selector, point?}` delivers one trusted pointer click
 into a cross-origin local-HTML frame. Browser mode uses Playwright's frame
-locator; native mode dispatches a W3C pointer at the fixture-known
-frame-relative `point` (opaque frames cannot be read from the host WebView).
+locator. Native uses the fixture-known frame-relative `point` because the
+host cannot read an opaque frame. For the local HTML frame on macOS, verify
+its sandbox, geometry and hit target before dispatching one CoreGraphics
+click in the QA application's WebArea. Other native targets use W3C input.
 
 `assert_system_open: {url, log?, count?}` counts external system-browser
 dispatches for one URL: browser reads the stub's `window.__taomniExternalOpens`,
@@ -328,11 +330,11 @@ file bytes at `path`. Browser mode never writes the host file.
 clicks a controlled `browser_site` target. Browser mode clicks the simulated
 stub DOM control named by `browser_selector` (never OS input). Native mode
 requires the active controlled page `${fixture.browser_site_origin}${native_page}`
-to be ready on the native view slot and dispatches exactly one real X11
-`xdotool` pointer move+click at the fixture-known CSS target center mapped
+to be ready on the native view slot and dispatches one real OS click
+using X11 `xdotool` or macOS CoreGraphics at the fixture-known CSS target center mapped
 through the shell `browser-native-view-slot` rectangle and window geometry
 (`browser-site-clicks.jsonl`); it never reads or queries remote WebView DOM.
-Linux X11 only; unavailable platforms fail explicitly with no synthetic fallback.
+Unavailable platforms fail explicitly without synthetic input.
 
 `browser_site_type: {native_page, native_target?, keys, click?, settle_ms?,
 timeout_sec?}` is native Linux/X11 only. It optionally clicks a

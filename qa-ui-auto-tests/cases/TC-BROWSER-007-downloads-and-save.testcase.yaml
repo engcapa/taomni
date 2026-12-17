@@ -162,7 +162,7 @@ verification:
   native:
   - check: In the packaged app one real OS pointer click on the controlled fixture target opens the Save chooser, the download transfer writes real artifact bytes and assert_browser_download verifies host SHA-256; cancel writes no file.
     method: automated
-    reason: browser_site_click dispatches one X11 xdotool pointer click at the fixture-known controlled target, save_download_path operates the real OS chooser and assert_browser_download hashes host bytes. Browser mode only proves the stub projection and simulated link.
+    reason: browser_site_click dispatches one X11 xdotool or macOS CoreGraphics pointer click at the fixture-known controlled target, save_download_path operates the real OS chooser and assert_browser_download hashes host bytes. Browser mode only proves the stub projection and simulated link.
   - check: Native authenticated/one-time/POST/unknown-length/changing-validator/login-redirect/pause-resume/restart/range flows are covered by TC-BROWSER-013; overwrite-decision and checksum-failure UI remain unit/native gap items.
     method: manual
     reason: Engine-managed identity and range/restart behavior needs the independent origin and native driver; TC-BROWSER-013 holds those flows and records remaining gaps in qa-notes.
