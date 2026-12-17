@@ -14,6 +14,7 @@ import { getAppPlatform } from "../../lib/runtime";
 import { createElement } from "react";
 import { useWorkspaceUiStore } from "../../stores/workspaceUiStore";
 import { revealWorkspaceFolder } from "./workspaceFolderReveal";
+import { useWorkspaceCanvasTabs } from "./useWorkspaceCanvasTabs";
 
 export { workspaceEditorRuntimeId } from "../../lib/workspaceRuntimeIdentity";
 
@@ -73,11 +74,11 @@ export function useWorkspaceCodeHost(workspace: PlatformWorkspace, visible: bool
   const activeTab = workspace.openTabs.find((tab) => tab.id === workspace.activeTabId);
   const activeFile = useMemo(() => workspaceFileTabRef(activeTab), [activeTab]);
   const showEditorTabs = workspace.openTabs.some((tab) => tab.kind === "code");
-  const paneFiles = useMemo<CodeWorkspaceFileRef[]>(() => {
-    const ordered = activeTab ? [activeTab, ...workspace.openTabs.filter((tab) => tab.id !== activeTab.id)] : workspace.openTabs;
-    return ordered.slice(0, canvasLayout === "single" ? 1 : canvasLayout === "split" ? 2 : 4)
-      .flatMap((tab) => { const ref = workspaceFileTabRef(tab); return ref ? [ref] : []; });
-  }, [activeTab, workspace.openTabs, canvasLayout]);
+  const paneTabs = useWorkspaceCanvasTabs(workspace, canvasLayout);
+  const paneFiles = useMemo(() => paneTabs.flatMap((tab) => {
+    const ref = workspaceFileTabRef(tab);
+    return ref ? [ref] : [];
+  }), [paneTabs]);
   const previousActive = useRef(activeFile ? fileKey(activeFile) : null);
   const registerFileMenu = useCallback((groupId: string, menu: WorkspaceFileMenu | null) => {
     useWorkspaceEditorHostStore.getState().setFileMenu(workspace.id, groupId, menu);

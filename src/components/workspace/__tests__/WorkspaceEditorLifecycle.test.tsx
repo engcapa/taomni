@@ -295,6 +295,28 @@ it("keeps edits made while a save is pending dirty and saves them on the next re
 });
 
 
+it("keeps the visible pair in tab order when focusing either pane, including an overflow tab", async () => {
+  render(<Panel />);
+  await editor();
+  const store = useWorkspacePlatformStore.getState();
+  const rootId = store.workspaces[0].rootFolders[0].id;
+  for (const path of ["second.ts", "third.ts"]) {
+    act(() => store.openFileInWorkspace(DEFAULT_WORKSPACE_ID, { rootId, path }));
+    await waitFor(() => expect(screen.getByTestId("workspace-file-editor")).toHaveAttribute("data-path", path));
+  }
+  act(() => useWorkspaceUiStore.getState().setCanvasLayout(DEFAULT_WORKSPACE_ID, "split"));
+  const panes = () => screen.getAllByTestId("code-workspace-editor-pane");
+  await waitFor(() => expect(panes()).toHaveLength(2));
+  const pair = panes();
+  for (const [index, path] of ["index.ts", "third.ts"].entries()) {
+    fireEvent.mouseDown(pair[index]);
+    await waitFor(() => expect(screen.getByTestId("workspace-file-editor")).toHaveAttribute("data-path", path));
+    expect(panes()[0]).toBe(pair[0]);
+    expect(panes()[1]).toBe(pair[1]);
+    expect(pair[index]).toHaveAttribute("data-active-group", "true");
+  }
+});
+
 it("retains both editors and undo while changing split/grid/single layouts", async () => {
   render(<Panel />);
   const firstView = await editor();

@@ -3,6 +3,7 @@ import { GitSidebar } from "../git/GitSidebar";
 import { memo, useEffect, useState } from "react";
 import { type WorkspaceCodeEditorProps } from "./WorkspaceCodeEditor";
 import { WorkspaceFileSurface } from "./WorkspaceFileSurface";
+import { useWorkspaceCanvasTabs } from "./useWorkspaceCanvasTabs";
 import { WorkspaceBottomDock } from "./WorkspaceBottomDock";
 import { useAppStore } from "../../stores/appStore";
 import { useWorkspaceUiStore } from "../../stores/workspaceUiStore";
@@ -71,6 +72,7 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
   const fsModal = useWorkspaceUiStore((s) => s.fsModal);
   const closeFsModal = useWorkspaceUiStore((s) => s.closeFsModal);
   const canvasLayout = useWorkspaceUiStore((s) => s.canvasLayouts[workspaceId] ?? "single");
+  const paneTabs = useWorkspaceCanvasTabs(workspace, canvasLayout);
   const [terminalCwdByTab, setTerminalCwdByTab] = useState<Record<string, string>>({});
 
   if (!workspace) return null;
@@ -78,10 +80,10 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
 
   const activeTab = workspace.openTabs.find((tab) => tab.id === workspace.activeTabId);
   const codeTab = workspace.openTabs.find((tab) => tab.kind === "code");
-  const ordered = activeTab ? [activeTab, ...workspace.openTabs.filter((tab) => tab.id !== activeTab.id)] : workspace.openTabs;
-  const paneIds = new Set(ordered.slice(0, canvasLayout === "single" ? 1 : canvasLayout === "split" ? 2 : 4).map((tab) => tab.id));
-  const surfaceCount = ordered.filter((tab) => paneIds.has(tab.id) && tab.kind !== "file" && tab.kind !== "code").length
-    + (ordered.some((tab) => paneIds.has(tab.id) && (tab.kind === "file" || tab.kind === "code")) ? 1 : 0);
+  const editorTab = paneTabs.find((tab) => tab.kind === "file" || tab.kind === "code");
+  const paneIds = new Set(paneTabs.map((tab) => tab.id));
+  const surfaceCount = paneTabs.filter((tab) => tab.kind !== "file" && tab.kind !== "code").length
+    + (editorTab ? 1 : 0);
   const paneVisible = (id: string) => visible && paneIds.has(id);
   const paneStyle = (id: string) => ({ display: paneIds.has(id) ? "block" : "none", minWidth: 0, overflow: "hidden" as const });
 
@@ -131,13 +133,10 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
           ?? workspace.rootFolders[0]?.path
         }>
       <div data-testid="workspace-canvas-panes" data-layout={canvasLayout} className="relative grid min-h-0 flex-1 gap-px" style={{ gridTemplateColumns: canvasLayout === "single" || surfaceCount < 2 ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gridTemplateRows: canvasLayout === "grid" && surfaceCount > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", background: "var(--taomni-divider)" }}>
-        {(() => {
-          const editorTab = ordered.find((tab) => (tab.kind === "file" || tab.kind === "code") && paneIds.has(tab.id));
-          return <div data-testid="workspace-canvas-pane" data-tab-id={editorTab?.id}
-            style={{ display: editorTab || !activeTab ? "block" : "none", minWidth: 0, overflow: "hidden" }}>
-            <WorkspaceFileSurface workspace={workspace} visible={visible && (!!editorTab || !activeTab)} onCommandsChange={onCommandsChange} />
-          </div>;
-        })()}
+        <div data-testid="workspace-canvas-pane" data-tab-id={editorTab?.id}
+          style={{ display: editorTab || !activeTab ? "block" : "none", minWidth: 0, overflow: "hidden" }}>
+          <WorkspaceFileSurface workspace={workspace} visible={visible && (!!editorTab || !activeTab)} onCommandsChange={onCommandsChange} />
+        </div>
 
         {workspace.openTabs.filter((tab) => tab.kind === "git").map((tab) => (
           <div key={tab.id} data-testid="workspace-canvas-pane" data-tab-id={tab.id} onMouseDownCapture={() => setActiveTab(workspace.id, tab.id)} className="h-full min-h-0 w-full" style={paneStyle(tab.id)}>

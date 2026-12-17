@@ -135,8 +135,8 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:Draft2.txt
     - root:root-1:README.md
+    - root:root-1:Draft2.txt
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="platform-layout-grid"]'
 - assert_no_runtime_errors: null
@@ -151,8 +151,8 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:Draft2.txt
     - root:root-1:README.md
+    - root:root-1:Draft2.txt
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="platform-layout-single"]'
 - assert_no_runtime_errors: null
@@ -179,9 +179,9 @@ steps:
     selector: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key][data-active="true"]'
     attribute: data-editor-tab-key
     equals:
-    - root:root-1:Draft10.txt
-    - root:root-1:Draft2.txt
     - root:root-1:README.md
+    - root:root-1:Draft2.txt
+    - root:root-1:Draft10.txt
 - click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Draft10.txt"] [aria-label="Close Draft10.txt"]'
 - assert_no_runtime_errors: null
 - click: '[data-testid="titlebar-actions-more"]'
@@ -327,7 +327,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
     - step: 54
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt"]}}'
     - step: 57
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 58
@@ -336,7 +336,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
     - step: 60
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt"]}}'
     - step: 63
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 64
@@ -351,7 +351,7 @@ verification:
       expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 3}}'
     - step: 73
       expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-tab-strip\"] [data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:Draft10.txt", "root:root-1:Draft2.txt", "root:root-1:README.md"]}}'
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt", "root:root-1:Draft10.txt"]}}'
     results:
     - 12
     - 13
