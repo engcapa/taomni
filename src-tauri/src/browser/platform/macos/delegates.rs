@@ -155,7 +155,18 @@ fn fail_event(inner: &Arc<PlatformInner>, tab: &str, webview: &WKWebView, error:
     })
     .unwrap_or(false);
     let mapped = map_ns_error(error, blocked, inner.route_is_proxy());
-    let mut url = webview_url(webview);
+    // During provisional failures WKWebView.URL can be nil or refer to the
+    // previous document. Preserve the validated failing target for Retry.
+    let mut url = error
+        .userInfo()
+        .objectForKey(unsafe { objc2_foundation::NSURLErrorFailingURLStringErrorKey })
+        .and_then(|value| {
+            value
+                .downcast_ref::<NSString>()
+                .map(|text| text.to_string())
+        })
+        .and_then(|target| decide::validate_target_url(&target).ok())
+        .unwrap_or_else(|| webview_url(webview));
     if decide::validate_target_url(&url).is_err() {
         url =
             state::with_view(inner.id, tab, |entry| entry.runtime.uri.clone()).unwrap_or_default();
