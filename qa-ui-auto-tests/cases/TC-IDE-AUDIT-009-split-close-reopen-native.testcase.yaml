@@ -101,7 +101,7 @@ steps:
     path: ${fixture.workspace_root}/notes.ts
     equals: bf93ec7aa56bdc61fc4621c86c95bd0c38cd646b171f260410d3fa06178a78db
     timeout_sec: 30
-- click: '[data-testid="code-workspace-editor-pane"]:not([data-editor-group-id="primary"]) [title="Close"]'
+- click: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"]:nth-child(2) [aria-label="Close notes.ts"]'
 - wait_for:
     selector: '[data-testid="code-workspace-editor-pane"] .cm-editor'
     timeout_sec: 15
@@ -142,7 +142,7 @@ steps:
     selector: '[data-testid="code-workspace-editor-pane"][data-editor-group-id="primary"] .cm-editor'
     contains: TAILDIRTY
     timeout_sec: 30
-- click: '[data-testid="code-workspace-editor-pane"][data-editor-group-id="primary"] [title="Close"]'
+- click: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"]:nth-child(1) [aria-label="Close notes.ts"]'
 - wait_for:
     selector: '[data-testid="confirm-dialog"]'
     timeout_sec: 15
@@ -154,7 +154,7 @@ steps:
     path: ${fixture.workspace_root}/notes.ts
     equals: bf93ec7aa56bdc61fc4621c86c95bd0c38cd646b171f260410d3fa06178a78db
     timeout_sec: 30
-- click: '[data-testid="code-workspace-editor-pane"][data-editor-group-id="primary"] [title="Close"]'
+- click: '[data-testid="workspace-tab-strip"] [data-testid="code-workspace-editor-tab-strip"]:nth-child(1) [aria-label="Close notes.ts"]'
 - wait_for:
     selector: '[data-testid="confirm-dialog"]'
     timeout_sec: 15

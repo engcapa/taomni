@@ -481,7 +481,7 @@ steps:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 60
 - assert_visible: '[data-testid="browser-window"]'
-- wait_for: '[data-testid="browser-tab"]'
+- wait_for: '[data-testid="browser-window"]:has([data-testid="browser-address"][value="https://draft.example/s07"]) [data-testid="browser-tab"]'
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 5
@@ -509,9 +509,9 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/batch.html
     sha256: ${fixture.file_open_batch_sha}
-- click: '[data-testid="browser-reattach"]'
 - switch_window:
     selector: '[data-testid="sidebar-rail"]'
+    close_with: '[data-testid="browser-reattach"]'
     timeout_sec: 20
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
@@ -787,8 +787,8 @@ verification:
     - 204
     - 206
     - 215
-    - 217
-    - 223
+    - 216
+    - 222
     checkpoints:
     - step: 122
       expectation: At R3 start the main window owns the four known tabs with the local report tab active.
@@ -863,19 +863,19 @@ verification:
       expectation: Moving the group leaves report.html bytes unchanged on disk.
     - step: 214
       expectation: Moving the group leaves batch.html bytes unchanged on disk.
-    - step: 221
+    - step: 220
       expectation: Reattaching restores exactly the same five tab IDs/order, the pinned blank tab and the active blank tab with no placeholder
         page.
-    - step: 222
+    - step: 221
       expectation: The user-created blank tab is still pinned after reattach.
-    - step: 224
+    - step: 223
       expectation: After reattach the active blank tab's address bar still shows the typed but unsubmitted draft, proving the preserved tab ID
         kept the user's address draft.
-    - step: 225
+    - step: 224
       expectation: Reattach leaves report.html bytes unchanged on disk.
-    - step: 226
+    - step: 225
       expectation: Reattach leaves batch.html bytes unchanged on disk.
-    - step: 227
+    - step: 226
       expectation: The S01/S07 transfer cycle leaves runtime errors empty.
     results:
     - 142
@@ -906,12 +906,12 @@ verification:
     - 208
     - 210
     - 212
+    - 220
     - 221
-    - 222
+    - 223
     - 224
     - 225
     - 226
-    - 227
   visual:
   - check: Detached browser chrome, tab strip and reattach action remain legible in both themes.
     method: manual

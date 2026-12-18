@@ -70,6 +70,8 @@ steps:
 - assert_text:
     selector: '[data-testid="status-bar-message"]'
     contains: 'Opened '
+# The IPC returns before the desktop file manager takes focus. Let it open before returning to Git.
+- wait: 2
 - click: '[data-testid="git-changes-tab"]'
 - right_click: '[data-testid="workspace-change-row"][data-repo-root$="repo-b"][data-path="same.txt"]'
 - click: '[data-testid="git-file-open-terminal"]'
@@ -126,6 +128,8 @@ steps:
 - assert_text:
     selector: '[data-testid="status-bar-message"]'
     contains: 'Opened '
+# The IPC returns before the desktop file manager takes focus. Let it open before returning to Git.
+- wait: 2
 - click: '[data-testid="git-log-tab"]'
 - right_click: '[data-testid="git-log-file"][data-path="same.txt"]'
 - screenshot: tc-ws-085-git-log-file-menu.png
@@ -188,61 +192,61 @@ verification:
     actions:
     - 24
     - 25
-    - 27
     - 28
     - 29
+    - 30
     checkpoints:
     - step: 26
       expectation: '{"assert_text": {"selector": "[data-testid=\"status-bar-message\"]", "contains": "Opened "}}'
-    - step: 30
+    - step: 31
       expectation: '{"wait_for": "[data-testid=\"workspace-tab\"][data-tab-kind=\"terminal\"][data-active=\"true\"]"}'
-    - step: 33
+    - step: 34
       expectation: '{"assert_pattern": {"selector": "[data-testid=\"terminal-pane\"][data-terminal-active=\"true\"]", "regex":
         "(?m)^[^\\r\\n]*[/\\\\]repo-b\\s*$", "timeout_sec": 20}}'
     results:
     - 26
-    - 30
-    - 33
+    - 31
+    - 34
   - id: R4
     requirement: Git Log file actions resolve the selected commit repository and expose all four operations, including a real
       local PTY in native mode.
     actions:
-    - 36
-    - 43
-    - 45
-    - 51
+    - 37
+    - 44
+    - 46
     - 52
-    - 58
+    - 53
     - 59
-    - 61
-    - 64
+    - 60
+    - 63
+    - 66
     checkpoints:
-    - step: 44
+    - step: 45
       expectation: '{"assert_menu_items": ["Copy Path", "Copy Relative Path", "Reveal in Explorer", "Open in Terminal"]}'
-    - step: 47
+    - step: 48
       expectation: '{"host_clipboard": {"action": "assert", "kind": "text", "equals": "${fixture.parity008_repo_b_file_native}"}}'
-    - step: 54
+    - step: 55
       expectation: '{"host_clipboard": {"action": "assert", "kind": "text", "equals": "same.txt"}}'
-    - step: 60
+    - step: 61
       expectation: '{"assert_text": {"selector": "[data-testid=\"status-bar-message\"]", "contains": "Opened "}}'
-    - step: 65
+    - step: 67
       expectation: '{"wait_for": "[data-testid=\"workspace-tab\"][data-tab-kind=\"terminal\"][data-active=\"true\"]"}'
-    - step: 68
+    - step: 70
       expectation: '{"assert_pattern": {"selector": "[data-testid=\"terminal-pane\"][data-terminal-active=\"true\"]", "regex":
         "(?m)^[^\\r\\n]*[/\\\\]repo-b\\s*$", "timeout_sec": 20}}'
-    - step: 70
+    - step: 72
       expectation: '{"wait_for": "[data-testid=\"workspace-git-panel\"]"}'
-    - step: 71
+    - step: 73
       expectation: '{"assert_no_runtime_errors": null}'
     results:
-    - 44
-    - 47
-    - 54
-    - 60
-    - 65
-    - 68
+    - 45
+    - 48
+    - 55
+    - 61
+    - 67
     - 70
-    - 71
+    - 72
+    - 73
   visual:
   - check: Context-menu layout and one Git rail entry
     method: manual
