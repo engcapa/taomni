@@ -14,6 +14,10 @@ class BrowserInputTests(unittest.TestCase):
         user.GetForegroundWindow.side_effect = [30, 30, 10]
         user.GetWindowThreadProcessId.side_effect = lambda hwnd, _: hwnd + 1
         _activate(user, 10, 42)
+        user.PeekMessageW.assert_called_once()
+        self.assertEqual(user.PeekMessageW.call_args.args[1:], (None, 0, 0, 0))
+        calls = [event[0] for event in user.mock_calls]
+        self.assertLess(calls.index("PeekMessageW"), calls.index("AttachThreadInput"))
         self.assertEqual(user.AttachThreadInput.call_args_list, [
             call(42, 31, True), call(42, 11, True),
             call(42, 11, False), call(42, 31, False),

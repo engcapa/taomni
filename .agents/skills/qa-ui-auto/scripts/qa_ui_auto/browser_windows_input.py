@@ -29,10 +29,14 @@ def _activate(user, hwnd, current_thread):
     """
     if user.GetForegroundWindow() == hwnd:
         return
+    # AttachThreadInput fails when the worker has never created its GUI
+    # message queue. PM_NOREMOVE initializes it without consuming input.
+    message = wt.MSG()
+    user.PeekMessageW(ct.byref(message), None, 0, 0, 0)
     if user.IsIconic(hwnd):
         user.ShowWindow(hwnd, 9)  # SW_RESTORE
     target = user.GetWindowThreadProcessId(hwnd, None)
-    for _ in range(5):
+    for _ in range(12):
         foreground = user.GetForegroundWindow()
         if foreground == hwnd:
             return
@@ -122,6 +126,7 @@ def click_site(ctx, title, state, page, target_name, target):
     user.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ct.c_int]
     user.IsWindowVisible.argtypes = [wt.HWND]
     user.SetForegroundWindow.argtypes = [wt.HWND]
+    user.PeekMessageW.argtypes = [ct.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT, wt.UINT]
     user.BringWindowToTop.argtypes = [wt.HWND]
     user.IsIconic.argtypes = [wt.HWND]
     user.ShowWindow.argtypes = [wt.HWND, ct.c_int]
