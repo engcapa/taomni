@@ -1,22 +1,53 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { create } from "zustand";
+import { documentPathKey } from "../../lib/openFile/pathIdentity";
 import { resolvePathInput } from "../../lib/pathCompletion";
 import { basename, effectiveFileType, parentPath, sftpStat, type FsSide } from "../../lib/sftp";
 import { useSftpStore } from "../../stores/sftpStore";
 import { useAppStore } from "../../stores/appStore";
 
-interface Reveal { path: string; cwd?: string | null }
+interface Reveal {
+  path: string;
+  cwd?: string | null;
+  finish?: (success: boolean) => void;
+}
 const useRequests = create<Record<string, Reveal>>(() => ({}));
 
 export function requestFileReveal(id: string, side: FsSide, path: string, cwd?: string | null) {
-  useRequests.setState({ [side + id]: { path, cwd } });
+  const key = side + id;
+  useRequests.getState()[key]?.finish?.(false);
+  useRequests.setState({ [key]: { path, cwd } });
 }
 
-function discard(key: string, request: Reveal) {
+/** Acknowledge only the requested listing/selection. A closed or disconnected
+ * pane may never mount, so the request also has an abortable deadline. */
+export function revealAndWait(id: string, side: FsSide, path: string, signal: AbortSignal, cwd?: string | null) {
+  return new Promise<void>((resolve, reject) => {
+    const key = side + id;
+    const cancel = () => discard(key, request);
+    const timer = window.setTimeout(cancel, 15000);
+    const request: Reveal = {
+      path, cwd,
+      finish(success) {
+        window.clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+        if (success) resolve();
+        else reject(new Error("reveal-failed"));
+      },
+    };
+    useRequests.getState()[key]?.finish?.(false);
+    useRequests.setState({ [key]: request });
+    if (signal.aborted) cancel();
+    else signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+function discard(key: string, request: Reveal, success = false) {
   if (useRequests.getState()[key] !== request) return;
   const pending = { ...useRequests.getState() };
   delete pending[key];
   useRequests.setState(pending, true);
+  request.finish?.(success);
 }
 
 /** Wait for the first listing. A newer request, a manual navigation or closing the pane wins. */
@@ -29,7 +60,6 @@ export function useFileReveal(id: string, side: FsSide, ready: boolean,
   clear.current = filter;
   useEffect(() => {
     if (!request) return;
-    const cancel = () => discard(key, request);
     let disposed = false;
     const current = () => !disposed && useRequests.getState()[key] === request;
     const reveal = async () => {
@@ -46,7 +76,9 @@ export function useFileReveal(id: string, side: FsSide, ready: boolean,
         if (effectiveFileType(entry) === "dir") {
           clear.current?.("");
           await store.navigate(id, side, path);
-          return;
+          const loaded = pane();
+          return current() && loaded && !loaded.loading && !loaded.error
+            && documentPathKey(loaded.path) === documentPathKey(path);
         }
       }
       clear.current?.("");
@@ -55,7 +87,7 @@ export function useFileReveal(id: string, side: FsSide, ready: boolean,
       if (!current() || !loaded || loaded.loading || loaded.error) return;
       if (side === "remote" && loaded.path !== parentPath(path)) return;
       const entry = loaded.entries.find((item) => item.name === basename(path));
-      if (!entry) return;
+      if (!entry || (side === "local" && request.finish && documentPathKey(entry.path) !== documentPathKey(path))) return;
       if (entry.isHidden && !loaded.showHidden) store.toggleHidden(id, side);
       store.setSelection(id, side, [entry.path]);
       if (side === "remote") requestAnimationFrame(() => {
@@ -63,10 +95,15 @@ export function useFileReveal(id: string, side: FsSide, ready: boolean,
         const row = list.current?.querySelector<HTMLElement>("tr[data-selected=true]");
         row?.scrollIntoView?.({ block: "nearest" });
       });
+      return pane()?.selection.includes(entry.path);
     };
-    if (attached && ready) void Promise.resolve().then(reveal).catch((error) => {
-      if (current()) useAppStore.getState().setStatusMessage(String(error));
-    }).finally(() => { if (current()) cancel(); });
+    if (attached && ready) void Promise.resolve().then(reveal).then((success) => {
+      if (current()) discard(key, request, !!success);
+    }, (error) => {
+      if (!current()) return;
+      if (!request.finish) useAppStore.getState().setStatusMessage(String(error));
+      discard(key, request);
+    });
     return () => { disposed = true; };
   }, [id, side, key, ready, request, list, attached]);
   useEffect(() => () => {

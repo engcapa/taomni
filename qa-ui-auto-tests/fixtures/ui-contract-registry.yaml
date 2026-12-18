@@ -8,7 +8,7 @@ dialogs:
     tags: [terminal]
     panel: terminal-links-dialog
     heading: Paths and links in view
-    first: terminal-links-first
+    first: terminal-links-search
     last: terminal-links-close
     return_to: terminal-input
     open:
