@@ -86,6 +86,15 @@ async function openPanel() {
 }
 
 describe("BrowserSettingsPanel", () => {
+  it.each(["en", "zh-CN"] as const)("renders translated browser settings in %s", async (locale) => {
+    setLocale(locale);
+    await openPanel();
+    expect(document.body.textContent).not.toContain("browserSettings.");
+    expect(screen.getByTestId("browser-proxy-mode")).toHaveAccessibleName(
+      locale === "en" ? "Connection mode" : "连接方式",
+    );
+  });
+
   it("defaults web traffic to direct and preserves both independent proxy configurations", async () => {
     await openPanel();
     const mode = screen.getByTestId("browser-proxy-mode");
