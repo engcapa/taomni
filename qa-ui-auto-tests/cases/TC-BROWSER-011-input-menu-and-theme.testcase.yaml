@@ -72,9 +72,12 @@ steps:
     dialog: '[data-testid="browser-leave-dialog"]:has([data-testid="browser-leave-meta"][data-intent="close"][data-generic="true"])'
     click: '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]'
     absent_sec: 0.5
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 1
+- eval_readonly:
+    expression: >-
+      document.querySelectorAll('[data-testid\u003d"browser-tab"]').length === 1 &&
+      document.querySelector('[data-testid\u003d"browser-tab"]')?.dataset.phase === 'blank' && document.querySelector('[data-testid\u003d"browser-tab"]')?.dataset.active === 'true'
+    expect_truthy: true
+    timeout_sec: 10
 - click: '[data-testid="browser-address"]'
 - type: ${fixture.browser_site_origin}/a
 - press:
