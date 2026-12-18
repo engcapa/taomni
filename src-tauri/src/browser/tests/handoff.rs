@@ -80,11 +80,20 @@ fn last_page_waits_for_source_and_only_target_can_claim_text() {
             HashMap::from([(tab.clone(), "未提交".to_string())]),
         )
     };
+    let pending = |lease: &str| h.service.pending_handoffs("main", &main.group_id, lease);
+    assert!(pending(&main.lease_id).is_empty());
     assert!(!ack("stale"));
     assert!(!h.service.lock().closing_windows.contains(&label));
     assert!(ack(&child.lease_id));
     assert!(h.service.lock().closing_windows.contains(&label));
     assert!(!ack(&child.lease_id));
+    assert_eq!(pending(&main.lease_id), [id]);
+    assert!(pending("stale").is_empty());
+    assert!(
+        h.service
+            .pending_handoffs(&label, &main.group_id, &main.lease_id)
+            .is_empty()
+    );
     let take = |lease: &str| {
         h.service
             .take_transfer_drafts("main", lease, main.epoch, id)
@@ -92,6 +101,7 @@ fn last_page_waits_for_source_and_only_target_can_claim_text() {
     assert!(take("stale").is_none());
     assert_eq!(take(&main.lease_id).unwrap()[&tab], "未提交");
     assert!(take(&main.lease_id).is_none());
+    assert!(pending(&main.lease_id).is_empty());
 }
 
 /// Exercise the same source response as the renderer, and retain the original

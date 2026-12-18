@@ -46,6 +46,8 @@ pub enum OpenDisposition {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserMount {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_handoffs: Vec<String>,
     pub lease_id: String,
     pub epoch: u64,
     pub group_id: String,
