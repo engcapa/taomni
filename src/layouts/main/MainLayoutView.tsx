@@ -436,6 +436,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
             session={layout.editingSession}
             defaultGroupPath={layout.newSessionGroupPath}
             initialProto={layout.newSessionInitialProto}
+            onCreated={connections.handleCreatedSession}
             onClose={() => {
               layout.setShowSessionEditor(false);
               layout.setEditingSession(undefined);

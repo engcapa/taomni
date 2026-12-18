@@ -1,7 +1,7 @@
 import { sessionCapabilities } from "../../../lib/sessionCapabilities";
 import { Bookmark, Cloud, Database, Folder, Mail, Monitor, Network, Palette, Shield, Terminal as TerminalIcon } from "lucide-react";
 import { useModalDraggableAndResizable } from "../../../hooks/useModalDraggableAndResizable";
-import { useModalShortcuts } from "../../../hooks/useModalShortcuts";
+import { getAppPlatform } from "../../../lib/runtime";
 import { type SectionTab } from "./sessionPolicy";
 import { useSessionEditorActions } from "./useSessionEditorActions";
 import { useSessionEditorState } from "./useSessionEditorState";
@@ -14,7 +14,7 @@ export interface UseSessionEditorNavigationContext {
 }
 
 export function useSessionEditorNavigation(context: UseSessionEditorNavigationContext) {
-  const { form, actions, onClose } = context;
+  const { form, actions } = context;
 
   const capabilities = sessionCapabilities(form.proto);
 
@@ -120,7 +120,7 @@ export function useSessionEditorNavigation(context: UseSessionEditorNavigationCo
   const { containerRef, handleRef } = useModalDraggableAndResizable({ minWidth: 600, minHeight: 400 });
 
   const handleShortcutTest = () => {
-    if (form.testing) return;
+    if (form.testing || actions.saving || actions.recovering) return;
     if (form.isSSH && form.needsHost) {
       actions.handleTestConnection();
     } else if (form.isDb) {
@@ -132,12 +132,17 @@ export function useSessionEditorNavigation(context: UseSessionEditorNavigationCo
     }
   };
 
-  useModalShortcuts({
-    onCancel: onClose,
-    onSave: () => {
-      void actions.handleSave();
-    },
-    onTest: handleShortcutTest,
-  });
-  return { containerRef, handleRef, sectionTabs, activeSection };
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    if ((event.target as Element).closest("dialog") !== event.currentTarget) return;
+    const modifier = getAppPlatform() === "macos" ? event.metaKey : event.ctrlKey;
+    if (modifier && (event.key.toLowerCase() === "s" || event.key === "Enter")) {
+      event.preventDefault();
+      if (!event.repeat) void actions.handleSave();
+    } else if (event.altKey && event.key.toLowerCase() === "t") {
+      event.preventDefault();
+      if (!event.repeat) handleShortcutTest();
+    }
+  };
+  return { containerRef, handleRef, sectionTabs, activeSection, onKeyDown };
 }

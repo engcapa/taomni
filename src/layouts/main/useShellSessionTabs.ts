@@ -1,3 +1,4 @@
+import { createdTabFields } from "./sessionCreateIntent";
 import { useCallback } from "react";
 import { openWebLink } from "../../lib/browser/openWebLink";
 import type { Tab } from "../../types";
@@ -31,6 +32,7 @@ export function useShellSessionTabs(context: UseShellSessionTabsContext) {
   const openSshTab = useCallback((session: SessionConfig, authMethod: string, authData: string | null, mobileOpenRequestId?: string) => {
     const id = mobileOpenRequestId ? `ssh-mobile-${mobileOpenRequestId}` : `ssh-${session.id}-${Date.now()}`;
     addTab({
+      ...createdTabFields(session, id),
       id,
       type: "terminal",
       title: session.name || `${session.username}@${session.host}`,
@@ -72,6 +74,7 @@ export function useShellSessionTabs(context: UseShellSessionTabsContext) {
         : `${session.session_type} ${commandTerminal.username ? `${commandTerminal.username}@` : ""}${commandTerminal.host}`
     );
     addTab({
+      ...createdTabFields(session, id),
       id,
       type: "terminal",
       title,

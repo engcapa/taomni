@@ -39,7 +39,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("Database username"), "sa");
     await user.type(screen.getByLabelText("Database name"), "warehouse");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -66,7 +66,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("Database username"), "billing");
     await user.type(screen.getByLabelText("Oracle service or schema"), "ORCLPDB1");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -95,7 +95,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("Database username"), "panwei_omm");
     await user.type(screen.getByLabelText("Database name"), "panweidb");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -123,7 +123,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("Database username"), "reader");
     await user.type(screen.getByLabelText("Database name"), "warehouse");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -153,7 +153,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("HBase namespace"), "prod");
     await user.type(screen.getByLabelText("HBase REST path"), "/gateway/hbase");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -184,7 +184,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("HBase ZooKeeper quorum"), "zk1:2181,zk2:2181");
     await user.type(screen.getByLabelText("HBase namespace"), "prod");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -218,7 +218,7 @@ export function registerSessionEditorLifecycle3Cases() {
 
     await user.type(screen.getByLabelText("HBase krb5 config file path"), "/path/to/krb5.conf");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -284,7 +284,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(fontSize, "18");
     await user.click(screen.getByTestId("terminal-theme-select"));
     await user.click(screen.getByTestId("terminal-theme-option-termius-dark"));
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -316,11 +316,11 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("Mail password or app password token"), "fixture-password");
     await user.type(screen.getByLabelText("SMTP server"), "smtp.example.test");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
     expect(await screen.findByText("Mail initialization interrupted")).toBeVisible();
     expect(onClose).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(2);
     expect(ipcMocks.saveSession.mock.calls[1][0].id).toBe(ipcMocks.saveSession.mock.calls[0][0].id);
@@ -353,7 +353,7 @@ export function registerSessionEditorLifecycle3Cases() {
     expect(screen.getByTestId("mail-theme-option-code-dracula")).toBeInTheDocument();
     expect(screen.getByTestId("mail-theme-option-terminal-termius-dark")).toBeInTheDocument();
     await user.click(screen.getByTestId("mail-theme-option-code-dracula"));
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -402,7 +402,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("Mail email or username"), "me@gmail.com");
     await user.type(screen.getByLabelText("Mail password or app password token"), "gmail-app-secret");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -439,7 +439,7 @@ export function registerSessionEditorLifecycle3Cases() {
     await user.type(screen.getByLabelText("Proxy port"), "8080");
     await user.type(screen.getByLabelText("Proxy username"), "mail-user");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(onClose).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];

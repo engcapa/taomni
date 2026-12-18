@@ -1,0 +1,54 @@
+id: TC-SESSION-CREATE-002
+title: 新建会话交给独立窗口，并回时保留同一终端且不重复分离
+modes: [native]
+covers: [F6.2, F6.3, F2.2]
+fixtures: [reset_db]
+tags: [p0, regression]
+ui_standard: [UI-WIN-01, UI-PNL-08]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-session-create-002
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="sidebar"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-shell"]'
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: qa-placement}
+- set_check: {selector: '[data-testid="session-auto-connect"]', checked: false}
+- set_check: {selector: '[data-testid="session-open-new-window"]', checked: false}
+- click: '[data-testid="session-create-detached"]'
+- switch_window: {selector: '[data-testid="detached-reattach"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="terminal-pane"][data-terminal-ready="true"]', timeout_sec: 45}
+- assert_count: {selector: '[data-testid="terminal-pane"]', equal: 1}
+- terminal_input: {selector: '.xterm-helper-textarea', text: echo QA_CREATED_42, submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^QA_CREATED_42\s*$', timeout_sec: 20}
+- switch_window: {selector: '[data-testid="sidebar"]', close_with: '[data-testid="detached-reattach"]', timeout_sec: 45}
+- wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^QA_CREATED_42\s*$'}
+- assert_count: {selector: '[data-testid="session-tree-item"][data-session-name="qa-placement"]', equal: 1}
+- terminal_input: {selector: '.xterm-helper-textarea', text: echo QA_BACK_42, submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^QA_BACK_42\s*$', timeout_sec: 20}
+- assert_count: {selector: '[data-testid="terminal-pane"]', equal: 1}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-11
+    requirement: 新建会话交给独立窗口，并回时保留同一终端且不重复分离
+    ui_standard: [UI-WIN-01, UI-PNL-08]
+    actions: [3, 5, 7, 8, 9, 10, 11, 12, 13, 16, 18, 22]
+    checkpoints:
+    - {step: 14, expectation: "独立窗的 PTY 已就绪"}
+    - {step: 15, expectation: "独立窗只含一个终端"}
+    - {step: 17, expectation: "已执行命令并读到独立输出行"}
+    - {step: 20, expectation: "并回保留原有内容"}
+    - {step: 21, expectation: "只保存一次"}
+    - {step: 23, expectation: "并回后仍可执行命令"}
+    - {step: 24, expectation: "没有重复分离或创建"}
+    results: [14, 15, 17, 20, 21, 23, 24]
+  visual:
+  - {check: 界面和焦点, method: manual, reason: 核对长按钮、保存提示、等待状态和焦点归属。}
+  native:
+  - {check: 桌面边界, method: automated, reason: 切换真实窗口并检查并回前后的终端输出和会话数量。}

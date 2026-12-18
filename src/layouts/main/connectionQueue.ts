@@ -1,3 +1,4 @@
+import { afterJump } from "./sessionCreateIntent";
 import { objectStorageHasVaultSecret } from "../../lib/objectStorage";
 import type { Tab } from "../../types";
 import { type SessionConfig } from "../../lib/ipc";
@@ -60,7 +61,7 @@ export function createOpenAfterJumpPassword(controllerContext: OpenAfterJumpPass
       controllerContext.setPendingAuth({
         kind: "jump",
         ...missing,
-        onResolved: open,
+        onResolved: (authenticated) => open(afterJump(session, authenticated)),
       });
       return "awaiting-auth";
     }
@@ -78,7 +79,7 @@ export interface OpenQueuedSessionContext {
   awaitingManualAuthRef: import("react").RefObject<boolean>;
   setPendingAuth: import("react").Dispatch<import("react").SetStateAction<PendingAuth | null>>;
   openSftpTab: (session: SessionConfig, authMethod: string, authData: string | null) => void;
-  openLocalTab: (title?: string, sessionId?: string, terminalProfile?: TerminalProfile, localShell?: LocalShellSelection, initialCwd?: string, chatTabId?: string) => Promise<LocalLaunchOutcome>;
+  openLocalTab: (title?: string, sessionId?: string, terminalProfile?: TerminalProfile, localShell?: LocalShellSelection, initialCwd?: string, chatTabId?: string, source?: SessionConfig) => Promise<LocalLaunchOutcome>;
   openVncTab: (session: SessionConfig, password?: string) => void;
   openRdpTab: (session: SessionConfig, password?: string) => void;
   openFileSession: (session: SessionConfig) => void;
@@ -150,6 +151,7 @@ export function createOpenQueuedSession(controllerContext: OpenQueuedSessionCont
         session.id,
         getSessionTerminalProfile(session.options_json),
         localShellOverride ?? localShellSelectionFromSession(session),
+        undefined, undefined, session,
       );
     } else if (session.session_type === "VNC") {
       const { method, data } = resolveSessionAuth(session);

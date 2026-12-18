@@ -19,6 +19,7 @@ import { sftpWindowPaths } from "../../lib/sftpWindowState";
 
 
 export interface OpenDetachedSftpContext {
+  onFailure?: (tabId: string) => void;
   setStatusMessage: (message: string) => void;
 }
 
@@ -47,6 +48,7 @@ export function createOpenDetachedSftp(controllerContext: OpenDetachedSftpContex
       // disk for the rest of the run with no one waiting to consume them.
       void openSftpWindow(detachedSessionId, title).catch((err) => {
         clearDetachedHandoff(detachedSessionId);
+        controllerContext.onFailure?.(params.sessionId);
         controllerContext.setStatusMessage(tr("status.sftpWindowError", {
           error: err instanceof Error ? err.message : String(err),
         }));
@@ -61,6 +63,7 @@ export function createOpenDetachedSftp(controllerContext: OpenDetachedSftpContex
       // doesn't linger in localStorage waiting for a window that never
       // arrives.
       clearDetachedHandoff(detachedSessionId);
+      controllerContext.onFailure?.(params.sessionId);
       controllerContext.setStatusMessage(tr("status.sftpPopupBlocked"));
     }
   };
@@ -69,6 +72,7 @@ export function createOpenDetachedSftp(controllerContext: OpenDetachedSftpContex
 
 
 export interface OpenDetachedGenericWindowContext {
+  onFailure?: (tabId: string) => void;
   removeTab: (id: string) => void;
   setStatusMessage: (message: string) => void;
 }
@@ -98,6 +102,7 @@ export function createOpenDetachedGenericWindow(controllerContext: OpenDetachedG
           .catch((err) => {
             clearGenericHandoff(kind, detachedId);
             if (kind === "terminal") clearTerminalDetachPending(sourceTabId);
+            controllerContext.onFailure?.(sourceTabId);
             controllerContext.setStatusMessage(
               tr("status.detachWindowError", {
                 error: err instanceof Error ? err.message : String(err),
@@ -112,6 +117,7 @@ export function createOpenDetachedGenericWindow(controllerContext: OpenDetachedG
       if (!handle) {
         clearGenericHandoff(kind, detachedId);
         if (kind === "terminal") clearTerminalDetachPending(sourceTabId);
+        controllerContext.onFailure?.(sourceTabId);
         controllerContext.setStatusMessage(tr("status.detachPopupBlocked"));
         return;
       }
@@ -147,6 +153,7 @@ export function createOpenDetachedRdp(controllerContext: OpenDetachedRdpContext)
 
 
 export interface OpenDetachedVncContext {
+  onFailure?: (tabId: string) => void;
   openDetachedGenericWindow: <T>(kind: DetachedKind, sourceTabId: string, detachedId: string, payload: T, title: string) => void;
   setStatusMessage: (message: string) => void;
 }
@@ -180,6 +187,7 @@ export function createOpenDetachedVnc(controllerContext: OpenDetachedVncContext)
         controllerContext.openDetachedGenericWindow("vnc", tabId, detachedId, payload, title);
       }).catch((error) => {
         controllerContext.setStatusMessage(error instanceof Error ? error.message : String(error));
+      controllerContext.onFailure?.(tabId);
       });
     };
 }

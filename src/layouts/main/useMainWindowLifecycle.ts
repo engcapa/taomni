@@ -1,4 +1,4 @@
-import { useBookmarkWindows } from "./useBookmarkWindows";
+import { useBookmarkWindows, useDetachFailure } from "./useBookmarkWindows";
 import { useNotesWorkspaceNavigation } from "./useNotesWorkspaceNavigation";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { t as tr } from "../../lib/i18n";
@@ -37,9 +37,11 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
   const { layout } = context;
   const activeSideTab = useAppStore((state) => state.activeSideTab);
 
+  const { onFailure, retry } = useDetachFailure();
   const openDetachedSftp = useCallback(createOpenDetachedSftp({
+    onFailure,
     setStatusMessage: layout.setStatusMessage,
-  }), [layout.setStatusMessage]);
+  }), [layout.setStatusMessage, onFailure]);
 
   /**
    * Hand off the credentials of a non-SFTP tab to a new OS window and
@@ -49,10 +51,11 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
    */
   const openDetachedGenericWindow = useCallback(
     createOpenDetachedGenericWindow({
+      onFailure,
       removeTab: layout.removeTab,
       setStatusMessage: layout.setStatusMessage,
     }),
-    [layout.removeTab, layout.setStatusMessage],
+    [layout.removeTab, layout.setStatusMessage, onFailure],
   );
 
   const openDetachedRdp = useCallback(
@@ -64,10 +67,11 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
 
   const openDetachedVnc = useCallback(
     createOpenDetachedVnc({
+      onFailure,
       openDetachedGenericWindow,
       setStatusMessage: layout.setStatusMessage,
     }),
-    [openDetachedGenericWindow, layout.setStatusMessage],
+    [openDetachedGenericWindow, layout.setStatusMessage, onFailure],
   );
 
   const openDetachedTerminal = useCallback(
@@ -87,7 +91,7 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
     [openDetachedGenericWindow],
   );
 
-  useBookmarkWindows({ openDetachedTerminal, openDetachedRdp, openDetachedVnc, openDetachedDatabase, openDetachedSftp });
+  useBookmarkWindows({ openDetachedTerminal, openDetachedRdp, openDetachedVnc, openDetachedDatabase, openDetachedSftp }, retry);
 
   const handleDetachActiveTab = useCallback(createHandleDetachActiveTab({
     openDetachedTerminal,

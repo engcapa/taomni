@@ -3644,6 +3644,14 @@ controls:
   - id: test-result-summary
     selector: '[data-testid="session-test-result-summary"]'
     kind: display
+  - id: session-create-open
+    selector: '[data-testid="session-create-open"]'
+    kind: interactive
+    optional: true
+  - id: session-create-detached
+    selector: '[data-testid="session-create-detached"]'
+    kind: interactive
+    optional: true
   - id: save
     selector: '[data-testid="session-save"]'
     kind: interactive
