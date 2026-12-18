@@ -131,6 +131,34 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     expect(screen.queryByTestId("browser-module-install-prompt")).toBeNull();
   });
 
+  it.each(["same", "changed", "unknown"] as const)("handles a blank tab revision conflict with %s ownership", async (scenario) => {
+    const { host } = renderWorkspace();
+    await ready(host);
+    const original = useBrowserStore.getState().applyBrowserAction;
+    const attempts: (string | undefined)[] = [];
+    useBrowserStore.setState({
+      async applyBrowserAction(action, options) {
+        if (action.type !== "navigate") return original(action, options);
+        attempts.push(options?.requestId);
+        if (scenario === "unknown") throw new Error("lost reply");
+        const state = useBrowserStore.getState();
+        const revision = state.revision + 1;
+        useBrowserStore.setState({ revision, epoch: state.epoch + Number(scenario === "changed") });
+        return { accepted: false, revision };
+      },
+    });
+    try {
+      await act(async () => { await submitAddress(`${ORIGIN}/a`); });
+      expect(attempts).toHaveLength(scenario === "same" ? 2 : 1);
+      if (scenario === "same") {
+        expect(attempts[0]).toBeTruthy();
+        expect(attempts[1]).toBe(attempts[0]);
+      }
+    } finally {
+      useBrowserStore.setState({ applyBrowserAction: original });
+    }
+  });
+
   it("submits addresses, navigates, shows loading/ready state and keeps a committed address after blur", async () => {
     const { host } = renderWorkspace();
     await ready(host);

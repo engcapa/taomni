@@ -21,6 +21,7 @@ import {
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../../lib/settingsNavigation";
 import { onBrowserLibraryChange } from "./bookmarks";
 import { onBrowserUiEvent } from "./browserCommands";
+import { navigateFromAddress } from "./navigateFromAddress";
 
 export interface BrowserAddressBarProps {
   tab: BrowserTab;
@@ -62,6 +63,8 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
   const inputRef = useRef<HTMLInputElement>(null);
   const composingRef = useRef(false);
   const submittingRef = useRef(false);
+  const submission = useRef(0);
+  useEffect(() => () => { submission.current++; }, [tabId]);
   const pendingSelectRef = useRef(false);
   const selectionFrame = useRef<number | null>(null);
   const cancelSelection = useCallback(() => {
@@ -251,7 +254,8 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     useBrowserStore.getState().setAddressDraft(tabId, null);
     finishEditing();
     inputRef.current?.blur();
-    void runBrowserAction({ type: "navigate", tabId: tab.id, url });
+    const sequence = ++submission.current;
+    void navigateFromAddress(tab, url, () => sequence === submission.current);
     useBrowserStore.getState().requestPageFocus();
     void runBrowserAction({ type: "focus", target: "page", tabId: tab.id });
   };
@@ -328,6 +332,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
         placeholder={t("browser.addressPlaceholder")}
         value={focused ? draft : displayValue}
         onChange={(event) => {
+          submission.current++;
           cancelSelection();
           const value = event.target.value;
           setDraft(value);
