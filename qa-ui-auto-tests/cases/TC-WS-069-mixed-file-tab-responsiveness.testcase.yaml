@@ -25,6 +25,10 @@ timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-plain-files
+- seed_storage:
+    key: taomni.fileOpen.preferences.v1
+    value: '{"associations":{"txt":"workspace","md":"workspace","html":"workspace","log":"workspace","csv":"workspace","json":"workspace"}}'
+- reload_window: null
 - observe_language_startup: null
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
@@ -54,17 +58,17 @@ steps:
 - wait_for: '[data-testid="code-workspace-tree-root"]'
 - click: '[data-testid="code-workspace-tree-dir"][data-path="Documents"] [data-testid="code-workspace-tree-dir-arrow"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/notes.txt"]'
-- wait_for: '[data-testid="workspace-tab"][data-active="true"][data-tab-title="notes.txt"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"][data-active="true"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/service.log"]'
-- wait_for: '[data-testid="workspace-tab"][data-active="true"][data-tab-title="service.log"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/service.log"][data-active="true"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/budget.csv"]'
-- wait_for: '[data-testid="workspace-tab"][data-active="true"][data-tab-title="budget.csv"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/budget.csv"][data-active="true"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/records.json"]'
-- wait_for: '[data-testid="workspace-tab"][data-active="true"][data-tab-title="records.json"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/records.json"][data-active="true"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/long-records.json"]'
-- wait_for: '[data-testid="workspace-tab"][data-active="true"][data-tab-title="long-records.json"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/long-records.json"][data-active="true"]'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
     expected: ${fixture.workspace_notes_text}
     event: click
     label: initial-notes-tab
@@ -74,57 +78,57 @@ steps:
     value: Draft retained across ten file tab changes
 - assert_visible: '[data-testid="workspace-editor-save"]:enabled'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="service.log"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/service.log"]'
     expected: ${fixture.workspace_log_text}
     event: click
     label: switch-1-service-log
     require_highlight: false
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="budget.csv"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/budget.csv"]'
     expected: ${fixture.workspace_csv_text}
     event: click
     label: switch-1-budget-csv
     require_highlight: false
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="records.json"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/records.json"]'
     expected: ${fixture.workspace_json_text}
     event: click
     label: switch-1-records-json
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="long-records.json"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/long-records.json"]'
     expected: ${fixture.workspace_long_json_text}
     event: click
     label: switch-1-long-records-json
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
     expected: Draft retained across ten file tab changes
     event: click
     label: switch-1-notes-txt
     require_highlight: false
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="service.log"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/service.log"]'
     expected: ${fixture.workspace_log_text}
     event: click
     label: switch-2-service-log
     require_highlight: false
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="budget.csv"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/budget.csv"]'
     expected: ${fixture.workspace_csv_text}
     event: click
     label: switch-2-budget-csv
     require_highlight: false
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="records.json"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/records.json"]'
     expected: ${fixture.workspace_json_text}
     event: click
     label: switch-2-records-json
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="long-records.json"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/long-records.json"]'
     expected: ${fixture.workspace_long_json_text}
     event: click
     label: switch-2-long-records-json
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
     expected: Draft retained across ten file tab changes
     event: click
     label: switch-2-notes-txt
@@ -132,7 +136,7 @@ steps:
 - assert_visible: '[data-testid="workspace-editor-save"]:enabled'
 - click: '[data-testid="workspace-editor-save"]:enabled'
 - assert_visible: '[data-testid="workspace-editor-save"]:disabled'
-- click: '[data-testid="workspace-tab"][data-tab-title="notes.txt"] [data-testid="workspace-tab-close"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"] button[title="Close"]'
 - measure_workspace_file_open:
     selector: '[data-testid="code-workspace-tree-file"][data-path="Documents/notes.txt"]'
     expected: Draft retained across ten file tab changes
@@ -157,21 +161,19 @@ verification:
   - id: R1
     requirement: Ten consecutive real tab activations retain exact content, JSON highlighting, responsive frames and the dirty draft.
     actions:
-    - 4
-    - 7
-    - 8
+    - 6
     - 9
     - 10
+    - 11
     - 12
-    - 13
+    - 14
     - 15
     - 17
     - 19
     - 21
     - 23
-    - 24
+    - 25
     - 26
-    - 27
     - 28
     - 29
     - 30
@@ -180,10 +182,10 @@ verification:
     - 33
     - 34
     - 35
+    - 36
+    - 37
     results:
-    - 6
-    - 25
-    - 26
+    - 8
     - 27
     - 28
     - 29
@@ -194,67 +196,69 @@ verification:
     - 34
     - 35
     - 36
+    - 37
+    - 38
     checkpoints:
-    - step: 6
+    - step: 8
       expectation: "assert_language_startup:\n  commands:\n    sdk_get_registry:\n      equal: 0\n    sdk_analyze_workspace:\n      equal: 0\n    sdk_resolve_workspace:\n\
         \      equal: 0\n    lsp_detect_servers:\n      equal: 0\n    lsp_discover_java_bundles:\n      equal: 0\n    lsp_open_document:\n      equal: 0\n\
         \    lsp_document_status:\n      equal: 0\n  quiet_ms: 500"
-    - step: 25
+    - step: 27
       expectation: 'assert_visible: ''[data-testid="workspace-editor-save"]:enabled'''
-    - step: 26
+    - step: 28
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"service.log\"]'\n  expected: ${fixture.workspace_log_text}\n\
         \  event: click\n  label: switch-1-service-log\n  require_highlight: false"
-    - step: 27
+    - step: 29
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"budget.csv\"]'\n  expected: ${fixture.workspace_csv_text}\n\
         \  event: click\n  label: switch-1-budget-csv\n  require_highlight: false"
-    - step: 28
+    - step: 30
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"records.json\"]'\n  expected: ${fixture.workspace_json_text}\n\
         \  event: click\n  label: switch-1-records-json"
-    - step: 29
+    - step: 31
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"long-records.json\"]'\n  expected: ${fixture.workspace_long_json_text}\n\
         \  event: click\n  label: switch-1-long-records-json"
-    - step: 30
+    - step: 32
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: Draft retained\
         \ across ten file tab changes\n  event: click\n  label: switch-1-notes-txt\n  require_highlight: false"
-    - step: 31
+    - step: 33
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"service.log\"]'\n  expected: ${fixture.workspace_log_text}\n\
         \  event: click\n  label: switch-2-service-log\n  require_highlight: false"
-    - step: 32
+    - step: 34
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"budget.csv\"]'\n  expected: ${fixture.workspace_csv_text}\n\
         \  event: click\n  label: switch-2-budget-csv\n  require_highlight: false"
-    - step: 33
+    - step: 35
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"records.json\"]'\n  expected: ${fixture.workspace_json_text}\n\
         \  event: click\n  label: switch-2-records-json"
-    - step: 34
+    - step: 36
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"long-records.json\"]'\n  expected: ${fixture.workspace_long_json_text}\n\
         \  event: click\n  label: switch-2-long-records-json"
-    - step: 35
+    - step: 37
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: Draft retained\
         \ across ten file tab changes\n  event: click\n  label: switch-2-notes-txt\n  require_highlight: false"
-    - step: 36
+    - step: 38
       expectation: 'assert_visible: ''[data-testid="workspace-editor-save"]:enabled'''
   - id: R2
     requirement: Saving, closing and reopening retain the exact edited text; ordinary documents never start SDK/LSP discovery.
     actions:
-    - 37
     - 39
-    - 40
-    results:
-    - 38
-    - 40
     - 41
     - 42
+    results:
+    - 40
+    - 42
+    - 43
+    - 44
     checkpoints:
-    - step: 38
-      expectation: 'assert_visible: ''[data-testid="workspace-editor-save"]:disabled'''
     - step: 40
+      expectation: 'assert_visible: ''[data-testid="workspace-editor-save"]:disabled'''
+    - step: 42
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"Documents/notes.txt\"]'\n  expected:\
         \ Draft retained across ten file tab changes\n  event: dblclick\n  label: reopen-saved-draft\n  require_highlight: false"
-    - step: 41
+    - step: 43
       expectation: "assert_language_startup:\n  commands:\n    sdk_get_registry:\n      equal: 0\n    sdk_analyze_workspace:\n      equal: 0\n    sdk_resolve_workspace:\n\
         \      equal: 0\n    lsp_detect_servers:\n      equal: 0\n    lsp_discover_java_bundles:\n      equal: 0\n    lsp_open_document:\n      equal: 0\n\
         \    lsp_document_status:\n      equal: 0\n  quiet_ms: 500"
-    - step: 42
+    - step: 44
       expectation: 'assert_no_runtime_errors: null'
   visual:
   - check: Active documents remain readable.

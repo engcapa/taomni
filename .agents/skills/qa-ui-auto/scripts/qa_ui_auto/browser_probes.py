@@ -1,7 +1,7 @@
 """Observers and real OS input for the controlled browser origin fixture.
 
 Native mode reads the independent loopback origin/proxy JSONL log and dispatches
-real X11 pointer input at fixture-known page coordinates relative to the shell's
+real OS pointer input at fixture-known page coordinates relative to the shell's
 native-view slot.  Browser mode only reads the browser stub's request projection
 or clicks a stub DOM control; it never claims native network, identity, proxy or
 OS-input evidence.
@@ -444,12 +444,13 @@ def _native_click(ctx: Any, args: dict) -> str:
     target_name = args.get("native_target")
     if not isinstance(page, str) or not page or not isinstance(target_name, str) or not target_name:
         raise StepError("browser_site_click: native mode requires native_page and native_target")
-    if platform.system() != "Linux":
+    windows = platform.system() == "Windows"
+    if not windows and platform.system() != "Linux":
         raise StepError(
-            f"browser_site_click: real OS pointer input for native browser content is only implemented on Linux X11 "
+            f"browser_site_click: real OS pointer input for native browser content requires Windows or Linux X11 "
             f"(got {platform.system()}); remote DOM/testid lookup is unavailable by design"
         )
-    if not os.environ.get("DISPLAY") or os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland":
+    if not windows and (not os.environ.get("DISPLAY") or os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland"):
         raise StepError("browser_site_click: real OS pointer input requires a Linux X11 display")
     manifest = _require_native_manifest(ctx)
     targets = manifest.get("clickTargets", {}).get(page, {})
@@ -492,6 +493,8 @@ def _native_click(ctx: Any, args: dict) -> str:
     state = ctx.session.execute("return (" + NATIVE_PAGE_STATE_JS.strip() + ");")
     slot = state.get("slot") or {}
     viewport = state.get("viewport") or {}
+    if state.get("address") != address or state.get("status") not in (None, "ready"):
+        raise StepError("browser_site_click: controlled page changed before input")
     if state.get("phase") != "ready" or float(slot.get("width") or 0) <= 0 or float(slot.get("height") or 0) <= 0:
         raise StepError(f"browser_site_click: view slot changed before input: {state!r}")
     if int(slot["width"]) <= target["x"] or int(slot["height"]) <= target["y"]:
@@ -505,6 +508,9 @@ def _native_click(ctx: Any, args: dict) -> str:
     title = window.get("title")
     if not isinstance(title, str) or not title:
         raise StepError(f"browser_site_click: native window title unavailable: {window!r}")
+    if windows:
+        from .browser_windows_input import click_site
+        return click_site(ctx, title, state, page, target_name, target)
     window_id, pid = _owned_window(ctx.session.application, title)
     geometry = _window_geometry(window_id)
     vx = float(slot["x"]) + float(target["x"])

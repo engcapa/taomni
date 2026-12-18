@@ -169,6 +169,8 @@ async fn exit_app(app_handle: AppHandle, operation_id: Option<String>) -> Result
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
+    #[cfg(windows)]
+    webview_environment::prepare_qa_driver(&context.config().identifier);
     #[cfg(target_os = "linux")]
     screenshot::shortcut::prepare_portal_identity(&context.config().identifier);
     let builder = plugin::protocol::register_protocol(browser::local::register_protocol(

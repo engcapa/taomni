@@ -152,6 +152,21 @@ impl ObservationQueues {
         }
     }
 
+    /// A missing callback is distinct from unreadable or ambiguous evidence.
+    pub(crate) fn response_absent(
+        &self,
+        tab: &str,
+        key: &str,
+        started: u64,
+        window: Duration,
+    ) -> bool {
+        !self.responses.get(tab).is_some_and(|queue| {
+            queue.iter().any(|fact| {
+                fact.request_key == key && Self::fresh_before(fact.recorded_at_ms, started, window)
+            })
+        })
+    }
+
     fn unique_response(
         &mut self,
         tab: &str,

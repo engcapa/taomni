@@ -73,6 +73,14 @@ def _native_only(verb_name: str):
     return run
 
 
+@verb("browser_confirm_generic_leave")
+def step_confirm_generic_leave(ctx: StepContext, args: Any) -> None:
+    if args not in ("switch", "close"):
+        raise StepError("Expected switch or close")
+    if not getattr(ctx, "dry_run", False) and ctx.page.locator('[data-testid="browser-leave-dialog"]').is_visible():
+        raise StepError("The probing browser stub unexpectedly required a generic leave warning")
+
+
 @verb("browser_site_type")
 def step_browser_site_type(ctx: StepContext, args: Any) -> None:
     _native_only("browser_site_type")(ctx, args)

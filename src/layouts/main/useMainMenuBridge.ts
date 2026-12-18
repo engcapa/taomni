@@ -195,8 +195,13 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
         // publish a newly available claim during the same interaction in
         // which the user closes the last editor tab.
         const appState = useAppStore.getState();
+        const workspace = useWorkspacePlatformStore.getState().getWorkspace();
+        // The shared editor stays mounted after the last document closes.
+        // Consult its claim only on the empty canvas, never over a session.
         const currentActiveTabId = appState.activeSideTab === "workspaces"
-          ? activeWorkspaceRuntimeTabId(useWorkspacePlatformStore.getState().getWorkspace())
+          ? workspace && workspace.openTabs.length === 0
+            ? workspaceEditorRuntimeId(workspace)
+            : activeWorkspaceRuntimeTabId(workspace)
           : appState.activeSideTab === "sessions" ? appState.activeTabId : undefined;
         const registration = currentActiveTabId
           ? workspaceCommandRegistrationsRef.current[currentActiveTabId] ?? null

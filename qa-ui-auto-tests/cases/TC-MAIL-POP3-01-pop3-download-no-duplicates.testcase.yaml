@@ -119,7 +119,7 @@ steps:
 - dblclick: '[data-testid="mail-attachment-open"][data-name="policy.txt"]'
 - wait_for: '[data-testid="file-viewer"][data-readonly="true"]'
 - assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-readonly="true"]', remember: pop3-part, equals: '${fixture.file_open_mail_text}'}
-- click: '[data-testid="tab-item"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-readonly="true"]', state: detached}
 - assert_file_open_bytes: {remember: pop3-part, absent: true}
 - assert_no_runtime_errors: null

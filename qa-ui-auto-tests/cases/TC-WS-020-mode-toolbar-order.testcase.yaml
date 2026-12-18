@@ -89,6 +89,7 @@ steps:
     attribute: data-testid
     equals:
     - tools-toolbar-workspaces
+    - tab-more
     - global-search-trigger
     - tab-overview-trigger
 - assert_not_visible: '[data-testid="ptt-button"]'
@@ -155,7 +156,7 @@ verification:
     - step: 36
       expectation: '{"wait_for": "[data-testid=\"tools-empty-state\"]"}'
     - step: 37
-      expectation: '{"assert_items": {"selector": "[data-testid=\"platform-toolbar-actions\"] button", "attribute": "data-testid", "equals": ["tools-toolbar-workspaces", "global-search-trigger",
+      expectation: '{"assert_items": {"selector": "[data-testid=\"platform-toolbar-actions\"] button", "attribute": "data-testid", "equals": ["tools-toolbar-workspaces", "tab-more", "global-search-trigger",
         "tab-overview-trigger"]}}'
     - step: 40
       expectation: '{"assert_attribute": {"selector": "[data-testid=\"platform-toolbar-actions\"]", "name": "data-mode", "equals": "workspaces"}}'

@@ -27,6 +27,19 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_ERROR_STATUS_VALID_PROXY_AUTHENTICATION_REQUIRED,
 };
 
+/// WebView2 can mark an HTTP error document unsuccessful even though the
+/// server returned a response. Keep transport, policy and auth failures separate.
+pub(super) fn is_http_document(status: COREWEBVIEW2_WEB_ERROR_STATUS, code: i32) -> bool {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    (400..600).contains(&code)
+        && !matches!(code, 401 | 407)
+        && matches!(
+            status,
+            COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN
+                | COREWEBVIEW2_WEB_ERROR_STATUS_ERROR_HTTP_INVALID_SERVER_RESPONSE
+        )
+}
+
 /// Map Chromium's navigation-completed status to the shared load-failure
 /// classes; TLS failures are never downgraded or ignored.
 pub(super) fn map_web_error_status(status: COREWEBVIEW2_WEB_ERROR_STATUS) -> LoadFailureKind {
@@ -121,6 +134,24 @@ pub(super) fn classify_popup(uri: &str, user_initiated: bool) -> NewWindowVerdic
 mod tests {
     use super::*;
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
+
+    #[test]
+    fn error_documents_are_distinct_from_transport_and_auth_failures() {
+        let status = COREWEBVIEW2_WEB_ERROR_STATUS_ERROR_HTTP_INVALID_SERVER_RESPONSE;
+        assert!(is_http_document(status, 500));
+        assert!(is_http_document(COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN, 404));
+        for code in [0, 200, 401, 407, 600] {
+            assert!(!is_http_document(status, code));
+        }
+        for error in [
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT,
+            COREWEBVIEW2_WEB_ERROR_STATUS_VALID_PROXY_AUTHENTICATION_REQUIRED,
+        ] {
+            assert!(!is_http_document(error, 500));
+        }
+    }
 
     #[test]
     fn tls_and_timeout_statuses_map_to_distinct_failures() {
