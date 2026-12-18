@@ -738,6 +738,7 @@ TC-BROWSER-015: []
 TC-BROWSER-016: []
 # Native-only Linux/Windows detached-window system-close merge preserving existing IDs and a pinned blank tab.
 TC-BROWSER-019: []
+TC-BROWSER-020: []
 TC-BROWSER-018: []
 TC-TERM-LINKS-002: []
 TC-TERM-LINKS-003: []

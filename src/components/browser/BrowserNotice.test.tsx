@@ -57,3 +57,42 @@ describe("BrowserNoticeStack return-to-origin action", () => {
     expect(screen.queryByTestId("browser-notice-action")).toBeNull();
   });
 });
+
+describe("method-unknown new windows", () => {
+  function showNotice(includeSource: boolean) {
+    resetBrowserStoreForTests();
+    const active = {
+      id: "other", title: "Another site", kind: "web" as const, phase: "ready" as const,
+      committedUrl: "https://example.org/other", pendingUrl: null, navId: 3, order: 1,
+      pinned: false, canGoBack: true, canGoForward: false, zoom: 1,
+    };
+    const source = { ...active, id: "source", order: 0, committedUrl: "https://example.org/source" };
+    useBrowserStore.setState({
+      status: "ready",
+      snapshot: {
+        revision: 1, downloads: [], offers: [], decisions: [],
+        group: { id: "g", windowLabel: "main", activeTabId: active.id, tabs: includeSource ? [source, active] : [active] },
+      },
+      notices: [{ id: "n", tabId: source.id, code: "new-window-unknown", createdAt: 1 }],
+    });
+    render(<BrowserNoticeStack />);
+    return screen.getByTestId("browser-notice-action");
+  }
+
+  it("distinguishes unverified navigation from a POST and targets the original tab", () => {
+    const button = showNotice(true);
+    expect(screen.getByTestId("browser-notice")).toHaveTextContent("could not verify how this link opens");
+    expect(mocks.execute).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(mocks.execute).toHaveBeenCalledExactlyOnceWith("openInSystem", { source: "notice", tabId: "source" });
+  });
+
+  it("leaves the notification dismissible but never substitutes the active tab for a closed source", () => {
+    const button = showNotice(false);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(mocks.execute).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("browser-notice-dismiss"));
+    expect(screen.queryByTestId("browser-notice")).toBeNull();
+  });
+});

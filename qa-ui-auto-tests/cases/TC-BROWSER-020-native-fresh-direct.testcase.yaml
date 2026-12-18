@@ -1,0 +1,88 @@
+id: TC-BROWSER-020
+title: A fresh browser stays direct with a live application proxy and across restart
+modes: [native]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site, browser_system_proxy]
+tags: [p0, browser, native, proxy, network, regression]
+ui_standard: [UI-FRM-04, UI-FBK-04]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-020
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- click: '[data-search-id="app-proxy"] section > div > div:nth-child(2)'
+- wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_app_port}'}
+- wait: 0.5
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', value: 127.0.0.1}
+- wait: 1.8
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/probe-page?tag=fresh'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_site_requests: {path: /probe, tag: fresh, route: direct, at_least: 2, timeout_sec: 20}
+- assert_site_requests: {path: /probe-page, tag: fresh, role: proxy, count: 0}
+- assert_site_requests: {path: /probe, tag: fresh, role: proxy, count: 0}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_closed_port}'}
+- wait: 1.8
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- click: '[data-testid="side-tab-browser"]'
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Probe Page}
+- assert_site_requests: {path: /probe-page, tag: fresh, route: direct, count: 1}
+- assert_site_requests: {path: /probe, tag: fresh, route: direct, at_least: 4, timeout_sec: 15}
+- native_restart_app: {expect_generic_browser_leave: true, macos_browser_exit_count: 1}
+- wait_for: '[data-testid="sidebar-rail"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_closed_port}'}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: {selector: '[data-testid="browser-restore-card"]', timeout_sec: 20}
+- click: '[data-testid="browser-restore-dismiss"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/a?tag=restarted'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page A, timeout_sec: 20}
+- assert_site_requests: {path: /a, tag: restarted, route: direct, count: 1}
+- assert_site_requests: {path: /a, tag: restarted, role: proxy, count: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-05-direct
+    requirement: Changing the application proxy preserves the direct browser route and does not reload the live site.
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [3, 5, 7, 9, 11, 13, 15, 16, 20, 21, 23, 26]
+    checkpoints:
+    - {step: 6, expectation: The fresh mode is direct before any mode selection.}
+    - {step: 17, expectation: Periodic requests reach the origin directly.}
+    - {step: 18, expectation: No proxy handled the document.}
+    - {step: 19, expectation: No proxy handled the periodic requests.}
+    - {step: 22, expectation: The application proxy editor retained the configured listener.}
+    - {step: 25, expectation: Changing the application proxy does not require a page rebuild.}
+    - {step: 27, expectation: The original site is still available.}
+    - {step: 28, expectation: The document loaded only once.}
+    - {step: 29, expectation: Further direct requests reach the origin.}
+    results: [6, 17, 18, 19, 22, 25, 27, 28, 29]
+  - id: V-05-restart
+    requirement: The first fresh navigation after restart remains direct even with an unreachable application proxy.
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [30, 32, 33, 36, 38, 40, 41]
+    checkpoints:
+    - {step: 34, expectation: Direct mode is still selected.}
+    - {step: 35, expectation: The closed port survived restart.}
+    - {step: 42, expectation: The new document loads in the active tab.}
+    - {step: 43, expectation: The origin observes one direct request.}
+    - {step: 44, expectation: No proxy handled this navigation.}
+    - {step: 45, expectation: No runtime errors occurred.}
+    results: [34, 35, 42, 43, 44, 45]
+  native:
+  - {check: Network route and restart, method: automated, reason: Real proxy and origin logs and a native process restart are required.}
+  visual:
+  - {check: Route selection visibility, method: manual, reason: Inspect the browser proxy mode in both themes.}

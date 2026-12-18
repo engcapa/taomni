@@ -92,3 +92,52 @@ it("routes through link preferences and keeps a rejected URL open for retry", as
   expect(mocks.web).toHaveBeenCalledWith({ href: "https://example.org/(q)", source: "terminal", target: "default" });
   expect(close).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["Open in built-in browser", "internal"],
+  ["Open in system browser", "system"],
+])("keeps the explicit %s target across failure and retry", async (name, target) => {
+  const { search, close } = show();
+  mocks.web.mockResolvedValueOnce({ ok: false, error: "token=hidden" }).mockResolvedValueOnce({ ok: true });
+  fireEvent.change(search, { target: { value: "example" } });
+  fireEvent.click(screen.getByTestId("terminal-links-more"));
+  fireEvent.click(await screen.findByText(name));
+  expect(await screen.findByRole("alert")).not.toHaveTextContent("token=hidden");
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByTestId("terminal-links-retry"));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  const request = { source: "terminal", href: "https://example.org/(q)", target };
+  expect(mocks.web.mock.calls).toEqual([[request], [request]]);
+  expect(mocks.stat).not.toHaveBeenCalled();
+});
+
+it("returns from the keyboard menu to the original row and copies its source location", async () => {
+  const { close } = show();
+  const row = screen.getAllByRole("row")[0];
+  act(() => row.focus());
+  fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+  const action = await screen.findByText("Show full address");
+  fireEvent.keyDown(action, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByText("Show full address")).toBeNull());
+  expect(row).toHaveFocus();
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.keyDown(row, { key: "c", ctrlKey: true });
+  await screen.findByText("Copied 1");
+  expect(mocks.write).toHaveBeenCalledExactlyOnceWith("/work/src/a.ts:1:8");
+  expect(mocks.stat).not.toHaveBeenCalled();
+});
+
+it("does not dispatch a local stat or open for an unmapped Linux path", async () => {
+  const links = parseViewportTargets(["/home/person/notes.txt"], { cwd: null, remote: false, platform: "windows" });
+  const close = vi.fn();
+  render(<ViewportLinksDialog snapshot={{ id: "win", links, cwd: null, terminal: {} as Terminal }} close={close} />);
+  expect(screen.getByTestId("terminal-links-open")).toBeDisabled();
+  fireEvent.keyDown(screen.getByTestId("terminal-links-search"), { key: "Enter" });
+  await waitFor(() => expect(screen.getByTestId("terminal-links-copy")).toBeEnabled());
+  fireEvent.click(screen.getByTestId("terminal-links-copy"));
+  await screen.findByText("Copied 1");
+  expect(mocks.write).toHaveBeenCalledWith("/home/person/notes.txt");
+  expect(mocks.stat).not.toHaveBeenCalled();
+  expect(mocks.file).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
