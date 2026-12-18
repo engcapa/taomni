@@ -21,6 +21,38 @@ def _point(slot, viewport, target, width, height):
     return round(x * width / viewport["width"]), round(y * height / viewport["height"])
 
 
+def _activate(user, hwnd, current_thread):
+    """Give the verified QA window focus before any pointer events.
+
+    WebDriver and the application can have different Win32 input queues.
+    Keep the temporary attachment scoped to activation, as for native paste.
+    """
+    if user.GetForegroundWindow() == hwnd:
+        return
+    if user.IsIconic(hwnd):
+        user.ShowWindow(hwnd, 9)  # SW_RESTORE
+    target = user.GetWindowThreadProcessId(hwnd, None)
+    for _ in range(5):
+        foreground = user.GetForegroundWindow()
+        if foreground == hwnd:
+            return
+        owner = user.GetWindowThreadProcessId(foreground, None) if foreground else 0
+        attached = []
+        try:
+            for thread in (owner, target):
+                if thread and thread != current_thread and thread not in attached:
+                    if user.AttachThreadInput(current_thread, thread, True):
+                        attached.append(thread)
+            user.BringWindowToTop(hwnd)
+            user.SetForegroundWindow(hwnd)
+        finally:
+            for thread in reversed(attached):
+                user.AttachThreadInput(current_thread, thread, False)
+        time.sleep(0.1)
+    if user.GetForegroundWindow() != hwnd:
+        raise StepError("browser_site_click: Windows did not grant foreground to QA")
+
+
 def _window(user, application, title):
     # WebDriver may leave the owning shell behind another application.
     # Only request activation after checking both title and binary identity.
@@ -40,12 +72,12 @@ def _window(user, application, title):
     if len(windows) != 1:
         raise StepError(f"browser_site_click: expected one owned QA window, found {len(windows)}")
     hwnd, pid = windows[0]
-    if hwnd != user.GetForegroundWindow():
-        user.SetForegroundWindow(hwnd)
-        time.sleep(0.2)
-    if hwnd != user.GetForegroundWindow():
-        raise StepError("browser_site_click: Windows did not grant foreground to QA")
-    return _owner(user, hwnd, application, title)
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentThreadId.restype = wt.DWORD
+    _activate(user, hwnd, kernel.GetCurrentThreadId())
+    if _owner(user, hwnd, application, title) != (hwnd, pid):
+        raise StepError("browser_site_click: QA window ownership changed during activation")
+    return hwnd, pid
 
 
 def _owner(user, hwnd, application, title):
@@ -90,6 +122,11 @@ def click_site(ctx, title, state, page, target_name, target):
     user.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ct.c_int]
     user.IsWindowVisible.argtypes = [wt.HWND]
     user.SetForegroundWindow.argtypes = [wt.HWND]
+    user.BringWindowToTop.argtypes = [wt.HWND]
+    user.IsIconic.argtypes = [wt.HWND]
+    user.ShowWindow.argtypes = [wt.HWND, ct.c_int]
+    user.GetWindowThreadProcessId.restype = wt.DWORD
+    user.AttachThreadInput.argtypes = [wt.DWORD, wt.DWORD, wt.BOOL]
     user.GetParent.argtypes = [wt.HWND]
     user.IsChild.argtypes = [wt.HWND, wt.HWND]
     user.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ct.c_int]

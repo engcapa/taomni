@@ -5191,6 +5191,9 @@
                 }
               }
             },
+            "windows_point": {
+              "$ref": "#/$defs/step/properties/click_in_frame/properties/point"
+            },
             "macos_point": {
               "type": "object",
               "additionalProperties": false,

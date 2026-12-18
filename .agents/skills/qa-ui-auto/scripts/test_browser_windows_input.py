@@ -1,11 +1,48 @@
 import unittest
+from unittest.mock import Mock, call, patch
 
 from qa_ui_auto.browser_leave import validate
-from qa_ui_auto.browser_windows_input import _point
+from qa_ui_auto.browser_windows_input import _activate, _point
+from qa_ui_auto.native_extensions import _native_click_in_frame
 from qa_ui_auto.steps import StepError
 
 
 class BrowserInputTests(unittest.TestCase):
+    @patch("qa_ui_auto.browser_windows_input.time.sleep")
+    def test_foreground_activation_releases_both_queues_before_dispatch(self, _):
+        user = Mock()
+        user.GetForegroundWindow.side_effect = [30, 30, 10]
+        user.GetWindowThreadProcessId.side_effect = lambda hwnd, _: hwnd + 1
+        _activate(user, 10, 42)
+        self.assertEqual(user.AttachThreadInput.call_args_list, [
+            call(42, 31, True), call(42, 11, True),
+            call(42, 11, False), call(42, 31, False),
+        ])
+        user.SetForegroundWindow.assert_called_once_with(10)
+        user.mouse_event.assert_not_called()
+
+    @patch("qa_ui_auto.browser_windows_input.time.sleep")
+    def test_foreground_refusal_aborts_without_pointer_or_keyboard_input(self, _):
+        user = Mock()
+        user.GetForegroundWindow.return_value = 30
+        user.GetWindowThreadProcessId.return_value = 11
+        user.AttachThreadInput.return_value = False
+        with self.assertRaisesRegex(StepError, "foreground"):
+            _activate(user, 10, 42)
+        user.mouse_event.assert_not_called()
+        user.keybd_event.assert_not_called()
+
+    @patch("platform.system", return_value="Windows")
+    @patch("native_pointer.click_viewport_point")
+    def test_windows_opaque_frame_uses_the_fixture_relative_link_position(self, click, _):
+        ctx = Mock()
+        ctx.session.execute.return_value = dict(x=43, y=155, width=700, height=350)
+        _native_click_in_frame(ctx, {
+            "frame": '[data-testid="html-frame"]', "selector": "a",
+            "point": {"x": 210, "y": 120}, "windows_point": {"x": 160, "y": 107},
+        })
+        click.assert_called_once_with(ctx.session, 203, 262)
+
     def test_only_single_controlled_prompt_is_accepted(self):
         site = "http://127.0.0.1:9000"
         prompt = dict(intent="exit", sources=[site, site], count=1, other=False,
