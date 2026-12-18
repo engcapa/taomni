@@ -22,6 +22,7 @@ mod downloads;
 mod environment;
 mod handlers;
 mod ops;
+mod popup_probe;
 mod state;
 mod view;
 

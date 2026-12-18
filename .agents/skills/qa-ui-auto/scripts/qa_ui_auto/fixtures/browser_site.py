@@ -88,6 +88,10 @@ def _setup(ctx):
     os.environ["TAOMNI_QA_SYSTEM_URL_LOG"] = str(system_log.resolve())
     ctx.browser_site_previous_system_log = previous_system_log
 
+    if native and ctx.case_id == "TC-BROWSER-018":
+        ctx.browser_site_previous_popup_log = os.environ.get("TAOMNI_QA_POPUP_LOG")
+        os.environ["TAOMNI_QA_POPUP_LOG"] = str((ctx.case_dir / "popup-evidence.jsonl").resolve())
+
     if native:
         platform_workspace_root.setup(ctx)
     else:
@@ -217,6 +221,12 @@ def teardown(ctx):
             os.environ.pop("TAOMNI_QA_SYSTEM_URL_LOG", None)
         else:
             os.environ["TAOMNI_QA_SYSTEM_URL_LOG"] = previous_log
+    if hasattr(ctx, "browser_site_previous_popup_log"):
+        previous_popup_log = ctx.browser_site_previous_popup_log
+        if previous_popup_log is None:
+            os.environ.pop("TAOMNI_QA_POPUP_LOG", None)
+        else:
+            os.environ["TAOMNI_QA_POPUP_LOG"] = previous_popup_log
     if hasattr(ctx, "browser_site_previous_path"):
         os.environ["PATH"] = ctx.browser_site_previous_path
     if ctx.cfg["app"]["mode"] == "native":

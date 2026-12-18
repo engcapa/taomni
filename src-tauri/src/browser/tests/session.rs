@@ -633,7 +633,10 @@ fn new_tab_requests_from_driver_make_targeted_notices_and_tabs() {
         reason: "unknown-method".into(),
     });
     let events = h.events();
-    let notice = events.iter().find(|event| event.payload["kind"] == "notice").unwrap();
+    let notice = events
+        .iter()
+        .find(|event| event.payload["kind"] == "notice")
+        .unwrap();
     assert_eq!(notice.payload["delta"]["code"], "new-window-unknown");
     // An independent gesture GET popup opens a new tab in the same window.
     h.drive(DriverEvent::NewWindowRequest {

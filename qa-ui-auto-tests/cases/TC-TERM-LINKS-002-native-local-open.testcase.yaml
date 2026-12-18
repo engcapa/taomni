@@ -20,10 +20,17 @@ steps:
 - click: '[data-testid="terminal-context-links"]'
 - wait_for: '[data-testid="terminal-links-dialog"]'
 - assert_focus_on: '[data-testid="terminal-links-search"]'
+- fill: {selector: '[data-testid="terminal-links-search"]', value: zzz-no-target-415}
+- assert_disabled: '[data-testid="terminal-links-copy-all"]'
+- click: '[data-testid="terminal-links-no-match"] button'
+- assert_focus_on: '[data-testid="terminal-links-search"]'
+- assert_not_visible: '[data-testid="terminal-links-no-match"]'
 - click: '[data-testid="terminal-links-filter-file"]'
 - fill: {selector: '[data-testid="terminal-links-search"]', value: notes.txt}
 - wait_for: '[data-testid="terminal-links-row"][data-kind="file"]'
 - assert_count: {selector: '[data-testid="terminal-links-row"]', equal: 1}
+- click: '[data-testid="terminal-links-copy-all"]'
+- assert_text: {selector: '[data-testid="terminal-links-dialog"] [role="status"]', contains: Copied 1}
 - click: '[data-testid="terminal-links-row"] [data-testid="terminal-links-open"]'
 - wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
 - assert_items: {selector: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-line', equals: ['File open original', 'Second line', '中文', '']}
@@ -37,14 +44,18 @@ verification:
   - id: V-07
     requirement: 本地可视区列表去重并打开正确文件，保留终端与原始字节
     ui_standard: [UI-DLG-06, UI-PAT-05, UI-PNL-08]
-    actions: [3, 4, 6, 7, 8, 10, 11, 14, 15, 18, 22]
+    actions: [3, 4, 6, 7, 8, 10, 11, 14, 16, 19, 20, 23, 25, 29]
     checkpoints:
     - {step: 13, expectation: "初始焦点位于搜索框"}
-    - {step: 17, expectation: "相对写法合并为一个文件"}
-    - {step: 20, expectation: "编辑器显示受控文件的完整内容"}
-    - {step: 21, expectation: "读操作不改写文件"}
-    - {step: 23, expectation: "返回原终端，之前的输出还在"}
-    results: [13, 17, 20, 21, 23]
+    - {step: 15, expectation: "空结果禁止复制全部"}
+    - {step: 17, expectation: "重置筛选后焦点回到搜索框"}
+    - {step: 18, expectation: "清空条件后列表恢复"}
+    - {step: 22, expectation: "相对写法合并为一个文件"}
+    - {step: 24, expectation: "仅复制筛选出的目标，弹窗保持打开"}
+    - {step: 27, expectation: "编辑器显示受控文件的完整内容"}
+    - {step: 28, expectation: "读操作不改写文件"}
+    - {step: 30, expectation: "返回原终端，之前的输出还在"}
+    results: [13, 15, 17, 18, 22, 24, 27, 28, 30]
   visual:
   - {check: 界面和焦点, method: manual, reason: 核对文件类型、父目录和对齐的行操作。}
   native:

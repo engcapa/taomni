@@ -412,10 +412,22 @@ impl BrowserService {
                 opener,
             } => {
                 // A late event cannot borrow another group's active tab.
-                let Some(owner) = inner.session.tab_window(&tab_id) else { return };
-                let Some(group_id) = inner.session.tab_group_id(&tab_id) else { return };
+                let Some(owner) = inner.session.tab_window(&tab_id) else {
+                    return;
+                };
+                let Some(group_id) = inner.session.tab_group_id(&tab_id) else {
+                    return;
+                };
                 if !user_gesture || opener {
-                    self.push_notice(&mut inner, &owner, Some(&tab_id), "popup-blocked", Some("popup"), None, None);
+                    self.push_notice(
+                        &mut inner,
+                        &owner,
+                        Some(&tab_id),
+                        "popup-blocked",
+                        Some("popup"),
+                        None,
+                        None,
+                    );
                     drop(inner);
                     self.flush();
                     return;
@@ -473,7 +485,13 @@ impl BrowserService {
                 let app = self.app_handle();
                 // load_tab_view keeps the pending URL and a retryable failed tab on error.
                 let loaded = load_tab_view(&mut inner, app.as_ref(), &new_tab_id);
-                debug_assert!(loaded || inner.session.tab(&new_tab_id).is_some_and(|tab| tab.error.is_some()));
+                debug_assert!(
+                    loaded
+                        || inner
+                            .session
+                            .tab(&new_tab_id)
+                            .is_some_and(|tab| tab.error.is_some())
+                );
                 sync_visible_tab(&inner, &window, &group_id, Some(&new_tab_id));
                 self.push_snapshot(&mut inner, &window);
                 self.persist_checkpoint(&mut inner, &window);
@@ -521,7 +539,9 @@ impl BrowserService {
                 url,
                 reason,
             } => {
-                let Some(owner) = inner.session.tab_window(&tab_id) else { return };
+                let Some(owner) = inner.session.tab_window(&tab_id) else {
+                    return;
+                };
                 let safe_url = safe_notice_url(&url);
                 let code = new_window_blocked_code(&reason);
                 let detail = sanitize_detail(&reason, "popup");

@@ -438,6 +438,7 @@ pub(super) fn attach_handlers(
     {
         let inner = inner.clone();
         let tab = tab.to_string();
+        let probe = super::popup_probe::attach(&inner, webview);
         unsafe {
             webview
                 .add_NewWindowRequested(
@@ -448,11 +449,16 @@ pub(super) fn attach_handlers(
                         // Always suppress the engine window; Core owns tabs.
                         args.SetHandled(true)?;
                         let Some(sender) = sender else { return Ok(()) };
-                        if state::with_view(inner.id, &tab, |view| view.webview == sender) != Some(true) {
+                        if state::with_view(inner.id, &tab, |view| view.webview == sender)
+                            != Some(true)
+                        {
                             return Ok(());
                         }
                         let uri = take_uri(|ptr| args.Uri(ptr));
                         let user_initiated = bool_arg(|ptr| args.IsUserInitiated(ptr));
+                        if let Some(probe) = &probe {
+                            probe.requested(user_initiated);
+                        }
                         if inner.is_blocked() || !inner.route_configured() {
                             inner.emit(DriverEvent::NewWindowBlocked {
                                 tab_id: tab.clone(),
