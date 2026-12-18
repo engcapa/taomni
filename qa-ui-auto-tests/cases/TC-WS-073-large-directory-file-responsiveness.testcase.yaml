@@ -25,6 +25,12 @@ timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-directory-performance
+# These timings measure the Code Workspace editor. HTML previews now open
+# in Browser by default, while ordinary text can use the Notepad editor.
+- seed_storage:
+    key: taomni.fileOpen.preferences.v1
+    value: '{"associations":{"html":"workspace","txt":"workspace","json":"workspace"}}'
+- reload_window: null
 - observe_language_startup: null
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
@@ -58,7 +64,7 @@ steps:
     require_highlight: true
     require_editor_reuse: true
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/notes.txt"] [role="tab"]'
     expected: ${fixture.workspace_notes_text}
     event: click
     label: return-notes
@@ -68,21 +74,21 @@ steps:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     value: Public draft retained in the home workspace
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="page.html"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"] [role="tab"]'
     expected: ${fixture.workspace_html_text}
     event: click
     label: switch-html
     require_highlight: true
     require_editor_reuse: true
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="records.json"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/records.json"] [role="tab"]'
     expected: ${fixture.workspace_json_text}
     event: click
     label: switch-json
     require_highlight: true
     require_editor_reuse: true
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/notes.txt"] [role="tab"]'
     expected: Public draft retained in the home workspace
     event: click
     label: switch-draft
@@ -108,7 +114,7 @@ steps:
     quiet_ms: 1000
 - assert_no_runtime_errors: null
 - screenshot: workspace-tc-ws-073-file-activation.png
-- click: '[data-testid="workspace-tab"][data-tab-title="records.json"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/records.json"] [role="tab"]'
 - click: '[data-testid="workspace-file-editor"] .cm-content'
 - press:
     key: Mod+Home
@@ -165,7 +171,7 @@ steps:
       === true
     expect_truthy: true
 - assert_disabled: '[data-testid="workspace-editor-save"]'
-- click: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/notes.txt"] [role="tab"]'
 - assert_text:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     contains: Public draft retained in the home workspace
@@ -179,123 +185,123 @@ verification:
     requirement: Cold open and warm tab switches meet the unchanged budgets, reuse the editor after the first document, preserve exact public contents and
       dirty text, and avoid recursive project/SDK/LSP discovery for ordinary documents.
     actions:
-    - 4
     - 6
-    - 7
     - 8
     - 9
+    - 10
     - 11
-    - 16
-    results:
-    - 12
     - 13
+    - 18
+    results:
     - 14
     - 15
+    - 16
     - 17
-    - 18
     - 19
     - 20
     - 21
     - 22
+    - 23
+    - 24
     checkpoints:
-    - step: 12
+    - step: 14
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"Documents/notes.txt\"]'\n  expected:\
         \ ${fixture.workspace_notes_text}\n  event: dblclick\n  label: cold-notes\n  require_highlight: false\n  require_editor_reuse: false"
-    - step: 13
+    - step: 15
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"Documents/page.html\"]'\n  expected:\
         \ ${fixture.workspace_html_text}\n  event: dblclick\n  label: cold-html\n  require_highlight: true\n  require_editor_reuse: true"
-    - step: 14
+    - step: 16
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"Documents/records.json\"]'\n  expected:\
         \ ${fixture.workspace_json_text}\n  event: dblclick\n  label: cold-json\n  require_highlight: true\n  require_editor_reuse: true"
-    - step: 15
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: ${fixture.workspace_notes_text}\n\
-        \  event: click\n  label: return-notes\n  require_highlight: false\n  require_editor_reuse: true"
     - step: 17
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"page.html\"]'\n  expected: ${fixture.workspace_html_text}\n\
-        \  event: click\n  label: switch-html\n  require_highlight: true\n  require_editor_reuse: true"
-    - step: 18
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"records.json\"]'\n  expected: ${fixture.workspace_json_text}\n\
-        \  event: click\n  label: switch-json\n  require_highlight: true\n  require_editor_reuse: true"
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key$=\"/notes.txt\"] [role=\"tab\"]'\n  expected: ${fixture.workspace_notes_text}\n\
+        \  event: click\n  label: return-notes\n  require_highlight: false\n  require_editor_reuse: true"
     - step: 19
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: Public draft\
-        \ retained in the home workspace\n  event: click\n  label: switch-draft\n  require_highlight: false\n  require_editor_reuse: true"
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key$=\"/page.html\"] [role=\"tab\"]'\n  expected: ${fixture.workspace_html_text}\n\
+        \  event: click\n  label: switch-html\n  require_highlight: true\n  require_editor_reuse: true"
     - step: 20
-      expectation: 'assert_visible: ''[data-testid="workspace-editor-save"]:enabled'''
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key$=\"/records.json\"] [role=\"tab\"]'\n  expected: ${fixture.workspace_json_text}\n\
+        \  event: click\n  label: switch-json\n  require_highlight: true\n  require_editor_reuse: true"
     - step: 21
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-editor-tab-strip\"] [data-editor-tab-key$=\"/notes.txt\"] [role=\"tab\"]'\n  expected: Public draft\
+        \ retained in the home workspace\n  event: click\n  label: switch-draft\n  require_highlight: false\n  require_editor_reuse: true"
+    - step: 22
+      expectation: 'assert_visible: ''[data-testid="workspace-editor-save"]:enabled'''
+    - step: 23
       expectation: "assert_language_startup:\n  commands:\n    workspace_list_files_recursive:\n      equal: 0\n    sdk_get_registry:\n      equal: 0\n\
         \    sdk_analyze_workspace:\n      equal: 0\n    sdk_resolve_workspace:\n      equal: 0\n    lsp_detect_servers:\n      equal: 0\n    lsp_open_document:\n\
         \      equal: 0\n    workspace_execution_model:\n      equal: 0\n  quiet_ms: 1000"
-    - step: 22
+    - step: 24
       expectation: 'assert_no_runtime_errors: null'
   - id: R2
     requirement: Page navigation and selection use measured geometry through real keys and the Actions picker; clean JSON and
       the other dirty draft stay intact.
     actions:
-    - 24
-    - 25
     - 26
+    - 27
     - 28
     - 30
     - 32
     - 34
-    - 35
+    - 36
     - 37
-    - 38
+    - 39
     - 40
     - 42
-    - 46
+    - 44
+    - 48
     results:
-    - 27
     - 29
     - 31
     - 33
-    - 36
-    - 39
+    - 35
+    - 38
     - 41
     - 43
-    - 44
     - 45
+    - 46
     - 47
-    - 48
     - 49
+    - 50
+    - 51
     checkpoints:
-    - step: 27
+    - step: 29
       expectation: "eval_readonly:\n  expression: document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.head\
         \ === 0\n  expect_truthy: true"
-    - step: 29
+    - step: 31
       expectation: "eval_readonly:\n  expression: document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.head\
         \ > 0 && document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main.empty\n    === true\n  expect_truthy:\
         \ true"
-    - step: 31
+    - step: 33
       expectation: "eval_readonly:\n  expression: document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.head\
         \ === 0 && document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main.empty\n    === true\n  expect_truthy:\
         \ true"
-    - step: 33
+    - step: 35
       expectation: "eval_readonly:\n  expression: document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.anchor\
         \ === 0 && document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.head\n    > 0 && document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main.empty\
         \ === false\n  expect_truthy: true"
-    - step: 36
+    - step: 38
       expectation: "eval_readonly:\n  expression: document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.anchor\
         \ === document.querySelector('.cm-content')?.cmTile?.root?.view?.state.doc.length\n    && document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.head\
         \ < document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.anchor\n  expect_truthy: true"
-    - step: 39
-      expectation: 'wait_for: ''[data-testid="code-workspace-search-everywhere"] input[aria-label="Search actions"]'''
     - step: 41
-      expectation: 'wait_for: ''[data-testid="search-everywhere-shortcut-editor.pageDown"]'''
+      expectation: 'wait_for: ''[data-testid="code-workspace-search-everywhere"] input[aria-label="Search actions"]'''
     - step: 43
+      expectation: 'wait_for: ''[data-testid="search-everywhere-shortcut-editor.pageDown"]'''
+    - step: 45
       expectation: 'assert_not_visible: ''[data-testid="code-workspace-search-everywhere"]'''
-    - step: 44
+    - step: 46
       expectation: "eval_readonly:\n  expression: document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main?.head\
         \ > 0 && document.querySelector('.cm-content')?.cmTile?.root?.view?.state.selection.main.empty\n    === true\n  expect_truthy:\
         \ true"
-    - step: 45
-      expectation: 'assert_disabled: ''[data-testid="workspace-editor-save"]'''
     - step: 47
+      expectation: 'assert_disabled: ''[data-testid="workspace-editor-save"]'''
+    - step: 49
       expectation: "assert_text:\n  selector: '[data-testid=\"workspace-file-editor\"] .cm-content'\n  contains: Public draft\
         \ retained in the home workspace"
-    - step: 48
+    - step: 50
       expectation: 'assert_enabled: ''[data-testid="workspace-editor-save"]'''
-    - step: 49
+    - step: 51
       expectation: 'assert_no_runtime_errors: null'
   native:
   - check: Real home/disk reads and the packaged WebView frame timings.

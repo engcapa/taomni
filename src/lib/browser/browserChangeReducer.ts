@@ -237,7 +237,9 @@ export function reduceBrowserChange(current: BrowserProjection, change: BrowserC
     if (delta.navId < existing.navId) {
       return advanceOnly(current, change.revision);
     }
-    const tabs = sortTabs(current.snapshot.group.tabs.map((tab) => (tab.id === delta.id ? { ...tab, ...delta } : tab)));
+    // Both Core and the preview host send a full tab snapshot. Core omits
+    // cleared optional fields, including the error that hides a failed WebView.
+    const tabs = sortTabs(current.snapshot.group.tabs.map((tab) => (tab.id === delta.id ? delta : tab)));
     const snapshot: BrowserSnapshot = {
       ...current.snapshot,
       group: { ...current.snapshot.group, tabs },

@@ -16,6 +16,7 @@ from qa_ui_auto.testcase import discover
 
 ROOT = Path(__file__).resolve().parents[4]
 EXPECTED = {
+    "TC-BROWSER-008",
     "TC-NATIVE-CORE-001", "TC-TAOFFICE-203",
     "TC-IDE-C8-08-code-style-dialog-lifecycle-browser",
     "TC-WS-038", "TC-WS-039", "TC-WS-045", "TC-WS-051", "TC-WS-052",

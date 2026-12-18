@@ -185,7 +185,9 @@ steps:
 - switch_window:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 60
-- assert_visible: '[data-testid="browser-window"]'
+- wait_for:
+    selector: '[data-testid="browser-window"] [data-testid="browser-tab"][data-active="true"]'
+    timeout_sec: 15
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 4
@@ -250,7 +252,7 @@ steps:
 - wait_for: '[data-testid="browser-tab-menu-move-detached"]'
 - click: '[data-testid="browser-tab-menu-move-detached"]'
 - switch_window:
-    selector: '[data-testid="browser-window"]'
+    selector: '[data-testid="browser-window"] [data-testid="browser-tab"][data-active="true"]'
     timeout_sec: 60
 - wait_for: '[data-testid="browser-tab"][data-kind="local"]'
 - assert_count:
@@ -436,7 +438,7 @@ steps:
 - right_click: '[data-testid="browser-tab"]:nth-child(3)'
 - wait_for: '[data-testid="browser-tab-menu-pin"]'
 - click: '[data-testid="browser-tab-menu-pin"]'
-- wait_for: '[data-testid="browser-tab"]:nth-child(3)[data-pinned="true"]'
+- assert_visible: '[data-testid="browser-tab"]:nth-child(3)[data-phase="blank"][data-pinned="true"]'
 - assert_attribute:
     selector: '[data-testid="browser-tab"]:nth-child(3)'
     name: data-pinned

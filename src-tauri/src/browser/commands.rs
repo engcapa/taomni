@@ -152,8 +152,8 @@ pub async fn browser_exit_prepare(
         let runtime = &state.core.browser;
         runtime.sync_generation();
         let service = runtime.service();
-        // Exit may be the first browser command. The recheck needs a live
-        // event sink even when no browser window has ever acquired a lease.
+        // Exit can be the first browser command in a workspace-only session.
+        // Bind the event transport before sending any directed approval checks.
         service.attach_app(app);
         service.exit_prepare(&docs)
     })

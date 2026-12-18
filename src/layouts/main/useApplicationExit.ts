@@ -87,10 +87,12 @@ export function useApplicationExit(context: UseApplicationExitContext) {
             await finalizeBrowserExit();
             return;
           } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            const browserCheck = reason === "browser-exit-window-timeout" || reason === "browser-exit-stale";
             const retry = await confirmAppExit({
-              title: tr("exit.cleanupFailedTitle"),
-              message: tr("exit.cleanupFailedMessage", { error: String(error) }),
-              confirmLabel: tr("exit.retryCleanup"),
+              title: browserCheck ? tr("browser.exitCheckTitle") : tr("exit.cleanupFailedTitle"),
+              message: browserCheck ? tr("browser.exitCheckMessage") : tr("exit.cleanupFailedMessage", { error: reason }),
+              confirmLabel: browserCheck ? tr("browser.retryExit") : tr("exit.retryCleanup"),
               cancelLabel: tr("exit.cancelExit"),
               danger: true,
             });

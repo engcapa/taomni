@@ -120,17 +120,17 @@ steps:
     selector: '[data-testid="explorer-rename-input"]'
     key: Enter
 - dblclick: '[data-testid="explorer-file-row"][data-name="authored.html"]'
-- wait_for: '[data-testid="browser-tab"][data-active="true"][data-kind="local"]'
+- wait_for: '[data-testid="browser-tab"][data-kind="local"][data-active="true"]'
 - click: '[data-testid="html-mode-split"]'
-- wait_for: '[data-testid="viewer-editor"] .cm-content'
+- wait_for: '[data-testid="html-source"] .cm-content'
 - fill:
-    selector: '[data-testid="viewer-editor"] .cm-content'
+    selector: '[data-testid="html-source"] .cm-content'
     method: paste
     value: '<!doctype html><h1>Created HTML 中文</h1>
 
       '
 - assert_items:
-    selector: '[data-testid="viewer-editor"] .cm-line'
+    selector: '[data-testid="html-source"] .cm-line'
     equals:
     - <!doctype html><h1>Created HTML 中文</h1>
     - ''
@@ -143,10 +143,10 @@ steps:
 - click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="authored.html"]'
-- wait_for: '[data-testid="browser-tab"][data-active="true"][data-kind="local"]'
+- wait_for: '[data-testid="browser-tab"][data-kind="local"][data-active="true"]'
 - click: '[data-testid="html-mode-split"]'
 - assert_items:
-    selector: '[data-testid="viewer-editor"] .cm-line'
+    selector: '[data-testid="html-source"] .cm-line'
     equals:
     - <!doctype html><h1>Created HTML 中文</h1>
     - ''
@@ -345,9 +345,11 @@ verification:
     - 50
     - 52
     - 54
+    - 55
     - 56
     - 58
     - 61
+    - 62
     - 64
     - 65
     - 67

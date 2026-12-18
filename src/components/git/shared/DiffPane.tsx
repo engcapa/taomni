@@ -116,17 +116,21 @@ export function DiffPane({
           <span className="min-w-0 truncate px-3 leading-6 font-mono border-l border-[var(--taomni-divider)]" data-testid="workspace-diff-new-label">{sideLabels.new}</span>
         </div>
       ) : null}
-      <div className="flex-1 min-h-0 min-w-0">
-        <DiffViewer
-          pair={pair}
-          loading={pairLoading}
-          emptyLabel="Select a file to preview its diff"
-          onNormalizeLineEndings={onNormalizeLineEndings}
-          normalizeLineEndingsBusy={normalizeLineEndingsBusy}
-          worktreeEditable={worktreeEditable}
-          onSaveWorktree={onSaveWorktree}
-          repoRoot={repoRoot}
-        />
+      {/* WebKit can resolve a percentage height against the full diff inside
+          a flex item. Give the editor a definite viewport for local scrolling. */}
+      <div className="relative flex-1 min-h-0 min-w-0">
+        <div className="absolute inset-0">
+          <DiffViewer
+            pair={pair}
+            loading={pairLoading}
+            emptyLabel="Select a file to preview its diff"
+            onNormalizeLineEndings={onNormalizeLineEndings}
+            normalizeLineEndingsBusy={normalizeLineEndingsBusy}
+            worktreeEditable={worktreeEditable}
+            onSaveWorktree={onSaveWorktree}
+            repoRoot={repoRoot}
+          />
+        </div>
       </div>
     </div>
   );
