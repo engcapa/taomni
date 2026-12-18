@@ -11,6 +11,8 @@
 //! redirect downloads never issue a second request. Header values and cookies
 //! are never logged or exposed to the renderer.
 
+mod attachment;
+
 use super::super::super::download::classify::{
     self, DownloadMetadata, DownloadPlan, InterceptionFacts,
 };
@@ -111,6 +113,13 @@ fn response_header(
     headers: &ICoreWebView2HttpResponseHeaders,
     name: PCWSTR,
 ) -> Result<Option<String>, ()> {
+    // WebView2 returns a failing HRESULT for GetHeader on an absent
+    // optional header. Only a successful Contains(false) proves absence.
+    let mut present = windows::core::BOOL::default();
+    unsafe { headers.Contains(name, &mut present) }.map_err(|_| ())?;
+    if !present.as_bool() {
+        return Ok(None);
+    }
     let mut ptr = PWSTR::null();
     if unsafe { headers.GetHeader(name, &mut ptr) }.is_ok() {
         let value = webview2_com::take_pwstr(ptr);
@@ -338,7 +347,7 @@ pub(super) fn handle_download_starting(
     };
     let operation_content_disposition = {
         let raw = take_uri(|ptr| unsafe { operation.ContentDisposition(ptr) });
-        !raw.trim().is_empty()
+        raw.split(';').next().is_some_and(|kind| kind.trim().eq_ignore_ascii_case("attachment"))
     };
     let mut total = 0i64;
     let _ = unsafe { operation.TotalBytesToReceive(&mut total) };
@@ -519,11 +528,6 @@ fn on_retry(inner: &Arc<PlatformInner>, transfer_id: &str, step: u8) {
     let Some(mut entry) = entry else {
         return;
     };
-    if !response_chain_ready(&entry.tab, &entry.operation_key, entry.started_at_ms) {
-        // Response identity could not be read or is ambiguous: never offer or replay.
-        reject_pending(inner, entry, "unsupported-response");
-        return;
-    }
     // Cookies remained unproven at the deadline: keep the native response
     // engine-owned instead of risking an anonymous replay.
     if entry.cookies.is_none() {
@@ -619,7 +623,7 @@ fn observe(entry: &PendingDownload) -> Option<(InterceptionFacts, DownloadMetada
 }
 
 fn complete_pending(inner: &Arc<PlatformInner>, mut entry: PendingDownload) {
-    let Some((facts, metadata)) = observe(&entry) else {
+    let Some((facts, metadata)) = observe(&entry).or_else(|| attachment::capture(&entry)) else {
         reject_pending(inner, entry, "unsupported-response");
         return;
     };

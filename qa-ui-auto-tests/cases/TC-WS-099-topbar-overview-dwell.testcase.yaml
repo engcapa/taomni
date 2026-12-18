@@ -48,6 +48,7 @@ steps:
     attribute: data-testid
     equals:
     - tools-toolbar-workspaces
+    - tab-more
     - global-search-trigger
     - tab-overview-trigger
 - assert_not_visible: '[data-testid="toggle-right-sidebar"]'
@@ -89,7 +90,7 @@ steps:
 - wait_for: '[data-testid="markdown-editor"]'
 - click: '[data-testid="code-workspace-tree-dir"][data-path="src"] [data-testid="code-workspace-tree-dir-arrow"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="src/index.ts"]'
-- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] [data-testid="code-workspace-editor"] .cm-content'
 - click: '[data-testid="tab-overview-trigger"]'
 - wait_for: '[data-testid="tab-overview-search"]:focus'
 - eval_readonly:
@@ -110,7 +111,7 @@ steps:
     expect_truthy: true
 - click: '[data-testid="tab-overview-enlarged"]'
 - assert_not_visible: '[data-testid="tab-overview"]'
-- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] [data-testid="code-workspace-editor"] .cm-content'
 - screenshot: ws-099-topbar-overview-dwell.png
 - assert_no_runtime_errors: null
 verification:
@@ -144,7 +145,7 @@ verification:
     - step: 13
       expectation: Tools empty state renders after switching modes.
     - step: 14
-      expectation: '{"assert_items": {"selector": "[data-testid=\"platform-toolbar-actions\"] button", "attribute": "data-testid", "equals": ["tools-toolbar-workspaces", "global-search-trigger", "tab-overview-trigger"]}}'
+      expectation: '{"assert_items": {"selector": "[data-testid=\"platform-toolbar-actions\"] button", "attribute": "data-testid", "equals": ["tools-toolbar-workspaces", "tab-more", "global-search-trigger", "tab-overview-trigger"]}}'
     - step: 15
       expectation: '{"assert_not_visible": "[data-testid=\"toggle-right-sidebar\"]"}'
     - step: 17

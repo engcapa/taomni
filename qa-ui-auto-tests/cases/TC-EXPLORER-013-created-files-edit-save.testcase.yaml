@@ -120,7 +120,7 @@ steps:
     selector: '[data-testid="explorer-rename-input"]'
     key: Enter
 - dblclick: '[data-testid="explorer-file-row"][data-name="authored.html"]'
-- wait_for: '[data-testid="file-viewer"][data-kind="html"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-kind="local"]'
 - click: '[data-testid="html-mode-split"]'
 - wait_for: '[data-testid="viewer-editor"] .cm-content'
 - fill:
@@ -134,15 +134,16 @@ steps:
     equals:
     - <!doctype html><h1>Created HTML 中文</h1>
     - ''
-- click: '[data-testid="viewer-save"]'
+- click: '[data-testid="html-save-refresh"]'
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/authored.html
     equals: '<!doctype html><h1>Created HTML 中文</h1>
 
       '
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="authored.html"]'
-- wait_for: '[data-testid="file-viewer"][data-kind="html"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-kind="local"]'
 - click: '[data-testid="html-mode-split"]'
 - assert_items:
     selector: '[data-testid="viewer-editor"] .cm-line'
@@ -154,9 +155,10 @@ steps:
     equals: '<!doctype html><h1>Created HTML 中文</h1>
 
       '
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - assert_count:
-    selector: '[data-testid="file-viewer"]'
+    selector: '[data-testid="browser-tab"][data-kind="local"]'
     equal: 0
 - click: '[data-testid="explorer-cmd-new"]'
 - click: '[data-testid="explorer-new-typed-file"]'
@@ -343,35 +345,35 @@ verification:
     - 50
     - 52
     - 54
-    - 55
-    - 57
-    - 60
-    - 62
-    - 63
+    - 56
+    - 58
+    - 61
+    - 64
     - 65
-    - 66
     - 67
-    - 71
-    - 72
+    - 68
+    - 69
+    - 73
     - 74
     - 76
-    - 77
+    - 78
     - 79
-    - 80
+    - 81
     - 82
-    - 85
+    - 84
     - 87
-    - 88
+    - 89
     - 90
-    - 91
     - 92
-    - 96
-    - 97
-    - 100
-    - 101
+    - 93
+    - 94
+    - 98
+    - 99
+    - 102
     - 103
     - 105
-    - 109
+    - 107
+    - 111
     checkpoints:
     - step: 18
       expectation: Successful creation closes the dialog.
@@ -394,35 +396,35 @@ verification:
         auto-closing tags.
     - step: 53
       expectation: authored.html saves exactly the authored UTF-8 source.
-    - step: 58
-      expectation: Reopened authored.html editor contains every saved line including its trailing newline.
     - step: 59
+      expectation: Reopened authored.html editor contains every saved line including its trailing newline.
+    - step: 60
       expectation: Reopening authored.html leaves all bytes unchanged.
-    - step: 61
+    - step: 63
       expectation: Closing the saved file releases its viewer before the next creation.
-    - step: 69
+    - step: 71
       expectation: Successful creation closes the dialog.
-    - step: 70
+    - step: 72
       expectation: authored.svg exists with exactly zero bytes, independently read from VFS or native disk.
-    - step: 78
+    - step: 80
       expectation: authored.svg saves exactly the authored UTF-8 source.
-    - step: 83
+    - step: 85
       expectation: Reopened authored.svg editor contains every saved line including its trailing newline.
-    - step: 84
-      expectation: Reopening authored.svg leaves all bytes unchanged.
     - step: 86
+      expectation: Reopening authored.svg leaves all bytes unchanged.
+    - step: 88
       expectation: Closing the saved file releases its viewer before the next creation.
-    - step: 94
+    - step: 96
       expectation: Successful creation closes the dialog.
-    - step: 95
+    - step: 97
       expectation: authored.json exists with exactly zero bytes, independently read from VFS or native disk.
-    - step: 102
+    - step: 104
       expectation: authored.json saves exactly the authored UTF-8 source.
-    - step: 107
+    - step: 109
       expectation: Reopened authored.json editor contains every saved line including its trailing newline.
-    - step: 108
-      expectation: Reopening authored.json leaves all bytes unchanged.
     - step: 110
+      expectation: Reopening authored.json leaves all bytes unchanged.
+    - step: 112
       expectation: Closing the saved file releases its viewer before the next creation.
     results:
     - 18
@@ -435,57 +437,57 @@ verification:
     - 44
     - 51
     - 53
-    - 58
     - 59
-    - 61
-    - 69
-    - 70
-    - 78
-    - 83
-    - 84
+    - 60
+    - 63
+    - 71
+    - 72
+    - 80
+    - 85
     - 86
-    - 94
-    - 95
-    - 102
-    - 107
-    - 108
+    - 88
+    - 96
+    - 97
+    - 104
+    - 109
     - 110
+    - 112
   - id: R2
     requirement: New source files open in Code Workspace through Explorer’s Open with menu, save exact UTF-8 through the existing save command and survive renderer reload.
     actions:
-    - 112
-    - 113
+    - 114
     - 115
-    - 116
     - 117
-    - 122
-    - 123
+    - 118
+    - 119
     - 124
     - 125
+    - 126
     - 127
-    - 128
+    - 129
     - 130
-    - 131
+    - 132
+    - 133
     checkpoints:
-    - step: 120
+    - step: 122
       expectation: Successful creation closes the dialog.
-    - step: 121
+    - step: 123
       expectation: authored.ts exists with exactly zero bytes, independently read from VFS or native disk.
-    - step: 129
+    - step: 131
       expectation: Code Workspace save writes all authored TypeScript bytes to the created file.
-    - step: 133
-      expectation: Reload recovers the actual loose source file and exact saved text.
-    - step: 134
-      expectation: Code recovery does not replace or truncate the saved source.
     - step: 135
+      expectation: Reload recovers the actual loose source file and exact saved text.
+    - step: 136
+      expectation: Code recovery does not replace or truncate the saved source.
+    - step: 137
       expectation: All preceding creation/edit/lifecycle actions have no uncaught renderer errors.
     results:
-    - 120
-    - 121
-    - 129
-    - 133
-    - 134
+    - 122
+    - 123
+    - 131
     - 135
+    - 136
+    - 137
   visual:
   - check: New-file dialog and resulting editor/table layout.
     method: manual

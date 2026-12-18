@@ -63,7 +63,7 @@ steps:
     equals: panel-left-close
 - assert_visible: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-nav-tree"]'
 # Check the shared tab style in Explorer, then create two documents in the
-# independent Tao Notepad workspace to exercise its rename and move actions.
+# Explorer Notepad tabs to exercise its rename and move actions.
 - click: '[data-testid="explorer-tab-new-home"]'
 - wait_for: ':nth-match([data-testid="explorer-workspace-tab"][data-tab-type="file-browser"], 2)'
 - assert_count:
@@ -73,7 +73,7 @@ steps:
     selector: '[data-testid="explorer-workspace-tab"] [data-testid="tab-close"]'
     equal: 2
 - click: '[data-testid="explorer-tab-new-notepad"]'
-- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="notepad-workbench"]'
+- wait_for: '[data-testid="explorer-platform-view"] [data-testid="notepad-workbench"]'
 - click: '[data-testid="explorer-tab-new-notepad"]'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"]'
 - assert_count:
@@ -84,7 +84,7 @@ steps:
     min: 1
 - assert_count:
     selector: '[data-testid="explorer-workspace-tab"] [data-testid="tab-close"]'
-    equal: 2
+    equal: 4
 - right_click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"]'
 - wait_for: '[data-testid="context-menu"]'
 - assert_menu_items:
@@ -130,7 +130,7 @@ steps:
     equals: renamed-note
 # AC-6: activating a directory tab makes its file list visible for the
 # blank-dismiss regression (a rubber-band pointerdown used to swallow mousedown).
-- click: '[data-testid="side-tab-explorer"]'
+- click: ':nth-match([data-testid="explorer-workspace-tab"][data-tab-type="file-browser"], 1)'
 - assert_count:
     selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
     equal: 2
@@ -224,7 +224,7 @@ verification:
   - id: R3
     ui_standard: [UI-TAB-01, UI-TAB-03, UI-PNL-08]
     requirement: >-
-      Explorer and Tao Notepad show their own tabs with Sessions styling and close controls.
+      Explorer shows folder and Tao Notepad tabs with Sessions styling and close controls.
       The document tab menu keeps its ordering, Rename and Move to first while Explorer preserves both directory tabs.
     actions:
     - 21

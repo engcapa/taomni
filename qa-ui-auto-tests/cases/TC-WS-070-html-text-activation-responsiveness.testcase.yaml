@@ -26,6 +26,10 @@ timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-plain-files
+- seed_storage:
+    key: taomni.fileOpen.preferences.v1
+    value: '{"associations":{"txt":"workspace","md":"workspace","html":"workspace","log":"workspace","csv":"workspace","json":"workspace"}}'
+- reload_window: null
 - observe_language_startup: null
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
@@ -60,9 +64,9 @@ steps:
     event: dblclick
     label: cold-html
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: page.html
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/page.html"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
     selector: '[data-testid="code-workspace-tree-file"][data-path="Documents/report.txt"]'
     expected: ${fixture.workspace_report_text}
@@ -71,9 +75,9 @@ steps:
     require_highlight: false
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: report.txt
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/report.txt"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
     selector: '[data-testid="code-workspace-tree-file"][data-path="Documents/notes.txt"]'
     expected: ${fixture.workspace_notes_text}
@@ -82,75 +86,75 @@ steps:
     require_highlight: false
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: notes.txt
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="page.html"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/page.html"]'
     expected: ${fixture.workspace_html_text}
     event: click
     label: return-1-html
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: page.html
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/page.html"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="report.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/report.txt"]'
     expected: ${fixture.workspace_report_text}
     event: click
     label: return-1-text-704
     require_highlight: false
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: report.txt
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/report.txt"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
     expected: ${fixture.workspace_notes_text}
     event: click
     label: return-1-text-tiny
     require_highlight: false
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: notes.txt
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="page.html"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/page.html"]'
     expected: ${fixture.workspace_html_text}
     event: click
     label: return-2-html
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: page.html
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/page.html"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="report.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/report.txt"]'
     expected: ${fixture.workspace_report_text}
     event: click
     label: return-2-text-704
     require_highlight: false
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: report.txt
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/report.txt"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
     expected: ${fixture.workspace_notes_text}
     event: click
     label: return-2-text-tiny
     require_highlight: false
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: notes.txt
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
+    name: data-active
+    equals: 'true'
 - measure_workspace_file_open:
-    selector: '[data-testid="workspace-tab"][data-tab-title="notes.txt"]'
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
     expected: ${fixture.workspace_notes_text}
     event: click
     label: same-active-text-tab
@@ -164,9 +168,9 @@ steps:
     require_highlight: false
     require_editor_reuse: true
 - assert_attribute:
-    selector: '[data-testid="workspace-tab"][data-active="true"]'
-    name: data-tab-title
-    equals: notes.txt
+    selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":Documents/notes.txt"]'
+    name: data-active
+    equals: 'true'
 - assert_language_startup:
     commands:
       sdk_get_registry:
@@ -197,13 +201,12 @@ verification:
       without redundant activation work. After the first open, cold-opening another small file and switching tabs must retain the same actual
       editor without a loading/unmount cycle.
     actions:
-    - 4
-    - 7
-    - 8
+    - 6
     - 9
     - 10
+    - 11
     - 12
-    - 13
+    - 14
     - 15
     - 17
     - 19
@@ -213,87 +216,86 @@ verification:
     - 27
     - 29
     - 31
-    - 32
+    - 33
+    - 34
     checkpoints:
-    - step: 6
+    - step: 8
       expectation: "assert_language_startup:\n  commands:\n    sdk_get_registry:\n      equal: 0\n    sdk_analyze_workspace:\n      equal: 0\n\
         \    sdk_resolve_workspace:\n      equal: 0\n    lsp_detect_servers:\n      equal: 0\n    lsp_discover_java_bundles:\n      equal: 0\n\
         \    lsp_open_document:\n      equal: 0\n    lsp_document_status:\n      equal: 0\n  quiet_ms: 500"
-    - step: 13
+    - step: 15
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"Documents/page.html\"]'\n\
         \  expected: ${fixture.workspace_html_text}\n  event: dblclick\n  label: cold-html"
-    - step: 14
+    - step: 16
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
         \ page.html"
-    - step: 15
+    - step: 17
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"Documents/report.txt\"]'\n\
         \  expected: ${fixture.workspace_report_text}\n  event: dblclick\n  label: cold-text-704\n  require_highlight: false\n  require_editor_reuse:\
         \ true"
-    - step: 16
+    - step: 18
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
         \ report.txt"
-    - step: 17
+    - step: 19
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-tree-file\"][data-path=\"Documents/notes.txt\"]'\n\
         \  expected: ${fixture.workspace_notes_text}\n  event: dblclick\n  label: cold-text-tiny\n  require_highlight: false\n  require_editor_reuse:\
         \ true"
-    - step: 18
-      expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
-        \ notes.txt"
-    - step: 19
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"page.html\"]'\n  expected: ${fixture.workspace_html_text}\n\
-        \  event: click\n  label: return-1-html\n  require_editor_reuse: true"
     - step: 20
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
-        \ page.html"
+        \ notes.txt"
     - step: 21
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"report.txt\"]'\n  expected: ${fixture.workspace_report_text}\n\
-        \  event: click\n  label: return-1-text-704\n  require_highlight: false\n  require_editor_reuse: true"
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"page.html\"]'\n  expected: ${fixture.workspace_html_text}\n\
+        \  event: click\n  label: return-1-html\n  require_editor_reuse: true"
     - step: 22
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
-        \ report.txt"
+        \ page.html"
     - step: 23
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: ${fixture.workspace_notes_text}\n\
-        \  event: click\n  label: return-1-text-tiny\n  require_highlight: false\n  require_editor_reuse: true"
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"report.txt\"]'\n  expected: ${fixture.workspace_report_text}\n\
+        \  event: click\n  label: return-1-text-704\n  require_highlight: false\n  require_editor_reuse: true"
     - step: 24
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
-        \ notes.txt"
+        \ report.txt"
     - step: 25
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"page.html\"]'\n  expected: ${fixture.workspace_html_text}\n\
-        \  event: click\n  label: return-2-html\n  require_editor_reuse: true"
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: ${fixture.workspace_notes_text}\n\
+        \  event: click\n  label: return-1-text-tiny\n  require_highlight: false\n  require_editor_reuse: true"
     - step: 26
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
-        \ page.html"
+        \ notes.txt"
     - step: 27
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"report.txt\"]'\n  expected: ${fixture.workspace_report_text}\n\
-        \  event: click\n  label: return-2-text-704\n  require_highlight: false\n  require_editor_reuse: true"
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"page.html\"]'\n  expected: ${fixture.workspace_html_text}\n\
+        \  event: click\n  label: return-2-html\n  require_editor_reuse: true"
     - step: 28
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
-        \ report.txt"
+        \ page.html"
     - step: 29
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: ${fixture.workspace_notes_text}\n\
-        \  event: click\n  label: return-2-text-tiny\n  require_highlight: false\n  require_editor_reuse: true"
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"report.txt\"]'\n  expected: ${fixture.workspace_report_text}\n\
+        \  event: click\n  label: return-2-text-704\n  require_highlight: false\n  require_editor_reuse: true"
     - step: 30
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
-        \ notes.txt"
+        \ report.txt"
     - step: 31
       expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: ${fixture.workspace_notes_text}\n\
-        \  event: click\n  label: same-active-text-tab\n  require_highlight: false\n  require_editor_reuse: true"
+        \  event: click\n  label: return-2-text-tiny\n  require_highlight: false\n  require_editor_reuse: true"
     - step: 32
-      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-editor\"] .cm-content'\n  expected: ${fixture.workspace_notes_text}\n\
-        \  event: click\n  label: focus-active-text-editor\n  require_highlight: false\n  require_editor_reuse: true"
-    - step: 33
       expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
         \ notes.txt"
+    - step: 33
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"workspace-tab\"][data-tab-title=\"notes.txt\"]'\n  expected: ${fixture.workspace_notes_text}\n\
+        \  event: click\n  label: same-active-text-tab\n  require_highlight: false\n  require_editor_reuse: true"
     - step: 34
+      expectation: "measure_workspace_file_open:\n  selector: '[data-testid=\"code-workspace-editor\"] .cm-content'\n  expected: ${fixture.workspace_notes_text}\n\
+        \  event: click\n  label: focus-active-text-editor\n  require_highlight: false\n  require_editor_reuse: true"
+    - step: 35
+      expectation: "assert_attribute:\n  selector: '[data-testid=\"workspace-tab\"][data-active=\"true\"]'\n  name: data-tab-title\n  equals:\
+        \ notes.txt"
+    - step: 36
       expectation: "assert_language_startup:\n  commands:\n    sdk_get_registry:\n      equal: 0\n    sdk_analyze_workspace:\n      equal: 0\n\
         \    sdk_resolve_workspace:\n      equal: 0\n    lsp_detect_servers:\n      equal: 0\n    lsp_discover_java_bundles:\n      equal: 0\n\
         \    lsp_open_document:\n      equal: 0\n    lsp_document_status:\n      equal: 0\n  quiet_ms: 500"
-    - step: 35
+    - step: 37
       expectation: 'assert_no_runtime_errors: null'
     results:
-    - 6
-    - 13
-    - 14
+    - 8
     - 15
     - 16
     - 17
@@ -315,6 +317,8 @@ verification:
     - 33
     - 34
     - 35
+    - 36
+    - 37
   visual:
   - check: Active documents remain readable.
     method: manual

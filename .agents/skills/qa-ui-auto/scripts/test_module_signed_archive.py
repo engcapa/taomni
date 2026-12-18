@@ -36,6 +36,17 @@ ROOT = Path(__file__).resolve().parents[4]
 
 
 class OfficialModuleArtifactTests(unittest.TestCase):
+    def test_browser_mail_case_requires_native_signed_mail(self):
+        from qa_ui_auto.fixtures.module_signed_archive import setup_mail
+
+        ctx = SimpleNamespace(case_id="TC-BROWSER-012", cfg={"app": {"mode": "native"}})
+        with patch.dict(os.environ, QA_SIGNED_MAIL_ROOT=""):
+            with self.assertRaisesRegex(RuntimeError, "QA_SIGNED_MAIL_ROOT"):
+                setup_mail(ctx)
+            ctx.cfg["app"]["mode"] = "browser"
+            with self.assertRaisesRegex(RuntimeError, "native package verifier"):
+                setup_mail(ctx)
+
     def test_local_retained_restore_preserves_the_actual_module_revision(self):
         ctx = SimpleNamespace(case_id="TC-MODULES-104", cfg={})
         current, retained = "a" * 40, "b" * 40

@@ -25,7 +25,7 @@ steps:
 - click: '[data-testid="code-workspace-tree-dir"][data-path="src"] [data-testid="code-workspace-tree-dir-arrow"]'
 - wait_for: '[data-testid="code-workspace-tree-file"][data-path="src/index.ts"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="src/index.ts"]'
-- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] [data-testid="code-workspace-editor"] .cm-content'
 - click: '[data-testid="code-workspace-tree-root"]'
 - click: '[data-testid="code-workspace-tree-new"]'
 - wait_for: '[data-testid="code-workspace-tree-new-file"]'
@@ -35,7 +35,7 @@ steps:
     selector: '[data-testid="text-input-dialog-input"]'
     value: overview-medium-title.ts
 - click: '[data-testid="text-input-dialog-confirm"]'
-- wait_for: '[data-testid="workspace-file-editor"][data-path="overview-medium-title.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="overview-medium-title.ts"] [data-testid="code-workspace-editor"] .cm-content'
 - click: '[data-testid="code-workspace-tree-root"]'
 - click: '[data-testid="code-workspace-tree-new"]'
 - wait_for: '[data-testid="code-workspace-tree-new-file"]'
@@ -45,7 +45,7 @@ steps:
     selector: '[data-testid="text-input-dialog-input"]'
     value: overview-title-marquee-overflowing-three-column-card-header-width.ts
 - click: '[data-testid="text-input-dialog-confirm"]'
-- wait_for: '[data-testid="workspace-file-editor"][data-path="overview-title-marquee-overflowing-three-column-card-header-width.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="overview-title-marquee-overflowing-three-column-card-header-width.ts"] [data-testid="code-workspace-editor"] .cm-content'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="README.md"]'
 - wait_for: '[data-testid="markdown-editor"] .cm-content'
 - click: '[data-testid="tab-overview-trigger"]'
@@ -87,7 +87,7 @@ steps:
 - screenshot: overview-3col-marquee.png
 - click: '[data-testid="tab-overview-card-title"][data-overflowing="true"]'
 - assert_not_visible: '[data-testid="tab-overview"]'
-- wait_for: '[data-testid="workspace-file-editor"][data-path="overview-title-marquee-overflowing-three-column-card-header-width.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="overview-title-marquee-overflowing-three-column-card-header-width.ts"] [data-testid="code-workspace-editor"] .cm-content'
 - assert_no_runtime_errors: null
 - click: '[data-testid="tab-overview-trigger"]'
 - press: ArrowDown
@@ -98,7 +98,7 @@ steps:
 - wait_for: '[data-testid="tab-overview-card"]:nth-child(1):focus'
 - assert_visible: '[data-testid="tab-overview-card"]:nth-child(4)[data-active="true"]'
 - press: Escape
-- wait_for: '[data-testid="workspace-file-editor"][data-path="overview-title-marquee-overflowing-three-column-card-header-width.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="overview-title-marquee-overflowing-three-column-card-header-width.ts"] [data-testid="code-workspace-editor"] .cm-content'
 verification:
   review: reviewed
   requirements:
