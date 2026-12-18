@@ -157,6 +157,7 @@ steps:
     point:
       x: 210
       y: 120
+    macos_point: {x: 160, y: 107}
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_focus_on: '[data-testid="html-external-cancel"]'
 - assert_text:
@@ -180,6 +181,7 @@ steps:
     point:
       x: 210
       y: 120
+    macos_point: {x: 160, y: 107}
 - wait_for: '[data-testid="html-external-dialog"]'
 - click: '[data-testid="html-external-target-system"]'
 - click: '[data-testid="html-external-open"]'
@@ -195,8 +197,8 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
-- wait_for: '[data-testid="explorer-preview-open"]'
-- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-cmd-open"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
@@ -239,8 +241,8 @@ steps:
 - wait_for: '[data-testid="explorer-platform-view"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
-- wait_for: '[data-testid="explorer-preview-open"]'
-- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-cmd-open"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
@@ -285,8 +287,8 @@ steps:
 - wait_for: '[data-testid="explorer-platform-view"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
-- wait_for: '[data-testid="explorer-preview-open"]'
-- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-cmd-open"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
@@ -296,8 +298,8 @@ steps:
 - wait_for: '[data-testid="explorer-platform-view"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
 - click: '[data-testid="explorer-file-row"][data-name="batch.html"]'
-- wait_for: '[data-testid="explorer-preview-open"]'
-- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-cmd-open"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
@@ -429,8 +431,8 @@ steps:
 - wait_for: '[data-testid="explorer-platform-view"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
-- wait_for: '[data-testid="explorer-preview-open"]'
-- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-cmd-open"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:

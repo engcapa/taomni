@@ -17,10 +17,13 @@ for (let i=0; i<apps.count; i++) {
 }
 if (owners.length!==1) throw new Error("No unique process for the QA executable");
 const events = Application("System Events");
+// Calling a JXA collection can re-resolve its results by application
+// name. Keep every element indexed below the PID-scoped process instead.
+const indexed = (collection) => Array.from({length: collection.length}, (_, i) => collection[i]);
 const process = events.processes.whose({unixId:owners[0]})[0];
 process.frontmost = true;
 const candidates=[];
-for (const window of process.windows()) {
+for (const window of indexed(process.windows)) {
   if (window.subrole()!=="AXStandardWindow") continue;
   const nodes=[window];
   for (let depth=0,start=0; depth<8; depth++) {
@@ -38,7 +41,7 @@ for (const window of process.windows()) {
         // descendants costs an accessibility round trip per node on every key.
         continue;
       }
-      try { nodes.push(...node.uiElements()); } catch (_) { }
+      try { nodes.push(...indexed(node.uiElements)); } catch (_) { }
     }
     start=end;
   }
@@ -85,6 +88,7 @@ if (action === "hover") {
     events.keyCode(120); // F2 commits the draw.io label.
   }
 } else {
+  if (!process.frontmost()) throw new Error("The QA window lost pointer focus");
   const down=$.CGEventCreateMouseEvent(null,1,point,0);
   const up=$.CGEventCreateMouseEvent(null,2,point,0);
   if(!down||!up)throw new Error("CoreGraphics mouse event unavailable; Accessibility/input permission required");

@@ -6,6 +6,9 @@
 
 use super::delegates::{DownloadDelegate, NavigationDelegate, UiDelegate};
 use objc2::rc::Retained;
+use objc2_foundation::{
+    NSKeyValueObservingOptions, NSObjectNSKeyValueObserverRegistration, NSString,
+};
 use objc2_web_kit::{WKWebView, WKWebsiteDataStore};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -25,6 +28,7 @@ pub(super) struct ViewRuntime {
     pub blocked_nav: bool,
     pub failed_load: bool,
     pub last_title: String,
+    pub find_request: Option<std::rc::Rc<()>>,
 }
 
 impl ViewRuntime {
@@ -37,6 +41,7 @@ impl ViewRuntime {
             blocked_nav: false,
             failed_load: false,
             last_title: String::new(),
+            find_request: None,
         }
     }
 }
@@ -51,6 +56,35 @@ pub(super) struct ViewEntry {
     pub ui_delegate: Retained<UiDelegate>,
     pub download_delegate: Retained<DownloadDelegate>,
     pub runtime: ViewRuntime,
+}
+
+const PAGE_KEYS: [&str; 2] = ["title", "URL"];
+
+impl ViewEntry {
+    pub fn observe_page(&self) {
+        for key in PAGE_KEYS {
+            // The entry owns both objects until Drop unregisters this delegate.
+            unsafe {
+                self.webview.addObserver_forKeyPath_options_context(
+                    &self.navigation_delegate,
+                    &NSString::from_str(key),
+                    NSKeyValueObservingOptions::empty(),
+                    std::ptr::null_mut(),
+                );
+            }
+        }
+    }
+}
+
+impl Drop for ViewEntry {
+    fn drop(&mut self) {
+        for key in PAGE_KEYS {
+            unsafe {
+                self.webview
+                    .removeObserver_forKeyPath(&self.navigation_delegate, &NSString::from_str(key));
+            }
+        }
+    }
 }
 
 #[derive(Clone)]

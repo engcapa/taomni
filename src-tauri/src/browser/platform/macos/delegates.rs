@@ -155,7 +155,18 @@ fn fail_event(inner: &Arc<PlatformInner>, tab: &str, webview: &WKWebView, error:
     })
     .unwrap_or(false);
     let mapped = map_ns_error(error, blocked, inner.route_is_proxy());
-    let mut url = webview_url(webview);
+    // During provisional failures WKWebView.URL can be nil or refer to the
+    // previous document. Preserve the validated failing target for Retry.
+    let mut url = error
+        .userInfo()
+        .objectForKey(unsafe { objc2_foundation::NSURLErrorFailingURLStringErrorKey })
+        .and_then(|value| {
+            value
+                .downcast_ref::<NSString>()
+                .map(|text| text.to_string())
+        })
+        .and_then(|target| decide::validate_target_url(&target).ok())
+        .unwrap_or_else(|| webview_url(webview));
     if decide::validate_target_url(&url).is_err() {
         url =
             state::with_view(inner.id, tab, |entry| entry.runtime.uri.clone()).unwrap_or_default();
@@ -186,6 +197,35 @@ define_class!(
 
     unsafe impl NSObjectProtocol for NavigationDelegate {}
 
+    impl NavigationDelegate {
+        // WKWebView publishes title and same-document URL changes separately
+        // from navigation callbacks, including after didFinishNavigation.
+        #[unsafe(method(observeValueForKeyPath:ofObject:change:context:))]
+        fn observe_page(
+            &self,
+            _key: &NSString,
+            view: &WKWebView,
+            _change: &NSObject,
+            _context: *mut std::ffi::c_void,
+        ) {
+            let inner = self.ivars().inner.clone();
+            let tab = self.ivars().tab_id.clone();
+            let identity = view as *const WKWebView as usize;
+            // KVO may fire inside a view mutation. Read current properties
+            // after it returns, provided this is still the registered view.
+            dispatch2::DispatchQueue::main().exec_async(move || {
+                let current = state::with_view(inner.id, &tab, |entry| {
+                    (!entry.runtime.crashed && !entry.runtime.failed_load
+                        && Retained::as_ptr(&entry.webview) as usize == identity)
+                        .then(|| entry.webview.clone())
+                }).flatten();
+                if let Some(view) = current {
+                    refresh_page(&inner, &tab, &view);
+                }
+            });
+        }
+    }
+
     unsafe impl WKNavigationDelegate for NavigationDelegate {
         #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
         fn navigation_policy(
@@ -212,6 +252,7 @@ define_class!(
             let inner = self.ivars().inner.clone();
             let tab = self.ivars().tab_id.clone();
             let (url, method, gesture) = state::with_view(inner.id, &tab, |entry| {
+                entry.runtime.find_request = None;
                 let pending = entry.runtime.pending_nav.take();
                 entry.runtime.failed_load = false;
                 (
@@ -344,6 +385,31 @@ define_class!(
         }
     }
 );
+
+fn refresh_page(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebView) {
+    if unsafe { view.isLoading() } {
+        return;
+    }
+    let Ok(url) = decide::validate_target_url(&webview_url(view)) else {
+        return;
+    };
+    let changed = state::with_view(inner.id, tab, |entry| {
+        if entry.runtime.uri == url || entry.runtime.pending_nav.is_some() {
+            return false;
+        }
+        entry.runtime.uri = url.clone();
+        true
+    });
+    if changed == Some(true) {
+        inner.emit(DriverEvent::UriChanged {
+            tab_id: tab.to_string(),
+            url,
+            is_main_frame: true,
+        });
+        emit_history(inner, tab, view);
+    }
+    emit_title(inner, tab, view);
+}
 
 impl NavigationDelegate {
     pub(super) fn new(

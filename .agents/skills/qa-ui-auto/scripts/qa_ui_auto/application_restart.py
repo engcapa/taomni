@@ -13,11 +13,12 @@ from .steps import StepError
 def restart_application(ctx, args):
     expected = None
     browser_origin = None
+    sources = None
     preserve_dirty_drafts = False
     verify_mode_lease = False
     if args is not None:
         if (not isinstance(args, dict) or not args
-                or not set(args) <= {"expect_generic_browser_leave", "expect_exit_confirmation", "preserve_dirty_drafts", "verify_mode_lease"}):
+                or not set(args) <= {"macos_browser_exit_count", "expect_generic_browser_leave", "expect_exit_confirmation", "preserve_dirty_drafts", "verify_mode_lease"}):
             raise StepError("native_restart_app: expected exit, draft retention or mode lease options")
         if "preserve_dirty_drafts" in args:
             if args["preserve_dirty_drafts"] is not True:
@@ -33,6 +34,14 @@ def restart_application(ctx, args):
             if platform.system() != "Linux":
                 from .browser_leave import controlled_origin
                 browser_origin = controlled_origin(ctx)
+        if "macos_browser_exit_count" in args:
+            count = args["macos_browser_exit_count"]
+            if type(count) is not int or not 1 <= count <= 100:
+                raise StepError("macos_browser_exit_count requires a positive browser tab count")
+            if platform.system() == "Darwin":
+                from .browser_leave import controlled_origin
+                browser_origin = browser_origin or controlled_origin(ctx)
+                sources = [browser_origin] * count
         if "expect_exit_confirmation" in args:
             try:
                 expected = validate_exit_confirmation(args["expect_exit_confirmation"])
@@ -49,6 +58,8 @@ def restart_application(ctx, args):
             options = {"expect_exit_confirmation": expected} if expected is not None else {}
             if browser_origin:
                 options["browser_origin"] = browser_origin
+            if sources is not None:
+                options["browser_exit_sources"] = sources
             if preserve_dirty_drafts:
                 options["preserve_dirty_drafts"] = True
             if verify_mode_lease:

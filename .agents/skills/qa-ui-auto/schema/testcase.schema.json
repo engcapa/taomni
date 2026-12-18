@@ -597,6 +597,16 @@
             }
           }
         },
+        "activate_app_menu": {
+          "type": "object",
+          "required": ["submenu", "item", "macos_action"],
+          "properties": {
+            "submenu": { "type": "string", "pattern": "^[A-Za-z0-9_:-]+$" },
+            "item": { "type": "string", "pattern": "^[A-Za-z0-9_:-]+$" },
+            "macos_action": { "type": "string", "pattern": "^[A-Za-z0-9_:-]+$" }
+          },
+          "additionalProperties": false
+        },
         "native_about": {
           "type": "null"
         },
@@ -4265,6 +4275,12 @@
                     }
                   }
                 },
+                "macos_browser_exit_count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "description": "Require a generic exit warning with this many current browser_site origins on the macOS QA bridge."
+                },
                 "preserve_dirty_drafts": {
                   "const": true,
                   "description": "Explicitly approve the viewer close dialog's Keep draft action before a native cold restart."
@@ -5025,7 +5041,7 @@
             "dialog",
             "click"
           ],
-          "description": "Native-only: on the listed platforms the dialog must appear and `click` answers it; elsewhere it must stay absent.",
+          "description": "On the listed native platforms the dialog must appear and click answers it. The dialog must stay absent in browser mode and on other native platforms.",
           "properties": {
             "platforms": {
               "type": "array",
@@ -5160,6 +5176,22 @@
               "minLength": 1
             },
             "point": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              }
+            },
+            "macos_point": {
               "type": "object",
               "additionalProperties": false,
               "required": [

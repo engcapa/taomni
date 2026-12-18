@@ -17092,6 +17092,9 @@ controls:
   - id: explorer-preview-metadata
     selector: '[data-testid="explorer-preview-metadata"]'
     kind: display
+  - id: explorer-cmd-open
+    selector: '[data-testid="explorer-cmd-open"]'
+    kind: interactive
   - id: explorer-preview-open
     selector: '[data-testid="explorer-preview-open"]'
     kind: interactive

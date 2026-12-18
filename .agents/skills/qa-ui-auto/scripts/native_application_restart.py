@@ -121,6 +121,7 @@ def close_application_window(session, timeout: float = 15,
                              processes: dict[int, str] | None = None, *,
                              expect_exit_confirmation: ExitConfirmation | None = None,
                              browser_origin: str | None = None,
+                             browser_exit_sources: list[str] | None = None,
                              preserve_dirty_drafts: bool = False) -> dict | None:
     """Use the production close path before releasing the owned driver tree.
 
@@ -140,6 +141,10 @@ def close_application_window(session, timeout: float = 15,
     confirmation = None
     draft_confirmation = None
     browser_confirmation = None
+    if browser_exit_sources is not None:
+        if not browser_exit_sources or session.transport != "macOS WKWebView bridge":
+            raise RuntimeError("Expected macOS browser exit sources on the owned bridge")
+        browser_origin = browser_origin or browser_exit_sources[0]
     if browser_origin:
         from qa_ui_auto import browser_leave
         if session.execute(browser_leave.OBSERVE) is not None:
@@ -253,6 +258,8 @@ def close_application_window(session, timeout: float = 15,
                     raise RuntimeError("QA application showed another confirmation after the exit confirmation")
             else:
                 if kind == "browser":
+                    if browser_exit_sources is not None and dialog.get("sources") != browser_exit_sources:
+                        raise RuntimeError("Unexpected browser leave source list")
                     browser_leave.validate(dialog, "exit", browser_origin)
                     selector = browser_leave.SELECTOR
                 elif kind == "exit":
@@ -303,6 +310,7 @@ def close_application_window(session, timeout: float = 15,
 def restart_owned_application(driver, session, *,
                               expect_exit_confirmation: ExitConfirmation | None = None,
                              browser_origin: str | None = None,
+                             browser_exit_sources: list[str] | None = None,
                               preserve_dirty_drafts: bool = False,
                               before_relaunch: Callable[[], None] | None = None) -> dict:
     deadline = session.deadline
@@ -319,6 +327,7 @@ def restart_owned_application(driver, session, *,
         close_observation = close_application_window(session, processes=processes,
             expect_exit_confirmation=expect_exit_confirmation,
             browser_origin=browser_origin,
+            browser_exit_sources=browser_exit_sources,
             preserve_dirty_drafts=preserve_dirty_drafts)
         observation["native_close"] = close_observation
         # The WebView has closed normally. Release transport/ownership without
@@ -380,6 +389,8 @@ def restart_owned_application(driver, session, *,
     observation["stage"] = "complete"
     if "exit_confirmation" in observation:
         observation["exit_confirmation"]["status"] = "verified"
+    if "browser_leave" in observation:
+        observation["browser_leave"]["status"] = "verified"
     if "viewer_close" in observation:
         observation["viewer_close"]["status"] = "verified"
     return {"application": application, "before_session": before,
@@ -387,6 +398,7 @@ def restart_owned_application(driver, session, *,
             "shutdown": "application-window-close",
             "native_shutdown": observation["native_shutdown"],
             **({"exit_confirmation": observation["exit_confirmation"]} if "exit_confirmation" in observation else {}),
+            **({"browser_leave": observation["browser_leave"]} if "browser_leave" in observation else {}),
             **({"viewer_close": observation["viewer_close"]} if "viewer_close" in observation else {}),
             **({"driver_port_release": observation["driver_port_release"]} if observation["driver_port_release"] else {}),
             **({"before_owner_pid": before_owner, "after_owner_pid": after_owner} if macos_bridge else {}),

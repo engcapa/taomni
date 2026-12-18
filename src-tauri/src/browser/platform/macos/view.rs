@@ -268,6 +268,7 @@ pub(super) fn ensure_view_main(
         download_delegate: download,
         runtime: ViewRuntime::new(zoom),
     };
+    entry.observe_page();
     state::insert_view(inner.id, entry);
     inner
         .view_count

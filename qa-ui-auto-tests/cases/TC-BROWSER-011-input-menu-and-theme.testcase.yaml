@@ -1,6 +1,6 @@
 id: TC-BROWSER-011
 title: Browser keyboard shortcuts, layered Escape, overflow zoom and two-theme chrome
-description: 'AC-11. In the browser surface: Ctrl+T adds a tab, Ctrl+Tab cycles back to the first page, Ctrl+W closes the active tab, Ctrl+F opens
+description: 'AC-11. In the browser surface (use Command on macOS except for Ctrl+Tab): Ctrl+T adds a tab, Ctrl+Tab cycles back to the first page, Ctrl+W closes the active tab, Ctrl+F opens
   Find with one match for Page A and Escape closes it, Ctrl+= raises zoom to 110 percent (observed in the overflow menu) and reset returns to
   100 percent, Ctrl+L focuses the address bar, and layered Escape closes both the overflow menu and the bookmark dialog. The title-bar theme cycle
   walks Light -> Dark -> Follow system and the root data-app-theme attributes follow. R4 (S01) additionally proves Ctrl+W cancel (Escape and Cancel
@@ -53,6 +53,7 @@ steps:
     contains: Page A
 - press:
     key: Control+t
+    macos_key: Meta+t
 - wait: 0.5
 - assert_count:
     selector: '[data-testid="browser-tab"]'
@@ -65,11 +66,15 @@ steps:
     contains: Page A
 - press:
     key: Control+w
+    macos_key: Meta+w
 - browser_confirm_generic_leave: close
 - wait: 0.5
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 1
+- eval_readonly:
+    expression: >-
+      document.querySelectorAll('[data-testid\u003d"browser-tab"]').length === 1 &&
+      document.querySelector('[data-testid\u003d"browser-tab"]')?.dataset.phase === 'blank' && document.querySelector('[data-testid\u003d"browser-tab"]')?.dataset.active === 'true'
+    expect_truthy: true
+    timeout_sec: 10
 - click: '[data-testid="browser-address"]'
 - type: ${fixture.browser_site_origin}/a
 - press:
@@ -80,6 +85,7 @@ steps:
     contains: Page A
 - press:
     key: Control+f
+    macos_key: Meta+f
 - wait_for: '[data-testid="browser-find"]'
 - fill:
     selector: '[data-testid="browser-find-input"]'
@@ -94,6 +100,7 @@ steps:
 - assert_not_visible: '[data-testid="browser-find"]'
 - press:
     key: Control+=
+    macos_key: Meta+=
 - wait: 0.5
 - click: '[data-testid="browser-more"]'
 - wait_for: '[data-testid="browser-zoom-level"]'
@@ -112,6 +119,7 @@ steps:
     key: Escape
 - press:
     key: Control+l
+    macos_key: Meta+l
 - assert_focus_on: '[data-testid="browser-address"]'
 - press:
     key: Escape
@@ -204,6 +212,7 @@ steps:
 - wait_for: '[data-testid="html-dirty-banner"]'
 - press:
     key: Control+w
+    macos_key: Meta+w
 - wait_for: '[data-testid="browser-close-dialog"]'
 - assert_focus_on: '[data-testid="browser-close-cancel"]'
 - assert_attribute:
@@ -229,6 +238,7 @@ steps:
     timeout_sec: 8
 - press:
     key: Control+w
+    macos_key: Meta+w
 - wait_for: '[data-testid="browser-close-dialog"]'
 - click: '[data-testid="browser-close-cancel"]'
 - assert_not_visible: '[data-testid="browser-close-dialog"]'
@@ -238,6 +248,7 @@ steps:
     sha256: ${fixture.file_open_html_sha}
 - press:
     key: Control+w
+    macos_key: Meta+w
 - wait_for: '[data-testid="browser-close-dialog"]'
 - click: '[data-testid="browser-close-discard"]'
 - wait_for: '[data-testid="browser-tab"][data-kind="web"][data-active="true"]'
@@ -276,7 +287,7 @@ verification:
     - step: 25
       expectation: Ctrl+F opens the find bar.
     - step: 28
-      expectation: Searching Page A reports one match.
+      expectation: Searching Page A reports a hit. WKWebView reports at least one match, as it exposes no exact count.
     - step: 30
       expectation: Escape closes the find bar.
     - step: 35

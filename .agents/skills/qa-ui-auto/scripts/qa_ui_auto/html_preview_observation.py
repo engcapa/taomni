@@ -91,8 +91,29 @@ def click(ctx: Any, args: Any, mode: str) -> str:
         return "dry-run; no iframe pointer input"
     fixture = manifest(ctx, mode)
     x, y = fixture["targets"][args["target"]]
+    return click_html_point(ctx, mode, args["target"], x, y)
+
+
+def click_macos_viewport(ctx: Any, point: dict, receipt: dict) -> None:
+    """Send one physical click only after resolving the owning QA WebArea."""
+    env = os.environ.copy()
+    env.update(QA_WEBVIEW_POINTER_ACTION="click", QA_HTML_APPLICATION=str(Path(ctx.session.application).resolve()),
+               QA_HTML_CLIENT_X=str(point["x"]), QA_HTML_CLIENT_Y=str(point["y"]),
+               QA_HTML_CLIENT_WIDTH=str(point["viewport"]["width"]), QA_HTML_CLIENT_HEIGHT=str(point["viewport"]["height"]))
+    result = subprocess.run(["osascript", "-l", "JavaScript", str(Path(__file__).with_name("html_preview_macos.js"))],
+                            env=env, capture_output=True, text=True, timeout=30)
+    receipt["helper"] = {"stdout": result.stdout, "stderr": result.stderr, "exit": result.returncode}
+    if result.returncode:
+        raise StepError("HTML macOS OS pointer unavailable; no synthetic fallback: " + result.stderr.strip())
+    receipt["transport"] = "CoreGraphics OS pointer with executable-owned Accessibility WebArea"
+    receipt["dispatched"] = True
+
+
+def click_html_point(ctx: Any, mode: str, target: str, x: float, y: float) -> str:
+    if any(type(value) not in (int, float) or not math.isfinite(value) for value in (x, y)):
+        raise StepError("HTML fixture coordinates must be finite numbers")
     expression = GEOMETRY.replace("POINT_X", str(x)).replace("POINT_Y", str(y))
-    receipt = dict(mode=mode, action="iframe-pointer", target=args["target"], dispatched=False)
+    receipt = dict(mode=mode, action="iframe-pointer", target=target, dispatched=False)
     try:
         first = evaluate(ctx, expression, mode)
         if not isinstance(first, dict) or not first.get("hit") or first.get("sandbox") != "allow-scripts":
@@ -108,17 +129,7 @@ def click(ctx: Any, args: Any, mode: str) -> str:
             raise StepError("HTML fixture target is outside the viewport")
         receipt["geometry"] = second
         if mode == "native" and platform.system() == "Darwin":
-            env = os.environ.copy()
-            env.update(QA_WEBVIEW_POINTER_ACTION="click", QA_HTML_APPLICATION=str(Path(ctx.session.application).resolve()),
-                       QA_HTML_CLIENT_X=str(second["x"]), QA_HTML_CLIENT_Y=str(second["y"]),
-                       QA_HTML_CLIENT_WIDTH=str(second["viewport"]["width"]), QA_HTML_CLIENT_HEIGHT=str(second["viewport"]["height"]))
-            result = subprocess.run(["osascript", "-l", "JavaScript", str(Path(__file__).with_name("html_preview_macos.js"))],
-                                    env=env, capture_output=True, text=True, timeout=30)
-            receipt["helper"] = {"stdout": result.stdout, "stderr": result.stderr, "exit": result.returncode}
-            if result.returncode:
-                raise StepError("HTML macOS OS pointer unavailable; no synthetic fallback: " + result.stderr.strip())
-            receipt["transport"] = "CoreGraphics OS pointer with executable-owned Accessibility WebArea"
-            receipt["dispatched"] = True
+            click_macos_viewport(ctx, second, receipt)
         elif mode == "native":
             from native_pointer import click_viewport_point
             receipt["transport"] = "one trusted W3C viewport pointer sequence into the native WebView"

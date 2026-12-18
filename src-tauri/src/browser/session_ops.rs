@@ -10,8 +10,8 @@
 use super::local::{LocalGrantSummary, LocalService};
 use super::model::*;
 use super::network::{EgressMode, resolve_egress};
-use super::preferences;
 use super::policy::validate_web_url;
+use super::preferences;
 use super::service::{BrowserService, EmitJob, Inner};
 use super::session::*;
 use super::session_tabs::sync_visible_tab;
@@ -392,6 +392,7 @@ impl BrowserService {
         self.flush();
         let caps = self.caps();
         Ok(BrowserMount {
+            pending_handoffs: self.pending_handoffs(caller, &resolved_group_id, &lease_id),
             lease_id,
             epoch,
             group_id: resolved_group_id,

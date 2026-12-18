@@ -115,6 +115,24 @@ impl BrowserService {
         true
     }
 
+    /// A notification can arrive before the target renderer finishes mounting.
+    /// Return only IDs. The one-shot take still validates the live lease and tab.
+    pub(crate) fn pending_handoffs(&self, label: &str, group: &str, lease: &str) -> Vec<String> {
+        let now = Instant::now();
+        self.lock()
+            .handoffs
+            .iter()
+            .filter(|h| {
+                h.target == label
+                    && h.group == group
+                    && h.target_lease == lease
+                    && h.expires > now
+                    && h.drafts.is_some()
+            })
+            .map(|h| h.id.clone())
+            .collect()
+    }
+
     pub(crate) fn take_transfer_drafts(
         &self,
         label: &str,

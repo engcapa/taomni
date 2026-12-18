@@ -21,6 +21,7 @@
 mod delegates;
 mod downloads;
 mod environment;
+mod find;
 mod state;
 mod view;
 
@@ -232,14 +233,9 @@ impl PlatformDriver {
                 detail_id: "leave-probe-unsupported".into(),
             },
             CapabilityLimitation {
-                capability: "find".into(),
-                code: "UNSUPPORTED".into(),
-                detail_id: "wkwebview-find-count-unavailable".into(),
-            },
-            CapabilityLimitation {
-                capability: "title-live-updates".into(),
+                capability: "find-count".into(),
                 code: "LIMITED".into(),
-                detail_id: "title-updated-on-navigation-events".into(),
+                detail_id: "wkwebview-find-count-unavailable".into(),
             },
             CapabilityLimitation {
                 capability: "popup-opener".into(),
@@ -278,7 +274,7 @@ impl PlatformDriver {
             },
             persistent_sites: routes_ok,
             live_move: true,
-            find: false,
+            find: true,
             download_kinds: vec!["managed-get".into(), "native-response".into()],
             engine: inner.engine.clone(),
             limitations,
@@ -517,18 +513,18 @@ impl PlatformDriver {
         dispatch_main(&app, move || view::set_zoom_main(&inner, &tab, zoom))
     }
 
-    pub fn find(&self, tab_id: &str, _text: &str, _forward: bool) -> Result<(), BrowserError> {
+    pub fn find(&self, tab_id: &str, text: &str, forward: bool) -> Result<(), BrowserError> {
         self.ensure_available()?;
-        let _ = self.tab_label(tab_id)?;
-        // WKFindResult exposes only `matchFound`, not match counts/current
-        // index, so the contract's FindResult cannot be reported faithfully.
-        Err(BrowserError::new(ErrorCode::Unsupported, false).detail("find"))
+        self.tab_label(tab_id)?;
+        let app = self.attached_app()?;
+        let inner = self.inner.clone();
+        let tab = tab_id.to_string();
+        let query = text.to_string();
+        dispatch_main(&app, move || find::run(inner, tab, query, forward))
     }
 
     pub fn clear_find(&self, tab_id: &str) -> Result<(), BrowserError> {
-        self.ensure_available()?;
-        let _ = self.tab_label(tab_id)?;
-        Err(BrowserError::new(ErrorCode::Unsupported, false).detail("find"))
+        self.find(tab_id, "", true)
     }
 
     pub fn focus(&self, window_label: &str, tab_id: Option<&str>) -> Result<(), BrowserError> {

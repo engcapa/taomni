@@ -48,3 +48,24 @@ def native_menu(ctx, args):
                 raise StepError("Native menu activation was not acknowledged")
         return json.dumps(observed)
     raise StepError("Actual native menu did not reach the expected state")
+
+
+def activate_app_menu(ctx, args, verbs, *, appkit):
+    """Open the installed menu on macOS and the renderer menu elsewhere."""
+    import re
+
+    keys = {"submenu", "item", "macos_action"}
+    if not isinstance(args, dict) or set(args) != keys or not all(
+        isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_:-]+", value)
+        for value in args.values()
+    ):
+        raise StepError("activate_app_menu requires submenu, item and macos_action IDs")
+    if appkit:
+        return native_menu(ctx, {"action": args["macos_action"], "enabled": True, "activate": True})
+
+    submenu = f'[data-testid="context-menu-item-{args["submenu"]}"]'
+    item = f'[data-testid="context-menu-item-{args["item"]}"]'
+    verbs["click"](ctx, '[data-testid="app-main-menu"]')
+    verbs["hover"](ctx, submenu)
+    verbs["wait_for"](ctx, item)
+    return verbs["click"](ctx, item)

@@ -16,17 +16,24 @@ const env = {
   QA_WEBVIEW_POINTER_ACTION: "keys", QA_WEBVIEW_KEYS: '["Enter"]'
 };
 const owner = {
-  windows: () => sizes.map(size => ({
+  windows: sizes.map(size => ({
     subrole: () => "AXStandardWindow", role: () => "AXWindow",
-    uiElements: () => [{
+    uiElements: [{
       role: () => "AXGroup",
-      uiElements: () => [{
+      uiElements: [{
         role: () => "AXWebArea", size: () => size, position: () => [0, 0],
         uiElements: () => { actions.push("traversed document"); return []; }
       }]
     }]
   }))
 };
+// Materializing a collection by calling it would resolve the window
+// under the other app with the same process name.
+const windows = owner.windows;
+owner.windows = new Proxy(() => [], {
+  get: (_, key) => windows[key],
+  apply: () => { throw Error("lost PID scope"); }
+});
 let focused = false;
 Object.defineProperty(owner, "frontmost", {
   get: () => () => focused, set: value => { focused = value; }

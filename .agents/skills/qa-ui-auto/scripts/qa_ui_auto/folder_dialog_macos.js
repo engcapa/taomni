@@ -22,6 +22,9 @@ for (let i = 0; i < applications.count; i++) {
   } catch (_) { }
 }
 if (owners.length !== 1) throw new Error("No unique process for the QA executable: " + JSON.stringify(owners));
+// Calling a JXA collection can re-resolve its results by application
+// name. Keep every element indexed below the PID-scoped process instead.
+const indexed = (collection) => Array.from({length: collection.length}, (_, i) => collection[i]);
 const process = events.processes.whose({ unixId: owners[0] })[0];
 log("owned process " + owners[0]);
 const layoutRoles = new Set([
@@ -31,10 +34,10 @@ const layoutRoles = new Set([
 const safely = (read, fallback) => {
   try { return read(); } catch (_) { return fallback; }
 };
-const elements = (owner) => safely(() => owner.uiElements(), []);
+const elements = (owner) => safely(() => indexed(owner.uiElements), []);
 const role = (node) => safely(() => node.role(), "");
 function controls(owner, collection, expectedRole) {
-  const typed = safely(() => owner[collection](), []);
+  const typed = safely(() => indexed(owner[collection]), []);
   return typed.length ? typed : elements(owner).filter((node) => role(node) === expectedRole);
 }
 function nativeContainers(owner) {
@@ -45,7 +48,7 @@ function nativeContainers(owner) {
       // These roots belong to an identified OS sheet or native modal window.
       // Do not enter WebView, outline or table content below those roots.
       const layouts = elements(nodes[i]).filter((node) => layoutRoles.has(role(node)));
-      nodes.push(...(layouts.length ? layouts : safely(() => nodes[i].groups(), [])));
+      nodes.push(...(layouts.length ? layouts : safely(() => indexed(nodes[i].groups), [])));
     }
     start = end;
   }
@@ -58,7 +61,7 @@ function buttons(owner, names, enabled = false) {
 }
 function candidatePanels() {
   const panels = [];
-  for (const window of process.windows()) {
+  for (const window of indexed(process.windows)) {
     panels.push(...controls(window, "sheets", "AXSheet"));
     try {
       if (["AXDialog", "AXSystemDialog"].includes(window.subrole()) || [title, ...actionNames].includes(window.name())) {
@@ -87,7 +90,7 @@ function waitFor(probe, description, timeout = 10000) {
 function locationField(panel) {
   const candidates = nativeContainers(panel)
     .flatMap((node) => controls(node, "sheets", "AXSheet"));
-  for (const window of process.windows()) {
+  for (const window of indexed(process.windows)) {
     try { if (window.subrole() === "AXDialog" && window.name() !== title) candidates.push(window); } catch (_) { }
   }
   for (const sheet of candidates) {
@@ -132,7 +135,7 @@ try {
   panel = waitFor(findPanel, "No unique file chooser owned by the QA executable", 20000);
 } catch (error) {
   try {
-    log("AX windows " + JSON.stringify(process.windows().map((window) => ({
+    log("AX windows " + JSON.stringify(indexed(process.windows).map((window) => ({
       name: window.name(), role: window.role(), subrole: window.subrole(), contents: describePanel(window),
     }))));
     log("AX candidate panels " + JSON.stringify(candidatePanels().map((owner) =>
@@ -143,6 +146,10 @@ try {
 }
 log("owned AppKit file panel found");
 process.frontmost = true;
+function assertOwner() {
+  if (process.unixId() !== owners[0] || !process.frontmost()) throw new Error("QA file panel lost focus");
+}
+assertOwner();
 captureScreenshot();
 try {
   const cancelAfterPath = readEnv("QA_PICKER_CANCEL_AFTER_PATH") === "1";
@@ -151,11 +158,13 @@ try {
     if (cancel.length !== 1) throw new Error("Native chooser cancel button unavailable");
     cancel[0].click();
   } else {
+    assertOwner();
     events.keystroke("g", { using: ["command down", "shift down"] });
     const field = waitFor(() => locationField(findPanel() || panel), "Go to Folder location field unavailable");
     const location = kind === "save" ? parentPath : path;
     field.value = location;
     if (field.value() !== location) throw new Error("Go to Folder did not retain the complete path");
+    assertOwner();
     events.keyCode(36);
     log("Go to Folder submitted");
     // The location field belongs to the nested Go to Folder sheet. Poll its
