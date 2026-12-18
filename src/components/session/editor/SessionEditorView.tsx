@@ -37,13 +37,13 @@ export function SessionEditorView(props: SessionEditorViewProps) {
         ref={navigation.containerRef}
         aria-busy={actions.saving}
         data-testid="session-editor"
-        className="w-[1020px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] flex flex-col rounded-[6px] shadow-2xl border overflow-hidden"
+        className="relative w-[1020px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] flex flex-col rounded-[6px] shadow-2xl border overflow-hidden"
         style={{ background: "var(--taomni-panel-bg)", borderColor: "var(--taomni-chrome-border)", color: "var(--taomni-text)" }}
       >
         {/* Modal title bar */}
         <div
           ref={navigation.handleRef}
-          className="h-7 flex items-center px-2 rounded-t-[5px] shrink-0 select-none"
+          className="min-h-[34px] flex items-center px-[14px] rounded-t-[5px] shrink-0 select-none"
           style={{
             background: "var(--taomni-chrome-bg)",
             color: "var(--taomni-text)",
@@ -57,7 +57,7 @@ export function SessionEditorView(props: SessionEditorViewProps) {
             <IconButton
               data-testid="session-help"
               label={form.t("sessionEditor2.helpTitle")}
-              className="hover:bg-[var(--taomni-control-hover)] rounded p-0.5"
+              className="grid size-[20px] place-items-center hover:bg-[var(--taomni-control-hover)] rounded"
               onClick={() => form.setTestResult({ ok: true, msg: form.t("sessionEditor2.helpMessage") })}
               type="button"
             >
@@ -66,7 +66,7 @@ export function SessionEditorView(props: SessionEditorViewProps) {
             <IconButton
               data-testid="session-close"
               label={form.t("sessionEditor2.closeTitle")}
-              className="hover:bg-[var(--taomni-control-hover)] rounded p-0.5"
+              className="grid size-[20px] place-items-center hover:bg-[var(--taomni-control-hover)] rounded"
               disabled={actions.saving}
               onClick={onClose}
               type="button"
