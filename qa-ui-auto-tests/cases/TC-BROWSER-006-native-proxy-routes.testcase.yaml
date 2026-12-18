@@ -292,7 +292,7 @@ steps:
     value: ${fixture.browser_site_closed_port}
 - wait: 0.4
 - click: '[data-testid="browser-proxy-save"]'
-- browser_confirm_generic_leave: switch
+- browser_complete_route: custom
 - assert_not_visible: '[data-testid="browser-proxy-modal"]'
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
@@ -366,7 +366,7 @@ steps:
 - select_option:
     selector: '[data-testid="browser-proxy-mode"]'
     value: app
-- browser_confirm_generic_leave: switch
+- browser_complete_route: app
 - assert_visible: '[data-testid="browser-proxy-app-hint"]'
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'

@@ -243,8 +243,9 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_site_requests")(assert_site_requests)
     register_verb("assert_site_events")(assert_site_events)
     register_verb("assert_site_quiescent")(assert_site_quiescent)
-    from .browser_leave import confirm_leave
+    from .browser_leave import complete_route, confirm_leave
     register_verb("browser_confirm_generic_leave")(confirm_leave)
+    register_verb("browser_complete_route")(complete_route)
     register_verb("browser_site_click")(browser_site_click_native)
     register_verb("browser_site_type")(browser_site_type_native)
     from .browser_tab_observations import native_assert as assert_browser_tabs, native_record as record_browser_tabs

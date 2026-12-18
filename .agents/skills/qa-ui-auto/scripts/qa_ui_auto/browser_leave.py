@@ -62,3 +62,37 @@ def confirm_leave(ctx, intent):
             return f"Confirmed generic {intent} for {len(dialog['sources'])} controlled pages"
         time.sleep(0.1)
     raise StepError(f"Missing generic {intent} warning")
+
+
+ROUTE_STATUS = """
+const mode = document.querySelector('[data-testid="browser-proxy-mode"]');
+return {
+  warning: !!document.querySelector('[data-testid="browser-leave-dialog"][open]'),
+  editing: !!document.querySelector('[data-testid="browser-proxy-modal"][open]'),
+  ready: !!mode && !mode.disabled, mode: mode?.value
+};
+"""
+
+
+def complete_route(ctx, expected):
+    """A fully configured route can be applied to a live WebKit store.
+
+    WebView2 instead has to rebuild its environment. The earlier switch to
+    an incomplete custom route still requires the normal destructive guard.
+    """
+    if expected not in ("custom", "app"):
+        raise StepError("Expected a configured custom or app route")
+    if platform.system() == "Windows":
+        confirm_leave(ctx, "switch")
+    else:
+        controlled_origin(ctx)
+    end = time.monotonic() + 10
+    while time.monotonic() < end:
+        state = ctx.session.execute(ROUTE_STATUS)
+        if state and state.get("warning") is True and platform.system() != "Windows":
+            raise StepError("Unexpected destructive warning during a live proxy update")
+        if (state and state.get("warning") is False and state.get("editing") is False
+                and state.get("ready") is True and state.get("mode") == expected):
+            return f"Applied {expected} route and dismissed the proxy editor"
+        time.sleep(0.1)
+    raise StepError(f"Proxy settings did not settle on {expected}")

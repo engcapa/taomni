@@ -64,3 +64,33 @@ class BrowserInputTests(unittest.TestCase):
         self.assertEqual(_point(slot, viewport, dict(x=30, y=50), 1500, 900), (420, 150))
         with self.assertRaises(StepError):
             _point(slot, viewport, dict(x=750, y=1), 1500, 900)
+
+
+class CompleteRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.state = dict(warning=False, editing=False, ready=True, mode="custom")
+        self.ctx = Mock()
+        self.ctx.session.execute.return_value = self.state
+
+    @patch("qa_ui_auto.browser_leave.platform.system", return_value="Windows")
+    @patch("qa_ui_auto.browser_leave.confirm_leave")
+    def test_webview2_still_requires_leave_before_a_complete_switch(self, confirm, _):
+        from qa_ui_auto.browser_leave import complete_route
+        complete_route(self.ctx, "custom")
+        confirm.assert_called_once_with(self.ctx, "switch")
+
+    @patch("qa_ui_auto.browser_leave.platform.system", return_value="Darwin")
+    @patch("qa_ui_auto.browser_leave.controlled_origin")
+    @patch("qa_ui_auto.browser_leave.time.sleep")
+    def test_live_store_switch_waits_for_the_expected_mode_and_rejects_warnings(self, _, origin, __):
+        from qa_ui_auto.browser_leave import complete_route
+        self.ctx.session.execute.side_effect = [
+            dict(self.state, editing=True), dict(self.state, ready=False),
+            dict(self.state, mode="app"), self.state, dict(self.state, warning=True)
+        ]
+        complete_route(self.ctx, "custom")
+        origin.assert_called_once_with(self.ctx)
+        self.assertEqual(self.ctx.session.execute.call_count, 4)
+        self.ctx.session.click.assert_not_called()
+        with self.assertRaisesRegex(StepError, "destructive warning"):
+            complete_route(self.ctx, "custom")
