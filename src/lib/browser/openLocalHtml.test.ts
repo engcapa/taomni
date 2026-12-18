@@ -49,6 +49,21 @@ beforeEach(() => {
 afterEach(() => { setLocalHtmlTabWaitMsForTests(1200); });
 
 describe("openLocalHtml single entry transaction", () => {
+  it.each(["open", "restore"])("waits for the script policy before %s consumes a grant", async (kind) => {
+    let complete!: () => void;
+    mocks.migrate.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
+    const request = { path: "/docs/report.html", source: "local" as const };
+    const pending = kind === "open"
+      ? openLocalHtml({ ...request, documentKey: request.path })
+      : reopenLocalHtmlTab({ ...request, tabId: "tab-restored" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.openLocal).not.toHaveBeenCalled();
+    expect(mocks.applyBrowserAction).not.toHaveBeenCalled();
+    complete();
+    await expect(pending).resolves.toMatchObject({ kind: kind === "open" ? "opened" : "reused" });
+    expect(kind === "open" ? mocks.openLocal : mocks.applyBrowserAction).toHaveBeenCalledTimes(1);
+  });
+
   it("grants, requests the browser open and returns a stable reference", async () => {
     const outcome = await openLocalHtml({
       documentKey: "/docs/report.html", path: "/docs/report.html", originalPath: "/docs/./report.html",
