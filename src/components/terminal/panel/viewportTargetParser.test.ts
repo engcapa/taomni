@@ -44,4 +44,18 @@ describe("viewport path identity", () => {
       .toEqual(["/tmp/A", "/tmp/a", "~/a"]);
     expect(parseViewportTargets(["./a.txt"], { ...remote, cwd: null })).toEqual([]);
   });
+  it("does not rediscover quoted arguments inside rejected tokens", () => {
+    expect(windows([
+      'tool --out="C:\\private notes.txt" --input=\'secret.txt\'',
+      'javascript:window.open("https://example.org/private")',
+      "data:text/plain,'private.txt'",
+      "file:////server/share/private.txt",
+    ])).toEqual([]);
+  });
+  it("retains source positions after a quoted path and separates the next target", () => {
+    expect(windows(['"C:\\work\\my app.ts":15:3 ./next.txt'])).toMatchObject([
+      { path: "C:\\work\\my app.ts", line: 15, column: 3 },
+      { path: "C:\\work\\next.txt" },
+    ]);
+  });
 });

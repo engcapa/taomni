@@ -35,14 +35,23 @@ function trimWrapper(text: string): string {
 // Consume whole tokens, including rejected schemes, so credentials or arguments
 // cannot be rediscovered as a path inside an invalid URI.
 function* candidates(line: string) {
-  const tokens = /"[^"]*"|'[^']*'|[^\s"'<>|]+/gu;
+  const tokens = /(?:"[^"]*"|'[^']*'|[^\s"'<>|])+/gu;
   for (const match of line.matchAll(/(?:^|\s)(?:PS )?[a-z]:[\\/][^>]*>/gi)) {
     line = line.slice(0, match.index) + " ".repeat(match[0].length) + line.slice(match.index + match[0].length);
   }
   let match;
   while ((match = tokens.exec(line))) {
-    const quoted = /^['"]/.test(match[0]);
-    let value = quoted ? match[0].slice(1, -1) : trimWrapper(match[0]);
+    let value = trimWrapper(match[0]);
+    const quoted = /^['"]/.test(value);
+    if (quoted) {
+      const end = value.indexOf(value[0], 1);
+      const suffix = value.slice(end + 1);
+      if (end < 1 || (suffix && location.exec(suffix)?.index !== 0)) continue;
+      value = value.slice(1, end) + suffix;
+    } else if (/["']/.test(value)) {
+      // Embedded quoted strings belong to the surrounding command or URI.
+      continue;
+    }
     if (!value || /^[-$]/.test(value) || /^[\w-]+=/.test(value)) continue;
     let ambiguous = false;
     if (!quoted && root.test(value) && !extension.test(value) && !location.test(value)
@@ -70,7 +79,7 @@ function decodedLocalUri(raw: string): string | null {
     if (url.username || url.password || url.search || (url.hostname && url.hostname !== "localhost")) return null;
     // URL normalisation would otherwise silently discard attempts to cross a drive root.
     const path = raw.replace(/^file:\/\/(?:localhost)?/i, "").split("#", 1)[0];
-    if (!path.startsWith("/") || /%2f|%5c/i.test(path)) return null;
+    if (!/^\/[^/\\]/.test(path) || /%2f|%5c/i.test(path)) return null;
     return decodeURIComponent(path) + url.hash;
   } catch {
     return null;
