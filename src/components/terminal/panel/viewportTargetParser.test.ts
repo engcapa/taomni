@@ -58,4 +58,11 @@ describe("viewport path identity", () => {
       { path: "C:\\work\\next.txt" },
     ]);
   });
+  it("discards a truncated quoted echo without joining hard breaks or hiding real output", () => {
+    const rows = ['runner % echo "./QA spaced.tx', 't"', "./QA spaced.txt", "echo 'partial.md"];
+    expect(parseViewportTargets(rows, { cwd: "/work", platform: "macos", remote: false }))
+      .toMatchObject([{ path: "/work/QA spaced.txt", occurrences: 1 }]);
+    expect(windows(['echo "./QA spaced.txt"', "./QA spaced.txt"]))
+      .toMatchObject([{ path: "C:\\work\\QA spaced.txt", occurrences: 2 }]);
+  });
 });

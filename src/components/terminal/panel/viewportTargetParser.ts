@@ -35,7 +35,10 @@ function trimWrapper(text: string): string {
 // Consume whole tokens, including rejected schemes, so credentials or arguments
 // cannot be rediscovered as a path inside an invalid URI.
 function* candidates(line: string) {
-  const tokens = /(?:"[^"]*"|'[^']*'|[^\s"'<>|])+/gu;
+  // A shell can redraw a quoted command across hard terminal rows. Consume
+  // an unterminated quote up to the row boundary so a truncated extension
+  // cannot be rediscovered as an independent filename.
+  const tokens = /(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s"'<>|])+/gu;
   for (const match of line.matchAll(/(?:^|\s)(?:PS )?[a-z]:[\\/][^>]*>/gi)) {
     line = line.slice(0, match.index) + " ".repeat(match[0].length) + line.slice(match.index + match[0].length);
   }
