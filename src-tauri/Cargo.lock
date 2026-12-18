@@ -11211,7 +11211,7 @@ dependencies = [
 
 [[package]]
 name = "taomni"
-version = "0.6.6"
+version = "0.6.7"
 dependencies = [
  "aes 0.9.3",
  "aes-gcm 0.10.3",
@@ -11706,7 +11706,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-mail"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "libc",
  "rusqlite",
