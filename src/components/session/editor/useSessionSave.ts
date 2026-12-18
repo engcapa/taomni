@@ -29,7 +29,20 @@ export function useSessionSave(context: HandleSaveContext, onCreated?: CreatedSe
     if (pending.current) return;
     pending.current = true;
     setBusy(recovery?.intent ?? intent);
-    let completed: Submission | undefined;
+    const completion: { result?: Submission } = {};
+    const redact = (message: string) => {
+      const { networkSettings, oss } = context;
+      const secrets = [
+        context.password, context.mailSmtpPassword, context.mailOauthClientSecret,
+        networkSettings.proxyPass, networkSettings.jumpPassword, oss.secretAccessKey,
+        oss.sessionToken, oss.sasToken, oss.accountKey, oss.connectionString, oss.azureBearerToken,
+      ];
+      if (!message || secrets.some((secret) => secret && message.includes(secret))
+        || /vault:|(?:password|token|secret)\s*[=:]/i.test(message)) {
+        return label("未能保存会话，请检查设置后重试。", "Could not save the session. Check the settings and retry.");
+      }
+      return message;
+    };
     async function commit(submission: Submission, retry: boolean) {
       const { config } = submission;
       let failure: unknown;
@@ -62,17 +75,15 @@ export function useSessionSave(context: HandleSaveContext, onCreated?: CreatedSe
       if (!submission.committed && !saved) {
         setRecovery(undefined);
         const message = failure instanceof Error ? failure.message : "";
-        const secrets = [context.password, context.mailSmtpPassword, context.mailOauthClientSecret];
-        const sensitive = secrets.some((secret) => secret && message.includes(secret)) || /vault:|password=|token=/i.test(message);
-        context.setSaveError(message && !sensitive ? message : label("未能保存会话，请检查设置后重试。", "Could not save the session. Check the settings and retry."));
+        context.setSaveError(redact(message));
         return;
       }
-      if ((submission.intent !== "save" || retry) && (!saved || !sameSession(saved, config))) {
+      if ((!submission.committed || submission.intent !== "save" || retry) && (!saved || !sameSession(saved, config))) {
         setRecovery(submission);
         context.setSaveError(label("无法核对已保存的会话，请重试刷新。", "Could not verify the saved session. Retry the refresh."));
         return;
       }
-      completed = { ...submission, config: saved ?? config };
+      completion.result = { ...submission, config: saved ?? config };
     }
 
     try {
@@ -81,6 +92,9 @@ export function useSessionSave(context: HandleSaveContext, onCreated?: CreatedSe
       } else {
         await createHandleSave({
           ...context,
+          setSaveError(message) {
+            context.setSaveError(typeof message === "string" ? redact(message) : message);
+          },
           buildConfig(overrides) {
             const config = context.buildConfig(overrides);
             if (!context.isEdit) config.id = createId.current ??= config.id;
@@ -93,7 +107,7 @@ export function useSessionSave(context: HandleSaveContext, onCreated?: CreatedSe
       pending.current = false;
       setBusy(undefined);
     }
-    const result = completed as Submission | undefined;
+    const { result } = completion;
     if (result) {
       context.onClose();
       if (result.intent !== "save") {

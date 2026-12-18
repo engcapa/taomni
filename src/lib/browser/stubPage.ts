@@ -76,6 +76,10 @@ export interface StubAnchor {
 }
 
 export const QA_ANCHORS: Record<string, StubAnchor[]> = {
+  "/new-window": [
+    { testId: "browser-site-unknown", href: "/unverified-popup", label: "Unverified window request" },
+    { testId: "browser-site-link-popup", href: "/b?order=1&next=2#part", label: "Open B in new tab", newTab: true },
+  ],
   "/a": [{ testId: "browser-site-link-b", href: "/b", label: "Go to B" }],
   "/b": [{ testId: "browser-site-link-a", href: "/a", label: "Go to A" }],
   "/": [

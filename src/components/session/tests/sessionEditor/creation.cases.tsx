@@ -50,4 +50,43 @@ export function registerSessionCreationCases() {
     expect(ipcMocks.saveSession).not.toHaveBeenCalled();
     expect(onCreated).not.toHaveBeenCalled();
   });
+
+  it("reconciles an interrupted response by ID without writing credentials again", async () => {
+    ipcMocks.saveSession.mockRejectedValueOnce(new Error("transport interrupted"));
+    ipcMocks.listSessions.mockRejectedValueOnce(new Error("offline"))
+      .mockImplementation(async () => [ipcMocks.saveSession.mock.calls[0][0]]);
+    const onCreated = vi.fn();
+    renderEditor(undefined, { initialProto: "RDP", onCreated });
+    fireEvent.change(screen.getByLabelText("Remote host"), { target: { value: "example.org" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "private-text" } });
+    const save = screen.getByRole("checkbox", { name: /save in vault/i }) as HTMLInputElement;
+    if (!save.checked) fireEvent.click(save);
+    fireEvent.click(screen.getByTestId("session-create-open"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Save status unknown");
+    expect(onCreated).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("session-save"));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(ipcMocks.vaultPut).toHaveBeenCalledOnce();
+    expect(ipcMocks.saveSession).toHaveBeenCalledOnce();
+    expect(onCreated.mock.calls[0][0]).toEqual(ipcMocks.saveSession.mock.calls[0][0]);
+  });
+
+  it("redacts credentials in Vault errors and allows an explicit retry", async () => {
+    const onCreated = vi.fn();
+    renderEditor(undefined, { initialProto: "RDP", onCreated });
+    ipcMocks.vaultPut.mockRejectedValueOnce(new Error("rejected private-text"));
+    fireEvent.change(screen.getByLabelText("Remote host"), { target: { value: "example.org" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "private-text" } });
+    const save = screen.getByRole("checkbox", { name: /save in vault/i }) as HTMLInputElement;
+    if (!save.checked) fireEvent.click(save);
+    fireEvent.click(screen.getByTestId("session-create-open"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).not.toHaveTextContent("private-text");
+    expect(ipcMocks.saveSession).not.toHaveBeenCalled();
+    expect(onCreated).not.toHaveBeenCalled();
+    ipcMocks.listSessions.mockImplementation(async () => [ipcMocks.saveSession.mock.calls[0][0]]);
+    fireEvent.click(screen.getByTestId("session-create-open"));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(ipcMocks.saveSession).toHaveBeenCalledOnce();
+  });
 }

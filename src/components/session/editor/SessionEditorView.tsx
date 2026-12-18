@@ -292,7 +292,7 @@ export function SessionEditorView(props: SessionEditorViewProps) {
           )}
 
           {/* Section tabs */}
-          <div className="px-3 pt-2 flex shrink-0" style={{ background: "transparent" }}>
+          <div className="px-3 pt-2 flex flex-wrap shrink-0" style={{ background: "transparent" }}>
             {navigation.sectionTabs.map((t) => (
               <button
                 key={t.id}

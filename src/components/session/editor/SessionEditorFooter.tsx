@@ -12,7 +12,7 @@ export function SessionEditorFooter({ form, actions, shortcuts, onClose }: Sessi
   const detachable = sessionCapabilities(protoToSessionType(form.proto)).detachedWindow;
   return (
     <div
-      className="flex max-h-[45vh] shrink-0 flex-wrap gap-2 overflow-y-auto border-t px-3 py-2"
+      className="flex max-h-[52vh] shrink-0 flex-wrap gap-1.5 overflow-y-auto border-t px-3 py-2"
       style={{ background: "var(--taomni-quick-bg)", borderColor: "var(--taomni-divider)" }}
     >
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
@@ -98,9 +98,9 @@ export function SessionEditorFooter({ form, actions, shortcuts, onClose }: Sessi
       </div>
 
       <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--taomni-divider)] pt-2">
-        {!form.isEdit && <span className="mr-auto text-ui-small text-[var(--taomni-text-muted)]">
+        {!form.isEdit && <span className="mr-auto min-w-40 flex-1 text-ui-small text-[var(--taomni-text-muted)]">
           {actions.saving ? label("正在保存，请稍候。", "Saving. Please wait.")
-            : label("本次打开方式不会更改会话的启动偏好。", "Opening once keeps your startup preference.")}
+            : label("仅本次打开，不更改启动偏好。", "Startup preferences stay unchanged.")}
         </span>}
         {form.isEdit && (
           <button
@@ -137,7 +137,7 @@ export function SessionEditorFooter({ form, actions, shortcuts, onClose }: Sessi
           disabled={actions.saving} onClick={() => void actions.handleSave("save")}>
           {actions.recovering ? label("重试刷新", "Retry refresh")
             : form.isEdit ? form.t("sessionEditor2.ok") : label("仅创建", "Create only")}
-          <span aria-hidden="true">{shortcuts.save}</span>
+          <span aria-hidden="true" className="ml-1">{shortcuts.save}</span>
         </Button>
       </div>
     </div>

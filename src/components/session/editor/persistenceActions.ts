@@ -59,12 +59,13 @@ export interface HandleSaveContext {
   isEdit: boolean;
   updateSession: (config: SessionConfig) => Promise<void>;
   addSession: (config: SessionConfig, onWritten?: () => void) => Promise<void>;
-  persistNew?: (config: SessionConfig) => Promise<void>;
   onClose: () => void;
 }
 
 
-export function createHandleSave(controllerContext: HandleSaveContext): () => Promise<void> {
+export function createHandleSave(controllerContext: HandleSaveContext & {
+  persistNew: (config: SessionConfig) => Promise<void>;
+}): () => Promise<void> {
   return async () => {
     const error = controllerContext.validate();
     if (error) {
@@ -326,7 +327,7 @@ export function createHandleSave(controllerContext: HandleSaveContext): () => Pr
         await controllerContext.updateSession(config);
         controllerContext.onClose();
       } else {
-        await controllerContext.persistNew?.(config);
+        await controllerContext.persistNew(config);
       }
     } catch (err) {
       controllerContext.setSaveError(err instanceof Error ? err.message : String(err));

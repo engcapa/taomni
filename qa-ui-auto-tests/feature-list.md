@@ -21780,6 +21780,18 @@ controls:
   - id: browser-site-data-clear
     selector: '[data-testid="browser-site-data-clear"]'
     kind: display
+  - id: browser-site-unknown
+    selector: '[data-testid="browser-site-unknown"]'
+    kind: interactive
+    optional: true
+  - id: browser-site-link-popup
+    selector: '[data-testid="browser-site-link-popup"]'
+    kind: interactive
+    optional: true
+  - id: browser-notice-action
+    selector: '[data-testid="browser-notice-action"]'
+    kind: interactive
+    optional: true
   - id: browser-site-link-download
     selector: '[data-testid="browser-site-link-download"]'
     kind: interactive

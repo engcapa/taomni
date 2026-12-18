@@ -4,7 +4,7 @@ modes: [browser]
 covers: [F-BROWSER-1]
 fixtures: [reset_db, browser_site]
 tags: [p0, regression]
-ui_standard: [UI-ICO-03, UI-FRM-04, UI-FRM-05, UI-DLG-07]
+ui_standard: [UI-ICO-03, UI-FRM-04, UI-FRM-05, UI-DLG-07, UI-FBK-03, UI-TAB-02]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -32,6 +32,21 @@ steps:
 - wait_for: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked):enabled'
 - assert_not_visible: '[data-testid="browser-proxy-custom"]'
 - assert_not_visible: '[data-testid="browser-proxy-app-hint"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/new-window'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- click: '[data-testid="browser-site-unknown"]'
+- assert_text: {selector: '[data-testid="browser-notice"][data-notice-code="new-window-unknown"]', contains: could not verify how this link opens}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 1}
+- click: '[data-testid="browser-site-link-popup"]'
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 2}
+- click: '[data-testid="browser-notice-action"]'
+- assert_system_open: {url: '${fixture.browser_site_origin}/new-window', log: '${fixture.browser_site_system_log}', count: 1}
+- assert_not_visible: '[data-testid="browser-notice"][data-notice-code="new-window-unknown"]'
+- press: {selector: '[data-testid="browser-tab"][data-active="true"]', key: ArrowLeft}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Source Window}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -51,6 +66,20 @@ verification:
     - {step: 24, expectation: "专属代理编辑入口收起"}
     - {step: 25, expectation: "不显示跟随应用说明"}
     results: [4, 5, 10, 12, 18, 19, 23, 24, 25]
+  - id: V-04-source
+    requirement: 模拟页的未知方法提示始终绑定到来源页，切换标签后仍可明确选择打开来源。
+    ui_standard: [UI-FBK-03, UI-TAB-02]
+    actions: [26, 28, 29, 30, 33, 36, 39]
+    checkpoints:
+    - {step: 31, expectation: 未知方法不误报为表单}
+    - {step: 32, expectation: 未创建空白标签}
+    - {step: 34, expectation: 模拟普通链接在活动标签打开}
+    - {step: 35, expectation: 只新增一个标签}
+    - {step: 37, expectation: 系统浏览器收到原来源页地址}
+    - {step: 38, expectation: 操作结束后关闭提示}
+    - {step: 40, expectation: 键盘切回后来源页保留}
+    - {step: 41, expectation: 无运行时错误}
+    results: [31, 32, 34, 35, 37, 38, 40, 41]
   visual:
   - {check: 界面和焦点, method: manual, reason: 比较导航轨两图标的轮廓，检查代理切换及焦点返回。}
   native:

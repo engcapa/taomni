@@ -28,7 +28,7 @@ export interface SessionEditorSectionsProps {
 export function SessionEditorSections(props: SessionEditorSectionsProps) {
   const { navigation, form, actions, session } = props;
   return (<div
-    className="flex-1 min-h-0 overflow-auto px-4 py-3 border-x border-b"
+    className="flex-1 min-h-[min(160px,36vh)] overflow-auto px-4 py-3 border-x border-b"
     style={{ borderColor: "var(--taomni-input-border)", background: "var(--taomni-bg)" }}
   >
     {navigation.activeSection === "mappings" && form.proto === "SFTP" && (

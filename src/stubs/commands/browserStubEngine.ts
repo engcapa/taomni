@@ -128,6 +128,13 @@ export function startNavigation(
   const href = validated.url.href;
   const origin = scenarioOriginOf();
   const route = validated.url.pathname;
+  // Simulate an unverifiable popup separately from a form submission. The
+  // source tab keeps its URL and history and no target request is recorded.
+  if (validated.url.origin === origin && route === "/unverified-popup"
+    && tab.committedUrl === origin + "/new-window" && options.kind === "push") {
+    emitNoticeDelta(state, label, { tabId: tab.id, code: "new-window-unknown" });
+    return;
+  }
   const finalUrl = route === "/redirect" ? `${origin}/b` : href;
   const failCode = failReasonFor(href, origin);
 
