@@ -331,9 +331,24 @@ fn open_target_platform(target: &str, display: &str) -> Result<(), String> {
 }
 
 pub fn open_url(url: &str) -> Result<(), String> {
+    open_url_with_qa_log(url, None)
+}
+
+pub fn open_url_with_qa_log(url: &str, qa_log: Option<&Path>) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
         return Err("Only http:// and https:// URLs can be opened.".into());
+    }
+    if let Some(log_path) = qa_log {
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_path)
+            .map_err(|e| format!("Failed to record QA external URL: {e}"))?;
+        writeln!(file, "{trimmed}")
+            .map_err(|e| format!("Failed to record QA external URL: {e}"))?;
+        return Ok(());
     }
     open_target_platform(trimmed, trimmed)
 }
@@ -432,13 +447,30 @@ fn mode_for(meta: &fs::Metadata) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{list_dir, list_dir_detailed, open_url, permission_hint};
+    use super::{list_dir, list_dir_detailed, open_url, open_url_with_qa_log, permission_hint};
     use std::fs;
 
     #[test]
     fn open_url_rejects_non_http_schemes() {
         let err = open_url("file:///tmp/demo").expect_err("file URLs should be rejected");
         assert!(err.contains("Only http:// and https:// URLs"));
+    }
+
+    #[test]
+    fn open_url_with_qa_log_records_http_and_rejects_non_http() {
+        let dir = tempfile::tempdir().expect("create temp directory");
+        let log = dir.path().join("urls.log");
+        let err = open_url_with_qa_log("file:///tmp/demo", Some(&log))
+            .expect_err("non-http scheme must still be rejected");
+        assert!(err.contains("Only http:// and https:// URLs"));
+        assert!(!log.exists());
+
+        open_url_with_qa_log("https://example.test/", Some(&log))
+            .expect("valid https URL should be recorded");
+        assert_eq!(
+            fs::read_to_string(&log).expect("read QA log"),
+            "https://example.test/\n"
+        );
     }
 
     #[test]

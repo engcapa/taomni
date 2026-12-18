@@ -252,8 +252,17 @@ pub fn sftp_open_path(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn open_external_url(url: String) -> Result<(), String> {
-    local::open_url(&url)
+pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    let qa_log = if app.config().identifier == crate::QA_APP_ID
+        && std::env::var_os("NEWMOB_DATA_DIR").is_some()
+    {
+        std::env::var_os("TAOMNI_QA_SYSTEM_URL_LOG")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    } else {
+        None
+    };
+    local::open_url_with_qa_log(&url, qa_log.as_deref())
 }
 
 #[tauri::command]

@@ -84,6 +84,9 @@ def _setup(ctx):
     previous_browser = os.environ.get("BROWSER")
     os.environ["BROWSER"] = str(recorder_bin / "xdg-open")
     ctx.browser_site_previous_browser = previous_browser
+    previous_system_log = os.environ.get("TAOMNI_QA_SYSTEM_URL_LOG")
+    os.environ["TAOMNI_QA_SYSTEM_URL_LOG"] = str(system_log.resolve())
+    ctx.browser_site_previous_system_log = previous_system_log
 
     if native:
         platform_workspace_root.setup(ctx)
@@ -208,6 +211,12 @@ def teardown(ctx):
             os.environ.pop("BROWSER", None)
         else:
             os.environ["BROWSER"] = previous
+    if hasattr(ctx, "browser_site_previous_system_log"):
+        previous_log = ctx.browser_site_previous_system_log
+        if previous_log is None:
+            os.environ.pop("TAOMNI_QA_SYSTEM_URL_LOG", None)
+        else:
+            os.environ["TAOMNI_QA_SYSTEM_URL_LOG"] = previous_log
     if hasattr(ctx, "browser_site_previous_path"):
         os.environ["PATH"] = ctx.browser_site_previous_path
     if ctx.cfg["app"]["mode"] == "native":
