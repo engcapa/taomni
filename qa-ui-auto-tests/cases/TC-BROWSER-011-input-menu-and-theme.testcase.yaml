@@ -288,7 +288,7 @@ verification:
     - step: 24
       expectation: Ctrl+F opens the find bar.
     - step: 27
-      expectation: Searching Page A reports one match.
+      expectation: Searching Page A reports a hit. WKWebView reports at least one match, as it exposes no exact count.
     - step: 29
       expectation: Escape closes the find bar.
     - step: 34

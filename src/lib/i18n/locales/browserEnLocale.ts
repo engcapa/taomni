@@ -164,6 +164,7 @@ export const browserEn = {
     findPrevious: "Previous match",
     findClose: "Close find bar",
     findResults: "{current} of {total}",
+    findMatchFound: "At least 1 match",
     findNoResults: "No results",
     findFailed: "Find is unavailable on this page.",
     findUnsupported: "Find is not available for local files.",

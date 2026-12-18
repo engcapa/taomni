@@ -165,6 +165,7 @@ export const browserZhCN: BrowserLocaleShape = {
     findPrevious: "上一个匹配",
     findClose: "关闭查找栏",
     findResults: "第 {current}/{total} 个",
+    findMatchFound: "至少 1 处匹配",
     findNoResults: "无结果",
     findFailed: "此页面无法使用查找。",
     findUnsupported: "本地文件不支持查找。",

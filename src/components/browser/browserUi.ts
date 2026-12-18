@@ -97,6 +97,8 @@ export function noticeText(code: string, t: TranslateFn): string {
 
 export function findSummary(find: BrowserFindDelta, t: TranslateFn): string {
   if (find.failed) return t("browser.findFailed");
+  // WKFindResult only confirms a match. Do not present a fabricated total.
+  if (find.matches === -1 && find.current > 0) return t("browser.findMatchFound");
   // WebKit reports `found-text` with the current match number even when the
   // total-match count is not available yet (or is reported as 0 for a single
   // page). Treat a positive current match as at least one total match.

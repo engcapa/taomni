@@ -252,6 +252,7 @@ define_class!(
             let inner = self.ivars().inner.clone();
             let tab = self.ivars().tab_id.clone();
             let (url, method, gesture) = state::with_view(inner.id, &tab, |entry| {
+                entry.runtime.find_request = None;
                 let pending = entry.runtime.pending_nav.take();
                 entry.runtime.failed_load = false;
                 (

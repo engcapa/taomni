@@ -28,6 +28,7 @@ pub(super) struct ViewRuntime {
     pub blocked_nav: bool,
     pub failed_load: bool,
     pub last_title: String,
+    pub find_request: Option<std::rc::Rc<()>>,
 }
 
 impl ViewRuntime {
@@ -40,6 +41,7 @@ impl ViewRuntime {
             blocked_nav: false,
             failed_load: false,
             last_title: String::new(),
+            find_request: None,
         }
     }
 }

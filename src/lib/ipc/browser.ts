@@ -407,6 +407,7 @@ export interface BrowserFindDelta {
   tabId: string;
   navId: number;
   query: string;
+  /** -1 means the engine confirmed a match but cannot report the total. */
   matches: number;
   current: number;
   failed: boolean;
