@@ -1770,6 +1770,7 @@
 - `[data-testid="explorer-preview-loading"]` — display — F-EXPLORER-1.explorer-preview-loading
 - `[data-testid="explorer-preview-markdown"]` — display — F-EXPLORER-1.explorer-preview-markdown
 - `[data-testid="explorer-preview-metadata"]` — display — F-EXPLORER-1.explorer-preview-metadata
+- `[data-testid="explorer-cmd-open"]` — interactive — F-EXPLORER-1.explorer-cmd-open
 - `[data-testid="explorer-preview-open"]` — interactive — F-EXPLORER-1.explorer-preview-open
 - `[data-testid="explorer-preview-right"]` — interactive — F-EXPLORER-1.explorer-preview-right
 - `[data-testid="explorer-preview-sanitized"]` — display — F-EXPLORER-1.explorer-preview-sanitized
