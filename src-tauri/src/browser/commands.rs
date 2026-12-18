@@ -148,10 +148,13 @@ pub async fn browser_exit_prepare(
     if label != "main" {
         return Err(policy("exit-owner"));
     }
-    run(app, move |_app, state| {
+    run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
         let service = runtime.service();
+        // Exit can be the first browser command in a workspace-only session.
+        // The directed approval recheck still needs the application event sink.
+        service.attach_app(app);
         service.exit_prepare(&docs)
     })
     .await
