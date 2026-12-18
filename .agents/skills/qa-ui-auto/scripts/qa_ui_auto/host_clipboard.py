@@ -151,8 +151,26 @@ def set_text(text: str) -> None:
 
 def get_text() -> str:
     if SYSTEM == "Windows":
-        return _ps("[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
-                   "[Console]::Out.Write([System.Windows.Forms.Clipboard]::GetText())", strip=False)
+        # Read raw CF_UNICODETEXT via Win32 and base64-encode to avoid .NET
+        # WinForms Clipboard.GetText() turning CRLF into CRCRLF and to retry
+        # briefly when another clipboard observer holds the lock.
+        raw = _ps(_WIN32_CLIPBOARD +
+                  "$open = $false; for ($i = 0; $i -lt 40 -and -not $open; $i++) {"
+                  " $open = [QaClip.Native]::OpenClipboard([IntPtr]::Zero);"
+                  " if (-not $open) { Start-Sleep -Milliseconds 50 } };"
+                  "if (-not $open) { throw 'clipboard is busy' };"
+                  "try { $h = [QaClip.Native]::GetClipboardData(13);"
+                  " if ($h -ne [IntPtr]::Zero) {"
+                  "  $ptr = [QaClip.Native]::GlobalLock($h);"
+                  "  $size = [int][QaClip.Native]::GlobalSize($h).ToUInt64();"
+                  "  $bytes = New-Object byte[] $size;"
+                  "  [Runtime.InteropServices.Marshal]::Copy($ptr, $bytes, 0, $size);"
+                  "  [void][QaClip.Native]::GlobalUnlock($h);"
+                  "  [Convert]::ToBase64String($bytes) } }"
+                  " finally { [void][QaClip.Native]::CloseClipboard() }")
+        if not raw:
+            return ""
+        return base64.b64decode(raw).decode("utf-16-le", "replace").split("\x00", 1)[0]
     if SYSTEM == "Darwin":
         return _run(["pbpaste"], env={"LANG": "en_US.UTF-8"}).decode("utf-8", "replace")
     if _wayland_text():

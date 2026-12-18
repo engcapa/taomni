@@ -76,7 +76,9 @@ def native(ctx, selector: str, text: str) -> str:
         # Keep the fixture on the isolated runner clipboard. Restoring it
         # immediately could race the asynchronous WebView OS paste request.
         observation["clipboardRetained"] = True
-        if host_clipboard.get_text() != text:
+        observed = host_clipboard.get_text()
+        windows_text = text.replace("\r\n", "\n").replace("\n", "\r\n") if platform.system() == "Windows" else text
+        if observed != text and observed != windows_text:
             raise StepError("fill with method paste: OS clipboard read-back differs from the requested text")
         native_paste.run(ctx, {"selector": selector})
         if ctx.session.transport == "macOS WKWebView bridge":
