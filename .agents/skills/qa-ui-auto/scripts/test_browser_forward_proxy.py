@@ -79,10 +79,12 @@ class BrowserRouteOriginTests(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
         from qa_ui_auto import browser_leave
+        from qa_ui_auto.native_steps import NativeStepContext
         name = "qa-" + "1" * 32 + ".test"
         url = f"http://{name}:8000"
         servers = SimpleNamespace(origin=url, origin_port=8000)
-        ctx = SimpleNamespace(browser_site_loopback_alias=name, browser_site_servers=servers)
+        fixture = SimpleNamespace(browser_site_loopback_alias=name, browser_site_servers=servers)
+        ctx = NativeStepContext(None, Path("."), {}, fixture_context=fixture)
         manifest = {"mode": "native", "origin": url}
         with patch.object(browser_leave, "_read_manifest", return_value=manifest):
             self.assertEqual(browser_leave.controlled_origin(ctx), url)
@@ -93,6 +95,6 @@ class BrowserRouteOriginTests(unittest.TestCase):
             for key, value in [("origin", url + "1"), ("origin_port", 9000)]:
                 with patch.object(servers, key, value), self.assertRaises(browser_leave.StepError):
                     browser_leave.controlled_origin(ctx)
-            del ctx.browser_site_loopback_alias
+            del fixture.browser_site_loopback_alias
             with self.assertRaises(browser_leave.StepError):
                 browser_leave.controlled_origin(ctx)

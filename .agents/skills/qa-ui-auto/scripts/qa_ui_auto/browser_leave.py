@@ -26,8 +26,9 @@ return {
 def controlled_origin(ctx):
     manifest = _read_manifest(ctx)
     origin = manifest.get("origin", "")
-    alias = getattr(ctx, "browser_site_loopback_alias", "")
-    servers = getattr(ctx, "browser_site_servers", None)
+    fixture = getattr(ctx, "fixture_context", None)
+    alias = getattr(fixture, "browser_site_loopback_alias", "")
+    servers = getattr(fixture, "browser_site_servers", None)
     if (manifest.get("mode") == "native" and servers is not None
             and re.fullmatch(r"qa-[a-f0-9]{32}\.test", alias)
             and origin == servers.origin == f"http://{alias}:{servers.origin_port}"):
