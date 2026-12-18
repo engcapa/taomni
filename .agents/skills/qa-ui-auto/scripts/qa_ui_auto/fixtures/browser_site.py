@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from . import browser_pages as pages
 from . import browser_http
+from . import browser_route_origin
 from . import platform_workspace_root
 
 # Kept for compatibility with fixtures that imported these names.
@@ -43,6 +44,8 @@ def _setup(ctx):
     nonce = uuid4().hex
     servers = browser_http.BrowserServers(ctx.case_dir, nonce)
     ctx.browser_site_servers = servers
+    if native:
+        browser_route_origin.configure_origin(ctx, servers)
     # A loopback port that is guaranteed closed: bound then released, so the
     # port is not listening when a navigation attempts to connect.
     closed = socket.socket()
@@ -206,6 +209,7 @@ def _setup(ctx):
 
 
 def teardown(ctx):
+    browser_route_origin.restore_origin(ctx)
     servers = getattr(ctx, "browser_site_servers", None)
     if servers:
         servers.close()
