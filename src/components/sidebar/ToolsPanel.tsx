@@ -1,7 +1,7 @@
 import {
   Calculator,
   GitBranch,
-  Globe,
+  AppWindow,
   Image,
   Film,
   KeyRound,
@@ -64,7 +64,7 @@ export function ToolsPanel({ onCommand }: { onCommand?: (command: AppCommand) =>
     {
       id: "browser",
       label: t("menu.browser"),
-      icon: <Globe className="w-4 h-4 shrink-0" />,
+      icon: <AppWindow className="w-4 h-4 shrink-0" />,
       testId: "sidebar-tool-browser",
     },
     {

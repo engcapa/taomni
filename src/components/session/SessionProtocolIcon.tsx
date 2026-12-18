@@ -1,5 +1,5 @@
 import {
-  Database, FileText, Folder, Globe, Mail, Monitor, Server, Terminal, Wifi, type LucideIcon,
+  Database, FileText, Folder, AppWindow, Mail, Monitor, Server, Terminal, Wifi, type LucideIcon,
 } from "lucide-react";
 
 const blue = "var(--taomni-accent)";
@@ -18,7 +18,7 @@ const appearance = new Map<string, ProtocolAppearance>([
   ["FTP", [Folder, blue]],
   ["Rlogin", [Terminal, green]],
   ["Mosh", [Server, violet]],
-  ["Browser", [Globe, blue]],
+  ["Browser", [AppWindow, blue]],
   ["Serial", [Wifi, blue]],
   ["WSL", [Terminal, blue]],
   ["LocalShell", [Terminal, green]],

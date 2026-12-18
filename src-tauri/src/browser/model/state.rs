@@ -199,6 +199,17 @@ pub struct BrowserNetworkPreferences {
     pub custom: AppProxyConfig,
 }
 
+impl BrowserNetworkPreferences {
+    // Only new web profiles opt out of the application proxy. Local HTML
+    // and recovery from invalid stored data retain the conservative default.
+    pub fn web_default() -> Self {
+        Self {
+            mode: "none".into(),
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for BrowserNetworkPreferences {
     fn default() -> Self {
         Self {
@@ -249,7 +260,7 @@ impl Default for BrowserPreferences {
             revision: 0,
             link_target: "internal".into(),
             search_template: DEFAULT_SEARCH_TEMPLATE.into(),
-            network: BrowserNetworkPreferences::default(),
+            network: BrowserNetworkPreferences::web_default(),
             local_html: LocalHtmlPreferences::default(),
         }
     }

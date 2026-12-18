@@ -1,4 +1,4 @@
-import { Terminal as TerminalIcon, Monitor, Folder, Wifi, FileText, Globe, Cloud, Server, Network, Database, Mail } from "lucide-react";
+import { Terminal as TerminalIcon, Monitor, Folder, Wifi, FileText, AppWindow, Cloud, Server, Network, Database, Mail } from "lucide-react";
 import { type NetworkSettings as NetworkSettingsValue } from "../../../lib/networkSettings";
 import type { AuthMethod } from "../../../lib/ipc";
 import { DEFAULT_MAIL_TERMINAL_PROFILE, getSessionTerminalProfile, loadTerminalDefaultProfile, parseSessionOptions, type TerminalProfile } from "../../../lib/terminalProfile";
@@ -29,7 +29,7 @@ export const PROTOS: { id: Proto; icon: React.ReactNode; color: string }[] = [
   { id: "Serial",  icon: <Wifi className="w-7 h-7" />,         color: "#236a98" },
   { id: "File",    icon: <FileText className="w-7 h-7" />,     color: "var(--taomni-text-muted)" },
   { id: "Shell",   icon: <TerminalIcon className="w-7 h-7" />, color: "#62d36f" },
-  { id: "Browser", icon: <Globe className="w-7 h-7" />,        color: "#1e5fa8" },
+  { id: "Browser", icon: <AppWindow className="w-7 h-7" />,        color: "#1e5fa8" },
   { id: "Mosh",    icon: <Server className="w-7 h-7" />,       color: "#7a3d9d" },
   { id: "S3",      icon: <Cloud className="w-7 h-7" />,        color: "#cc6f00" },
   { id: "WSL",     icon: <TerminalIcon className="w-7 h-7" />, color: "#0078d4" },

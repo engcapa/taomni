@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(prefs.revision, 0);
         assert_eq!(prefs.link_target, "internal");
         assert_eq!(prefs.search_template, DEFAULT_SEARCH_TEMPLATE);
-        assert_eq!(prefs.network.mode, "app");
+        assert_eq!(prefs.network.mode, "none");
         assert!(prefs.local_html.scripts);
         assert_eq!(prefs.local_html.network_policy, "block");
         assert_eq!(prefs.local_html.network.mode, "app");

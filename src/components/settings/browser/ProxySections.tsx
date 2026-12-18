@@ -1,10 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Network } from "lucide-react";
 import { Modal } from "../../ui/Modal";
 import { AppProxyPanel } from "../AppProxyPanel";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog } from "../../../lib/appDialogs";
-import type { AppProxyConfig } from "../../../lib/ipc/proxy";
+import { getAppProxyConfig, type AppProxyConfig } from "../../../lib/ipc/proxy";
 import type { BrowserNetworkMode, BrowserPreferences } from "../../../lib/ipc/browser";
 import type { BrowserPreferencesSaveLabel } from "./browserPreferencesStore";
 import { BrowserSettingsSection } from "./BrowserSettingsSection";
@@ -26,10 +26,37 @@ export function isProxyConfigured(config: AppProxyConfig): boolean {
 }
 
 const NETWORK_MODES: { mode: BrowserNetworkMode; labelKey: string }[] = [
+  { mode: "none", labelKey: "browserSettings.networkNone" },
   { mode: "app", labelKey: "browserSettings.networkApp" },
   { mode: "custom", labelKey: "browserSettings.networkCustom" },
-  { mode: "none", labelKey: "browserSettings.networkNone" },
 ];
+
+function ApplicationRouteHint() {
+  const t = useT();
+  const [status, setStatus] = useState("");
+  useEffect(() => {
+    let current = true;
+    let generation = 0;
+    const update = async () => {
+      const request = ++generation;
+      const config = await getAppProxyConfig().catch(() => null);
+      if (!current || request !== generation) return;
+      setStatus(!config ? "networkAppUnknown" : !config.enabled ? "networkAppDisabled"
+        : isProxyConfigured(config) ? "networkAppEnabled" : "networkAppIncomplete");
+    };
+    void update();
+    window.addEventListener("taomni:app-proxy-saved", update);
+    return () => {
+      current = false;
+      window.removeEventListener("taomni:app-proxy-saved", update);
+    };
+  }, []);
+  return (
+    <p data-testid="browser-proxy-app-hint" className="text-ui-small text-[var(--taomni-text-muted)]">
+      {status && t(`browserSettings.${status}`)} {t("browserSettings.networkAppTestHint")}
+    </p>
+  );
+}
 
 /** Browser-only network route: follow app proxy, custom proxy or direct. */
 export function NetworkProxySection({ preferences, saving, save, clearError, error, changed }: BrowserProxySectionProps & { changed: boolean }) {
@@ -95,11 +122,7 @@ export function NetworkProxySection({ preferences, saving, save, clearError, err
               </button>
             </div>
           )}
-          {mode === "app" && (
-            <p data-testid="browser-proxy-app-hint" className="text-ui-small text-[var(--taomni-text-muted)]">
-              {t("browserSettings.networkAppTestHint")}
-            </p>
-          )}
+          {mode === "app" && <ApplicationRouteHint />}
         </div>
       </div>
       {editorOpen && (

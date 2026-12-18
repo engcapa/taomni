@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Globe2, RotateCcw } from "lucide-react";
+import { AppWindow, RotateCcw } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../../lib/settingsNavigation";
@@ -79,7 +79,7 @@ export function BrowserSettingsPanel() {
     >
       <div className="mb-3 flex flex-wrap items-start gap-2">
         <span className="mt-0.5 shrink-0 text-[var(--taomni-accent)]" aria-hidden="true">
-          <Globe2 className="h-4 w-4" />
+          <AppWindow className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-ui-title font-semibold">{t("settings.browserTitle")}</h2>

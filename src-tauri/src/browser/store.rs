@@ -35,7 +35,7 @@ fn sql_literal(json: &str) -> String {
 /// older backup that has no browser tables.
 pub fn init_tables(conn: &Connection) -> rusqlite::Result<()> {
     let default_network = sql_literal(
-        &serde_json::to_string(&BrowserNetworkPreferences::default()).unwrap_or_default(),
+        &serde_json::to_string(&BrowserNetworkPreferences::web_default()).unwrap_or_default(),
     );
     let default_local_html = sql_literal(
         &serde_json::to_string(&super::model::LocalHtmlPreferences::default()).unwrap_or_default(),
@@ -59,7 +59,7 @@ pub fn init_tables(conn: &Connection) -> rusqlite::Result<()> {
             network TEXT NOT NULL DEFAULT '{network}',
             local_html TEXT NOT NULL DEFAULT '{local_html}'
         );
-        INSERT OR IGNORE INTO browser_preferences (id) VALUES (1);",
+        INSERT OR IGNORE INTO browser_preferences (id, network) VALUES (1, '{network}');",
         schema = PREFERENCES_SCHEMA,
         search = super::model::DEFAULT_SEARCH_TEMPLATE,
         network = default_network,
@@ -411,6 +411,43 @@ mod tests {
     }
 
     #[test]
+    fn old_table_defaults_do_not_override_new_profiles_or_saved_choices() {
+        let conn = db();
+        let sql: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE name = 'browser_preferences'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        conn.execute("DROP TABLE browser_preferences", []).unwrap();
+        conn.execute_batch(&sql.replace(r#""mode":"none""#, r#""mode":"app""#))
+            .unwrap();
+        init_tables(&conn).unwrap();
+        let row = load_preferences_row(&conn).unwrap().unwrap();
+        let route: BrowserNetworkPreferences = serde_json::from_str(&row.network).unwrap();
+        assert_eq!(route.mode, "none");
+        let local: super::super::model::LocalHtmlPreferences =
+            serde_json::from_str(&row.local_html).unwrap();
+        assert_eq!(local.network.mode, "app");
+        assert_eq!(local.network_policy, "block");
+        for mode in ["app", "custom", "none"] {
+            let mut route = route.clone();
+            route.mode = mode.into();
+            route.custom.host = "proxy.example".into();
+            route.custom.password_ref = "vault:previous".into();
+            let json = serde_json::to_string(&route).unwrap();
+            conn.execute("UPDATE browser_preferences SET network = ?1", [&json])
+                .unwrap();
+            init_tables(&conn).unwrap();
+            let saved = load_preferences_row(&conn).unwrap().unwrap();
+            assert_eq!(saved.revision, 0);
+            assert_eq!(saved.network, json);
+            assert_eq!(saved.local_html, row.local_html);
+        }
+    }
+
+    #[test]
     fn bookmarks_validate_dedupe_edit_and_remove_for_undo() {
         let conn = db();
         let added = add_bookmark(&conn, "  Example\u{202e}  ", "https://Example.ORG:443/a#frag").unwrap();
@@ -493,6 +530,6 @@ mod tests {
         assert!(update_preferences_row(&conn, 0, &BrowserPreferences::default()).unwrap());
         let row = load_preferences_row(&conn).unwrap().unwrap();
         assert_eq!(row.revision, 1);
-        assert!(row.network.contains("\"mode\":\"app\""));
+        assert!(row.network.contains("\"mode\":\"none\""));
     }
 }

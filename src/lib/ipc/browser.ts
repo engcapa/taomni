@@ -521,7 +521,7 @@ export function defaultBrowserPreferences(): BrowserPreferences {
     linkTarget: "internal",
     searchTemplate: DEFAULT_SEARCH_TEMPLATE,
     network: {
-      mode: "app",
+      mode: "none",
       custom: { enabled: true, mode: "manual", session_id: "", kind: "http", host: "", port: 3128, username: "", password_ref: "" },
     },
     localHtml: {

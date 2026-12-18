@@ -199,6 +199,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           }
         }
         await saveAppProxyConfig(next, approvalToken);
+        window.dispatchEvent(new Event("taomni:app-proxy-saved"));
         return settle();
       } catch (error) {
         const stale = (error as {detailId?: string})?.detailId === "proxy-preflight-stale" || String(error).includes("proxy-preflight-stale");
