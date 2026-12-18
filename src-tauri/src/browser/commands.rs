@@ -153,7 +153,7 @@ pub async fn browser_exit_prepare(
         runtime.sync_generation();
         let service = runtime.service();
         // Exit can be the first browser command in a workspace-only session.
-        // The directed approval recheck still needs the application event sink.
+        // Bind the event transport before sending any directed approval checks.
         service.attach_app(app);
         service.exit_prepare(&docs)
     })

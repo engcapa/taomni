@@ -67,11 +67,8 @@ steps:
 - press:
     key: Control+w
     macos_key: Meta+w
-- platform_choice:
-    platforms: [macOS, Windows]
-    dialog: '[data-testid="browser-leave-dialog"]:has([data-testid="browser-leave-meta"][data-intent="close"][data-generic="true"])'
-    click: '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]'
-    absent_sec: 0.5
+- browser_confirm_generic_leave: close
+- wait: 0.5
 - eval_readonly:
     expression: >-
       document.querySelectorAll('[data-testid\u003d"browser-tab"]').length === 1 &&
@@ -276,66 +273,65 @@ verification:
     - 10
     - 13
     - 16
-    - 17
-    - 23
-    - 30
-    - 32
-    - 40
+    - 24
+    - 31
+    - 33
+    - 41
     checkpoints:
     - step: 12
       expectation: Ctrl+T adds exactly one new tab.
     - step: 15
       expectation: Ctrl+Tab cycles to the original Page A tab.
-    - step: 18
-      expectation: Close leaves one tab after the generic leave confirmation on native macOS and Windows.
-    - step: 24
+    - step: 19
+      expectation: Ctrl+W closes the active tab and leaves one tab.
+    - step: 25
       expectation: Ctrl+F opens the find bar.
-    - step: 27
+    - step: 28
       expectation: Searching Page A reports a hit. WKWebView reports at least one match, as it exposes no exact count.
-    - step: 29
+    - step: 30
       expectation: Escape closes the find bar.
-    - step: 34
+    - step: 35
       expectation: Ctrl+= increases browser zoom to 110 percent.
-    - step: 38
+    - step: 39
       expectation: Reset returns zoom to 100 percent.
-    - step: 41
+    - step: 42
       expectation: Ctrl+L focuses the address bar.
     results:
     - 12
     - 15
-    - 18
-    - 24
-    - 27
-    - 29
-    - 34
-    - 38
-    - 41
+    - 19
+    - 25
+    - 28
+    - 30
+    - 35
+    - 39
+    - 42
   - id: R2
     ui_standard:
     - UI-WIN-01
     requirement: 'Layered Escape dismisses transient browser chrome: the find bar, the open overflow menu and a modal dialog each close without
       leaving orphan layers.'
     actions:
-    - 28
-    - 39
-    - 43
-    - 45
-    checkpoints:
-    - step: 29
-      expectation: Escape closes the find bar.
-    - step: 38
-      expectation: Resetting zoom inside the overflow menu keeps the menu state observable.
-    - step: 44
-      expectation: The bookmark editor dialog opens.
-    - step: 46
-      expectation: Escape closes the bookmark editor.
-    - step: 52
-      expectation: Shortcut and layered-Escape flows leave runtime errors empty.
-    results:
     - 29
+    - 40
     - 44
     - 46
-    - 52
+    checkpoints:
+    - step: 30
+      expectation: Escape closes the find bar.
+    - step: 39
+      expectation: Resetting zoom inside the overflow menu keeps the menu state observable.
+    - step: 45
+      expectation: The bookmark editor dialog opens.
+    - step: 47
+      expectation: Escape closes the bookmark editor.
+    - step: 53
+      expectation: Shortcut and layered-Escape flows leave runtime errors empty.
+    results:
+    - 30
+    - 45
+    - 47
+    - 53
   - id: R3
     ui_standard:
     - UI-ZOOM-02
@@ -343,22 +339,22 @@ verification:
     requirement: The application theme cycles Light -> Dark -> Follow system with the root theme attributes following, so browser chrome stays
       legible in both themes.
     actions:
-    - 47
     - 48
-    - 50
-    checkpoints:
-    - step: 24
-      expectation: The browser chrome renders in the active theme before cycling.
-    - step: 49
-      expectation: After two cycles the resolved root theme is dark.
-    - step: 51
-      expectation: A third cycle restores Follow system mode.
-    - step: 54
-      expectation: Theme cycling leaves runtime errors empty.
-    results:
     - 49
     - 51
-    - 54
+    checkpoints:
+    - step: 25
+      expectation: The browser chrome renders in the active theme before cycling.
+    - step: 50
+      expectation: After two cycles the resolved root theme is dark.
+    - step: 52
+      expectation: A third cycle restores Follow system mode.
+    - step: 55
+      expectation: Theme cycling leaves runtime errors empty.
+    results:
+    - 50
+    - 52
+    - 55
   - id: R4
     ui_standard:
     - UI-TAB-03
@@ -369,83 +365,83 @@ verification:
       both keep the tab, the draft source text, the dirty banner and unchanged disk bytes, and a later Discard closes the tab leaving the original
       bytes unchanged.
     actions:
-    - 82
-    - 85
-    - 87
+    - 83
+    - 86
     - 88
     - 89
-    - 91
-    - 96
-    - 101
-    - 102
-    - 104
-    - 108
-    - 110
-    checkpoints:
-    - step: 84
-      expectation: The local HTML tab opens with its preview loaded.
-    - step: 86
-      expectation: Split mode shows the real HTML source editor.
-    - step: 90
-      expectation: Editing the source shows the dirty banner.
-    - step: 92
-      expectation: Ctrl+W opens the shared browser close dialog for the dirty local tab.
-    - step: 93
-      expectation: The close dialog focuses Cancel initially.
-    - step: 94
-      expectation: The close dialog metadata marks a close intent.
-    - step: 95
-      expectation: The close dialog names the dirty report.html path.
-    - step: 97
-      expectation: Escape closes the close dialog.
-    - step: 98
-      expectation: Cancelling keeps the local tab open.
-    - step: 99
-      expectation: Cancelling keeps the dirty banner and unsaved draft visible.
-    - step: 100
-      expectation: Cancelling leaves the original fixture bytes unchanged on disk.
-    - step: 101
-      expectation: The cancelled Ctrl+W keeps the draft text in the source editor.
-    - step: 103
-      expectation: A second Ctrl+W after cancel reopens the close dialog fresh.
-    - step: 105
-      expectation: Cancelling from the close dialog keeps the local tab.
-    - step: 106
-      expectation: Cancelling from the close dialog keeps the dirty banner.
-    - step: 107
-      expectation: Cancelling from the close dialog leaves disk bytes unchanged.
-    - step: 109
-      expectation: Ctrl+W after cancel reopens the close dialog.
-    - step: 111
-      expectation: Discarding closes the local tab and returns to the remaining web page.
-    - step: 112
-      expectation: No local browser tab remains after discard.
-    - step: 113
-      expectation: Discarding leaves the original fixture bytes unchanged.
-    - step: 114
-      expectation: The dirty close shortcut flow leaves runtime errors empty.
-    results:
-    - 84
-    - 86
     - 90
     - 92
+    - 97
+    - 102
+    - 103
+    - 105
+    - 109
+    - 111
+    checkpoints:
+    - step: 85
+      expectation: The local HTML tab opens with its preview loaded.
+    - step: 87
+      expectation: Split mode shows the real HTML source editor.
+    - step: 91
+      expectation: Editing the source shows the dirty banner.
+    - step: 93
+      expectation: Ctrl+W opens the shared browser close dialog for the dirty local tab.
+    - step: 94
+      expectation: The close dialog focuses Cancel initially.
+    - step: 95
+      expectation: The close dialog metadata marks a close intent.
+    - step: 96
+      expectation: The close dialog names the dirty report.html path.
+    - step: 98
+      expectation: Escape closes the close dialog.
+    - step: 99
+      expectation: Cancelling keeps the local tab open.
+    - step: 100
+      expectation: Cancelling keeps the dirty banner and unsaved draft visible.
+    - step: 101
+      expectation: Cancelling leaves the original fixture bytes unchanged on disk.
+    - step: 102
+      expectation: The cancelled Ctrl+W keeps the draft text in the source editor.
+    - step: 104
+      expectation: A second Ctrl+W after cancel reopens the close dialog fresh.
+    - step: 106
+      expectation: Cancelling from the close dialog keeps the local tab.
+    - step: 107
+      expectation: Cancelling from the close dialog keeps the dirty banner.
+    - step: 108
+      expectation: Cancelling from the close dialog leaves disk bytes unchanged.
+    - step: 110
+      expectation: Ctrl+W after cancel reopens the close dialog.
+    - step: 112
+      expectation: Discarding closes the local tab and returns to the remaining web page.
+    - step: 113
+      expectation: No local browser tab remains after discard.
+    - step: 114
+      expectation: Discarding leaves the original fixture bytes unchanged.
+    - step: 115
+      expectation: The dirty close shortcut flow leaves runtime errors empty.
+    results:
+    - 85
+    - 87
+    - 91
     - 93
     - 94
     - 95
-    - 97
+    - 96
     - 98
     - 99
     - 100
     - 101
-    - 103
-    - 105
+    - 102
+    - 104
     - 106
     - 107
-    - 109
-    - 111
+    - 108
+    - 110
     - 112
     - 113
     - 114
+    - 115
   - id: R5
     ui_standard:
     - UI-FOC-02
@@ -453,44 +449,44 @@ verification:
     requirement: Rapid browser/Explorer switching keeps one ready browser group with an editable, focusable address bar, restores the committed
       page, creates no duplicate download, and performs no duplicate navigation.
     actions:
-    - 55
-    - 58
+    - 56
     - 59
-    - 65
-    - 71
+    - 60
+    - 66
     - 72
+    - 73
     checkpoints:
-    - step: 60
-      expectation: The browser workspace is shown again after the rapid mode switches.
     - step: 61
-      expectation: Exactly one address bar is present after remount.
+      expectation: The browser workspace is shown again after the rapid mode switches.
     - step: 62
-      expectation: The restored active tab reaches the ready phase.
+      expectation: Exactly one address bar is present after remount.
     - step: 63
-      expectation: Only one tab strip exists after rapid switching.
+      expectation: The restored active tab reaches the ready phase.
     - step: 64
+      expectation: Only one tab strip exists after rapid switching.
+    - step: 65
       expectation: The single browser tab survived the switch.
-    - step: 66
-      expectation: The restored address bar receives focus on click.
     - step: 67
+      expectation: The restored address bar receives focus on click.
+    - step: 68
       expectation: The restored address bar is editable and still shows the committed /a URL.
-    - step: 69
+    - step: 70
       expectation: The downloads panel is empty, so the rapid switch created no duplicate download.
-    - step: 73
-      expectation: Typing the address and pressing Enter still navigates to Page A.
     - step: 74
+      expectation: Typing the address and pressing Enter still navigates to Page A.
+    - step: 75
       expectation: The rapid switch did not create an extra browser tab.
     results:
-    - 60
     - 61
     - 62
     - 63
     - 64
-    - 66
+    - 65
     - 67
-    - 69
-    - 73
+    - 68
+    - 70
     - 74
+    - 75
   visual:
   - check: Browser chrome, find bar, overflow menu, bookmark dialog and both themes remain legible; 1.5 font-size endpoints, narrow width and
       long-address overflow need visual review.

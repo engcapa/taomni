@@ -4,6 +4,9 @@
  */
 export const browserEn = {
   browser: {
+    exitCheckTitle: "Could not confirm browser exit",
+    exitCheckMessage: "Taomni stayed open because a window did not confirm its current browser state. Check your open windows and retry.",
+    retryExit: "Retry exit",
     title: "Browser",
     windowTitle: "Browser",
     tabStripLabel: "Browser tabs",

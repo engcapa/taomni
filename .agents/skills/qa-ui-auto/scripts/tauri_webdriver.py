@@ -758,6 +758,19 @@ class NativeSession(WebDriverTransport):
         )
         if not isinstance(observed, dict):
             return
+        if platform.system() == "Windows" and selector == '[data-testid="browser-address"]':
+            # Never submit truncated URLs to a search provider. Replace the
+            # complete value once via WebDriver after a focus/selection race.
+            if observed.get("value") != text:
+                self.focus(selector)
+                self.press_combo("Mod+a")
+                self.request("POST", self.element_path(self.find(selector), "/value"), {"text": text})
+                if not self.execute(
+                    f"const el = document.querySelector({json.dumps(selector)});"
+                    f"return el === document.activeElement && el?.value === {json.dumps(text)};"
+                ):
+                    raise WebDriverError("browser address did not retain the requested URL")
+            return
         if platform.system() == "Linux" and observed.get("kind") in {"text", "search"}:
             if observed.get("value") != text:
                 check = (

@@ -207,6 +207,7 @@ steps:
 - select_option:
     selector: '[data-testid="browser-proxy-mode"]'
     value: custom
+- browser_confirm_generic_leave: switch
 - wait_for: '[data-testid="browser-proxy-custom"]'
 - click: '[data-testid="browser-proxy-custom"]'
 - wait_for: '[data-testid="browser-proxy-modal"]'
@@ -285,6 +286,7 @@ steps:
     value: ${fixture.browser_site_closed_port}
 - wait: 0.4
 - click: '[data-testid="browser-proxy-save"]'
+- browser_confirm_generic_leave: switch
 - assert_not_visible: '[data-testid="browser-proxy-modal"]'
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
@@ -358,6 +360,7 @@ steps:
 - select_option:
     selector: '[data-testid="browser-proxy-mode"]'
     value: app
+- browser_confirm_generic_leave: switch
 - assert_visible: '[data-testid="browser-proxy-app-hint"]'
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
@@ -509,85 +512,85 @@ verification:
       listener fails navigation without direct fallback and retry stays failing; direct mode loads through the origin; app
       proxy mode loads through listener A; all three bypass the environment/system proxy C.
     actions:
-    - 66
-    - 72
-    - 74
-    - 90
-    - 96
-    - 98
-    - 105
-    - 113
+    - 67
+    - 73
+    - 75
+    - 91
+    - 97
+    - 100
+    - 107
     - 115
-    - 126
+    - 117
     - 128
+    - 131
     checkpoints:
-    - step: 78
-      expectation: The probe page with tag beta reaches ready state through the custom proxy.
     - step: 79
-      expectation: Origin requests for tag beta are attributed to the custom proxy B.
+      expectation: The probe page with tag beta reaches ready state through the custom proxy.
     - step: 80
-      expectation: The custom proxy listener B observes the tag beta requests.
+      expectation: Origin requests for tag beta are attributed to the custom proxy B.
     - step: 81
-      expectation: No direct tag beta request reaches the origin.
+      expectation: The custom proxy listener B observes the tag beta requests.
     - step: 82
-      expectation: The app proxy A receives no tag beta request while custom mode is selected.
+      expectation: No direct tag beta request reaches the origin.
     - step: 83
+      expectation: The app proxy A receives no tag beta request while custom mode is selected.
+    - step: 84
       expectation: The system proxy C receives no tag beta request.
-    - step: 102
-      expectation: A closed custom proxy shows the trusted retryable error for /b.
-    - step: 103
-      expectation: The closed-proxy error offers Retry.
     - step: 104
-      expectation: No certificate-bypass action is offered.
+      expectation: A closed custom proxy shows the trusted retryable error for /b.
+    - step: 105
+      expectation: The closed-proxy error offers Retry.
     - step: 106
-      expectation: Retrying against the closed proxy still errors.
-    - step: 107
-      expectation: The controlled origin never receives /b while the custom proxy is unreachable.
+      expectation: No certificate-bypass action is offered.
     - step: 108
+      expectation: Retrying against the closed proxy still errors.
+    - step: 109
+      expectation: The controlled origin never receives /b while the custom proxy is unreachable.
+    - step: 110
       expectation: The system proxy C never receives /b during the closed-proxy failure.
-    - step: 114
+    - step: 116
       expectation: Switching to direct mode applies the none proxy mode.
-    - step: 119
-      expectation: Direct mode loads Page B from the controlled origin.
-    - step: 120
-      expectation: The origin receives exactly one direct /b request.
     - step: 121
+      expectation: Direct mode loads Page B from the controlled origin.
+    - step: 122
+      expectation: The origin receives exactly one direct /b request.
+    - step: 123
       expectation: Direct mode bypasses the environment/system proxy C.
-    - step: 127
+    - step: 130
       expectation: Switching back to app proxy mode shows the app proxy hint.
-    - step: 132
-      expectation: App proxy mode loads Docs.
-    - step: 133
-      expectation: The origin receives exactly one /docs request attributed to the app route.
-    - step: 134
-      expectation: The app proxy listener A observes the /docs request.
     - step: 135
-      expectation: App proxy mode bypasses the system proxy C.
+      expectation: App proxy mode loads Docs.
     - step: 136
+      expectation: The origin receives exactly one /docs request attributed to the app route.
+    - step: 137
+      expectation: The app proxy listener A observes the /docs request.
+    - step: 138
+      expectation: App proxy mode bypasses the system proxy C.
+    - step: 139
       expectation: The system proxy C remains quiescent for the app route.
     results:
-    - 78
     - 79
     - 80
     - 81
     - 82
     - 83
-    - 102
-    - 103
+    - 84
     - 104
+    - 105
     - 106
-    - 107
     - 108
-    - 114
-    - 119
-    - 120
+    - 109
+    - 110
+    - 116
     - 121
-    - 127
-    - 132
-    - 133
-    - 134
+    - 122
+    - 123
+    - 130
     - 135
     - 136
+    - 137
+    - 138
+    - 139
   visual:
   - check: Proxy settings, modal, error view, notices and retry controls remain legible in both themes.
     method: manual

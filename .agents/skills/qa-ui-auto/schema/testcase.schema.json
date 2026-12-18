@@ -4251,6 +4251,7 @@
               "minProperties": 1,
               "additionalProperties": false,
               "properties": {
+                "expect_generic_browser_leave": { "const": true },
                 "expect_exit_confirmation": {
                   "type": "object",
                   "required": [
@@ -5692,6 +5693,10 @@
               ]
             }
           ]
+        },
+        "browser_confirm_generic_leave": {
+          "enum": ["switch", "close"],
+          "description": "Confirm one controlled generic warning on platforms without beforeunload probing."
         },
         "browser_site_click": {
           "type": "object",

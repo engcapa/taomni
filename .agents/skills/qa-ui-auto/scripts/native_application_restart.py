@@ -27,23 +27,6 @@ class ExitConfirmation(TypedDict):
 
 
 CONFIRM_SELECTOR = '[data-testid="confirm-dialog"] [data-testid="confirm-dialog-confirm"]'
-BROWSER_LEAVE_SELECTOR = '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]'
-BROWSER_LEAVE_OBSERVATION = """
-const dialogs = [...document.querySelectorAll('[data-testid="browser-leave-dialog"]')]
-  .filter(el => el.getClientRects().length);
-if (!dialogs.length) return null;
-const dialog = dialogs[0];
-const meta = dialog.querySelector('[data-testid="browser-leave-meta"]');
-const buttons = dialog.querySelectorAll('[data-testid="browser-leave-confirm"]');
-return {
-  count: dialogs.length,
-  intent: meta?.dataset.intent,
-  generic: meta?.dataset.generic,
-  sources: [...dialog.querySelectorAll('[data-testid="browser-leave-source"]')].map(el => el.textContent.trim()),
-  enabled: buttons.length === 1 && !!buttons[0].getClientRects().length &&
-    !buttons[0].disabled && buttons[0].getAttribute('aria-disabled') !== 'true'
-};
-"""
 KEEP_DRAFT_SELECTOR = '[data-testid="viewer-close-dialog"] [data-testid="viewer-close-keep-draft"]'
 DIALOG_NAME = r"""
 const title = (dialog.getAttribute('aria-labelledby') || '').trim().split(/\s+/)
@@ -137,8 +120,9 @@ def uses_x11_window_close() -> bool:
 def close_application_window(session, timeout: float = 15,
                              processes: dict[int, str] | None = None, *,
                              expect_exit_confirmation: ExitConfirmation | None = None,
-                             preserve_dirty_drafts: bool = False,
-                             browser_exit_sources: list[str] | None = None) -> dict | None:
+                             browser_origin: str | None = None,
+                             browser_exit_sources: list[str] | None = None,
+                             preserve_dirty_drafts: bool = False) -> dict | None:
     """Use the production close path before releasing the owned driver tree.
 
     DELETE-session/kill is teardown, not a normal application close. In
@@ -156,15 +140,17 @@ def close_application_window(session, timeout: float = 15,
 
     confirmation = None
     draft_confirmation = None
-    leave = None
+    browser_confirmation = None
     if browser_exit_sources is not None:
         if not browser_exit_sources or session.transport != "macOS WKWebView bridge":
             raise RuntimeError("Expected macOS browser exit sources on the owned bridge")
-        if session.execute(BROWSER_LEAVE_OBSERVATION) is not None:
-            raise RuntimeError("A browser leave dialog was already open before the close request")
-        leave = {"selector": BROWSER_LEAVE_SELECTOR, "click_attempted": False,
-                 "status": "waiting", "expected_sources": browser_exit_sources}
-        session.application_restart_observation["browser_leave"] = leave
+        browser_origin = browser_origin or browser_exit_sources[0]
+    if browser_origin:
+        from qa_ui_auto import browser_leave
+        if session.execute(browser_leave.OBSERVE) is not None:
+            raise RuntimeError("Browser leave dialog already open before close")
+        browser_confirmation = {"origin": browser_origin, "click_attempted": False}
+        session.application_restart_observation["browser_leave"] = browser_confirmation
     if expect_exit_confirmation is not None:
         expected = validate_exit_confirmation(expect_exit_confirmation)
         confirmation = {"expected": expected, "selector": CONFIRM_SELECTOR,
@@ -193,10 +179,8 @@ def close_application_window(session, timeout: float = 15,
             raise RuntimeError("QA viewer close dialog was already open before the close request")
 
     def observed_close():
-        if leave is not None:
-            if not leave["click_attempted"]:
-                raise RuntimeError("QA closed without the expected browser leave warning")
-            leave["status"] = "closed"
+        if browser_confirmation is not None and not browser_confirmation["click_attempted"]:
+            raise RuntimeError("Application closed without expected browser leave dialog")
         if confirmation is not None:
             if not confirmation["click_attempted"]:
                 raise RuntimeError("QA application closed without the expected exit confirmation")
@@ -233,16 +217,14 @@ def close_application_window(session, timeout: float = 15,
         try:
             kind = None
             dialog = None
-            if leave is not None:
-                dialog = session.execute(BROWSER_LEAVE_OBSERVATION)
-                if dialog:
-                    kind = "browser"
-                elif leave["click_attempted"]:
-                    leave["dialog_dismissed"] = True
-            if not dialog and confirmation is not None:
+            if confirmation is not None:
                 dialog = session.execute(EXIT_DIALOG_OBSERVATION)
                 if dialog:
                     kind = "exit"
+            if not dialog and browser_confirmation is not None:
+                dialog = session.execute(browser_leave.OBSERVE)
+                if dialog:
+                    kind = "browser"
             if not dialog and draft_confirmation is not None:
                 dialog = session.execute(VIEWER_CLOSE_DIALOG_OBSERVATION)
                 if dialog:
@@ -265,7 +247,7 @@ def close_application_window(session, timeout: float = 15,
         if dialog:
             if kind == "unexpected":
                 raise RuntimeError("QA application close needs confirmation; declare expect_exit_confirmation explicitly before restarting")
-            record = {"exit": confirmation, "viewer": draft_confirmation, "browser": leave}.get(kind)
+            record = {"exit": confirmation, "viewer": draft_confirmation, "browser": browser_confirmation}.get(kind)
             if record is None:
                 raise RuntimeError("QA application close produced an unsupported confirmation dialog")
             record["observed"] = dialog
@@ -276,10 +258,10 @@ def close_application_window(session, timeout: float = 15,
                     raise RuntimeError("QA application showed another confirmation after the exit confirmation")
             else:
                 if kind == "browser":
-                    if dialog != {"count": 1, "intent": "exit", "generic": "true",
-                                  "sources": browser_exit_sources, "enabled": True}:
-                        raise RuntimeError("Unexpected browser leave confirmation or source list")
-                    selector = BROWSER_LEAVE_SELECTOR
+                    if browser_exit_sources is not None and dialog.get("sources") != browser_exit_sources:
+                        raise RuntimeError("Unexpected browser leave source list")
+                    browser_leave.validate(dialog, "exit", browser_origin)
+                    selector = browser_leave.SELECTOR
                 elif kind == "exit":
                     if not isinstance(dialog, dict) or any(dialog.get(key) != value for key, value in expected.items()):
                         raise RuntimeError("QA application exit confirmation did not match the expected title, message and confirm label")
@@ -315,6 +297,8 @@ def close_application_window(session, timeout: float = 15,
                     record["click_request"] = dict(getattr(session, "last_request", {}))
                 record["status"] = "waiting-for-close"
         else:
+            if browser_confirmation is not None and browser_confirmation["click_attempted"]:
+                browser_confirmation["dialog_dismissed"] = True
             if confirmation is not None and confirmation["click_attempted"]:
                 confirmation["dialog_dismissed"] = True
             if draft_confirmation is not None and draft_confirmation["click_attempted"]:
@@ -325,8 +309,9 @@ def close_application_window(session, timeout: float = 15,
 
 def restart_owned_application(driver, session, *,
                               expect_exit_confirmation: ExitConfirmation | None = None,
+                             browser_origin: str | None = None,
+                             browser_exit_sources: list[str] | None = None,
                               preserve_dirty_drafts: bool = False,
-                              browser_exit_sources: list[str] | None = None,
                               before_relaunch: Callable[[], None] | None = None) -> dict:
     deadline = session.deadline
     before = session.session_id
@@ -341,8 +326,9 @@ def restart_owned_application(driver, session, *,
     try:
         close_observation = close_application_window(session, processes=processes,
             expect_exit_confirmation=expect_exit_confirmation,
-            preserve_dirty_drafts=preserve_dirty_drafts,
-            **({"browser_exit_sources": browser_exit_sources} if browser_exit_sources is not None else {}))
+            browser_origin=browser_origin,
+            browser_exit_sources=browser_exit_sources,
+            preserve_dirty_drafts=preserve_dirty_drafts)
         observation["native_close"] = close_observation
         # The WebView has closed normally. Release transport/ownership without
         # sending DELETE to an already closed browsing context.

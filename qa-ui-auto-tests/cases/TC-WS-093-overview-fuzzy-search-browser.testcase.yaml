@@ -21,7 +21,7 @@ steps:
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="src/index.ts"]'
 - wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"]'
 - fill:
-    selector: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] .cm-content'
+    selector: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] [data-testid="code-workspace-editor"] .cm-content'
     value: OverviewUniqueDraft
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="README.md"]'
 - wait_for: '[data-testid="markdown-editor"]'
@@ -90,10 +90,11 @@ steps:
 - click: '[data-testid="tab-overview-card"]'
 - wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"][data-dirty="true"]'
 - assert_text_equals:
-    selector: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] .cm-content'
+    selector: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] [data-testid="code-workspace-editor"] .cm-content'
     equals: OverviewUniqueDraft
 - click: '[data-testid="side-tab-tools"]'
 - click: '[data-testid="tab-overview-trigger"]'
+- click: '[data-testid="tab-overview-all"]'
 - wait_for: '[data-testid="tab-overview"][data-scope="all"]'
 - fill:
     selector: '[data-testid="tab-overview-search"]'
@@ -106,6 +107,7 @@ steps:
 - assert_not_visible: '[data-testid="tab-overview"]'
 - assert_no_runtime_errors: null
 - click: '[data-testid="tab-overview-trigger"]'
+- click: '[data-testid="tab-overview-all"]'
 - wait_for: '[data-testid="tab-overview-results"]'
 - assert_text:
     selector: '[data-testid="tab-overview-results"]'
@@ -144,7 +146,7 @@ verification:
     results: [17, 19, 20, 22, 23, 25, 26, 28, 29, 31, 33]
   - id: R2
     requirement: Enter and cards activate the original document from Workspaces/Home/Tools while preserving its dirty text; Escape closes the shared Overview.
-    actions: [34, 37, 38, 40, 42, 45, 46, 48, 51]
+    actions: [34, 37, 38, 40, 42, 45, 46, 47, 49, 52]
     checkpoints:
     - step: 35
       expectation: Enter closes Overview after navigation.
@@ -158,26 +160,26 @@ verification:
       expectation: Selecting the card restores the dirty TypeScript document.
     - step: 44
       expectation: Exact unsaved text is retained.
-    - step: 47
-      expectation: Tools shares the global overview.
-    - step: 49
+    - step: 48
+      expectation: The All control in Tools includes other workspaces.
+    - step: 50
       expectation: Tools fuzzy search also identifies README once.
-    - step: 52
-      expectation: Escape closes the overlay.
     - step: 53
+      expectation: Escape closes the overlay.
+    - step: 54
       expectation: No runtime error occurs throughout scope and document navigation.
-    results: [35, 36, 39, 41, 43, 44, 47, 49, 52, 53]
+    results: [35, 36, 39, 41, 43, 44, 48, 50, 53, 54]
   - id: R3
     requirement: Reopening Overview resets only its ephemeral query and shows the full result count.
-    actions: [54, 57]
+    actions: [55, 56, 59]
     checkpoints:
-    - step: 55
+    - step: 57
       expectation: Result count is visible on a fresh open.
-    - step: 56
-      expectation: The count includes both original tabs after query reset.
     - step: 58
+      expectation: The count includes both original tabs after query reset.
+    - step: 60
       expectation: Escape closes the reopened overlay.
-    results: [55, 56, 58]
+    results: [57, 58, 60]
   visual:
   - check: Search, counts and result cards remain readable in the existing grid.
     method: manual

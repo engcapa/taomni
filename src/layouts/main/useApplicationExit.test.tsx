@@ -7,6 +7,7 @@ import { guardBrowserCloseBeforeExit } from "../../lib/browser/closeCoordinator"
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useApplicationExit } from "./useApplicationExit";
+import { t } from "../../lib/i18n";
 
 const exitApp = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 const windowMocks = { onCloseRequested: vi.fn(() => Promise.resolve(() => undefined)) };
@@ -81,6 +82,21 @@ describe("useApplicationExit open-tab guard", () => {
     expect(confirmAppExit).not.toHaveBeenCalled();
     expect(exitApp).toHaveBeenCalled();
   });
+
+  it.each(["browser-exit-window-timeout", "browser-exit-stale"])(
+    "reports %s as a browser check and offers an exit retry",
+    async (reason) => {
+      exitApp.mockRejectedValueOnce(reason);
+      const { confirmAppExit, request } = exitProbe([], true);
+      await act(async () => { request(); });
+      expect(confirmAppExit).toHaveBeenCalledWith(expect.objectContaining({
+        title: t("browser.exitCheckTitle"),
+        message: t("browser.exitCheckMessage"),
+        confirmLabel: t("browser.retryExit"),
+      }));
+      expect(exitApp).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("confirms once when only a dedicated Explorer tab is open", async () => {
     useExplorerStore.getState().openTab(browserTab("e1"));

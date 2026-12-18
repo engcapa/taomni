@@ -63,6 +63,13 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
   const composingRef = useRef(false);
   const submittingRef = useRef(false);
   const pendingSelectRef = useRef(false);
+  const selectionFrame = useRef<number | null>(null);
+  const cancelSelection = useCallback(() => {
+    if (selectionFrame.current !== null) cancelAnimationFrame(selectionFrame.current);
+    selectionFrame.current = null;
+    pendingSelectRef.current = false;
+  }, []);
+  useEffect(() => cancelSelection, [cancelSelection, tabId]);
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<AddressErrorReason | null>(null);
@@ -181,11 +188,11 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     setSelectedIndex(-1);
     setSuggestionsOpen(true);
     if (selectAll) {
-      pendingSelectRef.current = true;
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
+      // The location command has already focused this input.
+      // A delayed select must never replace text the user just entered.
+      if (document.activeElement === inputRef.current && !composingRef.current) {
         inputRef.current?.select();
-      });
+      }
     }
   }, [displayValue, storedDraft]);
 
@@ -321,6 +328,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
         placeholder={t("browser.addressPlaceholder")}
         value={focused ? draft : displayValue}
         onChange={(event) => {
+          cancelSelection();
           const value = event.target.value;
           setDraft(value);
           setError(null);
@@ -336,7 +344,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
             }
           }
         }}
-        onCompositionStart={() => { composingRef.current = true; }}
+        onCompositionStart={() => { cancelSelection(); composingRef.current = true; }}
         onCompositionEnd={() => { composingRef.current = false; }}
         onFocus={() => {
           if (focused) return;
@@ -348,12 +356,16 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
           setSuggestionsOpen(true);
           if (pendingSelectRef.current) {
             pendingSelectRef.current = false;
-            requestAnimationFrame(() => {
-              inputRef.current?.select();
+            selectionFrame.current = requestAnimationFrame(() => {
+              selectionFrame.current = null;
+              if (document.activeElement === inputRef.current && !composingRef.current) {
+                inputRef.current?.select();
+              }
             });
           }
         }}
         onBlur={() => {
+          cancelSelection();
           if (submittingRef.current) {
             submittingRef.current = false;
             finishEditing();

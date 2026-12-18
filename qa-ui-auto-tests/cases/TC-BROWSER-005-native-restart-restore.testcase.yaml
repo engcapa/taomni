@@ -50,6 +50,7 @@ steps:
     count: 1
     timeout_sec: 10
 - click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-phase="blank"]'
 - fill:
     selector: '[data-testid="browser-address"]'
     value: ${fixture.browser_site_origin}/history
@@ -61,6 +62,7 @@ steps:
     expect_truthy: true
     timeout_sec: 10
 - click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-phase="blank"]'
 - fill:
     selector: '[data-testid="browser-address"]'
     value: ${fixture.browser_site_origin}/three
@@ -91,6 +93,7 @@ steps:
     count: 1
     timeout_sec: 1
 - native_restart_app:
+    expect_generic_browser_leave: true
     macos_browser_exit_count: 3
 - wait_for: '[data-testid="sidebar-rail"]'
 - click: '[data-testid="side-tab-browser"]'
@@ -222,16 +225,16 @@ verification:
     - 6
     - 7
     - 11
-    - 12
     - 13
-    - 15
+    - 14
     - 16
-    - 17
-    - 24
+    - 18
+    - 19
     - 26
-    - 33
-    - 38
+    - 28
+    - 35
     - 40
+    - 42
     checkpoints:
     - step: 8
       expectation: The first controlled page commits.
@@ -239,67 +242,67 @@ verification:
       expectation: The first page request reaches the origin once.
     - step: 10
       expectation: The first page's image subresource request reaches the origin once.
-    - step: 14
+    - step: 15
       expectation: The History API page commits to /history/step2 without a server request.
-    - step: 18
-      expectation: The active third controlled page commits.
-    - step: 19
-      expectation: The active page request reaches the origin once.
     - step: 20
-      expectation: The active page's image subresource reaches the origin once.
+      expectation: The active third controlled page commits.
+    - step: 21
+      expectation: The active page request reaches the origin once.
     - step: 22
+      expectation: The active page's image subresource reaches the origin once.
+    - step: 24
       expectation: No /history/step2 request reached the origin before restart.
-    - step: 27
-      expectation: The restore card is shown after the first restart.
-    - step: 28
-      expectation: No new /one request occurs before a restore decision.
     - step: 29
-      expectation: No new /three request occurs before a restore decision.
+      expectation: The restore card is shown after the first restart.
     - step: 30
-      expectation: No new /icons/three.png request occurs before a restore decision.
+      expectation: No new /one request occurs before a restore decision.
     - step: 31
+      expectation: No new /three request occurs before a restore decision.
+    - step: 32
+      expectation: No new /icons/three.png request occurs before a restore decision.
+    - step: 33
       expectation: The origin stays quiescent for /three before confirmation.
-    - step: 34
-      expectation: Deferring hides the restore card.
-    - step: 35
-      expectation: The dismissed note confirms the pending set is kept.
     - step: 36
-      expectation: Deferring triggers no request to the old active site.
+      expectation: Deferring hides the restore card.
     - step: 37
+      expectation: The dismissed note confirms the pending set is kept.
+    - step: 38
+      expectation: Deferring triggers no request to the old active site.
+    - step: 39
       expectation: Deferring triggers no request to the other old site.
-    - step: 41
-      expectation: After the second restart the restore card is shown again.
-    - step: 42
-      expectation: No /three request occurs before the second restore decision.
     - step: 43
-      expectation: No /one request occurs before the second restore decision.
+      expectation: After the second restart the restore card is shown again.
     - step: 44
-      expectation: No icon request occurs before the second restore decision.
+      expectation: No /three request occurs before the second restore decision.
     - step: 45
+      expectation: No /one request occurs before the second restore decision.
+    - step: 46
+      expectation: No icon request occurs before the second restore decision.
+    - step: 47
       expectation: No history URL request occurs before the second restore decision.
     results:
     - 8
     - 9
     - 10
-    - 14
-    - 18
-    - 19
+    - 15
     - 20
+    - 21
     - 22
-    - 27
-    - 28
+    - 24
     - 29
     - 30
     - 31
-    - 34
-    - 35
+    - 32
+    - 33
     - 36
     - 37
-    - 41
-    - 42
+    - 38
+    - 39
     - 43
     - 44
     - 45
+    - 46
+    - 47
   - id: R2
     ui_standard:
     - UI-FBK-03
@@ -307,60 +310,60 @@ verification:
     requirement: Restoring from the More menu loads only the previously active page and its subresource, keeps the other pages
       and their icons deferred until selected, deduplicates the restored tab set, and leaves runtime errors empty.
     actions:
-    - 46
     - 48
-    - 57
-    - 60
+    - 50
+    - 59
+    - 62
     checkpoints:
-    - step: 47
-      expectation: The More menu offers Restore session.
     - step: 49
-      expectation: The previously active Site Three page loads first after restore.
-    - step: 50
-      expectation: Restore produces exactly three deduplicated tabs.
+      expectation: The More menu offers Restore session.
     - step: 51
-      expectation: The active page request appears once more at the origin.
+      expectation: The previously active Site Three page loads first after restore.
     - step: 52
-      expectation: The active page icon is fetched once more.
+      expectation: Restore produces exactly three deduplicated tabs.
     - step: 53
-      expectation: The deferred Site One page has not requested the origin yet.
+      expectation: The active page request appears once more at the origin.
     - step: 54
-      expectation: The deferred page's icon is not requested before selection.
+      expectation: The active page icon is fetched once more.
     - step: 55
-      expectation: The deferred History API URL is still not requested.
+      expectation: The deferred Site One page has not requested the origin yet.
     - step: 56
-      expectation: No icon activity arrives for deferred pages while they remain unselected.
+      expectation: The deferred page's icon is not requested before selection.
+    - step: 57
+      expectation: The deferred History API URL is still not requested.
     - step: 58
+      expectation: No icon activity arrives for deferred pages while they remain unselected.
+    - step: 60
       expectation: Selecting the history tab triggers its request at /history/step2.
-    - step: 59
-      expectation: The history tab becomes active with its page title.
     - step: 61
-      expectation: Selecting the first tab loads Site One.
-    - step: 62
-      expectation: The deferred Site One page requests the origin only on selection.
+      expectation: The history tab becomes active with its page title.
     - step: 63
-      expectation: The deferred Site One icon is fetched only on selection.
+      expectation: Selecting the first tab loads Site One.
     - step: 64
-      expectation: All three restored tabs remain deduplicated after loading the deferred pages.
+      expectation: The deferred Site One page requests the origin only on selection.
     - step: 65
+      expectation: The deferred Site One icon is fetched only on selection.
+    - step: 66
+      expectation: All three restored tabs remain deduplicated after loading the deferred pages.
+    - step: 67
       expectation: Restart and restore leave runtime errors empty.
     results:
-    - 47
     - 49
-    - 50
     - 51
     - 52
     - 53
     - 54
     - 55
     - 56
+    - 57
     - 58
-    - 59
+    - 60
     - 61
-    - 62
     - 63
     - 64
     - 65
+    - 66
+    - 67
   visual:
   - check: Restore card, dismissed note and restored tab strip remain legible in both themes.
     method: manual

@@ -6,6 +6,7 @@
 
 | 用例 | 保护的状态与结果 | 模式 |
 | --- | --- | --- |
+| TC-BROWSER-008 | 本地 HTML 迁入浏览器后，验证预览、源码保存、批量关闭取消和切换代理时的草稿保留 | browser/native |
 | TC-NATIVE-CORE-001 | 基座 WebView 验证 WebAssembly 字节码，真实本地 PTY 返回命令输出 | native |
 | TC-WS-038 | 原始隐藏编辑器恢复崩溃路径；活动终端、草稿、Project/Documentation 及侧栏偏好保留 | browser/native |
 | TC-WS-039 | 真实嵌套面板、编辑器内部分屏、隐藏／显示、resize、工具 tab 关闭及 reload；dirty 内容保留 | browser/native |

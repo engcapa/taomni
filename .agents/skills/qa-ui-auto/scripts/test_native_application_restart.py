@@ -278,7 +278,7 @@ class NativeApplicationRestartTest(unittest.TestCase):
 
     def test_macos_browser_exit_requires_a_fresh_matching_generic_prompt(self):
         origin = "http://127.0.0.1:41234"
-        dialog = {"count": 1, "intent": "exit", "generic": "true", "sources": [origin], "enabled": True}
+        dialog = {"count": 1, "intent": "exit", "generic": "true", "sources": [origin], "enabled": True, "other": False}
         for first, actual in [(dialog, dialog), (None, dict(dialog, intent="close")),
                               (None, dict(dialog, sources=[origin, origin])),
                               (None, dict(dialog, sources=["https://other.test"])),
@@ -287,22 +287,22 @@ class NativeApplicationRestartTest(unittest.TestCase):
             session.transport = "macOS WKWebView bridge"
             session.execute.side_effect = [first, actual]
             with patch("native_application_restart.close_macos_application_window", return_value={"pid": 100}), \
-                    self.assertRaisesRegex(RuntimeError, "browser leave"):
+                    self.assertRaisesRegex((RuntimeError, StepError), "(?i)browser leave"):
                 restart_owned_application(driver, session, browser_exit_sources=[origin])
             session.click.assert_not_called()
 
     def test_macos_browser_exit_does_not_replace_application_confirmation(self):
         session, driver, _, expected, dialog = self.confirmation_scenario()
         origin = "http://127.0.0.1:41234"
-        leave = {"count": 1, "intent": "exit", "generic": "true", "sources": [origin], "enabled": True}
+        leave = {"count": 1, "intent": "exit", "generic": "true", "sources": [origin], "enabled": True, "other": False}
         session.transport = "macOS WKWebView bridge"
-        session.execute.side_effect = [None, None, leave, leave, None, dialog, BrokenPipeError("bridge closed")]
+        session.execute.side_effect = [None, None, None, leave, None, leave, dialog, BrokenPipeError("bridge closed")]
         with patch("native_application_restart.close_macos_application_window", return_value={"pid": 100}), \
                 patch("native_application_restart.time.sleep"):
             result = restart_owned_application(driver, session, expect_exit_confirmation=expected,
                                                browser_exit_sources=[origin])
         self.assertEqual([item.args[0] for item in session.click.call_args_list], [
-            '[data-testid="browser-leave-dialog"] [data-testid="browser-leave-confirm"]',
+            '[data-testid="browser-leave-dialog"][open] [data-testid="browser-leave-confirm"]',
             '[data-testid="confirm-dialog"] [data-testid="confirm-dialog-confirm"]',
         ])
         self.ports.assert_called_once_with(driver.host, (driver.port,))

@@ -322,7 +322,18 @@ pub(super) fn attach_handlers(
                         };
                         let success = bool_arg(|ptr| args.IsSuccess(ptr));
                         let uri = webview_source(&webview);
-                        if success {
+                        let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                        let mut code = 0;
+                        let http_document = !success
+                            && args.WebErrorStatus(&mut status).is_ok()
+                            && args
+                                .cast::<ICoreWebView2NavigationCompletedEventArgs2>()
+                                .and_then(|args| args.HttpStatusCode(&mut code))
+                                .is_ok()
+                            && admission::is_http_document(status, code)
+                            && state::with_view(inner.id, &tab, |entry| !entry.runtime.blocked_nav)
+                                .unwrap_or(false);
+                        if success || http_document {
                             if let Ok(url) = decide::validate_target_url(&uri) {
                                 inner.emit(DriverEvent::LoadFinished {
                                     tab_id: tab.clone(),
@@ -342,8 +353,6 @@ pub(super) fn attach_handlers(
                                     inner.route_is_proxy(),
                                 )
                             } else {
-                                let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
-                                let _ = args.WebErrorStatus(&mut status);
                                 decide::map_load_failure(
                                     admission::map_web_error_status(status),
                                     inner.route_is_proxy(),

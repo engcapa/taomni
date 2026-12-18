@@ -47,6 +47,7 @@ steps:
     contains: Page A
     timeout_sec: 20
 - click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-phase="blank"]'
 - fill:
     selector: '[data-testid="browser-address"]'
     value: ${fixture.browser_site_origin}/docs
@@ -71,6 +72,7 @@ steps:
     count: 1
     timeout_sec: 10
 - native_restart_app:
+    expect_generic_browser_leave: true
     macos_browser_exit_count: 2
 - wait_for: '[data-testid="sidebar-rail"]'
 - click: '[data-testid="side-tab-browser"]'
@@ -184,7 +186,9 @@ steps:
 - switch_window:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 60
-- assert_visible: '[data-testid="browser-window"]'
+- wait_for:
+    selector: '[data-testid="browser-window"] [data-testid="browser-tab"][data-active="true"]'
+    timeout_sec: 15
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 4
@@ -249,8 +253,9 @@ steps:
 - wait_for: '[data-testid="browser-tab-menu-move-detached"]'
 - click: '[data-testid="browser-tab-menu-move-detached"]'
 - switch_window:
-    selector: '[data-testid="browser-window"] [data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="browser-window"] [data-testid="browser-tab"][data-active="true"]'
     timeout_sec: 60
+- wait_for: '[data-testid="browser-tab"][data-kind="local"]'
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
@@ -434,6 +439,7 @@ steps:
 - right_click: '[data-testid="browser-tab"]:nth-child(3)'
 - wait_for: '[data-testid="browser-tab-menu-pin"]'
 - click: '[data-testid="browser-tab-menu-pin"]'
+- assert_visible: '[data-testid="browser-tab"]:nth-child(3)[data-phase="blank"][data-pinned="true"]'
 - assert_attribute:
     selector: '[data-testid="browser-tab"]:nth-child(3)'
     name: data-pinned
@@ -560,153 +566,153 @@ verification:
     - 6
     - 7
     - 9
-    - 10
     - 11
-    - 13
-    - 17
-    - 19
-    - 23
-    - 25
-    - 32
-    - 36
+    - 12
+    - 14
+    - 18
+    - 20
+    - 24
+    - 26
+    - 33
     - 37
-    - 39
-    - 41
-    - 45
-    - 51
-    - 53
-    - 55
+    - 38
+    - 40
+    - 42
+    - 46
+    - 52
+    - 54
     - 56
     - 57
-    - 59
-    - 61
-    - 66
-    - 72
-    - 74
+    - 58
+    - 60
+    - 62
+    - 67
+    - 73
     - 75
-    - 82
-    - 85
-    - 88
-    - 92
+    - 76
+    - 83
+    - 86
+    - 89
+    - 93
     checkpoints:
-    - step: 21
-      expectation: No /a request occurs during restart before confirmation.
     - step: 22
+      expectation: No /a request occurs during restart before confirmation.
+    - step: 23
       expectation: No /docs request occurs during restart before confirmation.
-    - step: 26
-      expectation: After restore the previously active Page A loads.
     - step: 27
-      expectation: Restore produces the two saved tabs.
+      expectation: After restore the previously active Page A loads.
     - step: 28
-      expectation: The restored active Page A requests the origin once more.
+      expectation: Restore produces the two saved tabs.
     - step: 29
-      expectation: The non-active restored tab stays deferred.
+      expectation: The restored active Page A requests the origin once more.
     - step: 30
-      expectation: The deferred tab has not requested /docs since the pre-restart load.
+      expectation: The non-active restored tab stays deferred.
     - step: 31
+      expectation: The deferred tab has not requested /docs since the pre-restart load.
+    - step: 32
       expectation: The deferred tab remains quiescent until selected.
-    - step: 44
+    - step: 45
       expectation: The local HTML tab opens in the same browser group.
-    - step: 47
-      expectation: 'The group now has four logical tabs: A, D, B and C.'
     - step: 48
+      expectation: 'The group now has four logical tabs: A, D, B and C.'
+    - step: 49
       expectation: The fourth tab is a blank new-tab page.
-    - step: 50
+    - step: 51
       expectation: Selecting A makes Page A active again.
-    - step: 58
+    - step: 59
       expectation: Editing the local HTML source marks B dirty.
-    - step: 62
-      expectation: Moving the group with dirty B opens the shared close dialog.
     - step: 63
-      expectation: The transfer preflight dialog focuses Cancel initially.
+      expectation: Moving the group with dirty B opens the shared close dialog.
     - step: 64
-      expectation: The preflight dialog metadata marks a transfer intent.
+      expectation: The transfer preflight dialog focuses Cancel initially.
     - step: 65
+      expectation: The preflight dialog metadata marks a transfer intent.
+    - step: 66
       expectation: The preflight dialog names the dirty local HTML path.
-    - step: 67
-      expectation: Cancelling the transfer closes the dialog.
     - step: 68
-      expectation: Cancelling the transfer keeps all four tabs in the source group.
+      expectation: Cancelling the transfer closes the dialog.
     - step: 69
-      expectation: No close prompt remains after the transfer cancel.
+      expectation: Cancelling the transfer keeps all four tabs in the source group.
     - step: 70
-      expectation: Cancelling the transfer opens no detached window.
+      expectation: No close prompt remains after the transfer cancel.
     - step: 71
+      expectation: Cancelling the transfer opens no detached window.
+    - step: 72
       expectation: Cancelling the transfer leaves the dirty local HTML file unchanged on disk.
-    - step: 76
-      expectation: Discarding the dirty draft lets the transfer open the detached window.
     - step: 77
-      expectation: The detached window owns all four logical tabs exactly once.
+      expectation: Discarding the dirty draft lets the transfer open the detached window.
     - step: 78
-      expectation: The moved active Page A tab stays active in the detached window.
+      expectation: The detached window owns all four logical tabs exactly once.
     - step: 79
-      expectation: The local HTML tab was moved into the detached window.
+      expectation: The moved active Page A tab stays active in the detached window.
     - step: 80
-      expectation: Moving the group does not load the deferred tab.
+      expectation: The local HTML tab was moved into the detached window.
     - step: 81
+      expectation: Moving the group does not load the deferred tab.
+    - step: 82
       expectation: The deferred tab stays quiescent after the move until selected.
-    - step: 83
-      expectation: The moved local HTML tab asks for a fresh open instead of inheriting its previous preview.
     - step: 84
+      expectation: The moved local HTML tab asks for a fresh open instead of inheriting its previous preview.
+    - step: 85
       expectation: The moved local tab did not modify the file.
-    - step: 86
-      expectation: Explicitly reopening the moved local HTML shows its preview again.
     - step: 87
+      expectation: Explicitly reopening the moved local HTML shows its preview again.
+    - step: 88
       expectation: The reopened local HTML keeps the default blocked network policy instead of inheriting a prior grant.
-    - step: 89
-      expectation: Selecting the deferred tab loads Docs.
     - step: 90
-      expectation: Selecting the deferred tab triggers its origin request exactly once more.
+      expectation: Selecting the deferred tab loads Docs.
     - step: 91
+      expectation: Selecting the deferred tab triggers its origin request exactly once more.
+    - step: 92
       expectation: Selecting the deferred tab keeps the four logical tabs deduplicated.
-    - step: 94
-      expectation: Reattaching merges all four tabs back into the main window.
     - step: 95
-      expectation: The local HTML tab is back in the main window.
+      expectation: Reattaching merges all four tabs back into the main window.
     - step: 96
+      expectation: The local HTML tab is back in the main window.
+    - step: 97
       expectation: The reattached active tab remains Docs.
-    - step: 98
+    - step: 99
       expectation: The original Page A tab remains selectable after reattach.
     results:
-    - 21
     - 22
-    - 26
+    - 23
     - 27
     - 28
     - 29
     - 30
     - 31
-    - 44
-    - 47
+    - 32
+    - 45
     - 48
-    - 50
-    - 58
-    - 62
+    - 49
+    - 51
+    - 59
     - 63
     - 64
     - 65
-    - 67
+    - 66
     - 68
     - 69
     - 70
     - 71
-    - 76
+    - 72
     - 77
     - 78
     - 79
     - 80
     - 81
-    - 83
+    - 82
     - 84
-    - 86
+    - 85
     - 87
-    - 89
+    - 88
     - 90
     - 91
-    - 94
+    - 92
     - 95
     - 96
-    - 98
+    - 97
+    - 99
   - id: R2
     ui_standard:
     - UI-DND-05
@@ -715,44 +721,44 @@ verification:
     requirement: A single non-active local HTML tab moves to its own detached window while the main window keeps the other three tabs, and reattaching
       restores the single four-tab group without changing file bytes.
     actions:
-    - 97
-    - 99
-    - 101
-    - 106
-    - 109
-    - 110
+    - 98
+    - 100
+    - 102
+    - 108
+    - 111
+    - 112
     checkpoints:
-    - step: 103
-      expectation: The single-tab detached window owns exactly one tab.
-    - step: 104
-      expectation: The moved single tab is the local HTML tab.
     - step: 105
-      expectation: The single moved local tab asks for a fresh open.
+      expectation: The single-tab detached window owns exactly one tab.
+    - step: 106
+      expectation: The moved single tab is the local HTML tab.
     - step: 107
+      expectation: The single moved local tab asks for a fresh open.
+    - step: 109
       expectation: The main window keeps the other three tabs while the detached window is open.
-    - step: 108
+    - step: 110
       expectation: The local tab exists only in the detached window, not also in the main window.
-    - step: 112
-      expectation: Reattaching the single tab restores the four-tab group in the main window.
-    - step: 113
-      expectation: The reattached local tab is present in the main group.
     - step: 114
-      expectation: The main window's local report.html tab remains active after reattach (the local tab was active before re-attaching).
+      expectation: Reattaching the single tab restores the four-tab group in the main window.
     - step: 115
-      expectation: Transfer and reattach cycles leave the local HTML file unchanged.
+      expectation: The reattached local tab is present in the main group.
     - step: 116
+      expectation: The main window's local report.html tab remains active after reattach (the local tab was active before re-attaching).
+    - step: 117
+      expectation: Transfer and reattach cycles leave the local HTML file unchanged.
+    - step: 118
       expectation: Transfer cycles leave runtime errors empty.
     results:
-    - 103
-    - 104
     - 105
+    - 106
     - 107
-    - 108
-    - 112
-    - 113
+    - 109
+    - 110
     - 114
     - 115
     - 116
+    - 117
+    - 118
   - id: R3
     ui_standard:
     - UI-DND-05
@@ -764,148 +770,148 @@ verification:
       and reattaching restores the same IDs/order/active tab without adding a placeholder page, while a typed-but-unsubmitted address draft on
       the preserved user-created blank tab survives the round trip.'
     actions:
-    - 121
-    - 130
-    - 141
-    - 149
-    - 159
-    - 165
+    - 123
+    - 132
+    - 143
+    - 151
+    - 161
     - 167
-    - 174
-    - 181
-    - 188
-    - 192
+    - 169
+    - 176
+    - 183
+    - 190
     - 194
-    - 195
+    - 197
     - 198
     - 201
-    - 203
-    - 212
-    - 214
-    - 220
+    - 204
+    - 206
+    - 215
+    - 217
+    - 223
     checkpoints:
-    - step: 120
+    - step: 122
       expectation: At R3 start the main window owns the four known tabs with the local report tab active.
-    - step: 129
+    - step: 131
       expectation: Reopening report.html keeps exactly one local tab.
-    - step: 138
-      expectation: Opening batch.html creates a second local tab.
     - step: 140
+      expectation: Opening batch.html creates a second local tab.
+    - step: 142
       expectation: The five-tab set preserves the earlier IDs/order, appends both local tabs, keeps the blank tab and makes the new local tab
         active.
-    - step: 148
+    - step: 150
       expectation: Editing report.html marks it dirty.
-    - step: 156
-      expectation: Editing batch.html marks it dirty.
-    - step: 157
-      expectation: The report draft edit leaves disk bytes unchanged.
     - step: 158
-      expectation: The batch draft edit leaves disk bytes unchanged.
+      expectation: Editing batch.html marks it dirty.
+    - step: 159
+      expectation: The report draft edit leaves disk bytes unchanged.
     - step: 160
-      expectation: Moving the group with two dirty local tabs opens the transfer preflight.
-    - step: 161
-      expectation: The transfer preflight focuses Cancel initially.
+      expectation: The batch draft edit leaves disk bytes unchanged.
     - step: 162
-      expectation: The transfer dialog metadata marks a transfer intent.
+      expectation: Moving the group with two dirty local tabs opens the transfer preflight.
     - step: 163
-      expectation: The transfer dialog reports two dirty documents.
+      expectation: The transfer preflight focuses Cancel initially.
     - step: 164
-      expectation: The first transfer prompt names report.html.
+      expectation: The transfer dialog metadata marks a transfer intent.
+    - step: 165
+      expectation: The transfer dialog reports two dirty documents.
     - step: 166
-      expectation: After Discard on report.html the prompt advances to batch.html.
+      expectation: The first transfer prompt names report.html.
     - step: 168
-      expectation: Cancelling the batch transfer closes the dialog.
-    - step: 169
-      expectation: Cancelling the batch transfer keeps all five tabs.
+      expectation: After Discard on report.html the prompt advances to batch.html.
     - step: 170
-      expectation: Cancelling the batch transfer keeps both local tabs.
+      expectation: Cancelling the batch transfer closes the dialog.
     - step: 171
-      expectation: Cancelling the batch transfer opens no detached window.
+      expectation: Cancelling the batch transfer keeps all five tabs.
     - step: 172
-      expectation: Cancelling the batch transfer leaves report.html bytes unchanged.
+      expectation: Cancelling the batch transfer keeps both local tabs.
     - step: 173
+      expectation: Cancelling the batch transfer opens no detached window.
+    - step: 174
+      expectation: Cancelling the batch transfer leaves report.html bytes unchanged.
+    - step: 175
       expectation: Cancelling the batch transfer leaves batch.html bytes unchanged.
-    - step: 178
-      expectation: The earlier Discard intent did not clear report.html's dirty state.
-    - step: 179
-      expectation: report.html still contains its draft edit after the batch cancel.
     - step: 180
+      expectation: The earlier Discard intent did not clear report.html's dirty state.
+    - step: 181
+      expectation: report.html still contains its draft edit after the batch cancel.
+    - step: 182
       expectation: report.html on disk is still unchanged.
-    - step: 185
-      expectation: batch.html kept its unsaved draft after the batch cancel.
-    - step: 186
-      expectation: batch.html still contains its draft edit after the batch cancel.
     - step: 187
+      expectation: batch.html kept its unsaved draft after the batch cancel.
+    - step: 188
+      expectation: batch.html still contains its draft edit after the batch cancel.
+    - step: 189
       expectation: batch.html on disk is still unchanged.
-    - step: 193
+    - step: 196
       expectation: The user-created blank tab is pinned before moving.
-    - step: 197
-      expectation: The pinned snapshot preserves all five tab IDs/order, keeps one blank tab and makes the blank tab active.
-    - step: 199
-      expectation: The retried transfer opens the shared preflight.
     - step: 200
-      expectation: The first retried transfer prompt names report.html.
+      expectation: The pinned snapshot preserves all five tab IDs/order, keeps one blank tab and makes the blank tab active.
     - step: 202
-      expectation: Discarding the first document advances the transfer prompt to batch.html.
+      expectation: The retried transfer opens the shared preflight.
+    - step: 203
+      expectation: The first retried transfer prompt names report.html.
     - step: 205
+      expectation: Discarding the first document advances the transfer prompt to batch.html.
+    - step: 208
       expectation: Discarding both dirty documents opens the detached window.
-    - step: 207
-      expectation: The detached window owns all five tabs.
-    - step: 209
-      expectation: The detached window keeps the exact five source tab IDs/order, the pinned blank tab and the moved active blank tab.
     - step: 210
+      expectation: The detached window owns all five tabs.
+    - step: 212
+      expectation: The detached window keeps the exact five source tab IDs/order, the pinned blank tab and the moved active blank tab.
+    - step: 213
       expectation: Moving the group leaves report.html bytes unchanged on disk.
-    - step: 211
+    - step: 214
       expectation: Moving the group leaves batch.html bytes unchanged on disk.
-    - step: 218
+    - step: 221
       expectation: Reattaching restores exactly the same five tab IDs/order, the pinned blank tab and the active blank tab with no placeholder
         page.
-    - step: 219
+    - step: 222
       expectation: The user-created blank tab is still pinned after reattach.
-    - step: 221
+    - step: 224
       expectation: After reattach the active blank tab's address bar still shows the typed but unsubmitted draft, proving the preserved tab ID
         kept the user's address draft.
-    - step: 222
+    - step: 225
       expectation: Reattach leaves report.html bytes unchanged on disk.
-    - step: 223
+    - step: 226
       expectation: Reattach leaves batch.html bytes unchanged on disk.
-    - step: 224
+    - step: 227
       expectation: The S01/S07 transfer cycle leaves runtime errors empty.
     results:
-    - 140
-    - 148
-    - 156
-    - 160
-    - 161
+    - 142
+    - 150
+    - 158
     - 162
     - 163
     - 164
+    - 165
     - 166
     - 168
-    - 169
     - 170
     - 171
     - 172
     - 173
-    - 178
-    - 179
+    - 174
+    - 175
     - 180
-    - 185
-    - 186
+    - 181
+    - 182
     - 187
-    - 193
-    - 197
+    - 188
+    - 189
+    - 196
     - 200
-    - 202
+    - 203
     - 205
-    - 207
-    - 209
-    - 218
-    - 219
+    - 208
+    - 210
+    - 212
     - 221
     - 222
-    - 223
     - 224
+    - 225
+    - 226
+    - 227
   visual:
   - check: Detached browser chrome, tab strip and reattach action remain legible in both themes.
     method: manual

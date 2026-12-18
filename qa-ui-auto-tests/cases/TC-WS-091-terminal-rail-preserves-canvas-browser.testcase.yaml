@@ -1,6 +1,6 @@
 id: TC-WS-091
 title: Terminal rail preserves database and shell canvases without recreating Code Workspace
-description: 'Issue 797 renderer regression. Open a saved database and local shell through the workspace picker; the actual left rail opens a workspace bottom terminal without changing the active tab or upper content. Close Code Workspace, repeat hide/show and restore through Home. Browser PTY output is not native evidence; TC-WS-092 owns that boundary.'
+description: 'Issue 797 renderer regression. Open a saved database and local shell through the workspace picker; the actual left rail opens a workspace bottom terminal without changing the active tab or upper content. Close the open editor, repeat hide/show and restore through Home. Browser PTY output is not native evidence; TC-WS-092 owns that boundary.'
 covers: [F-WS-1, F-WS-2, F-WS-5, F25.5]
 tags: [p1, workspace-redesign, terminal, regression]
 modes: [browser]
@@ -11,7 +11,16 @@ steps:
 - vault_first_run: qa-ws-091
 - click: '[data-testid="side-tab-tools"]'
 - click: '[data-testid="nav-mode-workspaces"]'
-- wait_for: '[data-testid="workspace-tab"][data-tab-kind="code"]'
+- click: '[data-testid="workspace-open-session-plus"]'
+- click: '[data-testid="workspace-plus-add-folder"]'
+- fill:
+    selector: '[data-testid="workspace-fs-modal-input"]'
+    value: ${fixture.platform_workspace_root}
+- click: '[data-testid="workspace-fs-modal-confirm"]'
+- wait_for: '[data-testid="code-workspace-tree-root"]'
+- click: '[data-testid="code-workspace-tree-root"]'
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="README.md"]'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="README.md"]'
 - click: '[data-testid="workspace-open-session-plus"]'
 - click: '[data-testid="workspace-plus-open-session"]'
 - click: '[data-testid="workspace-session-picker-row"][data-session-id="qa-restore-postgresql"]'
@@ -37,9 +46,9 @@ steps:
 - assert_visible: '[data-testid="workspace-session-pane"][data-kind="database"]'
 - screenshot: workspace-terminal-database-canvas.png
 - click: '[data-testid="workspace-dock-close"]'
-- click: '[data-testid="workspace-tab"][data-tab-kind="code"] [data-testid="workspace-tab-close"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="file"][data-tab-title="README.md"] [data-testid="workspace-tab-close"]'
 - assert_count:
-    selector: '[data-testid="workspace-tab"][data-tab-kind="code"]'
+    selector: '[data-testid="workspace-tab"][data-tab-kind="file"][data-tab-title="README.md"]'
     equal: 0
 - click: '[data-testid="sidebar-tool-window-rail"] [data-testid="code-workspace-bottom-tab-terminal"]'
 - assert_visible: '[data-testid="workspace-bottom-dock"] [data-testid="code-workspace-terminal-dock"]'
@@ -68,7 +77,7 @@ steps:
     name: data-session-id
     equals: qa-restore-localshell
 - assert_count:
-    selector: '[data-testid="workspace-tab"][data-tab-kind="code"]'
+    selector: '[data-testid="workspace-tab"][data-tab-kind="file"][data-tab-title="README.md"]'
     equal: 0
 - assert_count:
     selector: '[data-testid="workspace-bottom-dock"] [data-testid="code-workspace-terminal-dock"]'
@@ -87,57 +96,57 @@ verification:
   requirements:
   - id: R1
     requirement: Database draft and active tab remain visible when the actual Terminal rail opens the workspace bottom dock.
-    actions: [6, 7, 8, 10, 11, 12]
-    checkpoints:
-    - step: 14
-      expectation: The database session, not a file or Code Workspace, remains the active tab.
-    - step: 15
-      expectation: The exact SQL draft remains in the upper database editor.
-    - step: 16
-      expectation: No workspace tab is added by Terminal.
-    - step: 17
-      expectation: The database session remains visible with the bottom terminal open.
-    results: [14, 15, 16, 17]
-  - id: R2
-    requirement: Closing Code Workspace does not cause it to be recreated; rail context-menu Hide owns the external dock.
-    actions: [19, 20, 22, 27, 28]
+    actions: [13, 14, 15, 17, 18, 19]
     checkpoints:
     - step: 21
-      expectation: Code Workspace is absent after explicit close.
+      expectation: The database session, not a file or Code Workspace, remains the active tab.
+    - step: 22
+      expectation: The exact SQL draft remains in the upper database editor.
+    - step: 23
+      expectation: No workspace tab is added by Terminal.
     - step: 24
+      expectation: The database session remains visible with the bottom terminal open.
+    results: [21, 22, 23, 24]
+  - id: R2
+    requirement: Closing the open editor does not cause it to be recreated; rail context-menu Hide owns the external dock.
+    actions: [26, 27, 29, 34, 35]
+    checkpoints:
+    - step: 28
+      expectation: The closed editor is absent after explicit close.
+    - step: 31
       expectation: The database session remains active on Terminal reopen.
-    - step: 25
+    - step: 32
       expectation: Only the original database tab remains.
-    - step: 26
+    - step: 33
       expectation: The SQL draft is unchanged after closing Code Workspace and reopening Terminal.
-    - step: 29
+    - step: 36
       expectation: Rail context-menu Hide closes the visible workspace dock.
-    results: [21, 24, 25, 26, 29]
+    results: [28, 31, 32, 33, 36]
   - id: R3
     requirement: Shell canvas, dock identity and selected-state restore across Home without creating Code Workspace or duplicate bottom terminals.
-    actions: [30, 31, 32, 34, 40, 42, 45]
+    actions: [37, 38, 39, 41, 47, 49, 52]
     checkpoints:
-    - step: 35
+    - step: 42
       expectation: The workspace terminal opens under the shell.
-    - step: 36
-      expectation: The original shell pane remains visible.
-    - step: 37
-      expectation: The shell session remains selected.
-    - step: 38
-      expectation: No Code Workspace tab was recreated.
-    - step: 39
-      expectation: Exactly one retained terminal dock exists.
     - step: 43
-      expectation: The bottom terminal returns after Home.
+      expectation: The original shell pane remains visible.
     - step: 44
-      expectation: The original shell canvas returns after Home.
+      expectation: The shell session remains selected.
+    - step: 45
+      expectation: No Code Workspace tab was recreated.
     - step: 46
+      expectation: Exactly one retained terminal dock exists.
+    - step: 50
+      expectation: The bottom terminal returns after Home.
+    - step: 51
+      expectation: The original shell canvas returns after Home.
+    - step: 53
       expectation: A repeated rail click hides the external terminal.
-    - step: 47
+    - step: 54
       expectation: Rail selected state reflects the hidden dock.
-    - step: 48
+    - step: 55
       expectation: No uncaught runtime errors occur.
-    results: [35, 36, 37, 38, 39, 43, 44, 46, 47, 48]
+    results: [42, 43, 44, 45, 46, 50, 51, 53, 54, 55]
   visual:
   - check: Database content stays above a bounded workspace terminal rather than being replaced.
     method: manual

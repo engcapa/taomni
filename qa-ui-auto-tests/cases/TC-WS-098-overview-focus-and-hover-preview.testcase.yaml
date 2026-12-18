@@ -21,7 +21,7 @@ steps:
 - wait_for: '[data-testid="markdown-editor"]'
 - click: '[data-testid="code-workspace-tree-dir"][data-path="src"] [data-testid="code-workspace-tree-dir-arrow"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="src/index.ts"]'
-- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] [data-testid="code-workspace-editor"] .cm-content'
 - click: '[data-testid="tab-overview-trigger"]'
 - wait_for: '[data-testid="tab-overview-search"]:focus'
 - press: ArrowDown
@@ -54,7 +54,7 @@ steps:
 - wait_for: '[data-testid="tab-overview-enlarged"]'
 - click: '[data-testid="tab-overview-enlarged"]'
 - assert_not_visible: '[data-testid="tab-overview"]'
-- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] .cm-content'
+- wait_for: '[data-testid="workspace-file-editor"][data-path="src/index.ts"] [data-testid="code-workspace-editor"] .cm-content'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

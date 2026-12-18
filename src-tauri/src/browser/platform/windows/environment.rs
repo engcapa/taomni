@@ -159,14 +159,45 @@ pub(super) fn clear_browsing_data(inner: &PlatformInner) -> Result<(), BrowserEr
                 .ClearBrowsingDataAll(&handler)
                 .map_err(|_| BrowserError::storage("site-clear"))?;
         }
-        match rx.recv_timeout(ENV_TIMEOUT) {
-            Ok(true) => Ok(()),
+        match wait_for_clear(rx) {
+            Some(true) => Ok(()),
             _ => Err(BrowserError::storage("site-clear")),
         }
     } else {
         super::state::drop_env(inner.id);
         SitePaths::for_profile(&inner.paths).remove()
     }
+}
+
+// WebView2 posts the completion callback back to this STA. A blocking
+// channel receive on the UI thread starves it. Keep the existing deadline.
+fn wait_for_clear(rx: mpsc::Receiver<bool>) -> Option<bool> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
+        PeekMessageW, PostQuitMessage, QS_ALLINPUT, TranslateMessage, WM_QUIT,
+    };
+    let deadline = std::time::Instant::now() + ENV_TIMEOUT;
+    while std::time::Instant::now() < deadline {
+        match rx.try_recv() {
+            Ok(result) => return Some(result),
+            Err(mpsc::TryRecvError::Disconnected) => return None,
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        let mut msg = MSG::default();
+        unsafe {
+            if PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                if msg.message == WM_QUIT {
+                    PostQuitMessage(msg.wParam.0 as i32);
+                    return None;
+                }
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            } else {
+                let _ = MsgWaitForMultipleObjectsEx(None, 20, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]
