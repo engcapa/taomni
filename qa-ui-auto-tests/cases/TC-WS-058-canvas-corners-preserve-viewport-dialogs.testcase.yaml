@@ -63,6 +63,7 @@ steps:
 - wait_for:
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"][data-terminal-ready="true"]'
     timeout_sec: 60
+- click: '[data-testid="toggle-left-sidebar"][aria-pressed="false"]'
 - assert_visible: '[data-testid="expanded-sidebar-panel"]'
 - press:
     selector: '[data-testid="main-sidebar-resize-handle"]'
@@ -156,66 +157,67 @@ verification:
     - 19
     - 20
     - 21
-    - 24
+    - 23
     - 25
     - 26
     - 27
+    - 28
     checkpoints:
     - step: 22
       expectation: The original terminal is active and ready before opening settings.
-    - step: 23
+    - step: 24
       expectation: The navigator is expanded and its resize handle can be operated.
-    - step: 29
-      expectation: The full dialog fits inside the viewport with a 16px margin.
     - step: 30
-      expectation: The sampled dialog point lies strictly left of the main canvas.
+      expectation: The full dialog fits inside the viewport with a 16px margin.
     - step: 31
+      expectation: The sampled dialog point lies strictly left of the main canvas.
+    - step: 32
       expectation: Hit testing that point reaches the dialog rather than the navigator behind it.
     results:
     - 22
-    - 23
-    - 29
+    - 24
     - 30
     - 31
+    - 32
   - id: R2
     requirement: Appearance persists through mode changes and repeated dialog use, while the original terminal still executes commands.
     actions:
-    - 32
     - 33
-    - 36
-    - 38
-    - 39
-    - 41
-    - 42
-    - 45
-    - 46
-    - 48
-    checkpoints:
-    - step: 34
-      expectation: Font size 19 commits through the normal settings input.
-    - step: 37
-      expectation: The footer closes the dialog.
-    - step: 40
-      expectation: Returning through Home leaves exactly one global terminal mounted.
-    - step: 43
-      expectation: Reopened settings retain font size 19.
-    - step: 44
-      expectation: The reopened dialog remains hit-testable beyond the canvas boundary.
-    - step: 47
-      expectation: Escape from the settings field dismisses the dialog.
-    - step: 49
-      expectation: The original shell produces the anchored command output after all dialog and mode transitions.
-    - step: 50
-      expectation: No runtime errors occurred.
-    results:
     - 34
     - 37
+    - 39
     - 40
+    - 42
     - 43
-    - 44
+    - 46
     - 47
     - 49
+    checkpoints:
+    - step: 35
+      expectation: Font size 19 commits through the normal settings input.
+    - step: 38
+      expectation: The footer closes the dialog.
+    - step: 41
+      expectation: Returning through Home leaves exactly one global terminal mounted.
+    - step: 44
+      expectation: Reopened settings retain font size 19.
+    - step: 45
+      expectation: The reopened dialog remains hit-testable beyond the canvas boundary.
+    - step: 48
+      expectation: Escape from the settings field dismisses the dialog.
+    - step: 50
+      expectation: The original shell produces the anchored command output after all dialog and mode transitions.
+    - step: 51
+      expectation: No runtime errors occurred.
+    results:
+    - 35
+    - 38
+    - 41
+    - 44
+    - 45
+    - 48
     - 50
+    - 51
   visual:
   - check: Rounded canvas corners and complete dialog with an expanded navigator
     method: manual
