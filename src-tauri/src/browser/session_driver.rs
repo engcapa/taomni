@@ -21,10 +21,8 @@ pub(crate) fn safe_notice_url(url: &str) -> Option<String> {
 
 fn new_window_blocked_code(reason: &str) -> &'static str {
     match reason {
-        // `unknown-method` means the adapter could not rule out a cross-window
-        // form/POST submission; surface the same return-to-system-browser
-        // notice instead of guessing GET.
-        "post" | "non-get" | "unknown-method" => "new-window-post",
+        "unknown-method" => "new-window-unknown",
+        "post" | "non-get" => "new-window-post",
         "opener" => "new-window-opener",
         _ => "popup-blocked",
     }
@@ -410,13 +408,18 @@ impl BrowserService {
                 tab_id,
                 url,
                 method,
-                user_gesture: _,
-                opener: _,
+                user_gesture,
+                opener,
             } => {
-                let owner = inner
-                    .session
-                    .tab_window(&tab_id)
-                    .unwrap_or_else(|| MAIN_WINDOW.to_string());
+                // A late event cannot borrow another group's active tab.
+                let Some(owner) = inner.session.tab_window(&tab_id) else { return };
+                let Some(group_id) = inner.session.tab_group_id(&tab_id) else { return };
+                if !user_gesture || opener {
+                    self.push_notice(&mut inner, &owner, Some(&tab_id), "popup-blocked", Some("popup"), None, None);
+                    drop(inner);
+                    self.flush();
+                    return;
+                }
                 let safe_url = safe_notice_url(&url);
                 if !method.eq_ignore_ascii_case("GET") {
                     self.push_notice(
@@ -447,21 +450,7 @@ impl BrowserService {
                     return;
                 };
                 let canonical = parsed.to_string();
-                let Some(group_id) = inner.session.tab_group_id(&tab_id).or_else(|| {
-                    inner
-                        .session
-                        .group_for_window(&owner)
-                        .map(|group| group.id.clone())
-                }) else {
-                    drop(inner);
-                    self.flush();
-                    return;
-                };
-                let window = inner
-                    .session
-                    .group(&group_id)
-                    .map(|group| group.window_label.clone())
-                    .unwrap_or_else(|| owner.clone());
+                let window = owner;
                 let mut tab = TabState::web(
                     Some(canonical.clone()),
                     String::new(),
@@ -482,7 +471,9 @@ impl BrowserService {
                     .touch_active(&group_id, Some(new_tab_id.clone()));
                 inner.session.bump();
                 let app = self.app_handle();
-                let _ = load_tab_view(&mut inner, app.as_ref(), &new_tab_id);
+                // load_tab_view keeps the pending URL and a retryable failed tab on error.
+                let loaded = load_tab_view(&mut inner, app.as_ref(), &new_tab_id);
+                debug_assert!(loaded || inner.session.tab(&new_tab_id).is_some_and(|tab| tab.error.is_some()));
                 sync_visible_tab(&inner, &window, &group_id, Some(&new_tab_id));
                 self.push_snapshot(&mut inner, &window);
                 self.persist_checkpoint(&mut inner, &window);
@@ -530,10 +521,7 @@ impl BrowserService {
                 url,
                 reason,
             } => {
-                let owner = inner
-                    .session
-                    .tab_window(&tab_id)
-                    .unwrap_or_else(|| MAIN_WINDOW.to_string());
+                let Some(owner) = inner.session.tab_window(&tab_id) else { return };
                 let safe_url = safe_notice_url(&url);
                 let code = new_window_blocked_code(&reason);
                 let detail = sanitize_detail(&reason, "popup");

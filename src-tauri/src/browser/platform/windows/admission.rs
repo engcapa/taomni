@@ -109,7 +109,7 @@ pub(super) fn is_page_crash(kind: COREWEBVIEW2_PROCESS_FAILED_KIND) -> bool {
 /// `NewWindowRequested`. A user gesture only proves that the user acted; it
 /// cannot prove a GET link (a cross-window form/POST looks identical). Popups
 /// are therefore blocked: without a gesture as `popup`, with a gesture as
-/// `unknown-method` (mapped to the same return-to-system-browser notice), never
+/// `unknown-method` (the source-page retry notice), never
 /// inferred as GET.
 pub(super) fn classify_popup(uri: &str, user_initiated: bool) -> NewWindowVerdict {
     let action = NewWindowAction {

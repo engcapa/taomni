@@ -321,6 +321,7 @@ export const browserZhCN: BrowserLocaleShape = {
       "download-auth-required": "该下载需要网站登录状态或登录已失效。请回到网站重新登录后再下载。",
       "download-login-page": "该下载被重定向到登录页面，未保存任何文件。请回到网站重新登录后再下载。",
       "download-unsupported": "内置浏览器无法安全处理该下载。请回到网站重试，或改用系统浏览器打开。",
+      "new-window-unknown": "无法确认此链接的打开方式。请在系统浏览器中打开来源页后重试。",
       "new-window-post": "此页面需要在新窗口提交表单，内置浏览器无法安全迁移。请改用系统浏览器打开。",
       "new-window-opener": "此页面依赖其打开窗口；仅在可安全处理时才会在新标签页打开。",
       "policy-denied": "该请求被浏览器安全策略拦截。",

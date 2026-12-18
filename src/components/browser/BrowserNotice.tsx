@@ -10,7 +10,7 @@ import { activeTabOf } from "../../lib/browser/browserChangeReducer";
 const AUTO_DISMISS_MS = 8000;
 
 function noticeAction(code: string, action: string | undefined): "open-system" | "show-downloads" | "open-settings" | null {
-  if (action === "open-system" || code === "new-window-post") return "open-system";
+  if (action === "open-system" || code === "new-window-post" || code === "new-window-unknown") return "open-system";
   if (action === "show-downloads") return "show-downloads";
   if (action === "open-settings" || code === "proxy-failed" || code === "site-data-partial") return "open-settings";
   return null;
@@ -19,6 +19,8 @@ function noticeAction(code: string, action: string | undefined): "open-system" |
 function NoticeRow({ notice }: { notice: BrowserNoticeItem }) {
   const t = useT();
   const dismissNotice = useBrowserStore((s) => s.dismissNotice);
+  const missingSource = useBrowserStore((s) => notice.code.startsWith("new-window-")
+    && !s.snapshot?.group.tabs.some((tab) => tab.id === notice.tabId));
   const action = noticeAction(notice.code, notice.action);
   useEffect(() => {
     if (action) return undefined;
@@ -57,6 +59,7 @@ function NoticeRow({ notice }: { notice: BrowserNoticeItem }) {
             type="button"
             className="taomni-btn"
             data-testid="browser-notice-action"
+            disabled={missingSource}
             onClick={runAction}
           >
             <ActionIcon className="mr-1 size-3.5" aria-hidden="true" />

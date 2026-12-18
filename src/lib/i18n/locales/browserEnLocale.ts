@@ -320,6 +320,7 @@ export const browserEn = {
       "download-auth-required": "This download needs a signed-in site session or the session expired. Return to the site, sign in again and start the download again.",
       "download-login-page": "The download was redirected to a sign-in page, so no file was saved. Return to the site, sign in again and download again.",
       "download-unsupported": "The built-in browser cannot handle this download safely. Return to the site to try again, or open it in your system browser.",
+      "new-window-unknown": "The browser could not verify how this link opens. Open the source page in your system browser and try again.",
       "new-window-post": "This page needs a form submission in a new window, which the built-in browser cannot move safely. Open it in your system browser instead.",
       "new-window-opener": "This page depends on its opener window and was opened in a new tab only if it can be handled safely.",
       "policy-denied": "This request was blocked by the browser security policy.",

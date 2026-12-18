@@ -441,12 +441,16 @@ pub(super) fn attach_handlers(
         unsafe {
             webview
                 .add_NewWindowRequested(
-                    &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+                    &NewWindowRequestedEventHandler::create(Box::new(move |sender, args| {
                         let Some(args) = args else {
                             return Ok(());
                         };
                         // Always suppress the engine window; Core owns tabs.
-                        let _ = args.SetHandled(true);
+                        args.SetHandled(true)?;
+                        let Some(sender) = sender else { return Ok(()) };
+                        if state::with_view(inner.id, &tab, |view| view.webview == sender) != Some(true) {
+                            return Ok(());
+                        }
                         let uri = take_uri(|ptr| args.Uri(ptr));
                         let user_initiated = bool_arg(|ptr| args.IsUserInitiated(ptr));
                         if inner.is_blocked() || !inner.route_configured() {

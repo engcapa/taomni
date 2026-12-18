@@ -1,0 +1,75 @@
+id: TC-BROWSER-018
+title: 用户点击普通新窗口链接只创建一个同组标签，表单和自动弹窗受保护
+modes: [native]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, regression]
+ui_standard: [UI-TAB-02, UI-FBK-03]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-browser-018
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/new-window'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Source Window}
+- browser_site_click: {native_page: /new-window, native_target: same}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Same Page}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 1}
+- click: '[data-testid="browser-back"]'
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Source Window}
+- browser_site_click: {native_page: /new-window, native_target: blank}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: New Destination}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 2}
+- assert_site_requests: {path: /new-destination, method: GET, role: origin, count: 1}
+- press: {selector: '[data-testid="browser-tab"][data-active="true"]', key: ArrowLeft}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Source Window}
+- browser_site_click: {native_page: /new-window, native_target: post}
+- wait_for: '[data-testid="browser-notice"][data-notice-code="new-window-post"]'
+- assert_site_requests: {path: /new-post, count: 0, timeout_sec: 2}
+- browser_site_click: {native_page: /new-window, native_target: timer}
+- assert_site_requests: {path: /timer-attempt, count: 1, timeout_sec: 15}
+- wait_for: '[data-testid="browser-notice"][data-notice-code="popup-blocked"]'
+- assert_site_requests: {path: /new-timer, count: 0, timeout_sec: 2}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 2}
+- assert_site_requests: {path: /new-destination, count: 1}
+- click: '[data-testid="browser-notice"][data-notice-code="popup-blocked"] [data-testid="browser-notice-dismiss"]'
+- browser_site_click: {native_page: /new-window, native_target: script}
+- assert_site_requests: {path: /script-attempt, count: 1}
+- wait_for: '[data-testid="browser-notice"][data-notice-code="popup-blocked"]'
+- assert_site_requests: {path: /new-script, count: 0, timeout_sec: 2}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 2}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02
+    requirement: 用户点击普通新窗口链接只创建一个同组标签，表单和自动弹窗受保护
+    ui_standard: [UI-TAB-02, UI-FBK-03]
+    actions: [3, 5, 6, 8, 11, 13, 17, 19, 22, 28, 29]
+    checkpoints:
+    - {step: 7, expectation: "加载受控来源页"}
+    - {step: 9, expectation: "同页链接更新原标签"}
+    - {step: 10, expectation: "同页导航不新增标签"}
+    - {step: 12, expectation: "返回来源页"}
+    - {step: 14, expectation: "新标签被激活并显示目标页"}
+    - {step: 15, expectation: "只有来源和目标"}
+    - {step: 16, expectation: "目标站只收到一次 GET"}
+    - {step: 18, expectation: "方向键切回原来源页"}
+    - {step: 20, expectation: "提交被拦截且有解释"}
+    - {step: 21, expectation: "没有 POST 也没有降级 GET"}
+    - {step: 23, expectation: "源页面已执行定时器中的窗口请求"}
+    - {step: 24, expectation: "延时弹窗被拦截"}
+    - {step: 25, expectation: "没有后台访问"}
+    - {step: 26, expectation: "没有残留空白标签"}
+    - {step: 27, expectation: "回切和其他事件未重放请求"}
+    - {step: 30, expectation: "来源页面执行了依赖 opener 的脚本请求"}
+    - {step: 31, expectation: "显示新的脚本弹窗拦截提示"}
+    - {step: 32, expectation: "脚本目标未访问"}
+    - {step: 33, expectation: "脚本没有留下标签"}
+    results: [7, 9, 10, 12, 14, 15, 16, 18, 20, 21, 23, 24, 25, 26, 27, 30, 31, 32, 33]
+  visual:
+  - {check: 界面和焦点, method: manual, reason: 核对选中标签、来源页及拦截提示均可读。}
+  native:
+  - {check: 桌面边界, method: automated, reason: 通过真实 OS 点击和受控源请求收据验证新窗口准入。}
