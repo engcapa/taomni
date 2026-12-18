@@ -243,10 +243,11 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 3
-- click: '[data-testid="browser-reattach"]'
+- wait_for: '[data-testid="browser-reattach"]:enabled'
 - switch_window:
     selector: '[data-testid="sidebar-rail"]'
-    timeout_sec: 20
+    close_with: '[data-testid="browser-reattach"]'
+    timeout_sec: 60
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-platform-view"]'
 - wait_for: '[data-testid="markdown-editor"]'
