@@ -11,8 +11,14 @@ steps:
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="session-new"]'
 - wait_for: '[data-testid="session-editor"]'
-- assert_computed_style: {selector: '.taomni-dialog-backdrop:has(> [data-testid="session-editor"])', property: background-color, equals: 'rgba(0, 0, 0, 0.4)'}
-- assert_computed_style: {selector: '.taomni-dialog-backdrop:has(> [data-testid="session-editor"])', property: z-index, equals: '1000'}
+- eval_readonly:
+    expression: getComputedStyle(document.querySelector('dialog.taomni-modal:modal'), '::backdrop').backgroundColor === 'rgba(0, 0, 0, 0.4)'
+    expect_truthy: true
+- eval_readonly:
+    expression: >-
+      document.querySelector('dialog.taomni-modal:modal').firstElementChild.dataset.testid === 'session-editor' &&
+      getComputedStyle(document.querySelector('dialog.taomni-modal:modal')).getPropertyValue('--taomni-z-modal').trim() === '1000'
+    expect_truthy: true
 - click: '[data-testid="session-cancel"]'
 - assert_not_visible: '[data-testid="session-editor"]'
 - click: '[data-testid="side-tab-explorer"]'
@@ -43,7 +49,7 @@ verification:
     actions: [4, 8, 20, 24]
     checkpoints:
     - {step: 6, expectation: The session form paints the shared translucent backdrop.}
-    - {step: 7, expectation: The form uses the modal layer.}
+    - {step: 7, expectation: The session dialog occupies the native modal top layer and inherits the shared modal layer token.}
     - {step: 9, expectation: Cancel removes the session form.}
     - {step: 22, expectation: MFA paints the same backdrop.}
     - {step: 23, expectation: The open MFA dialog occupies the WebView modal top layer.}
