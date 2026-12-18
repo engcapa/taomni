@@ -435,10 +435,7 @@ steps:
 - right_click: '[data-testid="browser-tab"]:nth-child(3)'
 - wait_for: '[data-testid="browser-tab-menu-pin"]'
 - click: '[data-testid="browser-tab-menu-pin"]'
-- assert_attribute:
-    selector: '[data-testid="browser-tab"]:nth-child(3)'
-    name: data-pinned
-    equals: 'true'
+- assert_visible: '[data-testid="browser-tab"]:nth-child(3)[data-phase="blank"][data-pinned="true"]'
 - click: '[data-testid="browser-address"]'
 - fill:
     selector: '[data-testid="browser-address"]'
