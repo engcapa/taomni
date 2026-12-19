@@ -469,6 +469,13 @@ pub(super) fn ensure_context(inner: &Arc<PlatformInner>) -> Result<(), BrowserEr
                 );
             }
         }
+        // Disable WebKit's libsecret/org.freedesktop.secrets lookup: non-forwarder
+        // auth challenges are cancelled, and the loopback forwarder supplies its
+        // per-route in-memory token on `authenticate`. Querying Secret Service on
+        // a 407 before emitting `authenticate` blocks WebKitNetworkProcess up to
+        // the 120s D-Bus activation timeout when no Secret Service daemon owns
+        // the current session bus.
+        manager.set_persistent_credential_storage_enabled(false);
         apply_proxy_to_manager(&manager, inner.proxy_url().as_deref());
         manager.set_tls_errors_policy(TLSErrorsPolicy::Fail);
         let context = WebContext::with_website_data_manager(&manager);

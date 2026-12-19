@@ -33,6 +33,10 @@ def controlled_origin(ctx):
             and re.fullmatch(r"qa-[a-f0-9]{32}\.test", alias)
             and origin == servers.origin == f"http://{alias}:{servers.origin_port}"):
         return origin
+    if (manifest.get("mode") == "native" and platform.system() == "Linux"
+            and servers is not None and getattr(servers, "origin_host", "") == "127.0.0.2"
+            and origin == servers.origin == f"http://127.0.0.2:{servers.origin_port}"):
+        return origin
     if manifest.get("mode") != "native" or not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", origin):
         raise StepError("A native browser_site loopback origin is required")
     return origin

@@ -104,8 +104,9 @@ def _ws_payloads(buffer: bytearray) -> tuple[list[tuple[int, bytes]], bool]:
 class BrowserServers:
     """Origin plus app/custom/system forward-proxy listeners for one case."""
 
-    def __init__(self, directory: Path, nonce: str):
+    def __init__(self, directory: Path, nonce: str, *, origin_host: str = "127.0.0.1"):
         self.directory, self.nonce = directory, nonce
+        self.origin_host = origin_host
         self.origin_port = 0
         self.origin = ""
         self.proxy_ports: dict[str, int] = {}
@@ -128,7 +129,8 @@ class BrowserServers:
     # ── lifecycle ───────────────────────────────────────────────────────
     def _start(self) -> None:
         for role in ("origin", "app", "custom", "system"):
-            server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+            host = self.origin_host if role == "origin" else "127.0.0.1"
+            server = ThreadingHTTPServer((host, 0), _Handler)
             server.daemon_threads = True
             server.owner = self  # type: ignore[attr-defined]
             server.role = role  # type: ignore[attr-defined]
@@ -138,7 +140,7 @@ class BrowserServers:
             self.threads.append(thread)
         origin = self.servers[0]
         self.origin_port = origin.server_port
-        self.origin = f"http://127.0.0.1:{self.origin_port}"
+        self.origin = f"http://{self.origin_host}:{self.origin_port}"
         for server in self.servers[1:]:
             role = server.role  # type: ignore[attr-defined]
             self.proxy_ports[role] = server.server_port

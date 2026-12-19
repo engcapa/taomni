@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import socket
 import stat
 from pathlib import Path
@@ -42,7 +43,16 @@ def _setup(ctx):
     native = ctx.cfg["app"]["mode"] == "native"
     ctx.case_dir.mkdir(parents=True, exist_ok=True)
     nonce = uuid4().hex
-    servers = browser_http.BrowserServers(ctx.case_dir, nonce)
+    origin_host = "127.0.0.1"
+    fixtures = getattr(ctx, "fixtures", None)
+    if fixtures is None:
+        fixtures = getattr(ctx, "case", {}).get("fixtures", ())
+    if native and platform.system() == "Linux" and "browser_system_proxy" in fixtures:
+        # Pair with browser_system_proxy's NO_PROXY=127.0.0.1 (WebKitWebDriver
+        # inspector exemption): keep the origin on 127.0.0.2 so any accidental
+        # environment-proxy fallback still routes through the system proxy.
+        origin_host = "127.0.0.2"
+    servers = browser_http.BrowserServers(ctx.case_dir, nonce, origin_host=origin_host)
     ctx.browser_site_servers = servers
     if native:
         browser_route_origin.configure_origin(ctx, servers)

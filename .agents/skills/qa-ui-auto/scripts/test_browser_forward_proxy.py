@@ -98,3 +98,77 @@ class BrowserRouteOriginTests(unittest.TestCase):
             del fixture.browser_site_loopback_alias
             with self.assertRaises(browser_leave.StepError):
                 browser_leave.controlled_origin(ctx)
+
+
+class BrowserSystemProxyLinuxTests(unittest.TestCase):
+    def test_forwards_to_loopback_origin_host_127_0_0_2(self):
+        root = TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        servers = BrowserServers(Path(root.name), "fixture-test", origin_host="127.0.0.2")
+        self.addCleanup(servers.close)
+        self.assertTrue(servers.origin.startswith("http://127.0.0.2:"))
+        self.assertTrue(servers.proxy_origins["app"].startswith("http://127.0.0.1:"))
+        client = http.client.HTTPConnection("127.0.0.1", servers.proxy_ports["app"], timeout=5)
+        self.addCleanup(client.close)
+        client.request("GET", f"{servers.origin}/probe?tag=v2", headers={"Host": f"127.0.0.2:{servers.origin_port}"})
+        response = client.getresponse()
+        self.assertEqual(response.status, 200)
+        response.read()
+        events = [json.loads(line) for line in servers.log.read_text().splitlines()]
+        for role in ("proxy", "origin"):
+            self.assertEqual(len([row for row in events if row["event"] == "request"
+                                  and row["role"] == role and row["via"] == "app"
+                                  and row["tag"] == "v2"]), 1)
+
+    def test_sets_and_restores_no_proxy_only_on_linux(self):
+        import os
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from qa_ui_auto.fixtures import browser_system_proxy as fixture
+        root = TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        servers = SimpleNamespace(proxy_origins={"system": "http://127.0.0.1:45678"})
+        ctx = SimpleNamespace(
+            cfg={"app": {"mode": "native"}},
+            case={"fixtures": ["browser_site", "browser_system_proxy"]},
+            case_dir=Path(root.name),
+            browser_site_servers=servers,
+            values={},
+        )
+        with patch.object(fixture.platform, "system", return_value="Linux"), \
+                patch.dict(os.environ, {"NO_PROXY": "corp.internal", "no_proxy": "corp.internal"}, clear=False):
+            fixture.setup(ctx)
+            self.assertEqual(os.environ["NO_PROXY"], "127.0.0.1")
+            self.assertEqual(os.environ["no_proxy"], "127.0.0.1")
+            self.assertEqual(os.environ["HTTP_PROXY"], "http://127.0.0.1:45678")
+            self.assertEqual(os.environ["ALL_PROXY"], "http://127.0.0.1:45678")
+            fixture.teardown(ctx)
+            self.assertEqual(os.environ["NO_PROXY"], "corp.internal")
+            self.assertEqual(os.environ["no_proxy"], "corp.internal")
+        with patch.object(fixture.platform, "system", return_value="Darwin"), \
+                patch.dict(os.environ, {"NO_PROXY": "corp.internal", "no_proxy": "corp.internal"}, clear=False):
+            fixture.setup(ctx)
+            self.assertEqual(os.environ["NO_PROXY"], "corp.internal")
+            self.assertEqual(os.environ["no_proxy"], "corp.internal")
+            fixture.teardown(ctx)
+
+    def test_leave_accepts_linux_127_0_0_2_fixture_origin_only_when_bound(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from qa_ui_auto import browser_leave
+        from qa_ui_auto.native_steps import NativeStepContext
+        url = "http://127.0.0.2:8000"
+        servers = SimpleNamespace(origin=url, origin_port=8000, origin_host="127.0.0.2")
+        fixture = SimpleNamespace(browser_site_servers=servers)
+        ctx = NativeStepContext(None, Path("."), {}, fixture_context=fixture)
+        manifest = {"mode": "native", "origin": url}
+        with patch.object(browser_leave, "_read_manifest", return_value=manifest), \
+                patch.object(browser_leave.platform, "system", return_value="Linux"):
+            self.assertEqual(browser_leave.controlled_origin(ctx), url)
+            with patch.object(servers, "origin_host", "127.0.0.1"), \
+                    self.assertRaises(browser_leave.StepError):
+                browser_leave.controlled_origin(ctx)
+        with patch.object(browser_leave, "_read_manifest", return_value=manifest), \
+                patch.object(browser_leave.platform, "system", return_value="Darwin"), \
+                self.assertRaises(browser_leave.StepError):
+            browser_leave.controlled_origin(ctx)
