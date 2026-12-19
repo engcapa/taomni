@@ -7,6 +7,11 @@ import type {
   BrowserSnapshot,
   BrowserTab,
 } from "../lib/ipc/browser";
+import type {
+  IdentityActivateResult,
+  IdentityApplyResult,
+  IdentityDirectorySnapshot,
+} from "../lib/ipc/browserIdentity";
 
 const harness = vi.hoisted(() => {
   const order: string[] = [];
@@ -14,6 +19,7 @@ const harness = vi.hoisted(() => {
     change?: (change: BrowserChange) => void;
     openRequest?: (event: BrowserOpenRequestEvent) => void;
     preferences?: (event: { revision: number }) => void;
+    identityChange?: (event: { revision: number }) => void;
   } = {};
   const state = {
     mount: null as BrowserMount | null,
@@ -22,6 +28,19 @@ const harness = vi.hoisted(() => {
     snapshotResult: null as BrowserSnapshot | null,
     openCalls: [] as unknown[],
     applyCalls: [] as { action: unknown; baseRevision: number; leaseId: string; epoch: number }[],
+    identityDirectory: {
+      identities: [],
+      defaultId: "idn-default",
+      revision: 2,
+    } as IdentityDirectorySnapshot,
+    identityListCalls: 0,
+    identityApplyResult: {
+      accepted: true,
+      conflict: false,
+      requestId: "req-identity",
+      directory: { identities: [], defaultId: "idn-default", revision: 3 },
+    } as IdentityApplyResult,
+    identityActivateCalls: [] as unknown[],
   };
   return { order, handlers, state };
 });
@@ -69,6 +88,48 @@ vi.mock("../lib/ipc/browser", async (importOriginal) => {
   };
 });
 
+vi.mock("../lib/ipc/browserIdentity", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/ipc/browserIdentity")>();
+  return {
+    ...actual,
+    browserIdentityList: vi.fn(async () => {
+      harness.state.identityListCalls += 1;
+      return harness.state.identityDirectory;
+    }),
+    browserIdentityApply: vi.fn(async () => harness.state.identityApplyResult),
+    browserIdentityActivate: vi.fn(async (args: unknown) => {
+      harness.state.identityActivateCalls.push(args);
+      const current = harness.state.mount;
+      if (!current) throw { code: "UNAVAILABLE", retryable: true };
+      return {
+        requestId: (args as { requestId: string }).requestId,
+        binding: {
+          mountId: current.leaseId,
+          leaseId: "lease-identity",
+          epoch: current.epoch,
+          windowLabel: "main",
+          groupId: current.groupId,
+          generation: "gen-1",
+          context: {
+            kind: "regular",
+            contextId: "regular-idn-work",
+            generation: "gen-1",
+            identityId: (args as { identityId: string }).identityId,
+          },
+        },
+        snapshot: current.snapshot,
+      } as IdentityActivateResult;
+    }),
+    listenBrowserIdentityChanges: vi.fn(async (handler: (event: { revision: number }) => void) => {
+      harness.order.push("listen-identity");
+      harness.handlers.identityChange = handler;
+      return () => {
+        harness.handlers.identityChange = undefined;
+      };
+    }),
+  };
+});
+
 import {
   applyBrowserAction,
   applyLocalOpenGrant,
@@ -86,6 +147,7 @@ import {
   tabShowsNativeView,
   useBrowserStore,
 } from "./browserStore";
+import type { BrowserBinding } from "../lib/ipc/browserIdentity";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../lib/settingsNavigation";
 
 function tab(overrides: Partial<BrowserTab> = {}): BrowserTab {
@@ -114,6 +176,24 @@ function snapshot(overrides: Partial<BrowserSnapshot> = {}): BrowserSnapshot {
     downloads: [],
     offers: [],
     decisions: [],
+    ...overrides,
+  };
+}
+
+function binding(overrides: Partial<BrowserBinding> = {}): BrowserBinding {
+  return {
+    mountId: "mount-main-1",
+    leaseId: "lease-1",
+    epoch: 7,
+    windowLabel: "main",
+    groupId: "group-main",
+    generation: "gen-1",
+    context: {
+      kind: "regular",
+      contextId: "regular-idn-default",
+      generation: "gen-1",
+      identityId: "idn-default",
+    },
     ...overrides,
   };
 }
@@ -160,6 +240,9 @@ describe("browserStore", () => {
     harness.state.snapshotResult = null;
     harness.state.openCalls = [];
     harness.state.applyCalls = [];
+    harness.state.identityListCalls = 0;
+    harness.state.identityActivateCalls = [];
+    harness.state.identityDirectory = { identities: [], defaultId: "idn-default", revision: 2 };
   });
 
   afterEach(() => {
@@ -476,5 +559,122 @@ describe("browserStore", () => {
     emitChange({ epoch: 8, revision: 13, delta: tab({ title: "New epoch" }) });
     expect(useBrowserStore.getState().snapshot?.group.tabs[0].title).toBe("New epoch");
     expect(useBrowserStore.getState().revision).toBe(13);
+  });
+
+  it("ignores duplicate, stale and cross-window identity-change events and refreshes on newer revisions", async () => {
+    harness.state.mount = { ...mount(), binding: binding() };
+    await mountBrowser();
+    await vi.waitFor(() => expect(useBrowserStore.getState().identityRevision).toBe(2));
+    expect(harness.handlers.identityChange).toBeTypeOf("function");
+    harness.state.identityListCalls = 0;
+    harness.handlers.identityChange?.({ revision: 2 });
+    harness.handlers.identityChange?.({ revision: 1 });
+    expect(useBrowserStore.getState().identityRevision).toBe(2);
+    expect(harness.state.identityListCalls).toBe(0);
+    harness.state.identityDirectory = {
+      identities: [{ id: "idn-b", name: "B", state: "active", isDefault: true, revision: 1 }],
+      defaultId: "idn-b",
+      revision: 4,
+    };
+    harness.handlers.identityChange?.({ revision: 4 });
+    await vi.waitFor(() => expect(useBrowserStore.getState().identityRevision).toBe(4));
+    expect(harness.state.identityListCalls).toBe(1);
+    expect(useBrowserStore.getState().identityDirectory?.defaultId).toBe("idn-b");
+    // A binding bound to another window must not accept this window's event.
+    await releaseBrowser();
+    harness.state.identityDirectory = { identities: [], defaultId: "idn-default", revision: 4 };
+    harness.state.mount = {
+      ...mount(),
+      leaseId: "lease-other",
+      binding: binding({ leaseId: "lease-other", windowLabel: "browser-2" }),
+    };
+    await mountBrowser();
+    await vi.waitFor(() => expect(useBrowserStore.getState().identityRevision).toBe(4));
+    harness.state.identityListCalls = 0;
+    harness.state.identityDirectory = { identities: [], defaultId: "idn-default", revision: 5 };
+    harness.handlers.identityChange?.({ revision: 5 });
+    await Promise.resolve();
+    expect(useBrowserStore.getState().identityRevision).toBe(4);
+    expect(harness.state.identityListCalls).toBe(0);
+  });
+
+  it("keeps original snapshot and binding while identity activation is pending or fails", async () => {
+    harness.state.mount = { ...mount(), binding: binding() };
+    await mountBrowser();
+    await vi.waitFor(() => expect(useBrowserStore.getState().identityRevision).toBe(2));
+    const { browserIdentityActivate } = await import("../lib/ipc/browserIdentity");
+    let resolveActivation!: (value: IdentityActivateResult) => void;
+    vi.mocked(browserIdentityActivate).mockImplementationOnce(
+      () => new Promise<IdentityActivateResult>((resolve) => { resolveActivation = resolve; }),
+    );
+    const activation = useBrowserStore.getState().activateIdentity("idn-work", { requestId: "req-act-1" });
+    await vi.waitFor(() => expect(useBrowserStore.getState().identitySwitch?.targetIdentityId).toBe("idn-work"));
+    const pendingState = useBrowserStore.getState();
+    expect(pendingState.leaseId).toBe("lease-1");
+    expect(pendingState.snapshot?.group.tabs[0].title).toBe("Page A");
+    expect(pendingState.identityBinding?.context.identityId).toBe("idn-default");
+    harness.state.applyCalls = [];
+    await applyBrowserAction({ type: "focus", target: "chrome" });
+    expect(harness.state.applyCalls[0]?.leaseId).toBe("lease-1");
+    resolveActivation({
+      requestId: "req-act-1",
+      binding: binding({
+        leaseId: "lease-2",
+        context: {
+          kind: "regular",
+          contextId: "regular-idn-work",
+          generation: "gen-1",
+          identityId: "idn-work",
+        },
+      }),
+      snapshot: snapshot({
+        revision: 6,
+        group: { id: "group-main", windowLabel: "main", activeTabId: "tab-1", tabs: [tab({ title: "Work Page" })] },
+      }),
+    });
+    await activation;
+    const active = useBrowserStore.getState();
+    expect(active.leaseId).toBe("lease-2");
+    expect(active.identityBinding?.context.identityId).toBe("idn-work");
+    expect(active.snapshot?.group.tabs[0].title).toBe("Work Page");
+    expect(active.identitySwitch).toBeNull();
+
+    await releaseBrowser();
+    harness.state.mount = { ...mount(), binding: binding() };
+    await mountBrowser();
+    vi.mocked(browserIdentityActivate).mockRejectedValueOnce({
+      code: "UNAVAILABLE",
+      retryable: true,
+      detailId: "identity-init-failed",
+      requestId: "req-act-fail",
+    });
+    await expect(
+      useBrowserStore.getState().activateIdentity("idn-work", { requestId: "req-act-fail" }),
+    ).rejects.toMatchObject({ detailId: "identity-init-failed", requestId: "req-act-fail" });
+    const failed = useBrowserStore.getState();
+    expect(failed.status).toBe("ready");
+    expect(failed.leaseId).toBe("lease-1");
+    expect(failed.snapshot?.group.tabs[0].title).toBe("Page A");
+    expect(failed.identityBinding?.context.identityId).toBe("idn-default");
+    expect(failed.identityError?.requestId).toBe("req-act-fail");
+    harness.state.applyCalls = [];
+    await applyBrowserAction({ type: "focus", target: "chrome" });
+    expect(harness.state.applyCalls[0]?.leaseId).toBe("lease-1");
+  });
+
+  it("re-reads the directory when identity apply reports a conflict", async () => {
+    await mountBrowser();
+    harness.state.identityApplyResult = {
+      accepted: false,
+      conflict: true,
+      requestId: "req-conflict",
+      directory: { identities: [], defaultId: "idn-default", revision: 3 },
+    };
+    harness.state.identityDirectory = { identities: [], defaultId: "idn-default", revision: 4 };
+    harness.state.identityListCalls = 0;
+    const result = await useBrowserStore.getState().applyIdentityAction({ type: "create", name: "Work" });
+    expect(result.conflict).toBe(true);
+    expect(harness.state.identityListCalls).toBe(1);
+    expect(useBrowserStore.getState().identityRevision).toBe(4);
   });
 });

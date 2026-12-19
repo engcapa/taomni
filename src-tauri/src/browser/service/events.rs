@@ -278,6 +278,14 @@ impl BrowserService {
                     EmitJob::Preferences { revision } => {
                         self.emit_preferences(&app, revision);
                     }
+                    EmitJob::IdentityChange { window, revision } => {
+                        let payload = crate::browser::identity::IdentityChangeEvent { revision };
+                        let _ = app.emit_to(
+                            tauri::EventTarget::labeled(window),
+                            "browser://identity-change",
+                            payload,
+                        );
+                    }
                     EmitJob::ExitRequest { window, event } => {
                         let _ = app.emit_to(
                             tauri::EventTarget::labeled(window),
@@ -349,6 +357,11 @@ impl BrowserService {
                 EmitJob::Preferences { revision } => recorded.push(TestEvent {
                     target: "*trusted-shells*".into(),
                     name: "browser://preferences".into(),
+                    payload: serde_json::json!({ "revision": revision }),
+                }),
+                EmitJob::IdentityChange { window, revision } => recorded.push(TestEvent {
+                    target: window,
+                    name: "browser://identity-change".into(),
                     payload: serde_json::json!({ "revision": revision }),
                 }),
                 EmitJob::ExitRequest { window, event } => recorded.push(TestEvent {

@@ -1,0 +1,65 @@
+id: TC-BROWSER-024
+title: Identity activation preserves the original window and identity-change events stay lease-scoped
+description: >-
+  AC-01 / V-01 (TASK-P0). browser_identity_activate waits for the target context
+  before committing: while target initialization is delayed, snapshots, binding
+  and window operations still serve the original identity and never show target
+  content early; a failed target initialization keeps the original page group,
+  focus, downloads, lease and window usable, with a translatable error carrying
+  retryable and requestId. After a successful same-window switch the binding
+  returns the first snapshot and old-lease requests fail as stale. The
+  browser://identity-change event carries only the directory revision, is
+  delivered only to windows with a matching live lease/binding, and duplicate,
+  stale or cross-window events never write observable state; a revision gap
+  re-reads the directory snapshot. Platform boundaries: Windows keeps separate
+  per-identity paths and must not loosen the old binding when initialization
+  fails; macOS cleans temporary identity initialization data without touching
+  legacy stores; Linux reports sandbox-dependent capability limits honestly
+  instead of claiming success. Browser and native click paths run the retained
+  browser entry below; contract fault injection is asserted in Rust/Vitest
+  suites. Cases are created for this stage and not executed yet.
+modes: [browser, native]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, browser, identity, activation, events, foundation]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-024
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/a'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page A, timeout_sec: 20}
+- assert_visible: '[data-testid="browser-address"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01-activate-window
+    requirement: Delayed target initialization keeps the original snapshot visible and failed initialization keeps the original window operable.
+    actions: [3, 4, 5, 6, 7, 8, 9]
+    checkpoints:
+    - step: 4
+      expectation: The original window mounts and remains on the original identity snapshot while contract tests exercise delayed/failed target initialization.
+    - step: 8
+      expectation: The original tab content stays usable and is never replaced by early target content.
+    - step: 9
+      expectation: No runtime errors occur after the activation failure/delay contract paths are exercised by unit suites.
+    results: [4, 8, 9]
+  - id: V-01-cross-window-events
+    requirement: identity-change events apply only within the matching lease/window and duplicate or stale revisions do not mutate state.
+    actions: [3, 4, 5]
+    checkpoints:
+    - step: 5
+      expectation: Retained browser entry stays compatible while Rust/Vitest suites assert lease-scoped delivery, duplicate/stale ignore and re-read on revision gaps.
+    results: [5]
+  visual:
+  - check: No early target content replaces the original page during pending activation.
+    method: manual
+    reason: P0 has no visible identity switch UI; the store snapshot preservation is asserted by Vitest and visual verification accompanies the later UI phase.
+  native:
+  - check: Windows path isolation and failed-init preservation; macOS temporary initialization cleanup; Linux sandbox hint/capability projection and matching-lease event delivery.
+    method: manual
+    reason: Fault-injected delayed/failed target initialization uses Core test hooks absent from the QA runner; hosted native runs retain file/event evidence once the identity UI phase exposes the entries.

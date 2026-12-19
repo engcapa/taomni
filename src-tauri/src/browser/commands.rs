@@ -6,6 +6,10 @@
 //! webviews, so remote content cannot reach these commands. Commands run on
 //! blocking worker threads; nothing waits on disk/network on the UI thread.
 
+use super::identity::{
+    DecisionChoice, DecisionResolveResult, DecisionScope, IdentityAction, IdentityActivateResult,
+    IdentityApplyResult, IdentityDirectorySnapshot,
+};
 use super::model::*;
 use super::preferences::{self, ClearOptions};
 use super::service::{BrowserRuntime, is_trusted_shell_label};
@@ -85,6 +89,74 @@ fn with_db<T>(
         .lock()
         .map_err(|_| BrowserError::storage("db-unavailable"))?;
     f(&db)
+}
+
+#[tauri::command]
+pub async fn browser_identity_list(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<IdentityDirectorySnapshot, BrowserError> {
+    let _label = trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        runtime.service().identity_list()
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_identity_apply(
+    app: AppHandle,
+    window: WebviewWindow,
+    request_id: String,
+    expected_revision: u64,
+    action: IdentityAction,
+) -> Result<IdentityApplyResult, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    run(app, move |app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        service.identity_apply(Some(app), &label, &request_id, expected_revision, action)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_identity_activate(
+    app: AppHandle,
+    window: WebviewWindow,
+    request_id: String,
+    identity_id: String,
+    mount_id: String,
+) -> Result<IdentityActivateResult, BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    run(app, move |app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        service.identity_activate(Some(app), &label, &request_id, &identity_id, &mount_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_decision_resolve(
+    app: AppHandle,
+    window: WebviewWindow,
+    request_id: String,
+    choice: DecisionChoice,
+    scope: Option<DecisionScope>,
+) -> Result<DecisionResolveResult, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service();
+        service.decision_resolve(&label, &request_id, choice, scope)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -485,6 +557,10 @@ pub(crate) fn handles(command: &str) -> bool {
     matches!(
         command,
         "browser_request_open"
+            | "browser_identity_list"
+            | "browser_identity_apply"
+            | "browser_identity_activate"
+            | "browser_decision_resolve"
             | "browser_open"
             | "browser_apply"
             | "browser_exit_prepare"
@@ -508,6 +584,10 @@ pub(crate) fn handles(command: &str) -> bool {
 pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         browser_request_open,
+        browser_identity_list,
+        browser_identity_apply,
+        browser_identity_activate,
+        browser_decision_resolve,
         browser_open,
         browser_apply,
         browser_exit_prepare,

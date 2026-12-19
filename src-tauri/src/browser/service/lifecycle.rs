@@ -521,6 +521,7 @@ impl BrowserService {
                 }
             }
             inner.session.invalidate();
+            inner.identity.clear_bindings();
             inner.session.groups.clear();
             inner.session.open_queue.clear();
             inner.event_sender = None;

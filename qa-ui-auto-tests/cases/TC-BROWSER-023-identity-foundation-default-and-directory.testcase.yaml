@@ -1,0 +1,66 @@
+id: TC-BROWSER-023
+title: Browser identity foundation creates the default identity and keeps legacy environments intact
+description: >-
+  AC-01 / V-01 (TASK-P0). Blank and legacy-profile samples start with one stable
+  default regular identity in Core; browser_identity_list returns summaries,
+  defaultId and the directory revision without site data, logins, download paths
+  or proxy credentials. browser_identity_apply covers create/edit/setDefault/
+  disable/enable/delete with expectedRevision conflict detection and idempotent
+  requestId replay; the last identity and default replacement invariants hold.
+  Legacy browser/private and browser/sites/<generation> files are neither
+  migrated, rewritten nor deleted; old payload consumers keep parsing existing
+  operation fields when optional identity fields are present. Platform
+  boundaries: Windows profiles live under the roaming AppData directory path
+  (%APPDATA%\\com.taomni.app...\\browser\\identities\\directory.json); macOS
+  keeps per-identity stores under Application Support and cleans temporary
+  identity data without touching legacy directories; Linux stores under
+  XDG_DATA_HOME (or ~/.local/share) and reports the WebKitGTK sandbox hint/
+  limitation honestly when capabilities are projected. Executable UI identity
+  management arrives with the later identity UI phase; P0 contract assertions
+  are covered by Rust/Vitest unit suites and the retained browser entry flows
+  below. Cases are created for this stage and not executed yet.
+modes: [browser, native]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, browser, identity, security, foundation]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-023
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/a'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page A, timeout_sec: 20}
+- assert_visible: '[data-testid="browser-address"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01-default-identity
+    requirement: Blank and legacy profiles create one independent default regular identity without altering legacy browser data.
+    actions: [3, 4, 5, 6, 7, 8, 9]
+    checkpoints:
+    - step: 4
+      expectation: The browser mounts successfully from a blank or legacy profile sample and exposes the existing workspace unchanged.
+    - step: 8
+      expectation: Existing navigation and tab behavior still work with the new optional binding fields present.
+    - step: 9
+      expectation: No runtime errors occur while the default identity and optional binding fields are attached.
+    results: [4, 8, 9]
+  - id: V-01-directory-contract
+    requirement: Identity list/apply contracts return safe summaries, detect conflicts, replay duplicate requests and preserve legacy data.
+    actions: [3, 4, 5]
+    checkpoints:
+    - step: 5
+      expectation: Retained browser UI entry proves the legacy consumer path remains compatible while Rust/Vitest suites assert directory revision, conflict, idempotency and unchanged legacy bytes.
+    results: [5]
+  visual:
+  - check: Existing browser chrome and page content remain visually unchanged with optional identity fields present.
+    method: manual
+    reason: P0 adds no visible identity control; verify unchanged layout in both themes when the identity UI phase lands.
+  native:
+  - check: Windows directory path and legacy bytes; macOS cleanup behavior leaves legacy directories untouched; Linux XDG path and WebKitGTK sandbox limitation reporting.
+    method: manual
+    reason: P0 has no visible identity UI and QA runner has no profile-path placeholder; backend storage invariants are asserted by Rust browser::identity tests and native hosted runs inspect the isolated QA profile.

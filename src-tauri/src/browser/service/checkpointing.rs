@@ -73,6 +73,7 @@ impl BrowserService {
             }
             inner.generation = new_generation.to_string();
             inner.session.invalidate();
+            inner.identity.clear_bindings();
             inner.session.groups.clear();
             inner.pending = None;
             inner.prompt_dismissed = false;

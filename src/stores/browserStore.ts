@@ -18,7 +18,6 @@ import {
   listenBrowserChanges,
   listenBrowserOpenRequests,
   listenBrowserPreferences,
-  nextBrowserRequestId,
   toBrowserError,
   type BrowserAction,
   type BrowserApplyResult,
@@ -55,6 +54,13 @@ import {
   setBrowserWindowHidden,
 } from "../lib/browser/browserLayout";
 import { BROWSER_PENDING_GRANT_TTL_MS, emptyBrowserCaps } from "../lib/browser/browserConstants";
+import { listenBrowserIdentityChanges } from "../lib/ipc/browserIdentity";
+import {
+  createBrowserIdentityActions,
+  initialIdentityState,
+  type BrowserIdentityState,
+} from "./browserIdentityState";
+import { actionRequestId, noticeFromFailure, shouldNotifyFailure } from "./browserStoreNotices";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import type {
   BrowserBookmarkDialogState,
@@ -82,7 +88,7 @@ export interface BrowserTransferState {
 
 export type BrowserStatus = "idle" | "mounting" | "ready" | "error";
 
-export interface BrowserStoreState {
+export interface BrowserStoreState extends BrowserIdentityState {
   status: BrowserStatus;
   mountId: string | null;
   leaseId: string | null;
@@ -183,36 +189,6 @@ export function selectPendingRestore(state: BrowserStoreState): BrowserSnapshot[
   return state.snapshot?.pendingRestore ?? null;
 }
 
-function noticeFromFailure(action: BrowserAction, error: BrowserError): string {
-  if (error.code === "NOT_FOUND" && action.type.startsWith("download.")) return "download-offer-expired";
-  switch (error.code) {
-    case "PROXY_FAILED": return "proxy-failed";
-    case "TLS_FAILED": return "tls-failed";
-    case "TIMEOUT": return "timeout";
-    case "POLICY_DENIED": return "policy-denied";
-    case "STALE_OWNER": return "stale-owner";
-    case "INVALID_URL": return "invalid-url";
-    case "ENGINE_CRASHED": return "engine-crashed";
-    case "SOURCE_CHANGED": return "transfer-failed";
-    default: break;
-  }
-  if (action.type === "transfer.prepare" || action.type === "transfer.ready" || action.type === "transfer.abort") return "transfer-failed";
-  if (action.type.startsWith("local.")) return "local-open-failed";
-  if (action.type.startsWith("download.")) return "download-answer-failed";
-  return "action-failed";
-}
-
-const SILENT_FAILURE_ACTIONS = new Set<BrowserAction["type"]>(["layout", "focus", "history.read", "library.read", "preferences.read", "network.read"]);
-
-function shouldNotifyFailure(action: BrowserAction): boolean {
-  return !SILENT_FAILURE_ACTIONS.has(action.type);
-}
-
-function actionRequestId(action: BrowserAction): string {
-  if (action.type === "local.open" && action.requestId) return action.requestId;
-  return nextBrowserRequestId(action.type.replace(/[^a-z0-9]+/gi, "-"));
-}
-
 /** Drop expired pending grants and already-consumed duplicates. */
 function prunePendingGrants(): void {
   const cutoff = now();
@@ -257,6 +233,9 @@ async function registerListeners(): Promise<{ stop: () => void }> {
       } catch {
         /* CustomEvent may be unavailable in tests */
       }
+    }));
+    stops.push(await listenBrowserIdentityChanges((event) => {
+      useBrowserStore.getState().applyIdentityChangeEvent(event);
     }));
   } catch (error) {
     for (const stop of stops) {
@@ -355,6 +334,7 @@ export function resetBrowserStoreForTests(): void {
   noticeCounter = 0;
   resetBrowserLayoutStateForTests();
   useBrowserStore.setState({
+    ...initialIdentityState(),
     status: "idle",
     mountId: null,
     leaseId: null,
@@ -384,6 +364,8 @@ export function resetBrowserStoreForTests(): void {
 }
 
 export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
+  ...initialIdentityState(),
+  ...createBrowserIdentityActions({ get, set }),
   status: "idle",
   mountId: null,
   leaseId: null,
@@ -461,7 +443,9 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         find: null,
         pendingRestoreDismissed: mount.snapshot.pendingRestore?.promptDismissed ?? false,
         loadError: null,
+        identityBinding: mount.binding ?? null,
       });
+      if (mount.binding) void get().refreshIdentityList().catch(() => undefined);
       for (const id of mount.pendingHandoffs ?? []) void receiveAddressDrafts(get, id);
       flushBrowserLayout(true);
       await drainPendingLocalGrants();
@@ -503,6 +487,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       bookmarkDialog: null,
       clearDialogOpen: false,
       restoreBusy: false,
+      identityBinding: null,
+      identitySwitch: null,
+      identityError: null,
+      identityDirectory: null,
+      identityRevision: 0,
     });
     if (leaseId) {
       // Revoke the captured lease; a failed revoke (already gone) is harmless.

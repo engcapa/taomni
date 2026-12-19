@@ -30,6 +30,14 @@ import {
   type BrowserFindDelta,
   type BrowserOpenRequestEvent,
 } from "../../lib/ipc/browser";
+import type {
+  AccessDecision,
+  AccessSubject,
+  BrowserBinding,
+  IdentityActivateResult,
+  IdentityApplyResult,
+  IdentitySummary,
+} from "../../lib/ipc/browserIdentity";
 import { emitTo } from "../tauri-event";
 import { DEFAULT_STUB_ORIGIN, readBrowserQaScenario, scenarioOrigin, type BrowserQaScenario } from "../../lib/browser/stubPage";
 import { displayHost } from "../../lib/browser/url";
@@ -65,6 +73,15 @@ export interface StubGrant {
   expiresAt: number;
 }
 
+export interface StubPendingDecision {
+  requestId: string;
+  window: string;
+  subject: AccessSubject;
+  capability: string;
+  identityIds: string[];
+  expiresAt: number;
+}
+
 export interface BrowserStubState {
   popupSites?: string[];
   popupRequests?: Record<string, { source: string; navId: number; origin: string }>;
@@ -90,6 +107,15 @@ export interface BrowserStubState {
   placeholderTabs?: string[];
   exitBatch?: import("./browserStubExit").StubExitBatch;
   pendingExitFinalize?: import("./browserStubExit").StubExitFinalize;
+  generation?: string;
+  identities?: IdentitySummary[];
+  identityRevision?: number;
+  defaultIdentityId?: string;
+  identityBindings?: Record<string, BrowserBinding>;
+  identityRequests?: Record<string, IdentityApplyResult>;
+  identityActivations?: Record<string, IdentityActivateResult>;
+  pendingDecisions?: StubPendingDecision[];
+  resolvedDecisions?: Record<string, AccessDecision>;
 }
 
 export interface BrowserQaObservation {
@@ -156,6 +182,16 @@ export function emptyCaps(): BrowserCaps {
     downloadKinds: ["managed-get"],
     engine: "browser-stub",
     limitations: [{ capability: "native-webview", code: "UNSUPPORTED", detailId: "browser-stub-simulation" }],
+    capabilities: [
+      { capability: "engine", state: "available", effectiveValue: "browser-stub", requiresRebuild: false },
+      { capability: "isolated", state: "unavailable", detailId: "browser-stub-simulation", effectiveValue: false, requiresRebuild: true },
+      { capability: "routes", state: "available", effectiveValue: ["app", "custom", "none"], requiresRebuild: true },
+      { capability: "persistentSites", state: "unavailable", detailId: "browser-stub-simulation", effectiveValue: false, requiresRebuild: false },
+      { capability: "liveMove", state: "available", effectiveValue: true, requiresRebuild: false },
+      { capability: "find", state: "available", effectiveValue: true, requiresRebuild: false },
+      { capability: "downloads", state: "available", effectiveValue: ["managed-get"], requiresRebuild: false },
+      { capability: "native-webview", state: "unavailable", detailId: "browser-stub-simulation", requiresRebuild: false },
+    ],
   };
 }
 
@@ -200,7 +236,7 @@ function restoreFromScenario(scenario: BrowserQaScenario): BrowserPendingRestore
 }
 
 export function freshState(scenario: BrowserQaScenario = readBrowserQaScenario()): BrowserStubState {
-  return {
+  const state: BrowserStubState = {
     revision: 0,
     epochCounter: 0,
     navSeq: 0,
@@ -220,7 +256,41 @@ export function freshState(scenario: BrowserQaScenario = readBrowserQaScenario()
     preferences: scenarioPreferences(scenario),
     grants: {},
     pendingOpenRequests: {},
+    generation: "stub-generation",
   };
+  ensureStubIdentityState(state);
+  return state;
+}
+
+/**
+ * Create the blank default identity for stub state saved before identity
+ * support existed. Existing groups/history/preferences stay untouched.
+ */
+export function ensureStubIdentityState(state: BrowserStubState): void {
+  if (!Array.isArray(state.identities) || state.identities.length === 0) {
+    const id = "idn-default";
+    state.identities = [{
+      id,
+      name: "Default",
+      state: "active",
+      isDefault: true,
+      revision: 1,
+    }];
+    state.defaultIdentityId = id;
+    state.identityRevision = Math.max(1, state.identityRevision ?? 1);
+  }
+  if (!state.defaultIdentityId || !state.identities.some((item) => item.id === state.defaultIdentityId)) {
+    state.defaultIdentityId = state.identities.find((item) => item.isDefault)?.id ?? state.identities[0].id;
+  }
+  if (typeof state.identityRevision !== "number" || state.identityRevision < 1) {
+    state.identityRevision = 1;
+  }
+  state.identityBindings ??= {};
+  state.identityRequests ??= {};
+  state.identityActivations ??= {};
+  state.pendingDecisions ??= [];
+  state.resolvedDecisions ??= {};
+  state.generation ??= "stub-generation";
 }
 
 export function loadState(): BrowserStubState {
@@ -228,7 +298,10 @@ export function loadState(): BrowserStubState {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STUB_STATE_KEY) : null;
     if (raw) {
       const parsed = JSON.parse(raw) as BrowserStubState;
-      if (parsed && typeof parsed.revision === "number" && parsed.groups) return parsed;
+      if (parsed && typeof parsed.revision === "number" && parsed.groups) {
+        ensureStubIdentityState(parsed);
+        return parsed;
+      }
     }
   } catch {
     /* ignore corrupt preview state */

@@ -6,7 +6,7 @@ mod close_leave;
 mod close_window;
 mod data;
 mod guard_support;
-mod harness;
+pub(crate) mod harness;
 mod handoff;
 mod network;
 mod network_cookies;

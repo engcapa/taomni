@@ -7,6 +7,7 @@
 //! onto the browser event worker channel; nothing in those subsystems calls
 //! back into the service synchronously.
 
+use super::identity::{BrowserBinding, BrowserContext, BrowserContextKind};
 use super::local::{LocalGrantSummary, LocalService};
 use super::model::*;
 use super::network::{EgressMode, resolve_egress};
@@ -333,7 +334,7 @@ impl BrowserService {
         let group_id_clean = group_id.map(str::trim).filter(|value| !value.is_empty());
         let transfer_id_clean = transfer_id.map(str::trim).filter(|value| !value.is_empty());
 
-        let (lease_id, epoch, resolved_group_id) = {
+        let (lease_id, epoch, resolved_group_id, binding) = {
             let mut inner = self.lock();
             if inner.down {
                 return Err(BrowserError::unavailable("shutting-down"));
@@ -341,6 +342,7 @@ impl BrowserService {
             if inner.exiting {
                 return Err(BrowserError::unavailable("exiting"));
             }
+            self.ensure_identity_directory(&mut inner)?;
             let (lease, pending_target) = target_lease_or_create(
                 &mut inner,
                 caller,
@@ -348,6 +350,41 @@ impl BrowserService {
                 group_id_clean,
                 transfer_id_clean,
             )?;
+            let identity_id = {
+                let directory = inner
+                    .identity
+                    .directory
+                    .as_ref()
+                    .ok_or_else(|| BrowserError::storage("identity-directory"))?;
+                inner
+                    .identity
+                    .binding_for(caller)
+                    .filter(|existing| {
+                        existing.lease_id == lease.lease_id
+                            && existing.group_id == lease.group_id
+                            && existing.mount_id == lease.mount_id
+                            && existing.context.kind == BrowserContextKind::Regular
+                            && existing.context.identity_id.as_ref().is_some_and(|id| {
+                                directory.identities.iter().any(|identity| {
+                                    identity.id == *id
+                                        && identity.state == super::identity::IdentityState::Active
+                                })
+                            })
+                    })
+                    .and_then(|existing| existing.context.identity_id.clone())
+                    .unwrap_or_else(|| directory.default_id.clone())
+            };
+            let generation = inner.generation.clone();
+            let binding = BrowserBinding {
+                mount_id: lease.mount_id.clone(),
+                lease_id: lease.lease_id.clone(),
+                epoch: lease.epoch,
+                window_label: caller.to_string(),
+                group_id: lease.group_id.clone(),
+                generation: generation.clone(),
+                context: BrowserContext::regular(identity_id, generation),
+            };
+            inner.identity.set_binding(binding.clone());
             if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
                 eprintln!(
                     "[browser-debug] browser_open caller={caller} transfer={:?} pending_target={pending_target} group={}",
@@ -386,7 +423,7 @@ impl BrowserService {
                     sync_visible_tab(&inner, caller, &group_id, Some(&tab_id));
                 }
             }
-            (lease_id, epoch, group_id)
+            (lease_id, epoch, group_id, binding)
         };
         let snapshot = self.build_snapshot(caller).ok_or_else(|| stale("group"))?;
         self.flush();
@@ -398,6 +435,7 @@ impl BrowserService {
             group_id: resolved_group_id,
             caps,
             snapshot,
+            binding: Some(binding),
         })
     }
 
@@ -440,6 +478,9 @@ impl BrowserService {
                 return Ok(());
             }
             inner.session.leases.remove(pos);
+            inner
+                .identity
+                .remove_binding_for_lease(caller, &lease.lease_id);
             let still_mounted = inner
                 .session
                 .leases

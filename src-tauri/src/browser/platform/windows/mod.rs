@@ -343,6 +343,7 @@ impl PlatformDriver {
             download_kinds: vec!["managed-get".into(), "native-response".into()],
             engine: inner.engine.clone(),
             limitations,
+            capabilities: Vec::new(),
         }
     }
 

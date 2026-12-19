@@ -27,6 +27,7 @@ import {
   emptyCaps,
   ensureBlankTab,
   ensureGroup,
+  ensureStubIdentityState,
   findTab,
   loadState,
   makeLocalTabLocal,
@@ -44,6 +45,13 @@ import { applyAction, resetBrowserStubActionsForTests } from "./browserStubActio
 import { clearBrowsingData, resetBrowserStubEngineForTests, startNavigation } from "./browserStubEngine";
 import { acknowledgeTransfer, pendingHandoffs, takeTransfer } from "./browserStubHandoff";
 import { stubExitCancel, stubExitCommit, stubExitFinalizeAck, stubExitPrepare } from "./browserStubExit";
+import {
+  decisionResolveCommand,
+  emitIdentityChange,
+  identityActivateCommand,
+  identityApplyCommand,
+  identityListCommand,
+} from "./browserStubIdentity";
 
 function validateLease(state: BrowserStubState, leaseId: string, epoch: number): StubLease {
   const lease = Object.values(state.leases).find((item) => item.leaseId === leaseId);
@@ -164,13 +172,14 @@ async function requestOpen(args: { request?: { requestId?: string; source?: stri
   return { operationId, disposition: target.disposition, ...(tabId ? { tabId } : {}) };
 }
 
-function openBrowser(_args: { mountId?: string; groupId?: string; transferId?: string }): {
+function openBrowser(args: { mountId?: string; groupId?: string; transferId?: string }): {
   pendingHandoffs: string[];
   leaseId: string;
   epoch: number;
   groupId: string;
   caps: ReturnType<typeof emptyCaps>;
   snapshot: ReturnType<typeof snapshotFor>;
+  binding: NonNullable<import("../../lib/ipc/browserIdentity").BrowserBinding>;
 } {
   const state = loadState();
   const label = currentWindowLabel();
@@ -188,6 +197,35 @@ function openBrowser(_args: { mountId?: string; groupId?: string; transferId?: s
   const group = ensureWindowMounted(state, label);
   lease.groupId = group.id;
   state.activeWindow = label;
+  ensureStubIdentityState(state);
+  const mountId = String(args.mountId ?? `mount-${label}`);
+  const previous = state.identityBindings?.[label];
+  const previousIdentity = previous?.context.identityId;
+  const reusable = previous
+    && previous.leaseId === lease.leaseId
+    && previous.groupId === group.id
+    && previous.mountId === mountId
+    && previous.context.kind === "regular"
+    && !!previousIdentity
+    && state.identities?.some((item) => item.id === previousIdentity && item.state === "active");
+  const identityId = reusable ? previousIdentity! : (state.defaultIdentityId ?? "");
+  if (!identityId) throw browserError("UNAVAILABLE", true, "identity-directory");
+  const generation = state.generation ?? "stub-generation";
+  const binding = {
+    mountId,
+    leaseId: lease.leaseId,
+    epoch: lease.epoch,
+    windowLabel: label,
+    groupId: group.id,
+    generation,
+    context: {
+      kind: "regular" as const,
+      contextId: `regular-${identityId}`,
+      generation,
+      identityId,
+    },
+  };
+  state.identityBindings![label] = binding;
   const snapshot = snapshotFor(state, label);
   const pending = state.pendingOpenRequests[label] ?? [];
   if (pending.length > 0) {
@@ -196,13 +234,15 @@ function openBrowser(_args: { mountId?: string; groupId?: string; transferId?: s
   saveState(state);
   for (const request of pending) void emitTo(label, BROWSER_OPEN_REQUEST_EVENT, request);
   return { leaseId: lease.leaseId, epoch: lease.epoch, groupId: group.id, caps: emptyCaps(), snapshot,
-    pendingHandoffs: pendingHandoffs(label, group.id, lease.leaseId) };
+    binding, pendingHandoffs: pendingHandoffs(label, group.id, lease.leaseId) };
 }
 
 function releaseBrowser(args: { leaseId: string; epoch: number }): void {
   const state = loadState();
   const lease = Object.values(state.leases).find((item) => item.leaseId === args.leaseId);
   if (!lease) return;
+  const binding = state.identityBindings?.[lease.label];
+  if (binding?.leaseId === lease.leaseId) delete state.identityBindings![lease.label];
   delete state.leases[lease.label];
   const group = state.groups[lease.label];
   if (group && group.tabs.length === 0) delete state.groups[lease.label];
@@ -262,6 +302,27 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_identity_list":
+      return identityListCommand(loadState()) as T;
+    case "browser_identity_apply": {
+      const state = loadState();
+      const result = identityApplyCommand(state, currentWindowLabel(), args);
+      saveState(state);
+      if (result.accepted) emitIdentityChange(state);
+      return result as T;
+    }
+    case "browser_identity_activate": {
+      const state = loadState();
+      const result = identityActivateCommand(state, currentWindowLabel(), args);
+      saveState(state);
+      return result as T;
+    }
+    case "browser_decision_resolve": {
+      const state = loadState();
+      const result = decisionResolveCommand(state, currentWindowLabel(), args);
+      saveState(state);
+      return result as T;
+    }
     case "browser_request_open":
       return await requestOpen(args as never) as T;
     case "browser_open":

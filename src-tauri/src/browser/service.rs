@@ -16,6 +16,7 @@ use super::checkpoint::{PendingData, SaveWorkingOutcome};
 use super::download::{DownloadHooks, DownloadManager};
 use super::driver::{Driver, DriverEvent, DriverSink};
 use super::history::HistoryStore;
+use super::identity::{IdentityRuntimeState, derive_capability_states};
 use super::local::LocalService;
 use super::model::*;
 use super::network::{EgressMode, ResolvedEgress, resolve_egress};
@@ -81,6 +82,11 @@ pub(crate) enum EmitJob {
     Preferences {
         revision: u64,
     },
+    /// Directory revision notification, delivered only to bound windows.
+    IdentityChange {
+        window: String,
+        revision: u64,
+    },
     /// Ask a detached window to run its part of an app-exit preflight (S03).
     ExitRequest {
         window: String,
@@ -112,6 +118,7 @@ pub(crate) struct ExitFinalizeState {
 
 pub(crate) struct Inner {
     pub(crate) session: SessionState,
+    pub(crate) identity: IdentityRuntimeState,
     pub(crate) pending: Option<PendingData>,
     pub(crate) prompt_dismissed: bool,
     pub(crate) working_generation: u64,
@@ -154,6 +161,7 @@ impl Inner {
     fn new(generation: String) -> Self {
         Self {
             session: SessionState::new(),
+            identity: IdentityRuntimeState::default(),
             pending: None,
             prompt_dismissed: false,
             working_generation: 0,
@@ -208,6 +216,9 @@ pub(crate) struct TestControl {
     pub block_calls: u32,
     pub destroy_calls: Vec<String>,
     pub clear_site_calls: u32,
+    /// Optional identity context initialization hook: block to simulate a
+    /// delayed target, return an error to simulate target init failure.
+    pub identity_prepare: Option<Arc<dyn Fn(&str) -> Result<(), BrowserError> + Send + Sync>>,
 }
 
 /// Owns the lazily created service for one profile.
@@ -361,10 +372,14 @@ impl BrowserService {
     }
 
     pub(crate) fn caps(&self) -> Caps {
-        match self.lock().driver.as_ref() {
+        let mut caps = match self.lock().driver.as_ref() {
             Some(driver) => driver.caps(),
             None => Caps::limited("unattached", "engine-not-initialized"),
+        };
+        if caps.capabilities.is_empty() {
+            caps.capabilities = derive_capability_states(&caps);
         }
+        caps
     }
 
     /// Inspect the startup notices queued for the first shell that opens the

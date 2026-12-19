@@ -45,6 +45,10 @@ pub struct BrowserError {
     pub detail_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// Original client request id when the error answers a request-bearing
+    /// identity/decision command (DEC-01).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 impl BrowserError {
@@ -54,6 +58,7 @@ impl BrowserError {
             retryable,
             detail_id: None,
             message: None,
+            request_id: None,
         }
     }
 
@@ -64,6 +69,11 @@ impl BrowserError {
 
     pub fn message(mut self, message: impl Into<String>) -> Self {
         self.message = Some(message.into());
+        self
+    }
+
+    pub fn request(mut self, request_id: impl Into<String>) -> Self {
+        self.request_id = Some(request_id.into());
         self
     }
 
@@ -130,6 +140,9 @@ pub struct Caps {
     pub download_kinds: Vec<String>,
     pub engine: String,
     pub limitations: Vec<CapabilityLimitation>,
+    /// Extended per-capability state (DEC-01). Absent in older payloads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<crate::browser::identity::CapabilityState>,
 }
 
 impl Caps {
@@ -148,6 +161,7 @@ impl Caps {
                 code: "UNAVAILABLE".into(),
                 detail_id: detail,
             }],
+            capabilities: Vec::new(),
         }
     }
 
@@ -161,6 +175,7 @@ impl Caps {
             download_kinds: vec!["managed-get".into(), "native-response".into()],
             engine: engine.into(),
             limitations: Vec::new(),
+            capabilities: Vec::new(),
         }
     }
 }
@@ -177,6 +192,34 @@ mod tests {
         assert_eq!(value["code"], "INVALID_URL");
         assert_eq!(value["retryable"], false);
         assert_eq!(value["detailId"], "bad-scheme");
+        assert!(value.get("requestId").is_none());
+        let errored = error.request("req-1");
+        assert_eq!(
+            serde_json::to_value(&errored).unwrap()["requestId"],
+            "req-1"
+        );
+    }
+
+    #[test]
+    fn older_caps_payloads_without_capabilities_deserialize() {
+        let legacy = serde_json::json!({
+            "isolated": true,
+            "routes": ["none"],
+            "persistentSites": false,
+            "liveMove": true,
+            "find": true,
+            "downloadKinds": ["managed-get"],
+            "engine": "legacy",
+            "limitations": []
+        });
+        let caps: Caps = serde_json::from_value(legacy).unwrap();
+        assert!(caps.capabilities.is_empty());
+        assert!(
+            serde_json::to_string(&caps)
+                .unwrap()
+                .find("capabilities")
+                .is_none()
+        );
     }
 
     #[test]

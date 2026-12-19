@@ -8,6 +8,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppProxyConfig } from "./proxy";
+import type { BrowserBinding, CapabilityState } from "./browserIdentity";
 
 export const BROWSER_PROTOCOL = 1;
 export const BROWSER_CHANGE_EVENT = "browser://change";
@@ -45,6 +46,8 @@ export interface BrowserError {
   retryable: boolean;
   detailId?: string;
   message?: string;
+  /** Original client request id for request-bearing identity/decision commands. */
+  requestId?: string;
 }
 
 const ERROR_CODES = new Set<string>([
@@ -103,6 +106,8 @@ export interface BrowserCaps {
   downloadKinds: ("managed-get" | "native-response")[];
   engine: string;
   limitations: CapabilityLimitation[];
+  /** Extended capability state (DEC-01); absent in older payloads. */
+  capabilities?: CapabilityState[];
 }
 
 export interface BrowserLocalPreview {
@@ -384,6 +389,8 @@ export interface BrowserMount {
   groupId: string;
   caps: BrowserCaps;
   snapshot: BrowserSnapshot;
+  /** Optional window/context/lease binding (DEC-01). */
+  binding?: BrowserBinding;
 }
 
 export interface BrowserApplyResult {

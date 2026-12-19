@@ -15,6 +15,7 @@ pub mod crypto;
 pub mod download;
 pub mod driver;
 pub mod history;
+pub mod identity;
 pub mod local;
 pub mod model;
 pub mod network;

@@ -571,6 +571,7 @@ pub fn local_caps() -> Caps {
         download_kinds: Vec::new(),
         engine: "local-preview".into(),
         limitations: Vec::new(),
+        capabilities: Vec::new(),
     }
 }
 

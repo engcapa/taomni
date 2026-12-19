@@ -21491,7 +21491,10 @@ files:
   - src/components/settings/FileOpenSettings.tsx
   - src/lib/browser/**
   - src/lib/ipc/browser.ts
+  - src/lib/ipc/browserIdentity.ts
   - src/stores/browserStore.ts
+  - src/stores/browserIdentityState.ts
+  - src/stores/browserStoreNotices.ts
   - src/stubs/commands/browser*.ts
   - src/stubs/browserLocalHtml.ts
   - src/layouts/main/BrowserSurfaceSlot.tsx
@@ -22506,3 +22509,5 @@ controls:
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
     kind: interactive
 -->
+
+TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identity/` 建立 `BrowserContext`、`IdentitySummary`、`BrowserBinding`、`CapabilityState`、`AccessDecision` 契约与目录修订；`browser_identity_list`、`browser_identity_apply`、`browser_identity_activate`、`browser_decision_resolve` 及仅投递目录修订号的 `browser://identity-change` 由 Core 与 browser stub 同步实现。按身份分区的存储骨架位于 `<data>/browser/identities/`，旧 `browser/private` 与 `browser/sites/<generation>` 不迁移、不改写、不删除。P0 不提供身份管理 UI；`TC-BROWSER-023/024/025` 记录空白/旧环境默认身份与目录契约、切换延迟/失败与原窗口保持、决策解析/能力状态及跨窗租约事件边界，三端差异由 native 托管运行与人工检查补充证据，本次未执行。

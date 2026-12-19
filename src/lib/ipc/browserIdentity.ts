@@ -1,0 +1,166 @@
+/**
+ * Browser identity, binding, capability and access-decision IPC contracts
+ * (DEC-01 / TASK-P0). Wire fields are camelCase on both sides.
+ *
+ * The existing browser operations keep their payload meaning; identity fields
+ * are optional additions so older clients that only parse existing fields keep
+ * working.
+ */
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { nextBrowserRequestId, type BrowserSnapshot } from "./browser";
+
+export const BROWSER_IDENTITY_CHANGE_EVENT = "browser://identity-change";
+
+export type BrowserContextKind = "regular" | "private" | "remote";
+
+export interface BrowserContext {
+  kind: BrowserContextKind;
+  contextId: string;
+  generation: string;
+  /** Present for regular environments. */
+  identityId?: string;
+}
+
+export type IdentityState = "active" | "disabled";
+
+/** Public identity summary only: no site data, logins, paths or credentials. */
+export interface IdentitySummary {
+  id: string;
+  name: string;
+  avatarRef?: string;
+  color?: string;
+  state: IdentityState;
+  isDefault: boolean;
+  revision: number;
+}
+
+export interface IdentityDirectorySnapshot {
+  identities: IdentitySummary[];
+  defaultId: string;
+  revision: number;
+}
+
+export type IdentityAction =
+  | { type: "create"; name: string; avatarRef?: string; color?: string }
+  | { type: "edit"; identityId: string; name?: string; avatarRef?: string; color?: string }
+  | { type: "setDefault"; identityId: string }
+  | { type: "disable"; identityId: string }
+  | { type: "enable"; identityId: string }
+  | { type: "delete"; identityId: string; replacementDefaultId?: string };
+
+export interface IdentityApplyResult {
+  accepted: boolean;
+  conflict: boolean;
+  requestId: string;
+  directory: IdentityDirectorySnapshot;
+}
+
+/** Binds an existing mount/lease/epoch to a window, context, group and generation. */
+export interface BrowserBinding {
+  mountId: string;
+  leaseId: string;
+  epoch: number;
+  windowLabel: string;
+  groupId: string;
+  generation: string;
+  context: BrowserContext;
+}
+
+export interface IdentityActivateResult {
+  requestId: string;
+  binding: BrowserBinding;
+  snapshot: BrowserSnapshot;
+}
+
+export type CapabilityStatus = "available" | "limited" | "unavailable" | "unknown";
+
+export interface CapabilityState {
+  capability: string;
+  state: CapabilityStatus;
+  detailId?: string;
+  effectiveValue?: unknown;
+  requiresRebuild: boolean;
+}
+
+export type AccessSubjectKind = "site" | "plugin";
+
+/** Site subjects use the normalized origin; plugin subjects use the module identity. */
+export interface AccessSubject {
+  kind: AccessSubjectKind;
+  id: string;
+}
+
+export type DecisionScope = "once" | "session" | "persistent";
+export type DecisionChoice = "allow" | "deny";
+export type AccessDecisionValue = "allow" | "deny";
+
+export interface AccessDecision {
+  requestId: string;
+  window: string;
+  subject: AccessSubject;
+  capability: string;
+  identityIds: string[];
+  scope: DecisionScope;
+  expiresAt?: number;
+  decision: AccessDecisionValue;
+}
+
+export interface DecisionResolveResult {
+  requestId: string;
+  status: "resolved" | "discarded";
+  decision?: AccessDecision;
+  reason?: string;
+  retryEntry?: string;
+}
+
+export interface BrowserIdentityChangeEvent {
+  revision: number;
+}
+
+export async function browserIdentityList(): Promise<IdentityDirectorySnapshot> {
+  return invoke<IdentityDirectorySnapshot>("browser_identity_list");
+}
+
+export async function browserIdentityApply(args: {
+  requestId?: string;
+  expectedRevision: number;
+  action: IdentityAction;
+}): Promise<IdentityApplyResult> {
+  return invoke<IdentityApplyResult>("browser_identity_apply", {
+    requestId: args.requestId ?? nextBrowserRequestId("identity"),
+    expectedRevision: args.expectedRevision,
+    action: args.action,
+  });
+}
+
+export async function browserIdentityActivate(args: {
+  requestId?: string;
+  identityId: string;
+  mountId: string;
+}): Promise<IdentityActivateResult> {
+  return invoke<IdentityActivateResult>("browser_identity_activate", {
+    requestId: args.requestId ?? nextBrowserRequestId("activate"),
+    identityId: args.identityId,
+    mountId: args.mountId,
+  });
+}
+
+export async function browserDecisionResolve(args: {
+  requestId: string;
+  choice: DecisionChoice;
+  scope?: DecisionScope;
+}): Promise<DecisionResolveResult> {
+  return invoke<DecisionResolveResult>("browser_decision_resolve", {
+    requestId: args.requestId,
+    choice: args.choice,
+    ...(args.scope ? { scope: args.scope } : {}),
+  });
+}
+
+/** `browser://identity-change` payload carries only the directory revision. */
+export function listenBrowserIdentityChanges(
+  handler: (event: BrowserIdentityChangeEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<BrowserIdentityChangeEvent>(BROWSER_IDENTITY_CHANGE_EVENT, (event) => handler(event.payload));
+}

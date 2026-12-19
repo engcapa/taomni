@@ -1,0 +1,63 @@
+id: TC-BROWSER-025
+title: Decision resolution handles only Core pending items and capability states report effective limits
+description: >-
+  AC-01 / V-01 foundation contracts (TASK-P0). browser_decision_resolve accepts
+  only Core-issued pending items bound to requestId, original window, subject,
+  capability, identity set and expiry; site origin subjects and plugin module
+  identities stay distinct and are never converted. Expired decisions, closed
+  windows, changed/disabled identities and duplicate submissions are discarded
+  with a translatable reason and retry entry; unknown request ids are not
+  fabricated and errors include retryable plus requestId. CapabilityState
+  extends existing BrowserCaps/limitations with available/limited/unavailable/
+  unknown, detailId, effectiveValue and requiresRebuild, and never reports
+  available when unprobed. Platform boundaries: Windows reports system
+  protection/proxy limitations and profile paths with Windows separators;
+  macOS reports cleanup/temporary-store behavior and WKWebView limits without
+  touching legacy data; Linux reports actual WebKitGTK sandbox status and
+  limitation hints honestly. Browser/native steps retain the existing browser
+  entry regression; decision/capability contract evidence comes from
+  Rust/Vitest suites and hosted native capability captures. Cases are created
+  for this stage and not executed yet.
+modes: [browser, native]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, browser, identity, permissions, capability, foundation]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-025
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="browser-address"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/a'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page A, timeout_sec: 20}
+- assert_visible: '[data-testid="browser-address"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01-decision-contract
+    requirement: Only Core-issued pending decisions resolve; stale, expired, identity-changed and duplicate resolutions are discarded with reasons and never cross subject kinds.
+    actions: [3, 4, 5]
+    checkpoints:
+    - step: 5
+      expectation: Retained browser entry stays compatible while Rust/Vitest suites assert access decision binding, discard reasons, retry entries, requestId errors and site/plugin separation.
+    results: [5]
+  - id: V-01-capability-contract
+    requirement: Capability states expose effective values and honest available/limited/unavailable/unknown states over existing caps.
+    actions: [4, 5, 6, 7, 8, 9]
+    checkpoints:
+    - step: 8
+      expectation: Existing navigation still works with extended capability fields present in the mount payload.
+    - step: 9
+      expectation: No runtime errors occur as older payload consumers ignore optional capabilities.
+    results: [8, 9]
+  visual:
+  - check: No new capability UI is required in P0; existing browser chrome remains unchanged.
+    method: manual
+    reason: Capability presentation UI belongs to a later phase; P0 only extends the wire/type projection.
+  native:
+  - check: Windows path/capability reporting; macOS cleanup and WKWebView limits; Linux WebKitGTK sandbox hint and actual effective capability status.
+    method: manual
+    reason: Native capability evidence requires hosted runner captures and profile inspection; P0 has no decision UI, and Rust/Vitest suites assert the pure decision/capability contracts.
