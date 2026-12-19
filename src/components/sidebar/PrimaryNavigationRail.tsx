@@ -1,7 +1,7 @@
 import {
   Boxes,
   FolderOpen,
-  Globe,
+  AppWindow,
   Home,
   KeyRound,
   MessageSquare,
@@ -85,7 +85,7 @@ export function PrimaryNavigationRail({
     { mode: "home", testId: "nav-mode-home", label: t("platform.home"), icon: <Home /> },
     { mode: "workspaces", testId: "nav-mode-workspaces", label: t("platform.workspaces"), icon: <Boxes /> },
     { mode: "sessions", testId: "side-tab-sessions", label: t("sidebar.sideTabSessions"), icon: <PanelsTopLeft /> },
-    { mode: "browser", testId: "side-tab-browser", label: t("sidebar.sideTabBrowser"), icon: <Globe /> },
+    { mode: "browser", testId: "side-tab-browser", label: t("sidebar.sideTabBrowser"), icon: <AppWindow /> },
     { mode: "explorer", testId: "side-tab-explorer", label: t("menu.fileExplorer"), icon: <FolderOpen /> },
     { mode: "notepad", testId: "side-tab-notepad", label: "Tao Notepad", icon: <NotebookPen /> },
     { mode: "tools", testId: "side-tab-tools", label: t("sidebar.sideTabTools"), icon: <Wrench /> },

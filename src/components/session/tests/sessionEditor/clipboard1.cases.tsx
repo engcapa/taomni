@@ -105,7 +105,7 @@ export function registerSessionEditorClipboard1Cases() {
     expect(screen.queryByText("Follow SSH path (experimental)")).not.toBeInTheDocument();
     expect(screen.queryByText("Auto-inject OSC 7 cwd reporting")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
     expect(JSON.parse(savedConfig.options_json)).toMatchObject({
@@ -189,7 +189,7 @@ export function registerSessionEditorClipboard1Cases() {
     await user.type(screen.getByLabelText("New forward remote address"), "db.lan:5432");
     await user.click(screen.getByRole("button", { name: "Add" }));
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     const saved = ipcMocks.saveSession.mock.calls[0][0];
@@ -256,7 +256,7 @@ export function registerSessionEditorClipboard1Cases() {
     expect(screen.getByLabelText("Execute command")).toHaveValue("tmux new -A -s main");
     expect(screen.getByText("SSH command imported into this session.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     const saved = ipcMocks.saveSession.mock.calls[0][0];
@@ -447,7 +447,7 @@ export function registerSessionEditorClipboard1Cases() {
     await user.type(screen.getByLabelText("Description notes"), "Primary production host");
     await user.type(screen.getByLabelText("Tags"), "prod,web");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];

@@ -26,6 +26,13 @@ return {
 def controlled_origin(ctx):
     manifest = _read_manifest(ctx)
     origin = manifest.get("origin", "")
+    fixture = getattr(ctx, "fixture_context", None)
+    alias = getattr(fixture, "browser_site_loopback_alias", "")
+    servers = getattr(fixture, "browser_site_servers", None)
+    if (manifest.get("mode") == "native" and servers is not None
+            and re.fullmatch(r"qa-[a-f0-9]{32}\.test", alias)
+            and origin == servers.origin == f"http://{alias}:{servers.origin_port}"):
+        return origin
     if manifest.get("mode") != "native" or not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", origin):
         raise StepError("A native browser_site loopback origin is required")
     return origin
@@ -55,3 +62,37 @@ def confirm_leave(ctx, intent):
             return f"Confirmed generic {intent} for {len(dialog['sources'])} controlled pages"
         time.sleep(0.1)
     raise StepError(f"Missing generic {intent} warning")
+
+
+ROUTE_STATUS = """
+const mode = document.querySelector('[data-testid="browser-proxy-mode"]');
+return {
+  warning: !!document.querySelector('[data-testid="browser-leave-dialog"][open]'),
+  editing: !!document.querySelector('[data-testid="browser-proxy-modal"][open]'),
+  ready: !!mode && !mode.disabled, mode: mode?.value
+};
+"""
+
+
+def complete_route(ctx, expected):
+    """A fully configured route can be applied to a live WebKit store.
+
+    WebView2 instead has to rebuild its environment. The earlier switch to
+    an incomplete custom route still requires the normal destructive guard.
+    """
+    if expected not in ("custom", "app"):
+        raise StepError("Expected a configured custom or app route")
+    if platform.system() == "Windows":
+        confirm_leave(ctx, "switch")
+    else:
+        controlled_origin(ctx)
+    end = time.monotonic() + 10
+    while time.monotonic() < end:
+        state = ctx.session.execute(ROUTE_STATUS)
+        if state and state.get("warning") is True and platform.system() != "Windows":
+            raise StepError("Unexpected destructive warning during a live proxy update")
+        if (state and state.get("warning") is False and state.get("editing") is False
+                and state.get("ready") is True and state.get("mode") == expected):
+            return f"Applied {expected} route and dismissed the proxy editor"
+        time.sleep(0.1)
+    raise StepError(f"Proxy settings did not settle on {expected}")

@@ -612,7 +612,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       ...(next.snapshot?.pendingRestore ? { pendingRestoreDismissed: next.snapshot.pendingRestore.promptDismissed } : {}),
     });
     if (notice) {
-      get().pushNotice({ code: notice.code, detailId: notice.detailId, tabId: notice.tabId, action: notice.action });
+      get().pushNotice({ origin: notice.url, code: notice.code, detailId: notice.detailId, tabId: notice.tabId, action: notice.action });
     }
     if (outcome.refreshAfter) void get().refreshBrowserSnapshot();
   },
@@ -622,6 +622,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       id: notice.id ?? `notice-${++noticeCounter}`,
       code: notice.code,
       detailId: notice.detailId,
+      origin: notice.origin,
       tabId: notice.tabId,
       action: notice.action,
       createdAt: notice.createdAt ?? now(),

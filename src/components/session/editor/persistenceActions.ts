@@ -58,16 +58,19 @@ export interface HandleSaveContext {
   mailOauthScope: string;
   isEdit: boolean;
   updateSession: (config: SessionConfig) => Promise<void>;
-  addSession: (config: SessionConfig) => Promise<void>;
+  addSession: (config: SessionConfig, onWritten?: () => void) => Promise<void>;
   onClose: () => void;
 }
 
 
-export function createHandleSave(controllerContext: HandleSaveContext): () => Promise<void> {
+export function createHandleSave(controllerContext: HandleSaveContext & {
+  persistNew: (config: SessionConfig) => Promise<void>;
+}): () => Promise<void> {
   return async () => {
     const error = controllerContext.validate();
     if (error) {
       controllerContext.setSaveError(error);
+      document.querySelector<HTMLElement>('[data-testid="session-editor"] [aria-invalid=true], [data-testid="session-host"]:placeholder-shown')?.focus();
       return;
     }
     controllerContext.setSaveError(null);
@@ -322,10 +325,10 @@ export function createHandleSave(controllerContext: HandleSaveContext): () => Pr
     try {
       if (controllerContext.isEdit) {
         await controllerContext.updateSession(config);
+        controllerContext.onClose();
       } else {
-        await controllerContext.addSession(config);
+        await controllerContext.persistNew(config);
       }
-      controllerContext.onClose();
     } catch (err) {
       controllerContext.setSaveError(err instanceof Error ? err.message : String(err));
     }

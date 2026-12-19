@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import http.client
 import json
 import select
 import socket
@@ -20,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import browser_pages as pages
+from .browser_forward_proxy import BrowserForwardProxy
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 AUTH_COOKIE = "browser_qa_session"
@@ -211,7 +211,7 @@ class BrowserServers:
             return True
 
 
-class _Handler(BaseHTTPRequestHandler):
+class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server: ThreadingHTTPServer
 
@@ -376,6 +376,12 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if path in ("/isolation-report", "/cookie-report", "/permission-report"):
             self._finish(base, method, 200, b"ok", "text/plain")
+            return
+        if path == "/new-post":
+            if method == "POST" and body == b"intent=confirm":
+                self._finish(base, method, 200, b"<title>Confirmed POST</title>Confirmed", "text/html")
+            else:
+                self._finish(base, method, 400, b"Unexpected request", "text/plain")
             return
         # Controlled static pages.
         if method_for_routes != "GET":
@@ -979,94 +985,3 @@ class _Handler(BaseHTTPRequestHandler):
                          events=[("export-method-rejected", {"path": path, "method": method})])
             return
         self._finish(base, method, 404, b"unknown export fixture", "text/plain")
-
-    # ── forward proxies ─────────────────────────────────────────────────
-    def _handle_proxy(self, method: str, target) -> None:
-        owner = self.owner
-        route = self.role
-        ident = owner.identity(self.headers)
-        base = {
-            "method": method, "path": target.path or "/", "query": target.query,
-            "server": route, "role": "proxy", "via": route, "forwarded": True,
-            "target": self.path, "range": self.headers.get("Range") or None,
-            "if_range": self.headers.get("If-Range") or None, **ident,
-        }
-        proxy_query = parse_qs(target.query, keep_blank_values=True)
-        if "tag" in proxy_query:
-            base["tag"] = proxy_query["tag"][0]
-        if "kind" in proxy_query:
-            base["kind"] = proxy_query["kind"][0]
-        body = self._read_body() if method in ("POST", "PUT", "PATCH", "DELETE") else b""
-        if body:
-            base["body_len"] = len(body)
-        allowed = target.scheme == "http" and target.hostname == "127.0.0.1" and target.port == owner.origin_port
-        if method == "CONNECT" or not allowed:
-            base["status"] = 403
-            owner.record("request", **base)
-            owner.record("proxy-forbidden", route=route, target=self.path)
-            try:
-                self._write(403, b"fixture proxy only forwards its own origin", "text/plain", [], method=method)
-            except OSError:
-                pass
-            owner.record("response", seq=base.get("seq"), status=403, path=base["path"], method=method,
-                         bytes_sent=0, cancelled=False, server=route, via=route)
-            return
-        upstream_path = target.path or "/"
-        if target.query:
-            upstream_path += "?" + target.query
-        headers = {"X-QA-Route": route, "Connection": "close"}
-        for name in ("Cookie", "Authorization", "Range", "If-Range", "User-Agent", "Accept", "Content-Type", "Content-Length"):
-            if self.headers.get(name):
-                headers[name] = self.headers.get(name)
-        connection = http.client.HTTPConnection("127.0.0.1", owner.origin_port, timeout=30)
-        try:
-            connection.request(method, upstream_path, body=body if body else None, headers=headers)
-            response = connection.getresponse()
-        except (OSError, http.client.HTTPException):
-            base["status"] = 502
-            owner.record("request", **base)
-            try:
-                self._write(502, b"fixture proxy could not reach origin", "text/plain", [], method=method)
-            except OSError:
-                pass
-            owner.record("response", seq=base.get("seq"), status=502, path=base["path"], method=method,
-                         bytes_sent=0, cancelled=False, server=route, via=route)
-            connection.close()
-            return
-        base["status"] = response.status
-        owner.record("request", **base)
-        drop = {"connection", "transfer-encoding", "keep-alive", "proxy-authenticate", "proxy-authorization",
-                "te", "trailer", "upgrade", "server", "date"}
-        out_headers: list[tuple[str, str]] = []
-        for key, value in response.getheaders():
-            lower = key.lower()
-            if lower in drop:
-                continue
-            if lower == "location" and value.startswith("/"):
-                value = owner.origin + value
-            out_headers.append((key, value))
-        has_length = any(key.lower() == "content-length" for key, _ in out_headers)
-        self.send_response(response.status)
-        for key, value in out_headers:
-            self.send_header(key, value)
-        self.send_header("Connection", "close")
-        self.end_headers()
-        self.close_connection = True
-        sent, cancelled = 0, False
-        if method != "HEAD":
-            try:
-                while True:
-                    chunk = response.read(2048)
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
-                    sent += len(chunk)
-            except (OSError, http.client.HTTPException):
-                cancelled = True
-        response.close()
-        connection.close()
-        owner.record("response", seq=base.get("seq"), status=response.status, path=base["path"], method=method,
-                     bytes_sent=sent, cancelled=cancelled, server=route, via=route)
-        if cancelled:
-            owner.record("proxy-cancelled", route=route, path=base["path"], bytes_sent=sent)

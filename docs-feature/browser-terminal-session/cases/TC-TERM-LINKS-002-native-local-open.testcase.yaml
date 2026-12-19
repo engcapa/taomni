@@ -1,0 +1,52 @@
+# 设计稿，未注册。实施后对照 ../test-cases.md 复核控件、夹具和断言。
+id: TC-TERM-LINKS-002
+title: 本地可视区列表去重并打开正确文件，保留终端与原始字节
+modes: [native]
+covers: [F1.2, F-FILEOPEN-1, F25.3]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression]
+ui_standard: [UI-DLG-06, UI-PAT-05, UI-PNL-08]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-term-links-002
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="new-local-terminal"]'
+- wait_for: {selector: '[data-testid="terminal-pane"][data-terminal-ready="true"]', timeout_sec: 60}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'cd "${fixture.file_open_root}"', submit: true}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo ./notes.txt', submit: true}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo notes.txt', submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^notes\.txt\s*$', timeout_sec: 20}
+- right_click: '[data-testid="terminal-pane"] .xterm-screen'
+- click: '[data-testid="terminal-context-links"]'
+- wait_for: '[data-testid="terminal-links-dialog"]'
+- assert_focus_on: '[data-testid="terminal-links-search"]'
+- click: '[data-testid="terminal-links-filter-file"]'
+- fill: {selector: '[data-testid="terminal-links-search"]', value: notes.txt}
+- wait_for: '[data-testid="terminal-links-row"][data-kind="file"]'
+- assert_count: {selector: '[data-testid="terminal-links-row"]', equal: 1}
+- click: '[data-testid="terminal-links-row"] [data-testid="terminal-links-open"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
+- assert_items: {selector: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-line', equals: ['File open original', 'Second line', '中文', '']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/notes.txt', sha256: '${fixture.file_open_original_sha}'}
+- click: '[data-testid="side-tab-sessions"]'
+- assert_pattern: {selector: '[data-testid="terminal-pane"][data-terminal-ready="true"]', regex: '(?m)^notes\.txt\s*$'}
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: V-07
+    requirement: 本地可视区列表去重并打开正确文件，保留终端与原始字节
+    ui_standard: [UI-DLG-06, UI-PAT-05, UI-PNL-08]
+    actions: [3, 4, 6, 7, 8, 10, 11, 14, 15, 18, 22]
+    checkpoints:
+    - {step: 13, expectation: "初始焦点位于搜索框"}
+    - {step: 17, expectation: "相对写法合并为一个文件"}
+    - {step: 20, expectation: "编辑器显示受控文件的完整内容"}
+    - {step: 21, expectation: "读操作不改写文件"}
+    - {step: 23, expectation: "返回原终端，之前的输出还在"}
+    results: [13, 17, 20, 21, 23]
+  visual:
+  - {check: 界面和焦点, method: manual, reason: 核对文件类型、父目录和对齐的行操作。}
+  native:
+  - {check: 桌面边界, method: automated, reason: 真实 PTY、工作目录解析、文件内容和磁盘校验。}

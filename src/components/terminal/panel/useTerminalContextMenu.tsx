@@ -1,3 +1,4 @@
+import { fileOpenWorkspaceForTab } from "../../../lib/fileOpenContext";
 import { terminalTarget, viewportLinks } from "./viewportLinks";
 import { ViewportLinksDialog, type LinkSnapshot } from "./ViewportLinksDialog";
 import { useViewerLabels } from "../../viewer/viewerLabels";
@@ -29,6 +30,7 @@ export interface UseTerminalContextMenuContext {
   openSearch: () => void;
   gitToggle: { cwd: string | null; onOpen: () => void; } | undefined;
   remoteCwd?: import("react").RefObject<string | null>;
+  wsl?: boolean;
   localCwd?: import("react").RefObject<string | null>;
   sftpToggle?: import("./types").TerminalPanelProps["sftpToggle"];
   explorerToggle?: import("./types").TerminalPanelProps["explorerToggle"];
@@ -84,6 +86,7 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
     openSearch,
     gitToggle,
     localCwd,
+    wsl,
     remoteCwd,
     sftpToggle,
     explorerToggle,
@@ -170,7 +173,13 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
         testId: "terminal-context-links",
         onClick: () => {
           const terminal = termRef.current;
-          if (terminal) setSnapshot({ terminal, links: viewportLinks(terminal, cwd, !!reveal), tabId, cwd, reveal });
+          if (!terminal) return;
+          const base = localCwd?.current ?? remoteCwd?.current ?? null;
+          setSnapshot({
+            id: crypto.randomUUID(), terminal, cwd: base, reveal,
+            workspaceId: fileOpenWorkspaceForTab(tabId),
+            links: viewportLinks(terminal, base, !!reveal, wsl),
+          });
         },
       }] : []),
       ...(sftpToggle ? [{
@@ -332,6 +341,7 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
     gitState.kind,
     gitToggle,
     localCwd,
+    wsl,
     remoteCwd,
     sftpToggle,
     explorerToggle,
@@ -398,6 +408,6 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
   ]);
   return {
     handleTerminalContextMenu,
-    linkDialog: snapshot && <ViewportLinksDialog snapshot={snapshot} close={() => setSnapshot(undefined)} />,
+    linkDialog: snapshot && <ViewportLinksDialog key={snapshot.id} snapshot={snapshot} close={() => setSnapshot(undefined)} />,
   };
 }

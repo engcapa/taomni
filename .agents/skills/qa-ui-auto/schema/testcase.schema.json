@@ -5191,6 +5191,9 @@
                 }
               }
             },
+            "windows_point": {
+              "$ref": "#/$defs/step/properties/click_in_frame/properties/point"
+            },
             "macos_point": {
               "type": "object",
               "additionalProperties": false,
@@ -5693,6 +5696,10 @@
               ]
             }
           ]
+        },
+        "browser_complete_route": {
+          "enum": ["custom", "app"],
+          "description": "Check a complete browser route change, requiring controlled consent on WebView2 and live application on WebKit."
         },
         "browser_confirm_generic_leave": {
           "enum": ["switch", "close"],

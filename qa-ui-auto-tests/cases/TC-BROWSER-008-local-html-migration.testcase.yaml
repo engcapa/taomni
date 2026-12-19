@@ -158,6 +158,7 @@ steps:
       x: 210
       y: 120
     macos_point: {x: 160, y: 107}
+    windows_point: {x: 180, y: 126}
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_focus_on: '[data-testid="html-external-cancel"]'
 - assert_text:
@@ -182,6 +183,7 @@ steps:
       x: 210
       y: 120
     macos_point: {x: 160, y: 107}
+    windows_point: {x: 180, y: 126}
 - wait_for: '[data-testid="html-external-dialog"]'
 - click: '[data-testid="html-external-target-system"]'
 - click: '[data-testid="html-external-open"]'
@@ -461,7 +463,7 @@ steps:
 - wait_for: '[data-testid="browser-proxy-mode"]'
 - select_option:
     selector: '[data-testid="browser-proxy-mode"]'
-    value: none
+    value: app
 - wait: 0.8
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
@@ -493,7 +495,7 @@ steps:
 - wait_for: '[data-testid="browser-proxy-mode"]'
 - select_option:
     selector: '[data-testid="browser-proxy-mode"]'
-    value: app
+    value: none
 - wait: 0.8
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
@@ -903,7 +905,7 @@ verification:
     - step: 234
       expectation: The dirty edit does not change report.html on disk.
     - step: 238
-      expectation: The browser proxy mode exposes the direct option.
+      expectation: The browser proxy mode exposes the follow-app option.
     - step: 244
       expectation: The local HTML tab survives the proxy switch as the only local tab.
     - step: 245
@@ -917,7 +919,7 @@ verification:
     - step: 251
       expectation: The local draft was not written to disk during the proxy switch.
     - step: 255
-      expectation: The browser proxy mode exposes the follow-app option.
+      expectation: The browser proxy mode exposes the direct option.
     - step: 262
       expectation: Switching the route back preserves the local tab and its blocked-network policy.
     - step: 263

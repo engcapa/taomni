@@ -1,5 +1,5 @@
 import { type ClipboardEvent, useRef } from "react";
-import { usePendingAction } from "../../ui/usePendingAction";
+import { useSessionSave, type CreatedSessionHandler } from "./useSessionSave";
 import type { SessionConfig } from "../../../lib/ipc";
 import { selectFilePath, selectFolderPath, selectPrivateKeyFile } from "../../../lib/ipc";
 import { DEFAULT_NETWORK_SETTINGS } from "../../../lib/networkSettings";
@@ -15,7 +15,7 @@ import {
 } from "./connectionProbes";
 import { createHandleMailOAuthConnect } from "./mailAuthentication";
 import { type MailProvider, defaultMailOAuthFlow, MAIL_PROVIDER_PRESETS } from "./mailPolicy";
-import { createHandleDelete, createHandleNewFolder, createHandleSave, createHandleSaveAsProxySession, createHandleSaveTemplate } from "./persistenceActions";
+import { createHandleDelete, createHandleNewFolder, createHandleSaveAsProxySession, createHandleSaveTemplate } from "./persistenceActions";
 import { createSessionReset } from "./reset";
 import { createSessionSerialization } from "./serialization";
 import { type Proto, cloneNetworkSettings, DB_PROTOS, DEFAULT_PORTS, defaultTerminalProfileForProto } from "./sessionPolicy";
@@ -26,6 +26,7 @@ export interface UseSessionEditorActionsContext {
   form: ReturnType<typeof useSessionEditorState>;
   session: SessionConfig | undefined;
   onClose: () => void;
+  onCreated?: CreatedSessionHandler;
   defaultGroupPath: string | null;
 }
 
@@ -146,7 +147,7 @@ export function useSessionEditorActions(context: UseSessionEditorActionsContext)
     specifyUser: form.specifyUser,
   });
 
-  const save = usePendingAction(createHandleSave({
+  const save = useSessionSave({
     validate,
     setSaveError: form.setSaveError,
     passwordRef: form.passwordRef,
@@ -199,7 +200,7 @@ export function useSessionEditorActions(context: UseSessionEditorActionsContext)
     updateSession: form.updateSession,
     addSession: form.addSession,
     onClose,
-  }));
+  }, context.onCreated);
 
   const handleSaveTemplate = createHandleSaveTemplate({
     validate,
@@ -506,7 +507,10 @@ export function useSessionEditorActions(context: UseSessionEditorActionsContext)
     handleTestHBaseConnection,
     handleTestProxyConnection,
     handleSave: save.run,
-    saving: save.busy,
+    saving: !!save.busy,
+    savingIntent: save.busy,
+    recovering: save.recovering,
+    locked: save.locked,
     handleProtoChange,
     handleHostPaste,
     handleHostLookup,

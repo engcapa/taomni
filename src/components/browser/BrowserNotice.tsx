@@ -4,13 +4,14 @@ import { useBrowserStore, runBrowserAction, type BrowserNoticeItem } from "../..
 import { useT } from "../../lib/i18n";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { executeBrowserCommand } from "./browserCommands";
+import { PopupConsent } from "./PopupConsent";
 import { noticeText } from "./browserUi";
 import { activeTabOf } from "../../lib/browser/browserChangeReducer";
 
 const AUTO_DISMISS_MS = 8000;
 
 function noticeAction(code: string, action: string | undefined): "open-system" | "show-downloads" | "open-settings" | null {
-  if (action === "open-system" || code === "new-window-post") return "open-system";
+  if (action === "open-system" || code === "new-window-post" || code === "new-window-unknown") return "open-system";
   if (action === "show-downloads") return "show-downloads";
   if (action === "open-settings" || code === "proxy-failed" || code === "site-data-partial") return "open-settings";
   return null;
@@ -19,6 +20,8 @@ function noticeAction(code: string, action: string | undefined): "open-system" |
 function NoticeRow({ notice }: { notice: BrowserNoticeItem }) {
   const t = useT();
   const dismissNotice = useBrowserStore((s) => s.dismissNotice);
+  const missingSource = useBrowserStore((s) => notice.code.startsWith("new-window-")
+    && !s.snapshot?.group.tabs.some((tab) => tab.id === notice.tabId));
   const action = noticeAction(notice.code, notice.action);
   useEffect(() => {
     if (action) return undefined;
@@ -57,6 +60,7 @@ function NoticeRow({ notice }: { notice: BrowserNoticeItem }) {
             type="button"
             className="taomni-btn"
             data-testid="browser-notice-action"
+            disabled={missingSource}
             onClick={runAction}
           >
             <ActionIcon className="mr-1 size-3.5" aria-hidden="true" />
@@ -84,7 +88,9 @@ export function BrowserNoticeStack() {
   if (notices.length === 0) return null;
   return (
     <div className="browser-notices" data-testid="browser-notices" aria-label={t("browser.noticeLabel")} aria-live="polite">
-      {notices.map((notice) => <NoticeRow key={notice.id} notice={notice} />)}
+      {notices.map((notice) => notice.action === "popup-consent" || notice.action?.startsWith("protocol:")
+        ? <PopupConsent key={notice.id} notice={notice} />
+        : <NoticeRow key={notice.id} notice={notice} />)}
     </div>
   );
 }

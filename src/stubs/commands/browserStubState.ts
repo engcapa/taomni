@@ -66,6 +66,8 @@ export interface StubGrant {
 }
 
 export interface BrowserStubState {
+  popupSites?: string[];
+  popupRequests?: Record<string, { source: string; navId: number; origin: string }>;
   revision: number;
   epochCounter: number;
   navSeq: number;

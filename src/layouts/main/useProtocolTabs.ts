@@ -1,3 +1,4 @@
+import { createdTabFields } from "./sessionCreateIntent";
 import { useCallback } from "react";
 import { sessionToObjectStorageConfig } from "../../lib/objectStorage";
 import { parseVncViewerOptions, writeVncViewerOptions } from "../../lib/vncOptions";
@@ -36,6 +37,7 @@ export function useProtocolTabs(context: UseProtocolTabsContext) {
     const ns = toNetworkSettingsPayload(getSessionNetworkSettings(session.options_json));
     const pathMappings = parsePathMappings(session.options_json);
     addTab({
+      ...createdTabFields(session, tabId),
       id: tabId,
       type: "sftp",
       title: `${session.name || `${session.username ?? "user"}@${session.host}`} (SFTP)`,
@@ -66,6 +68,7 @@ export function useProtocolTabs(context: UseProtocolTabsContext) {
       : "prefer-encryption";
     const ns = toNetworkSettingsPayload(getSessionNetworkSettings(session.options_json));
     addTab({
+      ...createdTabFields(session, id),
       id,
       type: "vnc",
       title: session.name || `${session.host}:${session.port}`,
@@ -132,6 +135,7 @@ export function useProtocolTabs(context: UseProtocolTabsContext) {
     const opts = parseRdpOptions(session.options_json);
     const ns = toNetworkSettingsPayload(getSessionNetworkSettings(session.options_json));
     addTab({
+      ...createdTabFields(session, id),
       id,
       type: "rdp",
       title: session.name || `${session.host}:${session.port}`,
@@ -164,6 +168,7 @@ export function useProtocolTabs(context: UseProtocolTabsContext) {
       : info.database;
     const title = `${engine} ${session.host}:${session.port}${prestoPath ? `/${prestoPath}` : ""}`;
     addTab({
+      ...createdTabFields(session, id),
       id,
       type: isRedis ? "redis" : "database",
       title,

@@ -352,6 +352,29 @@ pub async fn browser_local_grant(
 }
 
 #[tauri::command]
+pub async fn browser_popup_permissions(
+    app: AppHandle,
+    window: WebviewWindow,
+    revoke: Option<String>,
+) -> Result<Vec<String>, BrowserError> {
+    trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        #[cfg(windows)]
+        {
+            let runtime = &state.core.browser;
+            runtime.sync_generation();
+            runtime.service().popup_permissions(revoke)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (state, revoke);
+            Ok(Vec::new())
+        }
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn browser_preferences_read(
     app: AppHandle,
     window: WebviewWindow,
@@ -474,6 +497,7 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_snapshot"
             | "browser_release"
             | "browser_local_grant"
+            | "browser_popup_permissions"
             | "browser_preferences_read"
             | "browser_preferences_write"
             | "browser_link_target_read"
@@ -496,6 +520,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_snapshot,
         browser_release,
         browser_local_grant,
+        browser_popup_permissions,
         browser_preferences_read,
         browser_preferences_write,
         browser_link_target_read,

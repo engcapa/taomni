@@ -2236,8 +2236,56 @@ controls:
     selector: '[data-testid="terminal-links-dialog"]'
     kind: interactive
     optional: true
-  - id: terminal-links-first
-    selector: '[data-testid="terminal-links-first"]'
+  - id: terminal-links-search
+    selector: '[data-testid="terminal-links-search"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-filter-all
+    selector: '[data-testid="terminal-links-filter-all"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-filter-file
+    selector: '[data-testid="terminal-links-filter-file"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-filter-directory
+    selector: '[data-testid="terminal-links-filter-directory"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-filter-url
+    selector: '[data-testid="terminal-links-filter-url"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-filter-path
+    selector: '[data-testid="terminal-links-filter-path"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-row
+    selector: '[data-testid="terminal-links-row"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-open
+    selector: '[data-testid="terminal-links-open"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-retry
+    selector: '[data-testid="terminal-links-retry"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-more
+    selector: '[data-testid="terminal-links-more"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-copy
+    selector: '[data-testid="terminal-links-copy"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-copy-all
+    selector: '[data-testid="terminal-links-copy-all"]'
+    kind: interactive
+    optional: true
+  - id: terminal-links-no-match
+    selector: '[data-testid="terminal-links-no-match"]'
     kind: interactive
     optional: true
   - id: terminal-links-close
@@ -3596,6 +3644,14 @@ controls:
   - id: test-result-summary
     selector: '[data-testid="session-test-result-summary"]'
     kind: display
+  - id: session-create-open
+    selector: '[data-testid="session-create-open"]'
+    kind: interactive
+    optional: true
+  - id: session-create-detached
+    selector: '[data-testid="session-create-detached"]'
+    kind: interactive
+    optional: true
   - id: save
     selector: '[data-testid="session-save"]'
     kind: interactive
@@ -21724,6 +21780,18 @@ controls:
   - id: browser-site-data-clear
     selector: '[data-testid="browser-site-data-clear"]'
     kind: display
+  - id: browser-site-unknown
+    selector: '[data-testid="browser-site-unknown"]'
+    kind: interactive
+    optional: true
+  - id: browser-site-link-popup
+    selector: '[data-testid="browser-site-link-popup"]'
+    kind: interactive
+    optional: true
+  - id: browser-notice-action
+    selector: '[data-testid="browser-notice-action"]'
+    kind: interactive
+    optional: true
   - id: browser-site-link-download
     selector: '[data-testid="browser-site-link-download"]'
     kind: interactive
@@ -22018,6 +22086,15 @@ controls:
     selector: '[data-testid="browser-error-open-system"]'
     kind: interactive
     optional: true
+  - id: browser-popup-once
+    selector: '[data-testid="browser-popup-once"]'
+    kind: interactive
+  - id: browser-popup-always
+    selector: '[data-testid="browser-popup-always"]'
+    kind: interactive
+  - id: browser-popup-remove
+    selector: '[data-testid="browser-popup-remove"]'
+    kind: interactive
   - id: browser-notice-dismiss
     selector: '[data-testid="browser-notice-dismiss"]'
     kind: interactive

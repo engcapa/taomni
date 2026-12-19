@@ -28,3 +28,18 @@ describe("terminal viewport targets", () => {
     "excludes %s", (value) => expect(terminalTarget(value, "/home/user", false)).toBeNull(),
   );
 });
+
+it("omits clipped logical lines and keeps a real space inside a soft wrap", () => {
+  const values = ["hidden", "/clipped.txt", "/tmp/QA ", "spaced.txt", "/bottom", "/clipped.txt"];
+  const terminal = { rows: 4, buffer: { active: {
+    viewportY: 1,
+    getLine: (i: number) => ({
+      isWrapped: [1, 3, 5].includes(i),
+      translateToString: (trim: boolean) => {
+        expect(i).toBeLessThan(5);
+        return trim ? values[i].trimEnd() : values[i];
+      },
+    }),
+  } } } as unknown as Terminal;
+  expect(viewportLinks(terminal, "/tmp", false).map((item) => item.path)).toEqual(["/tmp/QA spaced.txt"]);
+});

@@ -3,7 +3,7 @@ import { useT } from "../../../lib/i18n";
 
 export interface BrowserSettingsSectionProps {
   /** Stable section id used for test ids (`browser-settings-section-<id>`). */
-  id: "links" | "search" | "network" | "data" | "local-html";
+  id: "popups" | "links" | "search" | "network" | "data" | "local-html";
   title: string;
   description: string;
   icon: ReactNode;

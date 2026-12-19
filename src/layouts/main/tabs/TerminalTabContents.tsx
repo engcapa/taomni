@@ -1,4 +1,4 @@
-import { requestFileReveal } from "../../../components/filebrowser/useFileReveal";
+import { requestFileReveal, revealAndWait } from "../../../components/filebrowser/useFileReveal";
 import { sshBrowserMode } from "../../../lib/sshSessionOptions";
 import { useAppStore } from "../../../stores/appStore";
 import { parseSessionOptions } from "../../../lib/terminalProfile";
@@ -231,9 +231,11 @@ export function TerminalTabContents(inputs: TerminalTabContentsProps) {
               sftpToggle={!terminalSplitVisible && tab.ssh && sshBrowserMode(parseSessionOptions(tab.ssh.optionsJson).sshBrowser) !== "disabled" ? {
                 open: sidebarOpen,
                 onToggle: () => toggleTerminalSftp(tab),
-                onReveal: (path, cwd) => {
-                  requestFileReveal("attached-" + tab.id, "remote", path, cwd || terminalCwdsRef.current[tab.id]);
+                onReveal: (path, cwd, signal) => {
+                  const id = "attached-" + tab.id;
                   setAttachedSidebars((previous) => ({ ...previous, [tab.id]: true }));
+                  if (signal) return revealAndWait(id, "remote", path, signal, cwd);
+                  requestFileReveal(id, "remote", path, cwd || terminalCwdsRef.current[tab.id]);
                 },
               } : undefined}
               explorerToggle={!tab.ssh && !tab.commandTerminal ? {

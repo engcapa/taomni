@@ -1,4 +1,5 @@
 """Whole-source replacement must use real paste, preserve bytes and fail closed."""
+import base64
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -163,9 +164,13 @@ class FillPasteTest(unittest.TestCase):
         ctx.session.fill.assert_called_once_with("input", "ordinary")
 
     def test_windows_independent_clipboard_read_preserves_all_whitespace(self):
-        with patch.object(host_clipboard, "SYSTEM", "Windows"), \
-                patch.object(host_clipboard, "_run", return_value=SOURCE.encode("utf-8")):
-            self.assertEqual(host_clipboard.get_text(), SOURCE)
+        # PowerShell writes a base64 representation of the raw CF_UNICODETEXT
+        # allocation. Include the terminator and unused bytes beyond it.
+        for text in (SOURCE, " \t中文\r\nsecond line 🧪\r\n  "):
+            raw = base64.b64encode((text + "\x00unused").encode("utf-16-le")) + b"\r\n"
+            with self.subTest(text=text), patch.object(host_clipboard, "SYSTEM", "Windows"), \
+                    patch.object(host_clipboard, "_run", return_value=raw):
+                self.assertEqual(host_clipboard.get_text(), text)
 
     def test_case_schema_allows_explicit_paste_and_rejects_invalid_method(self):
         schema = Path(__file__).resolve().parent.parent / "schema" / "testcase.schema.json"

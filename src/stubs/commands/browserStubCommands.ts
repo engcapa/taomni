@@ -277,6 +277,14 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       return undefined as T;
     case "browser_local_grant":
       return grantLocal(args as never) as T;
+    case "browser_popup_permissions": {
+      const state = loadState();
+      if (args.revoke) {
+        state.popupSites = state.popupSites?.filter((origin) => origin !== args.revoke);
+        saveState(state);
+      }
+      return (state.popupSites ?? []) as T;
+    }
     case "browser_preferences_read": {
       const state = loadState();
       return state.preferences as T;

@@ -131,9 +131,13 @@ describe("browser panels and dialogs", () => {
     mocks.bookmarks = [
       { id: "bm-1", title: "Docs guide", url: "https://docs.example.org/guide", createdAt: 1 },
     ];
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    yesterday.setHours(12, 0, 0, 0);
     mocks.history = [
-      { id: "h-today", title: "Page A", url: "https://example.org/a", visitedAt: NOW - 60_000 },
-      { id: "h-yesterday", title: "Yesterday page", url: "https://example.org/y", visitedAt: NOW - 26 * 3600_000 },
+      { id: "h-today", title: "Page A", url: "https://example.org/a", visitedAt: today.getTime() },
+      { id: "h-yesterday", title: "Yesterday page", url: "https://example.org/y", visitedAt: yesterday.getTime() },
       { id: "h-old", title: "Old page", url: "https://other.example.org/old", visitedAt: NOW - 5 * 24 * 3600_000 },
     ];
     mocks.failLibrary = false;

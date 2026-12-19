@@ -41,7 +41,8 @@ interface SessionState {
   searchQuery: string;
 
   loadSessions: () => Promise<void>;
-  addSession: (config: SessionConfig) => Promise<void>;
+  addSession: (config: SessionConfig, onWritten?: () => void) => Promise<void>;
+  refreshAddedSession: (id: string) => Promise<void>;
   removeSession: (id: string) => Promise<void>;
   removeSessions: (ids: string[]) => Promise<void>;
   updateSession: (config: SessionConfig) => Promise<void>;
@@ -136,13 +137,19 @@ export const useSessionStore: UseBoundStore<StoreApi<SessionState>> = create<Ses
     return pendingLoadSessions;
   },
 
-  addSession: async (config) => {
+  addSession: async (config, onWritten) => {
     await saveSession(config);
+    onWritten?.();
+    await useSessionStore.getState().refreshAddedSession(config.id);
+  },
+
+  refreshAddedSession: async (id) => {
     const [sessions, groups] = await Promise.all([
       listSessions(),
       listSessionGroups(),
     ]);
-    set({ sessions, groups, selectedSessionId: config.id, selectedSessionIds: [config.id] });
+    const selected = sessions.some((item) => item.id === id);
+    set({ sessions, groups, ...(selected ? { selectedSessionId: id, selectedSessionIds: [id] } : {}) });
   },
 
   removeSession: async (id) => {

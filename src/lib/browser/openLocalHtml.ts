@@ -144,9 +144,9 @@ export async function openLocalHtml(request: OpenLocalHtmlRequest): Promise<Loca
   const aborted = (): boolean => request.signal?.aborted === true;
   if (aborted()) return { kind: "cancelled" };
   if (request.stillCurrent?.() === false) return { kind: "stale" };
-  // First local HTML open is one of the migration triggers; migration is
-  // idempotent and must never block or fail the open itself.
-  void ensureLegacyHtmlPreferencesMigrated().catch(() => undefined);
+  // Grant creation can overlap migration. Core snapshots the script policy
+  // when it consumes the grant, so do not race that operation with the write.
+  const migration = ensureLegacyHtmlPreferencesMigrated().catch(() => undefined);
   let grantPath = path;
   try {
     const grant = await browserLocalGrant({
@@ -159,6 +159,7 @@ export async function openLocalHtml(request: OpenLocalHtmlRequest): Promise<Loca
       return { kind: "failed", code: "UNAVAILABLE", detail: "The local file could not be granted.", retryable: true };
     }
     grantPath = grant.path || path;
+    await migration;
     if (aborted()) return { kind: "cancelled" };
     if (request.stillCurrent?.() === false) {
       // Grant is single-use and short-lived; an unused grant expires without a
@@ -202,6 +203,7 @@ export async function reopenLocalHtmlTab(args: {
 }): Promise<LocalHtmlOpenOutcome> {
   if (!args.tabId) return { kind: "failed", code: "NOT_FOUND", detail: "The local tab is no longer available.", retryable: false };
   if (args.stillCurrent?.() === false) return { kind: "stale" };
+  const migration = ensureLegacyHtmlPreferencesMigrated().catch(() => undefined);
   let grantPath = args.path;
   try {
     const grant = await browserLocalGrant({
@@ -213,6 +215,7 @@ export async function reopenLocalHtmlTab(args: {
       return { kind: "failed", code: "UNAVAILABLE", detail: "The local file could not be granted.", retryable: true };
     }
     grantPath = grant.path || args.path;
+    await migration;
     if (args.stillCurrent?.() === false) return { kind: "stale" };
     const opened = await applyBrowserAction({
       type: "local.open",

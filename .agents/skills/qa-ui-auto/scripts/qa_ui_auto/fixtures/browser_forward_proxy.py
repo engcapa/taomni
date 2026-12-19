@@ -1,0 +1,120 @@
+"""Forward only the current browser fixture's own plaintext HTTP traffic."""
+from __future__ import annotations
+
+import http.client
+from urllib.parse import parse_qs, urlsplit
+
+
+class BrowserForwardProxy:
+    connected_origin: str | None = None
+
+    def do_CONNECT(self):
+        # Support clients that request an HTTP CONNECT tunnel even for plain
+        # HTTP. Acknowledge only this case's exact origin. Never relay raw
+        # bytes or let a client choose the upstream socket or protocol.
+        if (self.role == "origin" or self.connected_origin is not None
+                or self.path != urlsplit(self.owner.origin).netloc):
+            self.send_error(403)
+            return
+        self.owner.record("connect", server=self.role, via=self.role, role="proxy")
+        self.send_response_only(200, "Connection Established")
+        self.end_headers()
+        self.connected_origin = self.path
+        self.close_connection = False
+
+    def _handle_proxy(self, method: str, target) -> None:
+        owner = self.owner
+        route = self.role
+        # A CONNECT client sends origin-form requests on this connection.
+        # Resolve these only against the same verified loopback fixture.
+        if self.connected_origin and self.path.startswith("/") and not self.path.startswith("//"):
+            if self.headers.get("Host") != self.connected_origin:
+                self.send_error(403)
+                return
+            target = urlsplit(owner.origin + self.path)
+        ident = owner.identity(self.headers)
+        base = {
+            "method": method, "path": target.path or "/", "query": target.query,
+            "server": route, "role": "proxy", "via": route, "forwarded": True,
+            "target": self.path, "range": self.headers.get("Range") or None,
+            "if_range": self.headers.get("If-Range") or None, **ident,
+        }
+        proxy_query = parse_qs(target.query, keep_blank_values=True)
+        if "tag" in proxy_query:
+            base["tag"] = proxy_query["tag"][0]
+        if "kind" in proxy_query:
+            base["kind"] = proxy_query["kind"][0]
+        body = self._read_body() if method in ("POST", "PUT", "PATCH", "DELETE") else b""
+        if body:
+            base["body_len"] = len(body)
+        allowed = target.scheme == "http" and target.netloc == urlsplit(owner.origin).netloc
+        if method == "CONNECT" or not allowed:
+            base["status"] = 403
+            owner.record("request", **base)
+            owner.record("proxy-forbidden", route=route, target=self.path)
+            try:
+                self._write(403, b"fixture proxy only forwards its own origin", "text/plain", [], method=method)
+            except OSError:
+                pass
+            owner.record("response", seq=base.get("seq"), status=403, path=base["path"], method=method,
+                         bytes_sent=0, cancelled=False, server=route, via=route)
+            return
+        upstream_path = target.path or "/"
+        if target.query:
+            upstream_path += "?" + target.query
+        headers = {"X-QA-Route": route, "Connection": "close"}
+        for name in ("Cookie", "Authorization", "Range", "If-Range", "User-Agent", "Accept", "Content-Type", "Content-Length"):
+            if self.headers.get(name):
+                headers[name] = self.headers.get(name)
+        connection = http.client.HTTPConnection("127.0.0.1", owner.origin_port, timeout=30)
+        try:
+            connection.request(method, upstream_path, body=body if body else None, headers=headers)
+            response = connection.getresponse()
+        except (OSError, http.client.HTTPException):
+            base["status"] = 502
+            owner.record("request", **base)
+            try:
+                self._write(502, b"fixture proxy could not reach origin", "text/plain", [], method=method)
+            except OSError:
+                pass
+            owner.record("response", seq=base.get("seq"), status=502, path=base["path"], method=method,
+                         bytes_sent=0, cancelled=False, server=route, via=route)
+            connection.close()
+            return
+        base["status"] = response.status
+        owner.record("request", **base)
+        drop = {"connection", "transfer-encoding", "keep-alive", "proxy-authenticate", "proxy-authorization",
+                "te", "trailer", "upgrade", "server", "date"}
+        out_headers: list[tuple[str, str]] = []
+        for key, value in response.getheaders():
+            lower = key.lower()
+            if lower in drop:
+                continue
+            if lower == "location" and value.startswith("/"):
+                value = owner.origin + value
+            out_headers.append((key, value))
+        has_length = any(key.lower() == "content-length" for key, _ in out_headers)
+        self.send_response(response.status)
+        for key, value in out_headers:
+            self.send_header(key, value)
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        sent, cancelled = 0, False
+        if method != "HEAD":
+            try:
+                while True:
+                    chunk = response.read(2048)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                    sent += len(chunk)
+            except (OSError, http.client.HTTPException):
+                cancelled = True
+        response.close()
+        connection.close()
+        owner.record("response", seq=base.get("seq"), status=response.status, path=base["path"], method=method,
+                     bytes_sent=sent, cancelled=cancelled, server=route, via=route)
+        if cancelled:
+            owner.record("proxy-cancelled", route=route, path=base["path"], bytes_sent=sent)

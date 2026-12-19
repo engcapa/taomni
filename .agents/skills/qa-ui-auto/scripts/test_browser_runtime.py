@@ -21,7 +21,7 @@ class BrowserRuntimeTest(unittest.TestCase):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html")
                 self.end_headers()
-                self.wfile.write(b"<!doctype html><title>QA runtime fixture</title><button id='ready'>Ready</button>")
+                self.wfile.write(b"<!doctype html><title>QA runtime fixture</title><main id='root'><button id='ready'>Ready</button></main>")
 
             def log_message(self, *args):
                 pass

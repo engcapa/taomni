@@ -103,3 +103,10 @@ def step_assert_site_quiescent(ctx: StepContext, args: Any) -> None:
     from ..browser_probes import assert_site_quiescent_browser
 
     assert_site_quiescent_browser(ctx, args)
+
+
+@verb("browser_complete_route")
+def step_complete_route(ctx: StepContext, args: Any) -> None:
+    if args not in ("custom", "app"):
+        raise StepError("Expected a configured custom or app route")
+    _native_only("browser_complete_route")(ctx, args)

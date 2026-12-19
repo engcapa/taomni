@@ -44,7 +44,7 @@ fn handle_create(inner: &Arc<PlatformInner>, tab_id: &str, action: &NavigationAc
         .as_ref()
         .and_then(|request| request.http_method())
         .map(|value| value.to_ascii_uppercase())
-        .unwrap_or_else(|| "GET".to_string());
+        .unwrap_or_default();
     let nav_type = match action.navigation_type() {
         NavigationType::LinkClicked => WindowNavType::Link,
         NavigationType::FormSubmitted | NavigationType::FormResubmitted => WindowNavType::Form,

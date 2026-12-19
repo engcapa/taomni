@@ -107,6 +107,20 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       if (browserQa.focus.length > 128) browserQa.focus.shift();
       return { accepted: true, revision: state.revision };
     }
+    case "popup.answer": {
+      const prompt = state.popupRequests?.[action.request];
+      const source = requireTab(action.tabId);
+      if (!prompt || prompt.source !== source.id || prompt.navId !== source.navId) {
+        throw browserError("STALE_OWNER", false);
+      }
+      delete state.popupRequests![action.request];
+      if (action.decision === "always") {
+        state.popupSites = [...new Set([...(state.popupSites ?? []), prompt.origin])];
+      }
+      saveState(state);
+      if (action.decision === "deny") return ok();
+      return applyAction(state, lease, { type: "create", url: prompt.origin + "/b" }, requestId);
+    }
     case "create": {
       let url: string | null = null;
       if (action.url) {
@@ -419,6 +433,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     case "library.apply":
       return ok(applyLibrary(state, action.operation));
     case "siteData.clear": {
+      state.popupSites = [];
       saveState(state);
       return ok({ cleared: ["siteData"], failed: [] });
     }

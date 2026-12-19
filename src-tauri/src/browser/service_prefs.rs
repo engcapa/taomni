@@ -271,6 +271,8 @@ impl BrowserService {
         _vault: &crate::vault::Vault,
     ) -> Result<(), BrowserError> {
         let _ = app;
+        #[cfg(windows)]
+        self.clear_popup_permissions()?;
         self.mark_site_clear_pending(inner, true);
         let driver = inner.driver.clone();
         // The native driver owns both the WebKit-managed store (cookies,

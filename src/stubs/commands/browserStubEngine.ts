@@ -128,6 +128,13 @@ export function startNavigation(
   const href = validated.url.href;
   const origin = scenarioOriginOf();
   const route = validated.url.pathname;
+  // Simulate an unverifiable popup separately from a form submission. The
+  // source tab keeps its URL and history and no target request is recorded.
+  if (validated.url.origin === origin && route === "/unverified-popup"
+    && tab.committedUrl === origin + "/new-window" && options.kind === "push") {
+    emitNoticeDelta(state, label, { tabId: tab.id, code: "new-window-unknown" });
+    return;
+  }
   const finalUrl = route === "/redirect" ? `${origin}/b` : href;
   const failCode = failReasonFor(href, origin);
 
@@ -266,7 +273,23 @@ function schedulePageSideEffects(label: string, tabId: string, navId: number, ur
       const state = loadState();
       const located = findTab(state, tabId);
       if (!located || located.tab.navId !== navId) return;
-      emitNoticeDelta(state, label, { tabId, code: "popup-blocked" });
+      const request = nextId(state, "popup");
+      const origin = scenarioOriginOf();
+      if (state.popupSites?.includes(origin)) {
+        const target = createTab(state, {});
+        appendTab(located.group, target);
+        located.group.activeTabId = target.id;
+        bumpRevision(state);
+        saveState(state);
+        emitSnapshot(state, label);
+        startNavigation(state, label, target, origin + "/b", { kind: "push" });
+        return;
+      }
+      (state.popupRequests ??= {})[request] = { source: tabId, navId, origin };
+      saveState(state);
+      emitNoticeDelta(state, label, {
+        tabId, code: "popup-blocked", detailId: request, action: "popup-consent", url: origin,
+      });
     });
   }
 }

@@ -25,7 +25,7 @@ export function registerSessionEditorClipboard2Cases() {
     await user.click(screen.getByLabelText("Enable keyword highlighting"));
     await user.selectOptions(screen.getByLabelText("Terminal cursor"), "Vertical bar (steady)");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
     expect(JSON.parse(savedConfig.options_json).terminalProfile).toMatchObject({
@@ -48,7 +48,7 @@ export function registerSessionEditorClipboard2Cases() {
     renderEditor();
 
     await user.type(screen.getByLabelText("Remote host"), "default-profile.example.com");
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
     expect(JSON.parse(savedConfig.options_json).terminalProfile).toMatchObject({
@@ -64,7 +64,7 @@ export function registerSessionEditorClipboard2Cases() {
     await waitFor(() => expect(screen.getByTestId("session-wsl-section")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId("wsl-distro")).toHaveValue("Ubuntu"));
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -96,7 +96,7 @@ export function registerSessionEditorClipboard2Cases() {
     expect(screen.queryByTestId("session-planned-client-note")).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Remote host"), `${initialProto.toLowerCase()}.example.com`);
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     expect(ipcMocks.saveSession.mock.calls[0][0]).toMatchObject({
@@ -117,7 +117,7 @@ export function registerSessionEditorClipboard2Cases() {
     await user.type(screen.getByLabelText("Device *"), "/dev/ttyUSB0");
     await user.clear(screen.getByLabelText("Baud"));
     await user.type(screen.getByLabelText("Baud"), "57600");
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -141,7 +141,7 @@ export function registerSessionEditorClipboard2Cases() {
     expect(screen.queryByTestId("session-planned-client-note")).not.toBeInTheDocument();
 
     await user.type(screen.getByTestId("session-host"), "https://docs.example.test/path");
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     expect(ipcMocks.saveSession.mock.calls[0][0]).toMatchObject({
@@ -203,7 +203,7 @@ export function registerSessionEditorClipboard2Cases() {
     await user.selectOptions(screen.getByTestId("session-vnc-security-policy"), "require-encryption");
     await user.selectOptions(screen.getByTestId("session-vnc-clipboard-policy"), "server-to-client");
     await user.click(screen.getByTestId("session-vnc-view-only"));
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     expect(JSON.parse(ipcMocks.saveSession.mock.calls[0][0].options_json)).toMatchObject({
@@ -272,7 +272,7 @@ export function registerSessionEditorClipboard2Cases() {
     const user = userEvent.setup();
     renderEditor(session);
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedOptions = JSON.parse(ipcMocks.saveSession.mock.calls[0][0].options_json);
@@ -291,7 +291,7 @@ export function registerSessionEditorClipboard2Cases() {
 
     await user.clear(screen.getByLabelText("Arguments"));
     await user.type(screen.getByLabelText("Arguments"), "--login -i");
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -325,7 +325,7 @@ export function registerSessionEditorClipboard2Cases() {
     await user.type(driveLabel, "SHAREDIR");
     await user.type(screen.getByLabelText("Local folder"), "D:\\shared");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -362,7 +362,7 @@ export function registerSessionEditorClipboard2Cases() {
       await user.click(saveCheckbox);
     }
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.vaultPut).toHaveBeenCalledTimes(1);
     expect(ipcMocks.vaultPut).toHaveBeenCalledWith("rdp-password", "user@rdp.example.com:3389", "secret123");
@@ -394,7 +394,7 @@ export function registerSessionEditorClipboard2Cases() {
       await user.click(saveCheckbox);
     }
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.vaultPut).toHaveBeenCalledTimes(1);
     expect(ipcMocks.vaultPut).toHaveBeenCalledWith("proxy-password", "user@proxy.corp:3128", "s3cret");
@@ -425,7 +425,7 @@ export function registerSessionEditorClipboard2Cases() {
     await user.type(screen.getByLabelText("Presto catalog"), "hive");
     await user.type(screen.getByLabelText("Presto schema"), "sales");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];
@@ -470,7 +470,7 @@ export function registerSessionEditorClipboard2Cases() {
     await waitFor(() => expect(screen.getByTestId("alert-dialog")).toBeInTheDocument());
     await user.click(screen.getByTestId("alert-dialog-ok"));
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
     const savedOptions = JSON.parse(ipcMocks.saveSession.mock.calls[0][0].options_json);
     expect(savedOptions).toMatchObject({
       dbCatalog: "hive",

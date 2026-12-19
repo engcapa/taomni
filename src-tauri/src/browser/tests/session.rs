@@ -612,13 +612,39 @@ fn new_tab_requests_from_driver_make_targeted_notices_and_tabs() {
     let lease = LeaseRef::from_mount(&mount);
     let opener = h.open_url(&lease, "https://example.org/opener", "Opener");
     h.events();
-    // Gesture GET popup opens a new tab in the same window.
+    for (source, gesture, dependent) in [
+        ("closed", true, false),
+        (opener.as_str(), false, false),
+        (opener.as_str(), true, true),
+    ] {
+        h.drive(DriverEvent::NewWindowRequest {
+            tab_id: source.into(),
+            url: "https://example.org/rejected".into(),
+            method: "GET".into(),
+            user_gesture: gesture,
+            opener: dependent,
+        });
+        assert_eq!(h.snapshot("main", &lease).group.tabs.len(), 2);
+    }
+    h.events();
+    h.drive(DriverEvent::NewWindowBlocked {
+        tab_id: opener.clone(),
+        url: "https://example.org/unknown".into(),
+        reason: "unknown-method".into(),
+    });
+    let events = h.events();
+    let notice = events
+        .iter()
+        .find(|event| event.payload["kind"] == "notice")
+        .unwrap();
+    assert_eq!(notice.payload["delta"]["code"], "new-window-unknown");
+    // An independent gesture GET popup opens a new tab in the same window.
     h.drive(DriverEvent::NewWindowRequest {
         tab_id: opener.clone(),
         url: "https://example.org/popup".into(),
         method: "GET".into(),
         user_gesture: true,
-        opener: true,
+        opener: false,
     });
     let snapshot = h.snapshot("main", &lease);
     assert_eq!(snapshot.group.tabs.len(), 3);

@@ -1,0 +1,58 @@
+id: TC-TERM-LINKS-001
+title: 可视区搜索消除重复，筛选后从原 SSH 会话定位到 SFTP
+modes: [browser, native]
+covers: [F1.2, F3.1, F7.3]
+fixtures: [reset_db, ssh_posix_required, file_open_entries]
+tags: [p0, regression]
+ui_standard: [UI-DLG-06, UI-INP-03, UI-PAT-05, UI-LST-02]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-term-links-001
+- seed_storage: {key: taomni.quickConnectVisible, value: 'true'}
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- fill: {selector: '[data-testid="qc-input"]', value: 'ssh://${cfg.ssh_posix.user}@${cfg.ssh_posix.host}:${cfg.ssh_posix.port}'}
+- click: '[data-testid="qc-submit"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- fill: {selector: '[data-testid="auth-password"]', value: '${env.QA_POSIX_SSH_PASSWORD}'}
+- click: '[data-testid="auth-submit"]'
+- wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo ${fixture.file_open_entry_remote}/remote.txt', submit: true}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo ${fixture.file_open_entry_remote}/remote.txt', submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^\S*/remote\.txt\s*$'}
+- right_click: '[data-testid="terminal-pane"] .xterm-screen'
+- click: '[data-testid="terminal-context-links"]'
+- wait_for: '[data-testid="terminal-links-dialog"]'
+- assert_focus_on: '[data-testid="terminal-links-search"]'
+- fill: {selector: '[data-testid="terminal-links-search"]', value: zzz-no-target-415}
+- wait_for: '[data-testid="terminal-links-no-match"]'
+- press: {selector: '[data-testid="terminal-links-search"]', key: Escape}
+- assert_visible: '[data-testid="terminal-links-dialog"]'
+- assert_not_visible: '[data-testid="terminal-links-no-match"]'
+- fill: {selector: '[data-testid="terminal-links-search"]', value: REMOTE.txt}
+- assert_count: {selector: '[data-testid="terminal-links-row"]', equal: 1}
+- press: {selector: '[data-testid="terminal-links-search"]', key: Enter}
+- wait_for: '[data-testid="sftp-remote-list"] tr[title="${fixture.file_open_entry_remote}/remote.txt"][data-selected="true"]'
+- assert_not_visible: '[data-testid="terminal-links-dialog"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-06
+    requirement: 可视区搜索消除重复，筛选后从原 SSH 会话定位到 SFTP
+    ui_standard: [UI-DLG-06, UI-INP-03, UI-PAT-05, UI-LST-02]
+    actions: [5, 6, 7, 9, 10, 12, 13, 15, 16, 19, 21, 24, 26]
+    checkpoints:
+    - {step: 18, expectation: "初始焦点位于搜索框"}
+    - {step: 20, expectation: "搜索无匹配呈现可恢复的空状态"}
+    - {step: 22, expectation: "第一次 Esc 仅清空搜索"}
+    - {step: 23, expectation: "已恢复列表"}
+    - {step: 25, expectation: "大小写不敏感的搜索只保留一个去重目标"}
+    - {step: 27, expectation: "原连接中的远程文件已选中"}
+    - {step: 28, expectation: "成功后才关闭弹窗"}
+    results: [18, 20, 22, 23, 25, 27, 28]
+  visual:
+  - {check: 界面和焦点, method: manual, reason: 核对搜索命中、类型、行焦点及空状态。}
+  native:
+  - {check: 桌面边界, method: automated, reason: 真实 SSH 与 SFTP 联动，不能误读本机同名文件。}

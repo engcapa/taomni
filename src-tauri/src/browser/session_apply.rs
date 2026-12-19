@@ -11,7 +11,7 @@ use super::preferences;
 use super::service::{BrowserService, Inner};
 use super::service_prefs::PreferencesConfirmation;
 use super::session::*;
-use super::session_ops::{enter_action, policy, Entered};
+use super::session_ops::{Entered, enter_action, policy};
 use rusqlite::Connection;
 use std::sync::Arc;
 use tauri::AppHandle;
@@ -140,9 +140,22 @@ impl BrowserService {
                 Entered::Proceed(ctx) => ctx,
             };
             let result = match action {
-                BrowserAction::Layout(action) => {
-                    self.act_layout(&mut inner, app, &ctx, &action)
+                BrowserAction::PopupAnswer {
+                    tab_id,
+                    request,
+                    decision,
+                } => {
+                    #[cfg(windows)]
+                    {
+                        self.answer_popup(&mut inner, &ctx, &tab_id, request, &decision)
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        let _ = (tab_id, request, decision);
+                        Err(policy("popup"))
+                    }
                 }
+                BrowserAction::Layout(action) => self.act_layout(&mut inner, app, &ctx, &action),
                 BrowserAction::Focus { target, tab_id } => {
                     self.act_focus(&mut inner, &ctx, &target, tab_id.as_deref())
                 }
@@ -180,9 +193,7 @@ impl BrowserService {
                 BrowserAction::Pin { tab_id, pinned } => {
                     self.act_pin(&mut inner, &ctx, &tab_id, pinned)
                 }
-                BrowserAction::TabClaim { tab_id } => {
-                    self.act_claim_tab(&mut inner, &ctx, &tab_id)
-                }
+                BrowserAction::TabClaim { tab_id } => self.act_claim_tab(&mut inner, &ctx, &tab_id),
                 BrowserAction::Navigate { tab_id, url } => {
                     self.act_navigate(&mut inner, app, &ctx, &tab_id, &url)
                 }
@@ -192,9 +203,7 @@ impl BrowserService {
                 BrowserAction::Forward { tab_id } => {
                     self.act_history_move(&mut inner, &ctx, &tab_id, false)
                 }
-                BrowserAction::Reload { tab_id } => {
-                    self.act_reload(&mut inner, app, &ctx, &tab_id)
-                }
+                BrowserAction::Reload { tab_id } => self.act_reload(&mut inner, app, &ctx, &tab_id),
                 BrowserAction::Stop { tab_id } => self.act_stop(&mut inner, &ctx, &tab_id),
                 BrowserAction::Zoom {
                     tab_id,
@@ -209,18 +218,9 @@ impl BrowserService {
                     self.act_close_right(&mut inner, app, &ctx, &tab_id)
                 }
                 BrowserAction::CloseAll => self.act_close_all(&mut inner, app, &ctx),
-                BrowserAction::ClosePrepare {
-                    kind,
-                    tab_id,
-                    docs,
-                } => self.act_close_prepare(
-                    &mut inner,
-                    app,
-                    &ctx,
-                    &kind,
-                    tab_id.as_deref(),
-                    &docs,
-                ),
+                BrowserAction::ClosePrepare { kind, tab_id, docs } => {
+                    self.act_close_prepare(&mut inner, app, &ctx, &kind, tab_id.as_deref(), &docs)
+                }
                 BrowserAction::CloseCommit {
                     operation_id,
                     decisions,
@@ -285,7 +285,9 @@ impl BrowserService {
                     query.as_deref(),
                     site.as_deref(),
                 ),
-                BrowserAction::HistoryRemove { id } => self.act_history_remove(&mut inner, &ctx, &id),
+                BrowserAction::HistoryRemove { id } => {
+                    self.act_history_remove(&mut inner, &ctx, &id)
+                }
                 BrowserAction::HistoryClear {
                     clear_restore,
                     clear_site_data,
@@ -350,8 +352,7 @@ impl BrowserService {
                             })),
                         })
                     } else {
-                        let mut conflict =
-                            BrowserApplyResult::conflict(inner.session.revision);
+                        let mut conflict = BrowserApplyResult::conflict(inner.session.revision);
                         conflict.result = Some(serde_json::json!({
                             "preferences": result.preferences,
                         }));
@@ -360,7 +361,10 @@ impl BrowserService {
                 }
                 BrowserAction::NetworkRead => {
                     let value = Self::network_read_locked(&inner, db)?;
-                    Ok(BrowserApplyResult::with_result(inner.session.revision, value))
+                    Ok(BrowserApplyResult::with_result(
+                        inner.session.revision,
+                        value,
+                    ))
                 }
                 BrowserAction::NetworkWrite {
                     network,
@@ -387,9 +391,7 @@ impl BrowserService {
                     tab_ids,
                     target,
                     docs,
-                } => {
-                    self.act_transfer_prepare(&mut inner, app, &ctx, &tab_ids, &target, &docs)
-                }
+                } => self.act_transfer_prepare(&mut inner, app, &ctx, &tab_ids, &target, &docs),
                 BrowserAction::TransferReady { transfer_id } => {
                     self.act_transfer_ready(&mut inner, app, &ctx, &transfer_id)
                 }
@@ -399,13 +401,9 @@ impl BrowserService {
                 BrowserAction::TransferConfirm {
                     transfer_id,
                     confirmed_leave,
-                } => self.act_transfer_confirm(
-                    &mut inner,
-                    app,
-                    &ctx,
-                    &transfer_id,
-                    &confirmed_leave,
-                ),
+                } => {
+                    self.act_transfer_confirm(&mut inner, app, &ctx, &transfer_id, &confirmed_leave)
+                }
                 BrowserAction::DownloadChoose {
                     offer_id,
                     path,
@@ -422,12 +420,20 @@ impl BrowserService {
                 BrowserAction::DownloadPause { task_id } => {
                     self.act_download_simple(&mut inner, &ctx, download.as_ref(), "pause", &task_id)
                 }
-                BrowserAction::DownloadResume { task_id } => {
-                    self.act_download_simple(&mut inner, &ctx, download.as_ref(), "resume", &task_id)
-                }
-                BrowserAction::DownloadCancel { task_id } => {
-                    self.act_download_simple(&mut inner, &ctx, download.as_ref(), "cancel", &task_id)
-                }
+                BrowserAction::DownloadResume { task_id } => self.act_download_simple(
+                    &mut inner,
+                    &ctx,
+                    download.as_ref(),
+                    "resume",
+                    &task_id,
+                ),
+                BrowserAction::DownloadCancel { task_id } => self.act_download_simple(
+                    &mut inner,
+                    &ctx,
+                    download.as_ref(),
+                    "cancel",
+                    &task_id,
+                ),
                 BrowserAction::DownloadRetry { task_id } => {
                     self.act_download_simple(&mut inner, &ctx, download.as_ref(), "retry", &task_id)
                 }
@@ -438,16 +444,16 @@ impl BrowserService {
                     "removeRecord",
                     &task_id,
                 ),
-                BrowserAction::DownloadCleanup { task_id } => {
-                    self.act_download_simple(&mut inner, &ctx, download.as_ref(), "cleanup", &task_id)
-                }
-                BrowserAction::DownloadReveal { task_id } => self.act_download_reveal(
+                BrowserAction::DownloadCleanup { task_id } => self.act_download_simple(
                     &mut inner,
-                    app,
                     &ctx,
                     download.as_ref(),
+                    "cleanup",
                     &task_id,
                 ),
+                BrowserAction::DownloadReveal { task_id } => {
+                    self.act_download_reveal(&mut inner, app, &ctx, download.as_ref(), &task_id)
+                }
                 BrowserAction::DownloadAnswer {
                     decision_id,
                     choice,

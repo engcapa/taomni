@@ -1,3 +1,4 @@
+import { createdTabFields } from "./sessionCreateIntent";
 import { useCallback, useEffect } from "react";
 import { t as tr } from "../../lib/i18n";
 import { type SessionConfig } from "../../lib/ipc";
@@ -44,6 +45,7 @@ export function useMainSessionActions(context: UseMainSessionActionsContext) {
     localShell?: LocalShellSelection,
     initialCwd?: string,
     chatTabId?: string,
+    source?: SessionConfig,
   ): Promise<LocalLaunchOutcome> => {
     // UUID-based tab id: callers of the structured launch outcome correlate
     // by tab id, so same-millisecond ids must never collide.
@@ -58,6 +60,7 @@ export function useMainSessionActions(context: UseMainSessionActionsContext) {
         .map((tab) => tab.title),
     );
     layout.addTab({
+      ...createdTabFields(source, id),
       id,
       ...(chatTabId?.trim() ? { chatTabId: chatTabId.trim() } : {}),
       type: "terminal",

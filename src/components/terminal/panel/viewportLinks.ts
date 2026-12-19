@@ -1,3 +1,5 @@
+import { parseViewportTargets, type ViewportTarget } from "./viewportTargetParser";
+import { getAppPlatform } from "../../../lib/runtime";
 import type { Terminal } from "@xterm/xterm";
 import { parseFilePathLink } from "../../../lib/filePathLinks";
 
@@ -30,22 +32,24 @@ export function terminalTarget(value: string, cwd: string | null, remote: boolea
   return { text, path, kind: /[\\/]$/.test(text) ? "directory" : "path" };
 }
 
-/** Snapshot only visible buffer rows, joining soft wraps but never crossing a hard newline. */
-export function viewportLinks(term: Terminal, cwd: string | null, remote: boolean): ViewportLink[] {
+/** Only the wrap flag of the first row below the viewport is inspected. */
+export function viewportLinks(term: Terminal, cwd: string | null, remote: boolean, wsl = false): ViewportTarget[] {
   const buffer = term.buffer.active;
+  const start = buffer.viewportY;
   const lines: string[] = [];
-  for (let y = buffer.viewportY; y < buffer.viewportY + term.rows; y++) {
-    const row = buffer.getLine(y);
-    if (!row) break;
-    if (row.isWrapped && lines.length) lines[lines.length - 1] += row.translateToString(true);
-    else lines.push(row.translateToString(true));
-  }
-  const found = new Map<string, ViewportLink>();
-  for (const line of lines) {
-    for (const token of line.matchAll(/"[^"]+"|'[^']+'|https?:\/\/[^\s<>"']+|[^\s<>"'()\[\]{},;]+/gi)) {
-      const link = terminalTarget(token[0].replace(/[.,;，。)]+$/, ""), cwd, remote);
-      if (link) found.set(JSON.stringify([link.path, link.line]), link);
+  let current = "";
+  let truncated = false;
+  let row = buffer.getLine(start);
+  for (let y = start; row && y < start + term.rows; y++) {
+    if (y === start && row.isWrapped) truncated = true;
+    const next = buffer.getLine(y + 1);
+    if (!truncated) current += row.translateToString(!next?.isWrapped);
+    if (!next?.isWrapped) {
+      if (current) lines.push(current);
+      current = "";
+      truncated = false;
     }
+    row = next;
   }
-  return [...found.values()];
+  return parseViewportTargets(lines, { cwd, remote, platform: getAppPlatform(), wsl });
 }

@@ -1,4 +1,5 @@
 import "./tests/sessionEditor/harness";
+import { registerSessionCreationCases } from "./tests/sessionEditor/creation.cases";
 import { registerSessionCapabilityCases } from "./tests/sessionEditor/capability.cases";
 import { registerSessionDefaultCases } from "./tests/sessionEditor/defaults.cases";
 import { cleanup } from "@testing-library/react";
@@ -73,6 +74,7 @@ describe("SessionEditor SSH settings tabs", { timeout: 15_000 }, () => {
     setLocale("en");
     cleanup();
   });
+  registerSessionCreationCases();
   registerSessionEditorClipboard1Cases();
   registerSessionCapabilityCases();
   registerSessionDefaultCases();

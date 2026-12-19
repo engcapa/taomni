@@ -86,6 +86,30 @@ async function openPanel() {
 }
 
 describe("BrowserSettingsPanel", () => {
+  it.each(["en", "zh-CN"] as const)("renders translated browser settings in %s", async (locale) => {
+    setLocale(locale);
+    await openPanel();
+    expect(document.body.textContent).not.toContain("browserSettings.");
+    expect(screen.getByTestId("browser-proxy-mode")).toHaveAccessibleName(
+      locale === "en" ? "Connection mode" : "连接方式",
+    );
+  });
+
+  it("defaults web traffic to direct and preserves both independent proxy configurations", async () => {
+    await openPanel();
+    const mode = screen.getByTestId("browser-proxy-mode");
+    expect(mode).toHaveValue("none");
+    expect(within(mode).getAllByRole("option").map((option) => option.getAttribute("value")))
+      .toEqual(["none", "app", "custom"]);
+    expect(screen.getByTestId("browser-local-html-proxy-mode")).toHaveValue("app");
+    fireEvent.change(mode, { target: { value: "app" } });
+    await screen.findByTestId("browser-proxy-app-hint");
+    expect(browserIpc.write).toHaveBeenCalledWith(4, expect.objectContaining({
+      network: expect.objectContaining({ mode: "app" }),
+      localHtml: defaultBrowserPreferences().localHtml,
+    }));
+  });
+
   it("shows loading and load failure with an explicit retry", async () => {
     browserIpc.read.mockRejectedValueOnce(new Error("preferences unavailable"));
     renderPanel();
@@ -217,6 +241,12 @@ describe("BrowserSettingsPanel", () => {
     })));
     await waitFor(() => expect(screen.queryByTestId("browser-proxy-modal")).toBeNull());
     expect(screen.getByTestId("browser-proxy-custom-summary")).toHaveTextContent("Custom proxy configured");
+    const mode = screen.getByTestId("browser-proxy-mode");
+    fireEvent.change(mode, { target: { value: "app" } });
+    await screen.findByTestId("browser-proxy-app-hint");
+    fireEvent.change(mode, { target: { value: "custom" } });
+    expect(await screen.findByTestId("browser-proxy-custom-summary")).toHaveTextContent("Custom proxy configured");
+    expect(useBrowserPreferencesStore.getState().confirmed?.network.custom.host).toBe("proxy.example");
   });
 
   it("protects unsaved proxy edits when closing the modal", async () => {

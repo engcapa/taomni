@@ -1,0 +1,61 @@
+# 设计稿，未注册。实施后对照 ../test-cases.md 复核控件、夹具和断言。
+id: TC-SESSION-CREATE-001
+title: 仅创建不连接，创建并打开只在主窗口启动本次会话
+modes: [browser, native]
+covers: [F6.2, F6.3, F2.2]
+fixtures: [reset_db]
+tags: [p0, regression]
+ui_standard: [UI-BTN-05, UI-DLG-09, UI-WIN-01]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-session-create-001
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="sidebar"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-shell"]'
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: qa-save-only}
+- set_check: {selector: '[data-testid="session-auto-connect"]', checked: false}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="qa-save-only"]'
+- assert_count: {selector: '[data-testid="terminal-pane"]', equal: 0}
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="sidebar"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-shell"]'
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: qa-placement}
+- set_check: {selector: '[data-testid="session-auto-connect"]', checked: false}
+- set_check: {selector: '[data-testid="session-open-new-window"]', checked: true}
+- click: '[data-testid="session-create-open"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="qa-placement"]'
+- assert_count: {selector: '[data-testid="session-tree-item"][data-session-name="qa-placement"]', equal: 1}
+- assert_not_visible: '[data-testid="session-editor"]'
+- wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"]'
+- assert_visible: '[data-testid="sidebar"]'
+- assert_count: {selector: '[data-testid="terminal-pane"]', equal: 1}
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: V-10
+    requirement: 仅创建不连接，创建并打开只在主窗口启动本次会话
+    ui_standard: [UI-BTN-05, UI-DLG-09, UI-WIN-01]
+    actions: [3, 5, 7, 8, 9, 10, 11, 14, 16, 18, 19, 20, 21, 22, 23]
+    checkpoints:
+    - {step: 12, expectation: "已保存第一条会话"}
+    - {step: 13, expectation: "仅创建没有发起连接"}
+    - {step: 24, expectation: "主窗口会话树出现新条目"}
+    - {step: 25, expectation: "没有重复创建"}
+    - {step: 26, expectation: "提交完成，编辑器关闭"}
+    - {step: 27, expectation: "本次打开覆盖长期偏好，主窗口出现终端"}
+    - {step: 28, expectation: "当前仍在主窗口"}
+    - {step: 29, expectation: "本次只打开一个终端"}
+    results: [12, 13, 24, 25, 26, 27, 28, 29]
+  visual:
+  - {check: 界面和焦点, method: manual, reason: 核对长按钮、保存提示、等待状态和焦点归属。}
+  native:
+  - {check: 桌面边界, method: automated, reason: 验证主窗口拥有一个真实终端，独立窗口路径另测。}

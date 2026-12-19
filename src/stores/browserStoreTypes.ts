@@ -2,6 +2,7 @@ export interface BrowserNoticeItem {
   id: string;
   code: string;
   detailId?: string;
+  origin?: string;
   tabId?: string;
   action?: string;
   createdAt: number;

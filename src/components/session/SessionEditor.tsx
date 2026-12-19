@@ -18,9 +18,10 @@ interface SessionEditorProps {
    */
   initialProto?: string;
   onClose: () => void;
+  onCreated?: import("./editor/useSessionSave").CreatedSessionHandler;
 }
 
-export function SessionEditor({ session, defaultGroupPath = null, initialProto, onClose }: SessionEditorProps) {
+export function SessionEditor({ session, defaultGroupPath = null, initialProto, onClose, onCreated }: SessionEditorProps) {
   const form = useSessionEditorState({
     session,
     initialProto,
@@ -30,12 +31,14 @@ export function SessionEditor({ session, defaultGroupPath = null, initialProto, 
     form,
     session,
     onClose,
+    onCreated,
     defaultGroupPath,
   });
+  const cancel = () => { if (!actions.locked()) onClose(); };
   const navigation = useSessionEditorNavigation({
     form,
     actions,
-    onClose,
+    onClose: cancel,
   });
 
   const shortcuts = getShortcutSuffixes();
@@ -43,7 +46,7 @@ export function SessionEditor({ session, defaultGroupPath = null, initialProto, 
   return <SessionEditorView
     navigation={navigation}
     form={form}
-    onClose={onClose}
+    onClose={cancel}
     actions={actions}
     session={session}
     shortcuts={shortcuts}

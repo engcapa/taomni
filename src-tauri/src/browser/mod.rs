@@ -21,6 +21,8 @@ pub mod network;
 pub mod paths;
 pub mod platform;
 pub mod policy;
+#[cfg(windows)]
+mod popup;
 pub mod preferences;
 pub mod service;
 pub mod service_prefs;

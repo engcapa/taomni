@@ -1,3 +1,4 @@
+import { queuedCreation, type CreatePlacement } from "./sessionCreateIntent";
 import { useBookmarkConnections } from "./useBookmarkConnections";
 import { useCallback } from "react";
 import { t as tr } from "../../lib/i18n";
@@ -22,6 +23,11 @@ export function useMainConnectionActions(context: UseMainConnectionActionsContex
     layout.connectQueueRef.current.push({ session });
     workspaceOpening.continueConnectQueue();
   }, [workspaceOpening.continueConnectQueue]);
+
+  const handleCreatedSession = useCallback((session: SessionConfig, request: CreatePlacement) => {
+    layout.connectQueueRef.current.push({ session: queuedCreation(session, request) });
+    workspaceOpening.continueConnectQueue();
+  }, [layout.connectQueueRef, workspaceOpening.continueConnectQueue]);
 
   const handleConnectSessions = useCallback((targets: SessionConfig[]) => {
     const seen = new Set<string>();
@@ -75,6 +81,7 @@ export function useMainConnectionActions(context: UseMainConnectionActionsContex
   return {
     handleQuickConnect,
     handleConnectSession,
+    handleCreatedSession,
     handleConnectSessions,
     handleRevealRecentSession,
     handleAuthSubmit,

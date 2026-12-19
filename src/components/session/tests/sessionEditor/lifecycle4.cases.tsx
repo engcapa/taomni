@@ -52,7 +52,7 @@ export function registerSessionEditorLifecycle4Cases() {
     await user.click(screen.getByTestId("mail-oauth-connect"));
     await waitFor(() => expect(screen.getByText("OAuth2 connected.")).toBeInTheDocument());
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(ipcMocks.vaultPut).toHaveBeenCalledWith(
@@ -161,7 +161,7 @@ export function registerSessionEditorLifecycle4Cases() {
     const systemTheme = await screen.findByTestId("mail-theme-select");
     expect(systemTheme).toHaveTextContent("Match app theme");
 
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByTestId("session-save"));
 
     expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
     const savedConfig = ipcMocks.saveSession.mock.calls[0][0];

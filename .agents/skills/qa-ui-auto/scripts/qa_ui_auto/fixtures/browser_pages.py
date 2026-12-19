@@ -99,6 +99,10 @@ TARGET_RECTS: dict[str, dict[str, tuple[int, int]]] = {
         "range-416": (276, 242),
         "range-ignore": (276, 286),
     },
+    "/new-window": {
+        "same": (16, 66), "blank": (16, 110), "post": (16, 154), "timer": (16, 198),
+        "script": (16, 242), "form": (16, 286), "external": (276, 66),
+    },
     "/one-time": {"onetime-download": (16, 66)},
     "/export": {"post-export": (16, 66)},
     "/guard": {"guard-input": (16, 242)},
@@ -120,6 +124,11 @@ def click_targets() -> dict[str, dict[str, dict[str, int]]]:
 
 PAGES: dict[str, tuple[str, str, str]] = {
     "/": ("Browser QA Home", "Browser QA Home", "browser-site-home"),
+    "/new-window": ("Source Window", "Source Window", "browser-site-window"),
+    "/new-timer": ("Timed Window", "Timer", "browser-site-timer"),
+    "/new-script": ("Authorizing", "Opener", "browser-site-script"),
+    "/same-page": ("Same Page", "Same Page", "browser-site-same"),
+    "/new-destination": ("Checking destination", "Destination", "browser-site-destination"),
     "/a": ("Page A", "Page A", "browser-site-page-a"),
     "/b": ("Page B", "Page B", "browser-site-page-b"),
     "/docs": ("Docs", "Docs", "browser-site-docs"),
@@ -188,6 +197,8 @@ def _page_rects(page: str) -> dict[str, tuple[int, int]]:
             },
         }[page]
         return {testid: TARGET_RECTS[page][name] for testid, name in mapping.items()}
+    if page == "/new-window":
+        return TARGET_RECTS[page]
     if page == "/one-time":
         return {"browser-site-link-onetime": TARGET_RECTS["/one-time"]["onetime-download"]}
     if page == "/export":
@@ -351,7 +362,45 @@ def page(path: str, origin: str, nonce: str) -> str:
         anchors = ""
         script = ""
         extra = ""
-        if route == "/a":
+        if route == "/new-window":
+            anchors = (
+                _anchor("same", "/same-page", "Navigate here")
+                + _anchor("blank", "new-destination?order=1&next=2#part", "New tab", blank=True)
+                + _anchor("external", "mailto:qa@example.invalid", "Email", blank=True)
+            )
+            extra = (
+                '<form action="/new-post" method="post" target="_blank">'
+                '<input type="hidden" name="intent" value="confirm">'
+                '<button data-click data-testid="post">POST</button></form>'
+                '<button data-click data-testid="timer" id="timer">Timer</button>'
+                '<button data-click data-testid="script" id="script">Opener</button>'
+                '<form action="/new-form" method="get" target="named">'
+                '<button data-click data-testid="form">Named form</button></form>'
+            )
+            script = (
+                "document.cookie='qa_window=shared; path=/; SameSite=Lax';"
+                # WebView2 can suspend the opener while the host is deciding.
+                "document.getElementById('timer').onclick=()=>setTimeout(async()=>{"
+                "await fetch('/timer-attempt',{cache:'no-store'});window.open('/new-timer','_blank');},6000);"
+                "window.addEventListener('message',e=>{if(e.origin===location.origin && e.data==='authorized')"
+                "document.title='Authorized Source';});"
+                "document.getElementById('script').onclick=()=>{"
+                "window.open('/new-script','named');fetch('/script-attempt',{cache:'no-store'});};"
+            )
+        elif route == "/new-script":
+            script = (
+                "if(window.opener && !window.ipc && !window.__TAURI_INTERNALS__){"
+                "window.opener.postMessage('authorized',location.origin);"
+                "setTimeout(()=>window.close(),500);}"
+            )
+        elif route == "/new-destination":
+            script = (
+                "const ok=!window.opener && location.hash==='#part' && location.search==='?order=1&next=2'"
+                " && document.cookie.split('; ').includes('qa_window=shared')"
+                " && !window.__TAURI_INTERNALS__ && !window.ipc;"
+                "document.title=ok?'New Destination':'Isolation or URL mismatch';"
+            )
+        elif route == "/a":
             anchors = _anchor("browser-site-link-b", "/b", "Go to B")
         elif route == "/b":
             anchors = _anchor("browser-site-link-a", "/a", "Go to A")

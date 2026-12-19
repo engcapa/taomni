@@ -102,6 +102,7 @@ export function useTerminalLifecycle(context: UseTerminalLifecycleContext) {
     sftpToggle,
     explorerToggle,
     remoteCwd: sftpToggle ? panel.latestCwdRef : undefined,
+    wsl: !!localShell?.id.match(/^wsl:.+/i),
     localCwd: panel.isLocal ? panel.latestCwdRef : undefined,
     gitState: interaction.gitState,
     increaseFontSize: commands.increaseFontSize,

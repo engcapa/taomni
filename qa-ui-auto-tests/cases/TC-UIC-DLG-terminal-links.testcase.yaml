@@ -40,11 +40,11 @@ steps:
     min_width: 1
     min_height: 1
     viewport_margin: 0
-- assert_focus_on: '[data-testid="terminal-links-first"]'
+- assert_focus_on: '[data-testid="terminal-links-search"]'
 - press: Shift+Tab
 - assert_focus_on: '[data-testid="terminal-links-close"]'
 - press: Tab
-- assert_focus_on: '[data-testid="terminal-links-first"]'
+- assert_focus_on: '[data-testid="terminal-links-search"]'
 - press: Escape
 - assert_not_visible: '[data-testid="terminal-links-dialog"]'
 - assert_focus_on: '[data-testid="terminal-input"]'

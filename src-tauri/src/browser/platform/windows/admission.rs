@@ -3,9 +3,9 @@
 //! Keeps the security-relevant classifications in one place so `view.rs`
 //! handlers only translate COM arguments and emit events.
 
-use crate::browser::platform::decide::{
-    self, LoadFailureKind, NewWindowAction, NewWindowVerdict, WindowNavType,
-};
+use crate::browser::platform::decide::LoadFailureKind;
+#[cfg(test)]
+use crate::browser::platform::decide::{self, NewWindowAction, NewWindowVerdict, WindowNavType};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
     COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE,
@@ -105,12 +105,9 @@ pub(super) fn is_page_crash(kind: COREWEBVIEW2_PROCESS_FAILED_KIND) -> bool {
         || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
 }
 
-/// WebView2 exposes neither the request method nor the navigation type for
-/// `NewWindowRequested`. A user gesture only proves that the user acted; it
-/// cannot prove a GET link (a cross-window form/POST looks identical). Popups
-/// are therefore blocked: without a gesture as `popup`, with a gesture as
-/// `unknown-method` (mapped to the same return-to-system-browser notice), never
-/// inferred as GET.
+/// Guard the independent URL replay policy even though WebView2 now
+/// hands off navigation directly. A gesture still cannot justify a GET.
+#[cfg(test)]
 pub(super) fn classify_popup(uri: &str, user_initiated: bool) -> NewWindowVerdict {
     let action = NewWindowAction {
         uri: uri.to_string(),

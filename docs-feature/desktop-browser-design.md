@@ -205,7 +205,7 @@
 
 ### 6.2 统一出口
 
-- 复用 [ReferenceRateNetworkSettings](../src/components/plugins/ReferenceRateNetworkSettings.tsx) 的 `createModuleNetworkStore` 与 `AppProxyPanel` 组合，抽出可注入网络操作的宿主控件。默认 `app` 跟随设置，`custom` 只改浏览器持久配置，`none` 绕过系统和环境代理。将 `ModuleNetworkConfig` 和 `plugin::network::resolve` 的通用解析逻辑提取为中立服务，模块与浏览器分开读写各自配置，共用 [resolve_strict_with_db](../src-tauri/src/proxy/mod.rs)，支持手工与会话代理，密码只用 Vault 引用。用户可测试、重试和恢复默认。
+- 复用 [ReferenceRateNetworkSettings](../src/components/plugins/ReferenceRateNetworkSettings.tsx) 的 `createModuleNetworkStore` 与 `AppProxyPanel` 组合，抽出可注入网络操作的宿主控件。新建网页配置默认 `none`，保留已有有效配置，`app` 跟随设置，`custom` 只改浏览器持久配置，`none` 绕过系统和环境代理。将 `ModuleNetworkConfig` 和 `plugin::network::resolve` 的通用解析逻辑提取为中立服务，模块与浏览器分开读写各自配置，共用 [resolve_strict_with_db](../src-tauri/src/proxy/mod.rs)，支持手工与会话代理，密码只用 Vault 引用。用户可测试、重试和恢复默认。
 - 首次访问、恢复、续传、应用网络配置变化时向 Core 获取有效路由。网页、子资源、重定向、搜索、WebSocket、后台请求和下载遵从同一选择。显式代理使用引擎代理接口或受限的本机转发适配处理 HTTP CONNECT / SOCKS5 和鉴权。转发仅限当前用户的临时授权连接，无公开监听、无 TLS 解密，关闭时销毁。不能阻止代理绕行、未经授权使用或旁路网络时，禁用相关能力或阻止本次访问。
 - 直连必须显式关掉引擎系统代理和下载客户端自动代理。当前配置缺凭据、Vault 锁定、代理失败时停止、保留输入并提供「检查代理」「重试」。不自动改直连或打开外部浏览器。显式外部打开提示使用系统浏览器自己的网络与登录状态。
 - 切换时先阻止旧出口新请求，冻结后台工作并暂停下载。需要重建引擎环境时提示会影响的窗口与表单，浏览器内取消保留原设置。全局设置已变化则保持阻断直至适用新策略。新路由就绪后才恢复允许的请求，进程退出清理旧环境和网络连接。

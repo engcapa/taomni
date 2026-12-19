@@ -2,8 +2,8 @@
 //!
 //! Every handler re-validates its input before emitting a `DriverEvent` and
 //! records the tab identity directly; no event trusts a stale tab id. The
-//! engine is always cancelled on blocked navigations, permission prompts,
-//! downloads and new-window requests so it never performs the action itself.
+//! engine cannot open an unmanaged window. Approved navigation is handed off
+//! to a managed view with the original request intact.
 
 use super::super::decide::{self, NavigationVerdict};
 use super::admission;
@@ -18,9 +18,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     DocumentTitleChangedEventHandler, DownloadStartingEventHandler, HistoryChangedEventHandler,
     NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
-    SourceChangedEventHandler, WebResourceRequestedEventHandler,
-    WebResourceResponseReceivedEventHandler,
+    PermissionRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
+    WebResourceRequestedEventHandler, WebResourceResponseReceivedEventHandler,
 };
 use windows::Win32::System::Com::IStream;
 use windows::core::{Interface, PWSTR, w};
@@ -38,7 +37,9 @@ fn webview_source(webview: &ICoreWebView2) -> String {
     take_uri(|ptr| unsafe { webview.Source(ptr) })
 }
 
-fn bool_arg(getter: impl FnOnce(*mut windows::core::BOOL) -> windows::core::Result<()>) -> bool {
+pub(super) fn bool_arg(
+    getter: impl FnOnce(*mut windows::core::BOOL) -> windows::core::Result<()>,
+) -> bool {
     let mut value = windows::core::BOOL::default();
     if getter(&mut value).is_ok() {
         value.as_bool()
@@ -101,13 +102,22 @@ pub(super) fn attach_handlers(
                         }
                         match decide::classify_navigation_url(&uri) {
                             NavigationVerdict::Allow => {
+                                super::popup::invalidate(&inner, &tab);
                                 let (method, gesture, redirect) =
                                     state::with_view(inner.id, &tab, |entry| {
                                         let pending = entry.runtime.pending_nav.take();
+                                        let popup = pending.is_none()
+                                            && entry.runtime.popup_document.is_some();
+                                        if is_redirect || pending.is_some() {
+                                            entry.runtime.popup_document = None;
+                                        }
                                         entry.runtime.failed_load = false;
                                         entry.runtime.blocked_nav = false;
                                         (
-                                            pending.as_ref().and_then(|p| p.method.clone()),
+                                            pending
+                                                .as_ref()
+                                                .and_then(|p| p.method.clone())
+                                                .or_else(|| popup.then(|| "UNKNOWN".into())),
                                             pending
                                                 .as_ref()
                                                 .map(|p| p.user_gesture)
@@ -135,6 +145,7 @@ pub(super) fn attach_handlers(
                                 }
                             }
                             NavigationVerdict::AllowBlank => {
+                                super::popup::invalidate(&inner, &tab);
                                 if let Some(entry) = state::with_view(inner.id, &tab, |entry| {
                                     entry.runtime.pending_nav = None;
                                     entry.runtime.blocked_nav = false;
@@ -150,7 +161,10 @@ pub(super) fn attach_handlers(
                                 }) {
                                     let _ = entry;
                                 }
-                                if !is_redirect {
+                                if !is_redirect
+                                    && !(user_initiated
+                                        && super::popup::external(&inner, &tab, &uri))
+                                {
                                     inner.emit(DriverEvent::ExternalProtocol {
                                         tab_id: tab.clone(),
                                         scheme,
@@ -240,6 +254,9 @@ pub(super) fn attach_handlers(
                             return Ok(());
                         };
                         let uri = webview_source(&webview);
+                        state::with_view(source_inner.id, &source_tab, |v| {
+                            v.runtime.popup_document = None
+                        });
                         if let Ok(url) = decide::validate_target_url(&uri) {
                             state::with_view(source_inner.id, &source_tab, |entry| {
                                 entry.runtime.uri = url.clone();
@@ -393,6 +410,7 @@ pub(super) fn attach_handlers(
                         state::with_view(inner.id, &tab, |entry| {
                             entry.runtime.crashed = true;
                         });
+                        super::popup::invalidate(&inner, &tab);
                         if let Some(webview) = webview {
                             let _ = unsafe { webview.Stop() };
                         }
@@ -434,66 +452,7 @@ pub(super) fn attach_handlers(
         }
     }
 
-    // --- New-window admission: never let WebView2 create its own window ---
-    {
-        let inner = inner.clone();
-        let tab = tab.to_string();
-        unsafe {
-            webview
-                .add_NewWindowRequested(
-                    &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
-                        let Some(args) = args else {
-                            return Ok(());
-                        };
-                        // Always suppress the engine window; Core owns tabs.
-                        let _ = args.SetHandled(true);
-                        let uri = take_uri(|ptr| args.Uri(ptr));
-                        let user_initiated = bool_arg(|ptr| args.IsUserInitiated(ptr));
-                        if inner.is_blocked() || !inner.route_configured() {
-                            inner.emit(DriverEvent::NewWindowBlocked {
-                                tab_id: tab.clone(),
-                                url: uri,
-                                reason: "network-blocked".to_string(),
-                            });
-                            return Ok(());
-                        }
-                        match admission::classify_popup(&uri, user_initiated) {
-                            decide::NewWindowVerdict::Request {
-                                url,
-                                method,
-                                user_gesture,
-                            } => {
-                                inner.emit(DriverEvent::NewWindowRequest {
-                                    tab_id: tab.clone(),
-                                    url,
-                                    method,
-                                    user_gesture,
-                                    // The engine exposes no opener object; the tab
-                                    // is admitted without cross-window scripting.
-                                    opener: false,
-                                });
-                            }
-                            decide::NewWindowVerdict::External { scheme } => {
-                                inner.emit(DriverEvent::ExternalProtocol {
-                                    tab_id: tab.clone(),
-                                    scheme,
-                                });
-                            }
-                            decide::NewWindowVerdict::Blocked { url, reason } => {
-                                inner.emit(DriverEvent::NewWindowBlocked {
-                                    tab_id: tab.clone(),
-                                    url,
-                                    reason: reason.to_string(),
-                                });
-                            }
-                        }
-                        Ok(())
-                    })),
-                    &mut token,
-                )
-                .map_err(|_| BrowserError::unavailable("new-window"))?;
-        }
-    }
+    super::popup::attach(webview, inner, tab)?;
 
     // --- Resource observations for download identity evidence ---------------
     //
@@ -573,6 +532,7 @@ pub(super) fn attach_handlers(
                             return Ok(());
                         };
                         downloads::record_request(&tab, &request);
+                        super::popup::observe_first_document(&inner, &tab, &args, &request);
                         let uri = take_uri(|ptr| request.Uri(ptr));
                         let Ok(parsed) = url::Url::parse(&uri) else {
                             return Ok(());
