@@ -86,7 +86,7 @@ const HYPERLINK_THEME = EditorView.theme({
 });
 
 function isGotoModifier(event: MouseEvent | KeyboardEvent): boolean {
-  return event.ctrlKey || event.metaKey;
+  return (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
 }
 
 type HyperlinkPlugin = PluginValue & {

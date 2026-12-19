@@ -20988,6 +20988,9 @@ controls:
   - id: notepad-menu-edit
     selector: '[data-testid="notepad-menu-edit"]'
     kind: interactive
+  - id: notepad-menu-item-edit-copy
+    selector: '[data-testid="notepad-menu-item-edit.copy"]'
+    kind: interactive
   - id: notepad-menu-item-edit-paste
     selector: '[data-testid="notepad-menu-item-edit.paste"]'
     kind: interactive

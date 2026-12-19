@@ -131,4 +131,26 @@ describe("notepad clipboard commands", () => {
     expect(clipboardMocks.writeText).not.toHaveBeenCalled();
     expect(dispatches).toHaveLength(0);
   });
+
+  it("copies and cuts every rectangular selection range instead of only the main line", async () => {
+    // Doc: "abcd\nefgh\nijkl" -> select columns 1..3 on all 3 rows, with mainIndex 0 (first line)
+    // matching CodeMirror's default rectangleSelectionStyle result.
+    const selections = EditorSelection.create([
+      EditorSelection.range(1, 3),
+      EditorSelection.range(6, 8),
+      EditorSelection.range(11, 13),
+    ], 0);
+    const { view, content, dispatches } = makeView("abcd\nefgh\nijkl", selections);
+    const { ctx } = makeContext(view);
+
+    await execute(ctx, "edit.copy");
+    expect(clipboardMocks.writeText).toHaveBeenCalledWith("bc\nfg\njk");
+    expect(useNotepadStore.getState().clipboardHistory[0]).toBe("bc\nfg\njk");
+
+    clipboardMocks.writeText.mockReset().mockResolvedValue(undefined);
+    await execute(ctx, "edit.cut");
+    expect(clipboardMocks.writeText).toHaveBeenCalledWith("bc\nfg\njk");
+    expect(content()).toBe("ad\neh\nil");
+    expect(dispatches).toHaveLength(1);
+  });
 });

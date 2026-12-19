@@ -4,9 +4,10 @@ import { bracketMatching, foldGutter, indentOnInput, indentUnit } from "@codemir
 import { search } from "@codemirror/search";
 import { EditorState, Text, Transaction, type Compartment, type Extension, type StateEffect } from "@codemirror/state";
 import type { KeyBinding } from "@codemirror/view";
-import { crosshairCursor, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, rectangularSelection } from "@codemirror/view";
+import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import { codeViewExtensions } from "../../../../lib/codeViewTheme";
+import { createColumnSelectionExtensions } from "../../../../lib/editor/columnSelection";
 import { createCoverageEditorChrome } from "../coverageEditorChrome";
 import { type DebugBreakpointMarker } from "../debugEditorChrome";
 import { editorAppearanceExtension } from "../editorAppearanceExtension";
@@ -315,15 +316,10 @@ export function useEditorViewLifetime(context: UseEditorViewLifetimeContext) {
         highlightActiveLineGutter(),
         EditorState.allowMultipleSelections.of(true),
         drawSelection(),
-        rectangularSelection({
-          eventFilter: (event) =>
-            event.button === 0 && (
-              editor.columnSelectionModeRef.current
-              || event.altKey
-              || (event.ctrlKey && event.shiftKey)
-            ),
+        ...createColumnSelectionExtensions({
+          isColumnModeActive: () => editor.columnSelectionModeRef.current,
+          includeKeyboard: false,
         }),
-        crosshairCursor(),
         ...(owner && sharedFileKey ? [] : [history()]),
         // §8.19.8 treeRevision source for semantic-edit evidence envelopes.
         treeRevisionField,

@@ -1,65 +1,15 @@
-import { EditorSelection, type Extension, type Text } from "@codemirror/state";
-import { crosshairCursor, EditorView, keymap, rectangularSelection } from "@codemirror/view";
+import { type Extension } from "@codemirror/state";
+import { type EditorView } from "@codemirror/view";
+import {
+  buildRectangularSelection,
+  createColumnSelectionExtensions,
+} from "../../editor/columnSelection";
 import { formatColumnCell, type ColumnInsertSpec } from "../transforms/column";
 
-export function buildRectangularSelection(
-  doc: Text,
-  anchorLineIdx: number,
-  anchorCol: number,
-  headLineIdx: number,
-  headCol: number,
-): EditorSelection {
-  const startLine = Math.max(1, Math.min(anchorLineIdx, headLineIdx));
-  const endLine = Math.min(doc.lines, Math.max(anchorLineIdx, headLineIdx));
-  const minCol = Math.max(0, Math.min(anchorCol, headCol));
-  const maxCol = Math.max(0, Math.max(anchorCol, headCol));
-
-  const ranges = [];
-  for (let ln = startLine; ln <= endLine; ln += 1) {
-    const line = doc.line(ln);
-    const from = Math.min(line.to, line.from + minCol);
-    const to = Math.min(line.to, line.from + maxCol);
-    ranges.push(EditorSelection.range(from, to));
-  }
-  return EditorSelection.create(ranges, headLineIdx >= anchorLineIdx ? ranges.length - 1 : 0);
-}
-
-function stepColumnSelection(view: EditorView, dLine: number, dCol: number): boolean {
-  const { doc, selection } = view.state;
-  const ranges = selection.ranges;
-  const first = ranges[0];
-  const last = ranges[ranges.length - 1];
-  const primary = selection.main;
-  const headAtBottom = primary === last && (ranges.length === 1 || primary.head >= first.head);
-
-  const anchorRange = headAtBottom ? first : last;
-  const anchorLine = doc.lineAt(anchorRange.anchor).number;
-  const anchorCol = anchorRange.anchor - doc.line(anchorLine).from;
-
-  const headLine = doc.lineAt(primary.head).number;
-  const headCol = primary.head - doc.line(headLine).from;
-
-  const nextHeadLine = Math.max(1, Math.min(doc.lines, headLine + dLine));
-  const nextHeadCol = Math.max(0, headCol + dCol);
-
-  view.dispatch({
-    selection: buildRectangularSelection(doc, anchorLine, anchorCol, nextHeadLine, nextHeadCol),
-    scrollIntoView: true,
-  });
-  return true;
-}
+export { buildRectangularSelection };
 
 export function createColumnSelectionExtension(): Extension {
-  return [
-    rectangularSelection(),
-    crosshairCursor(),
-    keymap.of([
-      { key: "Alt-Shift-ArrowDown", run: (v) => stepColumnSelection(v, 1, 0) },
-      { key: "Alt-Shift-ArrowUp", run: (v) => stepColumnSelection(v, -1, 0) },
-      { key: "Alt-Shift-ArrowRight", run: (v) => stepColumnSelection(v, 0, 1) },
-      { key: "Alt-Shift-ArrowLeft", run: (v) => stepColumnSelection(v, 0, -1) },
-    ]),
-  ];
+  return createColumnSelectionExtensions({ includeKeyboard: true });
 }
 
 /**

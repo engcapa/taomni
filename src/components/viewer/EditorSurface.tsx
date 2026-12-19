@@ -84,7 +84,7 @@ export function EditorSurface({ document: current, extensions = EMPTY_EXTENSIONS
     const settings = useFileOpenPreferences.getState();
     const parts = compartments.current;
     const editor = new EditorView({ parent: host.current, state: EditorState.create({ doc: currentRef.current.content,
-      extensions: [lineNumbers(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(),
+      extensions: [EditorState.allowMultipleSelections.of(true), lineNumbers(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(),
         EditorState.transactionFilter.of((transaction) => transaction.docChanged && transaction.startState.readOnly && !external.current ? [] : transaction),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }), highlightActiveLine(), search({ top: true, createPanel: createSearchPanel }), highlightSelectionMatches(),
         keymap.of([{ key: "Mod-s", run: () => { void Promise.resolve(callbacks.current.onSave ? callbacks.current.onSave() : useDocumentStore.getState().save(currentRef.current.path)).catch(() => {}); return true; } },

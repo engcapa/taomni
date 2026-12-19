@@ -1456,6 +1456,7 @@
 - `[data-testid="notepad-context-save"]` — interactive — F-NOTEPAD-1.notepad-context-save
 - `[data-testid="notepad-context-save-as"]` — display — F-NOTEPAD-1.notepad-context-save-as
 - `[data-testid="notepad-menu-edit"]` — interactive — F-NOTEPAD-1.notepad-menu-edit
+- `[data-testid="notepad-menu-item-edit.copy"]` — interactive — F-NOTEPAD-1.notepad-menu-item-edit-copy
 - `[data-testid="notepad-menu-item-edit.paste"]` — interactive — F-NOTEPAD-1.notepad-menu-item-edit-paste
 - `[data-testid="notepad-menu-item-edit.pasteSpecial"]` — interactive — F-NOTEPAD-1.notepad-menu-item-edit-paste-special
 - `[data-testid="notepad-paste-plain"]` — interactive — F-NOTEPAD-1.notepad-paste-plain

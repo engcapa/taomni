@@ -10,6 +10,7 @@ import { eolToSpace, spacesToTabsLeading, tabsToSpaces, trimBothSpaces, trimLead
 import { isUntitledKey } from "../../../lib/openFile/pathIdentity";
 import { selectFilePath } from "../../../lib/ipc/files";
 import { readPasteText, writeText } from "../../../lib/clipboard";
+import { collectSelectedText, cutSelectionRanges } from "../../../lib/editor/columnSelection";
 import { useRecentFilesStore } from "../../../stores/app/recentFiles";
 import { useDocumentStore } from "../../../stores/documentStore";
 import { setNotepadPreferences, useNotepadPreferences } from "../../../stores/notepadPreferences";
@@ -109,21 +110,19 @@ export function createCoreCommandMap(ctx: NotepadActionContext): Record<string, 
     "edit.cut": async () => {
       const v = ctx.getActiveView();
       if (!v) return;
-      const sel = v.state.selection.main;
-      if (sel.empty) return;
-      const txt = v.state.sliceDoc(sel.from, sel.to);
+      const txt = collectSelectedText(v.state);
+      if (txt === null) return;
       useNotepadStore.getState().pushClipboardHistory(txt);
       // Write through the shared helper: the native owner is tried first and the
       // WebView Clipboard API remains the fallback (and dev/browser stub path).
       await writeText(txt).catch((error: unknown) => ctx.onError(String(error)));
-      if (!ctx.effectiveReadOnly) v.dispatch({ changes: { from: sel.from, to: sel.to, insert: "" } });
+      if (!ctx.effectiveReadOnly) cutSelectionRanges(v);
     },
     "edit.copy": async () => {
       const v = ctx.getActiveView();
       if (!v) return;
-      const sel = v.state.selection.main;
-      if (sel.empty) return;
-      const txt = v.state.sliceDoc(sel.from, sel.to);
+      const txt = collectSelectedText(v.state);
+      if (txt === null) return;
       useNotepadStore.getState().pushClipboardHistory(txt);
       await writeText(txt).catch((error: unknown) => ctx.onError(String(error)));
     },
