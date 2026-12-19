@@ -1,0 +1,73 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { BrowserNoticeStack } from "./BrowserNotice";
+import { resetBrowserStoreForTests, useBrowserStore } from "../../stores/browserStore";
+
+const apply = vi.fn();
+beforeEach(() => {
+  resetBrowserStoreForTests();
+  const source = {
+    id: "source", title: "Site", kind: "web" as const, phase: "ready" as const,
+    committedUrl: "https://example.org/page", pendingUrl: null, navId: 1, order: 0,
+    pinned: false, canGoBack: false, canGoForward: false, zoom: 1,
+  };
+  useBrowserStore.setState({
+    applyBrowserAction: apply,
+    status: "ready",
+    snapshot: { revision: 1, downloads: [], offers: [], decisions: [],
+      group: { id: "g", windowLabel: "main", activeTabId: "other",
+        tabs: [source, { ...source, id: "other", order: 1 }] } },
+  });
+});
+afterEach(() => {
+  cleanup();
+  apply.mockReset();
+  resetBrowserStoreForTests();
+});
+
+function show(action = "popup-consent") {
+  useBrowserStore.getState().pushNotice({
+    tabId: "source", detailId: "request", origin: "https://example.org",
+    code: action === "popup-consent" ? "popup-blocked" : "external-protocol", action,
+  });
+  render(<BrowserNoticeStack />);
+}
+
+describe("managed browser pop-ups", () => {
+  it.each([
+    ["browser-popup-once", "once"],
+    ["browser-popup-always", "always"],
+    ["browser-notice-dismiss", "deny"],
+  ])("answers %s once for the originating tab", async (id, decision) => {
+    apply.mockResolvedValue({ accepted: true, revision: 2 });
+    show();
+    expect(screen.getByRole("status")).toHaveTextContent("https://example.org");
+    const button = screen.getByTestId(id);
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(button);
+    expect(apply).toHaveBeenCalledExactlyOnceWith({
+      type: "popup.answer", request: "request", tabId: "source", decision,
+    }, undefined);
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("requires a fresh confirmation per external protocol request and shows errors", async () => {
+    apply.mockRejectedValue(new Error("stale request"));
+    show("protocol:mailto");
+    expect(screen.getByRole("status")).toHaveTextContent("mailto:");
+    expect(screen.queryByTestId("browser-popup-always")).toBeNull();
+    fireEvent.click(screen.getByTestId("browser-popup-once"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("expired"));
+    expect(screen.queryByTestId("browser-popup-once")).toBeNull();
+    fireEvent.click(screen.getByTestId("browser-notice-dismiss"));
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops permission prompts for closed sources", () => {
+    useBrowserStore.setState({ snapshot: null });
+    show();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(apply).not.toHaveBeenCalled();
+  });
+});

@@ -68,6 +68,31 @@ impl BrowserService {
             return;
         }
         match event {
+            #[cfg(windows)]
+            DriverEvent::Popup {
+                tab_id,
+                request,
+                origin,
+                gesture,
+                protocol,
+            } => {
+                self.popup_requested(&mut inner, &tab_id, request, origin, gesture, protocol);
+            }
+            #[cfg(windows)]
+            DriverEvent::PopupClosed { tab_id, opener } => {
+                if let Some(ctx) = super::popup::context(&inner, &tab_id) {
+                    let active = inner
+                        .session
+                        .group(&ctx.group_id)
+                        .is_some_and(|g| g.active_tab_id.as_ref() == Some(&tab_id));
+                    if self.act_close(&mut inner, None, &ctx, &tab_id).is_ok()
+                        && active
+                        && inner.session.tab(&opener).is_some_and(|tab| tab.view_ready)
+                    {
+                        let _ = self.act_select(&mut inner, None, &ctx, &opener);
+                    }
+                }
+            }
             DriverEvent::LoadStarted {
                 tab_id,
                 url,
@@ -83,7 +108,7 @@ impl BrowserService {
                     return;
                 };
                 let canonical = parsed.to_string();
-                let method_known = method.is_some();
+                let method_known = method.as_deref().is_some_and(|value| value != "UNKNOWN");
                 let method = normalize_method(method);
                 let Some((group_index, tab_index)) = inner.session.locate_tab(&tab_id) else {
                     return;

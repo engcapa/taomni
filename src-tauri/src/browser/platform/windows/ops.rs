@@ -333,6 +333,7 @@ pub(super) fn move_views_main(
         let Some(window_label) = window_label else {
             return Err(BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed"));
         };
+        super::popup::invalidate(inner, tab);
         previous.push((tab.clone(), window_label));
     }
     for (tab, old_label) in previous {
@@ -398,6 +399,7 @@ pub(super) fn move_views_main(
 }
 
 pub(super) fn destroy_view_main(inner: &Arc<PlatformInner>, tab: &str) {
+    super::popup::invalidate(inner, tab);
     let Some(entry) = state::remove_view(inner.id, tab) else {
         return;
     };
@@ -422,6 +424,7 @@ pub(super) fn destroy_view_main(inner: &Arc<PlatformInner>, tab: &str) {
 
 pub(super) fn destroy_window_main(inner: &Arc<PlatformInner>, label: &str) {
     for entry in state::take_window_views(inner.id, label) {
+        super::popup::invalidate(inner, &entry.tab_id);
         let tab = entry.tab_id.clone();
         super::view::close_entry(entry);
         super::downloads::prune_tab(&tab);
@@ -446,6 +449,7 @@ pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), Brows
     super::downloads::engine_cancel_all();
     let mut failed = false;
     for entry in state::drain_driver(inner.id) {
+        super::popup::invalidate(inner, &entry.tab_id);
         let close_ok = unsafe { entry.controller.Close().is_ok() };
         failed |= !close_ok;
         unsafe {

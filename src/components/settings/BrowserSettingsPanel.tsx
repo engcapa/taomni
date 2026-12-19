@@ -4,6 +4,7 @@ import { useT } from "../../lib/i18n";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../../lib/settingsNavigation";
 import { SettingsAnchor } from "./panel/search";
+import { PopupPermissions } from "./browser/PopupPermissions";
 import { BrowserDataSection } from "./browser/BrowserDataSection";
 import { LinkTargetSection, SearchEngineSection } from "./browser/LinkSearchSections";
 import { LocalHtmlSection } from "./browser/LocalHtmlSection";
@@ -181,6 +182,7 @@ export function BrowserSettingsPanel() {
           </SettingsAnchor>
           <SettingsAnchor id="browser-data">
             <BrowserDataSection />
+            <PopupPermissions />
           </SettingsAnchor>
           <SettingsAnchor id="browser-local-html">
             <LocalHtmlSection

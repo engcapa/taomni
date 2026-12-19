@@ -12,7 +12,8 @@
 
 | 稿件 → 正式目录同名文件 | 模式 | 负责人、已知缺口 |
 |---|---|---|
-| [TC-BROWSER-018](cases/TC-BROWSER-018-native-new-window-links.testcase.yaml) | native | TASK-02/03。需添加 /new-window 及 clickTargets，补 V-04 正反例。 |
+| [TC-BROWSER-018](cases/TC-BROWSER-018-native-new-window-links.testcase.yaml) | native | TASK-02/03。WebKit 的普通链接和禁止弹窗回归。 |
+| [TC-BROWSER-021](../../qa-ui-auto-tests/cases/TC-BROWSER-021-windows-managed-popups.testcase.yaml) | Windows native | TASK-02/03。WebView2 原生接管、表单、授权回调、允许与撤销。 |
 | [TC-BROWSER-019](cases/TC-BROWSER-019-entry-proxy-defaults.testcase.yaml) | browser | TASK-04 汇入 01。复用现有设置和导航，依赖新图标与默认值。原生路由另走 006。 |
 | [TC-TERM-LINKS-001](cases/TC-TERM-LINKS-001-search-remote.testcase.yaml) | browser、native | TASK-06。依赖新搜索和行控件，使用 ssh_posix_required 与 file_open_entries。 |
 | [TC-TERM-LINKS-002](cases/TC-TERM-LINKS-002-native-local-open.testcase.yaml) | native | TASK-06。依赖本地 PTY、file_open_files、文件筛选与指定行打开。 |
@@ -40,14 +41,14 @@
 
 ### V-02 · AC-02 · TASK-02/03 · native 必须
 
-按 018 的步骤运行。TASK-02 在 [browser_pages.py](../../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/fixtures/browser_pages.py) 和 [browser_site.py](../../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/fixtures/browser_site.py) 增加受控页及 click_targets。固定按钮位置、防缓存，记录首个请求及方法，不记录表单值。加载 /new-window，标题 Source Window。每轮使用新日志，排除 favicon 和预取；仅统计目标端点。
+Windows 运行 021，macOS 和 Linux 运行 018。TASK-02 在 [browser_pages.py](../../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/fixtures/browser_pages.py) 和 [browser_site.py](../../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/fixtures/browser_site.py) 增加受控页及 click_targets。固定按钮位置、防缓存，记录首个请求及方法，不记录表单值。加载 /new-window，标题 Source Window。每轮使用新日志，排除 favicon 和预取；仅统计目标端点。
 
 | native_target | 页面行为 | 验收 |
 |---|---|---|
 | same | 同页锚点至 /same-page | Same Page，标签数 1，后退仍是 Source Window。 |
 | blank | 普通 `target="_blank"` 指向 /new-destination | New Destination，就绪且激活，来源可切回。目标 GET 总数 1，响应端确认新页没有可用 opener。 |
-| post | 跨窗 POST 至 /new-post | 解释无法迁移表单并提供明确下一步。该端点全部方法计数为 0。 |
-| timer | 点击后延迟至用户激活失效再发起脚本窗口至 /new-timer | 等夹具记录实际发起尝试后检查 popup-blocked，目标请求 0，标签数仍为 2。不得在定时器运行前提前判过。 |
+| post | 跨窗 POST 至 /new-post | Windows 目标只收到一次 POST，响应标题证明隐藏字段完整。WebKit 给出提示，目标请求为零。 |
+| timer | 点击后延迟至用户激活失效再发起脚本窗口至 /new-timer | 等夹具记录实际发起尝试后检查 popup-blocked，同意前目标请求为零、标签数不变。不得在定时器运行前提前判过。 |
 
 用 `browser-site-clicks.jsonl` 核对一次真实指针投递，保存 origin/proxy 请求日志和来源/目标截屏。增加有 query、hash、相对地址、同站 cookie 和跨站目标的变体，核对目标可见地址、页面标题、原页输入保留、实际 cookie 作用域。主组和已分离组各操作一次。点击后关闭来源或迁移分组、路由切换时终止待决操作，其他窗口标签数不变。目标返回失败后重试，不产生第二个标签。
 
@@ -63,7 +64,9 @@
 
 - Rust 在 `platform/windows/admission.rs`、`platform/decide_tests.rs`、`browser/tests/session.rs` 增加已证实链接、未知方法、缺手势、POST、重定向、受限协议、保留地址、重复事件、旧文档和来源销毁。已有 unknown-method 反例仍须通过。测试重复回调只消费一次、临时控制器和 deferral 正常释放。
 - 扩展 [TC-BROWSER-002](../../qa-ui-auto-tests/cases/TC-BROWSER-002-address-navigation-and-multitab.testcase.yaml)，保留 /popup 和同页历史。browser 补 `src/stubs/commands/browserStubEngine.ts` 的可点击模拟页以验证通知可见、键盘切回、关闭与重试。无法判断方法不误报为表单。通知出现后切换另一标签再操作，仍只针对来源页。测试 `BrowserNotice.test.tsx`。不得把模拟点击当作 WebView2 证据。
-- 扩展 018 的受控页面，用一次用户点击分别触发显式 noopener 的 window.open、需要 opener 的脚本、about:blank 后写入、命名窗口和无手势弹窗。能证实独立 GET 的脚本只打开一个新标签；证据不足必须可见提示并记录引擎限制；依赖 opener 及不安全场景新请求为零。对同一来源快速连续点击两个不同目标及重复地址，按真实点击次数核对，不吞合法点击、不串请求。关闭和重启后无探测标签或历史条目。普通 blank 失败始终计失败。
+- Windows 021 检查表单提交、命名窗口、opener 回调、脚本关闭和来源焦点，计数覆盖授权前、授权后和用户在设置中撤销授权后的新请求。外部应用协议不允许永久授权，取消时不建标签。018 保留 WebKit 的严格脚本和表单拦截断言。
+- [TC-BROWSER-022](../../qa-ui-auto-tests/cases/TC-BROWSER-022-popup-once.testcase.yaml) 同时在 browser 和 Windows native 执行，验证单次授权不自动放行第二个请求。单测检查重复点击和失败提示。普通 blank 失败始终计失败。
+
 
 ### V-05 · AC-03 · TASK-04 · native 路由和重启
 

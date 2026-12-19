@@ -22086,6 +22086,15 @@ controls:
     selector: '[data-testid="browser-error-open-system"]'
     kind: interactive
     optional: true
+  - id: browser-popup-once
+    selector: '[data-testid="browser-popup-once"]'
+    kind: interactive
+  - id: browser-popup-always
+    selector: '[data-testid="browser-popup-always"]'
+    kind: interactive
+  - id: browser-popup-remove
+    selector: '[data-testid="browser-popup-remove"]'
+    kind: interactive
   - id: browser-notice-dismiss
     selector: '[data-testid="browser-notice-dismiss"]'
     kind: interactive

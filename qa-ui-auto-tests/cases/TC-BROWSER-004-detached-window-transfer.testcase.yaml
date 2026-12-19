@@ -74,7 +74,10 @@ steps:
 - native_restart_app:
     expect_generic_browser_leave: true
     macos_browser_exit_count: 2
-- wait_for: '[data-testid="sidebar-rail"]'
+# A prewarmed utility WebView may be selected first after cold restart.
+- switch_window:
+    selector: '[data-testid="sidebar-rail"]'
+    timeout_sec: 30
 - click: '[data-testid="side-tab-browser"]'
 - wait_for:
     selector: '[data-testid="browser-restore-card"]'

@@ -404,6 +404,9 @@
 - `[data-testid="browser-error-back"]` — interactive [optional] — F-BROWSER-1.browser-error-back
 - `[data-testid="browser-error-home"]` — interactive [optional] — F-BROWSER-1.browser-error-home
 - `[data-testid="browser-error-open-system"]` — interactive [optional] — F-BROWSER-1.browser-error-open-system
+- `[data-testid="browser-popup-once"]` — interactive — F-BROWSER-1.browser-popup-once
+- `[data-testid="browser-popup-always"]` — interactive — F-BROWSER-1.browser-popup-always
+- `[data-testid="browser-popup-remove"]` — interactive — F-BROWSER-1.browser-popup-remove
 - `[data-testid="browser-notice-dismiss"]` — interactive [optional] — F-BROWSER-1.browser-notice-dismiss
 - `[data-testid="browser-find-close"]` — interactive [optional] — F-BROWSER-1.browser-find-close
 - `[data-testid="browser-find-next"]` — interactive [optional] — F-BROWSER-1.browser-find-next

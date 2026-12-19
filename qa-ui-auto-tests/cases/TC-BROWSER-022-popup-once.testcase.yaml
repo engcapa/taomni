@@ -1,0 +1,58 @@
+id: TC-BROWSER-022
+title: 允许一次只打开当前请求，来源页再次弹窗仍需确认
+modes: [browser, native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, regression]
+ui_standard: [UI-FBK-03, UI-BTN-04, UI-TAB-02]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-browser-022
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-phase="blank"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/popup'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- wait_for: '[data-testid="browser-popup-once"]'
+- assert_text: {selector: '[data-testid="browser-notice"][data-notice-code="popup-blocked"]', contains: '${fixture.browser_site_origin}'}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 1}
+- click: '[data-testid="browser-popup-once"]'
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 2}
+- assert_not_visible: '[data-testid="browser-popup-once"]'
+- press: {selector: '[data-testid="browser-tab"][data-active="true"]', key: Home}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Popup Page}
+- wait_for: '[data-testid="browser-reload"]:enabled'
+- click: '[data-testid="browser-reload"]'
+- wait_for: '[data-testid="browser-popup-once"]'
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 2}
+- click: '[data-testid="browser-notice"][data-notice-code="popup-blocked"] [data-testid="browser-notice-dismiss"]'
+- assert_not_visible: '[data-testid="browser-popup-once"]'
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 2}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-04
+    requirement: 用户可看到发起站点，允许单次请求不会为来源站点建立长期授权
+    ui_standard: [UI-FBK-03, UI-BTN-04, UI-TAB-02]
+    actions: [3, 5, 6, 10, 14, 16, 17, 20]
+    checkpoints:
+    - {step: 7, expectation: "提供单次授权"}
+    - {step: 8, expectation: "标明确切来源"}
+    - {step: 9, expectation: "授权前没有空标签"}
+    - {step: 11, expectation: "激活目标页"}
+    - {step: 12, expectation: "只多一个标签"}
+    - {step: 13, expectation: "已消费的授权提示消失"}
+    - {step: 15, expectation: "返回原页面"}
+    - {step: 18, expectation: "再次请求须独立授权"}
+    - {step: 19, expectation: "仍只有两个标签"}
+    - {step: 21, expectation: "拒绝后关闭提示"}
+    - {step: 22, expectation: "拒绝不创建标签"}
+    - {step: 23, expectation: "无运行时错误"}
+    results: [7, 8, 9, 11, 12, 13, 15, 18, 19, 21, 22, 23]
+  native:
+  - {check: WebView2, method: automated, reason: 验证定时弹窗的原生延迟与按次授权。}
+  visual:
+  - {check: 站点提示, method: manual, reason: 授权来源和动作在原生视图外可读。}

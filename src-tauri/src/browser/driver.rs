@@ -66,11 +66,23 @@ pub enum LeaveProbeOutcome {
     Unknown { tab_ids: Vec<String> },
 }
 
-/// Events emitted to the Core browser service. Signatures are frozen by the
-/// internal contract; `ProcessTerminated` is the only additive variant and is
-/// mapped by Core to a `crashed` tab state with `ENGINE_CRASHED`.
+/// Events emitted to Core. Windows passes only an opaque handle to pending
+/// popup navigation. The engine owns all request data and the opener link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DriverEvent {
+    #[cfg(windows)]
+    Popup {
+        tab_id: String,
+        request: String,
+        origin: String,
+        gesture: bool,
+        protocol: Option<String>,
+    },
+    #[cfg(windows)]
+    PopupClosed {
+        opener: String,
+        tab_id: String,
+    },
     LoadStarted {
         tab_id: String,
         url: String,
@@ -183,6 +195,17 @@ pub struct Driver {
 }
 
 impl Driver {
+    #[cfg(windows)]
+    pub(crate) fn answer_popup(
+        &self,
+        request: String,
+        source: String,
+        spec: ViewSpec,
+        allow: bool,
+    ) -> Result<Option<String>, BrowserError> {
+        self.inner.answer_popup(request, source, spec, allow)
+    }
+
     /// Create a driver for one application profile. Does not touch WebKit, the
     /// display server or the filesystem; the profile's site directory is
     /// created on the first view.
@@ -242,10 +265,7 @@ impl Driver {
     /// are skipped. Platforms that cannot probe return `UNAVAILABLE` with
     /// detail `leave-probe-unsupported`; Core then reports
     /// `platformLeaveSupported=false`.
-    pub fn probe_leave(
-        &self,
-        tab_ids: &[String],
-    ) -> Result<Vec<LeaveProtection>, BrowserError> {
+    pub fn probe_leave(&self, tab_ids: &[String]) -> Result<Vec<LeaveProtection>, BrowserError> {
         match self.inner.probe_leave_outcome(tab_ids)? {
             LeaveProbeOutcome::Allowed => Ok(Vec::new()),
             LeaveProbeOutcome::NeedsConfirm(items) => Ok(items),

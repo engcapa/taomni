@@ -1,0 +1,61 @@
+import { useEffect, useState } from "react";
+import { useT } from "../../lib/i18n";
+import { runBrowserAction, useBrowserStore, type BrowserNoticeItem } from "../../stores/browserStore";
+import { Button } from "../ui/Button";
+
+type Decision = "once" | "always" | "deny";
+
+export function PopupConsent({ notice }: { notice: BrowserNoticeItem }) {
+  const t = useT();
+  const dismiss = useBrowserStore((s) => s.dismissNotice);
+  const sourceExists = useBrowserStore((s) => s.snapshot?.group.tabs.some((tab) => tab.id === notice.tabId));
+  const [busy, setBusy] = useState<Decision>();
+  const [failed, setFailed] = useState(false);
+  const protocol = notice.action?.startsWith("protocol:") ? notice.action.slice(9) : "";
+  const origin = notice.origin ?? "";
+
+  useEffect(() => {
+    if (!sourceExists) dismiss(notice.id);
+    const timer = window.setTimeout(() => dismiss(notice.id), 60000);
+    return () => window.clearTimeout(timer);
+  }, [sourceExists, dismiss, notice.id]);
+
+  async function answer(decision: Decision) {
+    if (busy || !notice.tabId || !notice.detailId) return;
+    setBusy(decision);
+    const result = await runBrowserAction({
+      type: "popup.answer", tabId: notice.tabId, request: notice.detailId, decision,
+    });
+    if (result?.accepted || decision === "deny") dismiss(notice.id);
+    else {
+      setBusy(undefined);
+      setFailed(true);
+    }
+  }
+
+  return (
+    <div className="browser-notice flex-wrap" role="status" data-testid="browser-notice" data-notice-code={notice.code}>
+      <span className="browser-notice-text basis-full">
+        {failed ? t("browser.popupFailed") : protocol
+          ? t("browser.protocolAsk", { origin, scheme: protocol + ":" })
+          : t("browser.popupAsk", { origin })}
+      </span>
+      <div className="flex flex-wrap items-center gap-1">
+        <Button data-testid="browser-notice-dismiss" busy={busy === "deny"} disabled={!!busy}
+          onClick={() => failed ? dismiss(notice.id) : void answer("deny")}>
+          {failed ? t("browser.noticeDismiss") : t("browser.popupDeny")}
+        </Button>
+        {!failed && !protocol && (
+          <Button data-testid="browser-popup-always" busy={busy === "always"} disabled={!!busy}
+            onClick={() => void answer("always")}>{t("browser.popupAlways")}</Button>
+        )}
+        {!failed && (
+          <Button data-testid="browser-popup-once" busy={busy === "once"} disabled={!!busy}
+            onClick={() => void answer("once")}>
+            {protocol ? t("browser.protocolOpen") : t("browser.popupOnce")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

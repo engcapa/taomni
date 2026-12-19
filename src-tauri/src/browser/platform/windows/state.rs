@@ -23,6 +23,11 @@ pub(super) struct PendingNav {
 
 pub(super) struct ViewRuntime {
     pub crashed: bool,
+    pub document: u64,
+    /// Only the fresh popup controller's first top-level document can supply
+    /// its original method. Never infer it from another request in the tab.
+    pub popup_document: Option<String>,
+    pub popup_times: std::collections::VecDeque<std::time::Instant>,
     pub uri: String,
     pub zoom: f64,
     pub pending_nav: Option<PendingNav>,
@@ -35,6 +40,9 @@ impl ViewRuntime {
     pub fn new(zoom: f64) -> Self {
         Self {
             crashed: false,
+            document: 0,
+            popup_document: None,
+            popup_times: Default::default(),
             uri: String::new(),
             zoom,
             pending_nav: None,

@@ -377,6 +377,12 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
         if path in ("/isolation-report", "/cookie-report", "/permission-report"):
             self._finish(base, method, 200, b"ok", "text/plain")
             return
+        if path == "/new-post":
+            if method == "POST" and body == b"intent=confirm":
+                self._finish(base, method, 200, b"<title>Confirmed POST</title>Confirmed", "text/html")
+            else:
+                self._finish(base, method, 400, b"Unexpected request", "text/plain")
+            return
         # Controlled static pages.
         if method_for_routes != "GET":
             self._finish(base, method, 405, b"GET only", "text/plain")

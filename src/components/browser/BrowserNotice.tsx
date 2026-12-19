@@ -4,6 +4,7 @@ import { useBrowserStore, runBrowserAction, type BrowserNoticeItem } from "../..
 import { useT } from "../../lib/i18n";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { executeBrowserCommand } from "./browserCommands";
+import { PopupConsent } from "./PopupConsent";
 import { noticeText } from "./browserUi";
 import { activeTabOf } from "../../lib/browser/browserChangeReducer";
 
@@ -87,7 +88,9 @@ export function BrowserNoticeStack() {
   if (notices.length === 0) return null;
   return (
     <div className="browser-notices" data-testid="browser-notices" aria-label={t("browser.noticeLabel")} aria-live="polite">
-      {notices.map((notice) => <NoticeRow key={notice.id} notice={notice} />)}
+      {notices.map((notice) => notice.action === "popup-consent" || notice.action?.startsWith("protocol:")
+        ? <PopupConsent key={notice.id} notice={notice} />
+        : <NoticeRow key={notice.id} notice={notice} />)}
     </div>
   );
 }

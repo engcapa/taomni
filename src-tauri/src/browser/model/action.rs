@@ -185,6 +185,12 @@ pub struct LocalDocDecision {
     rename_all_fields = "camelCase"
 )]
 pub enum BrowserAction {
+    #[serde(rename = "popup.answer")]
+    PopupAnswer {
+        tab_id: String,
+        request: String,
+        decision: String,
+    },
     Create {
         #[serde(default)]
         url: Option<String>,

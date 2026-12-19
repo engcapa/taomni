@@ -273,7 +273,23 @@ function schedulePageSideEffects(label: string, tabId: string, navId: number, ur
       const state = loadState();
       const located = findTab(state, tabId);
       if (!located || located.tab.navId !== navId) return;
-      emitNoticeDelta(state, label, { tabId, code: "popup-blocked" });
+      const request = nextId(state, "popup");
+      const origin = scenarioOriginOf();
+      if (state.popupSites?.includes(origin)) {
+        const target = createTab(state, {});
+        appendTab(located.group, target);
+        located.group.activeTabId = target.id;
+        bumpRevision(state);
+        saveState(state);
+        emitSnapshot(state, label);
+        startNavigation(state, label, target, origin + "/b", { kind: "push" });
+        return;
+      }
+      (state.popupRequests ??= {})[request] = { source: tabId, navId, origin };
+      saveState(state);
+      emitNoticeDelta(state, label, {
+        tabId, code: "popup-blocked", detailId: request, action: "popup-consent", url: origin,
+      });
     });
   }
 }

@@ -1,6 +1,7 @@
 id: TC-BROWSER-018
 title: 用户点击普通新窗口链接只创建一个同组标签，表单和自动弹窗受保护
 modes: [native]
+native_platforms: [Linux, macOS]
 covers: [F-BROWSER-1]
 fixtures: [reset_db, browser_site]
 tags: [p0, regression]

@@ -414,6 +414,7 @@ export interface BrowserFindDelta {
 }
 
 export interface BrowserNoticeDelta {
+  url?: string;
   tabId?: string;
   code: string;
   detailId?: string;
@@ -438,6 +439,7 @@ export type BrowserLibraryOperation =
   | { kind: "remove"; id: string };
 
 export type BrowserAction =
+  | { type: "popup.answer"; tabId: string; request: string; decision: "once" | "always" | "deny" }
   | { type: "create"; url?: string; active?: boolean; pinned?: boolean; background?: boolean }
   | { type: "select"; tabId: string }
   | { type: "move"; tabId: string; toIndex: number }
@@ -589,6 +591,10 @@ export async function browserLocalGrant(args: {
     ...(args.readOnlyReason ? { readOnlyReason: args.readOnlyReason } : {}),
     ...(args.requestId ? { requestId: args.requestId } : {}),
   });
+}
+
+export async function browserPopupPermissions(revoke?: string): Promise<string[]> {
+  return invoke<string[]>("browser_popup_permissions", { revoke });
 }
 
 export async function browserPreferencesRead(): Promise<BrowserPreferences> {

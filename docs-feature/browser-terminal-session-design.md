@@ -30,7 +30,7 @@
 |---|---|---|
 | DEC-01 · AC-06 | 用户明确指定 | 撤回上一轮菜单改名建议。首次打开两个结果相同，有同目录标签时才有区别。弹窗内新操作不改终端菜单。 |
 | DEC-02 · AC-01、04、07、09 | 授权代决，界面图 v1 | 会话已用 PanelsTopLeft，浏览器选 AppWindow。弹窗使用可搜索单选列表，常用动作直达，次要动作放更多菜单。创建区三个动作均可见，保留低副作用的仅创建为主按钮。图稿为设计示意，未经单独用户评审。 |
-| DEC-03 · AC-02 | 授权代决，沿用 Core 拥有标签和站点隔离的约束 | 将新窗口链接交给来源组的新标签。普通链接要求一次点击完成。能证明是用户触发且可独立导航的脚本 GET 才可转交。拒绝未知方法、POST、依赖 opener 和无手势弹窗。 |
+| DEC-03 · AC-02 | 2026-12-19 用户明确选择接近 Chrome、Edge 的受控窗口方案 | WebView2 将真实导航交给同组新标签，保留表单方法及浏览器允许的 opener。自动弹窗须有来源站点授权。WebKit 仍按现有可证实 GET 规则转交。 |
 | DEC-04 · AC-03 | 用户指定默认不跟随，授权代决采用直连 | 沿用 `none/app/custom`。旧值缺少“是否用户主动选择”标记，保留全部有效旧行，避免升级后意外绕过企业代理。 |
 | DEC-05 · AC-05 | 设计者依据现有文件路由决定 | 分离显示文本、身份键、打开参数。保留不同源码位置。对歧义路径保留可核对的候选，不依靠盲目拼接或访问网络猜测。 |
 | DEC-06 · AC-07、08 | 授权代决，依据现有连接队列和启动偏好 | 本次打开位置覆盖长期偏好一次。保存失败留在表单，已保存后连接失败只重试连接。保持既有协议适用范围。 |
@@ -49,18 +49,14 @@
 
 ### 2.2 Windows 新窗口链接
 
-**已证实的路径。** `src-tauri/src/browser/platform/windows/handlers.rs` 处理 NewWindowRequested 并调用 SetHandled(true)。`windows/admission.rs::classify_popup` 无法从此事件得到方法，对手势请求传空方法和 Other。`platform/decide.rs::classify_new_window` 先报 unknown-method，即使只填 GET，Other 仍会触发脚本弹窗拦截。`session_driver.rs` 把未知方法映射为 new-window-post。现有提示有可能把普通链接说成表单。反馈中“完全无提示”仍需实测，检查 `BrowserNoticeStack` 是否被原生子视图遮挡。Linux 的 `linux/view/admission.rs` 与 macOS 的 `macos/delegates.rs` 有导航类别和方法，保留原分支。
+**Windows。** 由 WebView2 执行原始导航。Core 不猜测请求方法，不读取表单正文，也不把未知请求降级成 GET。收到 NewWindowRequested 后立即禁止引擎自由建窗，保留原始事件和 deferral。来源组分配新标签，在同一环境和配置文件中创建未导航的视图，安装网络、下载、权限和导航处理器后调用 SetNewWindow。只有接管成功才发布标签。用户可以通过已有的标签菜单把新页移到受管理的独立窗口。
 
-**先验证再接入。** WebView2 新窗口事件自身不足以证明请求类型。TASK-02 在受控站点上验证以下候选链路，记录 WebView2 版本、事件次序、原生请求标识与源端计数。能力结论尚未实测。只有通过 V-02、V-04 的正反例后才能启用。
+**授权。** 真实手势允许安全 HTTP(S) 链接、表单和脚本打开新标签。浏览器决定同源访问、noopener、opener 及 postMessage。无手势请求需要可确认的同源发起框架，默认暂停，允许一次、始终允许或阻止。持久授权按来源 origin 区分协议、主机和端口，加密保存在当前配置的浏览器私有目录中，在设置中逐项移除，清除站点数据时一并移除。每个来源标签十秒内最多五次请求。外部应用仅对明确支持且有手势的协议逐次询问。网页无权直接访问文件、内部协议或 Tauri IPC。
 
-1. 在原生视图的 UI 线程取得请求对象和 deferral，冻结 driver、来源 tab、文档代次、所属窗口、路由版本、原始 URI 与用户手势。先按现有策略拒绝网络未就绪、内部协议、保留地址、无手势和无效目标。非网页协议继续走现有外部协议提示。禁止让引擎产生自由窗口。
-2. 优先验证 WebView2 原生可观测的导航原因（如 DevTools Protocol 的 `Page.frameRequestedNavigation` 的 reason/disposition）能否**唯一**关联本次新窗口点击。该事件可能缺失，`Page.windowOpen`、同 URL、时间相近、IsUserInitiated 单独都不构成证据。只在能绑定同一文档和请求且证明普通 anchor GET 时采纳。不得开启远程调试端口、注入页面脚本、读取表单正文或新增站点到 Tauri 的桥。
-3. 若直接事件不够，验证同 Environment、同 profile 的未导航临时 WebView2 控制器。先装拒绝所有出站资源、下载、权限、子窗口的处理器，再通过 deferral 指定 NewWindow。仅在已有路由下，用首个顶层 Document 的 WebResourceRequested 在出站前取得真实方法并就地返回空拒绝响应。不得放行探测流量；任务必须验证缓存、service worker、重定向、回调失败及 opener 隔离。不能在导航前保证隔离和阻断就禁用这一路径。已取消的原请求与临时视图都不进入历史、最近关闭或恢复表。
-4. 已证实的标准链接使用现有 Link 分类。有原生证据表明为用户触发、独立且无 opener 依赖的 GET（如可验证的 noopener 脚本请求）可增加窄类型，由共享分类器显式接收。仅看到方法不能把 Other 改成 Link。空白页后写入、具名窗口复用、自动脚本、POST、未知或矛盾证据保持拦截。现有严格单测继续保留。
-5. 每次请求使用唯一标识，决议只消费一次。临时控制器在 UI 线程释放，deferral 每条出口仅 Complete 一次。关闭、来源导航、窗口迁移、代理切换、创建失败或超时令待决结果失效，撤销监听与定时器。禁止阻塞 WebView2 回调等待另一个回调。Core 消费前再次校验来源存活和所属组，不能回落到当前活动窗口。
-6. 成功复用 `DriverEvent::NewWindowRequest` → `session_driver.rs` → 来源组 `TabState::web` → `load_tab_view`，只发一次真实 GET。保留 query/hash、站点 profile 和当前浏览器路由。来源页不跳转。检查创建或加载失败返回值，展示可重试错误。原生 webview 始终不得持有 Tauri 权限。
+**生命周期。** 来源文档导航、关闭、迁移、网络阻断或超时使待决请求失效。每个请求只消费一次，在 UI 线程完成 deferral，失败时销毁未发布的视图。子页要求关闭时只关闭对应受管标签。保留原有下载、显式文件选择和授权本地预览路径。
 
-**失败与退出标准。** 拒绝走 NewWindowBlocked。将未知方法与真实表单分开提示，例如“无法确认此链接的打开方式。可在系统浏览器中打开来源页后重试”。沿用 `src/components/browser/BrowserNotice.tsx` 的来源页动作，显式带原 tabId，来源已关闭则禁用。不要把 POST 地址当 GET 打开，不自动调用系统浏览器。普通链接仍被阻止时 AC-02 **未达标**，提交探测结果和缺少的证据给后续适配，不能把显示提示当修复成功。三端对不安全弹窗保持原保护。
+**回归。** Windows 用 TC-BROWSER-021 校验真实指针点击、一次 GET、完整 POST、授权通信和关闭、自动弹窗授权与撤销、外部协议取消。macOS 和 Linux 继续运行 TC-BROWSER-018，保留其表单与脚本拒绝断言。共用通知和标签交互遵循 UI-TAB-02、UI-FBK-03、UI-BTN-04，无新增 §9 例外。旧版阻断证据见 [Windows 验证记录](browser-terminal-session/windows-popup-evidence.md)。
+
 
 ### 2.3 默认直连与保留用户配置
 
