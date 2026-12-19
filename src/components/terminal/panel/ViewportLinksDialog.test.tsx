@@ -5,10 +5,16 @@ import { ViewportLinksDialog } from "./ViewportLinksDialog";
 import { parseViewportTargets } from "./viewportTargetParser";
 
 const mocks = vi.hoisted(() => ({
-  stat: vi.fn(), file: vi.fn(), explorer: vi.fn(), write: vi.fn(), web: vi.fn(),
+  kinds: vi.fn(), native: vi.fn(() => false), stat: vi.fn(), file: vi.fn(), explorer: vi.fn(), write: vi.fn(), web: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/core", async (load) => ({
+  ...await load<typeof import("@tauri-apps/api/core")>(), invoke: mocks.kinds,
+}));
+vi.mock("../../../lib/runtime", async (load) => ({
+  ...await load<typeof import("../../../lib/runtime")>(), isTauriRuntime: mocks.native,
 }));
 vi.mock("../../../lib/sftp", async (load) => ({
-  ...await load<typeof import("../../../lib/sftp")>(), sftpStat: mocks.stat, effectiveFileType: () => "file",
+  ...await load<typeof import("../../../lib/sftp")>(), sftpStat: mocks.stat, effectiveFileType: (entry: { fileType?: string }) => entry.fileType ?? "file",
 }));
 vi.mock("../../../lib/openFile", () => ({ openFile: mocks.file }));
 vi.mock("../../../lib/explorer/openExplorer", () => ({ openExplorer: mocks.explorer }));
@@ -27,6 +33,40 @@ function show(id = "a", reveal?: () => Promise<void>) {
   const view = render(<ViewportLinksDialog key={id} snapshot={snapshot} close={close} />);
   return { ...view, close, search: screen.getByTestId("terminal-links-search") };
 }
+
+it("classifies a local snapshot once, excluding network paths, URLs and unmapped targets", async () => {
+  mocks.native.mockReturnValue(true);
+  mocks.kinds.mockResolvedValue(["directory", "file", null]);
+  const links = parseViewportTargets(["C:/work/docs.txt", "./plain", "C:/work/.env", "//host/share/f.txt",
+    "/home/user/blocked", "https://example.org"], { cwd: "C:\\work", platform: "windows", remote: false });
+  const close = vi.fn();
+  render(<ViewportLinksDialog snapshot={{ id: "win", terminal: {} as Terminal, cwd: "C:\\work", links }} close={close} />);
+  await waitFor(() => expect(screen.getByTitle("C:\\work\\docs.txt")).toHaveAttribute("data-kind", "directory"));
+  expect(screen.getByTitle("C:\\work\\plain")).toHaveAttribute("data-kind", "file");
+  expect(screen.getByTitle("C:\\work\\.env")).toHaveAttribute("data-kind", "path");
+  fireEvent.click(screen.getByTestId("terminal-links-filter-directory"));
+  expect(screen.getAllByRole("row")).toHaveLength(1);
+  expect(mocks.kinds).toHaveBeenCalledExactlyOnceWith("terminal_local_path_kinds", {
+    paths: ["C:\\work\\docs.txt", "C:\\work\\plain", "C:\\work\\.env"],
+  });
+  mocks.stat.mockResolvedValue({ fileType: "dir" });
+  fireEvent.click(screen.getByTestId("terminal-links-open"));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(mocks.stat).toHaveBeenCalledExactlyOnceWith("", "C:\\work\\docs.txt", "local");
+  expect(mocks.explorer).toHaveBeenCalledExactlyOnceWith("C:\\work\\docs.txt", { forceNew: false });
+  expect(mocks.file).not.toHaveBeenCalled();
+});
+
+it("keeps late metadata out of a new remote snapshot and never sends remote targets to local IPC", async () => {
+  mocks.native.mockReturnValue(true);
+  let finish!: (kinds: string[]) => void;
+  mocks.kinds.mockReturnValueOnce(new Promise<string[]>((resolve) => { finish = resolve; }));
+  show().unmount();
+  show("remote", vi.fn());
+  await act(async () => finish(["file", "directory"]));
+  expect(screen.getByTitle("/work/src/b.ts")).toHaveAttribute("data-kind", "path");
+  expect(mocks.kinds).toHaveBeenCalledOnce();
+});
 
 it("filters without probing, keeps keyboard search focus and copies only visible targets", async () => {
   const { search, close } = show();

@@ -13,6 +13,7 @@
 pub mod local;
 pub mod local_ops;
 pub mod sftp;
+pub mod terminal_paths;
 pub mod transfer;
 
 use crate::state::AppState;

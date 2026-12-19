@@ -4869,6 +4869,8 @@
 - `[data-testid="session-protocol-label"]` — display — F6.2.session-protocol-label
 - `[data-testid="session-tree-item"]` — interactive — F6.2.session-tree-item
 - `[data-testid="session-tree-folder"]` — interactive — F6.2.session-tree-folder
+- `[data-testid="context-menu-item-connect"]` — interactive — F6.2.context-connect
+- `[data-testid="context-menu-item-connect-detached"]` — interactive — F6.2.context-connect-detached
 - `[data-testid="context-menu-item-move-to-folder"]` — interactive [optional] — F6.2.context-move-to-folder
 - `[data-testid="context-menu-item-user-sessions"]` — interactive [optional] — F6.2.context-move-root
 - `[data-testid^="context-menu-item-user-sessions-"]` — interactive [optional] — F6.2.context-move-destination
@@ -5670,6 +5672,7 @@
 - `[data-testid="terminal-context-links"]` — interactive [optional] — F2.2.terminal-context-links
 - `[data-testid="terminal-context-reveal-sftp"]` — interactive [optional] — F2.2.terminal-context-reveal-sftp
 - `[data-testid="terminal-context-open-system"]` — interactive [optional] — F2.2.terminal-context-open-system
+- `[data-testid="terminal-search-hit-active"]` — display — F2.2.terminal-search-hit-active
 - `[data-testid="terminal-links-dialog"]` — interactive [optional] — F2.2.terminal-links-dialog
 - `[data-testid="terminal-links-search"]` — interactive [optional] — F2.2.terminal-links-search
 - `[data-testid="terminal-links-filter-all"]` — interactive [optional] — F2.2.terminal-links-filter-all

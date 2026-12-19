@@ -103,7 +103,7 @@ function resolvePath(text: string, scope: TargetScope): { path: string; blocked?
   let path = text;
   if (!root.test(text) || /^\.\.?[\\/]/.test(text)) {
     if (!scope.cwd || !/^(?:\/|[a-z]:[\\/]|\\\\|~\/)/i.test(scope.cwd)) return null;
-    path = scope.cwd.replace(/[\\/]+$/, "") + "/" + text;
+    path = scope.cwd.replace(/[\\/]+$/, "") + "/" + text.replace(/^\.\//, "");
   }
   if (windows) {
     const native = windowsPath(path, scope.wsl);
@@ -127,6 +127,10 @@ function resolvePath(text: string, scope: TargetScope): { path: string; blocked?
   return { path: windows ? normalized.replace(/\//g, "\\") : normalized };
 }
 
+function pathKey(path: string, scope: TargetScope) {
+  return scope.remote ? path.replace(/\/+$/, "") : documentPathKey(path);
+}
+
 function parse(text: string, scope: TargetScope, ambiguous: boolean): ViewportTarget | null {
   if (/^https?:\/\//i.test(text)) {
     const url = validateWebLinkHref(text);
@@ -146,14 +150,15 @@ function parse(text: string, scope: TargetScope, ambiguous: boolean): ViewportTa
   if ([line, column].some((n) => n !== undefined && (!Number.isSafeInteger(n) || n <= 0))) return null;
   if (pos) raw = raw.slice(0, pos.index);
   if (/^[a-z][\w+.-]*:/i.test(raw) && !/^[a-z]:[\\/]/i.test(raw)) return null;
-  const file = extension.test(raw) || knownName.test(raw);
-  if (!file && !/[\\/]/.test(raw)) return null;
+  const fileHint = extension.test(raw) || knownName.test(raw);
+  if (!fileHint && !/[\\/]/.test(raw)) return null;
   const resolved = resolvePath(raw, scope);
   if (!resolved) return null;
   const blocked = resolved.blocked ?? (ambiguous ? "ambiguous" : undefined);
-  const key = scope.remote ? resolved.path.replace(/\/+$/, "") : documentPathKey(resolved.path);
+  const key = pathKey(resolved.path, scope);
   const id = JSON.stringify([key, line, column]);
-  const kind = blocked ? "path" : file ? "file" : /[\\/]$/.test(raw) ? "directory" : "path";
+  // A dot or a familiar basename is useful for tokenization, not proof of type.
+  const kind = blocked ? "path" : /[\\/]$/.test(raw) ? "directory" : "path";
   return { id, text, path: resolved.path, line, column, kind, blocked, occurrences: 1 };
 }
 
@@ -171,6 +176,25 @@ export function parseViewportTargets(lines: string[], scope: TargetScope): Viewp
         if (!item.blocked) prior.blocked = undefined;
       }
     }
+  }
+  // An ancestor of another visible path is a directory even without a
+  // trailing separator. Keep remote paths case sensitive on Windows hosts.
+  const keyOf = (path: string) => pathKey(path, scope);
+  const directories = new Set<string>();
+  if (scope.cwd && root.test(scope.cwd)) {
+    const cwd = resolvePath(scope.cwd, scope);
+    if (cwd && !cwd.blocked) directories.add(keyOf(cwd.path));
+  }
+  for (const item of targets.values()) {
+    if (item.kind === "url" || item.blocked) continue;
+    const key = keyOf(item.path);
+    if (item.kind === "directory") directories.add(key);
+    for (let i = key.lastIndexOf("/"); i > 0; i = key.lastIndexOf("/", i - 1)) {
+      directories.add(key.slice(0, i));
+    }
+  }
+  for (const item of targets.values()) {
+    if (!item.blocked && item.kind === "path" && directories.has(keyOf(item.path))) item.kind = "directory";
   }
   return [...targets.values()];
 }

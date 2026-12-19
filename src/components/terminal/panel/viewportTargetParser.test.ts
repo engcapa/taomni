@@ -3,6 +3,15 @@ import { parseViewportTargets } from "./viewportTargetParser";
 
 const windows = (lines: string[]) => parseViewportTargets(lines, { cwd: "C:\\work", remote: false, platform: "windows" });
 describe("viewport path identity", () => {
+  it("uses directory evidence across aliases, ancestor paths, local and remote shells", () => {
+    expect(windows([".git", "C:/work/build.v2", "c:/WORK/build.v2/src/main.ts", "C:/work/README", "README/"]))
+      .toMatchObject([{ kind: "path" }, { kind: "directory" }, { kind: "path" }, { kind: "directory" }]);
+    for (const platform of ["linux", "macos", "windows"] as const) {
+      const items = parseViewportTargets(["/tmp/docs.txt", "/tmp/docs.txt/index", "/tmp/.env", "/tmp/.git/"],
+        { cwd: "/tmp", remote: platform === "windows", platform });
+      expect(items.map((item) => item.kind)).toEqual(["directory", "path", "path", "directory"]);
+    }
+  });
   it("merges separator, case, directory and drive aliases, keeping native spelling", () => {
     const items = windows(["C:\\work\\Report.md", "c:/work/report.md", "C:/work/Report.md", "C:\\work\\src", "C:/work/src/", ".\\src"]);
     expect(items).toMatchObject([

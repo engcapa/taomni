@@ -1,4 +1,5 @@
 import type { ILink, Terminal } from "@xterm/xterm";
+import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { openFile } from "../../../lib/openFile";
 import { fileOpenWorkspaceForTab } from "../../../lib/fileOpenContext";
 import { findFilePathLinks, parseFilePathLink, type FilePathLink } from "../../../lib/filePathLinks";
@@ -62,10 +63,12 @@ export function terminalPathMenu(term: Terminal | null, selection: string, cwd: 
   const zh = getLocale().startsWith("zh");
   const open = async (system = false) => {
     const path = normalizeLocalStartCwd(link.path, getAppPlatform());
-    if (!path || effectiveFileType(await sftpStat("", path, "local")) !== "file") {
-      throw new Error(zh ? "不是本地文件" : "Not a local file");
+    const type = path && effectiveFileType(await sftpStat("", path, "local"));
+    if (!path || (type !== "file" && type !== "dir")) {
+      throw new Error(zh ? "不是本地文件或目录" : "Not a local file or directory");
     }
     if (system) return sftpOpenPath(path);
+    if (type === "dir") return openExplorer(path);
     await openFile(path, { context: "terminal-link", mode: "taomni",
       workspaceId: tabId ? fileOpenWorkspaceForTab(tabId) : undefined, line: link.line });
   };

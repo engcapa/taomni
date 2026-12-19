@@ -3,7 +3,7 @@ import type { Tab } from "../../types";
 
 export interface CreatePlacement {
   requestId: string;
-  placement: "main" | "detached";
+  placement: "main" | "detached" | "direct";
 }
 
 // Queue entries, Vault retries and password prompts keep the same private

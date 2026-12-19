@@ -1,3 +1,4 @@
+import type { ConnectSession } from "../../lib/sessionCapabilities";
 import { ArrowUpDown, Search, X, Server, Play, CheckSquare, Square, Settings, ListTree } from "lucide-react";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -57,7 +58,7 @@ export function RecentSessionsPanel({
   onClearFilter: () => void;
   onSelectFiltered: () => void;
   onClearSelection: () => void;
-  onOpenSession?: (session: SessionConfig) => void;
+  onOpenSession?: ConnectSession;
   onOpenSessions?: (sessions: SessionConfig[]) => void;
   onEditSession?: (session: SessionConfig) => void;
   onRevealSession?: (session: SessionConfig) => void;

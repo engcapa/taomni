@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { isTauriRuntime } from "../../../lib/runtime";
 import { useEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
@@ -31,6 +33,26 @@ export function useViewportTargets(snapshot: LinkSnapshot, close: () => void) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState("");
   const retries = useRef(new Map<string, OpenAction>());
+  useEffect(() => {
+    if (snapshot.reveal || !isTauriRuntime()) return;
+    const paths = [...new Set(snapshot.links
+      .filter((row) => row.kind !== "url" && !row.blocked && !/^[\\/]{2}/.test(row.path))
+      .map((row) => row.path))].slice(0, 128);
+    if (!paths.length) return;
+    let disposed = false;
+    // One bounded batch per snapshot. The native side skips network drives,
+    // links and unknown mounts. Never overwrite a newer explicit stat.
+    void invoke<("file" | "directory" | null)[]>("terminal_local_path_kinds", { paths }).then((kinds) => {
+      if (disposed) return;
+      const byPath = new Map(paths.map((path, index) => [path, kinds[index]]));
+      setLinks((rows) => rows.map((row) => {
+        const kind = byPath.get(row.path);
+        return kind && !row.blocked && !retries.current.has(row.id) ? { ...row, kind } : row;
+      }));
+    }).catch(() => { /* Leave unverified paths available for explicit open. */ });
+    return () => { disposed = true; };
+  }, [snapshot]);
+
   const cancel = () => {
     lock.current?.abort();
     lock.current = null;
@@ -78,7 +100,9 @@ export function useViewportTargets(snapshot: LinkSnapshot, close: () => void) {
         } else {
           const entry = await sftpStat("", path, "local");
           if (signal.aborted) return;
-          const directory = effectiveFileType(entry) === "dir";
+          const type = effectiveFileType(entry);
+          if (type !== "dir" && type !== "file") throw new Error("Unsupported path type");
+          const directory = type === "dir";
           setLinks((old) => old.map((row) => row.id === id
             ? { ...row, kind: directory ? "directory" : "file" } : row));
           if (directory) {

@@ -1,3 +1,4 @@
+import type { ConnectSession } from "../../lib/sessionCapabilities";
 import { FolderOpen, Folder, Play, Edit3, Copy, Trash2 } from "lucide-react";
 import { type SessionConfig } from "../../lib/ipc";
 import { type TranslateFn } from "../../lib/i18n";
@@ -5,6 +6,7 @@ import { SESSION_ROOT_LABEL, folderOptionLabel } from "../../lib/sessionPaths";
 import type { SessionTerminalAppearancePatch } from "../../lib/sessionTerminalTheme";
 import { type MenuItem } from "../ContextMenu";
 import { buildSessionTerminalThemeMenuItem } from "../session/SessionTerminalThemeMenu";
+import { sessionConnectItems } from "../session/SessionConnectMenu";
 import { buildSessionConnectionCommandMenuItem } from "../session/SessionConnectionCommandMenu";
 import { uniqueRecentSessionsById } from "./sessionModel";
 
@@ -31,7 +33,7 @@ export function recentSessionMenuItems({
   allSessions: readonly SessionConfig[];
   folderPaths: string[];
   setStatusMessage: (message: string) => void;
-  onOpenSession?: (session: SessionConfig) => void;
+  onOpenSession?: ConnectSession;
   onOpenSessions?: (sessions: SessionConfig[]) => void;
   onEditSession?: (session: SessionConfig) => void;
   onDuplicateSessions: (ids: string[]) => Promise<void>;
@@ -73,12 +75,7 @@ export function recentSessionMenuItems({
       },
       { label: "", separator: true },
     ] satisfies MenuItem[] : []),
-    {
-      label: t("sessionTree.contextConnect"),
-      icon: <Play className="w-3 h-3" />,
-      disabled: !onOpenSession,
-      onClick: () => onOpenSession?.(session),
-    },
+    ...sessionConnectItems(session, onOpenSession, t),
     ...(copyCommandItem ? [copyCommandItem] : []),
     {
       label: t("sessionTree.contextEdit"),
