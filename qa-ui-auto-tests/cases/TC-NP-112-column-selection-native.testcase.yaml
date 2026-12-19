@@ -13,6 +13,7 @@ native_platforms:
 covers:
 - F-NOTEPAD-1
 - F-FILEOPEN-1
+ui_standard: [UI-KEY-02]
 tags:
 - p0
 - notepad
@@ -163,6 +164,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-KEY-02]
     requirement: Real WebKitGTK Ctrl+Shift+drag in Markdown Source mode creates 3 rectangular ranges and copies exact multiline bytes to X11 clipboard.
     actions: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24]
     checkpoints:
@@ -170,6 +172,7 @@ verification:
     - {step: 25, expectation: Host X11 clipboard equals "bc\nfg\njk".}
     results: [21, 25]
   - id: R2
+    ui_standard: [UI-KEY-02]
     requirement: Real WebKitGTK Ctrl+Shift+drag in Notepad collapses an existing selection, creates 3 rectangular ranges, copies exact multiline bytes to X11 clipboard, and cuts all 3 ranges.
     actions: [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 41, 42, 43, 45, 46]
     checkpoints:
