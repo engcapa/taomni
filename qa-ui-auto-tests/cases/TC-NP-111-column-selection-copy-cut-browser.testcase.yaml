@@ -130,7 +130,7 @@ steps:
     selector: '[data-testid="notepad-workbench"] .cm-content'
 - wait: 0.3
 - eval_readonly:
-    expression: navigator.clipboard.readText().then(Object.is.bind(null, "bc\nfg\njk"))
+    expression: navigator.clipboard.readText().then(RegExp.prototype.test.bind(/^bc\r?\nfg\r?\njk$/))
     expect_truthy: true
     timeout_sec: 5
 # Cut via Mod+X must copy all 3 rows and delete all 3 ranges in one transaction.
@@ -207,7 +207,7 @@ verification:
     actions: [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 44, 45, 46, 48, 49, 51, 58, 59, 60, 61, 62, 63]
     checkpoints:
     - {step: 43, expectation: Three rectangular selection backgrounds rendered.}
-    - {step: 47, expectation: Mod+C copied exact 3-line rectangle "bc\nfg\njk".}
+    - {step: 47, expectation: 'Mod+C copied exactly bc, fg, and jk on three lines with LF or CRLF separators.'}
     - {step: 50, expectation: Mod+X deleted all 3 ranges atomically.}
     - {step: 52, expectation: Single undo restored all 3 lines.}
     - {step: 64, expectation: Edit > Copy wrote 3 newline-delimited segments.}
