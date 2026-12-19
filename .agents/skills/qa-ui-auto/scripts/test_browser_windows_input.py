@@ -68,7 +68,7 @@ class BrowserInputTests(unittest.TestCase):
 
 class CompleteRouteTests(unittest.TestCase):
     def setUp(self):
-        self.state = dict(warning=False, editing=False, ready=True, mode="custom")
+        self.state = dict(warning=False, editing=False, ready=True, mode="custom", focused=True)
         self.ctx = Mock()
         self.ctx.session.execute.return_value = self.state
 
@@ -80,6 +80,31 @@ class CompleteRouteTests(unittest.TestCase):
         confirm.assert_called_once_with(self.ctx, "switch")
 
     @patch("qa_ui_auto.browser_leave.platform.system", return_value="Darwin")
+    @patch("qa_ui_auto.browser_leave.confirm_leave")
+    def test_wkwebview_requires_leave_before_changing_a_loaded_route(self, confirm, _):
+        from qa_ui_auto.browser_leave import complete_route
+        for mode in ("custom", "app"):
+            self.state["mode"] = mode
+            complete_route(self.ctx, mode)
+        self.assertEqual(confirm.call_args_list, [call(self.ctx, "switch")] * 2)
+
+    @patch("qa_ui_auto.browser_leave.platform.system", return_value="Darwin")
+    @patch("qa_ui_auto.browser_leave.confirm_leave")
+    @patch("qa_ui_auto.browser_leave.time.sleep")
+    def test_reacquires_only_the_current_macos_window_after_the_rebuild(self, _, confirm, __):
+        from qa_ui_auto.browser_leave import complete_route
+        session = self.ctx.session
+        session.execute.side_effect = [dict(self.state, focused=False)] * 2 + [self.state]
+        session.endpoint.return_value = "/session/qa/window"
+        session.request.return_value = "settings-owner"
+        complete_route(self.ctx, "custom")
+        confirm.assert_called_once_with(self.ctx, "switch")
+        self.assertEqual(session.request.call_args_list, [
+            call("GET", "/session/qa/window"),
+            call("POST", "/session/qa/window", {"handle": "settings-owner"}),
+        ])
+
+    @patch("qa_ui_auto.browser_leave.platform.system", return_value="Linux")
     @patch("qa_ui_auto.browser_leave.controlled_origin")
     @patch("qa_ui_auto.browser_leave.time.sleep")
     def test_live_store_switch_waits_for_the_expected_mode_and_rejects_warnings(self, _, origin, __):

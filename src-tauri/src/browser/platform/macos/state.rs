@@ -110,14 +110,6 @@ pub(super) fn store_set(driver_id: u64, info: StoreInfo) {
     });
 }
 
-pub(super) fn store_mark_proxy(driver_id: u64, proxy_applied: Option<String>) {
-    STORES.with(|stores| {
-        if let Some(info) = stores.borrow_mut().get_mut(&driver_id) {
-            info.proxy_applied = proxy_applied;
-        }
-    });
-}
-
 pub(super) fn store_remove(driver_id: u64) -> Option<StoreInfo> {
     STORES.with(|stores| stores.borrow_mut().remove(&driver_id))
 }

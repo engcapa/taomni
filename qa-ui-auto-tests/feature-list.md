@@ -22191,6 +22191,11 @@ controls:
     selector: '[data-testid="browser-proxy-custom-summary"]'
     kind: display
     optional: true
+  - id: browser-proxy-kind
+    selector: '[data-testid^="browser-proxy-kind-"]'
+    aliases:
+    - '[data-testid="browser-proxy-kind-${fixture.browser_site_proxy_kind}"]'
+    kind: interactive
   - id: browser-proxy-mode-session
     selector: '[data-testid="browser-proxy-mode-session"]'
     kind: interactive
@@ -22482,6 +22487,11 @@ controls:
     optional: true
   - id: browser-app-proxy-enable-row
     selector: '[data-search-id="app-proxy"] section > div > div:nth-child(2)'
+    kind: interactive
+  - id: browser-app-proxy-kind
+    selector: '[data-search-id="app-proxy"] input[name$="-kind"]'
+    aliases:
+    - '[data-search-id="app-proxy"] label:${fixture.browser_site_proxy_kind_position}-child input[name$="-kind"]'
     kind: interactive
   - id: browser-app-proxy-host
     selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'

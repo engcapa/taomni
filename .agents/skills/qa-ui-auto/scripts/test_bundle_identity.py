@@ -34,6 +34,18 @@ from qa_ui_auto.runner_receipt import (
 
 
 class TestBundleIdentity(unittest.TestCase):
+    def test_native_bundle_identifies_the_host_while_browser_is_cross_platform(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as root, patch("subprocess.check_output", return_value=""):
+            for system, expected in (("Darwin", "macos"), ("Linux", "linux"), ("Windows", "windows")):
+                with self.subTest(system=system), patch("platform.system", return_value=system):
+                    native = inspect_repository_identities(Path(root), mode="native")
+                    self.assertEqual(native["bundleIdentity"]["platform"], expected)
+                    browser = inspect_repository_identities(Path(root), mode="browser")
+                    self.assertEqual(browser["bundleIdentity"]["platform"], "cross-platform")
+
     def setUp(self):
         self.sample_files = [
             {"path": "src/App.tsx", "mode": "100644", "sha256": "sha256:app-hash-111", "bytes": 4096},

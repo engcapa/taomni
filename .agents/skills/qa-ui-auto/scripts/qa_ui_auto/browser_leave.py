@@ -29,8 +29,9 @@ def controlled_origin(ctx):
     fixture = getattr(ctx, "fixture_context", None)
     alias = getattr(fixture, "browser_site_loopback_alias", "")
     servers = getattr(fixture, "browser_site_servers", None)
-    if (manifest.get("mode") == "native" and servers is not None
-            and re.fullmatch(r"qa-[a-f0-9]{32}\.test", alias)
+    if (manifest.get("mode") == "native" and platform.system() == "Darwin"
+            and servers is not None
+            and re.fullmatch(r"qa-[a-f0-9]{32}\.(?:test|local)", alias)
             and origin == servers.origin == f"http://{alias}:{servers.origin_port}"):
         return origin
     if (manifest.get("mode") == "native" and platform.system() == "Linux"
@@ -73,30 +74,38 @@ const mode = document.querySelector('[data-testid="browser-proxy-mode"]');
 return {
   warning: !!document.querySelector('[data-testid="browser-leave-dialog"][open]'),
   editing: !!document.querySelector('[data-testid="browser-proxy-modal"][open]'),
-  ready: !!mode && !mode.disabled, mode: mode?.value
+  ready: !!mode && !mode.disabled, mode: mode?.value, focused: document.hasFocus()
 };
 """
 
 
 def complete_route(ctx, expected):
-    """A fully configured route can be applied to a live WebKit store.
-
-    WebView2 instead has to rebuild its environment. The earlier switch to
-    an incomplete custom route still requires the normal destructive guard.
-    """
+    """WebKitGTK switches live. WKWebView and WebView2 rebuild after consent."""
     if expected not in ("custom", "app"):
         raise StepError("Expected a configured custom or app route")
-    if platform.system() == "Windows":
+    macos = platform.system() == "Darwin"
+    rebuild = macos or platform.system() == "Windows"
+    restored_focus = False
+    if rebuild:
         confirm_leave(ctx, "switch")
     else:
         controlled_origin(ctx)
     end = time.monotonic() + 10
     while time.monotonic() < end:
         state = ctx.session.execute(ROUTE_STATUS)
-        if state and state.get("warning") is True and platform.system() != "Windows":
+        if state and state.get("warning") is True and not rebuild:
             raise StepError("Unexpected destructive warning during a live proxy update")
         if (state and state.get("warning") is False and state.get("editing") is False
                 and state.get("ready") is True and state.get("mode") == expected):
-            return f"Applied {expected} route and dismissed the proxy editor"
+            # Removing the page's WKWebView can leave the Settings WebView
+            # without a first responder. Re-select only the current W3C window
+            # before continuing with address entry and the next route change.
+            if not macos or state.get("focused") is True:
+                return f"Applied {expected} route and dismissed the proxy editor"
+            if not restored_focus:
+                window = ctx.session.endpoint("/window")
+                handle = ctx.session.request("GET", window)
+                ctx.session.request("POST", window, {"handle": handle})
+                restored_focus = True
         time.sleep(0.1)
     raise StepError(f"Proxy settings did not settle on {expected}")

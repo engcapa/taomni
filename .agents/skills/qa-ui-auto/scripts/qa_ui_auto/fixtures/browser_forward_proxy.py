@@ -2,11 +2,59 @@
 from __future__ import annotations
 
 import http.client
+import socket
 from urllib.parse import parse_qs, urlsplit
 
 
 class BrowserForwardProxy:
     connected_origin: str | None = None
+
+    def handle(self):
+        if self.role in ("app", "custom") and getattr(self.owner, "route_proxy_kind", "http") == "socks5":
+            try:
+                # WebKit also opens speculative connections without a request.
+                self.connection.settimeout(10)
+                if not self._handle_socks5():
+                    return
+                self.connection.settimeout(None)
+            except (OSError, UnicodeDecodeError):
+                return
+        super().handle()
+
+    def _socks5_read(self, size: int) -> bytes:
+        data = self.rfile.read(size)
+        if len(data) != size:
+            raise ConnectionError("short SOCKS5 message")
+        return data
+
+    def _socks5_reply(self, status: int) -> bool:
+        self.wfile.write(bytes([5, status, 0, 1]) + bytes(6))
+        return status == 0
+
+    def _handle_socks5(self) -> bool:
+        """Accept only a CONNECT to this fixture, then parse HTTP as for do_CONNECT."""
+        version, count = self._socks5_read(2)
+        if version != 5 or 0 not in self._socks5_read(count):
+            self.wfile.write(b"\x05\xff")
+            return False
+        self.wfile.write(b"\x05\x00")
+        head = self._socks5_read(4)
+        if head[:3] != b"\x05\x01\x00":
+            return self._socks5_reply(7)
+        if head[3] == 3:
+            host = self._socks5_read(self._socks5_read(1)[0]).decode("ascii")
+        elif head[3] == 1:
+            host = socket.inet_ntoa(self._socks5_read(4))
+        else:
+            return self._socks5_reply(8)
+        port = int.from_bytes(self._socks5_read(2), "big")
+        authority = f"{host}:{port}"
+        if authority != urlsplit(self.owner.origin).netloc:
+            self.owner.record("proxy-forbidden", route=self.role, target=authority)
+            return self._socks5_reply(2)
+        self.owner.record("connect", server=self.role, via=self.role, role="proxy")
+        self.connected_origin = authority
+        return self._socks5_reply(0)
 
     def do_CONNECT(self):
         # Support clients that request an HTTP CONNECT tunnel even for plain

@@ -155,6 +155,8 @@ steps:
     selector: '[data-testid="settings-search-input"]'
     value: proxy
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+- click: '[data-search-id="app-proxy"] label:${fixture.browser_site_proxy_kind_position}-child input[name$="-kind"]'
+- wait_for: '[data-search-id="app-proxy"] label:${fixture.browser_site_proxy_kind_position}-child input[name$="-kind"]:checked'
 - fill:
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
     value: ${fixture.browser_site_proxy_app_port}
@@ -217,6 +219,8 @@ steps:
 - wait_for: '[data-testid="browser-proxy-custom"]'
 - click: '[data-testid="browser-proxy-custom"]'
 - wait_for: '[data-testid="browser-proxy-modal"]'
+- click: '[data-testid="browser-proxy-kind-${fixture.browser_site_proxy_kind}"]'
+- wait_for: '[data-testid="browser-proxy-kind-${fixture.browser_site_proxy_kind}"]:checked'
 - fill:
     selector: '[data-testid="browser-proxy-host"]'
     value: 127.0.0.1
@@ -393,6 +397,11 @@ steps:
     timeout_sec: 10
 - assert_site_requests:
     path: /docs
+    route: direct
+    count: 0
+    timeout_sec: 1.2
+- assert_site_requests:
+    path: /docs
     role: proxy
     route: system
     count: 0
@@ -426,8 +435,9 @@ verification:
     - 37
     - 51
     - 53
-    - 56
-    - 60
+    - 55
+    - 58
+    - 62
     checkpoints:
     - step: 6
       expectation: Fresh web preferences start in direct mode.
@@ -437,7 +447,7 @@ verification:
       expectation: The rebuild confirmation lists the affected page count.
     - step: 28
       expectation: Confirming the route change dismisses the dialog.
-    - step: 55
+    - step: 57
       expectation: Both edited fields show the exact endpoint used by the next explicit retry.
     - step: 16
       expectation: The direct probe page sends periodic fetches to the controlled origin.
@@ -475,26 +485,26 @@ verification:
       expectation: No direct fetch reaches the origin while the failed tab is visible.
     - step: 46
       expectation: The failed tab does not reach the app proxy before it is fixed.
-    - step: 58
+    - step: 60
       expectation: After fixing the proxy the failed tab stays failed until explicit Retry.
-    - step: 59
-      expectation: Fixing the proxy does not automatically replay the failed page.
     - step: 61
-      expectation: Explicit Retry loads the page and the tab becomes ready.
-    - step: 62
-      expectation: Explicit Retry reaches the origin through the app route.
+      expectation: Fixing the proxy does not automatically replay the failed page.
     - step: 63
-      expectation: The app proxy listener A observes the retried page requests.
+      expectation: Explicit Retry loads the page and the tab becomes ready.
     - step: 64
-      expectation: No direct request appears after the retry switched to the app route.
+      expectation: Explicit Retry reaches the origin through the app route.
     - step: 65
+      expectation: The app proxy listener A observes the retried page requests.
+    - step: 66
+      expectation: No direct request appears after the retry switched to the app route.
+    - step: 67
       expectation: The system proxy receives no retry request.
     results:
     - 6
     - 8
     - 26
     - 28
-    - 55
+    - 57
     - 16
     - 17
     - 18
@@ -513,106 +523,114 @@ verification:
     - 44
     - 45
     - 46
-    - 58
-    - 59
+    - 60
     - 61
-    - 62
     - 63
     - 64
     - 65
+    - 66
+    - 67
   - id: R2
     ui_standard:
+    - UI-DLG-04
+    - UI-FRM-04
     - UI-FBK-04
     requirement: A browser-specific custom proxy uses listener B while the app proxy A remains configured; a closed custom
       listener fails navigation without direct fallback and retry stays failing; direct mode loads through the origin; app
       proxy mode loads through listener A; all three bypass the environment/system proxy C.
     actions:
-    - 73
-    - 79
-    - 81
-    - 97
-    - 103
-    - 106
-    - 113
-    - 121
-    - 123
-    - 134
-    - 137
+    - 75
+    - 77
+    - 83
+    - 85
+    - 101
+    - 107
+    - 108
+    - 110
+    - 117
+    - 125
+    - 127
+    - 138
+    - 139
+    - 141
     checkpoints:
-    - step: 85
-      expectation: The probe page with tag beta reaches ready state through the custom proxy.
-    - step: 86
-      expectation: Origin requests for tag beta are attributed to the custom proxy B.
-    - step: 87
-      expectation: The custom proxy listener B observes the tag beta requests.
-    - step: 88
-      expectation: No direct tag beta request reaches the origin.
     - step: 89
-      expectation: The app proxy A receives no tag beta request while custom mode is selected.
+      expectation: The probe page with tag beta reaches ready state through the custom proxy.
     - step: 90
+      expectation: Origin requests for tag beta are attributed to the custom proxy B.
+    - step: 91
+      expectation: The custom proxy listener B observes the tag beta requests.
+    - step: 92
+      expectation: No direct tag beta request reaches the origin.
+    - step: 93
+      expectation: The app proxy A receives no tag beta request while custom mode is selected.
+    - step: 94
       expectation: The system proxy C receives no tag beta request.
-    - step: 110
-      expectation: A closed custom proxy shows the trusted retryable error for /b.
-    - step: 111
-      expectation: The closed-proxy error offers Retry.
-    - step: 112
-      expectation: No certificate-bypass action is offered.
     - step: 114
-      expectation: Retrying against the closed proxy still errors.
+      expectation: A closed custom proxy shows the trusted retryable error for /b.
     - step: 115
-      expectation: The controlled origin never receives /b while the custom proxy is unreachable.
+      expectation: The closed-proxy error offers Retry.
     - step: 116
+      expectation: No certificate-bypass action is offered.
+    - step: 118
+      expectation: Retrying against the closed proxy still errors.
+    - step: 119
+      expectation: The controlled origin never receives /b while the custom proxy is unreachable.
+    - step: 120
       expectation: The system proxy C never receives /b during the closed-proxy failure.
-    - step: 122
+    - step: 126
       expectation: Switching to direct mode applies the none proxy mode.
-    - step: 127
+    - step: 131
       expectation: Direct mode loads Page B from the controlled origin.
-    - step: 128
+    - step: 132
       expectation: The origin receives exactly one direct /b request.
-    - step: 129
+    - step: 133
       expectation: Direct mode bypasses the environment/system proxy C.
-    - step: 136
+    - step: 140
       expectation: Switching back to app proxy mode shows the app proxy hint.
-    - step: 141
-      expectation: App proxy mode loads Docs.
-    - step: 142
-      expectation: The origin receives exactly one /docs request attributed to the app route.
-    - step: 143
-      expectation: The app proxy listener A observes the /docs request.
-    - step: 144
-      expectation: App proxy mode bypasses the system proxy C.
     - step: 145
+      expectation: App proxy mode loads Docs.
+    - step: 146
+      expectation: The origin receives exactly one /docs request attributed to the app route.
+    - step: 147
+      expectation: The app proxy listener A observes the /docs request.
+    - step: 148
+      expectation: No /docs request leaks through the previous direct route.
+    - step: 149
+      expectation: App proxy mode bypasses the system proxy C.
+    - step: 150
       expectation: The system proxy C remains quiescent for the app route.
     results:
-    - 85
-    - 86
-    - 87
-    - 88
     - 89
     - 90
-    - 110
-    - 111
-    - 112
+    - 91
+    - 92
+    - 93
+    - 94
     - 114
     - 115
     - 116
-    - 122
-    - 127
-    - 128
-    - 129
-    - 136
-    - 141
-    - 142
-    - 143
-    - 144
+    - 118
+    - 119
+    - 120
+    - 126
+    - 131
+    - 132
+    - 133
+    - 140
     - 145
+    - 146
+    - 147
+    - 148
+    - 149
+    - 150
   visual:
   - check: Proxy settings, modal, error view, notices and retry controls remain legible in both themes.
     method: manual
     reason: Screenshot supports visual review; independent origin/proxy logs and state assertions own routing behavior.
   native:
   - check: Real loopback origin, app proxy A, custom proxy B and environment/system proxy C listeners; periodic/stream/WebSocket
-      counters and route attribution; real WebKitGTK fail-closed gate and explicit Retry.
+      counters and route attribution; real native fail-closed gate and explicit Retry.
     method: automated
     reason: Independent server/proxy JSONL logs prove route attribution, no direct fallback and stream/WebSocket stop; the
       app proxy failure is triggered through Settings UI. Browser stubs cannot certify these.

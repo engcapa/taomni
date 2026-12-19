@@ -431,6 +431,8 @@
 - `[data-testid="browser-clear-site-data"]` — interactive [optional] — F-BROWSER-1.browser-clear-site-data
 - `[data-testid="browser-clear-downloads"]` — interactive [optional] — F-BROWSER-1.browser-clear-downloads
 - `[data-testid="browser-proxy-custom-summary"]` — display [optional] — F-BROWSER-1.browser-proxy-custom-summary
+- `[data-testid^="browser-proxy-kind-"]` — interactive — F-BROWSER-1.browser-proxy-kind
+  ↳ `[data-testid="browser-proxy-kind-${fixture.browser_site_proxy_kind}"]` — alias
 - `[data-testid="browser-proxy-mode-session"]` — interactive [optional] — F-BROWSER-1.browser-proxy-mode-session
 - `[data-testid="browser-proxy-session"]` — interactive [optional] — F-BROWSER-1.browser-proxy-session
 - `[data-testid="browser-proxy-test"]` — interactive [optional] — F-BROWSER-1.browser-proxy-test
@@ -508,6 +510,8 @@
 - `[data-testid="browser-tab-menu-open-system"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-open-system
 - `[data-testid="browser-tab-menu"]` — display [optional] — F-BROWSER-1.browser-tab-menu
 - `[data-search-id="app-proxy"] section > div > div:nth-child(2)` — interactive — F-BROWSER-1.browser-app-proxy-enable-row
+- `[data-search-id="app-proxy"] input[name$="-kind"]` — interactive — F-BROWSER-1.browser-app-proxy-kind
+  ↳ `[data-search-id="app-proxy"] label:${fixture.browser_site_proxy_kind_position}-child input[name$="-kind"]` — alias
 - `[data-search-id="app-proxy"] input[aria-label="Proxy host"]` — interactive — F-BROWSER-1.browser-app-proxy-host
 - `[data-search-id="app-proxy"] input[aria-label="Port"]` — interactive — F-BROWSER-1.browser-app-proxy-port
 
