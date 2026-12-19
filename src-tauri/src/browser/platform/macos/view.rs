@@ -238,7 +238,6 @@ pub(super) fn ensure_view_main(
     }
 
     let store_info = super::environment::ensure_store(inner)?;
-    inner.set_store_key(inner.route_key()?);
     let (webview, navigation, ui, download) = build_webview(inner, &tab, &store_info.store)?;
     if let Some(parent) = parent_view(parent_raw) {
         parent.addSubview(&webview);

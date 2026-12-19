@@ -55,19 +55,6 @@ fn not_found(detail: &str) -> BrowserError {
 }
 
 #[derive(Default)]
-struct RouteRuntime {
-    configured: bool,
-    proxy_url: Option<String>,
-    key: String,
-}
-
-pub(super) struct RouteSnapshot {
-    pub proxy_url: Option<String>,
-    #[allow(dead_code)]
-    pub key: String,
-}
-
-#[derive(Default)]
 pub(super) struct WindowState {
     pub suppressed: bool,
     pub active_tab: Option<String>,
@@ -82,12 +69,11 @@ pub(super) struct PlatformInner {
     pub unavailable_detail: Option<&'static str>,
     app: Mutex<Option<AppHandle>>,
     sink: RwLock<Option<DriverSink>>,
-    route: Mutex<RouteRuntime>,
+    route: Mutex<Option<environment::RouteSpec>>,
     blocked: AtomicBool,
     pub layouts: Mutex<HashMap<String, WindowLayout>>,
     pub windows: Mutex<HashMap<String, WindowState>>,
     pub tab_windows: Mutex<HashMap<String, String>>,
-    store_key: Mutex<Option<String>>,
     pub view_count: AtomicUsize,
 }
 
@@ -106,14 +92,14 @@ impl PlatformInner {
     pub(super) fn route_configured(&self) -> bool {
         self.route
             .lock()
-            .map(|route| route.configured)
+            .map(|route| route.is_some())
             .unwrap_or(false)
     }
 
     pub(super) fn route_is_proxy(&self) -> bool {
         self.route
             .lock()
-            .map(|route| route.proxy_url.is_some())
+            .map(|route| route.as_ref().is_some_and(environment::RouteSpec::is_proxy))
             .unwrap_or(false)
     }
 
@@ -121,31 +107,25 @@ impl PlatformInner {
         self.blocked.load(Ordering::SeqCst)
     }
 
-    pub(super) fn route_snapshot(&self) -> Result<RouteSnapshot, BrowserError> {
-        let route = self.route.lock().map_err(|_| proxy_failed("route"))?;
-        if !route.configured {
-            return Err(proxy_failed("route-unset"));
-        }
-        Ok(RouteSnapshot {
-            proxy_url: route.proxy_url.clone(),
-            key: route.key.clone(),
-        })
+    pub(super) fn route_snapshot(&self) -> Result<environment::RouteSpec, BrowserError> {
+        self.route
+            .lock()
+            .map_err(|_| proxy_failed("route"))?
+            .clone()
+            .ok_or_else(|| proxy_failed("route-unset"))
     }
 
-    pub(super) fn route_key(&self) -> Result<String, BrowserError> {
-        self.route_snapshot().map(|route| route.key)
-    }
-
-    pub(super) fn set_store_key(&self, key: String) {
-        if let Ok(mut slot) = self.store_key.lock() {
-            *slot = Some(key);
+    fn install_route(&self, next: environment::RouteSpec) -> Result<(), BrowserError> {
+        let mut current = self.route.lock().map_err(|_| proxy_failed("route"))?;
+        // WKWebView can reuse pooled connections from the previous route even
+        // after proxyConfigurations changes. Ask Core for leave consent before
+        // releasing live views. A refused switch must leave the old route intact.
+        if self.view_count.load(Ordering::SeqCst) != 0 && current.as_ref() != Some(&next) {
+            return Err(proxy_failed("route-restart-required"));
         }
-    }
-
-    pub(super) fn clear_store_key(&self) {
-        if let Ok(mut slot) = self.store_key.lock() {
-            *slot = None;
-        }
+        *current = Some(next);
+        self.blocked.store(false, Ordering::SeqCst);
+        Ok(())
     }
 }
 
@@ -196,12 +176,11 @@ impl PlatformDriver {
                 unavailable_detail,
                 app: Mutex::new(None),
                 sink: RwLock::new(None),
-                route: Mutex::new(RouteRuntime::default()),
+                route: Mutex::new(None),
                 blocked: AtomicBool::new(false),
                 layouts: Mutex::new(HashMap::new()),
                 windows: Mutex::new(HashMap::new()),
                 tab_windows: Mutex::new(HashMap::new()),
-                store_key: Mutex::new(None),
                 view_count: AtomicUsize::new(0),
             }),
         }
@@ -321,48 +300,25 @@ impl PlatformDriver {
 
     pub fn set_proxy(&self, route: ResolvedEgress) -> Result<(), BrowserError> {
         let spec = environment::build_route(&route)?;
-        let app = self.inner.app();
-        let has_store = self
-            .inner
-            .store_key
-            .lock()
-            .map(|slot| slot.is_some())
-            .unwrap_or(false);
-        if has_store {
-            let Some(app) = app else {
-                return Err(BrowserError::unavailable("not-attached"));
-            };
-            let inner = self.inner.clone();
-            let proxy_url = spec.proxy_url.clone();
-            dispatch_main(&app, move || {
-                environment::apply_store_route(&inner, proxy_url.as_deref())
-            })?;
-            self.inner.set_store_key(spec.key.clone());
+        // Serialize the view count check with creation and teardown on AppKit.
+        let inner = self.inner.clone();
+        match inner.app() {
+            Some(app) => dispatch_main(&app, move || inner.install_route(spec)),
+            None => inner.install_route(spec),
         }
-        {
-            let mut state = self.inner.route.lock().map_err(|_| proxy_failed("route"))?;
-            state.configured = true;
-            state.proxy_url = spec.proxy_url;
-            state.key = spec.key;
-        }
-        self.inner.blocked.store(false, Ordering::SeqCst);
-        Ok(())
     }
 
     pub fn block_network(&self) -> Result<(), BrowserError> {
         self.inner.blocked.store(true, Ordering::SeqCst);
         let inner = self.inner.clone();
         if inner.view_count.load(Ordering::SeqCst) == 0 {
-            inner.clear_store_key();
             return Ok(());
         }
         let Some(app) = inner.app() else {
             return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("network-block"));
         };
         let run_inner = inner.clone();
-        let result = dispatch_main(&app, move || view::block_network_main(&run_inner));
-        inner.clear_store_key();
-        result
+        dispatch_main(&app, move || view::block_network_main(&run_inner))
     }
 
     pub fn engine_download_status(
@@ -635,7 +591,7 @@ impl PlatformDriver {
 
     pub fn clear_site_data(&self) -> Result<(), BrowserError> {
         let inner = self.inner.clone();
-        let result = match inner.app() {
+        match inner.app() {
             Some(app) => {
                 let run_inner = inner.clone();
                 dispatch_main(&app, move || environment::clear_site_data(&run_inner))
@@ -647,11 +603,7 @@ impl PlatformDriver {
                     Err(BrowserError::unavailable("not-attached"))
                 }
             }
-        };
-        if result.is_ok() {
-            inner.clear_store_key();
         }
-        result
     }
 }
 

@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import platform
 import subprocess
 import sys
 from typing import Any
@@ -259,10 +260,15 @@ def inspect_repository_identities(
         except Exception:
             pass
 
+    bundle_platform = "cross-platform"
+    if mode == "native":
+        system = platform.system()
+        bundle_platform = "macos" if system == "Darwin" else system.lower()
+
     bundle_identity = build_release_bundle_identity(
         bundle_id=bundle_id,
         version=version,
-        platform="linux" if mode == "native" else "cross-platform",
+        platform=bundle_platform,
         files=source_files,
         test_plan=test_plan,
     )

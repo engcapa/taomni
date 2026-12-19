@@ -1,6 +1,7 @@
 """Exercise the local forward proxy against a disposable, owned origin."""
 import http.client
 import json
+import socket
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -51,29 +52,119 @@ class BrowserForwardProxyTests(unittest.TestCase):
         self.assertEqual(client.getresponse().status, 403)
         self.assertNotIn('"role": "origin"', self.servers.log.read_text())
 
+    def test_socks5_tunnel_forwards_only_this_fixture_origin(self):
+        self.servers.route_proxy_kind = "socks5"
+        self.servers.origin = f"http://qa-{'a' * 32}.local:{self.servers.origin_port}"
+
+        def handshake(authority: str) -> socket.socket:
+            sock = socket.create_connection(("127.0.0.1", self.servers.proxy_ports["app"]), timeout=5)
+            self.addCleanup(sock.close)
+            sock.sendall(b"\x05\x01\x00")
+            self.assertEqual(sock.recv(2, socket.MSG_WAITALL), b"\x05\x00")
+            host, port = authority.rsplit(":", 1)
+            host_bytes = host.encode("ascii")
+            sock.sendall(b"\x05\x01\x00\x03" + bytes([len(host_bytes)]) + host_bytes
+                         + int(port).to_bytes(2, "big"))
+            return sock
+
+        sock = handshake(urlsplit(self.servers.origin).netloc)
+        self.assertEqual(sock.recv(10, socket.MSG_WAITALL), b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+        sock.sendall(b"GET /probe?tag=socks HTTP/1.1\r\nHost: "
+                     + urlsplit(self.servers.origin).netloc.encode() + b"\r\nConnection: close\r\n\r\n")
+        response = b""
+        while chunk := sock.recv(4096):
+            response += chunk
+        self.assertIn(b"HTTP/1.1 200", response)
+        events = [json.loads(line) for line in self.servers.log.read_text().splitlines()]
+        for role in ("proxy", "origin"):
+            self.assertEqual(len([row for row in events if row["event"] == "request"
+                                  and row["role"] == role and row["via"] == "app"
+                                  and row["tag"] == "socks"]), 1)
+        denied = handshake("other.invalid:1234")
+        self.assertEqual(denied.recv(2, socket.MSG_WAITALL), b"\x05\x02")
+
 
 class BrowserRouteOriginTests(unittest.TestCase):
-    def test_uses_a_unique_alias_only_in_the_hosted_macos_route_case(self):
+    def test_local_macos_uses_a_temporary_local_only_record_without_changing_hosts(self):
         from types import SimpleNamespace
         from unittest.mock import patch
         from qa_ui_auto.fixtures import browser_route_origin as origin
         ctx = SimpleNamespace(case_id="TC-BROWSER-006")
-        servers = SimpleNamespace(origin="http://127.0.0.1:8000", origin_port=8000)
+        servers = SimpleNamespace(origin="http://127.0.0.1:8000", origin_port=8000, route_proxy_kind="http")
+        with patch.object(origin.platform, "system", return_value="Darwin"), \
+                patch.object(origin.subprocess, "run") as run, \
+                patch.object(origin.subprocess, "Popen") as start, \
+                patch.object(origin.socket, "getaddrinfo", return_value=[(0,0,0,0,("127.0.0.1",0))]), \
+                patch.dict(origin.os.environ, {"GITHUB_ACTIONS": "false", "RUNNER_ENVIRONMENT": ""}):
+            start.return_value.poll.return_value = None
+            origin.configure_origin(ctx, servers)
+            self.assertEqual(servers.route_proxy_kind, "socks5")
+            name = ctx.browser_site_loopback_alias
+            self.assertRegex(name, r"^qa-[a-f0-9]{32}\.local$")
+            self.assertEqual(servers.origin, f"http://{name}:8000")
+            self.assertEqual(start.call_args.args[0], [
+                "/usr/bin/dns-sd", "-lo", "-P", name.split(".")[0], "_http._tcp", "local",
+                "8000", name + ".", "127.0.0.1",
+            ])
+            origin.restore_origin(ctx)
+            start.return_value.terminate.assert_called_once()
+            start.return_value.wait.assert_called_once_with(timeout=5)
+            self.assertFalse(hasattr(ctx, "browser_site_loopback_alias"))
+            self.assertFalse(hasattr(ctx, "browser_site_dns"))
+            run.assert_not_called()
+
+    def test_local_alias_rejects_mixed_addresses_and_can_be_cleaned_up(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from qa_ui_auto.fixtures import browser_route_origin as origin
+        ctx = SimpleNamespace()
+        with patch.object(origin.subprocess, "Popen") as start, \
+                patch.object(origin.socket, "getaddrinfo", return_value=[
+                    (0, 0, 0, 0, ("127.0.0.1", 0)), (0, 0, 0, 0, ("192.0.2.1", 0)),
+                ]):
+            start.return_value.poll.return_value = None
+            with self.assertRaisesRegex(RuntimeError, "loopback-only"):
+                origin._local_alias(ctx, 8000)
+            origin.restore_origin(ctx)
+            start.return_value.terminate.assert_called_once()
+
+    def test_hosted_macos_route_case_uses_hosts_alias_and_restores_it(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from qa_ui_auto.fixtures import browser_route_origin as origin
+        ctx = SimpleNamespace(case_id="TC-BROWSER-006")
+        servers = SimpleNamespace(origin="http://127.0.0.1:8000", origin_port=8000, route_proxy_kind="http")
         with patch.object(origin.platform, "system", return_value="Darwin"), \
                 patch.object(origin.subprocess, "run") as run, \
                 patch.object(origin.socket, "getaddrinfo", return_value=[(0,0,0,0,("127.0.0.1",0))]), \
-                patch.dict(origin.os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"}):
-            origin.configure_origin(ctx, servers)
-            run.assert_not_called()
-            origin.os.environ["RUNNER_ENVIRONMENT"] = "github-hosted"
+                patch.dict(origin.os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}):
             origin.configure_origin(ctx, servers)
             name = ctx.browser_site_loopback_alias
+            self.assertEqual(servers.route_proxy_kind, "http")
             self.assertRegex(name, r"^qa-[a-f0-9]{32}\.test$")
             self.assertEqual(servers.origin, f"http://{name}:8000")
             with patch.object(Path, "read_text", return_value=run.call_args.kwargs["input"]):
                 origin.restore_origin(ctx)
             self.assertEqual(run.call_count, 2)
             self.assertFalse(hasattr(ctx, "browser_site_loopback_alias"))
+
+    def test_route_origin_fixture_does_not_affect_linux_windows_or_other_cases(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from qa_ui_auto.fixtures import browser_route_origin as origin
+        for case_id, system in [("TC-BROWSER-006", "Linux"), ("TC-BROWSER-006", "Windows"),
+                                ("TC-BROWSER-001", "Darwin")]:
+            with self.subTest(case_id=case_id, system=system):
+                ctx = SimpleNamespace(case_id=case_id)
+                servers = SimpleNamespace(origin="http://127.0.0.1:8000", origin_port=8000, route_proxy_kind="http")
+                with patch.object(origin.platform, "system", return_value=system), \
+                        patch.object(origin.subprocess, "run") as run, \
+                        patch.dict(origin.os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}):
+                    origin.configure_origin(ctx, servers)
+                    run.assert_not_called()
+                    self.assertEqual(servers.route_proxy_kind, "http")
+                    self.assertEqual(servers.origin, "http://127.0.0.1:8000")
+                    self.assertFalse(hasattr(ctx, "browser_site_loopback_alias"))
 
     def test_leave_requires_the_exact_active_fixture_origin(self):
         from types import SimpleNamespace
@@ -86,7 +177,8 @@ class BrowserRouteOriginTests(unittest.TestCase):
         fixture = SimpleNamespace(browser_site_loopback_alias=name, browser_site_servers=servers)
         ctx = NativeStepContext(None, Path("."), {}, fixture_context=fixture)
         manifest = {"mode": "native", "origin": url}
-        with patch.object(browser_leave, "_read_manifest", return_value=manifest):
+        with patch.object(browser_leave.platform, "system", return_value="Darwin"), \
+                patch.object(browser_leave, "_read_manifest", return_value=manifest):
             self.assertEqual(browser_leave.controlled_origin(ctx), url)
             for field, value in [("origin", url + "1"), ("origin", url + "/"),
                                  ("origin", "http://other.test:8000"), ("mode", "browser")]:
@@ -98,6 +190,14 @@ class BrowserRouteOriginTests(unittest.TestCase):
             del fixture.browser_site_loopback_alias
             with self.assertRaises(browser_leave.StepError):
                 browser_leave.controlled_origin(ctx)
+        local_name = "qa-" + "2" * 32 + ".local"
+        local_url = f"http://{local_name}:8000"
+        local_servers = SimpleNamespace(origin=local_url, origin_port=8000)
+        local_fixture = SimpleNamespace(browser_site_loopback_alias=local_name, browser_site_servers=local_servers)
+        local_ctx = NativeStepContext(None, Path("."), {}, fixture_context=local_fixture)
+        with patch.object(browser_leave, "_read_manifest", return_value={"mode": "native", "origin": local_url}), \
+                patch.object(browser_leave.platform, "system", return_value="Darwin"):
+            self.assertEqual(browser_leave.controlled_origin(local_ctx), local_url)
 
 
 class BrowserSystemProxyLinuxTests(unittest.TestCase):

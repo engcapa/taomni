@@ -5699,7 +5699,7 @@
         },
         "browser_complete_route": {
           "enum": ["custom", "app"],
-          "description": "Check a complete browser route change, requiring controlled consent on WebView2 and live application on WebKit."
+          "description": "Check a complete browser route change, requiring controlled consent on WKWebView and WebView2 and live application on WebKitGTK."
         },
         "browser_confirm_generic_leave": {
           "enum": ["switch", "close"],

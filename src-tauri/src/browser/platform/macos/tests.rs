@@ -54,3 +54,33 @@ fn proxy_route_spec_rejects_credentials_and_unknown_kinds() {
         );
     }
 }
+
+#[test]
+fn changing_a_live_route_requires_rebuild_before_the_new_route_is_installed() {
+    let paths = ProfilePaths::isolated(std::path::Path::new("/profile"));
+    let driver = PlatformDriver::new(paths);
+    let route = |url: Option<&str>| environment::RouteSpec {
+        proxy_url: url.map(str::to_string),
+    };
+    let direct = route(None);
+    let app = route(Some("socks5://127.0.0.1:8001"));
+    let custom = route(Some("socks5://127.0.0.1:8002"));
+    let inner = &driver.inner;
+    inner.install_route(direct.clone()).unwrap();
+    for next in [app, custom, direct] {
+        let current = inner.route_snapshot().unwrap();
+        inner.view_count.store(1, Ordering::SeqCst);
+        inner.install_route(current.clone()).unwrap();
+        let error = inner.install_route(next.clone()).unwrap_err();
+        assert_eq!(error.detail_id.as_deref(), Some("route-restart-required"));
+        assert_eq!(inner.route_snapshot().unwrap(), current);
+        assert!(!inner.is_blocked());
+
+        inner.view_count.store(0, Ordering::SeqCst);
+        driver.block_network().unwrap();
+        assert!(inner.is_blocked());
+        inner.install_route(next.clone()).unwrap();
+        assert_eq!(inner.route_snapshot().unwrap(), next);
+        assert!(!inner.is_blocked());
+    }
+}

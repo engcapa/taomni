@@ -100,7 +100,6 @@ pub(super) fn routes_available() -> bool {
 /// A validated route for the macOS engine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RouteSpec {
-    pub key: String,
     pub proxy_url: Option<String>,
 }
 
@@ -116,16 +115,11 @@ pub(super) fn build_route(route: &ResolvedEgress) -> Result<RouteSpec, BrowserEr
     if !routes_available() {
         return Err(proxy_failed("proxy-routes-unavailable"));
     }
-    let scope = if route.is_direct() { "direct" } else { "proxy" };
-    let key = format!("{scope}:{}", route.version);
     if route.is_direct() {
         if system_proxy_enabled() {
             return Err(proxy_failed("system-proxy-present"));
         }
-        return Ok(RouteSpec {
-            key,
-            proxy_url: None,
-        });
+        return Ok(RouteSpec { proxy_url: None });
     }
     let proxy = route
         .proxy
@@ -150,7 +144,6 @@ pub(super) fn build_route(route: &ResolvedEgress) -> Result<RouteSpec, BrowserEr
         _ => return Err(proxy_failed("proxy-kind")),
     };
     Ok(RouteSpec {
-        key,
         proxy_url: Some(format!("{scheme}://{host}:{port}")),
     })
 }
@@ -309,11 +302,15 @@ pub(super) fn apply_proxy_to_store(
 pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, BrowserError> {
     let route = inner.route_snapshot()?;
     if let Some(info) = state::store_get(inner.id) {
-        if info.proxy_applied != route.proxy_url {
-            apply_proxy_to_store(&info.store, route.proxy_url.as_deref())?;
-            state::store_mark_proxy(inner.id, route.proxy_url.clone());
+        if info.proxy_applied == route.proxy_url {
+            return Ok(info);
         }
-        return state::store_get(inner.id).ok_or_else(|| proxy_failed("store"));
+        if !state::view_tabs(inner.id).is_empty() {
+            return Err(proxy_failed("route-restart-required"));
+        }
+        // The last tab may already have closed before the route changed.
+        // Release its network session but retain the persistent profile ID.
+        state::store_remove(inner.id);
     }
     let mtm = objc2_foundation::MainThreadMarker::new()
         .ok_or_else(|| BrowserError::unavailable("main-thread"))?;
@@ -336,19 +333,6 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
     };
     state::store_set(inner.id, info.clone());
     Ok(info)
-}
-
-/// Re-apply a route to an existing store (called on the main thread by
-/// `set_proxy` when a store already exists).
-pub(super) fn apply_store_route(
-    inner: &Arc<PlatformInner>,
-    proxy_url: Option<&str>,
-) -> Result<(), BrowserError> {
-    if let Some(info) = state::store_get(inner.id) {
-        apply_proxy_to_store(&info.store, proxy_url)?;
-        state::store_mark_proxy(inner.id, proxy_url.map(str::to_string));
-    }
-    Ok(())
 }
 
 /// Pump the main run loop until `done` or timeout. Blocks are delivered on the
