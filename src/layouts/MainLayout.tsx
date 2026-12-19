@@ -22,6 +22,7 @@ export function MainLayout() {
     layout,
   });
   const sessionActions = useMainSessionActions({
+    openSessionTab: windowLifecycle.openSessionTab,
     layout,
   });
   const workspaceOpening = useMainWorkspaceOpening({

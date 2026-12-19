@@ -27,6 +27,7 @@ import {
 import { openExternalUrl } from "../../../lib/sftp";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { codeHighlightStyle } from "../../../lib/codeViewTheme";
+import { createColumnSelectionExtensions } from "../../../lib/editor/columnSelection";
 import { getAppPlatform } from "../../../lib/runtime";
 import { createWorkspaceSearchPanel, openWorkspaceReplacePanel, WORKSPACE_SEARCH_STYLE } from "../../editor/workspace/editorSearchPanel";
 import { EditorSurface } from "../EditorSurface";
@@ -166,9 +167,11 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
     setHeading(/^#{1,6}\s/.exec(line.text)?.[0].trim().length || 0);
     setSlash(!update.state.readOnly && line.text === "/" && head === line.to ? line.from : null);
   }), []);
+  const columnSelection = useMemo(() => createColumnSelectionExtensions({ includeKeyboard: true }), []);
   const extensions = useMemo(() => [input, shortcuts, listener, markdownHighlighting, WORKSPACE_SEARCH_STYLE,
-    ...(mode === "live" ? [liveMarkdown(context, focus), markdownSearchHighlights] : [])],
-    [input, shortcuts, listener, mode, context, focus]);
+    ...(mode === "live" ? [liveMarkdown(context, focus), markdownSearchHighlights] : []),
+    ...(mode === "live" && effectiveReadOnly ? [] : columnSelection)],
+    [input, shortcuts, listener, mode, context, focus, effectiveReadOnly, columnSelection]);
   const onView = useCallback((view: EditorView | null) => { editor.current = view; }, []);
   const handleFindKey = useCallback((event: KeyboardEvent | React.KeyboardEvent) => {
     const view = editor.current;

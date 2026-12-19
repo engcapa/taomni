@@ -6,10 +6,9 @@ import {
   lineNumbers,
   highlightActiveLine,
   drawSelection,
-  rectangularSelection,
-  crosshairCursor,
   type KeyBinding,
 } from "@codemirror/view";
+import { createColumnSelectionExtensions } from "../../lib/editor/columnSelection";
 import {
   addCursorAbove,
   addCursorBelow,
@@ -398,11 +397,7 @@ export function SqlEditorPanel({
         // which can only show a single contiguous range, so block selection
         // and multi-cursors never become visible.
         drawSelection(),
-        rectangularSelection({
-          eventFilter: (event) =>
-            event.button === 0 && (event.altKey || (event.ctrlKey && event.shiftKey)),
-        }),
-        crosshairCursor(),
+        ...createColumnSelectionExtensions({ includeKeyboard: false }),
         history(),
         bracketMatching(),
         closeBrackets(),

@@ -1,0 +1,67 @@
+id: TC-SESSION-CONNECT-001
+title: 右键连接已保存的 SSH 会话，在独立窗口完成认证后的首次启动
+modes: [browser, native]
+covers: [F6.2, F6.3, F3.1]
+fixtures: [reset_db, ssh_posix_required]
+tags: [session, terminal, regression]
+ui_standard: [UI-MNU-04, UI-MNU-09, UI-WIN-01]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-session-connect-001
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- fill: {selector: '[data-testid="session-host"]', value: '${cfg.ssh_posix.host}'}
+- fill: {selector: '[data-testid="session-port"]', value: '${cfg.ssh_posix.port}'}
+- set_check: {selector: '[data-testid="session-specify-username"]', checked: true}
+- fill: {selector: '[data-testid="session-user"]', value: '${cfg.ssh_posix.user}'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: qa-menu-window}
+- set_check: {selector: '[data-testid="session-open-new-window"]', checked: false}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="qa-menu-window"]'
+- right_click: '[data-testid="session-tree-item"][data-session-name="qa-menu-window"]'
+- assert_visible: '[data-testid="context-menu-item-connect"]'
+- click: '[data-testid="context-menu-item-connect"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- click: '[data-testid="auth-cancel"]'
+- assert_not_visible: '[data-testid="auth-prompt"]'
+- assert_count: {selector: '[data-testid="terminal-pane"]', equal: 0}
+- right_click: '[data-testid="session-tree-item"][data-session-name="qa-menu-window"]'
+- click: '[data-testid="context-menu-item-connect-detached"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- fill: {selector: '[data-testid="auth-password"]', value: '${env.QA_POSIX_SSH_PASSWORD}'}
+- click: '[data-testid="auth-submit"]'
+- switch_window: {selector: '[data-testid="detached-reattach"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="terminal-pane"][data-terminal-ready="true"]', timeout_sec: 45}
+- terminal_input: {selector: '.xterm-helper-textarea', text: echo QA_MENU_WINDOW, submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^QA_MENU_WINDOW\s*$'}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar"]'}
+- assert_count: {selector: '[data-testid="terminal-pane"]', equal: 0}
+- click: '[data-testid="session-tree-item"][data-session-name="qa-menu-window"]'
+- click: '[data-testid="session-edit"]'
+- click: '[data-testid="session-section-bookmark"]'
+- assert_attribute: {selector: '[data-testid="session-open-new-window"]', name: data-checked, equals: "false"}
+- click: '[data-testid="session-cancel"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01
+    requirement: 普通连接与独立窗口连接共存，本次连接只在新窗口启动，不更改保存的偏好
+    ui_standard: [UI-MNU-04, UI-MNU-09, UI-WIN-01]
+    actions: [12, 13, 15, 17, 19, 22, 23, 25, 26, 27, 29, 32, 34, 35, 36]
+    checkpoints:
+    - {step: 16, expectation: 保留普通连接入口}
+    - {step: 20, expectation: 取消普通连接后认证框关闭}
+    - {step: 21, expectation: 取消操作没有启动终端}
+    - {step: 30, expectation: 新窗口中原 SSH 连接执行命令并返回完整输出行}
+    - {step: 33, expectation: 主窗口没有创建重复终端}
+    - {step: 37, expectation: 会话默认打开位置未改变}
+    results: [16, 20, 21, 30, 33, 37]
+  visual:
+  - {check: 菜单, method: manual, reason: 两个连接动作相邻且名称完整}
+  native:
+  - {check: 独立窗口, method: automated, reason: 切换到实际创建的窗口并核对独立的终端输出}

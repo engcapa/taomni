@@ -1,3 +1,4 @@
+import type { ConnectSession } from "../../lib/sessionCapabilities";
 import { type SessionConfig } from "../../lib/ipc";
 import type { LocalLaunchOutcome, LocalShellSelection, RecentWorkspace } from "../../types";
 import type { EntryOutcome, RestoreViewState } from "../../hooks/useWelcomeSessionResume";
@@ -33,7 +34,7 @@ export interface WelcomePanelProps {
   recentWorkspaces?: RecentWorkspace[];
   mailSessions?: SessionConfig[];
   onOpenMailSession?: (session: SessionConfig) => void;
-  onOpenRecentSession?: (session: SessionConfig) => void;
+  onOpenRecentSession?: ConnectSession;
   onOpenRecentSessions?: (sessions: SessionConfig[]) => void;
   onEditRecentSession?: (session: SessionConfig) => void;
   onRevealRecentSession?: (session: SessionConfig) => void;

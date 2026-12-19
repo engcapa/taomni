@@ -107,7 +107,7 @@ export function useMainWorkspaceOpening(context: UseMainWorkspaceOpeningContext)
   const { openSshTab, openBrowserSession, openCommandTerminalTab, openUnsupportedTab } = useShellSessionTabs({
     setStatusMessage: layout.setStatusMessage,
     markConnected: layout.markConnected,
-    addTab: layout.addTab,
+    addTab: sessionActions.openSessionTab,
   });
 
   const queueVaultUnlock = useCallback(createQueueVaultUnlock({

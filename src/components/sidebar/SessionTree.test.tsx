@@ -96,6 +96,18 @@ describe("SessionTree range selection and drag", () => {
     await new Promise((resolve) => window.setTimeout(resolve, 0));
   });
 
+  it("connects only the context row in a separate window without changing its bookmark", () => {
+    const connect = vi.fn();
+    render(<SessionTree onConnectSession={connect} />);
+    openFolders();
+    fireEvent.click(sessionRow("a"));
+    fireEvent.click(sessionRow("b"), { ctrlKey: true });
+    fireEvent.contextMenu(sessionRow("b"));
+    fireEvent.click(screen.getByTestId("context-menu-item-connect-detached"));
+    expect(connect).toHaveBeenCalledExactlyOnceWith(sessions[2], "detached");
+    expect(sessions[2].options_json).toBe("{}");
+  });
+
   function openFolders() {
     fireEvent.click(screen.getByText("first"));
     fireEvent.click(screen.getByText("last"));

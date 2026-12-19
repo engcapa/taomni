@@ -6,18 +6,19 @@ import { terminalCwdTitlePrefix } from "../../lib/terminalCwd";
 import { loadTerminalDefaultProfile, type TerminalProfile } from "../../lib/terminalProfile";
 import { computeNewTerminalTitle, useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import type { LocalLaunchOutcome, LocalShellSelection } from "../../types";
+import type { LocalLaunchOutcome, LocalShellSelection, Tab } from "../../types";
 import { useApplicationExit } from "./useApplicationExit";
 import { useMainLayoutState } from "./useMainLayoutState";
 import { useProtocolTabs } from "./useProtocolTabs";
 
 
 export interface UseMainSessionActionsContext {
+  openSessionTab: (tab: Tab) => "main" | "detached";
   layout: ReturnType<typeof useMainLayoutState>;
 }
 
 export function useMainSessionActions(context: UseMainSessionActionsContext) {
-  const { layout } = context;
+  const { layout, openSessionTab } = context;
   const { requestAppExit } = useApplicationExit({
     tabsRef: layout.tabsRef,
     confirmAppExit: layout.confirmAppExit,
@@ -59,7 +60,7 @@ export function useMainSessionActions(context: UseMainSessionActionsContext) {
         .filter((tab) => tab.type === "terminal")
         .map((tab) => tab.title),
     );
-    layout.addTab({
+    const destination = openSessionTab({
       ...createdTabFields(source, id),
       id,
       ...(chatTabId?.trim() ? { chatTabId: chatTabId.trim() } : {}),
@@ -74,13 +75,14 @@ export function useMainSessionActions(context: UseMainSessionActionsContext) {
       closable: true,
     });
     if (sessionId) void layout.markConnected(sessionId);
+    if (destination === "detached") return Promise.resolve({ tabId: id, status: "started" });
     // Structured launch outcome (design §4.1.5): resolved by the terminal's
     // onSessionReady / onSessionLaunchFailed callbacks, or cancelled when the
     // pending tab closes before either fires.
     return new Promise<LocalLaunchOutcome>((resolve) => {
       layout.pendingLocalLaunchesRef.current.set(id, resolve);
     });
-  }, [layout.addTab, layout.markConnected]);
+  }, [openSessionTab, layout.markConnected]);
 
   /** Resolve the structured local-launch request for `tabId` if still pending. */
   const completeLocalLaunch = useCallback((tabId: string, outcome: LocalLaunchOutcome) => {
@@ -127,7 +129,7 @@ export function useMainSessionActions(context: UseMainSessionActionsContext) {
     persistVncProperties,
     rememberVncCredentials,
   } = useProtocolTabs({
-    addTab: layout.addTab,
+    addTab: openSessionTab,
     markConnected: layout.markConnected,
     updateSession: layout.updateSession,
     setStatusMessage: layout.setStatusMessage,
@@ -135,6 +137,7 @@ export function useMainSessionActions(context: UseMainSessionActionsContext) {
     setActiveTab: layout.setActiveTab,
   });
   return {
+    openSessionTab,
     openFileBrowserTab,
     openSftpTab,
     openLocalTab,

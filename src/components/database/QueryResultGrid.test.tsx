@@ -375,6 +375,19 @@ describe("QueryResultGrid", () => {
     expect(vi.mocked(writeText)).toHaveBeenLastCalledWith("name\tstatus\nAnn\tactive\nAnne\tinactive");
   });
 
+  it("keeps a Ctrl+Shift block selection alive when mouseup dispatches click on the same cell", () => {
+    render(<QueryResultGrid result={filterResult()} />);
+
+    const grid = screen.getByTestId("query-result-grid-scroll");
+    const cell = screen.getByTitle("Ann");
+    fireEvent.mouseDown(cell, { button: 0, ctrlKey: true, shiftKey: true });
+    fireEvent.mouseUp(document);
+    fireEvent.click(cell, { button: 0, ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(grid, { key: "c", ctrlKey: true });
+
+    expect(vi.mocked(writeText)).toHaveBeenLastCalledWith("name\nAnn");
+  });
+
   it("opens the full cell value with Ctrl+Enter and preserves line breaks", () => {
     const result = longTextResult();
     const value = result.rows[0][1]!;

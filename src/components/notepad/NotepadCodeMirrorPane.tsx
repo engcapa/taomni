@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { EditorState } from "@codemirror/state";
 import { EditorView, highlightActiveLineGutter, lineNumbers } from "@codemirror/view";
 import { languageForPath } from "../../lib/editor/languageForPath";
+import { selectionSummary } from "../../lib/editor/columnSelection";
 import { codeSyntaxHighlighting } from "../../lib/codeViewTheme";
 import { indentUnit } from "@codemirror/language";
 import {
@@ -128,14 +129,13 @@ export function NotepadCodeMirrorPane({
     const emitMetrics = (view: EditorView) => {
       const sel = view.state.selection.main;
       const headLine = view.state.doc.lineAt(sel.head);
-      const fromLine = view.state.doc.lineAt(sel.from).number;
-      const toLine = view.state.doc.lineAt(sel.to).number;
+      const { selChars, selLines } = selectionSummary(view.state);
       const next: CursorMetrics = {
         line: headLine.number,
         column: sel.head - headLine.from + 1,
         offset: sel.head,
-        selChars: Math.abs(sel.to - sel.from),
-        selLines: sel.empty ? 0 : toLine - fromLine + 1,
+        selChars,
+        selLines,
         from: sel.from,
         to: sel.to,
       };

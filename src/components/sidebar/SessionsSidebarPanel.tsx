@@ -1,3 +1,4 @@
+import type { ConnectSession } from "../../lib/sessionCapabilities";
 import { Copy, Edit3, Plus, RefreshCw, Search, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { SessionTree } from "./SessionTree";
@@ -9,7 +10,7 @@ import { useT } from "../../lib/i18n";
 export interface SessionsSidebarPanelProps {
   onNewSession?: (groupPath?: string | null) => void;
   onEditSession?: (session: SessionConfig) => void;
-  onConnectSession?: (session: SessionConfig) => void;
+  onConnectSession?: ConnectSession;
 }
 
 /**

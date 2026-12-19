@@ -10,7 +10,7 @@ import { copyValue, useViewportTargets, type LinkSnapshot } from "./useViewportT
 import type { ViewportTarget } from "./viewportTargetParser";
 export type { LinkSnapshot } from "./useViewportTargets";
 
-const kinds = ["file", "directory", "url", "path"] as const;
+const kinds = ["file", "directory", "path", "url"] as const;
 type Filter = "all" | typeof kinds[number];
 const icons = { file: File, directory: Folder, url: Link, path: FileQuestion };
 
@@ -37,7 +37,7 @@ export function ViewportLinksDialog({ snapshot, close }: { snapshot: LinkSnapsho
   };
   const q = query.trim().toLowerCase();
   const hits = links.filter((item) => (item.text + "\n" + copyValue(item)).toLowerCase().includes(q));
-  const filters: Filter[] = ["all", ...kinds.filter((kind) => kind !== "path" || links.some((item) => item.kind === kind))];
+  const filters: Filter[] = ["all", ...kinds.filter((kind) => kind !== "path" || filter === "path" || links.some((item) => item.kind === kind))];
   const rows = kinds.flatMap((kind) => hits.filter((row) => row.kind === kind && (filter === "all" || filter === kind)));
   const active = rows.find((row) => row.id === selection) ?? rows[0];
   const index = rows.indexOf(active);

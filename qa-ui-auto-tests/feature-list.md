@@ -1540,6 +1540,9 @@ area: main
 components: [MainLayout, MenuBar, Ribbon, QuickConnect, Sidebar, TabBar, StatusBar]
 files:
 - src/layouts/MainLayout.tsx
+- src/components/terminal/panel/viewportTargetParser.ts
+- src/components/terminal/panel/useViewportTargets.ts
+- src-tauri/src/filebrowser/terminal_paths.rs
 controls:
 - id: network-tools
   selector: '[data-testid="sidebar-tool-network-tools"]'
@@ -2232,6 +2235,9 @@ controls:
     selector: '[data-testid="terminal-context-open-system"]'
     kind: interactive
     optional: true
+  - id: terminal-search-hit-active
+    selector: '[data-testid="terminal-search-hit-active"]'
+    kind: display
   - id: terminal-links-dialog
     selector: '[data-testid="terminal-links-dialog"]'
     kind: interactive
@@ -3061,6 +3067,7 @@ files:
   - src/components/sidebar/SessionTree.tsx
   - src/components/sidebar/Sidebar.tsx
   - src/components/session/SessionConnectionCommandMenu.tsx
+  - src/components/session/SessionConnectMenu.tsx
   - src/lib/customDnD.ts
   - src/lib/sessionConnectionCommand.ts
 controls:
@@ -3081,6 +3088,12 @@ controls:
     kind: interactive
   - id: session-tree-folder
     selector: '[data-testid="session-tree-folder"]'
+    kind: interactive
+  - id: context-connect
+    selector: '[data-testid="context-menu-item-connect"]'
+    kind: interactive
+  - id: context-connect-detached
+    selector: '[data-testid="context-menu-item-connect-detached"]'
     kind: interactive
   - id: context-move-to-folder
     selector: '[data-testid="context-menu-item-move-to-folder"]'
@@ -20974,6 +20987,9 @@ controls:
     kind: display
   - id: notepad-menu-edit
     selector: '[data-testid="notepad-menu-edit"]'
+    kind: interactive
+  - id: notepad-menu-item-edit-copy
+    selector: '[data-testid="notepad-menu-item-edit.copy"]'
     kind: interactive
   - id: notepad-menu-item-edit-paste
     selector: '[data-testid="notepad-menu-item-edit.paste"]'

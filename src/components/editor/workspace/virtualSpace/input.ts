@@ -1,5 +1,6 @@
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { isColumnSelectionMouseEvent } from "../../../../lib/editor/columnSelection";
 import { visualColumnFor } from "./geometry";
 import { MAX_OVERFLOW_COLUMNS, setVirtualOverflow, setVirtualOverflowRestore, virtualSpaceOverflowField } from "./overflow";
 import { editorVirtualSpacePolicy } from "./policy";
@@ -150,6 +151,8 @@ export const virtualSpaceClickHandler = EditorView.domEventHandlers({
   mousedown(event, view) {
     const mouse = event as MouseEvent;
     if (mouse.button !== 0) return false;
+    const columnModeActive = !!view.dom.closest("[data-column-selection='true']");
+    if (isColumnSelectionMouseEvent(mouse, columnModeActive)) return false;
     // WebKitGTK's native pointer path can leave focus on BODY. This handler
     // may consume a click past EOL before later host handlers are reached.
     if (!view.hasFocus) view.focus();

@@ -14,6 +14,7 @@ import {
 } from "../../lib/notepad/persistence/sharedBackupCoordinator";
 import { documentPathKey, isUntitledKey } from "../../lib/openFile/pathIdentity";
 import { writeText } from "../../lib/clipboard";
+import { collectSelectedText } from "../../lib/editor/columnSelection";
 import type { ViewerDocument } from "../../lib/viewer";
 import { syntaxPath } from "../../lib/notepad/syntaxMode";
 import { useDocumentStore } from "../../stores/documentStore";
@@ -347,9 +348,9 @@ export function NotepadEditor({
 
   const selectionText = useMemo(() => {
     const v = viewsRef.current[docState.activePane] ?? viewsRef.current[0];
-    if (!v || metrics.to <= metrics.from) return "";
-    return v.state.sliceDoc(metrics.from, metrics.to);
-  }, [docState.activePane, metrics.from, metrics.to]);
+    if (!v || metrics.selChars <= 0) return "";
+    return collectSelectedText(v.state) ?? "";
+  }, [docState.activePane, metrics.from, metrics.selChars, metrics.to]);
 
   const handleFolderDrop = async (paths: string[]) => {
     for (const p of paths) {
@@ -736,7 +737,7 @@ export function NotepadEditor({
       <NotepadContextMenu
         request={contextMenuRequest}
         readOnly={effectiveReadOnly}
-        hasSelection={metrics.to > metrics.from}
+        hasSelection={metrics.selChars > 0}
         onCommand={(commandId) => void actions.registry.execute(commandId)}
         onClose={() => setContextMenuRequest(null)}
       />

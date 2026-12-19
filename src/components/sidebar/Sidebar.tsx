@@ -1,3 +1,4 @@
+import type { ConnectSession } from "../../lib/sessionCapabilities";
 import { useEffect } from "react";
 import { useSessionStore } from "../../stores/sessionStore";
 import { Button } from "../ui/Button";
@@ -19,7 +20,7 @@ interface SidebarProps {
   onNewSession?: (groupPath?: string | null) => void;
   onNewSftpSession?: () => void;
   onEditSession?: (session: SessionConfig) => void;
-  onConnectSession?: (session: SessionConfig) => void;
+  onConnectSession?: ConnectSession;
   onOpenSettings?: () => void;
   onCommand?: (command: AppCommand) => void;
   onStartLocalTerminal?: () => void;

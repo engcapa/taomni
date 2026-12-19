@@ -2564,6 +2564,10 @@
       "handler": "config::temporary_file_path"
     },
     {
+      "name": "terminal_local_path_kinds",
+      "handler": "filebrowser::terminal_paths::terminal_local_path_kinds"
+    },
+    {
       "name": "test_llm_connection",
       "handler": "ai::commands::test_llm_connection"
     },

@@ -1,3 +1,4 @@
+import type { ConnectSession } from "../../../lib/sessionCapabilities";
 import { type PointerEvent as ReactPointerEvent } from "react";
 import { type CodeWorkspaceGitManagerPayload } from "../../../components/editor/CodeWorkspaceTab";
 import type { WorkspaceCommandRegistration } from "../../../components/editor/workspace/workspaceCommands";
@@ -20,7 +21,7 @@ export interface TabContentRouterProps {
   welcomeRecentSessions: SessionConfig[];
   recentWorkspaces?: RecentWorkspace[];
   welcomeMailSessions: SessionConfig[];
-  handleConnectSession: (session: SessionConfig) => void;
+  handleConnectSession: ConnectSession;
   handleConnectSessions: (targets: SessionConfig[]) => void;
   handleEditSession: (session: SessionConfig) => void;
   handleRevealRecentSession: (session: SessionConfig) => void;

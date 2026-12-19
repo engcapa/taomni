@@ -27,6 +27,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "sftp_mkdir"
             | "sftp_remove"
             | "sftp_rename"
+            | "terminal_local_path_kinds"
             | "sftp_stat"
             | "sftp_chmod"
             | "sftp_realpath"
@@ -75,6 +76,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::filebrowser::sftp_mkdir,
         crate::filebrowser::sftp_remove,
         crate::filebrowser::sftp_rename,
+        crate::filebrowser::terminal_paths::terminal_local_path_kinds,
         crate::filebrowser::sftp_stat,
         crate::filebrowser::sftp_chmod,
         crate::filebrowser::sftp_realpath,

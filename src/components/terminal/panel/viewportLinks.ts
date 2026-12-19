@@ -22,7 +22,7 @@ export function terminalTarget(value: string, cwd: string | null, remote: boolea
   }
   if (remote && /^file:/i.test(text)) return null;
   const file = parseFilePathLink(value, remote ? null : cwd);
-  if (file) return { kind: "file", text, ...file };
+  if (file) return { kind: "path", text, ...file };
   if (/^[a-z][\w+.-]*:/i.test(text) && !/^[a-z]:[\\/]/i.test(text)) return null;
   if (/^[-$]|[=*?]/.test(text)) return null;
   const absolute = /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(text);
