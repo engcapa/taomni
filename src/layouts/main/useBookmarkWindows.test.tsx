@@ -53,6 +53,25 @@ it("binds simultaneous opposite launches of the same session to their own tabs a
   expect(actions.openDetachedTerminal).toHaveBeenCalledOnce();
 });
 
+it("launches directly before any main panel mounts and suppresses a second detach on return", async () => {
+  const { queuedCreation, createdTabFields } = await import("./sessionCreateIntent");
+  const saved = { id: "saved", options_json: '{"openNewWindow":true}' } as import("../../lib/ipc").SessionConfig;
+  state.sessions = [saved];
+  const request = queuedCreation(saved, { requestId: "menu", placement: "direct" });
+  const tab = { id: "direct", type: "terminal", sessionId: "saved", title: "My shell", closable: true } satisfies Tab;
+  const direct = { ...tab, ...createdTabFields(request, tab.id) };
+  const actions = { openDetachedTerminal: vi.fn(), openDetachedRdp: vi.fn(), openDetachedSftp: vi.fn(),
+    openDetachedVnc: vi.fn(), openDetachedDatabase: vi.fn() };
+  const hook = renderHook(() => useBookmarkWindows(actions));
+  expect(hook.result.current(tab)).toBe(false);
+  expect(hook.result.current(direct)).toBe(true);
+  expect(actions.openDetachedTerminal).toHaveBeenCalledExactlyOnceWith(tab.id, direct, tab.title);
+  state.tabs = [tab];
+  state.runtime = { direct: { backendSessionId: "live" } };
+  hook.rerender();
+  expect(actions.openDetachedTerminal).toHaveBeenCalledOnce();
+});
+
 it("retries failed detach only once for the original live backend", async () => {
   const { queuedCreation, createdTabFields } = await import("./sessionCreateIntent");
   const saved = { id: "s" } as import("../../lib/ipc").SessionConfig;

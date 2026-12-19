@@ -1,3 +1,4 @@
+import type { Tab } from "../../types";
 import { tabPlacement } from "./sessionCreateIntent";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getLocale } from "../../lib/i18n";
@@ -60,11 +61,24 @@ export function useBookmarkWindows(actions: HandleDetachActiveTabContext, retry?
       // Wait for PTY creation before adopting its ownership into another window.
       if (tab.type === "terminal" && !runtime[tab.id]?.backendSessionId) continue;
       handled.current.add(tab.id);
-      if (tab.type === "terminal") actions.openDetachedTerminal(tab.id, tab, tab.title);
-      else if (tab.type === "rdp" && tab.rdp) actions.openDetachedRdp(tab.id, tab.rdp, tab.title);
-      else if (tab.type === "vnc" && tab.vnc) actions.openDetachedVnc(tab.id, tab.vnc, tab.title);
-      else if (tab.type === "database" && tab.db) actions.openDetachedDatabase(tab.id, tab.db, tab.title);
-      else if (tab.type === "sftp" && tab.sftp) actions.openDetachedSftp(tab.sftp, tab.title);
+      openWindow(tab, actions);
     }
   }, [tabs, runtime, actions, retry]);
+
+  // A direct connection starts in the destination window. No main-window
+  // panel, PTY or SFTP channel exists for this launch.
+  return useCallback((tab: Tab) => {
+    if (tabPlacement(tab) !== "direct") return false;
+    handled.current.add(tab.id);
+    openWindow(tab, actions);
+    return true;
+  }, [actions]);
+}
+
+function openWindow(tab: Tab, actions: HandleDetachActiveTabContext) {
+  if (tab.type === "terminal") actions.openDetachedTerminal(tab.id, tab, tab.title);
+  else if (tab.type === "rdp" && tab.rdp) actions.openDetachedRdp(tab.id, tab.rdp, tab.title);
+  else if (tab.type === "vnc" && tab.vnc) actions.openDetachedVnc(tab.id, tab.vnc, tab.title);
+  else if (tab.type === "database" && tab.db) actions.openDetachedDatabase(tab.id, tab.db, tab.title);
+  else if (tab.type === "sftp" && tab.sftp) actions.openDetachedSftp(tab.sftp, tab.title);
 }

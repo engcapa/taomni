@@ -1,4 +1,7 @@
 import { getAppPlatform } from "./runtime";
+import type { SessionConfig } from "./ipc";
+
+export type ConnectSession = (session: SessionConfig, placement?: "detached") => void;
 
 const DATABASE_TYPES = new Set(["MySQL", "PostgreSQL", "PanWeiDB", "Oracle", "SQLServer", "StarRocks", "ClickHouse", "Presto", "Redis"]);
 const RDP_KEYS = ["domain", "colorDepth", "screenW", "screenH", "nla", "certificateFingerprint", "performance", "redirectClipboard", "redirectAudio", "redirectDrive", "gateway"];

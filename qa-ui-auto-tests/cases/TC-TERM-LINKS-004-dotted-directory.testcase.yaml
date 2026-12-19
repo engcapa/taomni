@@ -1,0 +1,92 @@
+id: TC-TERM-LINKS-004
+title: 独立本地终端并回后，含扩展名的目录和无扩展名文件按真实类型分组
+modes: [native]
+covers: [F6.2, F1.2, F-FILEOPEN-1]
+fixtures: [reset_db, file_open_files]
+tags: [session, terminal, regression]
+ui_standard: [UI-MNU-09, UI-WIN-01, UI-LST-02, UI-PAT-05]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-term-links-004
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-shell"]'
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: qa-local-menu}
+- set_check: {selector: '[data-testid="session-open-new-window"]', checked: false}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="qa-local-menu"]'
+- right_click: '[data-testid="session-tree-item"][data-session-name="qa-local-menu"]'
+- click: '[data-testid="context-menu-item-connect-detached"]'
+- switch_window: {selector: '[data-testid="detached-reattach"]', timeout_sec: 60}
+- wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+- terminal_input: {selector: '.xterm-helper-textarea', text: echo QA_LOCAL_SESSION, submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^QA_LOCAL_SESSION\s*$'}
+- switch_window: {selector: '[data-testid="sidebar"]', close_with: '[data-testid="detached-reattach"]', timeout_sec: 45}
+- wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^QA_LOCAL_SESSION\s*$'}
+- assert_count: {selector: '[data-testid="terminal-pane"]', equal: 1}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'cd "${fixture.file_open_root}"', submit: true}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'mkdir qa.folder.txt', submit: true}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo ./qa.folder.txt', submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^\./qa\.folder\.txt\s*$'}
+- host_write_file: {path: '${fixture.file_open_root}/qa.folder.txt/inside.txt', text: correct-folder}
+- host_write_file: {path: '${fixture.file_open_root}/qa_plain', text: plain}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo ./qa_plain', submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^\./qa_plain\s*$'}
+- right_click: '[data-testid="terminal-pane"] .xterm-screen'
+- click: '[data-testid="terminal-context-links"]'
+- fill: {selector: '[data-testid="terminal-links-search"]', value: qa.folder.txt}
+- wait_for: '[data-testid="terminal-links-row"][data-kind="directory"]'
+- assert_count: {selector: '[data-testid="terminal-links-row"]', equal: 1}
+- click: '[data-testid="terminal-links-filter-file"]'
+- assert_visible: '[data-testid="terminal-links-no-match"]'
+- fill: {selector: '[data-testid="terminal-links-search"]', value: qa_plain}
+- assert_visible: '[data-testid="terminal-links-row"][data-kind="file"]'
+- fill: {selector: '[data-testid="terminal-links-search"]', value: qa.folder.txt}
+- click: '[data-testid="terminal-links-filter-directory"]'
+- click: '[data-testid="terminal-links-row"][data-kind="directory"] [data-testid="terminal-links-open"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="inside.txt"]'
+- assert_not_visible: '[data-testid="file-viewer"]'
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+- press: {selector: '.xterm-helper-textarea', key: Control+Shift+f, macos_key: Control+Shift+f}
+- fill: {selector: '[data-testid="terminal-pane"] input[placeholder="Find"]', value: ./qa.folder.txt}
+- press: {selector: '[data-testid="terminal-pane"] input[placeholder="Find"]', key: Enter}
+- wait_for: '[data-testid="terminal-search-hit-active"]'
+- terminal_file_link: {action: context, selector: '[data-testid="terminal-pane"][data-terminal-active="true"]'}
+- click: '[data-testid="terminal-context-open-file"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="inside.txt"]'
+- assert_not_visible: '[data-testid="file-viewer"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01
+    requirement: 本地终端直接连接到新窗口，并回后保留原命令输出和单个终端
+    ui_standard: [UI-MNU-09, UI-WIN-01]
+    actions: [12, 13, 14, 16, 18]
+    checkpoints:
+    - {step: 17, expectation: 独立窗口的终端已经执行命令}
+    - {step: 20, expectation: 并回保留同一输出}
+    - {step: 21, expectation: 主窗口只保留一个终端}
+    results: [17, 20, 21]
+  - id: V-02
+    requirement: 目录和文件按真实类型筛选并打开正确目录
+    ui_standard: [UI-LST-02, UI-PAT-05]
+    actions: [22, 23, 24, 28, 30, 31, 32, 35, 37, 39, 40, 41, 44, 46, 47, 48, 50, 51]
+    checkpoints:
+    - {step: 34, expectation: 目录去重后只有一行}
+    - {step: 36, expectation: 文件组不显示目录}
+    - {step: 38, expectation: 无扩展名文件进入文件组}
+    - {step: 42, expectation: 资源管理器显示正确的子项}
+    - {step: 43, expectation: 没有打开文件查看器}
+    - {step: 52, expectation: 终端右键打开同一目录后再次显示子项}
+    - {step: 53, expectation: 右键操作没有误开文件查看器}
+    results: [34, 36, 38, 42, 43, 52, 53]
+  visual:
+  - {check: 类型, method: manual, reason: 核对文件夹图标和类型文字}
+  native:
+  - {check: 文件系统, method: automated, reason: 通过本地 PTY 建目录并在实际资源管理器核对目录内容}

@@ -1,5 +1,6 @@
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { openFile } from "../../../lib/openFile";
 import { sftpOpenPath, sftpStat } from "../../../lib/sftp";
 import { fileOpenWorkspaceForTab } from "../../../lib/fileOpenContext";
@@ -7,6 +8,7 @@ import { useAppStore } from "../../../stores/appStore";
 import { installTerminalFileLinks, terminalPathMenu } from "./fileLinks";
 import type { TerminalSessionLifecycleContext } from "./sessionContracts";
 
+vi.mock("../../../lib/explorer/openExplorer", () => ({ openExplorer: vi.fn() }));
 vi.mock("../../../lib/openFile", () => ({ openFile: vi.fn(async () => "viewer") }));
 vi.mock("../../../lib/sftp", () => ({ sftpOpenPath: vi.fn(), sftpStat: vi.fn(async () => ({ fileType: "file" })), effectiveFileType: (entry: { fileType: string }) => entry.fileType }));
 vi.mock("../../../lib/runtime", () => ({ getAppPlatform: () => "linux" }));
@@ -53,6 +55,17 @@ describe("terminal local file links", () => {
     expect(dispose).toHaveBeenCalledOnce();
     // Disposing clears hover state so stale hovered links no longer appear in menus.
     expect(terminalPathMenu(terminal, "", "/tmp", "terminal", vi.fn())).toEqual([]);
+  });
+  it("opens a selected dotted directory in Explorer instead of the viewer", async () => {
+    vi.mocked(sftpStat).mockResolvedValueOnce({
+      path: "/work/build.txt", name: "build.txt", size: 0, mode: 0, mtime: 0, isHidden: false, fileType: "dir",
+    });
+    const report = vi.fn();
+    terminalPathMenu(null, "./build.txt", "/work", "terminal", report)[0].onClick();
+    await vi.waitFor(() => expect(openExplorer).toHaveBeenCalledExactlyOnceWith("/work/build.txt"));
+    expect(openFile).not.toHaveBeenCalled();
+    expect(sftpOpenPath).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
   });
   it("uses the system association only for the chosen file without its line suffix", async () => {
     const actions = terminalPathMenu(null, "./notes.txt:13", "/work", undefined, vi.fn());

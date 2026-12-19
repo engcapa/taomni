@@ -1,3 +1,4 @@
+import type { ConnectSession } from "../../lib/sessionCapabilities";
 import { alertAppDialog } from "../../lib/appDialogs";
 import { Copy, Edit3, Folder, FolderOpen, Play, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { ExternalVaultUnlockDialog } from "../session/ExternalVaultUnlockDialog";
+import { sessionConnectItems } from "../session/SessionConnectMenu";
 import { buildSessionConnectionCommandMenuItem } from "../session/SessionConnectionCommandMenu";
 import { SessionImportPreview } from "../session/SessionImportPreview";
 import { buildSessionTerminalThemeMenuItem } from "../session/SessionTerminalThemeMenu";
@@ -29,7 +31,7 @@ import { useSessionTreeNavigation } from "./sessionTree/useSessionTreeNavigation
 
 interface SessionTreeProps {
   onNewSession?: (groupPath?: string | null) => void;
-  onConnectSession?: (session: SessionConfig) => void;
+  onConnectSession?: ConnectSession;
   onEditSession?: (session: SessionConfig) => void;
 }
 
@@ -261,7 +263,7 @@ export function SessionTree({ onNewSession, onConnectSession, onEditSession }: S
         },
         { label: "", separator: true },
       ] satisfies MenuItem[] : []),
-      { label: t("sessionTree.contextConnect"), icon: <Play className="w-3 h-3" />, onClick: () => onConnectSession?.(session), disabled: !onConnectSession },
+      ...sessionConnectItems(session, onConnectSession, t),
       ...(copyCommandItem ? [copyCommandItem] : []),
       { label: t("sessionTree.contextEdit"), icon: <Edit3 className="w-3 h-3" />, onClick: () => onEditSession?.(session), disabled: !onEditSession },
       {

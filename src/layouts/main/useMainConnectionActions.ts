@@ -1,3 +1,4 @@
+import type { ConnectSession } from "../../lib/sessionCapabilities";
 import { queuedCreation, type CreatePlacement } from "./sessionCreateIntent";
 import { useBookmarkConnections } from "./useBookmarkConnections";
 import { useCallback } from "react";
@@ -19,7 +20,10 @@ export interface UseMainConnectionActionsContext {
 export function useMainConnectionActions(context: UseMainConnectionActionsContext) {
   const { layout, workspaceOpening, sessionActions } = context;
 
-  const handleConnectSession = useCallback((session: SessionConfig) => {
+  const handleConnectSession = useCallback<ConnectSession>((saved, placement) => {
+    const session = placement === "detached"
+      ? queuedCreation(saved, { requestId: crypto.randomUUID(), placement: "direct" })
+      : saved;
     layout.connectQueueRef.current.push({ session });
     workspaceOpening.continueConnectQueue();
   }, [workspaceOpening.continueConnectQueue]);

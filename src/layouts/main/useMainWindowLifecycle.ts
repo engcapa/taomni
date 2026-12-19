@@ -1,6 +1,7 @@
+import type { Tab } from "../../types";
 import { useBookmarkWindows, useDetachFailure } from "./useBookmarkWindows";
 import { useNotesWorkspaceNavigation } from "./useNotesWorkspaceNavigation";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { t as tr } from "../../lib/i18n";
 import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { setActiveQueryTab } from "../../lib/queryRegistry";
@@ -52,7 +53,9 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
   const openDetachedGenericWindow = useCallback(
     createOpenDetachedGenericWindow({
       onFailure,
-      removeTab: layout.removeTab,
+      removeTab: (id) => {
+      if (useAppStore.getState().tabs.some((tab) => tab.id === id)) layout.removeTab(id);
+    },
       setStatusMessage: layout.setStatusMessage,
     }),
     [layout.removeTab, layout.setStatusMessage, onFailure],
@@ -91,15 +94,17 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
     [openDetachedGenericWindow],
   );
 
-  useBookmarkWindows({ openDetachedTerminal, openDetachedRdp, openDetachedVnc, openDetachedDatabase, openDetachedSftp }, retry);
+  const actions = useMemo(() => ({
+    openDetachedTerminal, openDetachedRdp, openDetachedVnc, openDetachedDatabase, openDetachedSftp,
+  }), [openDetachedTerminal, openDetachedRdp, openDetachedVnc, openDetachedDatabase, openDetachedSftp]);
+  const openDirect = useBookmarkWindows(actions, retry);
+  const openSessionTab = useCallback((tab: Tab) => {
+    if (openDirect(tab)) return "detached";
+    layout.addTab(tab);
+    return "main";
+  }, [layout.addTab, openDirect]);
 
-  const handleDetachActiveTab = useCallback(createHandleDetachActiveTab({
-    openDetachedTerminal,
-    openDetachedRdp,
-    openDetachedVnc,
-    openDetachedDatabase,
-    openDetachedSftp,
-  }), [openDetachedDatabase, openDetachedRdp, openDetachedSftp, openDetachedTerminal, openDetachedVnc]);
+  const handleDetachActiveTab = useCallback(createHandleDetachActiveTab(actions), [actions]);
   const showAttachedSftp = useCallback((tabId: string) => {
     layout.setAttachedSidebars((prev) => ({ ...prev, [tabId]: true }));
   }, [layout.setAttachedSidebars]);
@@ -254,6 +259,7 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
     };
   }, [hasServersTab]);
   return {
+    openSessionTab,
     openDetachedSftp,
     handleDetachActiveTab,
     openDetachedTerminal,

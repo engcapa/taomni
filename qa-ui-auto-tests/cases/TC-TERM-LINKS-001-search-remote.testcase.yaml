@@ -21,10 +21,17 @@ steps:
 - terminal_input: {selector: '.xterm-helper-textarea', text: 'echo ${fixture.file_open_entry_remote}/remote.txt', submit: true}
 - terminal_input: {selector: '.xterm-helper-textarea', text: 'echo ${fixture.file_open_entry_remote}/remote.txt', submit: true}
 - assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^\S*/remote\.txt\s*$'}
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo /tmp/qa.dir.txt /tmp/qa.dir.txt/child /tmp/qa.unknown', submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: '(?m)^/tmp/qa\.dir\.txt /tmp/qa\.dir\.txt/child /tmp/qa\.unknown\s*$'}
 - right_click: '[data-testid="terminal-pane"] .xterm-screen'
 - click: '[data-testid="terminal-context-links"]'
 - wait_for: '[data-testid="terminal-links-dialog"]'
 - assert_focus_on: '[data-testid="terminal-links-search"]'
+- assert_visible: '[data-testid="terminal-links-row"][title="/tmp/qa.dir.txt"][data-kind="directory"]'
+- assert_visible: '[data-testid="terminal-links-row"][title="/tmp/qa.unknown"][data-kind="path"]'
+- click: '[data-testid="terminal-links-filter-file"]'
+- assert_not_visible: '[data-testid="terminal-links-row"][title="/tmp/qa.dir.txt"]'
+- click: '[data-testid="terminal-links-filter-all"]'
 - fill: {selector: '[data-testid="terminal-links-search"]', value: zzz-no-target-415}
 - wait_for: '[data-testid="terminal-links-no-match"]'
 - press: {selector: '[data-testid="terminal-links-search"]', key: Escape}
@@ -42,16 +49,19 @@ verification:
   - id: V-06
     requirement: 可视区搜索消除重复，筛选后从原 SSH 会话定位到 SFTP
     ui_standard: [UI-DLG-06, UI-INP-03, UI-PAT-05, UI-LST-02]
-    actions: [5, 6, 7, 9, 10, 12, 13, 15, 16, 19, 21, 24, 26]
+    actions: [5, 6, 7, 9, 10, 12, 13, 15, 17, 18, 23, 25, 26, 28, 31, 33]
     checkpoints:
-    - {step: 18, expectation: "初始焦点位于搜索框"}
-    - {step: 20, expectation: "搜索无匹配呈现可恢复的空状态"}
-    - {step: 22, expectation: "第一次 Esc 仅清空搜索"}
-    - {step: 23, expectation: "已恢复列表"}
-    - {step: 25, expectation: "大小写不敏感的搜索只保留一个去重目标"}
-    - {step: 27, expectation: "原连接中的远程文件已选中"}
-    - {step: 28, expectation: "成功后才关闭弹窗"}
-    results: [18, 20, 22, 23, 25, 27, 28]
+    - {step: 20, expectation: "初始焦点位于搜索框"}
+    - {step: 21, expectation: "远端含点的父目录归入目录组"}
+    - {step: 22, expectation: "无类型证据的远端路径显示为待确认"}
+    - {step: 24, expectation: "文件筛选排除目录"}
+    - {step: 27, expectation: "搜索无匹配呈现可恢复的空状态"}
+    - {step: 29, expectation: "第一次 Esc 仅清空搜索"}
+    - {step: 30, expectation: "已恢复列表"}
+    - {step: 32, expectation: "大小写不敏感的搜索只保留一个去重目标"}
+    - {step: 34, expectation: "原连接中的远程文件已选中"}
+    - {step: 35, expectation: "成功后才关闭弹窗"}
+    results: [20, 21, 22, 24, 27, 29, 30, 32, 34, 35]
   visual:
   - {check: 界面和焦点, method: manual, reason: 核对搜索命中、类型、行焦点及空状态。}
   native:
