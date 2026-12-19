@@ -66,7 +66,7 @@ class BrowserForwardProxy:
         for name in ("Cookie", "Authorization", "Range", "If-Range", "User-Agent", "Accept", "Content-Type", "Content-Length"):
             if self.headers.get(name):
                 headers[name] = self.headers.get(name)
-        connection = http.client.HTTPConnection("127.0.0.1", owner.origin_port, timeout=30)
+        connection = http.client.HTTPConnection(getattr(owner, "origin_host", "127.0.0.1"), owner.origin_port, timeout=30)
         try:
             connection.request(method, upstream_path, body=body if body else None, headers=headers)
             response = connection.getresponse()

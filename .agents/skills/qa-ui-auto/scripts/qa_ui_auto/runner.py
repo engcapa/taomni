@@ -439,7 +439,7 @@ def _native_run(cases: list[tc_mod.TestCase], cfg: dict, env: dict, report_root:
             ctx_ns = SimpleNamespace(
                 page=None, case_id=c.id, case_dir=case_dir, cfg=cfg, env=env,
                 dry_run=False, worker_id=0, report_root=report_root,
-                values=fixture_values, step_index=0,
+                values=fixture_values, step_index=0, fixtures=tuple(c.fixtures),
             )
             applied_fixtures = []
             try:
