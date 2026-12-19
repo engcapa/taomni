@@ -122,4 +122,37 @@ describe("lspHyperlink plugin", () => {
     consoleError.mockRestore();
     view.destroy();
   });
+
+  it("ignores Ctrl+Shift and Ctrl+Alt so column selection drags are never swallowed as go-to-definition", async () => {
+    const { EditorState } = await import("@codemirror/state");
+    const { EditorView } = await import("@codemirror/view");
+    const { createLspHyperlinkExtension } = await import("./lspHyperlink");
+    const onDefinition = vi.fn(() => true);
+    const view = new EditorView({
+      parent: document.body,
+      state: EditorState.create({
+        doc: "identifier",
+        extensions: [createLspHyperlinkExtension({ onDefinition })],
+      }),
+    });
+    const position = vi.spyOn(view, "posAtCoords").mockReturnValue(4);
+    try {
+      for (const mods of [
+        { ctrlKey: true, shiftKey: true },
+        { ctrlKey: true, altKey: true },
+      ]) {
+        view.contentDOM.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, ...mods }));
+        expect(view.dom.querySelector(".cm-lsp-hyperlink")).toBeNull();
+        const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, ...mods });
+        const stopSpy = vi.spyOn(down, "stopPropagation");
+        view.contentDOM.dispatchEvent(down);
+        expect(stopSpy).not.toHaveBeenCalled();
+        expect(onDefinition).not.toHaveBeenCalled();
+      }
+    } finally {
+      position.mockRestore();
+      view.destroy();
+      view.dom.remove();
+    }
+  });
 });

@@ -1,0 +1,227 @@
+id: TC-NP-111
+title: Notepad and Markdown support Ctrl+Shift rectangular drag selection and multiline copy/cut
+description: >-
+  Verifies that Ctrl+Shift+drag produces a clean multi-row rectangular selection
+  (without merging a pre-existing selection or triggering drag-move) in both
+  Notepad and Markdown Source modes, and that Notepad edit.copy /
+  edit.cut (keyboard Mod+C / Mod+X and Edit menu) copy and cut every spanned
+  range instead of only selection.main (first line).
+modes:
+- browser
+covers:
+- F-NOTEPAD-1
+- F-FILEOPEN-1
+tags:
+- p1
+- notepad
+- markdown
+- selection
+- clipboard
+- regression
+fixtures:
+- reset_db
+- file_open_files
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="sidebar-rail"]'
+# Markdown editor Source mode supports Ctrl+Shift+drag rectangular selection and multiline copy.
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- dblclick: '[data-testid="explorer-file-row"][data-name="live.md"]'
+- wait_for: '[data-testid="markdown-editor"][data-mode="live"]'
+- click: '[data-testid="markdown-mode-source"]'
+- wait_for: '[data-testid="markdown-editor"][data-mode="source"]'
+- click: '[data-testid="markdown-editor"] .cm-content'
+- press:
+    key: Mod+a
+    selector: '[data-testid="markdown-editor"] .cm-content'
+- press:
+    key: Backspace
+    selector: '[data-testid="markdown-editor"] .cm-content'
+- type: one1
+- press:
+    key: Enter
+    selector: '[data-testid="markdown-editor"] .cm-content'
+- type: two2
+- press:
+    key: Enter
+    selector: '[data-testid="markdown-editor"] .cm-content'
+- type: thr3
+- drag_to:
+    from: '[data-testid="markdown-editor"] .cm-line:nth-child(1)'
+    from_position: {x: 10, y: 8}
+    to: '[data-testid="markdown-editor"] .cm-line:nth-child(3)'
+    to_position: {x: 34, y: 8}
+    modifiers: [Control, Shift]
+- eval_readonly:
+    expression: document.querySelectorAll('.fv-md-source-pane .cm-selectionBackground').length === 3
+    expect_truthy: true
+    timeout_sec: 8
+- seed_clipboard: MD-SENTINEL
+- press:
+    key: Mod+c
+    selector: '[data-testid="markdown-editor"] .cm-content'
+- wait: 0.3
+- eval_readonly:
+    expression: navigator.clipboard.readText().then(RegExp.prototype.test.bind(/^[^\n]+\n[^\n]+\n[^\n]+$/))
+    expect_truthy: true
+    timeout_sec: 5
+# Open a new Notepad document for exact multiline copy/cut and pre-selected Ctrl+Shift+drag checks.
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab-new-notepad"]'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- wait_for: '[data-testid="notepad-workbench"]'
+- click: '[data-testid="notepad-workbench"] .cm-content'
+- type: abcd
+- press:
+    key: Enter
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- type: efgh
+- press:
+    key: Enter
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- type: ijkl
+- assert_items:
+    selector: '[data-testid="notepad-workbench"] .cm-line'
+    equals:
+    - abcd
+    - efgh
+    - ijkl
+# Exact rectangular selection via Alt+Shift+Arrows: lines 1..3 cols 1..3 ("bc\nfg\njk")
+- press:
+    key: Control+Home
+    macos_key: Meta+ArrowUp
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- press:
+    key: ArrowRight
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- press:
+    key: Alt+Shift+ArrowDown
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- press:
+    key: Alt+Shift+ArrowDown
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- press:
+    key: Alt+Shift+ArrowRight
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- press:
+    key: Alt+Shift+ArrowRight
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- eval_readonly:
+    expression: document.querySelectorAll('.np-workbench .cm-selectionBackground').length === 3
+    expect_truthy: true
+    timeout_sec: 8
+# Copy via Mod+C must copy all 3 rectangular rows, not only the first line.
+- seed_clipboard: SENTINEL
+- press:
+    key: Mod+c
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- wait: 0.3
+- eval_readonly:
+    expression: navigator.clipboard.readText().then(Object.is.bind(null, "bc\nfg\njk"))
+    expect_truthy: true
+    timeout_sec: 5
+# Cut via Mod+X must copy all 3 rows and delete all 3 ranges in one transaction.
+- press:
+    key: Mod+x
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- wait: 0.3
+- assert_items:
+    selector: '[data-testid="notepad-workbench"] .cm-line'
+    equals:
+    - ad
+    - eh
+    - il
+- press:
+    key: Mod+z
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- assert_items:
+    selector: '[data-testid="notepad-workbench"] .cm-line'
+    equals:
+    - abcd
+    - efgh
+    - ijkl
+# Pre-select line 1, then Ctrl+Shift+drag across lines 1..3 inside the existing
+# selection: must produce a clean 3-line rectangle (no drag-move, no merge).
+- press:
+    key: Control+Home
+    macos_key: Meta+ArrowUp
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- press:
+    key: Shift+End
+    selector: '[data-testid="notepad-workbench"] .cm-content'
+- drag_to:
+    from: '[data-testid="notepad-workbench"] .cm-line:nth-child(1)'
+    from_position: {x: 10, y: 8}
+    to: '[data-testid="notepad-workbench"] .cm-line:nth-child(3)'
+    to_position: {x: 34, y: 8}
+    modifiers: [Control, Shift]
+- eval_readonly:
+    expression: document.querySelectorAll('.np-workbench .cm-selectionBackground').length === 3
+    expect_truthy: true
+    timeout_sec: 8
+- assert_items:
+    selector: '[data-testid="notepad-workbench"] .cm-line'
+    equals:
+    - abcd
+    - efgh
+    - ijkl
+# Edit menu Copy also copies every spanned line.
+- seed_clipboard: MENU-SENTINEL
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-edit"]'
+- wait_for: '[data-testid="notepad-menu-item-edit.copy"]'
+- click: '[data-testid="notepad-menu-item-edit.copy"]'
+- wait: 0.3
+- eval_readonly:
+    expression: navigator.clipboard.readText().then(RegExp.prototype.test.bind(/^[^\n]+\n[^\n]+\n[^\n]+$/))
+    expect_truthy: true
+    timeout_sec: 5
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Markdown Source mode supports Ctrl+Shift+drag rectangular selection and multiline copy.
+    actions: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24]
+    checkpoints:
+    - {step: 21, expectation: Three rectangular selection backgrounds rendered in Markdown Source mode.}
+    - {step: 25, expectation: Mod+C wrote 3 newline-delimited segments from Markdown Source mode.}
+    results: [21, 25]
+  - id: R2
+    requirement: Notepad copy and cut handle all rectangular selection ranges via keyboard and Edit menu instead of only the first line.
+    actions: [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 44, 45, 46, 48, 49, 51, 58, 59, 60, 61, 62, 63]
+    checkpoints:
+    - {step: 43, expectation: Three rectangular selection backgrounds rendered.}
+    - {step: 47, expectation: Mod+C copied exact 3-line rectangle "bc\nfg\njk".}
+    - {step: 50, expectation: Mod+X deleted all 3 ranges atomically.}
+    - {step: 52, expectation: Single undo restored all 3 lines.}
+    - {step: 64, expectation: Edit > Copy wrote 3 newline-delimited segments.}
+    - {step: 65, expectation: No runtime errors occurred.}
+    results: [43, 47, 50, 52, 64, 65]
+  - id: R3
+    requirement: Ctrl+Shift+drag inside an existing Notepad selection creates a clean 3-line rectangle without merging or drag-moving.
+    actions: [53, 54, 55]
+    checkpoints:
+    - {step: 56, expectation: Exactly 3 selection ranges rendered after Ctrl+Shift+drag.}
+    - {step: 57, expectation: Document lines remained intact (no text drag-move).}
+    results: [56, 57]
+  visual:
+  - check: Rectangular selection highlight geometry is asserted structurally through DOM range counts.
+    method: not-applicable
+    reason: Selection token colors are covered by TC-NP-008 and TC-FILE-OPEN-045.
+  native:
+  - check: Real OS clipboard and WebKitGTK W3C Ctrl+Shift drag delivery.
+    method: external
+    reason: Covered by TC-NP-112 in isolated Linux native mode.

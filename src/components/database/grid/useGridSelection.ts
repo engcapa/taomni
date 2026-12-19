@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { isGridBlockSelectionMouseEvent } from "./model";
 import { type GridBlockSelection, type GridRow } from "./types";
 
@@ -17,14 +17,24 @@ export function useGridSelection(context: UseGridSelectionContext) {
   const [cellBlockSelection, setCellBlockSelection] = useState<GridBlockSelection | null>(null);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [activeCell, setActiveCell] = useState<{ rowId: string; colIdx: number; } | null>(null);
+  const suppressNextClickRef = useRef(false);
 
   useEffect(() => {
     if (!cellBlockSelection?.dragging) return;
+    let clearTimer: number | null = null;
     const finishDrag = () => {
       setCellBlockSelection((current) => current ? { ...current, dragging: false } : current);
+      if (suppressNextClickRef.current) {
+        clearTimer = window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 0);
+      }
     };
     document.addEventListener("mouseup", finishDrag);
-    return () => document.removeEventListener("mouseup", finishDrag);
+    return () => {
+      document.removeEventListener("mouseup", finishDrag);
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+    };
   }, [cellBlockSelection?.dragging]);
 
   useEffect(() => {
@@ -67,6 +77,7 @@ export function useGridSelection(context: UseGridSelectionContext) {
     if (!isGridBlockSelectionMouseEvent(event)) return;
     event.preventDefault();
     event.stopPropagation();
+    suppressNextClickRef.current = true;
     const cell = { rowId, colIdx };
     setSelectedIds(new Set());
     setLastSelectedId(null);
@@ -133,7 +144,13 @@ export function useGridSelection(context: UseGridSelectionContext) {
     });
     setLastSelectedId(rowId);
   };
-  return { selectedRows, selectionRows, cellBlockRange, extendCellBlockSelectionByKeyboard, selectionRowCount, selectRow, startCellBlockSelection, extendCellBlockSelection, selectedIds, setSelectedIds, cellBlockSelection, setCellBlockSelection, lastSelectedId, setLastSelectedId, activeCell, setActiveCell };
+  const consumeSuppressedBlockClick = () => {
+    if (!suppressNextClickRef.current) return false;
+    suppressNextClickRef.current = false;
+    return true;
+  };
+
+  return { selectedRows, selectionRows, cellBlockRange, extendCellBlockSelectionByKeyboard, selectionRowCount, selectRow, startCellBlockSelection, extendCellBlockSelection, consumeSuppressedBlockClick, selectedIds, setSelectedIds, cellBlockSelection, setCellBlockSelection, lastSelectedId, setLastSelectedId, activeCell, setActiveCell };
 }
 
 export type GridSelection = ReturnType<typeof useGridSelection>;

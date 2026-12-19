@@ -32,7 +32,7 @@ import { Divider, FragmentStats, StatsCell, ToolButton } from "./chrome";
 import { nowDateText, nowTimestampText, nowTimeText } from "./export";
 import { ExportDialog } from "./ExportDialog";
 import { GridColumnFilterPopover } from "./GridColumnFilterPopover";
-import { isColumnFilterActive, isNumeric, nextRowId, ROW_HEIGHT } from "./model";
+import { isColumnFilterActive, isGridBlockSelectionMouseEvent, isNumeric, nextRowId, ROW_HEIGHT } from "./model";
 import { DEFAULT_COLUMN_FILTER } from "./preferences";
 import { type CellValueViewer, type GridRow, type ViewMode } from "./types";
 import { useGridEditing } from "./useGridEditing";
@@ -589,7 +589,7 @@ export function QueryResultGridView(inputs: QueryResultGridViewProps) {
                           onMouseDown={(event) => selection.startCellBlockSelection(event, row.id, columnIndex)}
                           onMouseEnter={() => selection.extendCellBlockSelection(row.id, columnIndex)}
                           onClick={(event) => {
-                            if (event.altKey) return;
+                            if (selection.consumeSuppressedBlockClick() || isGridBlockSelectionMouseEvent(event)) return;
                             selection.setCellBlockSelection(null);
                             selection.setActiveCell({ rowId: row.id, colIdx: columnIndex });
                             selection.selectRow(row.id, event);
