@@ -12822,8 +12822,14 @@ controls:
 id: F26.1
 status: done
 area: git/diff
-components: [GitPanel, CommitLog, WorkspaceCommitLog, CompareView, DiffPane, DiffViewer]
+components: [GitPanel, GitSidebar, WorktreesView, WorktreeForm, CommitLog, WorkspaceCommitLog, CompareView, DiffPane, DiffViewer]
 files:
+  - src/components/git/GitSidebar.tsx
+  - src/components/git/panel/GitPanelView.tsx
+  - src/components/git/panel/WorktreesView.tsx
+  - src/components/git/panel/WorktreeForm.tsx
+  - src/lib/gitWorktrees.ts
+  - src-tauri/src/git/linked_worktrees.rs
   - src/components/git/GitPanel.tsx
   - src/components/git/CommitLog.tsx
   - src/components/git/WorkspaceCommitLog.tsx
@@ -12841,6 +12847,69 @@ files:
   - src/components/git/workspace/changeMenu.ts
   - src/components/git/DiffViewer.tsx
 controls:
+  - id: git-branch-row
+    selector: '[data-testid="git-branch-row"]'
+    kind: interactive
+  - id: workspace-repo-selector-menu
+    selector: '[data-testid="workspace-repo-selector-menu"]'
+    kind: interactive
+  - id: git-worktrees-tab
+    selector: '[data-testid="git-worktrees-tab"]'
+    kind: interactive
+  - id: git-worktrees-view
+    selector: '[data-testid="git-worktrees-view"]'
+    kind: display
+  - id: git-worktree-row
+    selector: '[data-testid="git-worktree-row"]'
+    kind: interactive
+  - id: git-worktree-form
+    selector: '[data-testid="git-worktree-form"]'
+    kind: display
+  - id: git-worktree-add
+    selector: '[data-testid="git-worktree-add"]'
+    kind: interactive
+  - id: git-worktree-directory
+    selector: '[data-testid="git-worktree-directory"]'
+    kind: interactive
+  - id: git-worktree-branch
+    selector: '[data-testid="git-worktree-branch"]'
+    kind: interactive
+  - id: git-worktree-revision
+    selector: '[data-testid="git-worktree-revision"]'
+    kind: interactive
+  - id: git-worktree-submit
+    selector: '[data-testid="git-worktree-submit"]'
+    kind: interactive
+  - id: git-worktree-repository
+    selector: '[data-testid="git-worktree-repository"]'
+    kind: interactive
+  - id: git-worktree-search
+    selector: '[data-testid="git-worktree-search"]'
+    kind: interactive
+  - id: git-worktree-refresh
+    selector: '[data-testid="git-worktree-refresh"]'
+    kind: interactive
+  - id: context-menu-item-lock
+    selector: '[data-testid="context-menu-item-lock"]'
+    kind: interactive
+  - id: git-worktree-lock
+    selector: '[data-testid="git-worktree-lock"]'
+    kind: interactive
+  - id: git-worktree-unlock
+    selector: '[data-testid="git-worktree-unlock"]'
+    kind: interactive
+  - id: git-worktree-open
+    selector: '[data-testid="git-worktree-open"]'
+    kind: interactive
+  - id: git-worktree-copy
+    selector: '[data-testid="git-worktree-copy"]'
+    kind: interactive
+  - id: git-worktree-move
+    selector: '[data-testid="git-worktree-move"]'
+    kind: interactive
+  - id: git-worktree-remove
+    selector: '[data-testid="git-worktree-remove"]'
+    kind: interactive
   - id: git-change-row
     selector: '[data-testid="git-change-row"]'
     kind: interactive

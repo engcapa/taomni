@@ -1,3 +1,4 @@
+import { gitWorktrees } from "./locales/gitWorktrees";
 import { useCallback, useSyncExternalStore } from "react";
 import { en } from "./locales/en";
 import { zhCN } from "./locales/zh-CN";
@@ -20,13 +21,13 @@ export const LOCALES: LocaleDescriptor[] = [
 // hasn't been updated thanks to the satisfies-style export in each locale
 // file. Nested groups exist purely for readability — at runtime keys are flat
 // strings like "menu.terminal.title".
-export type TranslationDict = typeof en;
+export type TranslationDict = typeof en & { worktrees: typeof gitWorktrees.en };
 
 const LOCALE_STORAGE_KEY = "taomni.locale.v1";
 const FALLBACK_LOCALE: LocaleCode = "en";
 const dictionaries: Record<LocaleCode, TranslationDict> = {
-  "en": en,
-  "zh-CN": zhCN as TranslationDict,
+  "en": { ...en, worktrees: gitWorktrees.en },
+  "zh-CN": { ...zhCN, worktrees: gitWorktrees.zhCN } as TranslationDict,
 };
 
 const listeners = new Set<() => void>();

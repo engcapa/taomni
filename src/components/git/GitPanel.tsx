@@ -42,6 +42,7 @@ interface GitPanelProps {
   workspaceLogView?: ReactNode;
   workspaceBranchesView?: ReactNode;
   workspaceTagsView?: ReactNode;
+  worktreeRepositories?: { repoRoot: string; snapshot?: GitSnapshot }[];
   workspaceSettingsView?: ReactNode;
   workspaceSettingsAggregateView?: ReactNode | ((showCurrent: () => void) => ReactNode);
   workspaceHeader?: {
@@ -68,6 +69,7 @@ export function GitPanel({
   workspaceLogView,
   workspaceBranchesView,
   workspaceTagsView,
+  worktreeRepositories,
   workspaceSettingsView,
   workspaceSettingsAggregateView,
   workspaceHeader,
@@ -544,6 +546,7 @@ export function GitPanel({
     selectedBranch={selectedBranch}
     setSelectedBranch={setSelectedBranch}
     workspaceTagsView={workspaceTagsView}
+    worktreeRepositories={worktreeRepositories}
     selectedStash={selectedStash}
     setSelectedStash={setSelectedStash}
     diff={diff}

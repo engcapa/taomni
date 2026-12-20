@@ -5,7 +5,8 @@ import { type GitBranch as GitBranchInfo,type GitChange,type GitOperationState,t
 export type WorkspaceSettingsAggregateView=ReactNode|((showCurrent: () => void) => ReactNode);
 
 
-export type GitView="changes"|"log"|"branches"|"tags"|"stash"|"settings";
+export const gitViews = ["changes", "log", "branches", "tags", "worktrees", "stash", "settings"] as const;
+export type GitView = typeof gitViews[number];
 
 
 export const EMPTY_SETTINGS: GitRepoSettings={

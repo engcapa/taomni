@@ -96,6 +96,24 @@ vi.mock("../../lib/git", () => ({
 }));
 
 describe("GitPanel", () => {
+  it("keeps every Git tab in the sidebar and navigates from Tags to Worktrees", async () => {
+    render(<GitPanel compact embedded repoRoot="D:\\repo" />);
+    await waitFor(() => expect(gitMocks.gitSnapshot).toHaveBeenCalled());
+    expect(screen.getAllByRole("tab").map(tab => tab.dataset.gitView)).toEqual([
+      "changes", "log", "branches", "tags", "worktrees", "stash", "settings",
+    ]);
+    const tags = screen.getByTestId("git-tags-tab");
+    fireEvent.click(tags);
+    expect(screen.getByTestId("git-tags-view")).toBeVisible();
+    fireEvent.keyDown(tags, { key: "ArrowRight", isComposing: true });
+    expect(tags).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(tags, { key: "ArrowRight" });
+    expect(screen.getByTestId("git-worktrees-tab")).toHaveFocus();
+    expect(screen.getByTestId("git-worktrees-view")).toBeVisible();
+    fireEvent.keyDown(screen.getByTestId("git-worktrees-tab"), { key: "End" });
+    expect(screen.getByTestId("git-settings-tab")).toHaveAttribute("aria-selected", "true");
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
     useAppStore.setState({
@@ -240,7 +258,7 @@ describe("GitPanel", () => {
     );
 
     await waitFor(() => expect(gitMocks.gitSnapshot).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole("button", { name: "settings" }));
+    fireEvent.click(screen.getByRole("tab", { name: "settings" }));
 
     expect(screen.getByText("Repository config")).toBeInTheDocument();
     expect(screen.queryByText("Aggregate settings body")).not.toBeInTheDocument();
@@ -270,11 +288,11 @@ describe("GitPanel", () => {
     render(<GitPanel repoRoot="D:\\repo" />);
 
     await waitFor(() => expect(gitMocks.gitSnapshot).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole("button", { name: "log" }));
+    fireEvent.click(screen.getByRole("tab", { name: "log" }));
     await waitFor(() => expect(gitMocks.gitLog).toHaveBeenCalledTimes(1));
 
-    fireEvent.click(screen.getByRole("button", { name: "changes" }));
-    fireEvent.click(screen.getByRole("button", { name: "log" }));
+    fireEvent.click(screen.getByRole("tab", { name: "changes" }));
+    fireEvent.click(screen.getByRole("tab", { name: "log" }));
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(gitMocks.gitLog).toHaveBeenCalledTimes(1);
@@ -346,7 +364,7 @@ describe("GitPanel", () => {
     render(<GitPanel repoRoot="D:\\repo" />);
 
     await waitFor(() => expect(gitMocks.gitSnapshot).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole("button", { name: "branches" }));
+    fireEvent.click(screen.getByRole("tab", { name: "branches" }));
     // Feature appears in both Recent and Local sections; pick one row.
     const featureRows = await screen.findAllByTestId("git-branch-row");
     const feature = featureRows.find((row) => row.getAttribute("data-branch") === "feature");
@@ -427,7 +445,7 @@ describe("GitPanel", () => {
     render(<GitPanel repoRoot="D:\\repo" />);
     await waitFor(() => expect(gitMocks.gitSnapshot).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByRole("button", { name: "branches" }));
+    fireEvent.click(screen.getByRole("tab", { name: "branches" }));
     expect(await screen.findByTestId("git-branch-section-recent")).toBeInTheDocument();
     expect(screen.getByTestId("git-branch-section-local")).toBeInTheDocument();
     expect(screen.getByTestId("git-branch-section-remote")).toBeInTheDocument();
@@ -448,7 +466,7 @@ describe("GitPanel", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("context-menu")).not.toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "tags" }));
+    fireEvent.click(screen.getByRole("tab", { name: "tags" }));
     expect(await screen.findByTestId("git-tag-section-recent")).toBeInTheDocument();
     expect(screen.getByTestId("git-tag-section-all")).toBeInTheDocument();
     fireEvent.contextMenu(screen.getAllByTestId("git-tag-row")[0]!);

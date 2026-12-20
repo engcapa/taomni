@@ -1,5 +1,8 @@
 import { AlertTriangle, Braces, Download, Ellipsis, GitBranch, GitFork, GitMerge, Loader2, Plus, RefreshCcw, RefreshCw, Upload } from "lucide-react";
-import { type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { SectionTabs, sectionTab } from "../../ui/SectionTabs";
+import { useT } from "../../../lib/i18n";
+import { WorktreesView } from "./WorktreesView";
+import { useId, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { promptAppDialog } from "../../../lib/appDialogs";
 import {
   gitCheckoutTag,
@@ -48,7 +51,7 @@ import { StashView } from "./StashView";
 import { TagsView } from "./TagsView";
 import { BranchBadge, IconButton } from "./controls";
 import { changeMenuItems, commitMenuItems } from "./menus";
-import { operationLabel, pullBranchForRemote, type GitView, type RemoteDraft } from "./model";
+import { gitViews, operationLabel, pullBranchForRemote, type GitView, type RemoteDraft } from "./model";
 import { checkoutBranch, confirmAndRun } from "./operationActions";
 
 export interface GitPanelViewProps {
@@ -102,6 +105,7 @@ export interface GitPanelViewProps {
   selectedBranch: GitBranchInfo | null;
   setSelectedBranch: import("react").Dispatch<import("react").SetStateAction<GitBranchInfo | null>>;
   workspaceTagsView: ReactNode;
+  worktreeRepositories?: { repoRoot: string; snapshot?: GitSnapshot }[];
   selectedStash: GitStashEntry | null;
   setSelectedStash: import("react").Dispatch<import("react").SetStateAction<GitStashEntry | null>>;
   diff: string;
@@ -213,6 +217,14 @@ export function GitPanelView(inputs: GitPanelViewProps) {
     markResolved,
     commitMenu,
   } = inputs;
+  const t = useT();
+  const tabs = useId();
+  const [chosenRoot, setChosenRoot] = useState("");
+  const repositories = inputs.worktreeRepositories;
+  const worktreeRepo = repositories?.find(repo => repo.repoRoot === chosenRoot)
+    ?? repositories?.find(repo => repo.repoRoot === repoRoot) ?? repositories?.[0];
+  const worktreeRoot = worktreeRepo?.repoRoot ?? repoRoot;
+  const worktreeSnapshot = snapshot?.repoRoot === worktreeRoot ? snapshot : worktreeRepo?.snapshot;
   return ((
     <div
       ref={rootRef}
@@ -296,26 +308,28 @@ export function GitPanelView(inputs: GitPanelViewProps) {
         )}
       </header>
 
-      <nav className="min-h-9 shrink-0 flex flex-wrap items-center gap-1 px-1 border-b border-[var(--taomni-divider)]">
-        {((compact ? ["changes", "log", "branches", "stash"] : ["changes", "log", "branches", "tags", "stash", "settings"]) as GitView[]).map((item) => (
+      <SectionTabs aria-label="Git" className="min-h-9 shrink-0 flex flex-wrap items-center gap-1 px-1 border-b border-[var(--taomni-divider)]">
+        {gitViews.map((item) => (
           <button
             key={item}
             type="button"
             data-testid={item === "log" ? "git-log-tab" : `git-${item}-tab`}
             data-git-view={item}
-            aria-pressed={view === item}
+            {...sectionTab(view === item)}
+            id={`${tabs}-${item}`}
+            aria-controls={`${tabs}-content`}
             className={`h-7 ${compact ? "px-1" : "px-3"} rounded text-ui-body capitalize ${view === item ? "bg-[var(--taomni-accent)] text-white" : "hover:bg-[var(--taomni-hover)]"}`}
             onClick={() => switchView(item)}
           >
-            {item}
+            {item === "worktrees" ? t("worktrees.title") : item}
           </button>
         ))}
         {(busy || loading) && <Loader2 className="w-3.5 h-3.5 animate-spin ml-1" />}
         {error && <span className="ml-2 text-ui-small text-ui-danger truncate">{error}</span>}
-      </nav>
+      </SectionTabs>
 
       {(operation && operation.kind !== "none") || hasConflicts ? (
-        <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 border-b border-ui-warning-border bg-ui-warning-surface text-ui-body">
+        <div className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-1.5 border-b border-ui-warning-border bg-ui-warning-surface text-ui-body">
           <AlertTriangle className="w-4 h-4 text-ui-warning shrink-0" />
           <span className="min-w-0">
             {operationLabel(operation)}
@@ -357,7 +371,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
         </div>
       ) : null}
 
-      <main className="flex-1 min-h-0">
+      <main role="tabpanel" id={`${tabs}-content`} aria-labelledby={`${tabs}-${view}`} className="flex-1 min-h-0">
         {compare ? (
           <CompareView
             repoRoot={repoRoot}
@@ -367,7 +381,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
             onClose={() => setCompare(null)}
           />
         ) : historyPath ? (
-          <CommitLog
+          <CommitLog compact={compact}
             repoRoot={repoRoot}
             headOid={snapshot?.headOid ?? null}
             branches={snapshot?.branches ?? []}
@@ -417,7 +431,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
             {mountedViews.has("log") && (
               <div className="h-full min-h-0 git-log-view" style={{ display: view === "log" ? "block" : "none" }}>
                 {workspaceLogView ?? (
-                  <CommitLog
+                  <CommitLog compact={compact}
                     repoRoot={repoRoot}
                     headOid={snapshot?.headOid ?? null}
                     branches={snapshot?.branches ?? []}
@@ -490,9 +504,26 @@ export function GitPanelView(inputs: GitPanelViewProps) {
                 />}
               </div>
             )}
+            {mountedViews.has("worktrees") && (
+              <div className="h-full min-h-0 flex-col" style={{ display: view === "worktrees" ? "flex" : "none" }}>
+                {repositories && repositories.length > 1 && (
+                  <label className="flex shrink-0 items-center gap-2 p-1">
+                    {t("worktrees.repo")}
+                    <select className="taomni-input taomni-mono h-7 min-w-0 flex-1" data-testid="git-worktree-repository"
+                      value={worktreeRoot} onChange={event => setChosenRoot(event.target.value)}>
+                      {repositories.map(repo => <option key={repo.repoRoot} value={repo.repoRoot}>{repo.repoRoot}</option>)}
+                    </select>
+                  </label>
+                )}
+                <WorktreesView key={worktreeRoot} repoRoot={worktreeRoot} active={view === "worktrees"}
+                  busy={busy} refreshToken={worktreeSnapshot}
+                  branches={worktreeSnapshot?.branches.filter(branch => !branch.remote).map(branch => branch.name) ?? []} />
+              </div>
+            )}
             {mountedViews.has("stash") && (
               <div className="h-full min-h-0" style={{ display: view === "stash" ? "block" : "none" }}>
                 <StashView
+                  compact={compact}
                   snapshot={snapshot}
                   selected={selectedStash}
                   setSelected={setSelectedStash}
