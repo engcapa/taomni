@@ -99,19 +99,17 @@ pub fn classify_navigation_url(raw: &str) -> NavigationVerdict {
     };
     let scheme = parsed.scheme();
     match scheme {
-        "http" | "https" => {
-            match policy::validate_web_url(raw) {
-                Ok(_) => NavigationVerdict::Allow,
-                Err(error) => NavigationVerdict::Blocked {
-                    reason: match error.detail_id.as_deref() {
-                        Some("reserved-address") => "reserved-address",
-                        Some("credentials") => "credentials",
-                        _ => "invalid-url",
-                    },
-                    kind: "navigation-blocked",
+        "http" | "https" => match policy::validate_web_url(raw) {
+            Ok(_) => NavigationVerdict::Allow,
+            Err(error) => NavigationVerdict::Blocked {
+                reason: match error.detail_id.as_deref() {
+                    Some("reserved-address") => "reserved-address",
+                    Some("credentials") => "credentials",
+                    _ => "invalid-url",
                 },
-            }
-        }
+                kind: "navigation-blocked",
+            },
+        },
         "about" => {
             if is_blank_about(&parsed) {
                 NavigationVerdict::AllowBlank

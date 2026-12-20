@@ -132,6 +132,7 @@ pub(crate) struct GrantRecord {
     pub source: LocalSource,
     pub read_only_reason: Option<String>,
     pub owner_window: String,
+    pub request_id: Option<String>,
     pub profile_generation: String,
     pub identity: FileIdentity,
     pub root: GrantRoot,
@@ -152,6 +153,7 @@ impl GrantRecord {
             source: self.source.as_str().into(),
             read_only_reason: self.read_only_reason.clone(),
             owner_window: self.owner_window.clone(),
+            request_id: self.request_id.clone(),
             expires_at: self.expires_at,
             identity_key: self.identity_key(),
         }
@@ -169,6 +171,8 @@ pub struct LocalGrantSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_only_reason: Option<String>,
     pub owner_window: String,
+    #[serde(skip)]
+    pub(crate) request_id: Option<String>,
     pub expires_at: u64,
     /// Canonical path plus metadata identity; non-secret and stable for one
     /// on-disk version of the document.

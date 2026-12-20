@@ -17,6 +17,28 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, Interface};
 
+impl super::PlatformDriver {
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        tab_id: &str,
+        token: u64,
+    ) -> Result<bool, BrowserError> {
+        let app = self.attached_app()?;
+        let inner = self.inner.clone();
+        let tab = tab_id.to_string();
+        super::dispatch_app(&app, inner.clone(), move || {
+            let matches = state::with_view(inner.id, &tab, |entry| {
+                entry.runtime.document_guard.matches(token)
+            })
+            .unwrap_or(false);
+            if matches {
+                destroy_view_main(&inner, &tab);
+            }
+            Ok(matches)
+        })
+    }
+}
+
 fn find_unavailable() -> BrowserError {
     BrowserError::new(ErrorCode::Unsupported, false).detail("find")
 }

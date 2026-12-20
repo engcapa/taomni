@@ -99,10 +99,11 @@ pub enum DriverEvent {
         tab_id: String,
         url: String,
     },
-    /// The engine reported a non-blank top-level document whose URL cannot
-    /// be validated. Do not send the untrusted URI (it may contain secrets).
+    /// The engine observed an unverifiable top-level document. The opaque
+    /// token is owned by that native view/navigation; never include its URI.
     DocumentRejected {
         tab_id: String,
+        token: u64,
     },
     LoadFailed {
         tab_id: String,
@@ -188,6 +189,128 @@ pub enum DriverEvent {
     ProcessTerminated {
         tab_id: String,
     },
+}
+
+/// Runtime-only marker for a rejected native document. Each fresh rejection
+/// has a process-unique token, so a replacement view cannot match an old
+/// callback even when its tab id is unchanged. New navigation invalidates it.
+#[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
+#[derive(Default)]
+pub(crate) struct DocumentGuard {
+    web_started: bool,
+    rejected: Option<u64>,
+    quarantined: bool,
+}
+
+#[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
+impl DocumentGuard {
+    /// Preparing a native call removes the initial-blank exemption, but is
+    /// not proof that a new navigation started. Keep any pending cleanup
+    /// token if the call fails or the engine never begins the navigation.
+    pub(crate) fn prepare_web(&mut self) {
+        self.web_started = true;
+    }
+
+    /// The engine accepted or began an admissible navigation.
+    pub(crate) fn begin_web(&mut self) {
+        self.prepare_web();
+        self.rejected = None;
+    }
+
+    pub(crate) fn accept_web_document(&mut self) {
+        self.begin_web();
+        self.quarantined = false;
+    }
+
+    pub(crate) fn quarantined(&self) -> bool {
+        self.quarantined
+    }
+
+    pub(crate) fn initial_blank_allowed(&self) -> bool {
+        !self.web_started
+    }
+
+    pub(crate) fn reject(&mut self, raw_uri: &str) -> Option<u64> {
+        use super::platform::decide::{NavigationVerdict, classify_navigation_url};
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        if policy::validate_web_url(raw_uri).is_ok() {
+            self.accept_web_document();
+            return None;
+        }
+        if self.initial_blank_allowed()
+            && classify_navigation_url(raw_uri) == NavigationVerdict::AllowBlank
+        {
+            return None;
+        }
+        if self.rejected.is_some() {
+            return None;
+        }
+        let token = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.rejected = Some(token);
+        self.quarantined = true;
+        Some(token)
+    }
+
+    pub(crate) fn matches(&self, token: u64) -> bool {
+        self.rejected == Some(token)
+    }
+}
+
+#[cfg(test)]
+mod document_guard_tests {
+    use super::DocumentGuard;
+
+    #[test]
+    fn initial_blank_is_not_a_later_top_level_exemption() {
+        let mut guard = DocumentGuard::default();
+        assert!(guard.reject("about:blank").is_none());
+        guard.begin_web();
+        assert!(!guard.initial_blank_allowed());
+        let token = guard.reject("about:blank").unwrap();
+        assert!(guard.matches(token));
+        assert!(guard.reject("about:blank").is_none());
+        guard.begin_web();
+        assert!(!guard.matches(token));
+        assert!(guard.quarantined());
+        guard.accept_web_document();
+        assert!(!guard.quarantined());
+    }
+
+    #[test]
+    fn preparing_navigation_preserves_cleanup_until_the_engine_begins_it() {
+        let mut guard = DocumentGuard::default();
+        guard.prepare_web();
+        assert!(!guard.initial_blank_allowed());
+        let token = guard.reject("about:blank").unwrap();
+
+        // A native API call may return an error or never emit a start event.
+        guard.prepare_web();
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+
+        // Only a real, admissible start supersedes the rejection marker.
+        guard.begin_web();
+        assert!(!guard.matches(token));
+        assert!(guard.quarantined());
+        guard.accept_web_document();
+        assert!(!guard.quarantined());
+    }
+
+    #[test]
+    fn stale_token_cannot_match_a_rebuilt_view_or_later_navigation() {
+        let mut old = DocumentGuard::default();
+        old.begin_web();
+        let first = old.reject("file:///blocked").unwrap();
+        let mut new = DocumentGuard::default();
+        new.begin_web();
+        assert!(!new.matches(first));
+        let second = new.reject("about:blank").unwrap();
+        assert_ne!(first, second);
+        assert!(!new.matches(first));
+        new.begin_web();
+        assert!(!new.matches(second));
+    }
 }
 
 /// Thread-safe event sink supplied by Core.
@@ -398,6 +521,16 @@ impl Driver {
     /// Destroy one tab's native view. Idempotent.
     pub fn destroy_view(&self, tab_id: &str) {
         self.inner.destroy_view(tab_id)
+    }
+
+    /// Atomically verify the native rejection marker and destroy exactly that
+    /// view on its owning UI thread. False means the event was superseded.
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        tab_id: &str,
+        token: u64,
+    ) -> Result<bool, BrowserError> {
+        self.inner.destroy_rejected_view(tab_id, token)
     }
 
     /// Destroy all views of a window, remove its overlay container and layout

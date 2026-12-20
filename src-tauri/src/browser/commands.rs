@@ -73,7 +73,8 @@ fn link_caller(app: &AppHandle, window: &WebviewWindow) -> Result<String, Browse
     Ok(label)
 }
 
-/// Detached plugin windows may route web links, but not manage browser data.
+/// Detached plugin windows may route web links and scoped attachment grants,
+/// but not manage browser data.
 pub(crate) fn control_shell_label(label: &str) -> bool {
     label == "main" || super::session::is_detached_label(label)
 }
@@ -196,7 +197,7 @@ pub async fn browser_request_open(
     request: BrowserOpenRequest,
 ) -> Result<BrowserOpenResult, BrowserError> {
     let label = link_caller(&app, &window)?;
-    if label.starts_with("plugin-") && !matches!(&request.resource, OpenResource::Web { .. }) {
+    if label.starts_with("plugin-") && matches!(&request.resource, OpenResource::Home) {
         return Err(policy("untrusted-window"));
     }
     run(app, move |app, state| {
@@ -440,7 +441,14 @@ pub async fn browser_local_grant(
     read_only_reason: Option<String>,
     request_id: Option<String>,
 ) -> Result<BrowserLocalGrant, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
+    let label = link_caller(&app, &window)?;
+    // The grant service enforces registered mail-only, read-only, request-bound
+    // handoff for plugin callers; no browser controls or arbitrary path grants.
+    if !control_shell_label(&label)
+        && (!label.starts_with("plugin-") || source != "mail-attachment")
+    {
+        return Err(policy("untrusted-window"));
+    }
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
@@ -663,13 +671,33 @@ mod origin_tests {
     #[test]
     fn packaged_origin_and_exact_configured_dev_origin_only() {
         let dev = url::Url::parse("http://localhost:1980").unwrap();
-        for allowed in ["tauri://localhost/index.html", "http://tauri.localhost/index.html", "https://tauri.localhost/"] {
-            assert!(application_origin_allowed(&url::Url::parse(allowed).unwrap(), None));
+        for allowed in [
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/index.html",
+            "https://tauri.localhost/",
+        ] {
+            assert!(application_origin_allowed(
+                &url::Url::parse(allowed).unwrap(),
+                None
+            ));
         }
-        for denied in ["https://localhost/", "http://localhost:1981/", "https://tauri.localhost.evil/", "https://tauri.localhost:3000/", "http://user@tauri.localhost/", "https://127.0.0.1:1980/"] {
-            assert!(!application_origin_allowed(&url::Url::parse(denied).unwrap(), Some(&dev)));
+        for denied in [
+            "https://localhost/",
+            "http://localhost:1981/",
+            "https://tauri.localhost.evil/",
+            "https://tauri.localhost:3000/",
+            "http://user@tauri.localhost/",
+            "https://127.0.0.1:1980/",
+        ] {
+            assert!(!application_origin_allowed(
+                &url::Url::parse(denied).unwrap(),
+                Some(&dev)
+            ));
         }
-        assert!(application_origin_allowed(&url::Url::parse("http://localhost:1980/index.html").unwrap(), Some(&dev)));
+        assert!(application_origin_allowed(
+            &url::Url::parse("http://localhost:1980/index.html").unwrap(),
+            Some(&dev)
+        ));
         assert!(!application_origin_allowed(&dev, None));
     }
 }

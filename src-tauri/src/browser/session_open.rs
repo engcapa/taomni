@@ -39,6 +39,14 @@ fn rebind_grant(
     generation: &str,
     request_id: &str,
 ) -> Result<String, BrowserError> {
+    if summary.owner_window.starts_with("plugin-") {
+        return local.transfer_attachment_grant(
+            &summary.grant_id,
+            &summary.owner_window,
+            target_window,
+            request_id,
+        );
+    }
     let grant = local.grant(
         &summary.path,
         &summary.source,
@@ -51,7 +59,6 @@ fn rebind_grant(
 }
 
 impl BrowserService {
-
     /// Open-browser target selection (design §1/§4.2, contract §2).
     pub(crate) fn request_open(
         self: &Arc<Self>,
@@ -77,17 +84,6 @@ impl BrowserService {
             return Err(policy("source"));
         }
         let local = self.local_service();
-        let resource = match &request.resource {
-            OpenResource::Home => PlannedResource::Home,
-            OpenResource::Web { url } => PlannedResource::Web(validate_web_url(url)?.to_string()),
-            OpenResource::Local { grant_id } => {
-                let summary = local.peek_grant(grant_id, caller)?;
-                PlannedResource::Local {
-                    grant_id: grant_id.clone(),
-                    summary,
-                }
-            }
-        };
         let operation_id = new_id("op");
         let result = {
             let mut inner = self.lock();
@@ -105,6 +101,32 @@ impl BrowserService {
             {
                 return Ok(cached);
             }
+            // Check the caller-bound replay cache before inspecting the grant,
+            // in the same lock as routing: concurrent retries cannot race
+            // the one-time attachment handoff.
+            let resource = match &request.resource {
+                OpenResource::Home if caller.starts_with("plugin-") => {
+                    return Err(policy("untrusted-window"));
+                }
+                OpenResource::Home => PlannedResource::Home,
+                OpenResource::Web { url } => {
+                    PlannedResource::Web(validate_web_url(url)?.to_string())
+                }
+                OpenResource::Local { grant_id } => {
+                    let summary = local.peek_grant(grant_id, caller)?;
+                    if caller.starts_with("plugin-")
+                        && (summary.source != "mail-attachment"
+                            || summary.request_id.as_deref() != Some(request_id.as_str())
+                            || summary.read_only_reason.is_none())
+                    {
+                        return Err(policy("attachment-handoff-only"));
+                    }
+                    PlannedResource::Local {
+                        grant_id: grant_id.clone(),
+                        summary,
+                    }
+                }
+            };
             // While a merge/transfer targets the main window, prefer it even if
             // its group is still empty (the exiting detached window must not
             // keep receiving new opens during the merge).
@@ -134,11 +156,9 @@ impl BrowserService {
                 latest_detached,
                 &local,
             )?;
-            inner.open_requests.push((
-                caller.to_string(),
-                request_id.clone(),
-                result.clone(),
-            ));
+            inner
+                .open_requests
+                .push((caller.to_string(), request_id.clone(), result.clone()));
             if inner.open_requests.len() > 64 {
                 inner.open_requests.remove(0);
             }
@@ -182,7 +202,13 @@ impl BrowserService {
         let existing_local: Option<(String, String, LocalGrantSummary)> = match resource {
             PlannedResource::Local { summary, .. } => inner
                 .session
-                .find_local_tab(&summary.path, None)
+                .find_local_tab(
+                    &summary.path,
+                    caller
+                        .starts_with("plugin-")
+                        .then_some(summary.identity_key.as_str()),
+                    Some(&summary.source),
+                )
                 .map(|(window, tab_id)| (window, tab_id, summary.clone())),
             _ => None,
         };
@@ -191,10 +217,6 @@ impl BrowserService {
                 .session
                 .tab_group_id(&tab_id)
                 .ok_or_else(|| not_found("tab"))?;
-            if let Some(group) = inner.session.group_mut(&group_id) {
-                group.active_tab_id = Some(tab_id.clone());
-            }
-            inner.session.touch_active(&group_id, Some(tab_id.clone()));
             let event_grant = match resource {
                 PlannedResource::Local { grant_id, .. } => {
                     if window.as_str() == caller {
@@ -205,7 +227,15 @@ impl BrowserService {
                 }
                 _ => String::new(),
             };
-            let mode = if window.as_str() == MAIN_WINDOW { "open" } else { "focus" };
+            if let Some(group) = inner.session.group_mut(&group_id) {
+                group.active_tab_id = Some(tab_id.clone());
+            }
+            inner.session.touch_active(&group_id, Some(tab_id.clone()));
+            let mode = if window.as_str() == MAIN_WINDOW {
+                "open"
+            } else {
+                "focus"
+            };
             let disposition = if window.as_str() == MAIN_WINDOW {
                 OpenDisposition::Opened
             } else {
@@ -242,7 +272,24 @@ impl BrowserService {
         } else if let Some(window) = latest_detached {
             (window, false)
         } else {
-            (MAIN_WINDOW.to_string(), inner.session.main_group().is_none())
+            (
+                MAIN_WINDOW.to_string(),
+                inner.session.main_group().is_none(),
+            )
+        };
+        // Transfer the plugin's one-shot attachment capability before creating
+        // a group or tab. A stale/expired request cannot alter browser state.
+        let attachment_grant = match resource {
+            PlannedResource::Local { summary, .. } if caller.starts_with("plugin-") => {
+                Some(rebind_grant(
+                    local,
+                    summary,
+                    &target_window,
+                    &inner.generation,
+                    request_id,
+                )?)
+            }
+            _ => None,
         };
         let existing_target = inner
             .session
@@ -274,7 +321,11 @@ impl BrowserService {
             .session
             .group(&target_group_id)
             .is_some_and(|group| group.tabs.is_empty());
-        let mode = if target_window == MAIN_WINDOW { "open" } else { "focus" };
+        let mode = if target_window == MAIN_WINDOW {
+            "open"
+        } else {
+            "focus"
+        };
         let disposition = if target_window == MAIN_WINDOW {
             OpenDisposition::Opened
         } else {
@@ -372,10 +423,18 @@ impl BrowserService {
                 group.active_tab_id = Some(tab.id.clone());
                 group.tabs.push(tab);
                 changed = true;
-                let event_grant = if target_window == caller {
+                let event_grant = if let Some(grant) = attachment_grant {
+                    grant
+                } else if target_window == caller {
                     grant_id.clone()
                 } else {
-                    rebind_grant(local, summary, &target_window, &inner.generation, request_id)?
+                    rebind_grant(
+                        local,
+                        summary,
+                        &target_window,
+                        &inner.generation,
+                        request_id,
+                    )?
                 };
                 OpenResource::Local {
                     grant_id: event_grant,
@@ -383,9 +442,7 @@ impl BrowserService {
             }
         };
         if changed {
-            inner
-                .session
-                .touch_active(&target_group_id, tab_id.clone());
+            inner.session.touch_active(&target_group_id, tab_id.clone());
             inner.session.bump();
             self.push_snapshot(inner, &target_window);
         }

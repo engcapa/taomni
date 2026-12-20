@@ -200,6 +200,30 @@ pub(super) fn connect_load_handlers(
     }
 }
 
+/// Quarantine the actual native view immediately. Its runtime (not the tab
+/// id) owns the token; Core's conditional destruction will never remove a
+/// rebuilt view or a new navigation.
+fn reject_document(
+    inner: &Arc<PlatformInner>,
+    tab_id: &str,
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    view: &WebView,
+    uri: &str,
+) {
+    let token = runtime.borrow_mut().document_guard.reject(uri);
+    if let Some(token) = token {
+        view.hide();
+        emit_event(
+            inner,
+            DriverEvent::DocumentRejected {
+                tab_id: tab_id.to_string(),
+                token,
+            },
+        );
+        view.stop_loading();
+    }
+}
+
 fn handle_load_changed(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
@@ -233,6 +257,7 @@ fn handle_load_changed(
                 )
             };
             if decide::validate_target_url(&url).is_ok() {
+                runtime.borrow_mut().document_guard.begin_web();
                 emit_event(
                     inner,
                     DriverEvent::LoadStarted {
@@ -268,6 +293,7 @@ fn handle_load_changed(
                 )
             };
             if decide::validate_target_url(&url).is_ok() {
+                runtime.borrow_mut().document_guard.begin_web();
                 emit_event(
                     inner,
                     DriverEvent::LoadStarted {
@@ -288,6 +314,7 @@ fn handle_load_changed(
                 .map(|value| value.to_string())
                 .unwrap_or_default();
             if decide::validate_target_url(&url).is_ok() {
+                runtime.borrow_mut().document_guard.accept_web_document();
                 emit_event(
                     inner,
                     DriverEvent::LoadCommitted {
@@ -295,8 +322,8 @@ fn handle_load_changed(
                         url,
                     },
                 );
-            } else if decide::classify_navigation_url(&url) != NavigationVerdict::AllowBlank {
-                emit_event(inner, DriverEvent::DocumentRejected { tab_id: tab_id.to_string() });
+            } else {
+                reject_document(inner, tab_id, runtime, view, &url);
             }
             emit_observable_changes(inner, tab_id, runtime, view);
         }
@@ -312,6 +339,7 @@ fn handle_load_changed(
                     .map(|value| value.to_string())
                     .unwrap_or_default();
                 if decide::validate_target_url(&url).is_ok() {
+                    runtime.borrow_mut().document_guard.accept_web_document();
                     emit_event(
                         inner,
                         DriverEvent::LoadFinished {
@@ -319,8 +347,8 @@ fn handle_load_changed(
                             url,
                         },
                     );
-                } else if decide::classify_navigation_url(&url) != NavigationVerdict::AllowBlank {
-                    emit_event(inner, DriverEvent::DocumentRejected { tab_id: tab_id.to_string() });
+                } else {
+                    reject_document(inner, tab_id, runtime, view, &url);
                 }
             }
             emit_observable_changes(inner, tab_id, runtime, view);
@@ -473,11 +501,14 @@ fn emit_observable_changes(
         .uri()
         .map(|value| value.to_string())
         .unwrap_or_default();
-    let uri = if decide::validate_target_url(&raw_uri).is_ok() {
-        Some(raw_uri)
-    } else {
-        None
-    };
+    let valid = decide::validate_target_url(&raw_uri).is_ok();
+    if !view.is_loading() && !valid && !runtime.borrow().document_guard.initial_blank_allowed() {
+        reject_document(inner, tab_id, runtime, view, &raw_uri);
+    }
+    if runtime.borrow().document_guard.quarantined() {
+        return;
+    }
+    let uri = valid.then_some(raw_uri);
     let title = view
         .title()
         .map(|value| value.to_string())

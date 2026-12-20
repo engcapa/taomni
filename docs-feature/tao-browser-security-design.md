@@ -91,7 +91,7 @@
 
 **DEC-02 · 授权的持久化单位。** D14、D20、D32 已定。由 Core 将「现有全部普通身份」展开为授权时的身份 ID 集合。以模块注册身份、能力 ID、授权身份 ID 和所属应用资料空间为键，版本仅作记录。这样同一插件正常升级保留授权，新能力和以后新增身份分别询问。不得使用未来自动匹配的通配符。
 
-**2026-12-20 P1 信任边界确认。** 用户确认既有签名模块（`src/lib/pluginLoader.ts` 动态 import、`PluginTabPane.tsx` 同 realm 渲染）视为完全可信；当前仅保护独立窗口身份和真实来源，不宣称同一 JS 上下文内插件间强隔离。独立插件窗保留普通网页打开和链接路由读取，不直接管理浏览器身份、设置、授权或数据。若后续要求对同 realm 中受损签名模块实施独立强制授权，须先另行批准 renderer 隔离方案。DEC-02 的跨身份持久授权矩阵尚未完成，保持待验收。
+**2026-12-20 P1 信任边界确认。** 用户确认既有签名模块（`src/lib/pluginLoader.ts` 动态 import、`PluginTabPane.tsx` 同 realm 渲染）视为完全可信；当前仅保护独立窗口身份和真实来源，不宣称同一 JS 上下文内插件间强隔离。独立插件窗保留普通网页打开和链接路由读取，以及已登记的 Mail HTML 临时副本只读交接，不直接管理浏览器身份、设置、授权或数据。附件交接绑定原始调用窗口、文件身份、profile generation 和 requestId，只允许浏览器 shell 领取一次性新 token；不宣称在完全可信的签名插件间证明模块身份。若后续要求对同 realm 中受损签名模块实施独立强制授权，须先另行批准 renderer 隔离方案。DEC-02 的跨身份持久授权矩阵尚未完成，保持待验收。
 
 - 模块可直接请求打开普通网页，遵循链接偏好与 D31。权限由 Core 的模块注册、来源和实际窗口上下文确认。网页没有宿主 IPC，模块通过既有插件 API 和批准的共享契约请求能力，不依赖核心 crate 或相互调用。
 - 其余已提供的浏览器能力在首次使用时显示插件、动作、目标身份和范围，默认当前身份。决定前不得返回数据。对同一待决请求只展示和提交一次。拒绝或关闭不产生授权，权限管理页可查看及撤销；撤销后未完成的读取不得继续回传。新增模块契约同步 manifest、权限、注册表和兼容测试。
@@ -188,7 +188,7 @@ TASK 编号对应 D36 阶段。各阶段均要提交用户入口、失败恢复�
 | 任务 | 依赖 | 交付边界与落点 | AC / V 同号 | 状态 |
 |---|---|---|---|---|
 | TASK-P0 基础架构 | 现有基线 | Core 新建 identity、权限与能力类型，前端同步 IPC、store 和 stub，建立分区存储，保留旧环境。先测接口兼容、跨窗事件和清理顺序 | 01 | ✅ 已完成（2026-12-19，第 3 轮通过复核并提交）。identity/权限/能力类型与前端 IPC/store/stub 契约已落地，Vitest、`check:refactor`、`build` 均通过；身份管理 UI、P1–P7 内容不在本阶段范围。 |
-| TASK-P1 基础安全 | P0 | `policy.rs`、`session_driver.rs`、`commands.rs`、代理服务与插件权限。先保护现有导航、窗口和凭据调用者；多身份开放后重跑授权矩阵 | 02、03 | 开发候选：导航准入统一、不可验证的顶层文档失败关闭、独立窗口/来源检查以及更新器凭据留在 Core；原生编译、三平台和授权矩阵仍待验证，未关闭。 |
+| TASK-P1 基础安全 | P0 | `policy.rs`、`session_driver.rs`、`commands.rs`、代理服务与插件权限。先保护现有导航、窗口和凭据调用者；多身份开放后重跑授权矩阵 | 02、03 | 本轮 Review 必修项的代码修复及本地定向复验已完成（2026-12-20，修复候选随本记录提交）；独立复审、最终组合广域测试、三平台 native、签名 Mail、真实更新和授权矩阵仍待验收，AC-02/03 与 TASK-P1 均未关闭。 |
 | TASK-P2 网络与下载 | P0、P1 | `network.rs`、`platform/`、`download/`、下载面板和代理设置。交付出口状态、权限基础控制、确认、续传和发布 | 04、05、06 | 未开始 |
 | TASK-P3 多身份 | P0–P2 | 身份目录、路由、标签、移窗、后台任务、停用和删除；新增身份后复验 V-03。多身份在本批完整交付 | 07、08 | 未开始 |
 | TASK-P4 隐私与网站权限 | P1–P3 | `preferences.rs`、`service_prefs.rs`、`history/`、`checkpoint/`、备份协调及站点面板。覆盖无痕、清除与恢复 | 09、10 | 未开始 |
@@ -199,6 +199,30 @@ TASK 编号对应 D36 阶段。各阶段均要提交用户入口、失败恢复�
 **P1 候选验证记录（2026-12-20）**：基线 `ee8d38c34d35693335d29bdc89271f13592f856d`。AC-02：统一 HTTP(S) 原生准入与提交校验，无法验证的顶层内容进入失败状态并释放视图；增加纯规则、会话状态及 TC-BROWSER-003 受控链接回归。仍需三平台确认旧导航/移窗的事件归属、证书详情和真实出错恢复。AC-03：独立插件窗仅保留普通网页及链接偏好入口，敏感浏览器命令要求本地浏览器 shell，应用代理读取/修改受来源限制；更新器由 Core 解析 Vault 代理并持有 Update 资源，不再将认证 URL 发往 JS。跨身份持久授权、撤销与在途读取的完整矩阵尚待实施；原有签名 Mail/本地附件和原生更新下载需复验。
 
 候选本地证据：4 个 Vitest 文件 55/55、`pnpm exec tsc -b --pretty false`、`pnpm check:refactor` 和 `pnpm build` 通过。Rustup 无任何已安装工具链，`cargo test`、`cargo fmt -- --check` 未执行成功。QA 审计及选例被未改动的 TC-BROWSER-023/024/025 六项结果映射校验阻断，P1 新用例目录审计未产生新增错误；所有 native case 及签名环境仍未运行。不以这些记录关闭 P1 或声称跨平台已验收。
+
+**P1 Review 修复记录（2026-12-20）**：Claude 审查原候选 `188108840de95be01d633e25ba48b948e7593633`（task `119f4d56-64e6-4786-99d0-982bf50805e0` round 1）。逐项修复：
+- AC-02：原生拒绝先隐藏并停止实际视图，Core 在 UI 线程按当前拒绝 token 核对并销毁，不再按 Failed/error 文本去重；后继导航/视图不会匹配旧 token。清理历史能力，拒绝后旧 HistoryChanged 不再覆盖；初始化 blank 与后续顶层 blank 区分，macOS 无目标 frame 单独路由。新增 `browser/tests/security.rs` 可观测 MockTransport 回归和 DocumentGuard 单元测试，未以 mock 冒充 native。原生线程调度超时只记录清理未确认并失败关闭，禁止无条件销毁新视图。后续复核将发起原生调用的 `prepare_web` 与引擎实际开始导航的 `begin_web` 分开：调用失败或没有开始导航时保留拒绝 token，只有已准入的引擎导航才使旧 token 失效；增加相应回归。用户入口不变，保留 TC-BROWSER-003/R3、V-02-P1 的拒绝及恢复断言；该用例未模拟原生 API 调用失败，不能替代新状态机回归。
+- AC-03：Mail 独立插件窗仅可为注册的 HTML 附件临时副本颁发只读、owner/request 绑定 grant。Core 原子轮换 token，保留路径/文件身份/期限/generation，由浏览器 shell 消费，重复请求返回原操作。其他插件控制权限不开放。更新器不传 target 时保留上游安装包选择；显式 candidate 校验。移除共享 `updater:default`，只给 main 的既有 Update resource download/install 权限，检查仍走 Core。上游认证代理 debug 日志加固是可选项，当前默认 Info；真实下载安装和代理出口未验证。
+- 本地 MCP Rust 环境已有效，使用 `cargo +1.94.0 test --manifest-path src-tauri/Cargo.toml --locked --offline --lib` 按过滤器执行并用同一 Windows test executable 复验：browser::tests 121/121、document_guard_tests 2/2、platform::decide::tests 11/11、commands::origin_tests 2/2、session::tests 7/7、update::tests 6/6、proxy::tests 16/16（合计 165）。广域 `browser::` 匹配 473 项（含 filebrowser）：最终 445 通过 / 28 失败；主要为 download 网络/Windows 路径及 local/filebrowser 路径断言，不能认定本次回归已全部消除。Claude 同一任务 round 2 复验的是原候选 `188108840de95be01d633e25ba48b948e7593633` 的旧二进制（470 项）：默认并行 435/35、单线程 458/12（通过/失败）。稳定失败包括 Windows 路径/目录重命名语义，偶发失败包括下载 loopback HTTP 与 identity 毫秒时钟竞态；失败模块在 `ee8d38c..188108840` 无差异。该报告说明相关失败类别已存在，不能等同于 473 项修复候选的逐项新回归验收，也未重新构建候选；不在 P1 Review 修复中扩大范围修复这些独立基线问题。
+- 前端 Vitest 19 文件 226/226，更新清单 14/14，TS typecheck、`check:refactor` 通过。修复 TC-BROWSER-023/024/025 六项错误动作/结果编号（未改实际断言、执行步骤或要求）；全量 QA audit --gate 与 TC-BROWSER-003 CI plan 均通过；native 三端计划已生成但未执行。新增 Rust 代码已 rustfmt，整库 fmt 仍有旧文件格式差异。P1 保持未关闭，需三平台 native 验证实际拒绝并释放视图、后续安全导航、blank/subframe/new-window 单独行为、签名 Mail 和 updater 实装与代理出口，以及完整授权矩阵。
+
+- 本轮恢复复核（同分支未提交工作区，`prepare_web` 修复后）：重新编译的 Windows Rust 1.94.0 二进制按七组过滤器实测 `document_guard_tests` 3/3（含新增失败发起保留 token）、`browser::tests` 121/121、`platform::decide::tests` 11/11、`commands::origin_tests` 2/2、`session::tests` 7/7、`update::tests` 6/6、`proxy::tests` 16/16，合计 166/166、退出码 0。`openLocalHtml`、`updateService`、`updateStore` Vitest 46/46，五个本轮 Rust 源文件 rustfmt check、`pnpm check:refactor`、QA audit gate 与 TC-BROWSER-003 CI plan 均退出码 0。未重跑广域 `browser::` 或真实 native、签名 Mail、安装更新，不能以定向测试关闭 AC-02/03。
+
+### P1 修复候选完成状态与下一轮审核
+
+- **完成边界**：本次仅完成原候选的 Review 修复实现和本地定向复验，不等同于 TASK-P1 或 AC-02/03 已验收。原评审任务 `119f4d56-64e6-4786-99d0-982bf50805e0` round 1 为原候选代码评审，round 2 为旧二进制基线复验；后者不是对本次修复候选的复审。原始 round 1 日志尾部有截断，须在下一轮审核中恢复剩余发现并逐项裁决。
+- **版本与范围**：分支 `feature/browser-security-p1`，原候选/本次提交的父提交为 `188108840de95be01d633e25ba48b948e7593633`。下一次审核应使用包含本节及全部修复的实际提交 SHA（先核对完整 HEAD，固定审核输入）；对比父提交与修复提交的完整差异，必要时对比 `ee8d38c34d35693335d29bdc89271f13592f856d` 至修复提交的 P1 全量差异。不得以旧任务副本或未提交工作区替代该版本。
+- **下一次代码审核（待执行）**：使用独立 Claude 评审任务，按实际任务 ID、base、round 和证据记录结果，不直接沿用旧 round 2 的通过/失败数。优先复核以下必审项；逐项给出通过/不通过/证据不足、文件:行号、真实触发条件及修复建议，区分必须修复与建议，核对回归断言未被弱化。重新取得原评审完整发现；如无法取得，明确缺口并独立复核剩余 P1 范围。
+
+| 审核项 | 回归与验收重点 | 当前状态 |
+|---|---|---|
+| P1-R1 / AC-02 | `session_driver.rs`、`driver.rs` 及三端原生适配：同错误先发生仍实际清理；拒绝 token 不误伤后继安全 view；原生调用失败/未开始不提前解除拒绝；隐藏、停止、条件销毁、超时与恢复全链路 | 实现与定向测试通过；待独立审查及三端 native |
+| P1-R2 / AC-02 | 导航失败后的历史能力与迟到事件；初始化 blank、顶层/子 frame、macOS 新窗口和外部协议隔离；移窗及重建不污染后继页面 | 实现与定向测试通过；待独立审查及三端 native |
+| P1-R3 / AC-03 | `update.rs`、updater capability 与前端：未显式 target 保留 DEB/RPM/MSI/NSIS 等包型选择，显式架构校验；合法 main resource 生命周期、代理配置/锁定/失败不直连回退；认证字段不泄露 | 实现与定向测试通过；待独立审查及真实安装/代理验证 |
+| P1-R4 / AC-03 | `commands.rs`、`local/session.rs`、`session_open.rs` 及 `openLocalHtml.ts`：签名 Mail 独立窗口附件只读、源/owner/request/file identity/profile generation/期限绑定、单次 token 轮换、重放幂等、错误路径及合法网页打开保留；不得放开其他敏感 IPC | 实现与定向测试通过；待独立审查及签名 Mail native |
+| P1-R5 / AC-02、03 | 保留行为、测试质量和完整基线对照：以新提交重新编译，复跑七组 Rust、相关 Vitest、静态与格式检查；广域 `browser::` 默认并行和单线程逐项与原基线比较，不按汇总失败数量推断回归；TC-BROWSER-023/024/025 映射修正未放宽要求 | 定向 166/166、46/46 与静态门禁已通过；广域及独立复审待验证 |
+
+- **原生验收门禁（审核通过后仍必须执行）**：对确切提交组织 Linux/Windows/macOS 的 TC-BROWSER-003 等 AC-02/V-02 相关用例；补齐真实原生销毁/恢复、signed Mail 附件与 updater 的下载安装和出口证据，按 §14 逐阶段补齐 AC-03/V-03 的跨身份授权、撤销及在途读取矩阵。QA audit/CI plan 仅证明静态门禁与选例，必须记录实际运行的 SHA、case、平台、结果和证据链接；不能把未执行或独立基线失败当作候选通过。若审核发现必须修复项，先修复并重新审核该版本；关键证据不足时不得关闭 P1 或声称完整 AC 已通过。
 
 **失败和回退。** 每个阶段保持已有调用方可用，兼容字段先加后用，跨模块同步权限和备份契约。独立拆分新增状态机、界面、平台适配和测试，遵守仓库文件上限。失败先停用受影响入口，不切换到不受保护的网络或主壳环境。保留原数据与可重试状态，旧版运行时不能直接打开新模型存储。未经用户决定不执行不可逆数据转换。
 

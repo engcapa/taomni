@@ -126,8 +126,16 @@ impl LocalService {
         grant::validate_owner_window(owner_window)?;
         grant::validate_generation(profile_generation)?;
         let source = LocalSource::parse(source)?;
-        let read_only_reason = grant::validate_read_only_reason(read_only_reason)?;
-        let _ = grant::clean_request_id(request_id);
+        let mut read_only_reason = grant::validate_read_only_reason(read_only_reason)?;
+        let request_id = grant::clean_request_id(request_id);
+        // A detached signed plugin may hand off only a registered, read-only
+        // HTML mail copy; it never obtains a browser lease or a directory root.
+        if owner_window.starts_with("plugin-") {
+            if source != LocalSource::MailAttachment || request_id.is_none() {
+                return Err(grant::policy("attachment-handoff-only"));
+            }
+            read_only_reason.get_or_insert_with(|| "mail-attachment".into());
+        }
         let entry = grant::validate_entry(path, source)?;
         let grant_id = new_token();
         let ttl = self.state.grant_ttl;
@@ -140,6 +148,7 @@ impl LocalService {
             source,
             read_only_reason: read_only_reason.clone(),
             owner_window: owner_window.to_string(),
+            request_id,
             profile_generation: profile_generation.to_string(),
             identity: entry.identity,
             root: entry.root,
@@ -199,6 +208,46 @@ impl LocalService {
             return Err(grant::stale("grant-generation"));
         }
         Ok(record.summary())
+    }
+
+    /// Move, rather than recreate, the original attachment capability. Preserve
+    /// its identity, root, expiry and generation; rotate the token and change
+    /// only the owner. The receiving shell still verifies the file on consume.
+    pub(crate) fn transfer_attachment_grant(
+        &self,
+        id: &str,
+        caller: &str,
+        target: &str,
+        request_id: &str,
+    ) -> Result<String, BrowserError> {
+        grant::validate_owner_window(target)?;
+        if !caller.starts_with("plugin-") || !crate::browser::commands::control_shell_label(target)
+        {
+            return Err(grant::policy("attachment-handoff-only"));
+        }
+        let mut inner = lock_inner(&self.state);
+        let record = inner
+            .grants
+            .get(id)
+            .ok_or_else(|| grant::stale("grant-unknown"))?;
+        if record.owner_window != caller
+            || record.source != LocalSource::MailAttachment
+            || record.request_id.as_deref() != Some(request_id)
+            || record.read_only_reason.is_none()
+        {
+            return Err(grant::policy("attachment-handoff-only"));
+        }
+        if Instant::now() >= record.expires_at_instant
+            || inner.profile_generation.as_deref() != Some(record.profile_generation.as_str())
+        {
+            return Err(grant::stale("grant-expired"));
+        }
+        let mut record = inner.grants.remove(id).expect("checked grant exists");
+        let token = new_token();
+        record.grant_id = token.clone();
+        record.owner_window = target.to_string();
+        inner.grants.insert(token.clone(), record);
+        Ok(token)
     }
 
     /// Consume the one-time grant and re-validate the real file identity.

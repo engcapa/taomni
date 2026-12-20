@@ -48,7 +48,47 @@ pub(super) fn bool_arg(
     }
 }
 
+fn current_view(inner: &Arc<PlatformInner>, tab: &str, view: &ICoreWebView2) -> bool {
+    state::with_view(inner.id, tab, |entry| {
+        entry.webview.as_raw() == view.as_raw()
+    })
+    .unwrap_or(false)
+}
+
+fn reject_document(inner: &Arc<PlatformInner>, tab: &str, view: &ICoreWebView2, uri: &str) {
+    let rejection = state::with_view(inner.id, tab, |entry| {
+        if entry.webview.as_raw() != view.as_raw() {
+            return None;
+        }
+        entry
+            .runtime
+            .document_guard
+            .reject(uri)
+            .map(|token| (token, entry.controller.clone()))
+    })
+    .flatten();
+    if let Some((token, controller)) = rejection {
+        unsafe {
+            let _ = controller.SetIsVisible(false);
+        }
+        inner.emit(DriverEvent::DocumentRejected {
+            tab_id: tab.to_string(),
+            token,
+        });
+        unsafe {
+            let _ = view.Stop();
+        }
+    }
+}
+
 fn emit_history(inner: &Arc<PlatformInner>, tab: &str, webview: &ICoreWebView2) {
+    if !state::with_view(inner.id, tab, |entry| {
+        entry.webview.as_raw() == webview.as_raw() && !entry.runtime.document_guard.quarantined()
+    })
+    .unwrap_or(false)
+    {
+        return;
+    }
     let mut back = windows::core::BOOL::default();
     let mut forward = windows::core::BOOL::default();
     let ok_back = unsafe { webview.CanGoBack(&mut back) }.is_ok();
@@ -79,10 +119,14 @@ pub(super) fn attach_handlers(
         unsafe {
             webview
                 .add_NavigationStarting(
-                    &NavigationStartingEventHandler::create(Box::new(move |_, args| {
-                        let Some(args) = args else {
+                    &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
+                        let (Some(sender), Some(args)) = (sender, args) else {
                             return Ok(());
                         };
+                        if !current_view(&inner, &tab, &sender) {
+                            let _ = args.SetCancel(true);
+                            return Ok(());
+                        }
                         let uri = take_uri(|ptr| args.Uri(ptr));
                         let is_redirect = bool_arg(|ptr| args.IsRedirected(ptr));
                         let user_initiated = bool_arg(|ptr| args.IsUserInitiated(ptr));
@@ -105,6 +149,7 @@ pub(super) fn attach_handlers(
                                 super::popup::invalidate(&inner, &tab);
                                 let (method, gesture, redirect) =
                                     state::with_view(inner.id, &tab, |entry| {
+                                        entry.runtime.document_guard.begin_web();
                                         let pending = entry.runtime.pending_nav.take();
                                         let popup = pending.is_none()
                                             && entry.runtime.popup_document.is_some();
@@ -145,6 +190,18 @@ pub(super) fn attach_handlers(
                                 }
                             }
                             NavigationVerdict::AllowBlank => {
+                                let initial = state::with_view(inner.id, &tab, |entry| {
+                                    entry.runtime.document_guard.initial_blank_allowed()
+                                })
+                                .unwrap_or(false);
+                                if !initial {
+                                    let _ = args.SetCancel(true);
+                                    inner.emit(DriverEvent::PermissionDenied {
+                                        tab_id: tab.clone(),
+                                        kind: "navigation-blocked".into(),
+                                    });
+                                    return Ok(());
+                                }
                                 super::popup::invalidate(&inner, &tab);
                                 if let Some(entry) = state::with_view(inner.id, &tab, |entry| {
                                     entry.runtime.pending_nav = None;
@@ -253,12 +310,16 @@ pub(super) fn attach_handlers(
                         let Some(webview) = webview else {
                             return Ok(());
                         };
+                        if !current_view(&source_inner, &source_tab, &webview) {
+                            return Ok(());
+                        }
                         let uri = webview_source(&webview);
                         state::with_view(source_inner.id, &source_tab, |v| {
                             v.runtime.popup_document = None
                         });
                         if let Ok(url) = decide::validate_target_url(&uri) {
                             state::with_view(source_inner.id, &source_tab, |entry| {
+                                entry.runtime.document_guard.accept_web_document();
                                 entry.runtime.uri = url.clone();
                                 entry.runtime.failed_load = false;
                             });
@@ -272,8 +333,8 @@ pub(super) fn attach_handlers(
                                 url,
                             });
                             emit_history(&source_inner, &source_tab, &webview);
-                        } else if decide::classify_navigation_url(&uri) != NavigationVerdict::AllowBlank {
-                            source_inner.emit(DriverEvent::DocumentRejected { tab_id: source_tab.clone() });
+                        } else {
+                            reject_document(&source_inner, &source_tab, &webview, &uri);
                         }
                         Ok(())
                     })),
@@ -303,7 +364,10 @@ pub(super) fn attach_handlers(
                         };
                         let title = take_uri(|ptr| unsafe { webview.DocumentTitle(ptr) });
                         let changed = state::with_view(title_inner.id, &title_tab, |entry| {
-                            if entry.runtime.last_title == title {
+                            if entry.webview.as_raw() != webview.as_raw()
+                                || entry.runtime.document_guard.quarantined()
+                                || entry.runtime.last_title == title
+                            {
                                 false
                             } else {
                                 entry.runtime.last_title = title.clone();
@@ -339,6 +403,9 @@ pub(super) fn attach_handlers(
                         let Some(webview) = webview else {
                             return Ok(());
                         };
+                        if !current_view(&inner, &tab, &webview) {
+                            return Ok(());
+                        }
                         let success = bool_arg(|ptr| args.IsSuccess(ptr));
                         let uri = webview_source(&webview);
                         let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
@@ -354,12 +421,15 @@ pub(super) fn attach_handlers(
                                 .unwrap_or(false);
                         if success || http_document {
                             if let Ok(url) = decide::validate_target_url(&uri) {
+                                state::with_view(inner.id, &tab, |entry| {
+                                    entry.runtime.document_guard.accept_web_document()
+                                });
                                 inner.emit(DriverEvent::LoadFinished {
                                     tab_id: tab.clone(),
                                     url,
                                 });
-                            } else if decide::classify_navigation_url(&uri) != NavigationVerdict::AllowBlank {
-                                inner.emit(DriverEvent::DocumentRejected { tab_id: tab.clone() });
+                            } else {
+                                reject_document(&inner, &tab, &webview, &uri);
                             }
                             emit_history(&inner, &tab, &webview);
                         } else {

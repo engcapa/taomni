@@ -89,6 +89,16 @@ describe("openLocalHtml single entry transaction", () => {
     expect(outcome).toMatchObject({ kind: "reused", tabId: "existing-tab", reference: "browser:existing-tab", source: "remote-temp" });
   });
 
+  it("binds the mail attachment grant and cross-window open to the same generated request", async () => {
+    mocks.grant.mockResolvedValueOnce({ grantId: "grant-mail", path: "/tmp/mail.html", name: "mail.html", source: "mail-attachment", readOnlyReason: "mail-attachment", expiresAt: Date.now() + 10000 });
+    const outcome = await openLocalHtml({ documentKey: "/tmp/mail.html", path: "/tmp/mail.html", source: "mail-attachment" });
+    const requestId = mocks.grant.mock.calls[0][0].requestId;
+    expect(requestId).toEqual(expect.any(String));
+    expect(requestId.length).toBeGreaterThan(0);
+    expect(mocks.openLocal).toHaveBeenCalledWith("grant-mail", "local-html", requestId);
+    expect(outcome).toMatchObject({ kind: "opened", source: "mail-attachment" });
+  });
+
   it("waits briefly for the target window mount to publish the created tab when no tabId is returned", async () => {
     setLocalHtmlTabWaitMsForTests(500);
     mocks.openLocal.mockResolvedValueOnce({ operationId: "op-3", disposition: "opened" });

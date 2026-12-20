@@ -89,6 +89,8 @@ pub(crate) trait ViewTransport: Send + Sync {
     ) -> Result<(), BrowserError>;
     /// Destroy one native view (idempotent).
     fn destroy_view(&self, tab_id: &str);
+    /// Atomically destroy only the currently rejected native view/navigation.
+    fn destroy_rejected_view(&self, tab_id: &str, token: u64) -> Result<bool, BrowserError>;
     /// Record/apply a window's page rectangle.
     fn set_window_layout(&self, window: &str, rect: BrowserRect, visible: bool);
     /// Show only `tab_id` in `window` (other views hidden).
@@ -133,6 +135,10 @@ impl ViewTransport for DriverTransport {
 
     fn destroy_view(&self, tab_id: &str) {
         self.driver.destroy_view(tab_id);
+    }
+
+    fn destroy_rejected_view(&self, tab_id: &str, token: u64) -> Result<bool, BrowserError> {
+        self.driver.destroy_rejected_view(tab_id, token)
     }
 
     fn set_window_layout(&self, window: &str, rect: BrowserRect, visible: bool) {
@@ -211,6 +217,10 @@ impl ViewTransport for HeadlessTransport {
 
     fn destroy_view(&self, _tab_id: &str) {}
 
+    fn destroy_rejected_view(&self, _tab_id: &str, _token: u64) -> Result<bool, BrowserError> {
+        Ok(false)
+    }
+
     fn set_window_layout(&self, _window: &str, _rect: BrowserRect, _visible: bool) {}
 
     fn show_tab(&self, _window: &str, _tab_id: &str) {}
@@ -261,6 +271,7 @@ mod mock {
         pub calls: Mutex<Vec<TransportCall>>,
         /// Views the fake driver currently holds.
         pub held: Mutex<HashSet<String>>,
+        pub rejected: Mutex<std::collections::HashMap<String, u64>>,
         /// Whether `held_views` reports the held set (simulates a driver that
         /// can enumerate views). When false, Core falls back to view_ready.
         pub report_held: Mutex<bool>,
@@ -279,6 +290,7 @@ mod mock {
                 live,
                 calls: Mutex::new(Vec::new()),
                 held: Mutex::new(HashSet::new()),
+                rejected: Mutex::new(std::collections::HashMap::new()),
                 report_held: Mutex::new(true),
                 move_error: Mutex::new(None),
                 leave_supported: Mutex::new(true),
@@ -362,6 +374,15 @@ mod mock {
         fn destroy_view(&self, tab_id: &str) {
             self.record(TransportCall::DestroyView(tab_id.to_string()));
             self.held.lock().unwrap().remove(tab_id);
+            self.rejected.lock().unwrap().remove(tab_id);
+        }
+
+        fn destroy_rejected_view(&self, tab_id: &str, token: u64) -> Result<bool, BrowserError> {
+            if self.rejected.lock().unwrap().get(tab_id).copied() != Some(token) {
+                return Ok(false);
+            }
+            self.destroy_view(tab_id);
+            Ok(true)
         }
 
         fn set_window_layout(&self, window: &str, _rect: BrowserRect, visible: bool) {

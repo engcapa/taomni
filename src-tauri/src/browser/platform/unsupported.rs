@@ -171,6 +171,14 @@ impl PlatformDriver {
 
     pub fn destroy_view(&self, _tab_id: &str) {}
 
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        _tab_id: &str,
+        _token: u64,
+    ) -> Result<bool, BrowserError> {
+        Err(unsupported())
+    }
+
     pub fn destroy_window(&self, _window_label: &str) {}
 
     pub fn clear_site_data(&self) -> Result<(), BrowserError> {

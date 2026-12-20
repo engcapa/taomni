@@ -410,8 +410,12 @@ pub async fn get_app_proxy_url(
 
 fn display_proxy_url(proxy: &ResolvedProxy) -> Result<String, String> {
     let mut endpoint = url::Url::parse(&proxy.to_url()).map_err(|_| "Proxy URL is invalid")?;
-    endpoint.set_password(None).map_err(|_| "Proxy URL is invalid")?;
-    endpoint.set_username("").map_err(|_| "Proxy URL is invalid")?;
+    endpoint
+        .set_password(None)
+        .map_err(|_| "Proxy URL is invalid")?;
+    endpoint
+        .set_username("")
+        .map_err(|_| "Proxy URL is invalid")?;
     endpoint.set_path("");
     endpoint.set_query(None);
     endpoint.set_fragment(None);

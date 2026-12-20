@@ -42,30 +42,36 @@ fn sanitize_detail(raw: &str, fallback: &str) -> String {
 }
 
 impl BrowserService {
-    fn reject_document(&self, inner: &mut Inner, tab_id: &str) {
+    fn reject_document(self: &Arc<Self>, inner: &mut Inner, tab_id: &str, token: u64) {
         let Some((group_index, tab_index)) = inner.session.locate_tab(tab_id) else {
             return;
         };
-        let group = &mut inner.session.groups[group_index];
-        let tab = &mut group.tabs[tab_index];
-        if tab.kind != TabKind::Web
-            || (tab.phase == TabPhase::Failed
-                && tab.error.as_ref().is_some_and(|error| {
-                    error.detail_id.as_deref() == Some("navigation-blocked")
-                }))
-        {
+        if inner.session.groups[group_index].tabs[tab_index].kind != TabKind::Web {
             return;
         }
+        // Verify and destroy in one native UI-thread operation, independently
+        // of tab phase or error text. An old event must never destroy a new view.
+        let transport = super::view_transport::inner_transport(self, inner);
+        match transport.destroy_rejected_view(tab_id, token) {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(_) => {
+                // The adapter already hid/stopped the rejected document.
+                // Never issue an unconditional destroy against a new view.
+                tracing::warn!("Browser rejected document cleanup not confirmed");
+            }
+        }
+        let group = &mut inner.session.groups[group_index];
+        let tab = &mut group.tabs[tab_index];
         tab.phase = TabPhase::Failed;
         tab.error = Some(BrowserError::policy_denied("navigation-blocked"));
         tab.view_ready = false;
         tab.title.clear();
         tab.nav_committed = false;
+        tab.can_go_back = false;
+        tab.can_go_forward = false;
         let window = group.window_label.clone();
         let group_id = group.id.clone();
-        if let Some(driver) = inner.driver.as_ref() {
-            driver.destroy_view(tab_id);
-        }
         inner.session.bump();
         sync_visible_tab(inner, &window, &group_id, None);
         self.push_tab_event(inner, tab_id, &window);
@@ -209,9 +215,8 @@ impl BrowserService {
             }
             DriverEvent::LoadCommitted { tab_id, url } => {
                 let Ok(parsed) = validate_web_url(&url) else {
-                    self.reject_document(&mut inner, &tab_id);
-                    drop(inner);
-                    self.flush();
+                    // Only a native token-bearing rejection can destroy a view;
+                    // URL events are independently revalidated, never trusted.
                     return;
                 };
                 let canonical = parsed.to_string();
@@ -237,9 +242,8 @@ impl BrowserService {
             }
             DriverEvent::LoadFinished { tab_id, url } => {
                 let Ok(parsed) = validate_web_url(&url) else {
-                    self.reject_document(&mut inner, &tab_id);
-                    drop(inner);
-                    self.flush();
+                    // Only a native token-bearing rejection can destroy a view;
+                    // URL events are independently revalidated, never trusted.
                     return;
                 };
                 let canonical = parsed.to_string();
@@ -351,8 +355,8 @@ impl BrowserService {
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
             }
-            DriverEvent::DocumentRejected { tab_id } => {
-                self.reject_document(&mut inner, &tab_id);
+            DriverEvent::DocumentRejected { tab_id, token } => {
+                self.reject_document(&mut inner, &tab_id, token);
             }
             DriverEvent::TitleChanged { tab_id, title } => {
                 let Some((group_index, tab_index)) = inner.session.locate_tab(&tab_id) else {
@@ -465,6 +469,14 @@ impl BrowserService {
                 let window = inner.session.groups[group_index].window_label.clone();
                 {
                     let tab = &mut inner.session.groups[group_index].tabs[tab_index];
+                    if !tab.view_ready
+                        && tab.phase == TabPhase::Failed
+                        && tab.error.as_ref().is_some_and(|error| {
+                            error.detail_id.as_deref() == Some("navigation-blocked")
+                        })
+                    {
+                        return;
+                    }
                     tab.can_go_back = can_go_back;
                     tab.can_go_forward = can_go_forward;
                 }

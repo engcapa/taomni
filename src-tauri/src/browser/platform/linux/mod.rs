@@ -436,6 +436,7 @@ impl PlatformDriver {
                     }
                     {
                         let mut runtime = entry.runtime_mut();
+                        runtime.document_guard.prepare_web();
                         runtime.pending_nav = Some(PendingNav {
                             uri: target.clone(),
                             method: Some("GET".into()),
@@ -511,6 +512,7 @@ impl PlatformDriver {
                             BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed")
                         );
                     }
+                    entry.runtime_mut().document_guard.prepare_web();
                     Ok(Some(entry.view.clone()))
                 },
             )?;

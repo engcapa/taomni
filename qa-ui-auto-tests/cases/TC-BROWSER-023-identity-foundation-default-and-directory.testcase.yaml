@@ -40,18 +40,18 @@ verification:
   requirements:
   - id: V-01-default-identity
     requirement: Blank and legacy profiles create one independent default regular identity without altering legacy browser data.
-    actions: [3, 4, 5, 6, 7, 8, 9]
+    actions: [3, 6, 7]
     checkpoints:
     - step: 4
       expectation: The browser mounts successfully from a blank or legacy profile sample and exposes the existing workspace unchanged.
     - step: 8
       expectation: Existing navigation and tab behavior still work with the new optional binding fields present.
-    - step: 9
+    - step: 10
       expectation: No runtime errors occur while the default identity and optional binding fields are attached.
-    results: [4, 8, 9]
+    results: [4, 8, 10]
   - id: V-01-directory-contract
     requirement: Identity list/apply contracts return safe summaries, detect conflicts, replay duplicate requests and preserve legacy data.
-    actions: [3, 4, 5]
+    actions: [3]
     checkpoints:
     - step: 5
       expectation: Retained browser UI entry proves the legacy consumer path remains compatible while Rust/Vitest suites assert directory revision, conflict, idempotency and unchanged legacy bytes.

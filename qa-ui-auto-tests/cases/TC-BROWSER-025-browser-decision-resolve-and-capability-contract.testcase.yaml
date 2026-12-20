@@ -39,20 +39,20 @@ verification:
   requirements:
   - id: V-01-decision-contract
     requirement: Only Core-issued pending decisions resolve; stale, expired, identity-changed and duplicate resolutions are discarded with reasons and never cross subject kinds.
-    actions: [3, 4, 5]
+    actions: [3]
     checkpoints:
     - step: 5
       expectation: Retained browser entry stays compatible while Rust/Vitest suites assert access decision binding, discard reasons, retry entries, requestId errors and site/plugin separation.
     results: [5]
   - id: V-01-capability-contract
     requirement: Capability states expose effective values and honest available/limited/unavailable/unknown states over existing caps.
-    actions: [4, 5, 6, 7, 8, 9]
+    actions: [3, 6, 7]
     checkpoints:
     - step: 8
       expectation: Existing navigation still works with extended capability fields present in the mount payload.
-    - step: 9
+    - step: 10
       expectation: No runtime errors occur as older payload consumers ignore optional capabilities.
-    results: [8, 9]
+    results: [8, 10]
   visual:
   - check: No new capability UI is required in P0; existing browser chrome remains unchanged.
     method: manual

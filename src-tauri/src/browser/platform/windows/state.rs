@@ -23,6 +23,7 @@ pub(super) struct PendingNav {
 
 pub(super) struct ViewRuntime {
     pub crashed: bool,
+    pub document_guard: crate::browser::driver::DocumentGuard,
     pub document: u64,
     /// Only the fresh popup controller's first top-level document can supply
     /// its original method. Never infer it from another request in the tab.
@@ -40,6 +41,7 @@ impl ViewRuntime {
     pub fn new(zoom: f64) -> Self {
         Self {
             crashed: false,
+            document_guard: Default::default(),
             document: 0,
             popup_document: None,
             popup_times: Default::default(),

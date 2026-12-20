@@ -95,6 +95,7 @@ pub(super) struct ViewRuntime {
     pub can_go_back: bool,
     pub can_go_forward: bool,
     pub crashed: bool,
+    pub document_guard: crate::browser::driver::DocumentGuard,
     /// A main-frame load failed and the following `load-changed(FINISHED)`
     /// must not be reported as a successful `LoadFinished`.
     pub failed_load: bool,
@@ -115,6 +116,7 @@ impl ViewRuntime {
             can_go_back: false,
             can_go_forward: false,
             crashed: false,
+            document_guard: Default::default(),
             failed_load: false,
             tls_failure_pending: false,
             pending_nav: None,
@@ -427,7 +429,8 @@ pub(super) fn apply_window_visibility(inner: &Arc<PlatformInner>, state: &MainSt
             }
             continue;
         };
-        if active.as_deref() == Some(tab.as_str()) {
+        if active.as_deref() == Some(tab.as_str()) && !entry.runtime().document_guard.quarantined()
+        {
             let (px, py) = (x + offset.0, y + offset.1);
             entry.view.set_size_request(width, height);
             window.fixed.move_(&entry.view, px, py);

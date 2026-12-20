@@ -22,6 +22,7 @@ pub(super) struct PendingNav {
 
 pub(super) struct ViewRuntime {
     pub crashed: bool,
+    pub document_guard: crate::browser::driver::DocumentGuard,
     pub uri: String,
     pub zoom: f64,
     pub pending_nav: Option<PendingNav>,
@@ -35,6 +36,7 @@ impl ViewRuntime {
     pub fn new(zoom: f64) -> Self {
         Self {
             crashed: false,
+            document_guard: Default::default(),
             uri: String::new(),
             zoom,
             pending_nav: None,

@@ -111,6 +111,7 @@ pub(super) fn ensure_view_main(
                                     .is_some_and(|pending| pending.uri == url)
                         };
                         if !same {
+                            existing.runtime_mut().document_guard.prepare_web();
                             existing.runtime_mut().pending_nav = Some(PendingNav {
                                 uri: url.clone(),
                                 method: Some("GET".into()),

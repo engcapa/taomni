@@ -226,6 +226,10 @@ fn set_bounds(entry: &mut ViewEntry, bounds: (i32, i32, i32, i32)) -> Result<(),
 }
 
 pub(super) fn show_entry(entry: &mut ViewEntry, bounds: (i32, i32, i32, i32)) {
+    if entry.runtime.document_guard.quarantined() {
+        hide_entry(entry);
+        return;
+    }
     set_bounds(entry, bounds).map_err(|_| ()).ok();
     unsafe {
         let _ = entry.controller.SetIsVisible(true);
@@ -327,6 +331,7 @@ pub(super) fn ensure_view_main(
                         .as_ref()
                         .is_some_and(|pending| pending.uri == url);
                 if !url.trim().is_empty() && !same {
+                    entry.runtime.document_guard.prepare_web();
                     entry.runtime.pending_nav = Some(state::PendingNav {
                         uri: url.clone(),
                         method: Some("GET".to_string()),
@@ -487,6 +492,7 @@ pub(super) fn navigate_main(
                     .detail("crashed"),
             );
         }
+        entry.runtime.document_guard.prepare_web();
         entry.runtime.pending_nav = Some(state::PendingNav {
             uri: url.to_string(),
             method: Some("GET".to_string()),
@@ -517,6 +523,7 @@ pub(super) fn navigation_action_main(
                     .detail("crashed"),
             );
         }
+        entry.runtime.document_guard.prepare_web();
         Ok(entry.webview.clone())
     });
     let webview = webview.ok_or_else(|| super::not_found("tab"))??;

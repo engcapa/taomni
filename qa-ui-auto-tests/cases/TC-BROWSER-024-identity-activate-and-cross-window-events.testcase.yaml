@@ -39,18 +39,18 @@ verification:
   requirements:
   - id: V-01-activate-window
     requirement: Delayed target initialization keeps the original snapshot visible and failed initialization keeps the original window operable.
-    actions: [3, 4, 5, 6, 7, 8, 9]
+    actions: [3, 6, 7]
     checkpoints:
     - step: 4
       expectation: The original window mounts and remains on the original identity snapshot while contract tests exercise delayed/failed target initialization.
     - step: 8
       expectation: The original tab content stays usable and is never replaced by early target content.
-    - step: 9
+    - step: 10
       expectation: No runtime errors occur after the activation failure/delay contract paths are exercised by unit suites.
-    results: [4, 8, 9]
+    results: [4, 8, 10]
   - id: V-01-cross-window-events
     requirement: identity-change events apply only within the matching lease/window and duplicate or stale revisions do not mutate state.
-    actions: [3, 4, 5]
+    actions: [3]
     checkpoints:
     - step: 5
       expectation: Retained browser entry stays compatible while Rust/Vitest suites assert lease-scoped delivery, duplicate/stale ignore and re-read on revision gaps.

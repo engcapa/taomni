@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "updater",
+  "description": "Only the main shell may download and install existing Core-authorized update resources; checks use updater_check.",
+  "windows": ["main"],
+  "permissions": ["updater:allow-download", "updater:allow-install"]
+}

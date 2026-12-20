@@ -622,6 +622,26 @@ impl PlatformDriver {
         });
     }
 
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        tab_id: &str,
+        token: u64,
+    ) -> Result<bool, BrowserError> {
+        let app = self.attached_app()?;
+        let inner = self.inner.clone();
+        let tab = tab_id.to_string();
+        dispatch_main(&app, move || {
+            let matches = state::with_view(inner.id, &tab, |entry| {
+                entry.runtime.document_guard.matches(token)
+            })
+            .unwrap_or(false);
+            if matches {
+                view::destroy_view_main(&inner, &tab);
+            }
+            Ok(matches)
+        })
+    }
+
     pub fn destroy_window(&self, window_label: &str) {
         let Some(app) = self.inner.app() else {
             return;

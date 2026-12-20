@@ -241,13 +241,34 @@ impl PlatformDriver {
     }
 
     pub fn destroy_view(&self, tab_id: &str) {
-        let Some(app) = self.inner.app() else {
-            return;
-        };
+        let _ = self.destroy_view_checked(tab_id, None);
+    }
+
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        tab_id: &str,
+        token: u64,
+    ) -> Result<bool, BrowserError> {
+        self.destroy_view_checked(tab_id, Some(token))
+    }
+
+    fn destroy_view_checked(&self, tab_id: &str, token: Option<u64>) -> Result<bool, BrowserError> {
+        let app = self.app()?;
         let inner = self.inner.clone();
         let tab = tab_id.to_string();
-        let _ = run_on_main(&app, move || {
+        run_on_main(&app, move || {
             let removed = with_state(inner.id, |state| -> Option<state::ViewEntry> {
+                if let Some(token) = token {
+                    if !state
+                        .views
+                        .get(&tab)?
+                        .runtime()
+                        .document_guard
+                        .matches(token)
+                    {
+                        return None;
+                    }
+                }
                 let entry = state.views.remove(&tab)?;
                 for window in state.windows.values_mut() {
                     window.tabs.retain(|existing| existing != &tab);
@@ -270,9 +291,14 @@ impl PlatformDriver {
                 }
                 Some(entry)
             });
-            inner.clear_active_tab(&tab);
-            drop(removed);
-        });
+            if removed.is_some() {
+                inner.clear_active_tab(&tab);
+                drop(removed);
+                true
+            } else {
+                false
+            }
+        })
     }
 
     pub fn destroy_window(&self, window_label: &str) {

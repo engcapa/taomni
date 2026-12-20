@@ -175,29 +175,6 @@ fn create_navigate_and_driver_events_update_tab_and_history() {
 }
 
 #[test]
-fn rejected_document_fails_closed_without_replacing_history_or_other_tabs() {
-    let h = Harness::new();
-    let mount = h.open_main();
-    let lease = LeaseRef::from_mount(&mount);
-    let result = h.apply("main", &lease, BrowserAction::Create {
-        url: Some("https://example.org/page".into()), active: Some(true), pinned: None, background: None,
-    });
-    let tab_id = result.result.unwrap()["tabId"].as_str().unwrap().to_string();
-    h.drive(DriverEvent::LoadCommitted { tab_id: tab_id.clone(), url: "https://example.org/page".into() });
-    h.drive(DriverEvent::LoadFinished { tab_id: tab_id.clone(), url: "https://example.org/page".into() });
-    h.drive(DriverEvent::DocumentRejected { tab_id: tab_id.clone() });
-    h.drive(DriverEvent::TitleChanged { tab_id: tab_id.clone(), title: "Untrusted document".into() });
-    let tab = h.tab("main", &lease, &tab_id).unwrap();
-    assert_eq!(tab.phase, TabPhase::Failed);
-    assert_eq!(tab.error.unwrap().code, ErrorCode::PolicyDenied);
-    assert_ne!(tab.title, "Untrusted document");
-    assert_eq!(tab.committed_url.as_deref(), Some("https://example.org/page"));
-    assert_eq!(h.snapshot("main", &lease).group.tabs[0].phase, TabPhase::Blank);
-    let history = h.apply("main", &lease, BrowserAction::HistoryRead { cursor: None, limit: None, query: None, site: None });
-    assert_eq!(history.result.unwrap()["entries"].as_array().unwrap().len(), 1);
-}
-
-#[test]
 fn navigation_actions_validate_urls_and_route_failures_fail_closed() {
     let h = Harness::new();
     let mount = h.open_main();

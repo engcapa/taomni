@@ -71,6 +71,7 @@ fn frame_for(inner: &PlatformInner, label: &str, parent: &NSView) -> Option<CGRe
 }
 
 fn apply_frame(entry: &mut ViewEntry, frame: Option<CGRect>) {
+    let frame = frame.filter(|_| !entry.runtime.document_guard.quarantined());
     match frame {
         Some(frame) => unsafe {
             entry.webview.setFrame(frame);
@@ -211,6 +212,7 @@ pub(super) fn ensure_view_main(
                         .as_ref()
                         .is_some_and(|pending| pending.uri == url);
                 if !url.trim().is_empty() && !same {
+                    entry.runtime.document_guard.prepare_web();
                     entry.runtime.pending_nav = Some(state::PendingNav {
                         uri: url.clone(),
                         method: "GET".to_string(),
@@ -312,6 +314,7 @@ pub(super) fn navigate_main(
         if entry.runtime.crashed {
             return Err(crashed_error());
         }
+        entry.runtime.document_guard.prepare_web();
         entry.runtime.pending_nav = Some(state::PendingNav {
             uri: url.to_string(),
             method: "GET".to_string(),
@@ -334,6 +337,7 @@ pub(super) fn navigation_action_main(
         if entry.runtime.crashed {
             return Err(crashed_error());
         }
+        entry.runtime.document_guard.prepare_web();
         Ok(entry.webview.clone())
     });
     let webview = webview.ok_or_else(|| not_found("tab"))??;

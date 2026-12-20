@@ -78,25 +78,33 @@ pub async fn updater_check(
     if !crate::browser::commands::main_shell_allowed(&app, &window) {
         return Err("Updater access denied".into());
     }
-    let target = target.unwrap_or_else(|| updater_platform().native_target);
-    if !updater_platform().candidates.contains(&target) {
-        return Err("Unsupported updater target".into());
-    }
+    let target = explicit_target(target, &updater_platform())?;
     let route = {
         let state = app.state::<crate::state::AppState>();
-        let config = crate::proxy::AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path())?;
+        let config =
+            crate::proxy::AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path())?;
         let db = state.core.db.lock().map_err(|_| "Database unavailable")?;
         crate::proxy::resolve_strict_with_db(&config, Some(&db), Some(&state.core.vault))?
     };
-    let builder = app.updater_builder().target(target);
+    let builder = app.updater_builder();
+    let builder = match target {
+        Some(target) => builder.target(target),
+        None => builder,
+    };
     let builder = match route {
         Some(proxy) => builder.proxy(proxy.to_url().parse().map_err(|_| "Proxy URL is invalid")?),
         None => builder.no_proxy(),
     };
     // Native updater errors may contain a proxy URL. Do not return them to
     // renderer diagnostics or silently retry over a direct connection.
-    let updater = builder.build().map_err(|_| "Could not configure update transport")?;
-    let Some(update) = updater.check().await.map_err(|_| "Update check failed; check network and proxy settings")? else {
+    let updater = builder
+        .build()
+        .map_err(|_| "Could not configure update transport")?;
+    let Some(update) = updater
+        .check()
+        .await
+        .map_err(|_| "Update check failed; check network and proxy settings")?
+    else {
         return Ok(None);
     };
     Ok(Some(QaUpdateMetadata {
@@ -125,6 +133,21 @@ pub struct UpdaterPlatform {
     /// Apple Silicon machine, so switching to the native arm64 build is worth
     /// recommending.
     pub is_rosetta: bool,
+}
+
+/// An absent override must stay absent: the upstream updater selects the
+/// installed bundle type (deb/rpm/msi/nsis/appimage) before a generic key.
+fn explicit_target(
+    target: Option<String>,
+    platform: &UpdaterPlatform,
+) -> Result<Option<String>, String> {
+    if target
+        .as_ref()
+        .is_some_and(|value| !platform.candidates.contains(value))
+    {
+        return Err("Unsupported updater target".into());
+    }
+    Ok(target)
 }
 
 /// Updater OS token for the build target.
@@ -225,6 +248,22 @@ pub fn updater_platform() -> UpdaterPlatform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absent_override_preserves_installer_specific_lookup() {
+        for os in ["linux", "windows", "darwin"] {
+            let platform = resolve(os, "x86_64", false);
+            assert_eq!(explicit_target(None, &platform).unwrap(), None);
+        }
+        let mac = resolve("darwin", "aarch64", false);
+        assert_eq!(
+            explicit_target(Some("darwin-x86_64".into()), &mac)
+                .unwrap()
+                .as_deref(),
+            Some("darwin-x86_64")
+        );
+        assert!(explicit_target(Some("windows-x86_64".into()), &mac).is_err());
+    }
 
     #[test]
     fn apple_silicon_native_offers_both_recommends_arm64() {
