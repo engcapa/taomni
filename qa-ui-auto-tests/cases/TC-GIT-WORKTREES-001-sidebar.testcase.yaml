@@ -33,7 +33,7 @@ steps:
 - assert_file_contains: {path: '${fixture.git_diff_repo}-linked tree/short.txt', contains: short-001}
 - right_click: '[data-testid="git-worktree-row"][data-branch="qa-linked"]'
 - assert_menu_items: [Lock, Copy path, Move, Remove]
-- click_menu: Lock
+- click: '[data-testid="context-menu-item-lock"]'
 - wait_for: '[data-testid="git-worktree-row"][data-branch="qa-linked"][data-locked="true"]'
 - assert_count: {selector: '[data-testid="git-worktree-remove"]', equal: 0}
 - click: '[data-testid="git-worktree-unlock"]'

@@ -133,9 +133,9 @@ steps:
 - assert_focus_on: '[data-testid="git-worktree-add"]'
 - click: '[data-testid="workspace-repo-selector"]'
 - click: '[data-testid="workspace-repo-selector-menu"] > div > button:first-child'
-- select_option: {selector: '[data-testid="git-worktree-repository"]', value: '${fixture.parity008_root}/repo-b'}
+- select_option: {selector: '[data-testid="git-worktree-repository"]', value: '${fixture.parity008_repo_b_option}'}
 - wait_for: '[data-testid="git-worktree-row"][data-path$="repo-b"]'
-- select_option: {selector: '[data-testid="git-worktree-repository"]', value: '${fixture.parity008_root}/repo-a'}
+- select_option: {selector: '[data-testid="git-worktree-repository"]', value: '${fixture.parity008_repo_a_option}'}
 - wait_for: '[data-testid="git-worktree-row"][data-path$="repo-a"]'
 - assert_no_runtime_errors: null
 verification:

@@ -12889,6 +12889,9 @@ controls:
   - id: git-worktree-refresh
     selector: '[data-testid="git-worktree-refresh"]'
     kind: interactive
+  - id: context-menu-item-lock
+    selector: '[data-testid="context-menu-item-lock"]'
+    kind: interactive
   - id: git-worktree-lock
     selector: '[data-testid="git-worktree-lock"]'
     kind: interactive

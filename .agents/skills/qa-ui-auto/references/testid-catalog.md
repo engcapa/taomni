@@ -2930,6 +2930,7 @@
 - `[data-testid="git-worktree-repository"]` — interactive — F26.1.git-worktree-repository
 - `[data-testid="git-worktree-search"]` — interactive — F26.1.git-worktree-search
 - `[data-testid="git-worktree-refresh"]` — interactive — F26.1.git-worktree-refresh
+- `[data-testid="context-menu-item-lock"]` — interactive — F26.1.context-menu-item-lock
 - `[data-testid="git-worktree-lock"]` — interactive — F26.1.git-worktree-lock
 - `[data-testid="git-worktree-unlock"]` — interactive — F26.1.git-worktree-unlock
 - `[data-testid="git-worktree-open"]` — interactive — F26.1.git-worktree-open
