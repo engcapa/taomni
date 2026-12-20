@@ -2,7 +2,7 @@ id: TC-WS-006
 title: In-workspace Git panel reachable from four entries with the full main parity surface
 description: 'v6.1 AC-06 / DEC-04. The removed [Files | Git] row (marker 1) and the removed top-right Git button (marker 3) stay absent. The built-in Git
   panel opens from the workspace status bar, the primary rail Git button, the workspace tab strip and the editor''s compare-in-Git action, and keeps every
-  main Git capability: repository selector, six views (Changes/Log/Branches/Tags/Stash/Settings), tree/flat switch, amend and commit, and side-by-side/unified
+  main Git capability: repository selector, seven views (Changes/Log/Branches/Tags/Worktrees/Stash/Settings), tree/flat switch, amend and commit, and side-by-side/unified
   diffs.'
 modes:
 - browser
@@ -18,6 +18,7 @@ tags:
 fixtures:
 - reset_db
 - parity008_git
+ui_standard: [UI-TAB-02, UI-INP-03, UI-MNU-09]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -59,12 +60,12 @@ steps:
 - click: '[data-testid="git-stash-tab"]'
 - assert_attribute:
     selector: '[data-testid="git-stash-tab"]'
-    name: aria-pressed
+    name: aria-selected
     equals: 'true'
 - click: '[data-testid="git-settings-tab"]'
 - assert_attribute:
     selector: '[data-testid="git-settings-tab"]'
-    name: aria-pressed
+    name: aria-selected
     equals: 'true'
 - click: '[data-testid="git-changes-tab"]'
 - fill:
@@ -114,6 +115,29 @@ steps:
     selector: '[data-testid="code-workspace-bottom-tab-overflow-git"]'
     equal: 0
 - screenshot: ws-006-in-workspace-git-panel.png
+- click: '[data-testid="git-tags-tab"]'
+- press: {selector: '[data-testid="git-tags-tab"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="git-worktrees-tab"]'
+- wait_for: '[data-testid="git-worktree-row"][data-current="true"]'
+- assert_attribute: {selector: '[data-testid="git-worktree-row"]', name: data-branch, equals: main}
+- fill: {selector: '[data-testid="git-worktree-search"]', value: no-such-worktree}
+- assert_text: {selector: '[data-testid="git-worktrees-view"]', contains: Clear search}
+- press: {selector: '[data-testid="git-worktree-search"]', key: Escape}
+- wait_for: '[data-testid="git-worktree-row"]'
+- right_click: '[data-testid="git-worktree-row"]'
+- assert_menu_items: [Open in Explorer, Copy path, New worktree, Refresh worktrees]
+- press: {selector: '[data-testid="context-menu"]', key: Escape}
+- click: '[data-testid="git-worktree-add"]'
+- assert_focus_on: '[data-testid="git-worktree-directory"]'
+- press: {selector: '[data-testid="git-worktree-directory"]', key: Escape}
+- assert_focus_on: '[data-testid="git-worktree-add"]'
+- click: '[data-testid="workspace-repo-selector"]'
+- click: '[data-testid="workspace-repo-selector-menu"] > div > button:first-child'
+- select_option: {selector: '[data-testid="git-worktree-repository"]', value: '${fixture.parity008_root}/repo-b'}
+- wait_for: '[data-testid="git-worktree-row"][data-path$="repo-b"]'
+- select_option: {selector: '[data-testid="git-worktree-repository"]', value: '${fixture.parity008_root}/repo-a'}
+- wait_for: '[data-testid="git-worktree-row"][data-path$="repo-a"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -132,7 +156,7 @@ verification:
     - 11
     - 14
   - id: R2
-    requirement: 点击左栏 Git 状态条打开内置 Git 面板，6 大子标签页、Tree/Flat 切换、Amend 与 Commit/Commit&Passh 完整可用。
+    requirement: 点击左栏 Git 状态条打开内置 Git 面板，7 大子标签页、Tree/Flat 切换、Amend 与 Commit/Commit & Push 完整可用。
     actions:
     - 15
     - 16
@@ -209,11 +233,27 @@ verification:
     - 63
     - 64
     - 65
+  - id: R5
+    ui_standard: [UI-TAB-02, UI-INP-03, UI-MNU-09]
+    requirement: Keyboard navigation opens Worktrees immediately after Tags. Search, context commands and form cancellation preserve the repository.
+    actions: [67, 68, 72, 74, 76, 78, 79, 81, 83, 84, 85, 87]
+    checkpoints:
+    - {step: 69, expectation: Worktrees has keyboard focus.}
+    - {step: 71, expectation: The selected checkout is on main.}
+    - {step: 73, expectation: A filter with no matches offers to clear the search.}
+    - {step: 75, expectation: Escape restores the checkout.}
+    - {step: 77, expectation: The current checkout offers safe commands.}
+    - {step: 80, expectation: Creation focuses the directory input.}
+    - {step: 82, expectation: Escape closes creation and returns focus to its trigger.}
+    - {step: 86, expectation: Switching repositories shows the checkout in repo-b.}
+    - {step: 88, expectation: Switching back restores the checkout in repo-a.}
+    - {step: 89, expectation: No runtime errors occurred.}
+    results: [69, 71, 73, 75, 77, 80, 82, 86, 88, 89]
   visual:
   - check: Git 面板保留 main 的视觉与信息密度，移除的冗余入口确不存在。
     method: manual
-    reason: 四个入口与 6 大面板布局需要截图评审。
+    reason: 四个入口与 7 大面板布局需要截图评审。
   native:
-  - check: 真实 Git 仓库下六个面板、提交与 Diff 渲染一致。
+  - check: 真实 Git 仓库下七个面板、提交与 Diff 渲染一致。
     method: automated
     reason: parity008 在 native 使用真实仓库，浏览器仅证明渲染与路由。

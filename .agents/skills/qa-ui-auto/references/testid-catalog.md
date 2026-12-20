@@ -2916,6 +2916,26 @@
 
 ## git/diff (F26.1)
 
+- `[data-testid="git-branch-row"]` — interactive — F26.1.git-branch-row
+- `[data-testid="workspace-repo-selector-menu"]` — interactive — F26.1.workspace-repo-selector-menu
+- `[data-testid="git-worktrees-tab"]` — interactive — F26.1.git-worktrees-tab
+- `[data-testid="git-worktrees-view"]` — display — F26.1.git-worktrees-view
+- `[data-testid="git-worktree-row"]` — interactive — F26.1.git-worktree-row
+- `[data-testid="git-worktree-form"]` — display — F26.1.git-worktree-form
+- `[data-testid="git-worktree-add"]` — interactive — F26.1.git-worktree-add
+- `[data-testid="git-worktree-directory"]` — interactive — F26.1.git-worktree-directory
+- `[data-testid="git-worktree-branch"]` — interactive — F26.1.git-worktree-branch
+- `[data-testid="git-worktree-revision"]` — interactive — F26.1.git-worktree-revision
+- `[data-testid="git-worktree-submit"]` — interactive — F26.1.git-worktree-submit
+- `[data-testid="git-worktree-repository"]` — interactive — F26.1.git-worktree-repository
+- `[data-testid="git-worktree-search"]` — interactive — F26.1.git-worktree-search
+- `[data-testid="git-worktree-refresh"]` — interactive — F26.1.git-worktree-refresh
+- `[data-testid="git-worktree-lock"]` — interactive — F26.1.git-worktree-lock
+- `[data-testid="git-worktree-unlock"]` — interactive — F26.1.git-worktree-unlock
+- `[data-testid="git-worktree-open"]` — interactive — F26.1.git-worktree-open
+- `[data-testid="git-worktree-copy"]` — interactive — F26.1.git-worktree-copy
+- `[data-testid="git-worktree-move"]` — interactive — F26.1.git-worktree-move
+- `[data-testid="git-worktree-remove"]` — interactive — F26.1.git-worktree-remove
 - `[data-testid="git-change-row"]` — interactive — F26.1.git-change-row
 - `[data-testid="git-change-status"]` — display — F26.1.git-change-status
 - `[data-testid="git-log-file-status"]` — display — F26.1.git-log-file-status

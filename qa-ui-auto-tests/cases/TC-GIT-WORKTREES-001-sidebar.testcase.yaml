@@ -1,0 +1,117 @@
+id: TC-GIT-WORKTREES-001
+title: Manage linked worktrees from the full Explorer Git sidebar
+covers: [F26.1, F-WS-4]
+fixtures: [reset_db, git_diff_repo]
+modes: [native]
+tags: [git, regression, explorer]
+ui_standard: [UI-TAB-02, UI-MNU-09, UI-DST-02, UI-BTN-04]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-linked-checkouts
+- click: '[data-testid="side-tab-explorer"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.git_diff_repo}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- click: '[data-testid="git-sidebar-show"][aria-disabled="false"]'
+- click: '[data-testid="git-sidebar"] [data-testid="git-settings-tab"]'
+- assert_text: {selector: '[data-testid="git-sidebar"] [role="tabpanel"]', contains: user.name}
+- click: '[data-testid="git-tags-tab"]'
+- assert_visible: '[data-testid="git-tags-view"]'
+- press: {selector: '[data-testid="git-tags-tab"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="git-worktrees-tab"]'
+- wait_for: '[data-testid="git-worktree-row"][data-current="true"]'
+- assert_count: {selector: '[data-testid="git-worktree-remove"]', equal: 0}
+- click: '[data-testid="git-worktree-add"]'
+- fill: {selector: '[data-testid="git-worktree-directory"]', value: '${fixture.git_diff_repo}-linked tree'}
+- fill: {selector: '[data-testid="git-worktree-branch"]', value: qa-linked}
+- press: {selector: '[data-testid="git-worktree-branch"]', key: Enter}
+- wait_for: '[data-testid="git-worktree-row"][data-branch="qa-linked"]'
+- assert_file_contains: {path: '${fixture.git_diff_repo}-linked tree/.git', contains: 'gitdir:'}
+- assert_file_contains: {path: '${fixture.git_diff_repo}-linked tree/short.txt', contains: short-001}
+- right_click: '[data-testid="git-worktree-row"][data-branch="qa-linked"]'
+- assert_menu_items: [Lock, Copy path, Move, Remove]
+- click_menu: Lock
+- wait_for: '[data-testid="git-worktree-row"][data-branch="qa-linked"][data-locked="true"]'
+- assert_count: {selector: '[data-testid="git-worktree-remove"]', equal: 0}
+- click: '[data-testid="git-worktree-unlock"]'
+- click: '[data-testid="git-worktree-move"]'
+- fill: {selector: '[data-testid="git-worktree-directory"]', value: '${fixture.git_diff_repo}-moved'}
+- click: '[data-testid="git-worktree-submit"]'
+- assert_file_exists: '${fixture.git_diff_repo}-moved/.git'
+- assert_file_absent: {path: '${fixture.git_diff_repo}-linked tree/.git'}
+- click: '[data-testid="git-worktree-remove"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_file_exists: '${fixture.git_diff_repo}-moved/short.txt'
+- click: '[data-testid="git-worktree-remove"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_file_absent: {path: '${fixture.git_diff_repo}-moved/.git'}
+- assert_count: {selector: '[data-testid="git-worktree-row"]', equal: 1}
+- click: '[data-testid="git-branches-tab"]'
+- wait_for: '[data-testid="git-branch-row"][data-branch="qa-linked"]'
+- click: '[data-testid="git-worktrees-tab"]'
+- click: '[data-testid="git-worktree-add"]'
+- fill: {selector: '[data-testid="git-worktree-directory"]', value: '${fixture.git_diff_repo}-duplicate'}
+- fill: {selector: '[data-testid="git-worktree-branch"]', value: qa-linked}
+- click: '[data-testid="git-worktree-submit"]'
+- assert_text: {selector: '[data-testid="git-worktrees-view"] [role="alert"]', contains: qa-linked}
+- assert_file_absent: {path: '${fixture.git_diff_repo}-duplicate/.git'}
+- press: {selector: '[data-testid="git-worktree-branch"]', key: Escape}
+- assert_visible: '[data-testid="git-worktree-row"][data-current="true"]'
+- click: '[data-testid="git-branches-tab"]'
+- right_click: '[data-testid="git-branch-row"][data-branch="qa-linked"]'
+- assert_menu_items: [Checkout, Copy name]
+- press: {selector: '[data-testid="context-menu"]', key: Escape}
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: tabs
+    ui_standard: [UI-TAB-02]
+    requirement: Settings and Tags are reachable in the sidebar and Worktrees follows Tags.
+    actions: [7, 8, 10, 12]
+    checkpoints:
+    - {step: 9, expectation: Repository identity settings are visible.}
+    - {step: 11, expectation: The Tags view opens.}
+    - {step: 13, expectation: Right arrow moves focus to Worktrees.}
+    - {step: 15, expectation: The current main worktree cannot be removed.}
+    results: [9, 11, 13, 15]
+  - id: operations
+    ui_standard: [UI-MNU-09]
+    requirement: Create a branch checkout, lock it from its menu, unlock it and move its files.
+    actions: [16, 17, 18, 19, 23, 25, 28, 29, 30, 31]
+    checkpoints:
+    - {step: 21, expectation: Git wrote a linked checkout file.}
+    - {step: 22, expectation: The checkout contains the committed file.}
+    - {step: 24, expectation: The row's menu offers path and worktree operations.}
+    - {step: 27, expectation: Locked worktrees cannot be removed.}
+    - {step: 32, expectation: The new checkout exists.}
+    - {step: 33, expectation: The original checkout no longer exists.}
+    results: [21, 22, 24, 27, 32, 33]
+  - id: removal
+    ui_standard: [UI-DST-02]
+    requirement: Removal defaults to cancel and keeps the branch after confirmation.
+    actions: [34, 36, 38, 39, 42, 53, 54]
+    checkpoints:
+    - {step: 35, expectation: Cancel has initial focus.}
+    - {step: 37, expectation: Cancelling preserves the files.}
+    - {step: 40, expectation: Confirming removes the checkout.}
+    - {step: 41, expectation: Only the original checkout remains.}
+    - {step: 43, expectation: The local branch remains available.}
+    - {step: 55, expectation: The retained branch exposes its checkout commands.}
+    results: [35, 37, 40, 41, 43, 55]
+  - id: recovery
+    ui_standard: [UI-BTN-04]
+    requirement: A duplicate branch shows Git's error and allows returning to the list.
+    actions: [44, 45, 46, 47, 48, 51]
+    checkpoints:
+    - {step: 49, expectation: The error identifies the existing branch.}
+    - {step: 50, expectation: The failed operation leaves no new checkout.}
+    - {step: 52, expectation: Escape returns to the current checkout.}
+    - {step: 57, expectation: The WebView reports no runtime errors.}
+    results: [49, 50, 52, 57]
+  visual:
+  - {check: Sidebar navigation, method: automated, reason: Focus and visible panels are asserted in the unexpanded sidebar.}
+  native:
+  - {check: Linked Git checkouts, method: automated, reason: Independent host reads verify checkout files and removal.}
