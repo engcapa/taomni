@@ -95,6 +95,21 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: browser-native-isolation.png
 - assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/credential-navigation
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Navigation Policy Probe}
+- browser_site_click: {native_page: /credential-navigation, native_target: credential-link}
+- assert_site_requests: {path: /credential-target, count: 0, timeout_sec: 2}
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.endsWith('/credential-navigation')
+    expect_truthy: true
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 1}
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/b'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
@@ -130,6 +145,17 @@ verification:
     - {step: 31, expectation: 'Retrying still reports an error instead of silently bypassing policy.'}
     - {step: 34, expectation: 'A later permitted HTTP navigation commits normally.'}
     results: [27, 28, 29, 31, 34]
+  - id: V-02-P1
+    ui_standard: [UI-FBK-03]
+    requirement: A credential-bearing page link is rejected before any destination request; the original address remains and safe navigation recovers.
+    actions: [38, 39, 41, 45, 46]
+    checkpoints:
+    - {step: 40, expectation: 'Controlled source document is loaded.'}
+    - {step: 42, expectation: 'The credential-bearing destination received no request.'}
+    - {step: 43, expectation: 'The source address remains.'}
+    - {step: 44, expectation: 'No extra tab was created.'}
+    - {step: 47, expectation: 'A later safe page successfully loads.'}
+    results: [40, 42, 43, 44, 47]
   visual:
   - check: Error view and permission-denied notice are legible in both themes.
     method: manual

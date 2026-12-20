@@ -295,6 +295,8 @@ fn handle_load_changed(
                         url,
                     },
                 );
+            } else if decide::classify_navigation_url(&url) != NavigationVerdict::AllowBlank {
+                emit_event(inner, DriverEvent::DocumentRejected { tab_id: tab_id.to_string() });
             }
             emit_observable_changes(inner, tab_id, runtime, view);
         }
@@ -317,6 +319,8 @@ fn handle_load_changed(
                             url,
                         },
                     );
+                } else if decide::classify_navigation_url(&url) != NavigationVerdict::AllowBlank {
+                    emit_event(inner, DriverEvent::DocumentRejected { tab_id: tab_id.to_string() });
                 }
             }
             emit_observable_changes(inner, tab_id, runtime, view);

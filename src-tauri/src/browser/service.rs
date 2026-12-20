@@ -429,9 +429,10 @@ impl BrowserService {
     }
 }
 
-/// Trusted shell labels allowed to call browser IPC. Remote pages never run
-/// inside a Tauri webview, so the label check plus the local-origin check in
-/// `commands.rs` is the authorization boundary.
+/// Candidate local shell labels for link routing and revision-only events.
+/// Sensitive commands additionally require the browser shell role and exact
+/// local app origin in `commands.rs`. Signed renderers sharing the main realm
+/// are trusted code, not separately isolated IPC principals.
 pub(crate) fn is_trusted_shell_label(label: &str) -> bool {
     label == MAIN_WINDOW || label.starts_with("plugin-") || label.starts_with(DETACHED_PREFIX)
 }

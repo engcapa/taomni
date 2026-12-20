@@ -103,6 +103,7 @@ TARGET_RECTS: dict[str, dict[str, tuple[int, int]]] = {
         "same": (16, 66), "blank": (16, 110), "post": (16, 154), "timer": (16, 198),
         "script": (16, 242), "form": (16, 286), "external": (276, 66),
     },
+    "/credential-navigation": {"credential-link": (16, 66)},
     "/one-time": {"onetime-download": (16, 66)},
     "/export": {"post-export": (16, 66)},
     "/guard": {"guard-input": (16, 242)},
@@ -126,6 +127,7 @@ PAGES: dict[str, tuple[str, str, str]] = {
     "/": ("Browser QA Home", "Browser QA Home", "browser-site-home"),
     "/new-window": ("Source Window", "Source Window", "browser-site-window"),
     "/new-timer": ("Timed Window", "Timer", "browser-site-timer"),
+    "/credential-navigation": ("Navigation Policy Probe", "Navigation Policy Probe", "browser-site-credential-probe"),
     "/new-script": ("Authorizing", "Opener", "browser-site-script"),
     "/same-page": ("Same Page", "Same Page", "browser-site-same"),
     "/new-destination": ("Checking destination", "Destination", "browser-site-destination"),
@@ -197,7 +199,7 @@ def _page_rects(page: str) -> dict[str, tuple[int, int]]:
             },
         }[page]
         return {testid: TARGET_RECTS[page][name] for testid, name in mapping.items()}
-    if page == "/new-window":
+    if page in ("/new-window", "/credential-navigation"):
         return TARGET_RECTS[page]
     if page == "/one-time":
         return {"browser-site-link-onetime": TARGET_RECTS["/one-time"]["onetime-download"]}
@@ -399,6 +401,13 @@ def page(path: str, origin: str, nonce: str) -> str:
                 " && document.cookie.split('; ').includes('qa_window=shared')"
                 " && !window.__TAURI_INTERNALS__ && !window.ipc;"
                 "document.title=ok?'New Destination':'Isolation or URL mismatch';"
+            )
+        elif route == "/credential-navigation":
+            parts = urlsplit(origin)
+            anchors = _anchor(
+                "credential-link",
+                f"{parts.scheme}://qa-test:qa-test@{parts.netloc}/credential-target",
+                "Blocked userinfo link",
             )
         elif route == "/a":
             anchors = _anchor("browser-site-link-b", "/b", "Go to B")

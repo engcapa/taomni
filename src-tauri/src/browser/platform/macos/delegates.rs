@@ -321,6 +321,8 @@ define_class!(
                 });
                 emit_history(&inner, &tab, webview);
                 emit_title(&inner, &tab, webview);
+            } else if decide::classify_navigation_url(&url) != NavigationVerdict::AllowBlank {
+                inner.emit(DriverEvent::DocumentRejected { tab_id: tab });
             }
         }
 
@@ -336,6 +338,8 @@ define_class!(
                 });
                 emit_history(&inner, &tab, webview);
                 emit_title(&inner, &tab, webview);
+            } else if decide::classify_navigation_url(&url) != NavigationVerdict::AllowBlank {
+                inner.emit(DriverEvent::DocumentRejected { tab_id: tab });
             }
         }
 
@@ -448,6 +452,27 @@ fn handle_navigation_policy(
     let gesture = is_gesture(nav);
     let should_download = action.respondsToSelector(sel!(shouldPerformDownload))
         && unsafe { action.shouldPerformDownload() };
+    // A subframe must pass the same admission policy without overwriting the
+    // top-level pending navigation or error state.
+    let main_frame = unsafe { action.targetFrame() }
+        .is_some_and(|frame| unsafe { frame.isMainFrame() });
+    if !main_frame {
+        let verdict = decide::classify_navigation_url(&uri);
+        let policy = if !inner.is_blocked()
+            && inner.route_configured()
+            && matches!(verdict, NavigationVerdict::Allow | NavigationVerdict::AllowBlank)
+        {
+            if should_download {
+                WKNavigationActionPolicy::Download
+            } else {
+                WKNavigationActionPolicy::Allow
+            }
+        } else {
+            WKNavigationActionPolicy::Cancel
+        };
+        unsafe { (*handler).call((policy,)) };
+        return;
+    }
     if inner.is_blocked() || !inner.route_configured() {
         state::with_view(inner.id, &tab, |entry| {
             entry.runtime.blocked_nav = true;

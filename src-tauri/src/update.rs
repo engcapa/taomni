@@ -63,6 +63,51 @@ pub async fn qa_updater_check(
     }
 }
 
+/// Resolve the update route inside Core, retaining the authenticated proxy
+/// only in the updater resource. The renderer receives metadata and a handle.
+#[tauri::command]
+pub async fn updater_check(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
+    target: Option<String>,
+) -> Result<Option<QaUpdateMetadata>, String> {
+    use tauri::Manager;
+    use tauri_plugin_updater::UpdaterExt;
+
+    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+        return Err("Updater access denied".into());
+    }
+    let target = target.unwrap_or_else(|| updater_platform().native_target);
+    if !updater_platform().candidates.contains(&target) {
+        return Err("Unsupported updater target".into());
+    }
+    let route = {
+        let state = app.state::<crate::state::AppState>();
+        let config = crate::proxy::AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path())?;
+        let db = state.core.db.lock().map_err(|_| "Database unavailable")?;
+        crate::proxy::resolve_strict_with_db(&config, Some(&db), Some(&state.core.vault))?
+    };
+    let builder = app.updater_builder().target(target);
+    let builder = match route {
+        Some(proxy) => builder.proxy(proxy.to_url().parse().map_err(|_| "Proxy URL is invalid")?),
+        None => builder.no_proxy(),
+    };
+    // Native updater errors may contain a proxy URL. Do not return them to
+    // renderer diagnostics or silently retry over a direct connection.
+    let updater = builder.build().map_err(|_| "Could not configure update transport")?;
+    let Some(update) = updater.check().await.map_err(|_| "Update check failed; check network and proxy settings")? else {
+        return Ok(None);
+    };
+    Ok(Some(QaUpdateMetadata {
+        current_version: update.current_version.clone(),
+        version: update.version.clone(),
+        body: update.body.clone(),
+        raw_json: update.raw_json.clone(),
+        rid: webview.resources_table().add(update),
+    }))
+}
+
 /// Platform/architecture info used to drive the update-package selector.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

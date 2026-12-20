@@ -343,8 +343,21 @@ pub fn resolve_strict_with_db(
 // ── Tauri commands ─────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn get_app_proxy_config(_state: State<'_, AppState>) -> Result<AppProxyConfig, String> {
-    Ok(AppProxyConfig::load(&default_app_proxy_path()))
+pub async fn get_app_proxy_config(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    _state: State<'_, AppState>,
+) -> Result<AppProxyConfig, String> {
+    if !crate::browser::commands::control_shell_label(window.label())
+        || !crate::browser::commands::local_origin_allowed(&app, &window)
+    {
+        return Err("Application proxy access denied".into());
+    }
+    let config = AppProxyConfig::load_strict(&default_app_proxy_path())?;
+    if !config.password_ref.is_empty() && !config.password_ref.starts_with("vault:") {
+        return Err("Proxy password must be a vault reference; reconfigure the credential".into());
+    }
+    Ok(config)
 }
 
 #[tauri::command]
@@ -352,8 +365,15 @@ pub async fn save_app_proxy_config(
     config: AppProxyConfig,
     approval_token: Option<String>,
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+        return Err("Application proxy access denied".into());
+    }
+    if !config.password_ref.is_empty() && !config.password_ref.starts_with("vault:") {
+        return Err("Proxy password must be a vault reference".into());
+    }
     let path = default_app_proxy_path();
     let service = state.core.browser.service();
     let db = state
@@ -370,17 +390,54 @@ pub async fn save_app_proxy_config(
     Ok(())
 }
 
-/// Resolved proxy URL for the frontend updater (and any JS-side consumer).
-/// Returns `None` for a direct connection. Any resolution error degrades to
-/// `None` so a misconfigured/locked proxy never blocks update checks.
+/// Legacy display-only endpoint. Authentication is never sent to JS;
+/// the updater resolves its actual route entirely in Core.
 #[tauri::command]
-pub async fn get_app_proxy_url(state: State<'_, AppState>) -> Result<Option<String>, String> {
-    Ok(resolve_default(&state).ok().flatten().map(|p| p.to_url()))
+pub async fn get_app_proxy_url(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+        return Err("Application proxy access denied".into());
+    }
+    let config = AppProxyConfig::load_strict(&default_app_proxy_path())?;
+    let db = state.core.db.lock().map_err(|_| "Database unavailable")?;
+    resolve_strict_with_db(&config, Some(&db), Some(&state.core.vault))?
+        .map(|proxy| display_proxy_url(&proxy))
+        .transpose()
+}
+
+fn display_proxy_url(proxy: &ResolvedProxy) -> Result<String, String> {
+    let mut endpoint = url::Url::parse(&proxy.to_url()).map_err(|_| "Proxy URL is invalid")?;
+    endpoint.set_password(None).map_err(|_| "Proxy URL is invalid")?;
+    endpoint.set_username("").map_err(|_| "Proxy URL is invalid")?;
+    endpoint.set_path("");
+    endpoint.set_query(None);
+    endpoint.set_fragment(None);
+    Ok(endpoint.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_endpoint_never_contains_authentication() {
+        let proxy = ResolvedProxy {
+            kind: "http".into(),
+            host: "127.0.0.1".into(),
+            port: 3128,
+            username: "test-user".into(),
+            password: "test-password".into(),
+        };
+        let endpoint = display_proxy_url(&proxy).unwrap();
+        let parsed = url::Url::parse(&endpoint).unwrap();
+        assert!(parsed.username().is_empty());
+        assert!(parsed.password().is_none());
+        assert_eq!(parsed.host_str(), Some("127.0.0.1"));
+        assert_eq!(parsed.port(), Some(3128));
+    }
 
     #[test]
     fn strict_settings_fail_closed_on_invalid_configuration_and_locked_credentials() {

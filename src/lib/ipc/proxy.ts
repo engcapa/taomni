@@ -51,7 +51,7 @@ export async function saveAppProxyConfig(config: AppProxyConfig, approvalToken?:
   return invoke("save_app_proxy_config", approvalToken ? { config, approvalToken } : { config });
 }
 
-/** Resolved proxy URL for the updater; null for a direct connection. */
+/** Display-only proxy endpoint (never authenticated); null for direct mode. */
 export async function getAppProxyUrl(): Promise<string | null> {
   return invoke<string | null>("get_app_proxy_url");
 }

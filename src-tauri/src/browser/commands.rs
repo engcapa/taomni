@@ -27,31 +27,61 @@ fn stale(detail: &str) -> BrowserError {
 
 /// Only the local application origin may call browser IPC. Remote pages never
 /// run in a Tauri webview; this additionally rejects remote/content origins.
-fn local_origin_allowed(window: &WebviewWindow) -> bool {
+pub(crate) fn application_origin_allowed(url: &url::Url, dev: Option<&url::Url>) -> bool {
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let packaged = url.port().is_none()
+        && matches!(
+            (url.scheme(), url.host_str()),
+            ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
+        );
+    packaged
+        || dev.is_some_and(|dev| {
+            matches!(dev.scheme(), "http" | "https") && url.origin() == dev.origin()
+        })
+}
+
+pub(crate) fn local_origin_allowed(app: &AppHandle, window: &WebviewWindow) -> bool {
     let Ok(url) = window.url() else {
         return false;
     };
-    match url.scheme() {
-        "tauri" => matches!(url.host_str(), Some("localhost") | None),
-        "http" | "https" => {
-            let host = url.host_str().unwrap_or("").to_ascii_lowercase();
-            matches!(host.as_str(), "tauri.localhost" | "localhost" | "127.0.0.1")
-        }
-        _ => false,
-    }
+    let dev = if cfg!(debug_assertions) {
+        app.config().build.dev_url.as_ref()
+    } else {
+        None
+    };
+    application_origin_allowed(&url, dev)
+}
+
+pub(crate) fn main_shell_allowed(app: &AppHandle, window: &WebviewWindow) -> bool {
+    window.label() == "main" && local_origin_allowed(app, window)
 }
 
 /// Trusted shell window (`main`, `plugin-*`, `browser-*`) on the local origin.
-fn trusted_shell(app: &AppHandle, window: &WebviewWindow) -> Result<String, BrowserError> {
+fn link_caller(app: &AppHandle, window: &WebviewWindow) -> Result<String, BrowserError> {
     let label = window.label().to_string();
     if !is_trusted_shell_label(&label) {
         return Err(policy("untrusted-window"));
     }
-    if !local_origin_allowed(window) {
+    if !local_origin_allowed(app, window) {
         return Err(policy("untrusted-origin"));
     }
     if app.get_webview_window(&label).is_none() {
         return Err(stale("window"));
+    }
+    Ok(label)
+}
+
+/// Detached plugin windows may route web links, but not manage browser data.
+pub(crate) fn control_shell_label(label: &str) -> bool {
+    label == "main" || super::session::is_detached_label(label)
+}
+
+fn trusted_shell(app: &AppHandle, window: &WebviewWindow) -> Result<String, BrowserError> {
+    let label = link_caller(app, window)?;
+    if !control_shell_label(&label) {
+        return Err(policy("untrusted-window"));
     }
     Ok(label)
 }
@@ -165,7 +195,10 @@ pub async fn browser_request_open(
     window: WebviewWindow,
     request: BrowserOpenRequest,
 ) -> Result<BrowserOpenResult, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
+    let label = link_caller(&app, &window)?;
+    if label.starts_with("plugin-") && !matches!(&request.resource, OpenResource::Web { .. }) {
+        return Err(policy("untrusted-window"));
+    }
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
@@ -496,7 +529,7 @@ pub async fn browser_link_target_read(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Result<BrowserLinkTarget, BrowserError> {
-    let _label = trusted_shell(&app, &window)?;
+    let _label = link_caller(&app, &window)?;
     run(app, move |_app, state| {
         with_db(state, preferences::read_link_target)
     })
@@ -612,3 +645,31 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
 /// Exported for the browser runtime integration tests and `BrowserRuntime`
 /// references so the module is not dead code in non-test builds.
 pub(crate) type _Runtime = BrowserRuntime;
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn plugin_windows_have_link_admission_but_not_browser_control() {
+        assert!(is_trusted_shell_label("plugin-example"));
+        assert!(!control_shell_label("plugin-example"));
+        assert!(control_shell_label("main"));
+        assert!(control_shell_label("browser-example"));
+        assert!(!control_shell_label("browser-"));
+        assert!(!control_shell_label("mobile-browser"));
+    }
+
+    #[test]
+    fn packaged_origin_and_exact_configured_dev_origin_only() {
+        let dev = url::Url::parse("http://localhost:1980").unwrap();
+        for allowed in ["tauri://localhost/index.html", "http://tauri.localhost/index.html", "https://tauri.localhost/"] {
+            assert!(application_origin_allowed(&url::Url::parse(allowed).unwrap(), None));
+        }
+        for denied in ["https://localhost/", "http://localhost:1981/", "https://tauri.localhost.evil/", "https://tauri.localhost:3000/", "http://user@tauri.localhost/", "https://127.0.0.1:1980/"] {
+            assert!(!application_origin_allowed(&url::Url::parse(denied).unwrap(), Some(&dev)));
+        }
+        assert!(application_origin_allowed(&url::Url::parse("http://localhost:1980/index.html").unwrap(), Some(&dev)));
+        assert!(!application_origin_allowed(&dev, None));
+    }
+}

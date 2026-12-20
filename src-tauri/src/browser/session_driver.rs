@@ -42,6 +42,36 @@ fn sanitize_detail(raw: &str, fallback: &str) -> String {
 }
 
 impl BrowserService {
+    fn reject_document(&self, inner: &mut Inner, tab_id: &str) {
+        let Some((group_index, tab_index)) = inner.session.locate_tab(tab_id) else {
+            return;
+        };
+        let group = &mut inner.session.groups[group_index];
+        let tab = &mut group.tabs[tab_index];
+        if tab.kind != TabKind::Web
+            || (tab.phase == TabPhase::Failed
+                && tab.error.as_ref().is_some_and(|error| {
+                    error.detail_id.as_deref() == Some("navigation-blocked")
+                }))
+        {
+            return;
+        }
+        tab.phase = TabPhase::Failed;
+        tab.error = Some(BrowserError::policy_denied("navigation-blocked"));
+        tab.view_ready = false;
+        tab.title.clear();
+        tab.nav_committed = false;
+        let window = group.window_label.clone();
+        let group_id = group.id.clone();
+        if let Some(driver) = inner.driver.as_ref() {
+            driver.destroy_view(tab_id);
+        }
+        inner.session.bump();
+        sync_visible_tab(inner, &window, &group_id, None);
+        self.push_tab_event(inner, tab_id, &window);
+        self.persist_checkpoint(inner, &window);
+    }
+
     pub(crate) fn on_driver_event(self: &Arc<Self>, event: DriverEvent) {
         if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
             eprintln!("[browser-debug] driver event: {event:?}");
@@ -179,6 +209,9 @@ impl BrowserService {
             }
             DriverEvent::LoadCommitted { tab_id, url } => {
                 let Ok(parsed) = validate_web_url(&url) else {
+                    self.reject_document(&mut inner, &tab_id);
+                    drop(inner);
+                    self.flush();
                     return;
                 };
                 let canonical = parsed.to_string();
@@ -204,6 +237,9 @@ impl BrowserService {
             }
             DriverEvent::LoadFinished { tab_id, url } => {
                 let Ok(parsed) = validate_web_url(&url) else {
+                    self.reject_document(&mut inner, &tab_id);
+                    drop(inner);
+                    self.flush();
                     return;
                 };
                 let canonical = parsed.to_string();
@@ -315,6 +351,9 @@ impl BrowserService {
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
             }
+            DriverEvent::DocumentRejected { tab_id } => {
+                self.reject_document(&mut inner, &tab_id);
+            }
             DriverEvent::TitleChanged { tab_id, title } => {
                 let Some((group_index, tab_index)) = inner.session.locate_tab(&tab_id) else {
                     return;
@@ -323,6 +362,9 @@ impl BrowserService {
                 let cleaned = sanitize_title(&title);
                 let ready_history_id = {
                     let tab = &mut inner.session.groups[group_index].tabs[tab_index];
+                    if matches!(tab.phase, TabPhase::Failed | TabPhase::Crashed) {
+                        return;
+                    }
                     tab.title = cleaned.clone();
                     if tab.phase == TabPhase::Ready {
                         tab.last_history_id.clone()

@@ -99,6 +99,11 @@ pub enum DriverEvent {
         tab_id: String,
         url: String,
     },
+    /// The engine reported a non-blank top-level document whose URL cannot
+    /// be validated. Do not send the untrusted URI (it may contain secrets).
+    DocumentRejected {
+        tab_id: String,
+    },
     LoadFailed {
         tab_id: String,
         url: String,

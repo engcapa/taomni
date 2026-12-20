@@ -272,6 +272,8 @@ pub(super) fn attach_handlers(
                                 url,
                             });
                             emit_history(&source_inner, &source_tab, &webview);
+                        } else if decide::classify_navigation_url(&uri) != NavigationVerdict::AllowBlank {
+                            source_inner.emit(DriverEvent::DocumentRejected { tab_id: source_tab.clone() });
                         }
                         Ok(())
                     })),
@@ -356,6 +358,8 @@ pub(super) fn attach_handlers(
                                     tab_id: tab.clone(),
                                     url,
                                 });
+                            } else if decide::classify_navigation_url(&uri) != NavigationVerdict::AllowBlank {
+                                inner.emit(DriverEvent::DocumentRejected { tab_id: tab.clone() });
                             }
                             emit_history(&inner, &tab, &webview);
                         } else {

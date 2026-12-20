@@ -100,13 +100,16 @@ pub fn classify_navigation_url(raw: &str) -> NavigationVerdict {
     let scheme = parsed.scheme();
     match scheme {
         "http" | "https" => {
-            if policy::is_reserved_address(&parsed) {
-                NavigationVerdict::Blocked {
-                    reason: "reserved-address",
+            match policy::validate_web_url(raw) {
+                Ok(_) => NavigationVerdict::Allow,
+                Err(error) => NavigationVerdict::Blocked {
+                    reason: match error.detail_id.as_deref() {
+                        Some("reserved-address") => "reserved-address",
+                        Some("credentials") => "credentials",
+                        _ => "invalid-url",
+                    },
                     kind: "navigation-blocked",
-                }
-            } else {
-                NavigationVerdict::Allow
+                },
             }
         }
         "about" => {
