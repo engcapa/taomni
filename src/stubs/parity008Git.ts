@@ -51,7 +51,7 @@ export const parity008WorktreeFiles: Record<string, string> = {
 };
 
 const READ_COMMANDS = new Set([
-  "git_snapshot", "git_blob_pair", "git_operation_state", "git_log", "git_stash_list",
+  "git_snapshot", "git_list_worktrees", "git_blob_pair", "git_operation_state", "git_log", "git_stash_list",
   "git_commit_files", "git_blame_lines", "git_probe_path",
 ]);
 
@@ -165,6 +165,9 @@ export async function parity008Invoke(cmd: string, args: Record<string, unknown>
     throw new Error(`parity008 fixture: Git write '${cmd}' refused`);
   }
   switch (cmd) {
+    case "git_list_worktrees":
+      return [{ path: repoRoot, branch: "main", head: REPOS[repoRoot]!.headOid, main: true,
+        current: true, bare: false, locked: null, prunable: null }];
     case "git_snapshot":
       return snapshot(repoRoot);
     case "git_blob_pair": {

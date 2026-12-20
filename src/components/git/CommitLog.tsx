@@ -56,10 +56,11 @@ export interface CommitLogProps {
   busy: boolean;
   onContextMenu: (entry: GitLogEntry, x: number, y: number) => void;
   pathFilter?: string | null;
+  compact?: boolean;
   onClose?: () => void;
 }
 
-export function CommitLog({ repoRoot, headOid, branches = [], busy, onContextMenu, pathFilter, onClose }: CommitLogProps) {
+export function CommitLog({ compact, repoRoot, headOid, branches = [], busy, onContextMenu, pathFilter, onClose }: CommitLogProps) {
   const [entries, setEntries] = useState<GitLogEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
@@ -200,7 +201,7 @@ export function CommitLog({ repoRoot, headOid, branches = [], busy, onContextMen
         </div>
       )}
       <div className="flex-1 min-h-0">
-        <PanelGroup orientation="horizontal" id="git-log-layout">
+        <PanelGroup orientation={compact ? "vertical" : "horizontal"} id="git-log-layout">
       <Panel id="log-list" defaultSize="42%" minSize="28%" className="min-w-0 min-h-0 flex flex-col border-r border-[var(--taomni-divider)]">
         <div className="h-9 shrink-0 flex items-center gap-2 px-2 border-b border-[var(--taomni-divider)]">
           <div className="relative flex-1 min-w-0">
@@ -300,7 +301,7 @@ export function CommitLog({ repoRoot, headOid, branches = [], busy, onContextMen
       <PanelResizeHandle
         id="git-log-list-resize-handle"
         data-testid="git-log-list-resize-handle"
-        className="w-[3px] bg-[var(--taomni-divider)] hover:bg-[var(--taomni-accent)] cursor-col-resize"
+        className={`${compact ? "h-1 cursor-row-resize" : "w-[3px] cursor-col-resize"} bg-[var(--taomni-divider)] hover:bg-[var(--taomni-accent)]`}
       />
       <Panel id="log-details" defaultSize="58%" minSize="35%" className="min-w-0 min-h-0">
         <PanelGroup orientation="vertical" id="git-log-detail-layout">
