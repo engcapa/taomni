@@ -17443,6 +17443,7 @@ TC-TAOFFICE-149/150 验证 WordCraft 的长段落换页、手动分页、奇偶�
 TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
 TC-TAOFFICE-116/117 验证键盘新建 ZIP 与 7z、原生文件选择、在独立归档副本增删成员及精确提取。
 
+TC-TAOFFICE-206 验证 Word、Excel、PowerPoint 顶部功能区可直接切换分类，保留菜单入口，快捷栏默认显示新建和打开。
 TC-TAOFFICE-204 验证 Word 和 PowerPoint 的快速访问功能区在打开另一个文档时沿用同一编辑器的设置。
 TC-TAOFFICE-205 验证 Excel 空工作区的新建按钮与 GridCraft 内 Ctrl+N 均在独立标签打开新工作簿，不替换当前文件。
 

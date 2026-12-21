@@ -90,6 +90,9 @@ def setup(ctx: Any) -> None:
         files["guide.mdown"] = b"# Atlas guide\n\n[Configuration](package.json)\n"
     if ctx.case_id in {"TC-FILE-OPEN-052", "TC-FILE-OPEN-053"}:
         files.update(recovery_fixture(TAOFFICE_ASSETS, ctx.values))
+    if ctx.case_id == "TC-TAOFFICE-206":
+        for name in ("planning-notes.docx", "quarterly.xlsx", "ppt-review.pptx"):
+            files[name] = (TAOFFICE_ASSETS / name).read_bytes()
     if ctx.case_id == "TC-TAOFFICE-204":
         for name in ("planning-notes.docx", "planning-reading.docx", "ppt-review.pptx", "54542_cropped_bitmap.pptx"):
             files[name] = (TAOFFICE_ASSETS / name).read_bytes()

@@ -22,20 +22,20 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 207}}
 - press: End
 - assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
 # Open the lower half of the Home ribbon's New Slide split button.
-- click: {selector: *frame, position: &new-slide-layouts {x: 196, y: 92}}
+- click: {selector: *frame, position: &new-slide-layouts {x: 196, y: 124}}
 - screenshot: registered-slide-layouts.png
 - press: Escape
 - assert_focus_on: *frame
 - assert_deckcraft_slide: {count: 2, selected: 2}
 - click: {selector: *frame, position: *new-slide-layouts}
-- click: {selector: *frame, position: {x: 276, y: 143}}
+- click: {selector: *frame, position: {x: 276, y: 175}}
 - assert_deckcraft_slide: {count: 3, selected: 3, layout: DEFAULT}
 # Give the thumbnail list focus, then use the selected page's keyboard actions.
-- click: {selector: *frame, position: {x: 123, y: 175}}
+- click: {selector: *frame, position: {x: 123, y: 207}}
 - press: End
 - press: Delete
 - assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
@@ -53,7 +53,7 @@ steps:
 - wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
 - screenshot: duplicated-slide.png
-- dblclick: {selector: *frame, position: {x: 490, y: 215}}
+- dblclick: {selector: *frame, position: {x: 490, y: 247}}
 - assert_deckcraft_slide: {selected: 3, editing: true}
 - press: {key: Mod+a}
 - compose_text:

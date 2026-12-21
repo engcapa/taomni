@@ -59,7 +59,7 @@ def verify(ctx, app):
 
     states = [observe("expanded")]
     right = box["w"] - 22
-    for stage, x, y in (("collapsed", right, 53), ("restored", right, 18)):
+    for stage, x, y in (("collapsed", right, 53 if app == "deckcraft" else 85), ("restored", right, 18)):
         activate(x, y)
         time.sleep(0.5)
         measured = observe(stage)

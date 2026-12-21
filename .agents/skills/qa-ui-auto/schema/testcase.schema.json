@@ -1446,6 +1446,9 @@
             "landscape"
           ]
         },
+        "assert_craft_ribbon": {
+          "enum": ["wordcraft", "gridcraft", "deckcraft"]
+        },
         "craft_toolbar_open_command": {
           "type": "object",
           "additionalProperties": false,
