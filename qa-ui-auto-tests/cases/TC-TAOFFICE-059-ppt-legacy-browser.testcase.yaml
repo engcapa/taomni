@@ -43,7 +43,7 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported ODP as PPTX. Complex layouts may change."}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save PPTX copy"}
-- dblclick: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 490, y: 215}}
+- dblclick: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 490, y: 247}}
 - press: {key: Control+a, macos_key: Meta+a}
 - type: "Reviewed ODP import"
 - press: Escape
