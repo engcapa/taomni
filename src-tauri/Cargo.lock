@@ -11877,7 +11877,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-taoffice-excel"
-version = "0.4.69"
+version = "0.4.70"
 dependencies = [
  "base64 0.22.1",
  "calamine",
