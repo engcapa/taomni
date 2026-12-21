@@ -7,12 +7,18 @@
 .notes-link-field-shell > .taomni-input {
   position: relative;
   z-index: var(--taomni-z-sticky);
+  caret-color: var(--taomni-editor-caret);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notes-link-field-shell > .taomni-input {
+    caret-animation: manual;
+  }
 }
 
 .notes-link-field-shell[data-has-url="true"]:not(:focus-within) > .taomni-input {
   background: transparent;
   color: transparent;
-  caret-color: var(--taomni-text);
 }
 
 .notes-link-field-shell[data-has-url="true"]:not(:focus-within) > .taomni-input::selection {

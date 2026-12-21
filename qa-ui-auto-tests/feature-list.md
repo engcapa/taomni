@@ -20406,9 +20406,11 @@ controls:
   - id: markdown-live
     selector: '[data-testid="markdown-live"]'
     kind: display
+    aliases: ['.fv-md-live-surface .cm-cursorLayer']
   - id: markdown-source
     selector: '[data-testid="markdown-source"]'
     kind: display
+    aliases: ['.fv-md-source-surface .cm-content']
   - id: markdown-split
     selector: '[data-testid="markdown-split"]'
     kind: display
@@ -20893,6 +20895,8 @@ TC-FILE-OPEN-045 覆盖深色主题下 Markdown Live 编辑、源码与分栏模
 
 ### 16.1 Notepad 工作台外壳与文件生命周期
 
+TC-NP-009 覆盖 Notepad、Markdown 源码和 Code Workspace 的插入光标，检查主题切换、键盘定位、焦点和减少动态效果设置。
+
 <!-- feature
 id: F-NOTEPAD-1
 title: Notepad Workbench Shell and File Lifecycle
@@ -21029,6 +21033,7 @@ controls:
   - id: notepad-active-editor
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="viewer-editor"]'
     kind: interactive
+    aliases: ['.np-workbench .cm-content']
   - id: notepad-context-undo
     selector: '[data-testid="notepad-context-undo"]'
     kind: display

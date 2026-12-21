@@ -1,7 +1,8 @@
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { editorSelection } from "../../editor/editorSelection";
 import { createBookmarksAndHistoryExtension } from "./bookmarksAndHistory";
 import { createColumnSelectionExtension } from "./columnSelection";
 import { createMarksExtension } from "./marksAndTokens";
@@ -45,7 +46,6 @@ export function buildNotepadTheme(fontSizePx: number): Extension {
       overflow: "auto",
     },
     ".cm-content": {
-      caretColor: "var(--taomni-accent, #3b82f6)",
       padding: "4px 0",
     },
     ".cm-gutters": {
@@ -131,7 +131,7 @@ export function buildNotepadExtensions(options: {
     compartments.syntax.of([]),
     compartments.lineNumbers.of(options.showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []),
     highlightActiveLine(),
-    drawSelection(),
+    editorSelection,
     createSelectionActiveExtension(),
     history(),
     compartments.tabSize.of([EditorState.tabSize.of(tabSize), indentUnit.of(" ".repeat(tabSize))]),

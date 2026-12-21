@@ -8,6 +8,7 @@ covers:
 - F-TAO-1
 - F-WS-1
 - F5.5
+ui_standard: [UI-FND-03a, UI-KEY-04]
 tags:
 - notes
 - regression
@@ -35,7 +36,10 @@ steps:
     selector: '[data-testid="note-editor-title"]'
     text: '!'
 - eval_readonly:
-    expression: document.querySelector(".notes-link-field-shell input").value.endsWith("/titl!e")
+    expression: >-
+      document.querySelector(".notes-link-field-shell input").value.endsWith("/titl!e") &&
+      getComputedStyle(document.querySelector(".notes-link-field-shell input")).caretColor ===
+      (document.documentElement.dataset.appTheme === "dark" ? "rgb(156, 219, 255)" : "rgb(29, 78, 216)")
     expect_truthy: true
 - fill:
     selector: '[data-testid="note-editor-body"]'
@@ -46,7 +50,10 @@ steps:
       第三行 XYZ'
 - assert_not_visible: '[data-testid="note-editor-body-link-preview"]'
 - eval_readonly:
-    expression: getComputedStyle(document.querySelector(".notes-link-field-shell textarea")).color !== "rgba(0, 0, 0, 0)"
+    expression: >-
+      getComputedStyle(document.querySelector(".notes-link-field-shell textarea")).color !== "rgba(0, 0, 0, 0)" &&
+      getComputedStyle(document.querySelector(".notes-link-field-shell textarea")).caretColor ===
+      (document.documentElement.dataset.appTheme === "dark" ? "rgb(156, 219, 255)" : "rgb(29, 78, 216)")
     expect_truthy: true
 - press:
     selector: '[data-testid="note-editor-body"]'
@@ -211,7 +218,8 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Focused editing displays the actual input text and keyboard edits persist at the selected position.
+    ui_standard: [UI-FND-03a, UI-KEY-04]
+    requirement: Focused editing displays the actual text and theme caret. Keyboard edits persist at the selected position.
     actions:
     - 3
     - 4
@@ -232,13 +240,11 @@ verification:
     - step: 7
       expectation: '{''assert_not_visible'': ''[data-testid="note-editor-title-link-preview"]''}'
     - step: 10
-      expectation: '{''eval_readonly'': {''expression'': ''document.querySelector(".notes-link-field-shell input").value.endsWith("/titl!e")'',
-        ''expect_truthy'': True}}'
+      expectation: The title keeps the insertion before the last letter and uses the theme caret color.
     - step: 12
       expectation: '{''assert_not_visible'': ''[data-testid="note-editor-body-link-preview"]''}'
     - step: 13
-      expectation: '{''eval_readonly'': {''expression'': ''getComputedStyle(document.querySelector(".notes-link-field-shell
-        textarea")).color !== "rgba(0, 0, 0, 0)"'', ''expect_truthy'': True}}'
+      expectation: The body text is visible and the caret uses the same theme color as the title.
     - step: 19
       expectation: '{''eval_readonly'': {''expression'': ''document.querySelector(".notes-link-field-shell textarea").value.endsWith("第三行
         !XYZ")'', ''expect_truthy'': True}}'

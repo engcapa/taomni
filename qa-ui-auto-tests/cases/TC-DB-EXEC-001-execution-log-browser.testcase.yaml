@@ -13,6 +13,7 @@ description: 'DB-EXEC-001 V4. Opens the offline MySQL session scaffold (browser 
   '
 covers:
 - F-DB-1
+ui_standard: [UI-FND-12, UI-KEY-04]
 tags:
 - database
 - sql
@@ -84,3 +85,34 @@ steps:
 - click: '[data-testid="result-sheet-tab"]'
 - assert_not_visible: '[data-testid="db-execution-log"]'
 - screenshot: db-exec-001-execution-log-browser.png
+- click: '[data-testid="sql-editor"] .cm-content'
+- press: ArrowLeft
+- assert_focus_within: '[data-testid="sql-editor"]'
+- assert_computed_style: {selector: '[data-testid="sql-editor"] .cm-cursor-primary', property: border-left-width, equals: 2px}
+- assert_computed_style: {selector: '[data-testid="sql-editor"] .cm-cursorLayer', property: animation-duration, equals: 1s}
+verification:
+  review: reviewed
+  requirements:
+  - id: execution-log
+    requirement: Stopping after the first error preserves the failed and unexecuted statements in the log.
+    actions: [21, 22, 23, 24, 26, 33]
+    results: [29, 30, 31, 32, 34]
+    checkpoints:
+    - {step: 29, expectation: One statement failed.}
+    - {step: 30, expectation: One statement was never run.}
+    - {step: 31, expectation: The summary counts the failure.}
+    - {step: 32, expectation: The summary counts the unexecuted statement.}
+    - {step: 34, expectation: The log hides when switching back to the result sheet.}
+  - id: sql-caret
+    ui_standard: [UI-FND-12, UI-KEY-04]
+    requirement: Refocusing the SQL editor after an error restores the shared caret.
+    actions: [36, 37]
+    results: [38, 39, 40]
+    checkpoints:
+    - {step: 38, expectation: The SQL editor has keyboard focus.}
+    - {step: 39, expectation: Its insertion caret is two pixels wide.}
+    - {step: 40, expectation: Its blink cycle lasts one second.}
+  visual:
+  - {check: SQL insertion caret, method: automated, reason: Computed styles are read on the focused marker and its layer.}
+  native:
+  - {check: Real SQL execution, method: not-applicable, reason: The browser uses a disconnected database fixture.}

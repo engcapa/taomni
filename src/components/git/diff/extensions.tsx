@@ -1,5 +1,6 @@
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
+import { codeEditorSelection } from "../../../lib/editor/editorSelection";
 import { codeViewExtensions } from "../../../lib/codeViewTheme";
 
 
@@ -12,7 +13,6 @@ export const diffTheme = EditorView.theme({
 
 export const diffThemeEditable = EditorView.theme({
   "&": { backgroundColor: "var(--taomni-code-bg)", color: "var(--taomni-code-text)", height: "100%" },
-  ".cm-content": { caretColor: "var(--taomni-code-text)" },
 });
 
 
@@ -22,7 +22,7 @@ export function baseExtensions(language: Extension | null, editable = false): Ex
     EditorView.editable.of(editable),
     EditorState.readOnly.of(!editable),
     ...codeViewExtensions(),
-    editable ? diffThemeEditable : diffTheme,
+    editable ? [diffThemeEditable, codeEditorSelection] : diffTheme,
   ];
   if (language) ext.push(language);
   return ext;

@@ -5,9 +5,9 @@ import {
   keymap,
   lineNumbers,
   highlightActiveLine,
-  drawSelection,
   type KeyBinding,
 } from "@codemirror/view";
+import { editorSelection } from "../../lib/editor/editorSelection";
 import { createColumnSelectionExtensions } from "../../lib/editor/columnSelection";
 import {
   addCursorAbove,
@@ -396,7 +396,7 @@ export function SqlEditorPanel({
         // without it CodeMirror falls back to the native browser selection,
         // which can only show a single contiguous range, so block selection
         // and multi-cursors never become visible.
-        drawSelection(),
+        editorSelection,
         ...createColumnSelectionExtensions({ includeKeyboard: false }),
         history(),
         bracketMatching(),
@@ -474,9 +474,6 @@ export function SqlEditorPanel({
           ".cm-selectionMatch": {
             backgroundColor: "var(--taomni-editor-selection-match-bg)",
             outline: "1px solid var(--taomni-editor-selection-match-border)",
-          },
-          ".cm-cursor": {
-            borderLeftColor: "var(--taomni-accent)",
           },
           ".cm-tooltip, .cm-tooltip-autocomplete": {
             backgroundColor: "var(--taomni-panel-bg)",

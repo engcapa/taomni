@@ -21,9 +21,9 @@ export function readOnlyExtension(readOnly: boolean): Extension {
 
 
 export const WORKSPACE_EDITOR_STYLE: Extension = [
-  EditorView.editorAttributes.of((view) => ({
-    class: view.state.selection.ranges.some((range) => !range.empty) ? "cm-has-selection" : "",
-  })),
+  EditorView.editorAttributes.of((view) =>
+    view.state.selection.ranges.some((range) => !range.empty) ? { class: "cm-has-selection" } : null,
+  ),
   EditorView.theme({
     "&": {
       height: "100%",
