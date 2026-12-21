@@ -1,5 +1,5 @@
 id: TC-RDPJ-01-client-server-loopback
-title: Taomni RDP client connects to Taomni's own RDP server - desktop, input on the host and the full-screen connection bar
+title: Taomni RDP client connects to Taomni's own RDP server - desktop, input on the host and the floating connection bar
 description: 'V-18 and V-20 (docs-feature/rdp-server-parity-design.md §4.6, §4.8,
 
   AC-15, AC-19). One QA build plays both roles: it starts the RDP server
@@ -23,9 +23,9 @@ description: 'V-18 and V-20 (docs-feature/rdp-server-parity-design.md §4.6, §4
 
   Network Characteristics Result (auto-detect RTT); pointing at the top edge
 
-  brings it back after it slides away, restore leaves full screen, and in a
+  brings it back after it slides away, restore leaves maximization, and in a
 
-  second full screen the bar''s disconnect ends the session. The server then
+  second maximized view the bar''s disconnect ends the session. The server then
 
   accepts an independent probe connection, so it went back to waiting (it
 
@@ -129,11 +129,6 @@ steps:
 - wait_for:
     selector: '[data-testid="server-row-rdp"][data-status="running"]'
     timeout_sec: 90
-- host_helper:
-    action: start
-    name: target
-    mode: flip
-    geometry: 480x320+40+80
 - open_route: /
 - click: '[data-testid="side-tab-sessions"]'
 - wait_for: '[data-testid="session-tree"]'
@@ -155,6 +150,11 @@ steps:
     selector: '[data-testid="rdp-status"]'
     contains: Connected
     timeout_sec: 60
+- host_helper:
+    action: start
+    name: target
+    mode: flip
+    geometry: 480x320+40+80
 - rdp_canvas_click:
     x: 280
     y: 240
@@ -258,12 +258,12 @@ verification:
     - 31
     - 33
     - 34
-    - 35
-    - 38
+    - 37
+    - 39
     - 40
-    - 41
+    - 42
     - 43
-    - 44
+    - 45
     - 46
     - 48
     - 49
@@ -291,15 +291,15 @@ verification:
       expectation: '{"wait_for": {"selector": "[data-testid=\"vault-setup-dialog\"]", "timeout_sec": 30}}'
     - step: 32
       expectation: '{"wait_for": {"selector": "[data-testid=\"server-row-rdp\"][data-status=\"running\"]", "timeout_sec": 90}}'
-    - step: 36
+    - step: 35
       expectation: '{"wait_for": "[data-testid=\"session-tree\"]"}'
-    - step: 37
+    - step: 36
       expectation: '{"wait_for": {"selector": "[data-testid=\"sidebar\"]", "timeout_sec": 30}}'
-    - step: 39
+    - step: 38
       expectation: '{"wait_for": "[data-testid=\"auth-prompt\"]"}'
-    - step: 42
+    - step: 41
       expectation: '{"wait_for": {"selector": "[data-testid=\"confirm-dialog\"]", "timeout_sec": 60}}'
-    - step: 45
+    - step: 44
       expectation: '{"assert_text": {"selector": "[data-testid=\"rdp-status\"]", "contains": "Connected", "timeout_sec": 60}}'
     - step: 47
       expectation: '{"assert_json_file": {"path": "target-state.json", "timeout_sec": 20, "expect": {"flips": {"min": 1}}}}'
@@ -326,11 +326,11 @@ verification:
     - 18
     - 28
     - 32
+    - 35
     - 36
-    - 37
-    - 39
-    - 42
-    - 45
+    - 38
+    - 41
+    - 44
     - 47
     - 50
     - 51
@@ -368,12 +368,12 @@ verification:
     - 31
     - 33
     - 34
-    - 35
-    - 38
+    - 37
+    - 39
     - 40
-    - 41
+    - 42
     - 43
-    - 44
+    - 45
     - 46
     - 48
     - 49
@@ -399,15 +399,15 @@ verification:
       expectation: '{"wait_for": {"selector": "[data-testid=\"vault-setup-dialog\"]", "timeout_sec": 30}}'
     - step: 32
       expectation: '{"wait_for": {"selector": "[data-testid=\"server-row-rdp\"][data-status=\"running\"]", "timeout_sec": 90}}'
-    - step: 36
+    - step: 35
       expectation: '{"wait_for": "[data-testid=\"session-tree\"]"}'
-    - step: 37
+    - step: 36
       expectation: '{"wait_for": {"selector": "[data-testid=\"sidebar\"]", "timeout_sec": 30}}'
-    - step: 39
+    - step: 38
       expectation: '{"wait_for": "[data-testid=\"auth-prompt\"]"}'
-    - step: 42
+    - step: 41
       expectation: '{"wait_for": {"selector": "[data-testid=\"confirm-dialog\"]", "timeout_sec": 60}}'
-    - step: 45
+    - step: 44
       expectation: '{"assert_text": {"selector": "[data-testid=\"rdp-status\"]", "contains": "Connected", "timeout_sec": 60}}'
     - step: 47
       expectation: '{"assert_json_file": {"path": "target-state.json", "timeout_sec": 20, "expect": {"flips": {"min": 1}}}}'
@@ -433,11 +433,11 @@ verification:
     - 18
     - 28
     - 32
+    - 35
     - 36
-    - 37
-    - 39
-    - 42
-    - 45
+    - 38
+    - 41
+    - 44
     - 47
     - 50
     - 51
@@ -476,12 +476,12 @@ verification:
     - 31
     - 33
     - 34
-    - 35
-    - 38
+    - 37
+    - 39
     - 40
-    - 41
+    - 42
     - 43
-    - 44
+    - 45
     - 46
     - 48
     - 49
@@ -507,15 +507,15 @@ verification:
       expectation: '{"wait_for": {"selector": "[data-testid=\"vault-setup-dialog\"]", "timeout_sec": 30}}'
     - step: 32
       expectation: '{"wait_for": {"selector": "[data-testid=\"server-row-rdp\"][data-status=\"running\"]", "timeout_sec": 90}}'
-    - step: 36
+    - step: 35
       expectation: '{"wait_for": "[data-testid=\"session-tree\"]"}'
-    - step: 37
+    - step: 36
       expectation: '{"wait_for": {"selector": "[data-testid=\"sidebar\"]", "timeout_sec": 30}}'
-    - step: 39
+    - step: 38
       expectation: '{"wait_for": "[data-testid=\"auth-prompt\"]"}'
-    - step: 42
+    - step: 41
       expectation: '{"wait_for": {"selector": "[data-testid=\"confirm-dialog\"]", "timeout_sec": 60}}'
-    - step: 45
+    - step: 44
       expectation: '{"assert_text": {"selector": "[data-testid=\"rdp-status\"]", "contains": "Connected", "timeout_sec": 60}}'
     - step: 47
       expectation: '{"assert_json_file": {"path": "target-state.json", "timeout_sec": 20, "expect": {"flips": {"min": 1}}}}'
@@ -541,11 +541,11 @@ verification:
     - 18
     - 28
     - 32
+    - 35
     - 36
-    - 37
-    - 39
-    - 42
-    - 45
+    - 38
+    - 41
+    - 44
     - 47
     - 50
     - 51
