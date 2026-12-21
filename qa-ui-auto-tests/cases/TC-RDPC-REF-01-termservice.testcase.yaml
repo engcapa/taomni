@@ -1,7 +1,7 @@
 id: TC-RDPC-REF-01-termservice
 title: Taomni RDP client renders and controls a real termservice reference desktop
 description: 'AC-E07/E08: connect the product client to a disposable reference account, confirm its certificate, assert decoded magenta/cyan pixels and click to flip
-  the target. Exercise full screen, quality evidence, restore and disconnect. DEC-07 authorizes sudo xrdp provisioning only on the hosted Linux runner.'
+  the target. Exercise window maximization, quality evidence, restore and disconnect. DEC-07 authorizes sudo xrdp provisioning only on the hosted Linux runner.'
 covers:
 - F9.7
 tags:
@@ -18,6 +18,7 @@ fixtures:
 - rdp_baseline_required
 - release_build_required
 timeout_sec: 480
+ui_standard: [UI-BTN-07]
 steps:
 - open: ${cfg.app.base_url}
 - click: '[data-testid="side-tab-sessions"]'
@@ -156,8 +157,7 @@ steps:
         max: 4
 - click: '[data-testid="rdp-bar-restore"]'
 - wait_for:
-    selector: '[data-testid="rdp-connection-bar"]'
-    state: detached
+    selector: '[data-testid="rdp-panel"][data-maximized="false"][data-fullscreen="false"] [data-testid="rdp-connection-bar"]'
     timeout_sec: 15
 - host_copy_file:
     from_env_dir: QA_RDP_BASELINE_DIR
@@ -184,6 +184,13 @@ steps:
 verification:
   review: reviewed
   requirements:
+  - id: restore
+    ui_standard: [UI-BTN-07]
+    requirement: Restore the maximized viewer with its local toolbar and keep the session available.
+    actions: [41]
+    results: [42]
+    checkpoints:
+    - {step: 42, expectation: The viewer has returned to the pane with its connection bar available.}
   - id: R1
     requirement: The product client connects to the reference desktop and decodes its known target pixels.
     actions:
@@ -244,7 +251,7 @@ verification:
     - step: 40
       expectation: '{"assert_json_file": {"path": "reference-fullscreen.json", "expect": {"quality_level": {"min": 0, "max": 4}}}}'
     - step: 42
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 47
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 50
@@ -322,7 +329,7 @@ verification:
     - step: 40
       expectation: '{"assert_json_file": {"path": "reference-fullscreen.json", "expect": {"quality_level": {"min": 0, "max": 4}}}}'
     - step: 42
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 47
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 50
@@ -399,7 +406,7 @@ verification:
     - step: 40
       expectation: '{"assert_json_file": {"path": "reference-fullscreen.json", "expect": {"quality_level": {"min": 0, "max": 4}}}}'
     - step: 42
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 47
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 50

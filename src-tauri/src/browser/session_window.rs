@@ -1,29 +1,20 @@
-//! Browser window lifecycle: close-request merge-back, system close and
-//! unexpected destruction recovery (design §4.2, contract §2/§10.4; R02/R05).
-//!
-//! A native close request for a detached browser window with a mounted shell
-//! lease is held (native close prevented, no merge yet) so the shell's close
-//! coordinator can freeze the batch and resolve dirty local documents plus
-//! platform leave protection. `close.prepare(kind="window")` attaches to the
-//! hold; `close.commit` starts the guarded merge-back; `close.cancel` releases
-//! the hold. If the shell never starts preflight (old build/dead renderer) the
-//! 1.5 s fallback merges exactly like before. Windows without a mounted lease
-//! keep the immediate merge fallback.
+//! Detached browser windows close only after edit and page leave preflight.
+//! Unexpected destruction still takes the recovery path.
 
+use super::close_guard::close_detached_window_now;
 use super::close_guard::{
     clear_window_close_hold, hold_window_close, take_expired_window_close_hold, with_guards,
 };
-use super::service::{BrowserService, Inner};
 use super::model::NoticeDelta;
+use super::service::{BrowserService, Inner};
 use super::session::*;
 use super::session_transfer::restore_entries_for_tabs;
-use super::view_transport::inner_transport;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 
 impl BrowserService {
     /// `CloseRequested` for a detached browser window: hold for R02 preflight
-    /// when a shell lease is mounted, otherwise merge-back as before.
+    /// when a shell lease is mounted. Never infer consent from a timeout.
     pub(crate) fn on_close_requested(
         self: &Arc<Self>,
         app: &AppHandle,
@@ -100,12 +91,10 @@ impl BrowserService {
             let _ = hold_window_close(self, label);
             return;
         }
-        // No mounted shell: only a proven empty/lossless window may merge
-        // without edit decisions; a group with local tabs stays open so a
-        // forced destroy still takes the recovery path below.
+        // Empty windows need no decisions. Keep unverified pages intact.
         {
             let mut inner = self.lock();
-            if !self.window_close_timeout_auto_merge_allowed(&inner, label) {
+            if !Self::window_empty(&inner, label) {
                 self.push_notice_delta(
                     &mut inner,
                     label,
@@ -122,40 +111,19 @@ impl BrowserService {
                 self.flush();
                 return;
             }
-            let _ = self.begin_merge_to_main(&mut inner, Some(app), label, None);
+            close_detached_window_now(&mut inner, label);
         }
         self.flush();
     }
 
-    /// True when a timed-out window-close hold may merge without asking the
-    /// shell: the window is proven empty, or it only holds live-movable web
-    /// views (lossless reparenting, no reload and no local edit decisions).
-    /// Any local tab may hold unsaved shell edits, so it keeps the window open
-    /// and lets the user retry.
-    fn window_close_timeout_auto_merge_allowed(
-        self: &Arc<Self>,
-        inner: &Inner,
-        window: &str,
-    ) -> bool {
-        let Some(group) = inner.session.group_for_window(window) else {
-            return true;
-        };
-        if group.tabs.is_empty() {
-            return true;
-        }
-        if group.tabs.iter().any(|tab| tab.local.is_some()) {
-            return false;
-        }
-        let transport = inner_transport(self, inner);
-        transport.live_move() || !transport.engine_present()
+    fn window_empty(inner: &Inner, window: &str) -> bool {
+        inner
+            .session
+            .group_for_window(window)
+            .is_none_or(|group| group.tabs.is_empty())
     }
 
-    /// Fallback when a held close request never reached close.prepare in time.
-    ///
-    /// Only proven-empty/lossless windows auto-merge. Windows that may hold
-    /// uncommitted edits stay open with a distinct timeout notice so a new
-    /// close request can run the full preflight again. Forced destruction of
-    /// such a window still goes through the recovery path in `Destroyed`.
+    /// A timeout releases the hold so the user can retry preflight.
     pub(crate) fn expire_window_close_hold_at(self: &Arc<Self>, window: &str, created_at: u64) {
         let mut inner = self.lock();
         if inner.down || inner.exiting || inner.closing_windows.contains(window) {
@@ -164,7 +132,7 @@ impl BrowserService {
         if !take_expired_window_close_hold(self, window, created_at) {
             return;
         }
-        if !self.window_close_timeout_auto_merge_allowed(&inner, window) {
+        if !Self::window_empty(&inner, window) {
             // Distinguish the timeout from a user confirmation: keep the
             // window and its edits intact and allow retry.
             self.push_notice_delta(
@@ -183,8 +151,7 @@ impl BrowserService {
             self.flush();
             return;
         }
-        let app = self.app_handle();
-        let _ = self.begin_merge_to_main(&mut inner, app.as_ref(), window, None);
+        close_detached_window_now(&mut inner, window);
         drop(inner);
         self.flush();
     }

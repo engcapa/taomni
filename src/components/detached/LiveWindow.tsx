@@ -198,7 +198,8 @@ function mountWindow(child: Window, host: HTMLElement, title: string, onChildClo
   return stop;
 }
 
-export function LiveWindow({ title, children, detachHost }: {
+export function LiveWindow({ title, children, detachHost, onChildClose }: {
+  onChildClose?: () => void;
   detachHost?: HTMLElement | null;
   title: string; children: (detached: boolean) => ReactNode;
 }) {
@@ -217,6 +218,8 @@ export function LiveWindow({ title, children, detachHost }: {
   const [error, setError] = useState("");
   const returning = useRef<(() => void) | null>(null);
   const mountedRef = useRef(true);
+  const closeRef = useRef(onChildClose);
+  useLayoutEffect(() => { closeRef.current = onChildClose; }, [onChildClose]);
 
   useLayoutEffect(() => {
     mountedRef.current = true;
@@ -277,8 +280,11 @@ export function LiveWindow({ title, children, detachHost }: {
       if (mountedRef.current) {
         setChildBody(null);
       }
-      // If the child already closed itself, only return content without double-closing.
-      if (origin !== "child-closed") {
+      // Restore DOM ownership before invoking the original tab's dirty guard.
+      // Cancelled prompts keep the same live draft accessible in the host.
+      if (origin === "child-closed" && mountedRef.current) {
+        closeRef.current?.();
+      } else if (origin !== "child-closed") {
         closeChildWindow(child);
       }
       if (origin !== "host-unload") {

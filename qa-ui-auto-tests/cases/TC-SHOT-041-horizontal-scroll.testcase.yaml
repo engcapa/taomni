@@ -1,0 +1,64 @@
+id: TC-SHOT-041
+title: Choose manual horizontal capture, return to vertical and preview a wide image
+covers: [F27.1]
+modes: [browser]
+fixtures: [reset_db]
+tags: [screenshot, ui-contract]
+ui_standard: [UI-BTN-09, UI-BTN-03, UI-DLG-04, UI-PAT-15]
+steps:
+- open: ${cfg.app.base_url}#screenshot-overlay
+- set_viewport: {width: 1000, height: 750}
+- wait_for: '[data-testid="screenshot-hint"]'
+- click: '[data-testid="screenshot-fullscreen"]'
+- click: '[data-testid="screenshot-scroll-capture"]'
+- assert_visible: '[data-testid="screenshot-scroll-axis-vertical"]:checked'
+- click: '[data-testid="screenshot-scroll-mode-auto"]'
+- press: {selector: '[data-testid="screenshot-scroll-axis-vertical"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="screenshot-scroll-axis-horizontal"]:checked'
+- assert_visible: '[data-testid="screenshot-scroll-mode-auto"]:disabled'
+- assert_visible: '[data-testid="screenshot-scroll-mode-manual"]:checked'
+- assert_text: {selector: '[data-testid="screenshot-scroll-mode-description"]', contains: 'Scroll manually to the left or right'}
+- click: '[data-testid="screenshot-scroll-axis-vertical"]'
+- assert_visible: '[data-testid="screenshot-scroll-mode-auto"]:enabled:checked'
+- press: Escape
+- assert_focus_on: '[data-testid="screenshot-scroll-capture"]'
+- click: '[data-testid="screenshot-scroll-capture"]'
+- click: '[data-testid="screenshot-scroll-axis-horizontal"]'
+- press: {selector: '[data-testid="screenshot-scroll-start"]', key: Enter}
+- wait_for: '[data-testid="screenshot-scroll-result"]'
+- eval_readonly:
+    expression: window.__taomniStubScreenshotCalls.at(-2).cmd === "screenshot_scroll_capture" && window.__taomniStubScreenshotCalls.at(-2).args.axis === "horizontal" && window.__taomniStubScreenshotCalls.at(-2).args.mode === "manual"
+- assert_text: {selector: '[data-testid="screenshot-scroll-result-meta"]', contains: '1800 × 400'}
+- click: '[data-testid="screenshot-scroll-result-close"]'
+- assert_visible: '[data-testid="system-screenshot"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: direction
+    ui_standard: [UI-BTN-09, UI-BTN-03, UI-DLG-04, UI-PAT-15]
+    requirement: Vertical is the default. Direction changes restrict Auto to vertical and cancelling returns focus to the selection toolbar.
+    actions: [5, 7, 8, 13, 15]
+    results: [6, 9, 10, 11, 12, 14, 16]
+    checkpoints:
+    - {step: 6, expectation: Vertical is selected initially.}
+    - {step: 9, expectation: ArrowRight checks and focuses horizontal.}
+    - {step: 10, expectation: Automatic scrolling is disabled.}
+    - {step: 11, expectation: Manual scrolling is selected.}
+    - {step: 12, expectation: Instructions explain the manual direction.}
+    - {step: 14, expectation: The vertical Auto preference returns.}
+    - {step: 16, expectation: Escape returns focus to the scroll capture action.}
+  - id: result
+    ui_standard: [UI-PAT-15]
+    requirement: Starting horizontal capture requests manual input and displays the full wide result.
+    actions: [17, 18, 19, 23]
+    results: [21, 22, 24, 25]
+    checkpoints:
+    - {step: 21, expectation: The capture IPC arguments select manual horizontal capture.}
+    - {step: 22, expectation: The preview reports the full width and height.}
+    - {step: 24, expectation: Closing returns to the app.}
+    - {step: 25, expectation: No runtime errors occurred.}
+  visual:
+  - {check: Direction and result dimensions, method: automated, reason: Checks selected controls and wide preview metadata.}
+  native:
+  - {check: Stitched desktop pixels, method: external, reason: TC-SHOT-N31 compares the captured PNG with the original canvas.}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Minimize2, Minus, Pin, PinOff, X } from "lucide-react";
+import { Fullscreen, Maximize2, Minimize2, Minus, Pin, PinOff, X } from "lucide-react";
 
 import { useT } from "../../../../src/lib/rdpViewerHost";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
@@ -32,7 +32,12 @@ export interface RdpConnectionBarProps {
   /** Changing this shows the bar again (Ctrl+Alt+Home). */
   revealSignal: number;
   onCtrlAltDel: () => void;
-  onMinimize: () => void;
+  onMinimize?: () => void;
+  onFullscreen?: () => void;
+  fullscreen?: boolean;
+  maximized?: boolean;
+  onScale?: () => void;
+  scaleLabel?: string;
   onRestore: () => void;
   onDisconnect: () => void;
 }
@@ -47,6 +52,7 @@ const BAR_STYLE: React.CSSProperties = {
   gap: 4,
   padding: "3px 8px",
   maxWidth: "100%",
+  overflowX: "auto",
   borderRadius: "0 0 var(--taomni-radius-lg, 4px) var(--taomni-radius-lg, 4px)",
   background: "var(--taomni-card-bg)",
   color: "var(--taomni-text)",
@@ -58,6 +64,7 @@ const BUTTON_STYLE: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
+  flexShrink: 0,
   minWidth: 26,
   minHeight: "max(24px, 1.5em)",
   padding: "0 6px",
@@ -70,7 +77,7 @@ const BUTTON_STYLE: React.CSSProperties = {
 };
 
 /**
- * Full-screen connection bar (design §4.6, AC-15): pin, connection quality,
+ * Floating connection bar (design §4.6, AC-15): pin, connection quality,
  * host title, Ctrl+Alt+Del, minimize, restore and disconnect. Unpinned it
  * slides away after {@link CONNECTION_BAR_REVEAL_MS}; pointing at the top
  * edge, focusing it with Tab or Ctrl+Alt+Home brings it back.
@@ -81,6 +88,11 @@ export function RdpConnectionBar({
   revealSignal,
   onCtrlAltDel,
   onMinimize,
+  onFullscreen,
+  fullscreen,
+  maximized = true,
+  onScale,
+  scaleLabel,
   onRestore,
   onDisconnect,
 }: RdpConnectionBarProps) {
@@ -166,6 +178,9 @@ export function RdpConnectionBar({
           setHovered(false);
           scheduleHide();
         }}
+        // Keep mouse actions from trapping keyboard focus on a hidden bar.
+        // Tab focus still holds the controls open until focus leaves.
+        onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
         onFocus={() => setFocused(true)}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
@@ -230,24 +245,25 @@ export function RdpConnectionBar({
         >
           Ctrl+Alt+Del
         </IconButton>
-        <IconButton
-          type="button"
-          data-testid="rdp-bar-minimize"
-          label={t("rdp.bar.minimize")}
-          onClick={onMinimize}
-          style={BUTTON_STYLE}
-        >
+        {onScale && scaleLabel && <IconButton
+          type="button" data-testid="rdp-bar-scale" label={scaleLabel}
+          onClick={onScale} style={BUTTON_STYLE}>{scaleLabel}</IconButton>}
+        {onMinimize && <IconButton
+          type="button" data-testid="rdp-bar-minimize"
+          label={t("rdp.bar.minimize")} onClick={onMinimize} style={BUTTON_STYLE}>
           <Minus size={14} />
-        </IconButton>
-        <IconButton
-          type="button"
-          data-testid="rdp-bar-restore"
-          label={t("rdp.bar.restore")}
-          onClick={onRestore}
-          style={BUTTON_STYLE}
-        >
-          <Minimize2 size={14} />
-        </IconButton>
+        </IconButton>}
+        {!fullscreen && <IconButton
+          type="button" data-testid="rdp-bar-restore"
+          label={maximized ? t("rdp.restore") : t("rdp.maximize")}
+          onClick={onRestore} style={BUTTON_STYLE}>
+          {maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+        </IconButton>}
+        {onFullscreen && <IconButton
+          type="button" data-testid="rdp-bar-fullscreen" aria-pressed={fullscreen}
+          label={t("rdp.osFullscreen")} onClick={onFullscreen} style={BUTTON_STYLE}>
+          {fullscreen ? <Minimize2 size={14} /> : <Fullscreen size={14} />}
+        </IconButton>}
         <IconButton
           type="button"
           data-testid="rdp-bar-disconnect"

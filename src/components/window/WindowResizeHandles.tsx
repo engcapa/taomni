@@ -135,6 +135,7 @@ export function WindowResizeHandles({
         return (
           <div
             key={handle.direction}
+            data-resize-direction={handle.direction}
             className={`absolute ${handle.className}`}
             style={style}
             onMouseDown={startResize(handle.direction)}

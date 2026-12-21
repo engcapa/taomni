@@ -7,7 +7,6 @@ use super::input::pointer_in_region;
 use super::limits::INITIAL_SETTLE;
 use super::limits::MANUAL_POLL;
 use super::limits::MAX_FRAMES;
-use super::limits::MIN_REGION_HEIGHT;
 use super::sampling::settled_frame;
 use crate::screenshot::capture::DisplayInfo;
 use crate::screenshot::capture::FrameSource;
@@ -52,7 +51,7 @@ pub fn scroll_capture_controlled(
     control: &ScrollControl,
 ) -> anyhow::Result<ScrollCaptureResult> {
     let (x, y, width, height) = region;
-    if width < 8 || height < MIN_REGION_HEIGHT {
+    if !control.axis.accepts(width, height) {
         anyhow::bail!("scroll capture region is too small ({width}x{height})");
     }
     // Manual capture never initializes input synthesis or asks for control

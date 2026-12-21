@@ -29,16 +29,16 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 490, y: 215}
+- craft_canvas_point: {x: 490, y: 247}
 - craft_canvas_keys: {keys: [Tab]}
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: ppt-tab-animations, contains: Animations, region: {x: 0, y: 24, width: 170, height: 300}}
 # Appear occupies the first tile after Preview even when its label is shortened.
-- craft_canvas_point: {x: 109, y: 65}
+- craft_canvas_point: {x: 109, y: 97}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+Shift+Enter, Space, Escape], macos_keys: [Meta+Shift+Enter, Space, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-- craft_canvas_point: {x: 490, y: 215}
+- craft_canvas_point: {x: 490, y: 247}
 - craft_canvas_keys: {keys: [Control+z, Control+z, Control+z, Control+z, Control+z], macos_keys: [Meta+z, Meta+z, Meta+z, Meta+z, Meta+z]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
 - craft_canvas_keys: {keys: [Control+Shift+z], macos_keys: [Meta+Shift+z]}

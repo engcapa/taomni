@@ -27,6 +27,7 @@ const hosts = new Map<string, number>();
 const ArchiveViewer = lazy(() => import("./ArchiveViewer").then((module) => ({ default: module.ArchiveViewer })));
 
 export interface ViewerShellProps {
+  onChildClose?: () => void;
   detachHost?: HTMLElement | null;
   pdfSurface?: HTMLDivElement | null;
   workspaceTab?: { id: string; workspace: DocumentWorkspace };
@@ -63,7 +64,7 @@ export function ViewerShell(props: ViewerShellProps) {
   if (props.embedded) {
     return <ViewerContents {...props} active={props.active ?? true} />;
   }
-  return <LiveWindow title={props.viewer.path} detachHost={props.detachHost}>{(detached) =>
+  return <LiveWindow onChildClose={props.onChildClose} title={props.viewer.path} detachHost={props.detachHost}>{(detached) =>
     <ViewerContents {...props} active={detached || (props.active ?? true)}
       visible={detached ? true : props.visible} pdfSurface={detached ? undefined : props.pdfSurface} />
   }</LiveWindow>;

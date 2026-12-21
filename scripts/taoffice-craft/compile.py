@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -11,6 +12,14 @@ REVISIONS = {
     "deckcraft": "120812fdc57220bdd7124ff2e56af625491f36b1",
     "pdfcraft": "1955e5635f37405e001a086eb00f06762d3296a7",
 }
+
+_INDEX_LINE = re.compile(r"^(index )([0-9a-f]+)\.\.([0-9a-f]+)(.*)$", re.MULTILINE)
+
+
+def normalize_diff_index_lines(value: bytes) -> bytes:
+    """Ignore Git's variable-length object abbreviations in patch metadata."""
+    text = value.decode()
+    return _INDEX_LINE.sub(r"\1<old>..<new>\4", text).encode()
 
 
 def compile_editor(app, work):
@@ -30,7 +39,8 @@ def compile_editor(app, work):
         return subprocess.check_output(["git", *args], cwd=source)
 
     if (git("rev-parse", "HEAD").decode().strip() != revision
-            or git("diff", "--no-ext-diff", "--no-color", "--abbrev=7", "HEAD") != patch.read_bytes()
+            or normalize_diff_index_lines(git("diff", "--no-ext-diff", "--no-color", "--abbrev=7", "HEAD"))
+            != normalize_diff_index_lines(patch.read_bytes())
             or git("ls-files", "--others", "--exclude-standard").strip()):
         raise RuntimeError(f"{app} source differs from its pinned revision and menu patch")
     if subprocess.check_output(["wasm-bindgen", "--version"]).strip() != b"wasm-bindgen 0.2.129":

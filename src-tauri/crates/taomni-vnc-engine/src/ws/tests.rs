@@ -113,6 +113,22 @@ async fn deferred_request_waits_for_accumulated_damage_to_be_painted() {
 }
 
 #[test]
+fn transparent_cursor_mask_is_not_advertised_as_a_visible_shape() {
+    let json = serialize_cursor(DecodedCursor {
+        hotspot_x: 1,
+        hotspot_y: 0,
+        width: 2,
+        height: 1,
+        rgba: vec![255, 255, 255, 0, 0, 0, 0, 0],
+    })
+    .unwrap();
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["visible"], false);
+    assert_eq!(value["width"], 0);
+    assert_eq!(value["png_base64"], "");
+}
+
+#[test]
 fn rich_cursor_serializes_as_a_bounded_png_message() {
     let json = serialize_cursor(DecodedCursor {
         hotspot_x: 0,

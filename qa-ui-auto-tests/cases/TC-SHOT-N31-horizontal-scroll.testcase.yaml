@@ -1,0 +1,28 @@
+id: TC-SHOT-N31
+title: Stitch horizontal desktop pixels and open the complete wide preview
+covers: [F27.1]
+tags: [screenshot, regression]
+modes: [native]
+native_platforms: [Linux, Windows, macOS]
+fixtures: [reset_db]
+ui_standard: [UI-BTN-03, UI-FND-14]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="system-screenshot"]'
+- native_screenshot_scenario: {scenario: scroll-horizontal}
+- assert_visible: '[data-testid="system-screenshot"]'
+verification:
+  review: reviewed
+  requirements:
+  - id: horizontal-pixels
+    ui_standard: [UI-BTN-03, UI-FND-14]
+    requirement: Select horizontal from vertical Auto, verify manual-only controls, finish a real desktop capture and compare the entire saved PNG to the source.
+    actions: [1, 3]
+    results: [3, 4]
+    checkpoints:
+    - {step: 3, expectation: The frame count advances with each horizontal movement. Preview and stitched original pixels agree across every join.}
+    - {step: 4, expectation: The main window is visible after cleanup.}
+  visual:
+  - {check: Wide preview, method: automated, reason: Compares both natural image dimensions to the decoded native PNG.}
+  native:
+  - {check: Desktop capture, method: automated, reason: The WebView fixture changes scrollLeft in steps and the independent screen capture is compared with the full original.}

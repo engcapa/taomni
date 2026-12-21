@@ -1,5 +1,5 @@
 id: TC-RDPJ-01-client-server-loopback
-title: Taomni RDP client connects to Taomni's own RDP server - desktop, input on the host and the full-screen connection bar
+title: Taomni RDP client connects to Taomni's own RDP server - desktop, input on the host and the floating connection bar
 description: 'V-18 and V-20 (docs-feature/rdp-server-parity-design.md §4.6, §4.8,
 
   AC-15, AC-19). One QA build plays both roles: it starts the RDP server
@@ -17,15 +17,15 @@ description: 'V-18 and V-20 (docs-feature/rdp-server-parity-design.md §4.6, §4
 
   the target on the host (its state file counts the flips), proving client
 
-  input reaches the host through the server. In OS full screen the
+  input reaches the host through the server. When maximized in the window the
 
   connection bar appears with a connection quality taken from the server''s
 
   Network Characteristics Result (auto-detect RTT); pointing at the top edge
 
-  brings it back after it slides away, restore leaves full screen, and in a
+  brings it back after it slides away, restore leaves maximization, and in a
 
-  second full screen the bar''s disconnect ends the session. The server then
+  second maximized view the bar''s disconnect ends the session. The server then
 
   accepts an independent probe connection, so it went back to waiting (it
 
@@ -129,11 +129,6 @@ steps:
 - wait_for:
     selector: '[data-testid="server-row-rdp"][data-status="running"]'
     timeout_sec: 90
-- host_helper:
-    action: start
-    name: target
-    mode: flip
-    geometry: 480x320+40+80
 - open_route: /
 - click: '[data-testid="side-tab-sessions"]'
 - wait_for: '[data-testid="session-tree"]'
@@ -155,6 +150,11 @@ steps:
     selector: '[data-testid="rdp-status"]'
     contains: Connected
     timeout_sec: 60
+- host_helper:
+    action: start
+    name: target
+    mode: flip
+    geometry: 480x320+40+80
 - rdp_canvas_click:
     x: 280
     y: 240
@@ -178,8 +178,7 @@ steps:
     timeout_sec: 10
 - press: {selector: '[data-testid="rdp-bar-restore"]', key: Enter}
 - wait_for:
-    selector: '[data-testid="rdp-connection-bar"]'
-    state: detached
+    selector: '[data-testid="rdp-panel"][data-maximized="false"][data-fullscreen="false"] [data-testid="rdp-connection-bar"]'
     timeout_sec: 15
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="rdp-view-cycle"]'
@@ -225,10 +224,10 @@ verification:
   requirements:
   - id: host-keyboard-restore
     ui_standard: [UI-KEY-06, UI-SRF-03]
-    requirement: Enter on Restore leaves host fullscreen while the live remote desktop stays open.
+    requirement: Enter on Restore leaves window maximization while the live remote desktop stays open.
     actions: [54]
     checkpoints:
-    - {step: 55, expectation: The fullscreen connection bar closes after activating the focused local control.}
+    - {step: 55, expectation: The connected viewer returns to normal size with its floating bar available.}
     results: [55]
   - id: R1
     requirement: The product client completes NLA against the product server after confirming its certificate and shows the host desktop.
@@ -259,12 +258,12 @@ verification:
     - 31
     - 33
     - 34
-    - 35
-    - 38
+    - 37
+    - 39
     - 40
-    - 41
+    - 42
     - 43
-    - 44
+    - 45
     - 46
     - 48
     - 49
@@ -292,15 +291,15 @@ verification:
       expectation: '{"wait_for": {"selector": "[data-testid=\"vault-setup-dialog\"]", "timeout_sec": 30}}'
     - step: 32
       expectation: '{"wait_for": {"selector": "[data-testid=\"server-row-rdp\"][data-status=\"running\"]", "timeout_sec": 90}}'
-    - step: 36
+    - step: 35
       expectation: '{"wait_for": "[data-testid=\"session-tree\"]"}'
-    - step: 37
+    - step: 36
       expectation: '{"wait_for": {"selector": "[data-testid=\"sidebar\"]", "timeout_sec": 30}}'
-    - step: 39
+    - step: 38
       expectation: '{"wait_for": "[data-testid=\"auth-prompt\"]"}'
-    - step: 42
+    - step: 41
       expectation: '{"wait_for": {"selector": "[data-testid=\"confirm-dialog\"]", "timeout_sec": 60}}'
-    - step: 45
+    - step: 44
       expectation: '{"assert_text": {"selector": "[data-testid=\"rdp-status\"]", "contains": "Connected", "timeout_sec": 60}}'
     - step: 47
       expectation: '{"assert_json_file": {"path": "target-state.json", "timeout_sec": 20, "expect": {"flips": {"min": 1}}}}'
@@ -311,7 +310,7 @@ verification:
     - step: 53
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 10}}'
     - step: 55
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 59
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 61
@@ -327,11 +326,11 @@ verification:
     - 18
     - 28
     - 32
+    - 35
     - 36
-    - 37
-    - 39
-    - 42
-    - 45
+    - 38
+    - 41
+    - 44
     - 47
     - 50
     - 51
@@ -369,12 +368,12 @@ verification:
     - 31
     - 33
     - 34
-    - 35
-    - 38
+    - 37
+    - 39
     - 40
-    - 41
+    - 42
     - 43
-    - 44
+    - 45
     - 46
     - 48
     - 49
@@ -400,15 +399,15 @@ verification:
       expectation: '{"wait_for": {"selector": "[data-testid=\"vault-setup-dialog\"]", "timeout_sec": 30}}'
     - step: 32
       expectation: '{"wait_for": {"selector": "[data-testid=\"server-row-rdp\"][data-status=\"running\"]", "timeout_sec": 90}}'
-    - step: 36
+    - step: 35
       expectation: '{"wait_for": "[data-testid=\"session-tree\"]"}'
-    - step: 37
+    - step: 36
       expectation: '{"wait_for": {"selector": "[data-testid=\"sidebar\"]", "timeout_sec": 30}}'
-    - step: 39
+    - step: 38
       expectation: '{"wait_for": "[data-testid=\"auth-prompt\"]"}'
-    - step: 42
+    - step: 41
       expectation: '{"wait_for": {"selector": "[data-testid=\"confirm-dialog\"]", "timeout_sec": 60}}'
-    - step: 45
+    - step: 44
       expectation: '{"assert_text": {"selector": "[data-testid=\"rdp-status\"]", "contains": "Connected", "timeout_sec": 60}}'
     - step: 47
       expectation: '{"assert_json_file": {"path": "target-state.json", "timeout_sec": 20, "expect": {"flips": {"min": 1}}}}'
@@ -419,7 +418,7 @@ verification:
     - step: 53
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 10}}'
     - step: 55
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 59
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 61
@@ -434,11 +433,11 @@ verification:
     - 18
     - 28
     - 32
+    - 35
     - 36
-    - 37
-    - 39
-    - 42
-    - 45
+    - 38
+    - 41
+    - 44
     - 47
     - 50
     - 51
@@ -448,7 +447,7 @@ verification:
     - 61
     - 63
   - id: R3
-    requirement: In OS full screen the connection bar shows the server-measured connection quality, comes back from the top edge, restores the window and disconnects the
+    requirement: When maximized in the window the connection bar shows the server-measured connection quality, comes back from the top edge, restores the window and disconnects the
       session.
     actions:
     - 1
@@ -477,12 +476,12 @@ verification:
     - 31
     - 33
     - 34
-    - 35
-    - 38
+    - 37
+    - 39
     - 40
-    - 41
+    - 42
     - 43
-    - 44
+    - 45
     - 46
     - 48
     - 49
@@ -508,15 +507,15 @@ verification:
       expectation: '{"wait_for": {"selector": "[data-testid=\"vault-setup-dialog\"]", "timeout_sec": 30}}'
     - step: 32
       expectation: '{"wait_for": {"selector": "[data-testid=\"server-row-rdp\"][data-status=\"running\"]", "timeout_sec": 90}}'
-    - step: 36
+    - step: 35
       expectation: '{"wait_for": "[data-testid=\"session-tree\"]"}'
-    - step: 37
+    - step: 36
       expectation: '{"wait_for": {"selector": "[data-testid=\"sidebar\"]", "timeout_sec": 30}}'
-    - step: 39
+    - step: 38
       expectation: '{"wait_for": "[data-testid=\"auth-prompt\"]"}'
-    - step: 42
+    - step: 41
       expectation: '{"wait_for": {"selector": "[data-testid=\"confirm-dialog\"]", "timeout_sec": 60}}'
-    - step: 45
+    - step: 44
       expectation: '{"assert_text": {"selector": "[data-testid=\"rdp-status\"]", "contains": "Connected", "timeout_sec": 60}}'
     - step: 47
       expectation: '{"assert_json_file": {"path": "target-state.json", "timeout_sec": 20, "expect": {"flips": {"min": 1}}}}'
@@ -527,7 +526,7 @@ verification:
     - step: 53
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 10}}'
     - step: 55
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 59
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 61
@@ -542,11 +541,11 @@ verification:
     - 18
     - 28
     - 32
+    - 35
     - 36
-    - 37
-    - 39
-    - 42
-    - 45
+    - 38
+    - 41
+    - 44
     - 47
     - 50
     - 51
@@ -565,7 +564,7 @@ verification:
     - {step: 71, expectation: Reconnect produces no uncaught renderer errors.}
     results: [67, 68, 70, 71]
   native:
-  - check: Real desktop session on the runner with the product RDP client and server in one QA build, OS-level input injection and OS full screen.
+  - check: Real desktop session on the runner with the product RDP client and server in one QA build, OS-level input injection and window maximization.
     method: automated
     reason: Browser mode has neither the RDP client transport nor the server.
   visual:

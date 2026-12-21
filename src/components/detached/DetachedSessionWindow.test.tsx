@@ -8,6 +8,11 @@ import { DEFAULT_VNC_VIEWER_OPTIONS, serializeVncViewerOptions } from "../../lib
 import DetachedSessionWindow, { type DetachedVncParams } from "./DetachedSessionWindow";
 
 const vncMocks = vi.hoisted(() => ({
+  native: vi.fn(() => false),
+  onClose: vi.fn(),
+  destroy: vi.fn(),
+  endTerminal: vi.fn(),
+  publish: vi.fn(),
   consumeDetachClaim: vi.fn(),
   createDetachClaim: vi.fn(),
 }));
@@ -35,8 +40,13 @@ vi.mock("../../lib/appTheme", () => ({
 }));
 
 vi.mock("../../lib/runtime", () => ({
-  isTauriRuntime: () => false,
+  isTauriRuntime: vncMocks.native,
 }));
+
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ onCloseRequested: vncMocks.onClose }) }));
+vi.mock("../../lib/detachWindowing", () => ({ closeCurrentDetachedWindow: vncMocks.destroy }));
+vi.mock("../../lib/ipc", () => ({ closeTerminal: vncMocks.endTerminal }));
+vi.mock("../../lib/detachedSession", async (original) => ({ ...await original<object>(), broadcastReattach: vncMocks.publish }));
 
 const appState = {
   uiFontFamily: "Inter",
@@ -185,4 +195,25 @@ describe("DetachedSessionWindow VNC handoff", () => {
     expect(await screen.findByText("fileBrowser.detachedTimedOutTitle")).toBeInTheDocument();
     expect(screen.queryByText("vnc.loading")).not.toBeInTheDocument();
   });
+});
+
+
+it("ends an adopted terminal on OS close without returning a tab or replaying on unload", async () => {
+  vncMocks.native.mockReturnValue(true);
+  vncMocks.onClose.mockResolvedValue(vi.fn());
+  vncMocks.endTerminal.mockResolvedValue(undefined);
+  writeDetachedHandoff("terminal", "child", { title: "shell", reattach: { terminalSessionId: "pty" } });
+  try {
+    render(<DetachedSessionWindow kind="terminal" id="child" />);
+    const event = { preventDefault: vi.fn() };
+    const close = vncMocks.onClose.mock.calls.at(-1)![0];
+    await act(async () => { await Promise.all([close(event), close(event)]); });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(event.preventDefault).toHaveBeenCalledTimes(2);
+    expect(vncMocks.endTerminal).toHaveBeenCalledExactlyOnceWith("pty");
+    expect(vncMocks.destroy).toHaveBeenCalledTimes(1);
+    expect(vncMocks.publish).not.toHaveBeenCalled();
+  } finally {
+    vncMocks.native.mockReturnValue(false);
+  }
 });

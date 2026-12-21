@@ -35,6 +35,7 @@ export function ExplorerPlatformView({ visible, onOpenTerminal }: {
             onOpenTerminal={onOpenTerminal}
           />}
           {tab.type === "file-viewer" && tab.fileViewer && <ViewerShell
+            onChildClose={() => useExplorerStore.getState().closeTab(tab.id)}
             viewer={tab.fileViewer}
             detachHost={visible && activeTabId === tab.id ? detachHost : null}
             active={visible && activeTabId === tab.id}

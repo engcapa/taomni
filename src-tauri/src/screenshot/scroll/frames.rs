@@ -31,7 +31,7 @@ pub(super) fn capture_frames(
             break frame;
         }
     };
-    let mut stitcher = Stitcher::new(first);
+    let mut stitcher = Stitcher::for_axis(first, control.axis);
     progress(stitcher.frames);
     // Keep one-notch steps so small viewports retain enough overlap.
     let mut notches: i32 = 1;

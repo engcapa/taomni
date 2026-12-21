@@ -1446,6 +1446,9 @@
             "landscape"
           ]
         },
+        "assert_craft_ribbon": {
+          "enum": ["wordcraft", "gridcraft", "deckcraft"]
+        },
         "craft_toolbar_open_command": {
           "type": "object",
           "additionalProperties": false,
@@ -4015,6 +4018,7 @@
                 "scroll-permission-error",
                 "capture-permission-error",
                 "scroll-manual",
+                "scroll-horizontal",
                 "scroll-exit",
                 "pin-tools",
                 "pin-arrangement",

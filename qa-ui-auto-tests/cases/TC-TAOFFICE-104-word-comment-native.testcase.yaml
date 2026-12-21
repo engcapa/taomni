@@ -34,7 +34,7 @@ steps:
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: review.newComment
 - craft_canvas_keys: {keys: [Enter]}
-- click_craft_canvas_text: {name: word-comment-field, contains: Add a comment}
+- click_craft_canvas_text: {name: word-comment-field, contains: Add a comment, region: {x: -270, y: 224, width: 186, height: 102}}
 - craft_canvas_paste: Review the approval owner
 - click_craft_canvas_text: {name: word-comment-commit, contains: Planning notes}
 - assert_craft_canvas_text: {name: word-comment-visible, contains: Review the approval owner}

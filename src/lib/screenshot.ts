@@ -119,6 +119,7 @@ export async function loadFavoriteThumbnail(id: string): Promise<string> {
 }
 
 export type RecordFormat = "gif" | "mp4";
+export type ScrollAxis = "vertical" | "horizontal";
 export type ScrollMode = "auto" | "manual";
 
 /** Event the backend emits when a recording stops on its own. */
@@ -126,7 +127,7 @@ export const RECORDING_ENDED_EVENT = "screenshot://recording-ended";
 export const SCROLL_PROGRESS_EVENT = "screenshot://scroll-progress";
 export const SCREENSHOT_OPEN_FAILED_EVENT = "screenshot://open-failed";
 
-export interface ScrollStatus { frames: number; mode: ScrollMode; needsOverlap: boolean; inputError?: string | null; waitingForContent?: boolean; }
+export interface ScrollStatus { axis?: ScrollAxis; frames: number; mode: ScrollMode; needsOverlap: boolean; inputError?: string | null; waitingForContent?: boolean; }
 
 export const scrollPlan = (displayId: string | undefined, region: PhysicalRect) =>
   invoke<PhysicalRect>("screenshot_scroll_plan", { displayId: displayId ?? null, ...region });
@@ -162,11 +163,13 @@ export async function scrollCapture(
   displayId: string | undefined,
   region: PhysicalRect,
   mode: ScrollMode = "manual",
+  axis: ScrollAxis = "vertical",
 ): Promise<ScrollCaptureResult> {
   return invoke<ScrollCaptureResult>("screenshot_scroll_capture", {
     displayId: displayId ?? null,
     ...region,
-    mode,
+    ...(axis === "horizontal" ? { axis } : {}),
+    mode: axis === "horizontal" ? "manual" : mode,
   });
 }
 

@@ -30,7 +30,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click: '[data-testid="taoffice-craft"] iframe'
-- craft_canvas_point: {x: 196, y: 64}
+- craft_canvas_point: {x: 196, y: 96}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', sha256: '${fixture.craft_source_sha}'}
 - host_write_file:

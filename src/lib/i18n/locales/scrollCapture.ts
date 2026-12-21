@@ -1,0 +1,33 @@
+export const scrollCaptureEn = {
+  scrollAxis: "Scroll direction",
+  scrollVertical: "Vertical",
+  scrollHorizontal: "Horizontal",
+  scrollHorizontalHint: "Scroll manually to the left or right. Keep moving in the same direction, at most one third of the selection width at a time. Pause after each step until the frame count increases.",
+  scrollMinimum: "Select an area at least {width} × {height} pixels.",
+  scrollInstructions: "Choose automatic or manual scrolling. Press Esc to finish and keep the captured image; on Windows, you can also right-click. Click Cancel to return. Controls hide when they cannot fit outside a full-screen or large selection; the selection stays unchanged.",
+  scrollFinishHint: "Press Esc to finish and keep the captured image; on Windows, you can also right-click. Click Cancel to return. Controls hide when they cannot fit outside a full-screen or large selection; the selection stays unchanged.",
+  scrollMode: "Scrolling mode",
+  scrollAuto: "Automatic scrolling",
+  scrollManual: "Manual scrolling",
+  scrollManualHint: "Scroll one notch every 0.5 seconds, at most 1/3 of the selection height at a time. Wait for thumbnails to load. Keep the pointer on blank space inside the selection to avoid video previews. Fast scrolling can lose overlap. Click Finish capture when done.",
+  scrollOverlapHint: "Fast scrolling or changing content prevented a reliable match. Scroll back slightly, wait for the page to load, then scroll one notch every 0.5 seconds, keeping at least 2/3 of the previous view visible. Capture is still running.",
+  scrollUseManual: "Scroll manually",
+  scrollUseAuto: "Scroll automatically",
+};
+
+export const scrollCaptureZh = {
+  scrollAxis: "滚动方向",
+  scrollVertical: "上下滚动",
+  scrollHorizontal: "左右滚动",
+  scrollHorizontalHint: "左右滚动仅支持手动操作。请持续向左或向右滚动，每次不超过选区宽度的三分之一，等帧数增加后再继续。",
+  scrollMinimum: "请选择至少 {width} × {height} 像素的区域。",
+  scrollInstructions: "选择自动或手动滚动。按 Esc 完成并保留已截取内容；Windows 也可单击鼠标右键完成。点击“取消”返回原截图。整屏或大选区放不下提示窗时，提示窗会隐藏，选区保持不变。",
+  scrollFinishHint: "按 Esc 完成并保留已截取内容；Windows 也可单击鼠标右键完成。点击“取消”返回原截图。整屏或大选区放不下提示窗时，提示窗会隐藏，选区保持不变。",
+  scrollMode: "滚动方式",
+  scrollAuto: "自动滚动",
+  scrollManual: "手动滚动",
+  scrollManualHint: "建议每 0.5 秒滚动一格，每次不超过选区高度的 1/3；等缩略图加载后再继续。鼠标放在选区内的空白处可避免视频预览。快速滚动可能丢失重叠；完成后点击“完成截图”。",
+  scrollOverlapHint: "滚动过快或页面内容变化，未能确认重叠。请稍微往回滚动，等页面加载后，每 0.5 秒滚动一格；每次保留至少 2/3 上一屏内容。截图仍在进行。",
+  scrollUseManual: "改为手动",
+  scrollUseAuto: "改为自动",
+};

@@ -707,7 +707,7 @@ export async function requestBrowserWindowClose(): Promise<BrowserWindowCloseRes
     const outcome = await runCloseFlow("window", {
       intent: "close",
       armCommit: (prepared) => {
-        const release = retainLocalTabsForWindowMerge(prepared);
+        const release = prepared?.destructive ? null : retainLocalTabsForWindowMerge(prepared);
         windowCloseRetentionRelease = release;
         windowCloseApproved = true;
         return () => {

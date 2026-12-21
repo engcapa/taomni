@@ -77,7 +77,10 @@ def ribbon_menu(ctx, app):
 def edit(ctx, app, second=False):
     window = OfficeWindow(ctx, CRAFT)
     if app == "deckcraft":
-        window.input(196, 64)
+        # After expanding the ribbon, WKWebView may still hover the disclosure
+        # button. Move onto New Slide before posting the single edit click.
+        window.input(196, 96, "hover")
+        window.input(196, 96)
     else:
         window.input(window.box["w"]/2, window.box["h"]/2, ("word-text" if app == "wordcraft" else "sheet-text") + ("-second" if second else ""))
     return "Edited the focused Office document using the OS input stream"

@@ -31,6 +31,11 @@ export function ScreenshotOverlayView(props: ScreenshotOverlayViewProps) {
   const { sel } = state;
   const opener = (id: string) => state.rootRef.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const cancelPinDone = () => { if (!state.busyRef.current) state.setPinDoneOpen(false); };
+  const horizontal = state.scrollAxis === "horizontal";
+  const region = state.plannedRegion;
+  const tooSmall = region && (horizontal
+    ? region.width < 48 || region.height < 8
+    : region.height < 48 || region.width < 8);
   const cancelScroll = () => state.setScrollConfirm(false);
   return ((
     <div
@@ -178,18 +183,27 @@ export function ScreenshotOverlayView(props: ScreenshotOverlayViewProps) {
         initialFocus='[name="scroll-mode"]:checked' returnFocus={opener("screenshot-scroll-capture")}
         onCancel={cancelScroll} footer={<>
           <button data-testid="screenshot-scroll-confirm-cancel" type="button" className="taomni-btn" onClick={cancelScroll}>{state.t("screenshot.cancel")}</button>
-          <button data-testid="screenshot-scroll-start" disabled={state.planningScroll || !state.plannedRegion} type="button" className="taomni-btn" data-primary="true" onClick={() => void actions.handleScrollCapture()}>{state.t("screenshot.scrollStart")}</button>
+          <button data-testid="screenshot-scroll-start" disabled={state.planningScroll || !region || !!tooSmall} type="button" className="taomni-btn" data-primary="true" onClick={() => void actions.handleScrollCapture()}>{state.t("screenshot.scrollStart")}</button>
         </>}>
-        <fieldset className="flex gap-4 mb-3">
-          <legend className="sr-only">{state.t("screenshot.scrollMode")}</legend>
-          {(["auto", "manual"] as const).map((mode) => <label key={mode} className="flex items-center gap-2 cursor-pointer">
-            <input type="radio" name="scroll-mode" data-testid={`screenshot-scroll-mode-${mode}`} checked={state.scrollMode === mode} onChange={() => state.setScrollMode(mode)} />
+        <fieldset className="flex flex-wrap gap-4 mb-3">
+          <legend className="mb-1 font-medium">{state.t("screenshot.scrollAxis")}</legend>
+          {(["vertical", "horizontal"] as const).map((axis) => <label key={axis} className="flex items-center gap-2 min-h-6 cursor-pointer">
+            <input type="radio" name="scroll-axis" data-testid={`screenshot-scroll-axis-${axis}`}
+              checked={state.scrollAxis === axis} onChange={() => state.setScrollAxis(axis)} />
+            {state.t(axis === "horizontal" ? "screenshot.scrollHorizontal" : "screenshot.scrollVertical")}
+          </label>)}
+        </fieldset>
+        <fieldset className="flex flex-wrap gap-4 mb-3">
+          <legend className="mb-1 font-medium">{state.t("screenshot.scrollMode")}</legend>
+          {(["auto", "manual"] as const).map((mode) => <label key={mode} className="flex items-center gap-2 min-h-6 cursor-pointer has-disabled:opacity-60 has-disabled:cursor-default">
+            <input type="radio" name="scroll-mode" disabled={horizontal && mode === "auto"} data-testid={`screenshot-scroll-mode-${mode}`} checked={state.scrollMode === mode} onChange={() => state.setScrollMode(mode)} />
             {state.t(mode === "auto" ? "screenshot.scrollAuto" : "screenshot.scrollManual")}
           </label>)}
         </fieldset>
-        <p data-testid="screenshot-scroll-mode-description" className="mb-3">{state.t(state.scrollMode === "auto" ? "screenshot.scrollRunningHint" : "screenshot.scrollManualHint")}</p>
+        <p data-testid="screenshot-scroll-mode-description" className="mb-3">{state.t(horizontal ? "screenshot.scrollHorizontalHint" : state.scrollMode === "auto" ? "screenshot.scrollRunningHint" : "screenshot.scrollManualHint")}</p>
         {state.plannedRegion && physSel && state.plannedRegion.height !== physSel.height && <p data-testid="screenshot-scroll-adjusted" className="mb-3 text-ui-warning">{state.t("screenshot.scrollAdjusted", { width: state.plannedRegion.width, height: state.plannedRegion.height })}</p>}
-        <p data-testid="screenshot-scroll-instructions" className="mb-4">{state.t("screenshot.scrollInstructions")}</p>
+        <p data-testid="screenshot-scroll-instructions" className="mb-4">{state.t(horizontal ? "screenshot.scrollFinishHint" : "screenshot.scrollInstructions")}</p>
+        {tooSmall && <p role="alert" className="text-ui-warning">{state.t("screenshot.scrollMinimum", { width: horizontal ? 48 : 8, height: horizontal ? 8 : 48 })}</p>}
         {state.planningScroll && <p role="status">{state.t("screenshot.preparingScroll")}</p>}
       </Modal>}
       {state.phase === "busy" && (

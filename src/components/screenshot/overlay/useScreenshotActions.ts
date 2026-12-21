@@ -272,7 +272,7 @@ export function useScreenshotActions(context: UseScreenshotActionsContext) {
       state.setScrollConfirm(false);
       try {
         // The backend hides this window while it scrolls, then shows it.
-        const res = await scrollCapture(state.init.displayId || undefined, state.plannedRegion, state.scrollMode);
+        const res = await scrollCapture(state.init.displayId || undefined, state.plannedRegion, state.scrollMode, state.scrollAxis);
         if (!state.isCurrent()) return;
         const loaded = await loadArtifact(res.path);
         if (!state.isCurrent()) { revokeScreenshotUrl(loaded.url); return; }

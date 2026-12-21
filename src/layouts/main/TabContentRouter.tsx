@@ -136,7 +136,7 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
       onOpenMailAccount={openMailAccountById}
       onEditMailSession={handleEditSessionById}
     />
-    {tabs.filter((tab) => tab.type === "file-viewer" && tab.fileViewer).map((tab) => <div key={tab.id} className="absolute inset-0" style={{ display: activeTabId === tab.id ? "block" : "none" }}><ViewerShell viewer={tab.fileViewer!} active={activeTabId === tab.id} /></div>)}
+    {tabs.filter((tab) => tab.type === "file-viewer" && tab.fileViewer).map((tab) => <div key={tab.id} className="absolute inset-0" style={{ display: activeTabId === tab.id ? "block" : "none" }}><ViewerShell onChildClose={() => removeTab(tab.id)} viewer={tab.fileViewer!} active={activeTabId === tab.id} /></div>)}
     {/* Welcome stays mounted so filters, scroll, and shell
                     selections survive switching to another tab. */}
     <PageZoomPanel active={viewProps.showHome ?? (activeTab?.type === "welcome" || !activeTab)}
@@ -323,7 +323,7 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
           className="absolute inset-0"
           style={{ display: isActive ? "block" : "none" }}
         >
-          <LiveWindow title={tab.title}>{(detached) => <CodeWorkspaceTab
+          <LiveWindow title={tab.title} onChildClose={() => removeTab(tab.id)}>{(detached) => <CodeWorkspaceTab
             tabId={tab.id}
             workspace={tab.codeWorkspace!}
             visible={isActive || detached}

@@ -20,7 +20,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 # The single-slide fixture places the + New Slide row below its first thumbnail.
-- click: {selector: '[data-testid="taoffice-craft"] iframe', position: &add-slide {x: 54, y: 305}}
+- click: {selector: '[data-testid="taoffice-craft"] iframe', position: &add-slide {x: 54, y: 337}}
 - assert_deckcraft_slide: {count: 2, selected: 2}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - press: {key: Control+z, macos_key: Meta+z}

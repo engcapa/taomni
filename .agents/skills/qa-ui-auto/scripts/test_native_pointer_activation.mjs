@@ -92,7 +92,7 @@ test("prevented pointerdown suppresses compatibility mouse events and retains cl
   const target = element(null, (event) => { if (event.type === "pointerdown") event.preventDefault(); });
   await click(() => target);
   assert.deepEqual(types(target).filter((type) => type !== "mouseover" && type !== "mousemove"),
-    ["pointermove", "pointerdown", "pointerup", "click"]);
+    ["pointerover", "pointermove", "pointerdown", "pointerup", "click"]);
   assert.equal(target.focused, false);
 });
 
@@ -147,4 +147,18 @@ test("a throwing application handler releases capture and restores native method
   });
   await assert.rejects(dispatchCaptured(dragActions, () => {}, modifiers, origin, () => handle), /application failure/);
   assert.deepEqual(Object.getOwnPropertyDescriptors(CapturingElement.prototype), original);
+});
+
+test("moving across a toolbar edge emits one pointer transition per target", async () => {
+  const edge = element();
+  const bar = element();
+  await dispatch([{ type: "pointer", actions: [1, 2, 20].map(x => ({
+    type: "pointerMove", x, y: 1,
+  })) }], () => {}, modifiers, origin, x => x < 10 ? edge : bar);
+  const boundary = node => node.events.filter(event => ["pointerover", "pointerout"].includes(event.type));
+  assert.deepEqual(boundary(edge).map(event => event.type), ["pointerover", "pointerout"]);
+  assert.equal(boundary(edge)[0].relatedTarget, null);
+  assert.equal(boundary(edge)[1].relatedTarget, bar);
+  assert.deepEqual(boundary(bar).map(event => event.type), ["pointerover"]);
+  assert.equal(boundary(bar)[0].relatedTarget, edge);
 });
