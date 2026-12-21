@@ -15,7 +15,9 @@ impl BrowserService {
             return Err(BrowserError::storage("history-unavailable"));
         };
         let generation = inner.working_generation.saturating_add(1);
-        let checkpoint = inner.session.build_working_checkpoint(generation, clean_exit);
+        let checkpoint = inner
+            .session
+            .build_working_checkpoint(generation, clean_exit);
         let outcome = history.save_working(&checkpoint)?;
         match &outcome {
             SaveWorkingOutcome::Saved | SaveWorkingOutcome::Degraded { .. } => {
@@ -72,6 +74,7 @@ impl BrowserService {
                 return;
             }
             inner.generation = new_generation.to_string();
+            inner.open_requests.clear();
             inner.session.invalidate();
             inner.identity.clear_bindings();
             inner.session.groups.clear();
@@ -91,5 +94,4 @@ impl BrowserService {
             let _ = manager.on_network_changed();
         }
     }
-
 }

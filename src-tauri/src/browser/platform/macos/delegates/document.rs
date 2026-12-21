@@ -1,6 +1,7 @@
 //! WKWebView document identity, quarantine and observable state.
 
 use super::super::super::decide;
+use super::super::super::navigation::is_invalid_top_level_document;
 use super::super::PlatformInner;
 use super::super::state;
 use super::webview_url;
@@ -12,22 +13,66 @@ pub(super) fn current_view(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebVi
     state::with_view(inner.id, tab, |entry| std::ptr::eq(&*entry.webview, view)).unwrap_or(false)
 }
 
+/// Origin-view validation for callbacks: retired (different view), crashed or
+/// quarantined views never mutate or emit for the successor tab. Returns the
+/// current Core-issued view epoch.
+pub(super) fn live_epoch(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebView) -> Option<u64> {
+    state::with_view(inner.id, tab, |entry| {
+        if !std::ptr::eq(&*entry.webview, view)
+            || entry.runtime.crashed
+            || entry.runtime.document_guard.quarantined()
+        {
+            return None;
+        }
+        Some(entry.runtime.view_epoch)
+    })
+    .flatten()
+}
+
+/// Live origin view with an admitted current document/navigation identity.
+pub(super) fn live_document_epoch(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    view: &WKWebView,
+) -> Option<u64> {
+    state::with_view(inner.id, tab, |entry| {
+        if !std::ptr::eq(&*entry.webview, view)
+            || entry.runtime.crashed
+            || entry.runtime.document_guard.quarantined()
+        {
+            return None;
+        }
+        entry
+            .runtime
+            .navigation
+            .document_epoch(entry.runtime.view_epoch)
+    })
+    .flatten()
+}
+
 pub(super) fn reject_document(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebView, uri: &str) {
-    let token = state::with_view(inner.id, tab, |entry| {
+    let rejected = state::with_view(inner.id, tab, |entry| {
         if !std::ptr::eq(&*entry.webview, view) {
             return None;
         }
-        entry.runtime.document_guard.reject(uri)
+        entry
+            .runtime
+            .document_guard
+            .reject(uri)
+            .map(|token| (token, entry.runtime.view_epoch))
     })
     .flatten();
-    if let Some(token) = token {
+    if let Some((token, view_epoch)) = rejected {
         unsafe {
             view.setHidden(true);
         }
-        inner.emit(DriverEvent::DocumentRejected {
-            tab_id: tab.to_string(),
-            token,
-        });
+        inner.emit_view(
+            view_epoch,
+            DriverEvent::DocumentRejected {
+                tab_id: tab.to_string(),
+                token,
+            },
+        );
         unsafe {
             view.stopLoading();
         }
@@ -35,19 +80,18 @@ pub(super) fn reject_document(inner: &Arc<PlatformInner>, tab: &str, view: &WKWe
 }
 
 pub(super) fn emit_history(inner: &Arc<PlatformInner>, tab: &str, webview: &WKWebView) {
-    if !state::with_view(inner.id, tab, |entry| {
-        std::ptr::eq(&*entry.webview, webview) && !entry.runtime.document_guard.quarantined()
-    })
-    .unwrap_or(false)
-    {
+    let Some(view_epoch) = live_document_epoch(inner, tab, webview) else {
         return;
-    }
+    };
     let (back, forward) = unsafe { (webview.canGoBack(), webview.canGoForward()) };
-    inner.emit(DriverEvent::HistoryChanged {
-        tab_id: tab.to_string(),
-        can_go_back: back,
-        can_go_forward: forward,
-    });
+    inner.emit_view(
+        view_epoch,
+        DriverEvent::HistoryChanged {
+            tab_id: tab.to_string(),
+            can_go_back: back,
+            can_go_forward: forward,
+        },
+    );
 }
 
 pub(super) fn emit_title(inner: &Arc<PlatformInner>, tab: &str, webview: &WKWebView) {
@@ -59,21 +103,28 @@ pub(super) fn emit_title(inner: &Arc<PlatformInner>, tab: &str, webview: &WKWebV
     };
     let changed = state::with_view(inner.id, tab, |entry| {
         if !std::ptr::eq(&*entry.webview, webview)
+            || entry.runtime.crashed
             || entry.runtime.document_guard.quarantined()
             || entry.runtime.last_title == title
         {
-            false
-        } else {
-            entry.runtime.last_title = title.clone();
-            true
+            return None;
         }
+        let epoch = entry
+            .runtime
+            .navigation
+            .document_epoch(entry.runtime.view_epoch)?;
+        entry.runtime.last_title = title.clone();
+        Some(epoch)
     })
-    .unwrap_or(false);
-    if changed {
-        inner.emit(DriverEvent::TitleChanged {
-            tab_id: tab.to_string(),
-            title,
-        });
+    .flatten();
+    if let Some(view_epoch) = changed {
+        inner.emit_view(
+            view_epoch,
+            DriverEvent::TitleChanged {
+                tab_id: tab.to_string(),
+                title,
+            },
+        );
     }
 }
 
@@ -81,41 +132,68 @@ pub(super) fn refresh_page(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebVi
     if unsafe { view.isLoading() } {
         return;
     }
-    if !current_view(inner, tab, view) {
+    if live_epoch(inner, tab, view).is_none() {
         return;
     }
     let raw = webview_url(view);
     // Before a native view has loaded anything, WKWebView may expose no URL.
     if raw.is_empty()
         && state::with_view(inner.id, tab, |entry| {
-            entry.runtime.document_guard.initial_blank_allowed()
+            std::ptr::eq(&*entry.webview, view)
+                && !entry.runtime.document_guard.quarantined()
+                && entry.runtime.document_guard.initial_blank_allowed()
         })
         .unwrap_or(false)
     {
         return;
     }
-    let Ok(url) = decide::validate_target_url(&raw) else {
+    // The actual current live top-level document must be validated before
+    // business-event identity/pending gates: an invalid/unsupported document
+    // that WebKit has made current must be quarantined even if KVO/URI identity
+    // does not match an admitted navigation. DocumentGuard preserves the real
+    // initial-blank exemption.
+    let initial_blank_allowed = state::with_view(inner.id, tab, |entry| {
+        std::ptr::eq(&*entry.webview, view)
+            && !entry.runtime.document_guard.quarantined()
+            && entry.runtime.document_guard.initial_blank_allowed()
+    })
+    .unwrap_or(false);
+    if is_invalid_top_level_document(&raw, initial_blank_allowed) {
         reject_document(inner, tab, view, &raw);
         return;
-    };
-    let changed = state::with_view(inner.id, tab, |entry| {
-        if !std::ptr::eq(&*entry.webview, view) || entry.runtime.pending_nav.is_some() {
-            return false;
+    }
+    let uri_key = state::navigation_uri_key(&raw);
+    let decision = state::with_view(inner.id, tab, |entry| -> Option<(u64, String, bool)> {
+        if !std::ptr::eq(&*entry.webview, view)
+            || entry.runtime.crashed
+            || entry.runtime.document_guard.quarantined()
+            || entry.runtime.pending_nav.is_some()
+        {
+            return None;
         }
+        let epoch = entry.runtime.view_epoch;
+        let epoch = entry.runtime.navigation.allow_page_uri(epoch, &uri_key)?;
+        let url = decide::validate_target_url(&raw).ok()?;
         entry.runtime.document_guard.accept_web_document();
         if entry.runtime.uri == url {
-            return false;
+            return Some((epoch, url, false));
         }
         entry.runtime.uri = url.clone();
-        true
-    });
-    if changed == Some(true) {
-        inner.emit(DriverEvent::UriChanged {
-            tab_id: tab.to_string(),
-            url,
-            is_main_frame: true,
-        });
-        emit_history(inner, tab, view);
+        Some((epoch, url, true))
+    })
+    .flatten();
+    if let Some((view_epoch, url, changed)) = decision {
+        if changed {
+            inner.emit_view(
+                view_epoch,
+                DriverEvent::UriChanged {
+                    tab_id: tab.to_string(),
+                    url,
+                    is_main_frame: true,
+                },
+            );
+            emit_history(inner, tab, view);
+        }
+        emit_title(inner, tab, view);
     }
-    emit_title(inner, tab, view);
 }

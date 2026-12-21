@@ -225,7 +225,9 @@ pub(super) fn show_tab_main(
     tab: &str,
 ) -> Result<(), BrowserError> {
     let belongs = state::with_view(inner.id, tab, |entry| {
-        entry.window_label == label && !entry.runtime.crashed
+        entry.window_label == label
+            && !entry.runtime.crashed
+            && !entry.runtime.document_guard.quarantined()
     })
     .unwrap_or(false);
     if !belongs {
@@ -256,7 +258,12 @@ pub(super) fn hide_window_views_main(inner: &Arc<PlatformInner>, label: &str) {
         window.tabs.clone()
     };
     for tab in tabs {
-        state::with_view(inner.id, &tab, |entry| super::view::hide_entry(entry));
+        let handles = state::with_view(inner.id, &tab, |entry| {
+            (entry.controller.clone(), entry.container)
+        });
+        if let Some((controller, container)) = handles {
+            super::view::hide_handles(&controller, container);
+        }
     }
 }
 
@@ -359,19 +366,24 @@ pub(super) fn move_views_main(
         previous.push((tab.clone(), window_label));
     }
     for (tab, old_label) in previous {
-        let moved = state::with_view(inner.id, &tab, |entry| {
-            unsafe { SetParent(entry.container, Some(target_parent)) }
-                .map_err(|_| BrowserError::unavailable("move"))?;
+        let handles = state::with_view(inner.id, &tab, |entry| {
+            (entry.container, entry.controller.clone())
+        });
+        let Some((container, controller)) = handles else {
+            return Err(not_found("tab"));
+        };
+        // Native reparent/visibility calls happen outside the registry borrow
+        // so any synchronous callback cannot re-enter the state RefCell.
+        unsafe { SetParent(container, Some(target_parent)) }
+            .map_err(|_| BrowserError::unavailable("move"))?;
+        let updated = state::with_view(inner.id, &tab, |entry| {
             entry.window_label = target_label.to_string();
             entry.parent = target_parent;
-            super::view::hide_entry(entry);
-            Ok::<(), BrowserError>(())
         });
-        match moved {
-            Some(Ok(())) => {}
-            Some(Err(error)) => return Err(error),
-            None => return Err(not_found("tab")),
+        if updated.is_none() {
+            return Err(not_found("tab"));
         }
+        super::view::hide_handles(&controller, container);
         if let Ok(mut windows) = inner.windows.lock() {
             if let Some(old) = windows.get_mut(&old_label) {
                 old.tabs.retain(|id| id != &tab);
@@ -392,39 +404,41 @@ pub(super) fn move_views_main(
     // Apply the target layout to the hidden moved containers so a later
     // `show_tab` only toggles visibility.
     for tab in tabs {
-        state::with_view(inner.id, tab, |entry| {
+        let target = state::with_view(inner.id, tab, |entry| {
             let bounds = super::view::physical_bounds(inner, target_label, entry.parent);
-            if let Some(bounds) = bounds {
-                unsafe {
-                    let _ = entry.controller.SetBounds(RECT {
-                        left: 0,
-                        top: 0,
-                        right: bounds.2,
-                        bottom: bounds.3,
-                    });
-                }
-                let _ = unsafe {
-                    SetWindowPos(
-                        entry.container,
-                        None,
-                        bounds.0,
-                        bounds.1,
-                        bounds.2,
-                        bounds.3,
-                        SWP_NOACTIVATE | SWP_NOZORDER,
-                    )
-                };
+            bounds.map(|bounds| (entry.controller.clone(), entry.container, bounds))
+        })
+        .flatten();
+        if let Some((controller, container, bounds)) = target {
+            unsafe {
+                let _ = controller.SetBounds(RECT {
+                    left: 0,
+                    top: 0,
+                    right: bounds.2,
+                    bottom: bounds.3,
+                });
+                let _ = SetWindowPos(
+                    container,
+                    None,
+                    bounds.0,
+                    bounds.1,
+                    bounds.2,
+                    bounds.3,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                );
             }
-        });
+        }
     }
     Ok(())
 }
 
 pub(super) fn destroy_view_main(inner: &Arc<PlatformInner>, tab: &str) {
-    super::popup::invalidate(inner, tab);
     let Some(entry) = state::remove_view(inner.id, tab) else {
         return;
     };
+    // The entry is no longer current: completing deferrals/Stop below cannot
+    // re-enter as a live view.
+    super::popup::invalidate(inner, tab);
     let label = entry.window_label.clone();
     super::view::close_entry(entry);
     super::downloads::prune_tab(tab);

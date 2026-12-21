@@ -8,7 +8,7 @@
 //! their GTK work through `run_on_main`, so this registry is only ever touched
 //! on the GTK main thread.
 
-use super::super::decide::effective_layout;
+use super::super::decide::{self, effective_layout};
 use super::super::proxy::AUTH_REALM;
 use super::super::site::SitePaths;
 use super::PlatformInner;
@@ -16,16 +16,19 @@ use super::cookies;
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::{BrowserError, ErrorCode};
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Manager};
 use webkit2gtk::{
     AuthenticationRequestExt, NetworkProxyMode, NetworkProxySettings, TLSErrorsPolicy, WebContext,
-    WebContextExt, WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt,
+    WebContextExt, WebResource, WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt,
     WebsiteDataManagerExtManual, glib,
 };
+
+static NEXT_VIEW_ID: AtomicU64 = AtomicU64::new(1);
 
 thread_local! {
     static REGISTRY: RefCell<HashMap<u64, MainState>> = RefCell::new(HashMap::new());
@@ -88,8 +91,15 @@ pub(super) struct FindState {
 
 /// Per-view runtime shared with the view's signal handlers (main thread only).
 pub(super) struct ViewRuntime {
+    /// Monotonic logical view-instance identity (never a raw GTK address).
+    pub view_id: u64,
     pub window_label: String,
     pub zoom: f64,
+    /// Core-issued view/navigation generation stamped on emitted events.
+    pub view_epoch: u64,
+    /// Admitted document epoch (set by navigation policy/load start; cleared
+    /// when a superseding Core request retires the old document).
+    pub active_epoch: Option<u64>,
     pub title: String,
     pub uri: String,
     pub can_go_back: bool,
@@ -103,14 +113,27 @@ pub(super) struct ViewRuntime {
     /// subsequent generic `load-failed` is suppressed once.
     pub tls_failure_pending: bool,
     pub pending_nav: Option<PendingNav>,
+    /// Top-level resource request methods captured from `resource-load-started`
+    /// and keyed by retained WebResource object identity (never URL equality).
+    pub resource_methods: HashMap<usize, (WebResource, String)>,
+    /// Trusted method for the current top-level navigation (Core pending or
+    /// top-level WebResource request evidence; never borrowed across documents).
+    pub top_method: Option<String>,
+    pub top_method_known: bool,
+    pub top_start_url: Option<String>,
+    pub top_start_gesture: bool,
+    pub top_start_redirect: bool,
     pub find: FindState,
 }
 
 impl ViewRuntime {
-    pub(super) fn new(window_label: &str, zoom: f64) -> Self {
+    pub(super) fn new(window_label: &str, zoom: f64, view_epoch: u64) -> Self {
         Self {
+            view_id: NEXT_VIEW_ID.fetch_add(1, Ordering::SeqCst).max(1),
             window_label: window_label.to_string(),
             zoom,
+            view_epoch,
+            active_epoch: None,
             title: String::new(),
             uri: String::new(),
             can_go_back: false,
@@ -120,6 +143,12 @@ impl ViewRuntime {
             failed_load: false,
             tls_failure_pending: false,
             pending_nav: None,
+            resource_methods: HashMap::new(),
+            top_method: None,
+            top_method_known: false,
+            top_start_url: None,
+            top_start_gesture: false,
+            top_start_redirect: false,
             find: FindState::default(),
         }
     }
@@ -132,6 +161,9 @@ pub(super) struct ViewEntry {
     /// Flipped before an intentional destruction so the widget's `destroy`
     /// signal handler does not treat it as an unexpected external destroy.
     pub intentional: Rc<std::cell::Cell<bool>>,
+    /// Set before any synchronous native teardown/stop call so every callback
+    /// from this view is ignored immediately without touching the state cell.
+    pub retired: Rc<Cell<bool>>,
 }
 
 impl ViewEntry {
@@ -146,6 +178,56 @@ impl ViewEntry {
     pub(super) fn window_label(&self) -> String {
         self.runtime.borrow().window_label.clone()
     }
+
+    pub(super) fn retire(&self) {
+        self.retired.set(true);
+    }
+}
+
+/// Live-view gate for callbacks. Retired/quarantined/crashed views are ignored
+/// before any runtime borrow so synchronous teardown cannot re-enter a
+/// borrowed `RefCell`.
+pub(super) fn live_epoch(
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+) -> Option<u64> {
+    if retired.get() {
+        return None;
+    }
+    let state = runtime.borrow();
+    if state.crashed || state.document_guard.quarantined() {
+        return None;
+    }
+    Some(state.view_epoch)
+}
+
+/// Alias for view-level events (process termination) that do not require an
+/// admitted document.
+pub(super) fn live_view_epoch(
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+) -> Option<u64> {
+    live_epoch(runtime, retired)
+}
+
+/// Document callbacks require the current view epoch to have admitted a
+/// navigation/document; superseding requests clear `active_epoch` first.
+pub(super) fn live_document_epoch(
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+) -> Option<u64> {
+    if retired.get() {
+        return None;
+    }
+    let state = runtime.borrow();
+    if state.crashed || state.document_guard.quarantined() {
+        return None;
+    }
+    (state.active_epoch == Some(state.view_epoch)).then_some(state.view_epoch)
+}
+
+pub(super) fn navigation_uri_key(raw: &str) -> String {
+    decide::validate_target_url(raw).unwrap_or_else(|_| raw.trim().to_string())
 }
 
 pub(super) struct MainState {
@@ -183,6 +265,7 @@ impl MainState {
         let mut removed = Vec::new();
         for tab in &window.tabs {
             if let Some(entry) = self.views.remove(tab) {
+                entry.retire();
                 removed.push(entry);
             }
         }
@@ -211,6 +294,7 @@ impl MainState {
             return None;
         }
         let entry = self.views.remove(tab_id)?;
+        entry.retire();
         if let Ok(mut keys) = inner.view_keys.lock() {
             keys.remove(&(view.as_ptr() as usize));
         }
@@ -516,6 +600,7 @@ pub(super) fn site_paths(inner: &Arc<PlatformInner>) -> SitePaths {
 /// stop every view and terminate its web process so timers, fetches and
 /// WebSockets stop immediately. Idempotent; `set_proxy` clears the flag.
 pub(super) fn block_network_on_main(inner: &Arc<PlatformInner>, sink_url: &str) {
+    super::view::cancel_pending_downloads();
     let views: Vec<WebView> = with_state(inner.id, |state| {
         state.network_blocked = true;
         if let Some(context) = state.context.as_ref() {
@@ -574,9 +659,14 @@ pub(super) fn drop_context_if_idle(inner: &Arc<PlatformInner>) -> bool {
     })
 }
 
-/// Emit an event through Core's sink if attached. Never panics on a sink error.
+/// Emit an unscoped event (engine-wide notices such as download evidence).
 pub(super) fn emit_event(inner: &Arc<PlatformInner>, event: DriverEvent) {
     inner.emit(event);
+}
+
+/// Emit a callback stamped with the originating view's Core epoch.
+pub(super) fn emit_view_event(inner: &Arc<PlatformInner>, view_epoch: u64, event: DriverEvent) {
+    inner.emit_view(view_epoch, event);
 }
 
 /// Authentication handler for WebKit's `authenticate` signal.
@@ -589,6 +679,7 @@ pub(super) fn emit_event(inner: &Arc<PlatformInner>, event: DriverEvent) {
 pub(super) fn handle_authenticate(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
+    view_epoch: u64,
     request: &webkit2gtk::AuthenticationRequest,
 ) -> bool {
     if request.is_for_proxy() {
@@ -615,8 +706,9 @@ pub(super) fn handle_authenticate(
             }
         }
         request.cancel();
-        emit_event(
+        emit_view_event(
             inner,
+            view_epoch,
             DriverEvent::PermissionDenied {
                 tab_id: tab_id.to_string(),
                 kind: "proxy-authentication".into(),
@@ -625,8 +717,9 @@ pub(super) fn handle_authenticate(
         return true;
     }
     request.cancel();
-    emit_event(
+    emit_view_event(
         inner,
+        view_epoch,
         DriverEvent::PermissionDenied {
             tab_id: tab_id.to_string(),
             kind: "authentication".into(),

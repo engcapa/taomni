@@ -277,6 +277,9 @@ mod mock {
         pub report_held: Mutex<bool>,
         /// Injected failure for the next `move_views` call.
         pub move_error: Mutex<Option<BrowserError>>,
+        /// Injected failure for the next token-matched rejected-view destroy
+        /// (simulates a UI-thread dispatch timeout leaving the view in place).
+        pub destroy_error: Mutex<Option<BrowserError>>,
         pub leave_supported: Mutex<bool>,
         pub leave_blocked: Mutex<Vec<LeaveItem>>,
         /// Loaded tabs the fake driver could not verify (timeout/missing view).
@@ -293,6 +296,7 @@ mod mock {
                 rejected: Mutex::new(std::collections::HashMap::new()),
                 report_held: Mutex::new(true),
                 move_error: Mutex::new(None),
+                destroy_error: Mutex::new(None),
                 leave_supported: Mutex::new(true),
                 leave_blocked: Mutex::new(Vec::new()),
                 leave_unknown: Mutex::new(Vec::new()),
@@ -308,6 +312,11 @@ mod mock {
 
         pub(crate) fn fail_next_move(&self, detail: &str) {
             *self.move_error.lock().unwrap() =
+                Some(BrowserError::new(ErrorCode::Unavailable, true).detail(detail));
+        }
+
+        pub(crate) fn fail_next_destroy(&self, detail: &str) {
+            *self.destroy_error.lock().unwrap() =
                 Some(BrowserError::new(ErrorCode::Unavailable, true).detail(detail));
         }
 
@@ -380,6 +389,9 @@ mod mock {
         fn destroy_rejected_view(&self, tab_id: &str, token: u64) -> Result<bool, BrowserError> {
             if self.rejected.lock().unwrap().get(tab_id).copied() != Some(token) {
                 return Ok(false);
+            }
+            if let Some(error) = self.destroy_error.lock().unwrap().take() {
+                return Err(error);
             }
             self.destroy_view(tab_id);
             Ok(true)

@@ -59,6 +59,14 @@ fn rebind_grant(
 }
 
 impl BrowserService {
+    /// Narrow lifecycle hook for a destroyed caller window: drop replay
+    /// entries attributed to that caller label without touching browser
+    /// session groups, leases, tabs or target-window cleanup.
+    pub(crate) fn invalidate_open_request_caller(&self, caller: &str) {
+        let mut inner = self.lock();
+        inner.open_requests.retain(|record| record.caller != caller);
+    }
+
     /// Open-browser target selection (design §1/§4.2, contract §2).
     pub(crate) fn request_open(
         self: &Arc<Self>,
@@ -83,7 +91,7 @@ impl BrowserService {
         if request.source.trim().is_empty() || request.source.len() > 128 {
             return Err(policy("source"));
         }
-        let local = self.local_service();
+        let fingerprint = super::service::OpenRequestFingerprint::from_resource(&request.resource);
         let operation_id = new_id("op");
         let result = {
             let mut inner = self.lock();
@@ -93,17 +101,35 @@ impl BrowserService {
             if inner.exiting {
                 return Err(BrowserError::unavailable("exiting"));
             }
+            // Drop cached results from another profile generation defensively;
+            // generation invalidation also clears the list.
+            let generation = inner.generation.clone();
+            inner
+                .open_requests
+                .retain(|record| record.generation == generation);
+            // Check the caller-bound replay cache before inspecting the grant,
+            // in the same lock as routing: concurrent retries cannot race the
+            // one-time attachment handoff. Only an identical payload may
+            // replay; a conflicting request id is rejected without touching
+            // any grant or browser state.
             if let Some(cached) = inner
                 .open_requests
                 .iter()
-                .find(|(window, id, _)| window == caller && id == &request_id)
-                .map(|(_, _, result)| result.clone())
+                .find(|record| record.caller == caller && record.request_id == request_id)
             {
-                return Ok(cached);
+                if cached.source == request.source && cached.resource == fingerprint {
+                    return Ok(cached.result.clone());
+                }
+                return Err(policy("request-conflict"));
             }
-            // Check the caller-bound replay cache before inspecting the grant,
-            // in the same lock as routing: concurrent retries cannot race
-            // the one-time attachment handoff.
+            let local = match inner.local.as_ref() {
+                Some(local) => local.clone(),
+                None => {
+                    let local = Arc::new(LocalService::new(self.paths.clone()));
+                    inner.local = Some(local.clone());
+                    local
+                }
+            };
             let resource = match &request.resource {
                 OpenResource::Home if caller.starts_with("plugin-") => {
                     return Err(policy("untrusted-window"));
@@ -146,7 +172,7 @@ impl BrowserService {
                 .filter(|group| group.kind == GroupKind::Detached && !group.tabs.is_empty())
                 .max_by_key(|group| group.created_seq)
                 .map(|group| group.window_label.clone());
-            let result = self.plan_and_apply_open(
+            let (result, target_window) = self.plan_and_apply_open(
                 &mut inner,
                 caller,
                 &request_id,
@@ -156,9 +182,15 @@ impl BrowserService {
                 latest_detached,
                 &local,
             )?;
-            inner
-                .open_requests
-                .push((caller.to_string(), request_id.clone(), result.clone()));
+            inner.open_requests.push(super::service::OpenRequestRecord {
+                caller: caller.to_string(),
+                request_id: request_id.clone(),
+                generation,
+                source: request.source.clone(),
+                resource: fingerprint,
+                target_window,
+                result: result.clone(),
+            });
             if inner.open_requests.len() > 64 {
                 inner.open_requests.remove(0);
             }
@@ -197,7 +229,7 @@ impl BrowserService {
         main_has_tabs: bool,
         latest_detached: Option<String>,
         local: &Arc<LocalService>,
-    ) -> Result<BrowserOpenResult, BrowserError> {
+    ) -> Result<(BrowserOpenResult, String), BrowserError> {
         // Reuse an existing local tab first.
         let existing_local: Option<(String, String, LocalGrantSummary)> = match resource {
             PlannedResource::Local { summary, .. } => inner
@@ -258,11 +290,14 @@ impl BrowserService {
                     mode: mode.into(),
                 },
             );
-            return Ok(BrowserOpenResult {
-                operation_id: operation_id.to_string(),
-                disposition,
-                tab_id: Some(tab_id),
-            });
+            return Ok((
+                BrowserOpenResult {
+                    operation_id: operation_id.to_string(),
+                    disposition,
+                    tab_id: Some(tab_id),
+                },
+                window,
+            ));
         }
 
         // Target window selection: main when it has tabs; else latest detached
@@ -478,10 +513,13 @@ impl BrowserService {
             }
         }
         let _ = target_is_new;
-        Ok(BrowserOpenResult {
-            operation_id: operation_id.to_string(),
-            disposition,
-            tab_id,
-        })
+        Ok((
+            BrowserOpenResult {
+                operation_id: operation_id.to_string(),
+                disposition,
+                tab_id,
+            },
+            target_window,
+        ))
     }
 }

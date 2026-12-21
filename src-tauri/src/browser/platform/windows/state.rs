@@ -6,12 +6,16 @@
 //! never crosses a callback boundary.
 
 use super::super::decide::WindowLayout;
+use super::super::navigation::NavigationGate;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2, ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2Find,
 };
 use windows::Win32::Foundation::HWND;
+
+static NEXT_VIEW_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone)]
 pub(super) struct PendingNav {
@@ -22,8 +26,14 @@ pub(super) struct PendingNav {
 }
 
 pub(super) struct ViewRuntime {
+    /// Monotonic logical view-instance identity (never a raw COM address).
+    pub view_id: u64,
     pub crashed: bool,
     pub document_guard: crate::browser::driver::DocumentGuard,
+    /// Core-issued generation for the current view/navigation request.
+    pub view_epoch: u64,
+    /// Admitted native navigation identity bound to the current view epoch.
+    pub navigation: NavigationGate,
     pub document: u64,
     /// Only the fresh popup controller's first top-level document can supply
     /// its original method. Never infer it from another request in the tab.
@@ -38,10 +48,18 @@ pub(super) struct ViewRuntime {
 }
 
 impl ViewRuntime {
-    pub fn new(zoom: f64) -> Self {
+    pub fn supersede_view_epoch(&mut self, view_epoch: u64) {
+        self.navigation.supersede(view_epoch);
+        self.view_epoch = view_epoch;
+    }
+
+    pub fn new(zoom: f64, view_epoch: u64) -> Self {
         Self {
+            view_id: NEXT_VIEW_ID.fetch_add(1, Ordering::SeqCst).max(1),
             crashed: false,
             document_guard: Default::default(),
+            view_epoch,
+            navigation: NavigationGate::new(view_epoch),
             document: 0,
             popup_document: None,
             popup_times: Default::default(),

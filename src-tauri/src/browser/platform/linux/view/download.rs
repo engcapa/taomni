@@ -24,10 +24,11 @@
 //! logged or emitted.
 
 use super::super::super::decide;
+use super::super::super::navigation::ViewOrigin;
 use super::super::PlatformDriver;
 use super::super::PlatformInner;
 use super::super::run_on_main;
-use super::super::state::emit_event;
+use super::super::state::{self, emit_view_event};
 use crate::browser::download::classify::{self, InterceptionDecision, InterceptionFacts};
 use crate::browser::download::engine;
 use crate::browser::driver::DriverEvent;
@@ -57,6 +58,10 @@ thread_local! {
     /// holds the WebKit `Download` handle so Core can query progress and abort
     /// from any thread through the `PlatformDriver` engine methods.
     static ENGINE_DOWNLOADS: RefCell<HashMap<String, EngineEntry>> = RefCell::new(HashMap::new());
+    /// Unaccepted download probes whose originating view/epoch must remain
+    /// valid until the first offer/rejection decision.
+    static PENDING_PROBES: RefCell<Vec<std::rc::Weak<RefCell<ProbeState>>>> =
+        RefCell::new(Vec::new());
 }
 
 struct EngineEntry {
@@ -192,17 +197,46 @@ pub(crate) fn connect_download_handler(context: &WebContext, inner: &Arc<Platfor
     });
 }
 
-fn resolve_tab_id(inner: &Arc<PlatformInner>, download: &Download) -> Option<String> {
-    let web_view_key = download.web_view().map(|view| view.as_ptr() as usize);
-    web_view_key
-        .and_then(|key| {
-            inner
-                .view_keys
-                .lock()
-                .ok()
-                .and_then(|keys| keys.get(&key).cloned())
+fn resolve_origin(inner: &Arc<PlatformInner>, download: &Download) -> Option<(String, ViewOrigin)> {
+    let pointer = download.web_view()?.as_ptr() as usize;
+    state::with_state(inner.id, |state| {
+        state.views.iter().find_map(|(tab_id, entry)| {
+            if entry.view.as_ptr() as usize != pointer || entry.retired.get() {
+                return None;
+            }
+            let runtime = entry.runtime();
+            if runtime.crashed || runtime.document_guard.quarantined() {
+                return None;
+            }
+            if runtime.active_epoch != Some(runtime.view_epoch) {
+                return None;
+            }
+            Some((
+                tab_id.clone(),
+                ViewOrigin::new(runtime.view_id, runtime.view_epoch, None),
+            ))
         })
-        .or_else(|| inner.last_active_tab())
+    })
+}
+
+/// WebKitGTK exposes no per-navigation identifier. Linux intake therefore
+/// binds the exact logical view instance, Core epoch and current top-level
+/// active document epoch; a same-view page navigation that reuses the same
+/// Core epoch cannot be distinguished natively (recorded limitation).
+fn origin_valid(inner: &Arc<PlatformInner>, tab_id: &str, origin: &ViewOrigin) -> bool {
+    state::with_state(inner.id, |state| {
+        let Some(entry) = state.views.get(tab_id) else {
+            return false;
+        };
+        if entry.retired.get() {
+            return false;
+        }
+        let runtime = entry.runtime();
+        let live = !runtime.crashed
+            && !runtime.document_guard.quarantined()
+            && runtime.active_epoch == Some(runtime.view_epoch);
+        origin.matches(Some(runtime.view_id), live, Some(runtime.view_epoch), None)
+    })
 }
 
 fn request_has_credentials(request: Option<&URIRequest>) -> bool {
@@ -304,6 +338,7 @@ struct ProbeState {
     download: Download,
     transfer_id: String,
     tab_id: String,
+    origin: ViewOrigin,
     request_url: String,
     method: Option<String>,
     request_has_credentials: bool,
@@ -316,6 +351,12 @@ struct ProbeState {
 }
 
 fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, download: &Download) {
+    // Bind to the actual initiating native view/epoch before creating a temp
+    // capture or any event. Missing/retired/quarantined views fail closed.
+    let Some((tab_id, origin)) = resolve_origin(inner, download) else {
+        download.cancel();
+        return;
+    };
     // Never let the engine write into its default Downloads directory: point
     // it at an app-private temp file before any decision is made.
     let transfer_id = uuid::Uuid::new_v4().to_string();
@@ -323,23 +364,22 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
         Ok(path) => path,
         Err(_) => {
             download.cancel();
-            if let Some(tab_id) = resolve_tab_id(inner, download) {
-                let request = download.request();
-                let raw = request
-                    .as_ref()
-                    .and_then(|request| request.uri())
-                    .map(|value| value.to_string())
-                    .unwrap_or_default();
-                if let Ok(url) = decide::validate_target_url(&raw) {
-                    emit_event(
-                        inner,
-                        DriverEvent::DownloadRejected {
-                            tab_id,
-                            url,
-                            reason: "engine-unavailable".into(),
-                        },
-                    );
-                }
+            let request = download.request();
+            let raw = request
+                .as_ref()
+                .and_then(|request| request.uri())
+                .map(|value| value.to_string())
+                .unwrap_or_default();
+            if let Ok(url) = decide::validate_target_url(&raw) {
+                emit_view_event(
+                    inner,
+                    origin.epoch,
+                    DriverEvent::DownloadRejected {
+                        tab_id,
+                        url,
+                        reason: "engine-unavailable".into(),
+                    },
+                );
             }
             return;
         }
@@ -360,10 +400,6 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
     download.set_allow_overwrite(true);
     download.set_destination(&temp_text);
 
-    let Some(tab_id) = resolve_tab_id(inner, download) else {
-        registry_cancel(&transfer_id);
-        return;
-    };
     let request = download.request();
     let raw_uri = request
         .as_ref()
@@ -375,13 +411,16 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
         // was already redirected to the private temp, so nothing user-visible
         // can be written by this probe.
         registry_cancel(&transfer_id);
-        emit_event(
-            inner,
-            DriverEvent::PermissionDenied {
-                tab_id,
-                kind: "download".into(),
-            },
-        );
+        if origin_valid(inner, &tab_id, &origin) {
+            emit_view_event(
+                inner,
+                origin.epoch,
+                DriverEvent::PermissionDenied {
+                    tab_id,
+                    kind: "download".into(),
+                },
+            );
+        }
         return;
     };
     let method = request
@@ -394,6 +433,7 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
         download: download.clone(),
         transfer_id,
         tab_id,
+        origin,
         request_url,
         method,
         request_has_credentials: request_has_credentials(request.as_ref()),
@@ -403,6 +443,11 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
         decided: false,
         started: Instant::now(),
     }));
+    PENDING_PROBES.with(|probes| {
+        let mut probes = probes.borrow_mut();
+        probes.retain(|probe| probe.strong_count() > 0);
+        probes.push(Rc::downgrade(&pending));
+    });
     let first = Rc::clone(&pending);
     if tick_probe(&first) == ControlFlow::Break {
         return;
@@ -437,6 +482,19 @@ fn tick_probe(pending: &Rc<RefCell<ProbeState>>) -> ControlFlow {
         )
     };
     if decided {
+        return ControlFlow::Break;
+    }
+    let stale_transfer = {
+        let state = pending.borrow();
+        if origin_valid(&state.inner, &state.tab_id, &state.origin) {
+            None
+        } else {
+            Some(state.transfer_id.clone())
+        }
+    };
+    if let Some(transfer_id) = stale_transfer {
+        pending.borrow_mut().decided = true;
+        registry_cancel(&transfer_id);
         return ControlFlow::Break;
     }
     if let Some(meta) = meta {
@@ -535,7 +593,7 @@ fn act_on_decision(
     meta: &ResponseMeta,
     decision: InterceptionDecision,
 ) {
-    let (inner, transfer_id, tab_id, request_url, method) = {
+    let (inner, transfer_id, tab_id, origin, request_url, method) = {
         let mut state = pending.borrow_mut();
         if state.decided {
             return;
@@ -545,17 +603,23 @@ fn act_on_decision(
             Arc::clone(&state.inner),
             state.transfer_id.clone(),
             state.tab_id.clone(),
+            state.origin.clone(),
             state.request_url.clone(),
             state.method.clone(),
         )
     };
+    if !origin_valid(&inner, &tab_id, &origin) {
+        registry_cancel(&transfer_id);
+        return;
+    }
     match decision {
         InterceptionDecision::ManagedGet => {
             // The engine transfer is stopped and its private temp removed
             // before Core's independent client re-issues the GET.
             registry_cancel(&transfer_id);
-            emit_event(
+            emit_view_event(
                 &inner,
+                origin.epoch,
                 DriverEvent::DownloadRequested {
                     tab_id,
                     url: request_url.clone(),
@@ -581,8 +645,9 @@ fn act_on_decision(
             // Keep the engine request running into the private temp; emit the
             // opaque capture for Core's offer. The method is recorded as
             // observed (`UNKNOWN` when absent) and is never rewritten.
-            emit_event(
+            emit_view_event(
                 &inner,
+                origin.epoch,
                 DriverEvent::DownloadRequested {
                     tab_id,
                     url: request_url.clone(),
@@ -605,8 +670,9 @@ fn act_on_decision(
         }
         InterceptionDecision::Reject { reason } => {
             registry_cancel(&transfer_id);
-            emit_event(
+            emit_view_event(
                 &inner,
+                origin.epoch,
                 DriverEvent::DownloadRejected {
                     tab_id,
                     url: request_url,
@@ -622,7 +688,7 @@ fn act_on_decision(
 }
 
 fn reject_pending(pending: &Rc<RefCell<ProbeState>>, reason: &'static str) {
-    let (inner, transfer_id, tab_id, request_url) = {
+    let (inner, transfer_id, tab_id, origin, request_url) = {
         let mut state = pending.borrow_mut();
         if state.decided {
             return;
@@ -632,18 +698,48 @@ fn reject_pending(pending: &Rc<RefCell<ProbeState>>, reason: &'static str) {
             Arc::clone(&state.inner),
             state.transfer_id.clone(),
             state.tab_id.clone(),
+            state.origin.clone(),
             state.request_url.clone(),
         )
     };
     registry_cancel(&transfer_id);
-    emit_event(
-        &inner,
-        DriverEvent::DownloadRejected {
-            tab_id,
-            url: request_url,
-            reason: reason.to_string(),
-        },
-    );
+    if origin_valid(&inner, &tab_id, &origin) {
+        emit_view_event(
+            &inner,
+            origin.epoch,
+            DriverEvent::DownloadRejected {
+                tab_id,
+                url: request_url,
+                reason: reason.to_string(),
+            },
+        );
+    }
+}
+
+/// Cancel all unaccepted pending probes (network block / teardown) and remove
+/// their private temps. Established accepted engine captures are not touched.
+pub(crate) fn cancel_pending_downloads() {
+    let probes: Vec<Rc<RefCell<ProbeState>>> = PENDING_PROBES.with(|probes| {
+        probes
+            .borrow_mut()
+            .drain(..)
+            .filter_map(|probe| probe.upgrade())
+            .collect()
+    });
+    for probe in probes {
+        let transfer_id = {
+            let mut state = probe.borrow_mut();
+            if state.decided {
+                None
+            } else {
+                state.decided = true;
+                Some(state.transfer_id.clone())
+            }
+        };
+        if let Some(transfer_id) = transfer_id {
+            registry_cancel(&transfer_id);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

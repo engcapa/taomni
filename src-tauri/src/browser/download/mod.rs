@@ -147,6 +147,21 @@ impl DownloadManager {
 
     /// Current snapshot. Expired offers (and their decisions) are removed and
     /// reported as `removedOfferId` deltas before the snapshot is returned.
+    /// Whether an engine-managed transfer id already belongs to an offer or
+    /// task. Used to avoid cancelling an accepted transfer when a duplicate or
+    /// stale Core event is discarded.
+    pub(crate) fn engine_transfer_known(&self, transfer_id: &str) -> bool {
+        let state = self.inner.lock_state();
+        state
+            .offers
+            .iter()
+            .any(|entry| entry.prepared.engine_transfer_id.as_deref() == Some(transfer_id))
+            || state
+                .tasks
+                .iter()
+                .any(|entry| entry.record.engine_transfer_id.as_deref() == Some(transfer_id))
+    }
+
     pub fn snapshot(&self) -> (Vec<DownloadTask>, Vec<DownloadOffer>, Vec<DownloadDecision>) {
         let _ = offers::prune_expired(&self.inner);
         let state = self.inner.lock_state();

@@ -101,12 +101,14 @@ pub(crate) fn load_tab_view_traced(
     let Some((group_index, tab_index)) = inner.session.locate_tab(tab_id) else {
         return false;
     };
-    let url = {
-        let tab = &inner.session.groups[group_index].tabs[tab_index];
-        tab.pending_url
+    let (url, view_epoch) = {
+        let tab = &mut inner.session.groups[group_index].tabs[tab_index];
+        let url = tab
+            .pending_url
             .clone()
             .or_else(|| tab.committed_url.clone())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        (url, tab.request_view_epoch())
     };
     #[cfg(test)]
     let nav_id = inner.session.groups[group_index].tabs[tab_index].nav_id;
@@ -132,6 +134,13 @@ pub(crate) fn load_tab_view_traced(
     if let Some(error) = inner.session.load_schedule.test_fail_next.take() {
         return mark_load_failed(inner, tab_id, error);
     }
+    #[cfg(test)]
+    if inner.session.load_schedule.test_ensure_success {
+        if let Some(tab) = inner.session.tab_mut(tab_id) {
+            tab.view_ready = true;
+        }
+        return true;
+    }
     let Some(app) = app else {
         return true;
     };
@@ -150,6 +159,7 @@ pub(crate) fn load_tab_view_traced(
         window_label,
         url,
         zoom,
+        view_epoch,
     };
     match driver.ensure_view(app, spec) {
         Ok(()) => {
@@ -182,7 +192,8 @@ pub(crate) fn record_closed(inner: &mut Inner, tab: &TabState) {
     }
     if let Some(CheckpointTab::Web { url, title, .. }) = checkpoint_tab(tab) {
         if let Some(history) = inner.history.as_mut() {
-            let _ = history.record_closed(&url, &title, tab.pinned, tab.zoom, super::store::now_ms());
+            let _ =
+                history.record_closed(&url, &title, tab.pinned, tab.zoom, super::store::now_ms());
         }
     }
 }

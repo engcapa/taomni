@@ -3,10 +3,12 @@
 
 use super::super::super::decide::{self, NewWindowAction, NewWindowVerdict, WindowNavType};
 use super::super::PlatformInner;
-use super::super::state::{ViewRuntime, emit_event, with_state};
+use super::super::state::{
+    ViewRuntime, emit_view_event, live_document_epoch, live_view_epoch, with_state,
+};
 use crate::browser::driver::DriverEvent;
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use webkit2gtk::*;
@@ -15,11 +17,21 @@ use webkit2gtk::*;
 // New windows
 // ---------------------------------------------------------------------------
 
-pub(super) fn connect_create(web_view: &WebView, inner: &Arc<PlatformInner>, tab_id: &str) {
+pub(super) fn connect_create(
+    web_view: &WebView,
+    inner: &Arc<PlatformInner>,
+    tab_id: &str,
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+) {
     let inner = inner.clone();
     let tab_id = tab_id.to_string();
+    let runtime = runtime.clone();
+    let retired = retired.clone();
     web_view.connect_create(move |_view, action| {
-        handle_create(&inner, &tab_id, action);
+        if let Some(view_epoch) = live_document_epoch(&runtime, &retired) {
+            handle_create(&inner, &tab_id, action, view_epoch);
+        }
         None
     });
 }
@@ -33,7 +45,12 @@ fn navigation_is_redirect(action: &NavigationAction) -> bool {
     unsafe { webkit2gtk::ffi::webkit_navigation_action_is_redirect(action.as_ptr()) != 0 }
 }
 
-fn handle_create(inner: &Arc<PlatformInner>, tab_id: &str, action: &NavigationAction) {
+fn handle_create(
+    inner: &Arc<PlatformInner>,
+    tab_id: &str,
+    action: &NavigationAction,
+    view_epoch: u64,
+) {
     let request = action.request();
     let uri = request
         .as_ref()
@@ -62,8 +79,9 @@ fn handle_create(inner: &Arc<PlatformInner>, tab_id: &str, action: &NavigationAc
             url,
             method,
             user_gesture,
-        } => emit_event(
+        } => emit_view_event(
             inner,
+            view_epoch,
             DriverEvent::NewWindowRequest {
                 tab_id: tab_id.to_string(),
                 url,
@@ -75,15 +93,17 @@ fn handle_create(inner: &Arc<PlatformInner>, tab_id: &str, action: &NavigationAc
                 opener: false,
             },
         ),
-        NewWindowVerdict::External { scheme } => emit_event(
+        NewWindowVerdict::External { scheme } => emit_view_event(
             inner,
+            view_epoch,
             DriverEvent::ExternalProtocol {
                 tab_id: tab_id.to_string(),
                 scheme,
             },
         ),
-        NewWindowVerdict::Blocked { url, reason } => emit_event(
+        NewWindowVerdict::Blocked { url, reason } => emit_view_event(
             inner,
+            view_epoch,
             DriverEvent::NewWindowBlocked {
                 tab_id: tab_id.to_string(),
                 url,
@@ -131,47 +151,76 @@ fn permission_kind(request: &PermissionRequest) -> &'static str {
     "permission"
 }
 
-pub(super) fn connect_permissions(web_view: &WebView, inner: &Arc<PlatformInner>, tab_id: &str) {
+pub(super) fn connect_permissions(
+    web_view: &WebView,
+    inner: &Arc<PlatformInner>,
+    tab_id: &str,
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+) {
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
+        let runtime = runtime.clone();
+        let retired = retired.clone();
         web_view.connect_permission_request(move |_view, request| {
             let kind = permission_kind(request);
             request.deny();
-            emit_event(
-                &inner,
-                DriverEvent::PermissionDenied {
-                    tab_id: tab_id.clone(),
-                    kind: kind.to_string(),
-                },
-            );
+            if let Some(view_epoch) = live_document_epoch(&runtime, &retired) {
+                emit_view_event(
+                    &inner,
+                    view_epoch,
+                    DriverEvent::PermissionDenied {
+                        tab_id: tab_id.clone(),
+                        kind: kind.to_string(),
+                    },
+                );
+            }
             true
         });
     }
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
+        let runtime = runtime.clone();
+        let retired = retired.clone();
         web_view.connect_run_file_chooser(move |_view, request| {
             // File uploads need a real user gesture bound to a system chooser;
             // this first version denies all chooser requests and explains it.
             request.cancel();
-            emit_event(
-                &inner,
-                DriverEvent::PermissionDenied {
-                    tab_id: tab_id.clone(),
-                    kind: "file-chooser".to_string(),
-                },
-            );
+            if let Some(view_epoch) = live_document_epoch(&runtime, &retired) {
+                emit_view_event(
+                    &inner,
+                    view_epoch,
+                    DriverEvent::PermissionDenied {
+                        tab_id: tab_id.clone(),
+                        kind: "file-chooser".to_string(),
+                    },
+                );
+            }
             true
         });
     }
 }
 
-pub(super) fn connect_authenticate(web_view: &WebView, inner: &Arc<PlatformInner>, tab_id: &str) {
+pub(super) fn connect_authenticate(
+    web_view: &WebView,
+    inner: &Arc<PlatformInner>,
+    tab_id: &str,
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+) {
     let inner = inner.clone();
     let tab_id = tab_id.to_string();
+    let runtime = runtime.clone();
+    let retired = retired.clone();
     web_view.connect_authenticate(move |_view, request| {
-        super::super::state::handle_authenticate(&inner, &tab_id, request)
+        if let Some(view_epoch) = live_document_epoch(&runtime, &retired) {
+            super::super::state::handle_authenticate(&inner, &tab_id, view_epoch, request)
+        } else {
+            request.cancel();
+            true
+        }
     });
 }
 
@@ -202,22 +251,28 @@ pub(super) fn connect_termination(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
     intentional: &Rc<std::cell::Cell<bool>>,
 ) {
     let inner = inner.clone();
     let tab_id = tab_id.to_string();
     let runtime = runtime.clone();
+    let retired = retired.clone();
     let intentional = intentional.clone();
     web_view.connect_web_process_terminated(move |_view, reason| {
-        if intentional.get() {
+        if intentional.get() || retired.get() {
             return;
         }
+        let Some(view_epoch) = live_view_epoch(&runtime, &retired) else {
+            return;
+        };
         match reason {
             WebProcessTerminationReason::Crashed
             | WebProcessTerminationReason::ExceededMemoryLimit => {
                 runtime.borrow_mut().crashed = true;
-                emit_event(
+                emit_view_event(
                     &inner,
+                    view_epoch,
                     DriverEvent::ProcessTerminated {
                         tab_id: tab_id.clone(),
                     },
@@ -232,12 +287,16 @@ pub(super) fn connect_destroy(
     web_view: &WebView,
     inner: &Arc<PlatformInner>,
     tab_id: &str,
+    retired: &Rc<Cell<bool>>,
     intentional: &Rc<std::cell::Cell<bool>>,
 ) {
     let inner = inner.clone();
     let tab_id = tab_id.to_string();
+    let retired = retired.clone();
     let intentional = intentional.clone();
     web_view.connect_destroy(move |view| {
+        // Mark retired before any registry mutation or synchronous signal.
+        retired.set(true);
         if intentional.get() {
             return;
         }

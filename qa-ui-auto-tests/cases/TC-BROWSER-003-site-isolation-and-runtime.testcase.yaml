@@ -110,6 +110,12 @@ steps:
 - press: {selector: '[data-testid="browser-address"]', key: Enter}
 - assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
 - assert_no_runtime_errors: null
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/frame'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Frame Host}
+- assert_site_requests: {path: /frame-child, count: 1, timeout_sec: 10}
+- assert_site_requests: {path: /frame-report, count: 1, timeout_sec: 10}
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
@@ -145,6 +151,15 @@ verification:
     - {step: 31, expectation: 'Retrying still reports an error instead of silently bypassing policy.'}
     - {step: 34, expectation: 'A later permitted HTTP navigation commits normally.'}
     results: [27, 28, 29, 31, 34]
+  - id: R4
+    ui_standard: [UI-PAT-14]
+    requirement: A normal page with HTTP, about:blank and srcdoc child frames commits while legal child frame requests succeed and do not pollute top-level attribution.
+    actions: [49, 50]
+    checkpoints:
+    - {step: 51, expectation: 'The frame host document commits with its final title.'}
+    - {step: 52, expectation: 'The legal HTTP child frame request reached the controlled origin.'}
+    - {step: 53, expectation: 'The legal srcdoc child frame report reached the controlled origin.'}
+    results: [51, 52, 53]
   - id: V-02-P1
     ui_standard: [UI-FBK-03]
     requirement: A credential-bearing page link is rejected before any destination request; the original address remains and safe navigation recovers.

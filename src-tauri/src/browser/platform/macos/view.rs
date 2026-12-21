@@ -6,7 +6,8 @@
 //! window's content view and never uses Wry/Tauri's shell WebView, user script
 //! controllers, message handlers or custom scheme handlers.
 
-use super::delegates::{DownloadDelegate, NavigationDelegate, UiDelegate};
+use super::delegates::{DownloadDelegate, NavigationDelegate, UiDelegate, webview_url};
+use super::navigation::{bind_issued_result, load_and_bind};
 use super::state::{self, ViewEntry, ViewRuntime};
 use super::{PlatformInner, not_found, proxy_failed};
 use crate::browser::driver::ViewSpec;
@@ -151,14 +152,6 @@ fn build_webview(
     Ok((webview, navigation, ui, download))
 }
 
-fn load_url(webview: &WKWebView, url: &str) -> Result<(), BrowserError> {
-    let text = NSString::from_str(url);
-    let ns_url = NSURL::URLWithString(&text).ok_or_else(|| BrowserError::unavailable("url"))?;
-    let request = NSURLRequest::requestWithURL(&ns_url);
-    let _ = unsafe { webview.loadRequest(&request) };
-    Ok(())
-}
-
 fn set_zoom_factor(webview: &WKWebView, zoom: f64) {
     unsafe {
         if webview.respondsToSelector(objc2::sel!(setPageZoom:)) {
@@ -195,23 +188,41 @@ pub(super) fn ensure_view_main(
         return Err(not_found("window"));
     }
 
-    if let Some((crashed, window_label)) = state::with_view(inner.id, &tab, |entry| {
-        (entry.runtime.crashed, entry.window_label.clone())
-    }) {
-        if !crashed {
+    if let Some((crashed, quarantined, saturated, window_label, current_epoch)) =
+        state::with_view(inner.id, &tab, |entry| {
+            (
+                entry.runtime.crashed,
+                entry.runtime.document_guard.quarantined(),
+                entry.runtime.navigation.is_saturated(),
+                entry.window_label.clone(),
+                entry.runtime.view_epoch,
+            )
+        })
+    {
+        if spec.view_epoch < current_epoch {
+            return Err(BrowserError::stale_owner("view-epoch"));
+        }
+        if !crashed && !quarantined && !saturated {
             if window_label != label {
                 return Err(BrowserError::stale_owner("tab-window"));
             }
             let target = state::with_view(inner.id, &tab, |entry| {
-                set_zoom_factor(&entry.webview, zoom);
+                let epoch_changed = entry.runtime.view_epoch != spec.view_epoch;
+                if epoch_changed {
+                    entry.supersede_view_epoch(spec.view_epoch);
+                    entry.runtime.pending_nav = None;
+                    entry.runtime.failed_load = false;
+                    entry.runtime.blocked_nav = false;
+                }
                 entry.runtime.zoom = zoom;
-                let same = entry.runtime.uri == url
-                    || entry
-                        .runtime
-                        .pending_nav
-                        .as_ref()
-                        .is_some_and(|pending| pending.uri == url);
-                if !url.trim().is_empty() && !same {
+                let same = !epoch_changed
+                    && (entry.runtime.uri == url
+                        || entry
+                            .runtime
+                            .pending_nav
+                            .as_ref()
+                            .is_some_and(|pending| pending.uri == url));
+                let navigate = if !url.trim().is_empty() && !same {
                     entry.runtime.document_guard.prepare_web();
                     entry.runtime.pending_nav = Some(state::PendingNav {
                         uri: url.clone(),
@@ -220,17 +231,23 @@ pub(super) fn ensure_view_main(
                     });
                     entry.runtime.failed_load = false;
                     entry.runtime.blocked_nav = false;
-                    Some(entry.webview.clone())
+                    true
                 } else {
-                    None
-                }
-            })
-            .flatten();
-            if let Some(webview) = target {
-                load_url(&webview, &url)?;
+                    false
+                };
+                (entry.webview.clone(), navigate)
+            });
+            let Some((webview, navigate)) = target else {
+                return Err(not_found("tab"));
+            };
+            set_zoom_factor(&webview, zoom);
+            if navigate {
+                load_and_bind(inner, &tab, &webview, &url)?;
             }
             return Ok(());
         }
+        // Crashed or quarantined views are never reused in place. Remove the
+        // entry before native teardown so callbacks observe it as retired.
         if let Some(entry) = state::remove_view(inner.id, &tab) {
             destroy_entry(entry);
             inner
@@ -268,7 +285,7 @@ pub(super) fn ensure_view_main(
         navigation_delegate: navigation,
         ui_delegate: ui,
         download_delegate: download,
-        runtime: ViewRuntime::new(zoom),
+        runtime: ViewRuntime::new(zoom, spec.view_epoch),
     };
     entry.observe_page();
     state::insert_view(inner.id, entry);
@@ -292,7 +309,7 @@ pub(super) fn ensure_view_main(
                 user_gesture: false,
             });
         });
-        load_url(&webview, &url)?;
+        load_and_bind(inner, &tab, &webview, &url)?;
     }
     Ok(())
 }
@@ -309,11 +326,36 @@ pub(super) fn navigate_main(
     inner: &Arc<PlatformInner>,
     tab: &str,
     url: &str,
+    view_epoch: u64,
 ) -> Result<(), BrowserError> {
-    let webview = state::with_view(inner.id, tab, |entry| {
+    enum Target {
+        View(Retained<WKWebView>),
+        Rebuild {
+            parent: usize,
+            label: String,
+            zoom: f64,
+        },
+    }
+    let target = state::with_view(inner.id, tab, |entry| -> Result<Target, BrowserError> {
+        if view_epoch < entry.runtime.view_epoch {
+            return Err(BrowserError::stale_owner("view-epoch"));
+        }
         if entry.runtime.crashed {
             return Err(crashed_error());
         }
+        if entry.runtime.document_guard.quarantined() || entry.runtime.navigation.is_saturated() {
+            return Ok(Target::Rebuild {
+                parent: entry.parent,
+                label: entry.window_label.clone(),
+                zoom: entry.runtime.zoom,
+            });
+        }
+        if entry.runtime.view_epoch != view_epoch {
+            entry.supersede_view_epoch(view_epoch);
+        }
+        // Superseding request retires the old admitted navigation before the
+        // native load call; the state borrow drops before that call.
+        entry.retire_active_navigation();
         entry.runtime.document_guard.prepare_web();
         entry.runtime.pending_nav = Some(state::PendingNav {
             uri: url.to_string(),
@@ -322,10 +364,27 @@ pub(super) fn navigate_main(
         });
         entry.runtime.failed_load = false;
         entry.runtime.blocked_nav = false;
-        Ok(entry.webview.clone())
+        Ok(Target::View(entry.webview.clone()))
     });
-    let webview = webview.ok_or_else(|| not_found("tab"))??;
-    load_url(&webview, url)
+    let target = target.ok_or_else(|| not_found("tab"))??;
+    match target {
+        Target::View(webview) => load_and_bind(inner, tab, &webview, url),
+        Target::Rebuild {
+            parent,
+            label,
+            zoom,
+        } => ensure_view_main(
+            inner,
+            parent,
+            ViewSpec {
+                tab_id: tab.to_string(),
+                window_label: label,
+                url: url.to_string(),
+                zoom,
+                view_epoch,
+            },
+        ),
+    }
 }
 
 pub(super) fn navigation_action_main(
@@ -333,28 +392,36 @@ pub(super) fn navigation_action_main(
     tab: &str,
     action: &'static str,
 ) -> Result<(), BrowserError> {
-    let webview = state::with_view(inner.id, tab, |entry| {
+    let setup = state::with_view(inner.id, tab, |entry| {
         if entry.runtime.crashed {
             return Err(crashed_error());
         }
-        entry.runtime.document_guard.prepare_web();
-        Ok(entry.webview.clone())
-    });
-    let webview = webview.ok_or_else(|| not_found("tab"))??;
-    unsafe {
-        match action {
-            "back" => {
-                let _ = webview.goBack();
-            }
-            "forward" => {
-                let _ = webview.goForward();
-            }
-            "reload" => {
-                let _ = webview.reload();
-            }
-            _ => {}
+        if entry.runtime.document_guard.quarantined() {
+            return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("view-quarantined"));
         }
-    }
+        if entry.runtime.navigation.is_saturated() {
+            return Err(
+                BrowserError::new(ErrorCode::Unavailable, true).detail("view-identity-saturated")
+            );
+        }
+        entry.runtime.document_guard.prepare_web();
+        let epoch = entry.runtime.view_epoch;
+        let previous = entry
+            .begin_navigation_issue(epoch)
+            .map_err(|_| BrowserError::unavailable("view-identity-saturated"))?;
+        Ok((entry.webview.clone(), previous))
+    });
+    let (webview, previous) = setup.ok_or_else(|| not_found("tab"))??;
+    let returned = unsafe {
+        match action {
+            "back" => webview.goBack(),
+            "forward" => webview.goForward(),
+            "reload" => webview.reload(),
+            _ => None,
+        }
+    };
+    let uri_key = Some(state::navigation_uri_key(&webview_url(&webview)));
+    let _ = bind_issued_result(inner, tab, &webview, returned, previous, uri_key);
     Ok(())
 }
 
@@ -451,7 +518,9 @@ pub(super) fn show_tab_main(
     tab: &str,
 ) -> Result<(), BrowserError> {
     let belongs = state::with_view(inner.id, tab, |entry| {
-        entry.window_label == label && !entry.runtime.crashed
+        entry.window_label == label
+            && !entry.runtime.crashed
+            && !entry.runtime.document_guard.quarantined()
     })
     .unwrap_or(false);
     if !belongs {
@@ -524,20 +593,20 @@ pub(super) fn move_views_main(
         previous.push((tab.clone(), window_label));
     }
     for (tab, old_label) in previous {
-        let moved = state::with_view(inner.id, &tab, |entry| {
-            unsafe {
-                entry.webview.removeFromSuperview();
-                target_parent.addSubview(&entry.webview);
-                entry.webview.setHidden(true);
-            }
+        let webview = state::with_view(inner.id, &tab, |entry| {
             entry.window_label = target_label.to_string();
             entry.parent = target_parent_raw;
-            Ok::<(), BrowserError>(())
+            entry.webview.clone()
         });
-        match moved {
-            Some(Ok(())) => {}
-            Some(Err(error)) => return Err(error),
-            None => return Err(not_found("tab")),
+        let Some(webview) = webview else {
+            return Err(not_found("tab"));
+        };
+        // Reparent outside the registry borrow: AppKit may synchronously emit
+        // callbacks while views are detached/attached.
+        unsafe {
+            webview.removeFromSuperview();
+            target_parent.addSubview(&webview);
+            webview.setHidden(true);
         }
         if let Ok(mut windows) = inner.windows.lock() {
             if let Some(old) = windows.get_mut(&old_label) {

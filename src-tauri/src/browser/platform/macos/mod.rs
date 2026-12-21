@@ -22,6 +22,7 @@ mod delegates;
 mod downloads;
 mod environment;
 mod find;
+mod navigation;
 mod state;
 mod view;
 
@@ -95,7 +96,14 @@ impl PlatformInner {
     pub(super) fn emit(&self, event: DriverEvent) {
         let sink = self.sink.read().ok().and_then(|slot| slot.clone());
         if let Some(sink) = sink {
-            sink(event);
+            sink(None, event);
+        }
+    }
+
+    pub(super) fn emit_view(&self, view_epoch: u64, event: DriverEvent) {
+        let sink = self.sink.read().ok().and_then(|slot| slot.clone());
+        if let Some(sink) = sink {
+            sink(Some(view_epoch), event);
         }
     }
 
@@ -457,7 +465,7 @@ impl PlatformDriver {
         })
     }
 
-    pub fn navigate(&self, tab_id: &str, url: &str) -> Result<(), BrowserError> {
+    pub fn navigate(&self, tab_id: &str, url: &str, view_epoch: u64) -> Result<(), BrowserError> {
         self.ensure_available()?;
         self.ensure_live_route()?;
         let target = super::decide::validate_target_url(url)?;
@@ -467,7 +475,7 @@ impl PlatformDriver {
         let tab = tab_id.to_string();
         dispatch_main(&app, move || {
             let _ = label;
-            view::navigate_main(&inner, &tab, &target)
+            view::navigate_main(&inner, &tab, &target, view_epoch)
         })
     }
 

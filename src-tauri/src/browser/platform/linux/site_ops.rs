@@ -94,15 +94,30 @@ pub(super) fn ensure_view_main(
             // zoom and navigate only if a different URL was requested.
             if let Some(existing) = state.views.get(&tab_id) {
                 let crashed = existing.runtime().crashed;
-                if !crashed {
+                let quarantined = existing.runtime().document_guard.quarantined();
+                let current_epoch = existing.runtime().view_epoch;
+                if spec.view_epoch < current_epoch {
+                    return Err(BrowserError::stale_owner("view-epoch"));
+                }
+                let epoch_changed = current_epoch != spec.view_epoch;
+                if !crashed && !quarantined {
                     if existing.window_label() != window_label {
                         return Err(BrowserError::stale_owner("tab-window"));
                     }
                     let zoom = clamp_zoom(spec.zoom)?;
                     existing.view.set_zoom_level(zoom);
-                    existing.runtime_mut().zoom = zoom;
+                    {
+                        let mut runtime = existing.runtime_mut();
+                        runtime.zoom = zoom;
+                        if epoch_changed {
+                            runtime.view_epoch = spec.view_epoch;
+                            runtime.active_epoch = None;
+                            runtime.pending_nav = None;
+                            runtime.failed_load = false;
+                        }
+                    }
                     if !url.trim().is_empty() {
-                        let same = {
+                        let same = !epoch_changed && {
                             let runtime = existing.runtime();
                             runtime.uri == url
                                 || runtime
@@ -125,8 +140,10 @@ pub(super) fn ensure_view_main(
                     return Ok(None);
                 }
             }
-            // Remove a crashed (or stale) view before rebuilding.
+            // Remove a crashed/quarantined (or stale) view before rebuilding.
+            // Retire it before any synchronous teardown signal can fire.
             if let Some(stale) = state.views.remove(&tab_id) {
+                stale.retire();
                 stale.intentional.set(true);
                 if let Some(parent) = stale.view.parent() {
                     if let Some(fixed) = parent.downcast_ref::<gtk::Fixed>() {
@@ -152,7 +169,10 @@ pub(super) fn ensure_view_main(
                     window.tabs.push(tab_id.clone());
                 }
             } else {
-                state.views.remove(&tab_id);
+                if let Some(entry) = state.views.remove(&tab_id) {
+                    entry.retire();
+                    entry.intentional.set(true);
+                }
                 return Err(not_found("window"));
             }
             // New views are parented to the window's GtkFixed while hidden and

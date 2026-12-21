@@ -106,7 +106,12 @@ impl PlatformDriver {
         Err(unsupported())
     }
 
-    pub fn navigate(&self, _tab_id: &str, _url: &str) -> Result<(), BrowserError> {
+    pub fn navigate(
+        &self,
+        _tab_id: &str,
+        _url: &str,
+        _view_epoch: u64,
+    ) -> Result<(), BrowserError> {
         Err(unsupported())
     }
 

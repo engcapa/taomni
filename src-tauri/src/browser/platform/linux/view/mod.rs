@@ -43,8 +43,9 @@ mod admission;
 mod download;
 mod input;
 mod network;
+mod resource_methods;
 
-pub(super) use download::connect_download_handler;
+pub(super) use download::{cancel_pending_downloads, connect_download_handler};
 pub(super) use input::{clear_find, run_find};
 
 use super::super::decide;
@@ -80,22 +81,27 @@ pub(super) fn build_view(
     }
 
     let zoom = decide::clamp_zoom(spec.zoom)?;
-    let runtime = Rc::new(RefCell::new(ViewRuntime::new(&spec.window_label, zoom)));
+    let runtime = Rc::new(RefCell::new(ViewRuntime::new(
+        &spec.window_label,
+        zoom,
+        spec.view_epoch,
+    )));
     let intentional = Rc::new(std::cell::Cell::new(false));
+    let retired = Rc::new(std::cell::Cell::new(false));
     let tab_id = spec.tab_id.clone();
 
-    network::connect_policy(&web_view, inner, &tab_id, &runtime);
-    network::connect_load_handlers(&web_view, inner, &tab_id, &runtime);
-    network::connect_observers(&web_view, inner, &tab_id, &runtime);
-    admission::connect_create(&web_view, inner, &tab_id);
-    admission::connect_permissions(&web_view, inner, &tab_id);
-    admission::connect_authenticate(&web_view, inner, &tab_id);
+    network::connect_policy(&web_view, inner, &tab_id, &runtime, &retired);
+    network::connect_load_handlers(&web_view, inner, &tab_id, &runtime, &retired);
+    network::connect_observers(&web_view, inner, &tab_id, &runtime, &retired);
+    admission::connect_create(&web_view, inner, &tab_id, &runtime, &retired);
+    admission::connect_permissions(&web_view, inner, &tab_id, &runtime, &retired);
+    admission::connect_authenticate(&web_view, inner, &tab_id, &runtime, &retired);
     admission::connect_context_menu(&web_view);
-    admission::connect_termination(&web_view, inner, &tab_id, &runtime, &intentional);
-    input::connect_keyboard(&web_view, inner, &tab_id);
-    input::connect_find(&web_view, inner, &tab_id, &runtime);
+    admission::connect_termination(&web_view, inner, &tab_id, &runtime, &retired, &intentional);
+    input::connect_keyboard(&web_view, inner, &tab_id, &runtime, &retired);
+    input::connect_find(&web_view, inner, &tab_id, &runtime, &retired);
     super::leave_probe::connect_leave_probe(&web_view, &tab_id);
-    admission::connect_destroy(&web_view, inner, &tab_id, &intentional);
+    admission::connect_destroy(&web_view, inner, &tab_id, &retired, &intentional);
 
     web_view.set_zoom_level(zoom);
     web_view.set_size_request(1, 1);
@@ -109,6 +115,7 @@ pub(super) fn build_view(
         view: web_view,
         runtime,
         intentional,
+        retired,
     })
 }
 

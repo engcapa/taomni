@@ -54,6 +54,8 @@ fn checkpoint_keeps_only_safe_get_pages_and_marks_others_unrestorable() {
     ready.id = "ready".into();
     ready.committed_url = Some("https://example.org/a".into());
     ready.nav_committed = true;
+    ready.nav_method_known = true;
+    ready.committed_method_known = true;
     let mut post = TabState::web(
         Some("https://example.org/checkout".into()),
         "Checkout".into(),
@@ -78,6 +80,7 @@ fn checkpoint_keeps_only_safe_get_pages_and_marks_others_unrestorable() {
     );
     let mut deferred = deferred;
     deferred.id = "deferred".into();
+    deferred.nav_method_known = true;
     let blank = TabState::blank();
     group.tabs = vec![ready, post, sensitive, deferred, blank];
     group.active_tab_id = Some("deferred".into());
@@ -230,4 +233,46 @@ fn find_local_tab_matches_canonical_path_and_identity() {
         None
     );
     assert_eq!(session.find_local_tab("/tmp/other.html", None, None), None);
+}
+
+#[test]
+fn unknown_method_is_not_history_replay_or_checkpoint_get() {
+    let mut tab = TabState::web(
+        Some("https://example.org/unknown".into()),
+        "Unknown".into(),
+        TabPhase::Loading,
+        false,
+        1.0,
+    );
+    tab.id = "unknown".into();
+    tab.begin_navigation_known(None, false);
+    tab.pending_url = Some("https://example.org/unknown".into());
+    assert!(!tab.is_navigation_get());
+    assert!(matches!(
+        checkpoint_tab(&tab),
+        Some(CheckpointTab::Unrestorable { .. })
+    ));
+    tab.phase = TabPhase::Failed;
+    let retry = tab.retry_target().expect("retry target");
+    assert!(!retry.replayable);
+    assert_eq!(retry.method, None);
+
+    // Explicitly known GET remains replayable and checkpointable.
+    let mut get = TabState::web(
+        Some("https://example.org/get".into()),
+        "Get".into(),
+        TabPhase::Loading,
+        false,
+        1.0,
+    );
+    get.id = "get".into();
+    get.begin_navigation_known(Some("GET".into()), true);
+    get.pending_url = Some("https://example.org/get".into());
+    assert!(get.is_navigation_get());
+    assert!(matches!(
+        checkpoint_tab(&get),
+        Some(CheckpointTab::Web { .. })
+    ));
+    get.phase = TabPhase::Failed;
+    assert!(get.retry_target().expect("retry").replayable);
 }

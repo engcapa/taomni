@@ -376,7 +376,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
         if path.startswith("/icons/"):
             self._finish(base, method, 200, pages.PNG, "image/png")
             return
-        if path in ("/isolation-report", "/cookie-report", "/permission-report"):
+        if path in ("/isolation-report", "/cookie-report", "/permission-report", "/frame-report"):
             self._finish(base, method, 200, b"ok", "text/plain")
             return
         if path == "/new-post":

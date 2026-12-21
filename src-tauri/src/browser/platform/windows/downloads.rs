@@ -12,16 +12,20 @@
 //! are never logged or exposed to the renderer.
 
 mod attachment;
+mod engine_ops;
+mod observe;
 
 use super::super::super::download::classify::{
     self, DownloadMetadata, DownloadPlan, InterceptionFacts,
 };
 use super::super::super::download::engine;
 use super::super::decide;
+use super::super::navigation::ViewOrigin;
 use super::PlatformInner;
 use super::handlers::take_uri;
+use super::view_guard::{current_download_origin, download_origin_valid};
 use crate::browser::download::observation::{
-    ClaimStatus, ObservationQueues, RequestObservation, ResponseObservation,
+    ClaimStatus, ObservationQueues, RedirectTargetEvidence, RequestObservation, ResponseObservation,
 };
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::{DownloadTransport, EngineDownloadState, EngineDownloadStatus};
@@ -41,7 +45,6 @@ const OBSERVATION_FRESHNESS: Duration = Duration::from_secs(2);
 thread_local! {
     static OBSERVATIONS: RefCell<ObservationQueues> = RefCell::new(ObservationQueues::default());
     static PENDING: RefCell<HashMap<String, PendingDownload>> = RefCell::new(HashMap::new());
-    static ENGINES: RefCell<HashMap<String, WinEngine>> = RefCell::new(HashMap::new());
 }
 
 fn now_ms() -> u64 {
@@ -55,6 +58,8 @@ struct PendingDownload {
     args: ICoreWebView2DownloadStartingEventArgs,
     operation: ICoreWebView2DownloadOperation,
     deferral: Option<ICoreWebView2Deferral>,
+    webview: ICoreWebView2,
+    origin: ViewOrigin,
     tab: String,
     operation_uri: String,
     operation_key: String,
@@ -66,20 +71,6 @@ struct PendingDownload {
     request_unknown: bool,
     cookies: Option<Option<bool>>,
     started_at_ms: u64,
-}
-
-struct WinEngine {
-    operation: ICoreWebView2DownloadOperation,
-    temp_path: std::path::PathBuf,
-}
-
-fn unknown_status() -> EngineDownloadStatus {
-    EngineDownloadStatus {
-        state: EngineDownloadState::Unknown,
-        received_bytes: 0,
-        total_bytes: None,
-        failure: None,
-    }
 }
 
 /// Tri-state presence check: `None` means the query itself failed and the
@@ -149,160 +140,13 @@ fn normalized_uri(raw: &str) -> Option<String> {
     classify::normalized_url_key(raw)
 }
 
-/// Record request method/credential presence from `WebResourceRequested`.
-pub(super) fn record_request(tab: &str, request: &ICoreWebView2WebResourceRequest) {
-    let raw = take_uri(|ptr| unsafe { request.Uri(ptr) });
-    let Some(key) = normalized_uri(&raw) else {
-        return;
-    };
-    let raw_method = take_uri(|ptr| unsafe { request.Method(ptr) });
-    let raw_method = raw_method.trim().to_ascii_uppercase();
-    let headers = unsafe { request.Headers() };
-    let (headers_known, has_credentials) = match headers {
-        Ok(headers) => match request_credentials(&headers) {
-            Ok(value) => (true, value),
-            Err(()) => (false, true),
-        },
-        Err(_) => (false, true),
-    };
-    let method = if headers_known {
-        (!raw_method.is_empty()).then_some(raw_method)
-    } else {
-        None
-    };
-    OBSERVATIONS.with(|observations| {
-        observations.borrow_mut().record_request(
-            tab,
-            RequestObservation {
-                key,
-                method,
-                has_credentials,
-                headers_known,
-                recorded_at_ms: now_ms(),
-                used: false,
-            },
-        );
-    });
-}
+pub(crate) use observe::{record_request, record_response};
 
-/// Record response status/headers and redirect targets from
-/// `WebResourceResponseReceived`.
-pub(super) fn record_response(
-    inner: &Arc<PlatformInner>,
-    tab: &str,
-    args: &ICoreWebView2WebResourceResponseReceivedEventArgs,
-) {
-    let Ok(request) = (unsafe { args.Request() }) else {
-        return;
-    };
-    let raw_request = take_uri(|ptr| unsafe { request.Uri(ptr) });
-    let Ok(request_uri) = decide::validate_target_url(&raw_request) else {
-        return;
-    };
-    let Some(request_key) = normalized_uri(&request_uri) else {
-        return;
-    };
-    let Ok(response) = (unsafe { args.Response() }) else {
-        return;
-    };
-    let mut status_code = 0i32;
-    let _ = unsafe { response.StatusCode(&mut status_code) };
-    let status = u16::try_from(status_code)
-        .ok()
-        .filter(|value| (100..=599).contains(value));
-    let headers = unsafe { response.Headers() };
-    let response_headers_known = headers.is_ok();
-    let headers = headers.ok();
-    let mut response_headers_valid = response_headers_known;
-    let read_header = |name: PCWSTR, valid: &mut bool| match headers.as_ref() {
-        Some(headers) => match response_header(headers, name) {
-            Ok(value) => value,
-            Err(()) => {
-                *valid = false;
-                None
-            }
-        },
-        None => None,
-    };
-    let content_type = read_header(w!("Content-Type"), &mut response_headers_valid);
-    let has_content_disposition =
-        read_header(w!("Content-Disposition"), &mut response_headers_valid).is_some();
-    let response_sets_cookie =
-        read_header(w!("Set-Cookie"), &mut response_headers_valid).is_some();
-    let etag = read_header(w!("ETag"), &mut response_headers_valid);
-    let last_modified = read_header(w!("Last-Modified"), &mut response_headers_valid);
-    let digest_sha256 = match headers.as_ref() {
-        Some(headers) => match response_header_any(
-            headers,
-            &[w!("Digest"), w!("Content-Digest"), w!("Repr-Digest")],
-        ) {
-            Ok(value) => value.and_then(|value| decide::parse_digest_sha256(&value)),
-            Err(()) => {
-                response_headers_valid = false;
-                None
-            }
-        },
-        None => None,
-    };
-    let size = read_header(w!("Content-Length"), &mut response_headers_valid)
-        .and_then(|value| decide::parse_content_length(Some(&value)));
-    let redirect_target = if status.is_some_and(|value| (300..=399).contains(&value)) {
-        read_header(w!("Location"), &mut response_headers_valid).and_then(|location| {
-            let base = url::Url::parse(&request_uri).ok()?;
-            let joined = base.join(&location).ok()?;
-            normalized_uri(joined.as_str())
-        })
-    } else {
-        None
-    };
-    let request_headers = unsafe { request.Headers() };
-    let request_headers_known = request_headers.is_ok();
-    let (request_values_known, has_credentials) = match request_headers {
-        Ok(headers) => match request_credentials(&headers) {
-            Ok(value) => (true, value),
-            Err(()) => (false, true),
-        },
-        Err(_) => (false, true),
-    };
-    let headers_known =
-        request_headers_known && request_values_known && response_headers_valid;
-    let method = if headers_known {
-        let raw = take_uri(|ptr| unsafe { request.Method(ptr) });
-        let raw = raw.trim().to_ascii_uppercase();
-        (!raw.is_empty()).then_some(raw)
-    } else {
-        None
-    };
-    OBSERVATIONS.with(|observations| {
-        observations.borrow_mut().record_response(
-            tab,
-            ResponseObservation {
-                request_key,
-                request_uri,
-                method,
-                request_has_credentials: has_credentials,
-                headers_known,
-                status,
-                content_type,
-                has_content_disposition,
-                response_sets_cookie,
-                etag,
-                last_modified,
-                digest_sha256,
-                size,
-                redirect_target,
-                recorded_at_ms: now_ms(),
-                used: false,
-            },
-        );
-    });
-    resolve_waiting(inner, tab);
-}
-
-fn response_chain_ready(tab: &str, key: &str, started_at_ms: u64) -> bool {
+fn response_chain_ready(tab: &str, origin: &ViewOrigin, key: &str, started_at_ms: u64) -> bool {
     OBSERVATIONS.with(|observations| {
         observations.borrow_mut().response_chain_ready(
             tab,
+            origin,
             key,
             started_at_ms,
             OBSERVATION_FRESHNESS,
@@ -312,7 +156,10 @@ fn response_chain_ready(tab: &str, key: &str, started_at_ms: u64) -> bool {
 
 /// Begin one download interception. Called from `DownloadStarting` on the UI
 /// thread; the deferral keeps `args` mutable while the cookie probe and response
-/// evidence settle.
+/// evidence settle. Origin binds the exact live view, Core epoch and admitted
+/// navigation identity; async work revalidates it before any offer/rejection.
+/// WebResource callbacks carry no NavigationId; observations are origin-filtered
+/// and conflicting/missing evidence stays fail-closed.
 pub(super) fn handle_download_starting(
     inner: &Arc<PlatformInner>,
     tab: &str,
@@ -321,15 +168,21 @@ pub(super) fn handle_download_starting(
 ) {
     let _ = unsafe { args.SetHandled(true) };
     let _ = unsafe { args.SetCancel(true) };
+    let Some(origin) = current_download_origin(inner, tab, webview) else {
+        return;
+    };
     let Ok(operation) = (unsafe { args.DownloadOperation() }) else {
         return;
     };
     let raw_uri = take_uri(|ptr| unsafe { operation.Uri(ptr) });
     let Ok(operation_uri) = decide::validate_target_url(&raw_uri) else {
-        inner.emit(DriverEvent::PermissionDenied {
-            tab_id: tab.to_string(),
-            kind: "download".to_string(),
-        });
+        inner.emit_view(
+            origin.epoch,
+            DriverEvent::PermissionDenied {
+                tab_id: tab.to_string(),
+                kind: "download".to_string(),
+            },
+        );
         return;
     };
     let Some(operation_key) = normalized_uri(&operation_uri) else {
@@ -347,7 +200,9 @@ pub(super) fn handle_download_starting(
     };
     let operation_content_disposition = {
         let raw = take_uri(|ptr| unsafe { operation.ContentDisposition(ptr) });
-        raw.split(';').next().is_some_and(|kind| kind.trim().eq_ignore_ascii_case("attachment"))
+        raw.split(';')
+            .next()
+            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("attachment"))
     };
     let mut total = 0i64;
     let _ = unsafe { operation.TotalBytesToReceive(&mut total) };
@@ -355,17 +210,21 @@ pub(super) fn handle_download_starting(
     let Ok(deferral) = (unsafe { args.GetDeferral() }) else {
         // Without a deferral the asynchronous identity probe cannot finish;
         // fail closed instead of guessing a public GET.
-        inner.emit(DriverEvent::DownloadRejected {
-            tab_id: tab.to_string(),
-            url: operation_uri,
-            reason: "unsupported-response".into(),
-        });
+        inner.emit_view(
+            origin.epoch,
+            DriverEvent::DownloadRejected {
+                tab_id: tab.to_string(),
+                url: operation_uri,
+                reason: "unsupported-response".into(),
+            },
+        );
         return;
     };
     let started_at_ms = now_ms();
     let claimed = OBSERVATIONS.with(|observations| {
         observations.borrow_mut().claim_request(
             tab,
+            &origin,
             &operation_key,
             started_at_ms,
             OBSERVATION_FRESHNESS,
@@ -383,6 +242,8 @@ pub(super) fn handle_download_starting(
                 args: args.clone(),
                 operation: operation.clone(),
                 deferral: Some(deferral),
+                webview: webview.clone(),
+                origin,
                 tab: tab.to_string(),
                 operation_uri: operation_uri.clone(),
                 operation_key: operation_key.clone(),
@@ -464,12 +325,12 @@ fn set_cookies(inner: &Arc<PlatformInner>, transfer_id: &str, has_cookie: bool) 
     }
 }
 
-fn resolve_waiting(inner: &Arc<PlatformInner>, tab: &str) {
+fn resolve_waiting(inner: &Arc<PlatformInner>, tab: &str, origin: &ViewOrigin) {
     let ids: Vec<String> = PENDING.with(|pending| {
         pending
             .borrow()
             .iter()
-            .filter(|(_, entry)| entry.tab == tab)
+            .filter(|(_, entry)| entry.tab == tab && entry.origin == *origin)
             .map(|(id, _)| id.clone())
             .collect()
     });
@@ -478,11 +339,33 @@ fn resolve_waiting(inner: &Arc<PlatformInner>, tab: &str) {
     }
 }
 
+fn cancel_pending(mut entry: PendingDownload) {
+    let _ = unsafe { entry.args.SetCancel(true) };
+    release_deferral(&mut entry);
+}
+
 fn try_resolve(inner: &Arc<PlatformInner>, transfer_id: &str) -> bool {
+    let stale = PENDING.with(|pending| {
+        pending.borrow().get(transfer_id).is_some_and(|entry| {
+            !download_origin_valid(inner, &entry.tab, Some(&entry.webview), &entry.origin)
+        })
+    });
+    if stale {
+        let entry = PENDING.with(|pending| pending.borrow_mut().remove(transfer_id));
+        if let Some(entry) = entry {
+            cancel_pending(entry);
+        }
+        return true;
+    }
     let ready = PENDING.with(|pending| {
         pending.borrow().get(transfer_id).is_some_and(|entry| {
             entry.cookies.is_some()
-                && response_chain_ready(&entry.tab, &entry.operation_key, entry.started_at_ms)
+                && response_chain_ready(
+                    &entry.tab,
+                    &entry.origin,
+                    &entry.operation_key,
+                    entry.started_at_ms,
+                )
         })
     });
     if !ready {
@@ -543,19 +426,27 @@ fn release_deferral(entry: &mut PendingDownload) {
 }
 
 fn reject_pending(inner: &Arc<PlatformInner>, mut entry: PendingDownload, reason: &str) {
+    if !download_origin_valid(inner, &entry.tab, Some(&entry.webview), &entry.origin) {
+        cancel_pending(entry);
+        return;
+    }
     let _ = unsafe { entry.args.SetCancel(true) };
     release_deferral(&mut entry);
-    inner.emit(DriverEvent::DownloadRejected {
-        tab_id: entry.tab.clone(),
-        url: entry.operation_uri.clone(),
-        reason: reason.to_string(),
-    });
+    inner.emit_view(
+        entry.origin.epoch,
+        DriverEvent::DownloadRejected {
+            tab_id: entry.tab.clone(),
+            url: entry.operation_uri.clone(),
+            reason: reason.to_string(),
+        },
+    );
 }
 
 fn observe(entry: &PendingDownload) -> Option<(InterceptionFacts, DownloadMetadata)> {
     let claimed = OBSERVATIONS.with(|observations| {
         observations.borrow_mut().claim_response_chain(
             &entry.tab,
+            &entry.origin,
             &entry.operation_key,
             entry.started_at_ms,
             OBSERVATION_FRESHNESS,
@@ -585,15 +476,20 @@ fn observe(entry: &PendingDownload) -> Option<(InterceptionFacts, DownloadMetada
         || request_fact.is_some_and(|fact| fact.has_credentials)
         || response.request_has_credentials
         || response.method.is_none();
-    let was_redirect_target = OBSERVATIONS.with(|observations| {
-        observations
-            .borrow()
-            .was_redirect_target(&entry.tab, &entry.operation_key)
+    let redirect_evidence = OBSERVATIONS.with(|observations| {
+        observations.borrow().redirect_target_evidence(
+            &entry.tab,
+            &entry.origin,
+            &entry.operation_key,
+        )
     });
-    let final_url = if was_redirect_target && !redirected_chain {
-        // The download URL itself was reached via a redirect we cannot map
-        // back to its origin; keep the final URI unknown so it stays
-        // engine-owned rather than being guessed as a replay-safe GET.
+    let was_redirect_target = redirect_evidence == RedirectTargetEvidence::Target;
+    let redirect_unknown = redirect_evidence == RedirectTargetEvidence::Unknown;
+    let final_url = if redirect_unknown || (was_redirect_target && !redirected_chain) {
+        // Redirect evidence was evicted/incomplete or the URL was reached via
+        // a redirect we cannot map back to its origin: keep the final URI
+        // unknown so it stays engine-owned rather than being guessed as a
+        // replay-safe GET.
         None
     } else {
         Some(response.request_uri.clone())
@@ -623,6 +519,10 @@ fn observe(entry: &PendingDownload) -> Option<(InterceptionFacts, DownloadMetada
 }
 
 fn complete_pending(inner: &Arc<PlatformInner>, mut entry: PendingDownload) {
+    if !download_origin_valid(inner, &entry.tab, Some(&entry.webview), &entry.origin) {
+        cancel_pending(entry);
+        return;
+    }
     let Some((facts, metadata)) = observe(&entry).or_else(|| attachment::capture(&entry)) else {
         reject_pending(inner, entry, "unsupported-response");
         return;
@@ -637,25 +537,36 @@ fn complete_pending(inner: &Arc<PlatformInner>, mut entry: PendingDownload) {
             reject_pending(inner, entry, reason);
         }
         DownloadPlan::ManagedGet(facts) => {
+            if !download_origin_valid(inner, &entry.tab, Some(&entry.webview), &entry.origin) {
+                cancel_pending(entry);
+                return;
+            }
             let _ = unsafe { entry.args.SetCancel(true) };
             release_deferral(&mut entry);
-            inner.emit(DriverEvent::DownloadRequested {
-                tab_id: entry.tab.clone(),
-                method: facts.method,
-                suggested_name: entry.suggested_name.clone(),
-                size: facts.size,
-                mime: facts.mime,
-                etag: facts.etag,
-                last_modified: facts.last_modified,
-                digest_sha256: facts.digest_sha256,
-                transport: DownloadTransport::ManagedGet,
-                final_url: facts.final_url,
-                status: facts.status,
-                engine_transfer_id: None,
-                url: facts.url,
-            });
+            inner.emit_view(
+                entry.origin.epoch,
+                DriverEvent::DownloadRequested {
+                    tab_id: entry.tab.clone(),
+                    method: facts.method,
+                    suggested_name: entry.suggested_name.clone(),
+                    size: facts.size,
+                    mime: facts.mime,
+                    etag: facts.etag,
+                    last_modified: facts.last_modified,
+                    digest_sha256: facts.digest_sha256,
+                    transport: DownloadTransport::ManagedGet,
+                    final_url: facts.final_url,
+                    status: facts.status,
+                    engine_transfer_id: None,
+                    url: facts.url,
+                },
+            );
         }
         DownloadPlan::EngineManaged { facts, .. } => {
+            if !download_origin_valid(inner, &entry.tab, Some(&entry.webview), &entry.origin) {
+                cancel_pending(entry);
+                return;
+            }
             let transfer_id = uuid::Uuid::new_v4().to_string();
             let temp_path = match engine::prepare_engine_temp(&inner.paths, &transfer_id) {
                 Ok(path) => path,
@@ -664,6 +575,11 @@ fn complete_pending(inner: &Arc<PlatformInner>, mut entry: PendingDownload) {
                     return;
                 }
             };
+            if !download_origin_valid(inner, &entry.tab, Some(&entry.webview), &entry.origin) {
+                let _ = std::fs::remove_file(&temp_path);
+                cancel_pending(entry);
+                return;
+            }
             let wide = HSTRING::from(temp_path.to_string_lossy().to_string());
             if unsafe { entry.args.SetResultFilePath(&wide) }.is_err() {
                 let _ = std::fs::remove_file(&temp_path);
@@ -671,119 +587,66 @@ fn complete_pending(inner: &Arc<PlatformInner>, mut entry: PendingDownload) {
                 return;
             }
             let _ = unsafe { entry.args.SetCancel(false) };
-            ENGINES.with(|engines| {
-                engines.borrow_mut().insert(
-                    transfer_id.clone(),
-                    WinEngine {
-                        operation: entry.operation.clone(),
-                        temp_path,
-                    },
-                );
-            });
+            engine_ops::register_engine(transfer_id.clone(), entry.operation.clone(), temp_path);
             release_deferral(&mut entry);
-            inner.emit(DriverEvent::DownloadRequested {
-                tab_id: entry.tab.clone(),
-                method: facts.method,
-                suggested_name: entry.suggested_name.clone(),
-                size: facts.size,
-                mime: facts.mime,
-                etag: facts.etag,
-                last_modified: facts.last_modified,
-                digest_sha256: facts.digest_sha256,
-                transport: DownloadTransport::EngineManaged,
-                final_url: facts.final_url,
-                status: facts.status,
-                engine_transfer_id: Some(transfer_id),
-                url: facts.url,
-            });
+            inner.emit_view(
+                entry.origin.epoch,
+                DriverEvent::DownloadRequested {
+                    tab_id: entry.tab.clone(),
+                    method: facts.method,
+                    suggested_name: entry.suggested_name.clone(),
+                    size: facts.size,
+                    mime: facts.mime,
+                    etag: facts.etag,
+                    last_modified: facts.last_modified,
+                    digest_sha256: facts.digest_sha256,
+                    transport: DownloadTransport::EngineManaged,
+                    final_url: facts.final_url,
+                    status: facts.status,
+                    engine_transfer_id: Some(transfer_id),
+                    url: facts.url,
+                },
+            );
         }
     }
 }
 
-fn interrupt_failure(reason: COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON) -> Option<&'static str> {
-    if reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED
-        || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_SHUTDOWN
-    {
-        None
-    } else if reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_UNAUTHORIZED
-        || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_FORBIDDEN
-    {
-        Some("auth-expired")
-    } else if reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_NO_SPACE
-        || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_ACCESS_DENIED
-        || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_FAILED
-        || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_TOO_LARGE
-    {
-        Some("storage")
-    } else {
-        Some("network")
-    }
-}
+pub(super) use engine_ops::{engine_cancel, engine_status};
 
-/// Snapshot one engine-managed capture on the UI thread.
-pub(super) fn engine_status(transfer_id: &str) -> EngineDownloadStatus {
-    ENGINES.with(|engines| {
-        let engines = engines.borrow();
-        let Some(entry) = engines.get(transfer_id) else {
-            return unknown_status();
-        };
-        let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
-        let mut received = 0i64;
-        let mut total = 0i64;
-        unsafe {
-            let _ = entry.operation.State(&mut state);
-            let _ = entry.operation.BytesReceived(&mut received);
-            let _ = entry.operation.TotalBytesToReceive(&mut total);
-        }
-        let mut failure = None;
-        let mapped = if state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
-            EngineDownloadState::Finished
-        } else if state == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED {
-            let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
-            unsafe {
-                let _ = entry.operation.InterruptReason(&mut reason);
-            }
-            if reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED
-                || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_SHUTDOWN
-            {
-                EngineDownloadState::Cancelled
-            } else {
-                failure = interrupt_failure(reason).map(str::to_string);
-                EngineDownloadState::Failed
-            }
-        } else if state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
-            EngineDownloadState::Running
-        } else {
-            EngineDownloadState::Unknown
-        };
-        EngineDownloadStatus {
-            state: mapped,
-            received_bytes: received.max(0) as u64,
-            total_bytes: (total > 0).then_some(total as u64),
-            failure,
-        }
-    })
-}
-
-/// Abort one engine-managed capture and remove its private temp on the UI
-/// thread. Idempotent for unknown ids.
-pub(super) fn engine_cancel(transfer_id: &str) {
-    let removed = ENGINES.with(|engines| engines.borrow_mut().remove(transfer_id));
-    if let Some(entry) = removed {
-        let _ = unsafe { entry.operation.Cancel() };
-        let _ = std::fs::remove_file(&entry.temp_path);
-    }
-}
-
-/// Abort every live capture (network block / teardown).
 pub(super) fn engine_cancel_all() {
-    let ids: Vec<String> = ENGINES.with(|engines| engines.borrow().keys().cloned().collect());
+    let pending: Vec<PendingDownload> = PENDING.with(|pending| {
+        let mut pending = pending.borrow_mut();
+        let keys: Vec<String> = pending.keys().cloned().collect();
+        keys.into_iter()
+            .filter_map(|id| pending.remove(&id))
+            .collect()
+    });
+    for entry in pending {
+        cancel_pending(entry);
+    }
+    let ids: Vec<String> = engine_ops::engine_ids();
     for id in ids {
-        engine_cancel(&id);
+        engine_ops::engine_cancel(&id);
     }
 }
 
-/// Drop cached request/response observations for a closed tab.
+/// Drop cached request/response observations and unaccepted pending deferrals
+/// for a closed tab. Established engine captures are left to Core's accepted
+/// offer/task lifecycle and are not bulk-cancelled by tab id.
 pub(super) fn prune_tab(tab: &str) {
+    let pending: Vec<PendingDownload> = PENDING.with(|pending| {
+        let mut pending = pending.borrow_mut();
+        let keys: Vec<String> = pending
+            .iter()
+            .filter(|(_, entry)| entry.tab == tab)
+            .map(|(id, _)| id.clone())
+            .collect();
+        keys.into_iter()
+            .filter_map(|id| pending.remove(&id))
+            .collect()
+    });
+    for entry in pending {
+        cancel_pending(entry);
+    }
     OBSERVATIONS.with(|observations| observations.borrow_mut().prune_tab(tab));
 }

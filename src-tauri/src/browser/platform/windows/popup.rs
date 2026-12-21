@@ -2,6 +2,7 @@
 //! COM arguments and deferrals stay on the browser STA, even during consent.
 use super::super::decide::{self, NavigationVerdict};
 use super::handlers::{bool_arg, take_uri};
+use super::view_guard::live_document_epoch;
 use super::{PlatformDriver, PlatformInner, dispatch_app, ops, state, view};
 use crate::browser::driver::{DriverEvent, ViewSpec};
 use crate::browser::model::BrowserError;
@@ -41,6 +42,7 @@ struct Pending {
     source: String,
     webview: ICoreWebView2,
     document: u64,
+    epoch: u64,
     route: String,
     origin: String,
     expires: Instant,
@@ -84,14 +86,18 @@ fn offer(inner: &Arc<PlatformInner>, tab: &str, action: Action, gesture: bool) -
     if inner.is_blocked() {
         return false;
     }
-    let Some((webview, document)) = state::with_view(inner.id, tab, |entry| {
+    let Some((webview, document, view_epoch)) = state::with_view(inner.id, tab, |entry| {
         let times = &mut entry.runtime.popup_times;
         times.retain(|t| t.elapsed() < Duration::from_secs(10));
-        if entry.runtime.crashed || times.len() >= 5 {
+        if entry.runtime.crashed || entry.runtime.document_guard.quarantined() || times.len() >= 5 {
             return None;
         }
+        let view_epoch = entry
+            .runtime
+            .navigation
+            .document_epoch(entry.runtime.view_epoch)?;
         times.push_back(Instant::now());
-        Some((entry.webview.clone(), entry.runtime.document))
+        Some((entry.webview.clone(), entry.runtime.document, view_epoch))
     })
     .flatten() else {
         return false;
@@ -121,6 +127,7 @@ fn offer(inner: &Arc<PlatformInner>, tab: &str, action: Action, gesture: bool) -
         source: tab.into(),
         webview,
         document,
+        epoch: view_epoch,
         route,
         origin: top.clone(),
         expires: Instant::now() + TIMEOUT,
@@ -135,13 +142,16 @@ fn offer(inner: &Arc<PlatformInner>, tab: &str, action: Action, gesture: bool) -
             let _ = app.run_on_main_thread(move || drop(take(&expiry_id)));
         }
     });
-    inner.emit(DriverEvent::Popup {
-        tab_id: tab.into(),
-        request,
-        origin: top,
-        gesture,
-        protocol,
-    });
+    inner.emit_view(
+        view_epoch,
+        DriverEvent::Popup {
+            tab_id: tab.into(),
+            request,
+            origin: top,
+            gesture,
+            protocol,
+        },
+    );
     true
 }
 
@@ -159,9 +169,17 @@ pub(super) fn observe_first_document(
     {
         return;
     }
-    let Some(initial) =
-        state::with_view(inner.id, tab, |v| v.runtime.popup_document.take()).flatten()
-    else {
+    let Some((initial, view_epoch)) = state::with_view(inner.id, tab, |v| {
+        if v.runtime.crashed || v.runtime.document_guard.quarantined() {
+            return None;
+        }
+        let view_epoch = v.runtime.navigation.document_epoch(v.runtime.view_epoch)?;
+        v.runtime
+            .popup_document
+            .take()
+            .map(|initial| (initial, view_epoch))
+    })
+    .flatten() else {
         return;
     };
     let Ok(mut expected) = url::Url::parse(&initial) else {
@@ -180,14 +198,17 @@ pub(super) fn observe_first_document(
         return;
     }
     if let Ok(url) = decide::validate_target_url(&initial) {
-        inner.emit(DriverEvent::LoadStarted {
-            tab_id: tab.into(),
-            url,
-            method: Some(method),
-            is_main_frame: true,
-            user_gesture: false,
-            is_redirect: false,
-        });
+        inner.emit_view(
+            view_epoch,
+            DriverEvent::LoadStarted {
+                tab_id: tab.into(),
+                url,
+                method: Some(method),
+                is_main_frame: true,
+                user_gesture: false,
+                is_redirect: false,
+            },
+        );
     }
 }
 
@@ -224,9 +245,9 @@ pub(super) fn attach(
                     let Some(args) = args else { return Ok(()) };
                     args.SetHandled(true)?;
                     let Some(sender) = sender else { return Ok(()) };
-                    if state::with_view(inner.id, &tab, |v| v.webview == sender) != Some(true) {
+                    let Some(view_epoch) = live_document_epoch(&inner, &tab, &sender) else {
                         return Ok(());
-                    }
+                    };
                     let uri = take_uri(|ptr| args.Uri(ptr));
                     let gesture = bool_arg(|ptr| args.IsUserInitiated(ptr));
                     if let Some(probe) = &probe {
@@ -237,10 +258,13 @@ pub(super) fn attach(
                         NavigationVerdict::AllowBlank => uri == "about:blank" && gesture,
                         NavigationVerdict::External { scheme } => {
                             if !gesture || !external(&inner, &tab, &uri) {
-                                inner.emit(DriverEvent::ExternalProtocol {
-                                    tab_id: tab.clone(),
-                                    scheme,
-                                });
+                                inner.emit_view(
+                                    view_epoch,
+                                    DriverEvent::ExternalProtocol {
+                                        tab_id: tab.clone(),
+                                        scheme,
+                                    },
+                                );
                             }
                             return Ok(());
                         }
@@ -257,11 +281,14 @@ pub(super) fn attach(
                     {
                         return Ok(());
                     }
-                    inner.emit(DriverEvent::NewWindowBlocked {
-                        tab_id: tab.clone(),
-                        url: String::new(),
-                        reason: "popup".into(),
-                    });
+                    inner.emit_view(
+                        view_epoch,
+                        DriverEvent::NewWindowBlocked {
+                            tab_id: tab.clone(),
+                            url: String::new(),
+                            reason: "popup".into(),
+                        },
+                    );
                     Ok(())
                 })),
                 &mut token,
@@ -280,6 +307,8 @@ impl Pending {
                     && v.window_label == label
                     && v.runtime.document == self.document
                     && !v.runtime.crashed
+                    && !v.runtime.document_guard.quarantined()
+                    && v.runtime.navigation.document_epoch(v.runtime.view_epoch) == Some(self.epoch)
             }) == Some(true)
     }
 }
@@ -357,14 +386,18 @@ impl PlatformDriver {
                                 .add_WindowCloseRequested(
                                     &WindowCloseRequestedEventHandler::create(Box::new(
                                         move |sender, _| {
-                                            if state::with_view(owner.id, &id, |v| {
-                                                Some(&v.webview) == sender.as_ref()
-                                            }) == Some(true)
+                                            if let Some(view_epoch) =
+                                                sender.as_ref().and_then(|sender| {
+                                                    live_document_epoch(&owner, &id, sender)
+                                                })
                                             {
-                                                owner.emit(DriverEvent::PopupClosed {
-                                                    opener: opener.clone(),
-                                                    tab_id: id.clone(),
-                                                });
+                                                owner.emit_view(
+                                                    view_epoch,
+                                                    DriverEvent::PopupClosed {
+                                                        opener: opener.clone(),
+                                                        tab_id: id.clone(),
+                                                    },
+                                                );
                                             }
                                             Ok(())
                                         },

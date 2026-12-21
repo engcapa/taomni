@@ -50,8 +50,8 @@ impl BrowserService {
         };
         let driver = Arc::new(Driver::new(self.paths.clone()));
         let sender = self.ensure_worker();
-        let sink: DriverSink = Arc::new(move |event: DriverEvent| {
-            let _ = sender.send(ServiceEvent::Driver(event));
+        let sink: DriverSink = Arc::new(move |view_epoch: Option<u64>, event: DriverEvent| {
+            let _ = sender.send(ServiceEvent::Driver(view_epoch, event));
         });
         driver.attach(app.clone(), sink);
         let version = {
@@ -140,9 +140,9 @@ impl BrowserService {
         let weak = Arc::downgrade(self);
         let proxy: Arc<dyn Fn() -> Result<ResolvedEgress, BrowserError> + Send + Sync> =
             Arc::new(move || {
-                let service = weak
-                    .upgrade()
-                    .ok_or_else(|| BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unset"))?;
+                let service = weak.upgrade().ok_or_else(|| {
+                    BrowserError::new(ErrorCode::ProxyFailed, true).detail("route-unset")
+                })?;
                 service.download_proxy()
             });
         manager.attach(DownloadHooks { emit, proxy });
@@ -150,7 +150,10 @@ impl BrowserService {
         let mut inner = self.lock();
         inner.download = Some(Arc::clone(&manager));
         if let Some(error) = restore_error {
-            let detail = error.detail_id.clone().unwrap_or_else(|| "download-restore".into());
+            let detail = error
+                .detail_id
+                .clone()
+                .unwrap_or_else(|| "download-restore".into());
             inner.notices_to_main.push(NoticeDelta {
                 tab_id: None,
                 code: "STORAGE_FAILED".into(),
@@ -183,7 +186,9 @@ impl BrowserService {
                         break;
                     }
                     match event {
-                        ServiceEvent::Driver(event) => service.on_driver_event(event),
+                        ServiceEvent::Driver(view_epoch, event) => {
+                            service.on_driver_event_from(view_epoch, event)
+                        }
                         ServiceEvent::Download(delta, owner) => {
                             service.emit_download_delta(delta, &owner);
                         }
@@ -196,5 +201,4 @@ impl BrowserService {
         inner.event_sender = Some(sender.clone());
         sender
     }
-
 }

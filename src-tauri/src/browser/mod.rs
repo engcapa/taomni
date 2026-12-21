@@ -37,6 +37,8 @@ pub(crate) mod session_load;
 pub mod session_local;
 pub mod session_open;
 pub mod session_ops;
+pub(crate) mod session_reject;
+pub mod session_reload;
 pub mod session_restore;
 pub mod session_tab_support;
 pub mod session_tabs;

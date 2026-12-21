@@ -27,6 +27,7 @@
 
 pub mod decide;
 pub mod keymap;
+pub(crate) mod navigation;
 pub mod proxy;
 pub mod site;
 

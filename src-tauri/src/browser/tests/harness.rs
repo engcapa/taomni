@@ -6,15 +6,15 @@
 //! `on_driver_event` entry point the native worker uses.
 
 use crate::browser::driver::DriverEvent;
-use crate::browser::model::*;
 use crate::browser::model::TabSnapshot as BrowserTabSnapshot;
+use crate::browser::model::*;
 use crate::browser::preferences::{self, PreferencesWriteOutcome};
 use crate::browser::service::{BrowserService, TestEvent};
 use crate::browser::store;
 use crate::runtime::paths::ProfilePaths;
 use rusqlite::Connection;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) const GENERATION: &str = "11111111-1111-4111-8111-111111111111";
 
@@ -87,11 +87,7 @@ impl Harness {
 
     pub fn defer_restore_and_exit(&mut self) -> Result<(), String> {
         if let Some(lease) = self.lease("main") {
-            let _ = self.apply(
-                "main",
-                &lease,
-                BrowserAction::SessionDefer,
-            );
+            let _ = self.apply("main", &lease, BrowserAction::SessionDefer);
         }
         self.service.prepare_exit_for_tests()
     }
@@ -144,7 +140,12 @@ impl Harness {
             .unwrap()
     }
 
-    pub fn apply(&self, caller: &str, lease: &LeaseRef, action: BrowserAction) -> BrowserApplyResult {
+    pub fn apply(
+        &self,
+        caller: &str,
+        lease: &LeaseRef,
+        action: BrowserAction,
+    ) -> BrowserApplyResult {
         let base = self.rev();
         self.apply_at(caller, lease, base, action)
     }
@@ -200,9 +201,24 @@ impl Harness {
         std::mem::take(&mut inner.test_events)
     }
 
-    /// Inject a native driver event exactly like the worker would.
+    /// Inject a native driver event exactly like the worker would (legacy
+    /// untracked form used by headless tests).
     pub fn drive(&self, event: DriverEvent) {
         self.service.on_driver_event(event);
+    }
+
+    /// Inject a native event stamped with a Core-issued view epoch.
+    pub fn drive_from(&self, view_epoch: Option<u64>, event: DriverEvent) {
+        self.service.on_driver_event_from(view_epoch, event);
+    }
+
+    pub fn view_epoch(&self, tab_id: &str) -> u64 {
+        self.service
+            .lock()
+            .session
+            .tab(tab_id)
+            .map(|tab| tab.view_epoch)
+            .unwrap_or(0)
     }
 
     /// Complete a tab load: commit + finish + title.
@@ -268,7 +284,10 @@ impl Harness {
                 path.to_str().unwrap(),
                 "local",
                 None,
-                Some(&format!("grant-req-{}", REQUEST_SEQ.fetch_add(1, Ordering::Relaxed))),
+                Some(&format!(
+                    "grant-req-{}",
+                    REQUEST_SEQ.fetch_add(1, Ordering::Relaxed)
+                )),
             )
             .unwrap()
     }
@@ -291,7 +310,12 @@ impl Harness {
     }
 
     /// Apply an `open` for a detached target window created by a transfer.
-    pub fn open_window(&self, label: &str, mount_id: &str, transfer_id: Option<&str>) -> BrowserMount {
+    pub fn open_window(
+        &self,
+        label: &str,
+        mount_id: &str,
+        transfer_id: Option<&str>,
+    ) -> BrowserMount {
         self.service
             .browser_open(
                 None,

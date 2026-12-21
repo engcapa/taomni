@@ -152,6 +152,7 @@ impl BrowserService {
             window_label: ctx.window.clone(),
             url: String::new(),
             zoom: tab.zoom,
+            view_epoch: tab.view_epoch,
         };
         let driver = inner
             .driver

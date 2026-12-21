@@ -42,57 +42,79 @@ fn sanitize_detail(raw: &str, fallback: &str) -> String {
 }
 
 impl BrowserService {
-    fn reject_document(self: &Arc<Self>, inner: &mut Inner, tab_id: &str, token: u64) {
-        let Some((group_index, tab_index)) = inner.session.locate_tab(tab_id) else {
+    /// An initial EngineManaged DownloadRequested event that Core drops
+    /// (stale view epoch, closed tab, shutdown) must abort the native capture
+    /// and private temp unless its transfer id is already represented by an
+    /// accepted offer/task (duplicate event / established transfer).
+    fn abort_unaccepted_engine_download(&self, inner: &mut Inner, event: &DriverEvent) {
+        let DriverEvent::DownloadRequested {
+            transport: DownloadTransport::EngineManaged,
+            engine_transfer_id: Some(transfer_id),
+            ..
+        } = event
+        else {
             return;
         };
-        if inner.session.groups[group_index].tabs[tab_index].kind != TabKind::Web {
+        let known = inner
+            .download
+            .as_ref()
+            .is_some_and(|manager| manager.engine_transfer_known(transfer_id));
+        if known {
             return;
         }
-        // Verify and destroy in one native UI-thread operation, independently
-        // of tab phase or error text. An old event must never destroy a new view.
-        let transport = super::view_transport::inner_transport(self, inner);
-        match transport.destroy_rejected_view(tab_id, token) {
-            Ok(true) => {}
-            Ok(false) => return,
-            Err(_) => {
-                // The adapter already hid/stopped the rejected document.
-                // Never issue an unconditional destroy against a new view.
-                tracing::warn!("Browser rejected document cleanup not confirmed");
-            }
+        if let Some(driver) = inner.driver.clone() {
+            let _ = driver.cancel_engine_download(transfer_id);
         }
-        let group = &mut inner.session.groups[group_index];
-        let tab = &mut group.tabs[tab_index];
-        tab.phase = TabPhase::Failed;
-        tab.error = Some(BrowserError::policy_denied("navigation-blocked"));
-        tab.view_ready = false;
-        tab.title.clear();
-        tab.nav_committed = false;
-        tab.can_go_back = false;
-        tab.can_go_forward = false;
-        let window = group.window_label.clone();
-        let group_id = group.id.clone();
-        inner.session.bump();
-        sync_visible_tab(inner, &window, &group_id, None);
-        self.push_tab_event(inner, tab_id, &window);
-        self.persist_checkpoint(inner, &window);
+        #[cfg(test)]
+        inner.test_engine_cancels.push(transfer_id.clone());
     }
 
     pub(crate) fn on_driver_event(self: &Arc<Self>, event: DriverEvent) {
+        self.on_driver_event_from(None, event);
+    }
+
+    /// Process one native callback with its Core-issued view epoch (if any).
+    /// A callback from a retired/quarantined view generation is discarded
+    /// before it can alter the successor view's UI, history or failure state.
+    pub(crate) fn on_driver_event_from(
+        self: &Arc<Self>,
+        view_epoch: Option<u64>,
+        event: DriverEvent,
+    ) {
         if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
-            eprintln!("[browser-debug] driver event: {event:?}");
+            eprintln!("[browser-debug] driver event (epoch={view_epoch:?}): {event:?}");
         }
-        let window_hint = {
-            let inner = self.lock();
-            if inner.down || inner.exiting {
-                return;
-            }
-            None::<String>
-        };
-        let _ = window_hint;
         let mut inner = self.lock();
         if inner.down || inner.exiting {
+            self.abort_unaccepted_engine_download(&mut inner, &event);
             return;
+        }
+        // DocumentRejected still performs token-conditioned cleanup for a
+        // stale epoch; other callbacks from a retired generation are dropped.
+        let document_rejected = matches!(&event, DriverEvent::DocumentRejected { .. });
+        if !document_rejected {
+            let stale = match (&event, view_epoch) {
+                (_, Some(epoch)) => !event.tab_id().is_some_and(|tab_id| {
+                    inner
+                        .session
+                        .tab(tab_id)
+                        .is_some_and(|tab| tab.view_epoch == epoch)
+                }),
+                (
+                    DriverEvent::DownloadRequested {
+                        tab_id,
+                        transport: DownloadTransport::EngineManaged,
+                        engine_transfer_id: Some(_),
+                        ..
+                    },
+                    None,
+                ) => inner.session.tab(tab_id).is_none(),
+                _ => false,
+            };
+            if stale {
+                self.abort_unaccepted_engine_download(&mut inner, &event);
+                return;
+            }
         }
         if matches!(
             &event,
@@ -144,6 +166,7 @@ impl BrowserService {
                     return;
                 };
                 let canonical = parsed.to_string();
+                let explicit_unknown = method.as_deref() == Some("UNKNOWN");
                 let method_known = method.as_deref().is_some_and(|value| value != "UNKNOWN");
                 let method = normalize_method(method);
                 let Some((group_index, tab_index)) = inner.session.locate_tab(&tab_id) else {
@@ -165,9 +188,12 @@ impl BrowserService {
                             return;
                         }
                         tab.pending_url = Some(canonical.clone());
-                        if method_known {
-                            tab.nav_method = method;
-                            tab.nav_method_known = true;
+                        // Redirects never upgrade an unknown method or turn a
+                        // known POST into a replayable GET. An explicit
+                        // conflict/unknown evidence clears a prior known value.
+                        if explicit_unknown {
+                            tab.nav_method = None;
+                            tab.nav_method_known = false;
                         }
                         tab.phase = TabPhase::Loading;
                     } else if same_pending {
@@ -180,7 +206,10 @@ impl BrowserService {
                         ) {
                             return;
                         }
-                        if method_known {
+                        if explicit_unknown {
+                            tab.nav_method = None;
+                            tab.nav_method_known = false;
+                        } else if method_known {
                             tab.nav_method = method;
                             tab.nav_method_known = true;
                         }
@@ -339,6 +368,7 @@ impl BrowserService {
                             tab.error = Some(error);
                             tab.pending_url = None;
                             tab.view_ready = false;
+                            tab.retire_view_epoch();
                         }
                         _ => {
                             tab.phase = TabPhase::Failed;
@@ -356,7 +386,14 @@ impl BrowserService {
                 self.persist_checkpoint(&mut inner, &window);
             }
             DriverEvent::DocumentRejected { tab_id, token } => {
-                self.reject_document(&mut inner, &tab_id, token);
+                let mutate_state = match view_epoch {
+                    None => true,
+                    Some(epoch) => inner
+                        .session
+                        .tab(&tab_id)
+                        .is_some_and(|tab| tab.view_epoch == epoch),
+                };
+                self.reject_document(&mut inner, &tab_id, token, mutate_state);
             }
             DriverEvent::TitleChanged { tab_id, title } => {
                 let Some((group_index, tab_index)) = inner.session.locate_tab(&tab_id) else {
@@ -698,6 +735,7 @@ impl BrowserService {
                     );
                     tab.pending_url = None;
                     tab.view_ready = false;
+                    tab.retire_view_epoch();
                 }
                 inner.session.bump();
                 sync_visible_tab(&inner, &window, &group_id, Some(&tab_id));

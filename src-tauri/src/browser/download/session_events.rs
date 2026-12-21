@@ -6,7 +6,6 @@
 use super::super::driver::DriverEvent;
 use super::super::model::*;
 use super::super::service::{BrowserService, Inner, RouteState};
-use super::super::session::MAIN_WINDOW;
 use super::super::session_driver::safe_notice_url;
 use super::DownloadRequest;
 use super::engine::EngineHooks;
@@ -43,10 +42,16 @@ impl BrowserService {
                 status,
                 engine_transfer_id,
             } => {
-                let owner = inner
-                    .session
-                    .tab_window(&tab_id)
-                    .unwrap_or_else(|| MAIN_WINDOW.to_string());
+                let Some(owner) = inner.session.tab_window(&tab_id) else {
+                    if transport == DownloadTransport::EngineManaged {
+                        if let (Some(driver), Some(transfer_id)) =
+                            (inner.driver.clone(), engine_transfer_id.as_deref())
+                        {
+                            let _ = driver.cancel_engine_download(transfer_id);
+                        }
+                    }
+                    return;
+                };
                 let safe_url = safe_download_notice_url(&url);
                 // Only a replay-safe managed GET may be replayed; a non-GET or
                 // unknown method must never be rewritten to GET. Engine-owned
@@ -170,10 +175,9 @@ impl BrowserService {
                 url,
                 reason,
             } => {
-                let owner = inner
-                    .session
-                    .tab_window(&tab_id)
-                    .unwrap_or_else(|| MAIN_WINDOW.to_string());
+                let Some(owner) = inner.session.tab_window(&tab_id) else {
+                    return;
+                };
                 let safe_url = safe_download_notice_url(&url);
                 let code = match reason.as_str() {
                     "auth-required" => "download-auth-required",

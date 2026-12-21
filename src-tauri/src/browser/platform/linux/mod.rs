@@ -74,7 +74,14 @@ impl PlatformInner {
     fn emit(&self, event: DriverEvent) {
         let sink = self.sink.read().ok().and_then(|slot| slot.clone());
         if let Some(sink) = sink {
-            sink(event);
+            sink(None, event);
+        }
+    }
+
+    pub(super) fn emit_view(&self, view_epoch: u64, event: DriverEvent) {
+        let sink = self.sink.read().ok().and_then(|slot| slot.clone());
+        if let Some(sink) = sink {
+            sink(Some(view_epoch), event);
         }
     }
 
@@ -413,7 +420,7 @@ impl PlatformDriver {
         run_on_main(&dispatch, move || ensure_view_main(inner, main_app, spec))?
     }
 
-    pub fn navigate(&self, tab_id: &str, url: &str) -> Result<(), BrowserError> {
+    pub fn navigate(&self, tab_id: &str, url: &str, view_epoch: u64) -> Result<(), BrowserError> {
         self.ensure_available()?;
         if !self.inner.route_configured() {
             return Err(proxy_failed("route-unset"));
@@ -422,34 +429,60 @@ impl PlatformDriver {
         let inner = self.inner.clone();
         let tab = tab_id.to_string();
         let target = url.to_string();
+        let rebuild_app = app.clone();
         run_on_main(&app, move || -> Result<(), BrowserError> {
-            let view = with_state(
-                inner.id,
-                |state| -> Result<Option<webkit2gtk::WebView>, BrowserError> {
-                    let Some(entry) = state.views.get(&tab) else {
-                        return Err(not_found("tab"));
-                    };
-                    if entry.runtime().crashed {
-                        return Err(
-                            BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed")
-                        );
-                    }
-                    {
-                        let mut runtime = entry.runtime_mut();
-                        runtime.document_guard.prepare_web();
-                        runtime.pending_nav = Some(PendingNav {
-                            uri: target.clone(),
-                            method: Some("GET".into()),
-                            user_gesture: false,
-                            is_redirect: false,
-                        });
-                        runtime.failed_load = false;
-                    }
-                    Ok(Some(entry.view.clone()))
-                },
-            )?;
-            if let Some(view) = view {
-                view.load_uri(&target);
+            enum Target {
+                View(webkit2gtk::WebView),
+                Rebuild(ViewSpec),
+            }
+            let action = with_state(inner.id, |state| -> Result<Target, BrowserError> {
+                let Some(entry) = state.views.get(&tab) else {
+                    return Err(not_found("tab"));
+                };
+                let (crashed, quarantined, window_label, zoom) = {
+                    let runtime = entry.runtime();
+                    (
+                        runtime.crashed,
+                        runtime.document_guard.quarantined(),
+                        runtime.window_label.clone(),
+                        runtime.zoom,
+                    )
+                };
+                if view_epoch < entry.runtime().view_epoch {
+                    return Err(BrowserError::stale_owner("view-epoch"));
+                }
+                if crashed {
+                    return Err(BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed"));
+                }
+                if quarantined {
+                    return Ok(Target::Rebuild(ViewSpec {
+                        tab_id: tab.clone(),
+                        window_label,
+                        url: target.clone(),
+                        zoom,
+                        view_epoch,
+                    }));
+                }
+                {
+                    let mut runtime = entry.runtime_mut();
+                    runtime.view_epoch = view_epoch;
+                    runtime.active_epoch = None;
+                    runtime.document_guard.prepare_web();
+                    runtime.pending_nav = Some(PendingNav {
+                        uri: target.clone(),
+                        method: Some("GET".into()),
+                        user_gesture: false,
+                        is_redirect: false,
+                    });
+                    runtime.failed_load = false;
+                }
+                Ok(Target::View(entry.view.clone()))
+            })?;
+            match action {
+                Target::View(view) => view.load_uri(&target),
+                Target::Rebuild(spec) => {
+                    ensure_view_main(inner.clone(), rebuild_app, spec)?;
+                }
             }
             Ok(())
         })?
@@ -512,11 +545,28 @@ impl PlatformDriver {
                             BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed")
                         );
                     }
+                    if entry.runtime().document_guard.quarantined() {
+                        return Err(BrowserError::new(ErrorCode::Unavailable, true)
+                            .detail("view-quarantined"));
+                    }
                     entry.runtime_mut().document_guard.prepare_web();
                     Ok(Some(entry.view.clone()))
                 },
             )?;
             if let Some(view) = view {
+                if action == "back" && !view.can_go_back() {
+                    return Ok(());
+                }
+                if action == "forward" && !view.can_go_forward() {
+                    return Ok(());
+                }
+                // Explicit navigation action retires the old admitted document
+                // epoch before the native call.
+                with_state(inner.id, |state| {
+                    if let Some(entry) = state.views.get(&tab) {
+                        entry.runtime_mut().active_epoch = None;
+                    }
+                });
                 match action {
                     "back" => view.go_back(),
                     "forward" => view.go_forward(),

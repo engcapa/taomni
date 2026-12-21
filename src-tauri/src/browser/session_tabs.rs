@@ -293,25 +293,61 @@ impl BrowserService {
         if kind != TabKind::Web {
             return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("not-web-tab"));
         }
-        {
+        let view_epoch = {
             let tab = &mut inner.session.groups[group_index].tabs[tab_index];
             tab.mark_user_owned();
             tab.begin_navigation(Some("GET".to_string()));
             tab.pending_url = Some(url.clone());
-        }
+            // A view that is not ready is rebuilt by `load_tab_view` (which
+            // allocates the epoch for this nav_id). An existing view gets a
+            // fresh epoch for this explicit navigation before the driver call;
+            // idempotent requests for the same nav_id keep their epoch.
+            tab.request_view_epoch()
+        };
         let mut failed = false;
         if new_view {
             if !load_tab_view(inner, app, tab_id) {
                 failed = true;
             }
-        } else if let Some(driver) = inner.driver.clone() {
-            if let Err(error) = driver.navigate(tab_id, &url) {
-                if let Some(tab) = inner.session.tab_mut(tab_id) {
-                    tab.phase = TabPhase::Failed;
-                    tab.error = Some(error);
-                    tab.pending_url = None;
+        } else {
+            let navigate_error = if let Some(driver) = inner.driver.clone() {
+                driver.navigate(tab_id, &url, view_epoch).err()
+            } else {
+                #[cfg(test)]
+                {
+                    inner.test_navigate_failure.take()
                 }
-                failed = true;
+                #[cfg(not(test))]
+                {
+                    None
+                }
+            };
+            if let Some(error) = navigate_error {
+                let recoverable = matches!(
+                    error.detail_id.as_deref(),
+                    Some("view-quarantined") | Some("tab") | Some("view-identity-saturated")
+                );
+                if recoverable {
+                    // The native view is missing or quarantined (for example a
+                    // late token cleanup destroyed it after a dispatch timeout).
+                    // The explicit safe Navigate request rebuilds once through
+                    // ensure_view instead of repeatedly calling a missing view.
+                    if let Some(tab) = inner.session.tab_mut(tab_id) {
+                        tab.view_ready = false;
+                    }
+                    if !load_tab_view(inner, app, tab_id) {
+                        failed = true;
+                    }
+                } else {
+                    if let Some(tab) = inner.session.tab_mut(tab_id) {
+                        tab.phase = TabPhase::Failed;
+                        tab.error = Some(error);
+                        // Preserve the safe requested target so Retry re-requests
+                        // B instead of silently reverting to the old committed page.
+                        tab.pending_url = Some(url.clone());
+                    }
+                    failed = true;
+                }
             }
         }
         inner.session.bump();
@@ -357,98 +393,6 @@ impl BrowserService {
         Ok(BrowserApplyResult::with_result(
             revision,
             serde_json::json!({ "requested": true }),
-        ))
-    }
-
-    pub(crate) fn act_reload(
-        self: &Arc<Self>,
-        inner: &mut Inner,
-        app: Option<&AppHandle>,
-        ctx: &ActionCtx,
-        tab_id: &str,
-    ) -> Result<BrowserApplyResult, BrowserError> {
-        let (group_index, tab_index) = locate_owned_tab(inner, &ctx.group_id, tab_id)?;
-        ensure_unlocked(inner, tab_id)?;
-        ensure_not_vault_locked(inner)?;
-        require_route(inner)?;
-        let window = ctx.window.clone();
-        let (
-            kind,
-            view_ready,
-            committed,
-            pending,
-            crashed,
-            committed_method,
-            committed_known,
-            pending_method,
-            pending_known,
-        ) = {
-            let tab = &inner.session.groups[group_index].tabs[tab_index];
-            (
-                tab.kind,
-                tab.view_ready,
-                tab.committed_url.clone(),
-                tab.pending_url.clone(),
-                tab.phase == TabPhase::Crashed,
-                tab.committed_method.clone(),
-                tab.committed_method_known,
-                tab.nav_method.clone(),
-                tab.nav_method_known,
-            )
-        };
-        if kind != TabKind::Web {
-            return Ok(BrowserApplyResult::with_result(
-                inner.session.revision,
-                serde_json::json!({ "reloading": false, "reason": "local" }),
-            ));
-        }
-        let url = committed.clone().or(pending.clone());
-        if view_ready && !crashed {
-            if let Some(driver) = inner.driver.clone() {
-                if let Err(error) = driver.reload(tab_id) {
-                    return Err(error);
-                }
-            }
-            return Ok(BrowserApplyResult::with_result(
-                inner.session.revision,
-                serde_json::json!({ "reloading": true }),
-            ));
-        }
-        let Some(url) = url else {
-            return Ok(BrowserApplyResult::with_result(
-                inner.session.revision,
-                serde_json::json!({ "reloading": false, "reason": "blank" }),
-            ));
-        };
-        // A rebuild replay (failed/crashed page without a live view) is a fresh
-        // GET. Only a target whose original method is known GET may be replayed;
-        // POST/unknown targets must return to the origin instead of changing
-        // request semantics (S04).
-        let replayable = if committed.is_some() {
-            committed_known && is_get_method(committed_method.as_deref())
-        } else {
-            pending_known && is_get_method(pending_method.as_deref())
-        };
-        if !replayable {
-            return Err(BrowserError::new(ErrorCode::PolicyDenied, false).detail("replay-method"));
-        }
-        {
-            let tab = inner
-                .session
-                .tab_mut(tab_id)
-                .ok_or_else(|| not_found("tab"))?;
-            tab.begin_navigation(Some("GET".to_string()));
-            tab.pending_url = Some(url);
-            tab.view_ready = false;
-        }
-        let ok = load_tab_view(inner, app, tab_id);
-        inner.session.bump();
-        sync_visible_tab(inner, &window, &ctx.group_id, None);
-        push_tab_state(self, inner, tab_id, &window, true);
-        let revision = inner.session.revision;
-        Ok(BrowserApplyResult::with_result(
-            revision,
-            serde_json::json!({ "reloading": ok, "ok": ok }),
         ))
     }
 

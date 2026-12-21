@@ -53,7 +53,7 @@ pub(crate) enum RouteState {
 /// download hooks only push into this channel, so they never take the service
 /// state lock on the GTK main thread or inside the download manager lock.
 pub(crate) enum ServiceEvent {
-    Driver(DriverEvent),
+    Driver(Option<u64>, DriverEvent),
     Download(DownloadDelta, String),
 }
 
@@ -116,6 +116,38 @@ pub(crate) struct ExitFinalizeState {
     pub(crate) phase: ExitFinalizePhase,
 }
 
+/// Exact request identity for idempotent `browser_request_open` replay.
+/// Only the identical caller/request id/generation/source/resource may replay.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum OpenRequestFingerprint {
+    Home,
+    Web { url: String },
+    Local { grant_id: String },
+}
+
+impl OpenRequestFingerprint {
+    pub(crate) fn from_resource(resource: &OpenResource) -> Self {
+        match resource {
+            OpenResource::Home => Self::Home,
+            OpenResource::Web { url } => Self::Web { url: url.clone() },
+            OpenResource::Local { grant_id } => Self::Local {
+                grant_id: grant_id.clone(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct OpenRequestRecord {
+    pub(crate) caller: String,
+    pub(crate) request_id: String,
+    pub(crate) generation: String,
+    pub(crate) source: String,
+    pub(crate) resource: OpenRequestFingerprint,
+    pub(crate) target_window: String,
+    pub(crate) result: BrowserOpenResult,
+}
+
 pub(crate) struct Inner {
     pub(crate) session: SessionState,
     pub(crate) identity: IdentityRuntimeState,
@@ -153,9 +185,15 @@ pub(crate) struct Inner {
     pub(crate) init_lock: Arc<Mutex<()>>,
     pub(crate) event_sender: Option<Sender<ServiceEvent>>,
     pub(crate) applied_requests: Vec<(String, String, BrowserApplyResult)>,
-    pub(crate) open_requests: Vec<(String, String, BrowserOpenResult)>,
+    pub(crate) open_requests: Vec<OpenRequestRecord>,
     #[cfg(test)]
     pub(crate) test_events: Vec<TestEvent>,
+    #[cfg(test)]
+    pub(crate) test_navigate_failure: Option<BrowserError>,
+    #[cfg(test)]
+    pub(crate) test_reload_failure: Option<BrowserError>,
+    #[cfg(test)]
+    pub(crate) test_engine_cancels: Vec<String>,
 }
 impl Inner {
     fn new(generation: String) -> Self {
@@ -192,6 +230,12 @@ impl Inner {
             open_requests: Vec::new(),
             #[cfg(test)]
             test_events: Vec::new(),
+            #[cfg(test)]
+            test_navigate_failure: None,
+            #[cfg(test)]
+            test_reload_failure: None,
+            #[cfg(test)]
+            test_engine_cancels: Vec::new(),
         }
     }
 }

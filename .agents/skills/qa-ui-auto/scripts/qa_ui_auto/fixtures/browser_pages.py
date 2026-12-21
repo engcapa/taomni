@@ -128,6 +128,8 @@ PAGES: dict[str, tuple[str, str, str]] = {
     "/new-window": ("Source Window", "Source Window", "browser-site-window"),
     "/new-timer": ("Timed Window", "Timer", "browser-site-timer"),
     "/credential-navigation": ("Navigation Policy Probe", "Navigation Policy Probe", "browser-site-credential-probe"),
+    "/frame": ("Frame Host", "Frame Host", "browser-site-frame"),
+    "/frame-child": ("Frame Child", "Frame Child", "browser-site-frame-child"),
     "/new-script": ("Authorizing", "Opener", "browser-site-script"),
     "/same-page": ("Same Page", "Same Page", "browser-site-same"),
     "/new-destination": ("Checking destination", "Destination", "browser-site-destination"),
@@ -408,6 +410,20 @@ def page(path: str, origin: str, nonce: str) -> str:
                 "credential-link",
                 f"{parts.scheme}://qa-test:qa-test@{parts.netloc}/credential-target",
                 "Blocked userinfo link",
+            )
+        elif route == "/frame":
+            srcdoc = (
+                "<!doctype html><title>Frame srcdoc</title>"
+                "<script>fetch('/frame-report?kind=srcdoc',{cache:'no-store'}).catch(()=>{});</script>"
+            )
+            extra = (
+                '<iframe data-testid="browser-site-frame-http" src="/frame-child" '
+                'style="position:fixed;left:16px;top:120px;width:180px;height:90px"></iframe>'
+                '<iframe data-testid="browser-site-frame-blank" src="about:blank" '
+                'style="position:fixed;left:16px;top:220px;width:180px;height:90px"></iframe>'
+                '<iframe data-testid="browser-site-frame-srcdoc" '
+                'srcdoc="' + srcdoc.replace('"', '&quot;') + '" '
+                'style="position:fixed;left:16px;top:320px;width:180px;height:90px"></iframe>'
             )
         elif route == "/a":
             anchors = _anchor("browser-site-link-b", "/b", "Go to B")

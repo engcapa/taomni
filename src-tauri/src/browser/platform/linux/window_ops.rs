@@ -94,6 +94,9 @@ impl PlatformDriver {
                 if entry.window_label() != label {
                     return Err(BrowserError::stale_owner("tab-window"));
                 }
+                if entry.runtime().document_guard.quarantined() {
+                    return Err(not_found("tab"));
+                }
                 if let Some(window) = state.windows.get_mut(&label) {
                     window.suppressed = false;
                     window.active_tab = Some(tab.clone());
@@ -270,13 +273,15 @@ impl PlatformDriver {
                     }
                 }
                 let entry = state.views.remove(&tab)?;
+                // Retire before any synchronous native stop/destroy callback.
+                entry.retire();
+                entry.intentional.set(true);
                 for window in state.windows.values_mut() {
                     window.tabs.retain(|existing| existing != &tab);
                     if window.active_tab.as_deref() == Some(tab.as_str()) {
                         window.active_tab = None;
                     }
                 }
-                entry.intentional.set(true);
                 if let Some(parent) = entry.view.parent() {
                     if let Some(fixed) = parent.downcast_ref::<gtk::Fixed>() {
                         fixed.remove(&entry.view);

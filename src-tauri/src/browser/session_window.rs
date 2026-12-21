@@ -13,8 +13,8 @@
 use super::close_guard::{
     clear_window_close_hold, hold_window_close, take_expired_window_close_hold, with_guards,
 };
-use super::service::{BrowserService, Inner};
 use super::model::NoticeDelta;
+use super::service::{BrowserService, Inner};
 use super::session::*;
 use super::session_transfer::restore_entries_for_tabs;
 use super::view_transport::inner_transport;
@@ -229,6 +229,12 @@ impl BrowserService {
         let _ = clear_window_close_hold(self, label);
         let closing = inner.closing_windows.remove(label);
         let exiting = inner.down || inner.exiting;
+        // A cached open result targeting this window, or attributed to this
+        // caller label (deterministic plugin labels can be reused), must not
+        // replay after the window instance is gone.
+        inner
+            .open_requests
+            .retain(|record| record.target_window != label && record.caller != label);
         let local = inner.local.clone();
         let download = inner.download.clone();
         let driver = inner.driver.clone();

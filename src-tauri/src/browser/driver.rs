@@ -40,6 +40,10 @@ pub struct ViewSpec {
     pub url: String,
     /// Zoom factor in the 0.5–2.0 range (clamped by the driver).
     pub zoom: f64,
+    /// Core-owned view generation. Every new navigation/rebuild passes a fresh
+    /// value so queued callbacks from a retired view cannot match the current
+    /// tab state.
+    pub view_epoch: u64,
 }
 
 /// A web tab whose page reported an active `beforeunload`/leave guard during
@@ -193,7 +197,9 @@ pub enum DriverEvent {
 
 /// Runtime-only marker for a rejected native document. Each fresh rejection
 /// has a process-unique token, so a replacement view cannot match an old
-/// callback even when its tab id is unchanged. New navigation invalidates it.
+/// callback even when its tab id is unchanged. Quarantine is sticky for this
+/// native view: admission, start, cancel/fail/download, late valid URIs and KVO
+/// updates can never clear it. A replacement view starts with a fresh guard.
 #[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
 #[derive(Default)]
 pub(crate) struct DocumentGuard {
@@ -211,15 +217,21 @@ impl DocumentGuard {
         self.web_started = true;
     }
 
-    /// The engine accepted or began an admissible navigation.
+    /// The engine accepted or began an admissible navigation. This removes the
+    /// initial-blank exemption but never discards a rejection/quarantine: a
+    /// started navigation may still fail, be cancelled or become a download.
     pub(crate) fn begin_web(&mut self) {
         self.prepare_web();
-        self.rejected = None;
     }
 
+    /// The engine committed/finished a validated document. A quarantined view
+    /// cannot be rehabilitated in place; only a fresh native view is usable.
     pub(crate) fn accept_web_document(&mut self) {
+        if self.quarantined {
+            self.prepare_web();
+            return;
+        }
         self.begin_web();
-        self.quarantined = false;
     }
 
     pub(crate) fn quarantined(&self) -> bool {
@@ -270,15 +282,21 @@ mod document_guard_tests {
         let token = guard.reject("about:blank").unwrap();
         assert!(guard.matches(token));
         assert!(guard.reject("about:blank").is_none());
+        // Start/admission never clears the sticky marker; a late valid
+        // document/KVO URL cannot unquarantine this native view either.
         guard.begin_web();
-        assert!(!guard.matches(token));
+        assert!(guard.matches(token));
         assert!(guard.quarantined());
         guard.accept_web_document();
-        assert!(!guard.quarantined());
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+        assert!(guard.reject("https://example.org/late").is_none());
+        assert!(guard.quarantined());
+        assert!(guard.matches(token));
     }
 
     #[test]
-    fn preparing_navigation_preserves_cleanup_until_the_engine_begins_it() {
+    fn preparing_starting_failing_or_downloading_preserves_cleanup() {
         let mut guard = DocumentGuard::default();
         guard.prepare_web();
         assert!(!guard.initial_blank_allowed());
@@ -289,12 +307,17 @@ mod document_guard_tests {
         assert!(guard.matches(token));
         assert!(guard.quarantined());
 
-        // Only a real, admissible start supersedes the rejection marker.
+        // Admission/start (including a policy that becomes a download) and a
+        // later cancellation/failure never supersede the rejection.
         guard.begin_web();
-        assert!(!guard.matches(token));
+        assert!(guard.matches(token));
         assert!(guard.quarantined());
-        guard.accept_web_document();
-        assert!(!guard.quarantined());
+        guard.prepare_web();
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+        assert!(guard.reject("file:///blocked").is_none());
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
     }
 
     #[test]
@@ -305,16 +328,54 @@ mod document_guard_tests {
         let mut new = DocumentGuard::default();
         new.begin_web();
         assert!(!new.matches(first));
+        assert!(!new.quarantined());
         let second = new.reject("about:blank").unwrap();
         assert_ne!(first, second);
         assert!(!new.matches(first));
+        assert!(new.matches(second));
         new.begin_web();
-        assert!(!new.matches(second));
+        assert!(new.matches(second));
+        assert!(new.quarantined());
+        new.accept_web_document();
+        assert!(new.matches(second));
+        assert!(new.quarantined());
     }
 }
 
-/// Thread-safe event sink supplied by Core.
-pub type DriverSink = Arc<dyn Fn(DriverEvent) + Send + Sync>;
+impl DriverEvent {
+    /// Primary tab this event belongs to. Core uses it to discard callbacks
+    /// stamped with a retired view epoch.
+    pub(crate) fn tab_id(&self) -> Option<&str> {
+        match self {
+            #[cfg(windows)]
+            DriverEvent::Popup { tab_id, .. } | DriverEvent::PopupClosed { tab_id, .. } => {
+                Some(tab_id)
+            }
+            DriverEvent::LoadStarted { tab_id, .. }
+            | DriverEvent::LoadCommitted { tab_id, .. }
+            | DriverEvent::LoadFinished { tab_id, .. }
+            | DriverEvent::DocumentRejected { tab_id, .. }
+            | DriverEvent::LoadFailed { tab_id, .. }
+            | DriverEvent::TitleChanged { tab_id, .. }
+            | DriverEvent::UriChanged { tab_id, .. }
+            | DriverEvent::HistoryChanged { tab_id, .. }
+            | DriverEvent::NewWindowRequest { tab_id, .. }
+            | DriverEvent::ExternalProtocol { tab_id, .. }
+            | DriverEvent::PermissionDenied { tab_id, .. }
+            | DriverEvent::DownloadRequested { tab_id, .. }
+            | DriverEvent::DownloadRejected { tab_id, .. }
+            | DriverEvent::NewWindowBlocked { tab_id, .. }
+            | DriverEvent::FindResult { tab_id, .. }
+            | DriverEvent::Command { tab_id, .. }
+            | DriverEvent::ProcessTerminated { tab_id } => Some(tab_id.as_str()),
+        }
+    }
+}
+
+/// Thread-safe event sink supplied by Core. View-scoped callbacks carry the
+/// Core-issued view epoch; engine-wide notices (for example download evidence)
+/// may omit it.
+pub type DriverSink = Arc<dyn Fn(Option<u64>, DriverEvent) + Send + Sync>;
 
 /// Native view driver. `Driver` is `Send + Sync`; all GTK/WebKit work is
 /// marshalled to the main thread internally.
@@ -437,12 +498,12 @@ impl Driver {
     }
 
     /// Navigate an existing tab after re-validating the target URL.
-    pub fn navigate(&self, tab_id: &str, url: &str) -> Result<(), BrowserError> {
+    pub fn navigate(&self, tab_id: &str, url: &str, view_epoch: u64) -> Result<(), BrowserError> {
         let parsed = policy::validate_web_url(url)?;
         if policy::is_reserved_address(&parsed) {
             return Err(BrowserError::policy_denied("reserved-address"));
         }
-        self.inner.navigate(tab_id, parsed.as_str())
+        self.inner.navigate(tab_id, parsed.as_str(), view_epoch)
     }
 
     pub fn back(&self, tab_id: &str) -> Result<(), BrowserError> {

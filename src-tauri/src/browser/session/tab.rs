@@ -140,6 +140,14 @@ pub(crate) struct TabState {
     pub nav_history_recorded: bool,
     /// Whether a view exists for this tab in the engine (or is being created).
     pub view_ready: bool,
+    /// Core-issued view/rejection generation. Bumped when a new native view or
+    /// navigation is requested and when a view is quarantined/crashed, so
+    /// callbacks stamped with an older generation are discarded.
+    pub view_epoch: u64,
+    /// Navigation generation (nav_id) that owns `view_epoch`. Repeating an
+    /// idempotent load for the same navigation keeps the epoch and queued
+    /// events; a new request allocates a fresh epoch.
+    pub view_epoch_nav: Option<u64>,
     /// Last URL recorded to history for this tab (dedupes SPA URL updates).
     pub last_history_url: Option<String>,
     /// History entry id for the current committed page (titles update it).
@@ -176,6 +184,8 @@ impl TabState {
             nav_committed: false,
             nav_history_recorded: false,
             view_ready: false,
+            view_epoch: 0,
+            view_epoch_nav: None,
             last_history_url: None,
             last_history_id: None,
         }
@@ -248,8 +258,27 @@ impl TabState {
         self.phase = TabPhase::Loading;
     }
 
+    /// Epoch for the current navigation generation. An idempotent reload of
+    /// the same navigation keeps its epoch so already queued current events
+    /// are not lost; a superseding navigation allocates a fresh one.
+    pub fn request_view_epoch(&mut self) -> u64 {
+        if self.view_epoch_nav == Some(self.nav_id) {
+            return self.view_epoch;
+        }
+        self.view_epoch = self.view_epoch.saturating_add(1);
+        self.view_epoch_nav = Some(self.nav_id);
+        self.view_epoch
+    }
+
+    /// Retire the current native view generation (rejection/crash). The next
+    /// request always allocates a fresh epoch.
+    pub fn retire_view_epoch(&mut self) {
+        self.view_epoch = self.view_epoch.saturating_add(1);
+        self.view_epoch_nav = None;
+    }
+
     pub fn is_navigation_get(&self) -> bool {
-        is_get_method(self.nav_method.as_deref())
+        self.nav_method_known && is_get_method(self.nav_method.as_deref())
     }
 
     /// Method-aware retry target for failed/crashed pages. Only a navigation
@@ -350,8 +379,22 @@ pub(crate) fn checkpoint_tab(tab: &TabState) -> Option<CheckpointTab> {
             })
         }
         TabKind::Web => {
+            // Never persist a sensitive URL even when the method is unknown;
+            // the URL reason takes precedence over the replay-method reason.
+            if tab
+                .pending_url
+                .as_deref()
+                .is_some_and(|url| validate_web_url(url).is_err())
+                || tab
+                    .committed_url
+                    .as_deref()
+                    .is_some_and(|url| validate_web_url(url).is_err())
+            {
+                return Some(unrestorable_web(tab, "sensitive-url"));
+            }
             let current_get = tab.is_navigation_get();
-            let committed_get = is_get_method(tab.committed_method.as_deref());
+            let committed_get =
+                tab.committed_method_known && is_get_method(tab.committed_method.as_deref());
             let bad_reason = |method: Option<&str>| -> &'static str {
                 match method {
                     Some(value) if value.eq_ignore_ascii_case("POST") => "method-post",

@@ -76,6 +76,8 @@ pub(crate) struct LoadScheduler {
     pub(crate) test_loads: Vec<super::session_tab_support::TestLoadRecord>,
     #[cfg(test)]
     pub(crate) test_fail_next: Option<BrowserError>,
+    #[cfg(test)]
+    pub(crate) test_ensure_success: bool,
 }
 
 impl LoadScheduler {
