@@ -1439,6 +1439,7 @@
 - `[data-testid="notepad-save-as-input"]` — interactive — F-NOTEPAD-1.notepad-save-as-input
 - `[data-testid="notepad-save-as-confirm"]` — interactive — F-NOTEPAD-1.notepad-save-as-confirm
 - `[data-testid="file-viewer"][data-active="true"] [data-testid="viewer-editor"]` — interactive — F-NOTEPAD-1.notepad-active-editor
+  ↳ `.np-workbench .cm-content` — alias
 - `[data-testid="notepad-context-undo"]` — display — F-NOTEPAD-1.notepad-context-undo
 - `[data-testid="notepad-context-redo"]` — display — F-NOTEPAD-1.notepad-context-redo
 - `[data-testid="notepad-context-cut"]` — display — F-NOTEPAD-1.notepad-context-cut
@@ -2764,7 +2765,9 @@
 - `[data-testid="image-reveal"]` — interactive — F-FILEOPEN-1.image-reveal
 - `[data-testid="markdown-editor"]` — display — F-FILEOPEN-1.markdown-editor
 - `[data-testid="markdown-live"]` — display — F-FILEOPEN-1.markdown-live
+  ↳ `.fv-md-live-surface .cm-cursorLayer` — alias
 - `[data-testid="markdown-source"]` — display — F-FILEOPEN-1.markdown-source
+  ↳ `.fv-md-source-surface .cm-content` — alias
 - `[data-testid="markdown-split"]` — display — F-FILEOPEN-1.markdown-split
 - `[data-testid="markdown-mode-live"]` — interactive — F-FILEOPEN-1.markdown-mode-live
 - `[data-testid="markdown-mode-source"]` — interactive — F-FILEOPEN-1.markdown-mode-source

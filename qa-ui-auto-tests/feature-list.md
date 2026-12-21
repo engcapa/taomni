@@ -20406,9 +20406,11 @@ controls:
   - id: markdown-live
     selector: '[data-testid="markdown-live"]'
     kind: display
+    aliases: ['.fv-md-live-surface .cm-cursorLayer']
   - id: markdown-source
     selector: '[data-testid="markdown-source"]'
     kind: display
+    aliases: ['.fv-md-source-surface .cm-content']
   - id: markdown-split
     selector: '[data-testid="markdown-split"]'
     kind: display
@@ -21031,6 +21033,7 @@ controls:
   - id: notepad-active-editor
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="viewer-editor"]'
     kind: interactive
+    aliases: ['.np-workbench .cm-content']
   - id: notepad-context-undo
     selector: '[data-testid="notepad-context-undo"]'
     kind: display
