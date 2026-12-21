@@ -30,7 +30,10 @@ const button = (name) => ({role:()=> 'AXButton',name:()=>name, enabled:()=>name 
 const field = {role:()=> 'AXTextField',exists:()=>goTo};
 Object.defineProperty(field,'value',{get:()=>()=>location,set:(value)=>{location=value;actions.push(value);}});
 const locationSheet = {textFields:()=>now >= (config.slowGoTo ? 800 : 0) ? [field] : []};
-const normalPanel = {buttons:()=>[button(actionName),button('Cancel')],
+const normalPanel = {buttons:()=>{
+    if (config.refresh && navigated && opened) throw Error('directory is refreshing');
+    return [button(actionName),button('Cancel')];
+  },
   sheets:()=>goTo ? [locationSheet] : [], textFields:()=>config.kind === 'save' ? [nameField] : [], groups:()=>[]};
 const nativeLayout = (role, children) => ({role:()=>role, uiElements:children});
 const locationArea = nativeLayout("AXLayoutArea", ()=>[field]);
@@ -47,6 +50,18 @@ const main = {sheets:()=>!opened ? [] : config.standalone ? (goTo ? [locationShe
   buttons: config.standalone ? panel.buttons : {whose:()=>{throw new Error('Home is not NSOpenPanel')}},
   textFields:()=>[],comboBoxes:()=>[]};
 const owner = {windows:()=>config.standalone && !opened ? [] : [main],unixId:()=>123};
+// System Events collections are PID-scoped, lazy, indexed specifiers.
+for (const node of [owner, main, normalPanel, remoteLocation, inner, remote, panel,
+                    locationSheet, locationArea, webView]) {
+  for (const key of ['windows','sheets','groups','buttons','textFields','comboBoxes','uiElements']) {
+    const read = node[key];
+    if (typeof read !== 'function') continue;
+    Object.defineProperty(node,key,{get:read,configurable:true});
+  }
+}
+Object.defineProperty(owner, 'frontmost', {
+  set:()=>{},get:()=>()=>!(config.loseFocus && navigated),
+});
 const events = {processes:{whose:(query)=>{
   if(query.unixId !== undefined && query.unixId !== 123) throw new Error('unowned PID');
   if(query.frontmost) return ()=>[owner];
@@ -84,6 +99,16 @@ class MacFolderDialogContracts(unittest.TestCase):
         observed = self.run_helper(action="choose", slowGoTo=True)
         self.assertNotIn("error", observed)
         self.assertEqual(observed["actions"], ["g", "/qa/fixture/project with spaces", 36, "Open"])
+
+    def test_open_uses_the_owned_button_while_the_directory_refreshes(self):
+        observed = self.run_helper(action="choose", kind="open", refresh=True)
+        self.assertNotIn("error", observed)
+        self.assertEqual(observed["actions"], ["g", "/qa/fixture/project with spaces", 36, "Open"])
+
+    def test_focus_loss_after_navigation_prevents_submission(self):
+        observed = self.run_helper(action="choose", kind="open", loseFocus=True)
+        self.assertIn("lost focus", observed["error"])
+        self.assertNotIn("Open", observed["actions"])
 
     def test_cancel_never_types_or_accepts_a_directory(self):
         observed = self.run_helper(action="cancel")

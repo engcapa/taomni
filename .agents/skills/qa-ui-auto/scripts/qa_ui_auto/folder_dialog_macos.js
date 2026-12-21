@@ -54,11 +54,6 @@ function nativeContainers(owner) {
   }
   return nodes;
 }
-function buttons(owner, names, enabled = false) {
-  return nativeContainers(owner)
-    .flatMap((node) => controls(node, "buttons", "AXButton"))
-    .filter((button) => safely(() => names.includes(button.name()) && (!enabled || button.enabled()), false));
-}
 function candidatePanels() {
   const panels = [];
   for (const window of indexed(process.windows)) {
@@ -74,9 +69,15 @@ function candidatePanels() {
   return panels;
 }
 function findPanel() {
-  const owned = candidatePanels().filter((owner) =>
-    buttons(owner, actionNames).length === 1 && buttons(owner, ["Cancel"]).length === 1
-  );
+  const owned = [];
+  for (const panel of candidatePanels()) {
+    const buttons = nativeContainers(panel).flatMap((node) => controls(node, "buttons", "AXButton"));
+    const actions = buttons.filter((button) => actionNames.includes(safely(() => button.name(), "")));
+    const cancels = buttons.filter((button) => safely(() => button.name(), "") === "Cancel");
+    if (actions.length === 1 && cancels.length === 1) {
+      owned.push({panel, action: actions[0], cancel: cancels[0]});
+    }
+  }
   return owned.length === 1 ? owned[0] : null;
 }
 function waitFor(probe, description, timeout = 10000) {
@@ -130,9 +131,9 @@ function captureScreenshot() {
   capture.waitUntilExit;
   if (Number(capture.terminationStatus) !== 0) throw new Error("Could not capture the owned folder chooser");
 }
-let panel;
+let chooser;
 try {
-  panel = waitFor(findPanel, "No unique file chooser owned by the QA executable", 20000);
+  chooser = waitFor(findPanel, "No unique file chooser owned by the QA executable", 20000);
 } catch (error) {
   try {
     log("AX windows " + JSON.stringify(indexed(process.windows).map((window) => ({
@@ -145,6 +146,7 @@ try {
   throw error;
 }
 log("owned AppKit file panel found");
+const panel = chooser.panel;
 process.frontmost = true;
 function assertOwner() {
   if (process.unixId() !== owners[0] || !process.frontmost()) throw new Error("QA file panel lost focus");
@@ -154,13 +156,12 @@ captureScreenshot();
 try {
   const cancelAfterPath = readEnv("QA_PICKER_CANCEL_AFTER_PATH") === "1";
   if (readEnv("QA_PICKER_ACTION") === "cancel" && !cancelAfterPath) {
-    const cancel = buttons(panel, ["Cancel"], true);
-    if (cancel.length !== 1) throw new Error("Native chooser cancel button unavailable");
-    cancel[0].click();
+    if (chooser.cancel.name() !== "Cancel" || !chooser.cancel.enabled()) throw new Error("Native chooser cancel button unavailable");
+    chooser.cancel.click();
   } else {
     assertOwner();
     events.keystroke("g", { using: ["command down", "shift down"] });
-    const field = waitFor(() => locationField(findPanel() || panel), "Go to Folder location field unavailable");
+    const field = waitFor(() => locationField(panel), "Go to Folder location field unavailable");
     const location = kind === "save" ? parentPath : path;
     field.value = location;
     if (field.value() !== location) throw new Error("Go to Folder did not retain the complete path");
@@ -175,8 +176,7 @@ try {
     if (kind === "save") {
       // Limit traversal to native panel groups. NSSavePanel's filename is the
       // enabled text field whose AX identifier or label names the save name.
-      const current = waitFor(findPanel, "NSSavePanel unavailable after directory navigation");
-      const candidates = nativeContainers(current)
+      const candidates = nativeContainers(panel)
         .flatMap((node) => controls(node, "textFields", "AXTextField"))
         .filter((field) => safely(() => field.enabled(), false));
       const named = candidates.filter((candidate) => {
@@ -191,17 +191,18 @@ try {
       name.value = filename;
       if (name.value() !== filename) throw new Error("NSSavePanel did not retain filename");
     }
-    const open = waitFor(() => {
-      const current = findPanel();
-      if (!current) return null;
-      const choices = buttons(current, cancelAfterPath ? ["Cancel"] : actionNames, true);
-      return choices.length === 1 ? choices[0] : null;
-    }, "Native chooser action button unavailable");
-    open.click();
+    // Reuse the PID-scoped AX specifier while AppKit refreshes its directory.
+    // Recheck the label because indexed specifiers can resolve to new controls.
+    const button = cancelAfterPath ? chooser.cancel : chooser.action;
+    const labels = cancelAfterPath ? ["Cancel"] : actionNames;
+    waitFor(() => labels.includes(button.name()) && button.enabled(), "Native chooser action button unavailable");
+    assertOwner();
+    log("submitting " + button.name());
+    button.click();
   }
   waitFor(() => !findPanel(), "Folder chooser did not close");
 } catch (error) {
-  log("AX state " + JSON.stringify(nativeContainers(findPanel() || panel).slice(0, 24).map(describePanel)));
+  log("AX state " + JSON.stringify(describePanel(panel)));
   throw error;
 }
 log("chooser action submitted");
