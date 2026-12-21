@@ -24,6 +24,15 @@ describe("scroll capture controls", () => {
     expect(api.stop).toHaveBeenCalledExactlyOnceWith(false);
     await waitFor(() => expect(screen.getByTestId("screenshot-scroll-stop")).toBeDisabled());
   });
+  it("keeps horizontal capture manual and exposes Finish and Cancel", async () => {
+    api.status.mockResolvedValue({ frames: 2, axis: "horizontal", mode: "manual" });
+    render(<ScrollCaptureBar />);
+    await screen.findByText("screenshot.scrollHorizontalHint");
+    expect(screen.queryByTestId("screenshot-scroll-switch-mode")).toBeNull();
+    expect(screen.getByTestId("screenshot-scroll-stop")).toBeEnabled();
+    expect(screen.getByTestId("screenshot-scroll-cancel")).toBeEnabled();
+  });
+
   it("allows manual takeover and retains the current mode if switching fails", async () => {
     api.status.mockResolvedValue({ frames: 3, mode: "manual", needsOverlap: false });
     render(<ScrollCaptureBar />);

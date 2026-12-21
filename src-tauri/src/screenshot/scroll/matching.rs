@@ -119,7 +119,7 @@ pub(super) fn find_overlap(
     top: usize,
     bottom: usize,
     columns: &[usize],
-) -> Option<usize> {
+) -> Option<(usize, f64)> {
     let h = prev.len().min(next.len());
     let body = h.checked_sub(top + bottom)?;
     // A short overlap fits inside one flat stripe of content and "matches"
@@ -162,5 +162,5 @@ pub(super) fn find_overlap(
         }
     }
     let (overlap, mean) = refined?;
-    (mean <= MATCH_THRESHOLD).then_some(overlap)
+    (mean <= MATCH_THRESHOLD).then_some((overlap, mean))
 }

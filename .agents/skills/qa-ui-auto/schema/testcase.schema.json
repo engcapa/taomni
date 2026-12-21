@@ -4015,6 +4015,7 @@
                 "scroll-permission-error",
                 "capture-permission-error",
                 "scroll-manual",
+                "scroll-horizontal",
                 "scroll-exit",
                 "pin-tools",
                 "pin-arrangement",

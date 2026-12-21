@@ -190,7 +190,7 @@ describe("ScreenshotOverlay", () => {
     api.scrollCapture.mockRejectedValueOnce(new Error("scroll capture cancelled"));
     await waitFor(() => expect(screen.getByTestId("screenshot-scroll-start")).toBeEnabled());
     fireEvent.click(screen.getByTestId("screenshot-scroll-start"));
-    await waitFor(() => expect(api.scrollCapture).toHaveBeenCalledWith("0,0", { x: 200, y: 150, width: 800, height: 525 }, "manual"));
+    await waitFor(() => expect(api.scrollCapture).toHaveBeenCalledWith("0,0", { x: 200, y: 150, width: 800, height: 525 }, "manual", "vertical"));
   });
 
   it("applies a custom color to a selected annotation with an independent undo step", async () => {
@@ -346,6 +346,28 @@ describe("ScreenshotOverlay", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(api.closeScreenshotOverlay).toHaveBeenCalledOnce();
     expect(api.copyImageToClipboard).not.toHaveBeenCalled();
+  });
+
+  it("forces manual horizontal capture and restores the vertical preference", async () => {
+    await open();
+    drag("screenshot-select-layer", [100, 100], [500, 450]);
+    fireEvent.click(screen.getByTestId("screenshot-scroll-capture"));
+    await waitFor(() => expect(screen.getByTestId("screenshot-scroll-start")).toBeEnabled());
+    const auto = screen.getByTestId("screenshot-scroll-mode-auto");
+    const horizontal = screen.getByTestId("screenshot-scroll-axis-horizontal");
+    const vertical = screen.getByTestId("screenshot-scroll-axis-vertical");
+    expect(vertical).toBeChecked();
+    fireEvent.click(auto);
+    fireEvent.click(horizontal);
+    expect(auto).toBeDisabled();
+    expect(screen.getByTestId("screenshot-scroll-mode-manual")).toBeChecked();
+    fireEvent.click(vertical);
+    expect(auto).toBeChecked();
+    fireEvent.click(horizontal);
+    api.scrollCapture.mockRejectedValueOnce(new Error("scroll capture cancelled"));
+    fireEvent.click(screen.getByTestId("screenshot-scroll-start"));
+    await waitFor(() => expect(api.scrollCapture).toHaveBeenCalledWith("0,0", expect.anything(), "manual", "horizontal"));
+    expect(screen.getByTestId("screenshot-selection")).toBeVisible();
   });
 
   it("explains scroll capture before starting and keeps the original image when cancelled", async () => {

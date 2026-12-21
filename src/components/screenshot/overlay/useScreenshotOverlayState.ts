@@ -12,6 +12,7 @@ import {
   type PhysicalRect,
   type ScreenshotDisplay,
   type ScreenshotPoint,
+  type ScrollAxis,
   type ScrollMode,
 } from "../../../lib/screenshot";
 import { type WatermarkSettings } from "../../../lib/screenshotImage";
@@ -66,6 +67,7 @@ export function useScreenshotOverlayState() {
   const [canRedo, setCanRedo] = useState(false);
   const [annotationSelected, setAnnotationSelected] = useState(false);
   const [scrollConfirm, setScrollConfirm] = useState(false);
+  const [scrollAxis, setScrollAxis] = useState<ScrollAxis>("vertical");
   const [scrollMode, setScrollMode] = useState<ScrollMode>("manual");
   const [plannedRegion, setPlannedRegion] = useState<PhysicalRect | null>(null);
   const [planningScroll, setPlanningScroll] = useState(false);
@@ -296,7 +298,9 @@ export function useScreenshotOverlayState() {
     setPlanningScroll,
     setPlannedRegion,
     plannedRegion,
-    scrollMode,
+    scrollAxis,
+    setScrollAxis,
+    scrollMode: scrollAxis === "horizontal" ? "manual" as const : scrollMode,
     pinDoneOpen,
     scrollError,
     close,

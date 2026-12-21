@@ -178,11 +178,13 @@ export async function invokeScreenshot<T>(cmd: string, args?: any): Promise<T> {
         throw new Error("Scrolling capture requires macOS Accessibility permission. Press Esc to leave the screenshot overlay, then open System Settings > Privacy & Security > Accessibility and enable Taomni. If launched from Terminal, enable Terminal instead (or the terminal app named by macOS); use + to add /System/Applications/Utilities/Terminal.app if it is missing. Restart the launching app after granting permission, then retry.");
       }
       const canvas = document.createElement("canvas");
-      canvas.width = 400;
-      canvas.height = 1800;
+      const horizontal = (args as { axis?: string }).axis === "horizontal";
+      canvas.width = horizontal ? 1800 : 400;
+      canvas.height = horizontal ? 400 : 1800;
       const ctx = canvas.getContext("2d")!;
       ctx.fillStyle = "#f5f5f5";
-      ctx.fillRect(0, 0, 400, 1800);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (horizontal) ctx.setTransform(0, -1, 1, 0, 0, 400);
       ctx.font = "20px sans-serif";
       for (let y = 40; y < 1800; y += 60) {
         ctx.fillStyle = "#222";
@@ -191,8 +193,8 @@ export async function invokeScreenshot<T>(cmd: string, args?: any): Promise<T> {
       }
       return ({
         path: canvas.toDataURL("image/png"),
-        width: 400,
-        height: 1800,
+        width: canvas.width,
+        height: canvas.height,
         frames: 3,
       } as unknown) as T;
     }

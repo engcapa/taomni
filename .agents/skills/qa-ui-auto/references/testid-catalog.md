@@ -4731,6 +4731,8 @@
 - `[data-testid="screenshot-annotation-resize-ne"]` — interactive — F27.1.screenshot-annotation-resize-ne
 - `[data-testid="screenshot-annotation-resize-sw"]` — interactive — F27.1.screenshot-annotation-resize-sw
 - `[data-testid="screenshot-annotation-resize-se"]` — interactive — F27.1.screenshot-annotation-resize-se
+- `[data-testid="screenshot-scroll-axis-vertical"]` — interactive — F27.1.screenshot-scroll-axis-vertical
+- `[data-testid="screenshot-scroll-axis-horizontal"]` — interactive — F27.1.screenshot-scroll-axis-horizontal
 - `[data-testid="screenshot-scroll-mode-auto"]` — interactive — F27.1.screenshot-scroll-mode-auto
 - `[data-testid="screenshot-scroll-mode-manual"]` — interactive — F27.1.screenshot-scroll-mode-manual
 - `[data-testid="screenshot-scroll-switch-mode"]` — interactive — F27.1.screenshot-scroll-switch-mode

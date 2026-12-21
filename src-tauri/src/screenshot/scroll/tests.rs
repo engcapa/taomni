@@ -602,3 +602,67 @@ fn flat_regions_prefer_the_largest_overlap() {
     assert_eq!(out.image.height(), 240);
     assert_eq!(out.image.as_raw(), crop(&page, 0, 60, 48, 240).as_raw());
 }
+
+#[test]
+fn manual_horizontal_capture_follows_either_direction_without_synthesizing_input() {
+    use super::ScrollAxis;
+    let source = page(73, 780);
+    for reverse in [false, true] {
+        let control = ScrollControl::with_axis(ScrollMode::Auto, ScrollAxis::Horizontal);
+        assert_eq!(control.mode(), ScrollMode::Manual);
+        control.set_mode(ScrollMode::Auto);
+        assert_eq!(control.status()["mode"], "manual");
+        assert_eq!(control.status()["axis"], "horizontal");
+        let mut offsets = [0, 0, 120, 240, 360, 480].into_iter();
+        let result = capture_frames(
+            &mut || {
+                let offset = offsets
+                    .next()
+                    .expect("all five distinct views should match");
+                let y = if reverse { 480 - offset } else { offset };
+                Ok(Some(image::imageops::rotate270(&view(
+                    &source, y, 300, 16, 24,
+                ))))
+            },
+            &mut |_| panic!("horizontal capture injected a wheel event"),
+            &mut |_| {},
+            &mut |_| {},
+            5,
+            &control,
+        )
+        .unwrap();
+        assert_eq!(result.frames, 5);
+        assert_eq!(
+            result.image,
+            image::imageops::rotate270(&view(&source, 0, 780, 16, 24))
+        );
+    }
+}
+
+#[test]
+fn horizontal_capture_recovers_after_a_jump_and_preserves_the_single_frame() {
+    use super::ScrollAxis;
+    let original = image::imageops::rotate270(&page(47, 1000));
+    let first = crop(&original, 0, 0, 220, 47);
+    let mut stitcher = Stitcher::for_axis(first.clone(), ScrollAxis::Horizontal);
+    assert!(matches!(
+        stitcher.push(crop(&original, 630, 0, 220, 47)),
+        Step::Lost
+    ));
+    assert_eq!(stitcher.finish().image, first);
+    let mut stitcher = Stitcher::for_axis(first, ScrollAxis::Horizontal);
+    assert!(matches!(
+        stitcher.push(crop(&original, 630, 0, 220, 47)),
+        Step::Lost
+    ));
+    assert!(matches!(
+        stitcher.push(crop(&original, 80, 0, 220, 47)),
+        Step::Appended
+    ));
+    assert_eq!(stitcher.finish().image, crop(&original, 0, 0, 300, 47));
+    assert!(ScrollAxis::Horizontal.accepts(48, 8));
+    assert!(!ScrollAxis::Horizontal.accepts(47, 80));
+    assert!(!ScrollAxis::Horizontal.accepts(80, 7));
+    assert!(!ScrollAxis::Vertical.accepts(80, 47));
+    assert_eq!(ScrollControl::default().status()["axis"], "vertical");
+}

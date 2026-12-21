@@ -14420,6 +14420,12 @@ controls:
   - id: screenshot-annotation-resize-se
     selector: '[data-testid="screenshot-annotation-resize-se"]'
     kind: interactive
+  - id: screenshot-scroll-axis-vertical
+    selector: '[data-testid="screenshot-scroll-axis-vertical"]'
+    kind: interactive
+  - id: screenshot-scroll-axis-horizontal
+    selector: '[data-testid="screenshot-scroll-axis-horizontal"]'
+    kind: interactive
   - id: screenshot-scroll-mode-auto
     selector: '[data-testid="screenshot-scroll-mode-auto"]'
     kind: interactive

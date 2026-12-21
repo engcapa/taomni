@@ -1,3 +1,4 @@
+import { scrollCaptureEn } from "./scrollCapture";
 // English translation dictionary. This is the authoritative shape for all
 // other locales — adding a key here surfaces type errors elsewhere via the
 // shared `Dict` type.
@@ -3571,7 +3572,6 @@ const dict = {
     defaultHide: "Default capture hides Taomni windows",
     toolMove: "Select / move annotation",
     deleteAnnotation: "Delete annotation (Delete)",
-    scrollInstructions: "Choose automatic or manual scrolling. Press Esc to finish and keep the captured image; on Windows, you can also right-click. Click Cancel to return. Controls hide when they cannot fit outside a full-screen or large selection; the selection stays unchanged.",
     scrollStart: "Start scroll capture",
     scrollProgress: "Scroll capture · {count} frames",
     scrollFinish: "Finish capture",
@@ -3711,13 +3711,7 @@ const dict = {
     colorGreen: "Green",
     colorBlue: "Blue",
     colorWhite: "White",
-    scrollMode: "Scrolling mode",
-    scrollAuto: "Automatic scrolling",
-    scrollManual: "Manual scrolling",
-    scrollManualHint: "Scroll one notch every 0.5 seconds, at most 1/3 of the selection height at a time. Wait for thumbnails to load. Keep the pointer on blank space inside the selection to avoid video previews. Fast scrolling can lose overlap. Click Finish capture when done.",
-    scrollOverlapHint: "Fast scrolling or changing content prevented a reliable match. Scroll back slightly, wait for the page to load, then scroll one notch every 0.5 seconds, keeping at least 2/3 of the previous view visible. Capture is still running.",
-    scrollUseManual: "Scroll manually",
-    scrollUseAuto: "Scroll automatically",
+    ...scrollCaptureEn,
     colorOrange: "Orange",
     colorCyan: "Cyan",
     colorPurple: "Purple",
