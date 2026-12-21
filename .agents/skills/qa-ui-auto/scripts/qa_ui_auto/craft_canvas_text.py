@@ -12,6 +12,21 @@ from .craft_menu_input import SELECTOR
 from .steps import StepError
 
 
+def _space_footer(sample: Image.Image) -> Image.Image:
+    """Keep the glyphs intact while widening blank columns in a tiny footer."""
+    bounds = ImageOps.invert(sample).getbbox()
+    if not bounds:
+        return sample
+    ink = sample.crop(bounds)
+    spaced = Image.new("L", (ink.width * 2, ink.height), 255)
+    dest = 0
+    for x in range(ink.width):
+        column = ink.crop((x, 0, x + 1, ink.height))
+        spaced.paste(column, (dest, 0))
+        dest += 2 if column.getextrema()[0] >= 245 else 1
+    return spaced.crop((0, 0, dest, ink.height))
+
+
 def text_center(tsv, expected, *, occurrence="unique"):
     reader = DictReader(tsv.splitlines(), delimiter="\t")
     if not reader.fieldnames or "level" not in reader.fieldnames:
@@ -225,6 +240,13 @@ def verify(ctx, args, *, click_text=False):
                 ImageOps.expand(enlarged, border=pad, fill=255).save(tall)
                 fallback_text = recognize(tall, "6")
                 found = match(fallback_text)
+                if found is None:
+                    spaced = _space_footer(sample)
+                    spaced = spaced.resize((spaced.width * 5, spaced.height * 8), Image.Resampling.BILINEAR)
+                    line = path.with_suffix(".spaced.png")
+                    ImageOps.expand(spaced, border=pad, fill=255).save(line)
+                    fallback_text = recognize(line, "6")
+                    found = match(fallback_text)
             if found is None and (click_text or relative is not None):
                 # Automatic segmentation can separate a form value or menu item that sparse OCR joins to adjacent chrome.
                 fallback_text = recognize(fallback_crop, "3")

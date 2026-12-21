@@ -16,6 +16,15 @@ from qa_ui_auto.steps import StepError
 
 
 class CraftCanvasTextTests(unittest.TestCase):
+    def test_footer_spacing_preserves_glyph_columns_and_only_widens_gaps(self):
+        sample = Image.new("L", (6, 3), 255)
+        sample.putpixel((1, 1), 0)
+        sample.putpixel((2, 1), 133)
+        sample.putpixel((4, 1), 51)
+        line = craft_canvas_text._space_footer(sample)
+        self.assertEqual(line.size, (5, 1))
+        self.assertEqual(line.tobytes(), bytes([0, 133, 255, 255, 51]))
+
     def test_chinese_field_uses_binary_crop_without_accepting_a_wrong_value(self):
         with tempfile.TemporaryDirectory() as tmp:
             ctx = MagicMock(dry_run=False, case_dir=Path(tmp))
