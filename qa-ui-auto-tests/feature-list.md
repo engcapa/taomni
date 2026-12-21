@@ -20893,6 +20893,8 @@ TC-FILE-OPEN-045 覆盖深色主题下 Markdown Live 编辑、源码与分栏模
 
 ### 16.1 Notepad 工作台外壳与文件生命周期
 
+TC-NP-009 覆盖 Notepad、Markdown 源码和 Code Workspace 的插入光标，检查主题切换、键盘定位、焦点和减少动态效果设置。
+
 <!-- feature
 id: F-NOTEPAD-1
 title: Notepad Workbench Shell and File Lifecycle
