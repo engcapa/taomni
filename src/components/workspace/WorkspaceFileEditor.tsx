@@ -1,8 +1,9 @@
 import { EditorState, StateEffect } from "@codemirror/state";
-import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
+import { EditorView, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, redo } from "@codemirror/commands";
 import { GitBranch, Save } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { codeEditorSelection } from "../../lib/editor/editorSelection";
 import { useT } from "../../lib/i18n";
 import { useAppStore } from "../../stores/appStore";
 import { languageFromPath, useWorkspaceEditorStore } from "../../stores/workspaceEditorStore";
@@ -26,8 +27,6 @@ const editorTheme = EditorView.theme({
   },
   ".cm-activeLine": { backgroundColor: "var(--taomni-code-active-line-bg)" },
   ".cm-activeLineGutter": { backgroundColor: "var(--taomni-code-active-line-bg)" },
-  ".cm-content": { caretColor: "var(--taomni-code-text)" },
-  ".cm-cursor": { borderLeftColor: "var(--taomni-code-text)" },
   "&.cm-focused": { outline: "none" },
   ".cm-selectionBackground, ::selection": { backgroundColor: "var(--taomni-selected)" },
 });
@@ -124,7 +123,7 @@ export function WorkspaceFileEditor({ workspace, tab, visible, onOpenGitDiff }: 
       extensions: [
         lineNumbers(),
         highlightActiveLine(),
-        drawSelection(),
+        codeEditorSelection,
         history(),
         keymap.of([{ key: "Mod-Shift-z", run: redo }, ...defaultKeymap, ...historyKeymap]),
         ...codeViewExtensions(),

@@ -4,8 +4,9 @@ import { bracketMatching, foldGutter, indentOnInput, indentUnit } from "@codemir
 import { search } from "@codemirror/search";
 import { EditorState, Text, Transaction, type Compartment, type Extension, type StateEffect } from "@codemirror/state";
 import type { KeyBinding } from "@codemirror/view";
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { useEffect, useRef } from "react";
+import { codeEditorSelection } from "../../../../lib/editor/editorSelection";
 import { codeViewExtensions } from "../../../../lib/codeViewTheme";
 import { createColumnSelectionExtensions } from "../../../../lib/editor/columnSelection";
 import { createCoverageEditorChrome } from "../coverageEditorChrome";
@@ -315,7 +316,7 @@ export function useEditorViewLifetime(context: UseEditorViewLifetimeContext) {
         highlightActiveLine(),
         highlightActiveLineGutter(),
         EditorState.allowMultipleSelections.of(true),
-        drawSelection(),
+        codeEditorSelection,
         ...createColumnSelectionExtensions({
           isColumnModeActive: () => editor.columnSelectionModeRef.current,
           includeKeyboard: false,
