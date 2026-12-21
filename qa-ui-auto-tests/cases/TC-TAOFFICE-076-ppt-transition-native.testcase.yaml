@@ -35,7 +35,7 @@ steps:
 - click_craft_canvas_text: {name: ppt-tab-transitions, contains: Transitions, region: {x: 0, y: 24, width: 170, height: 290}}
 # Home places New Slide under the same point as Fade on Transitions.
 # Require the visible Transitions ribbon before clicking the compact tile.
-- assert_craft_canvas_text: {name: ppt-transition-ribbon, contains: Preview, region: {x: 0, y: 32, width: 94, height: 85}}
+- assert_craft_canvas_text: {name: ppt-transition-ribbon, contains: Preview, region: {x: 0, y: 48, width: 220, height: 110}}
 - craft_canvas_point: {x: 177, y: 97}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}

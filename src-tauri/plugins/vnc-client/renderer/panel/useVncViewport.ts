@@ -4,9 +4,11 @@ import type { VncScaling } from "../../../../../src/lib/vnc/viewerProtocol";
 
 
 // Servers can draw a cursor into the framebuffer, send a separate shape,
-// or temporarily supply neither. A small, centered locator avoids a second
-// arrow when the server paints one. Allow short hide/show bursts to settle.
-const LOCATOR = 'url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAR0lEQVR4nHWQwQ4AIAhCwf//Zzo0E608yXgDJ9FHtnMuAgCpGLKYOBHykK5j62dCggrYJOBgJl0Vs5rld8MS6/BZ4bo7nz8taHAeCtbDAioAAAAASUVORK5CYII=") 4 4, crosshair';
+// or temporarily supply neither. Keep the canvas cursor hidden briefly so a
+// server-provided shape can arrive, then use the platform pointer as a visible
+// fallback. This avoids a permanently missing pointer with macOS Screen
+// Sharing, which can send a hidden shape without a follow-up PointerPos.
+const CURSOR_FALLBACK = "default";
 
 export interface UseVncViewportContext {
   containerRef: import("react").RefObject<HTMLDivElement | null>;
@@ -23,14 +25,14 @@ export function useVncViewport(context: UseVncViewportContext) {
   const [devicePixelRatio, setDevicePixelRatio] = useState(() => window.devicePixelRatio || 1);
 
 
-  const [locate, setLocate] = useState(false);
+  const [fallbackVisible, setFallbackVisible] = useState(false);
   useEffect(() => {
-    setLocate(false);
+    setFallbackVisible(false);
     if (conn?.status !== "connected" || remoteCursorCss !== "none") return;
-    const timer = window.setTimeout(() => setLocate(true), 500);
+    const timer = window.setTimeout(() => setFallbackVisible(true), 300);
     return () => window.clearTimeout(timer);
   }, [conn?.status, conn?.sessionId, remoteCursorCss]);
-  const cursor = locate && remoteCursorCss === "none" ? LOCATOR : remoteCursorCss;
+  const cursor = fallbackVisible && remoteCursorCss === "none" ? CURSOR_FALLBACK : remoteCursorCss;
 
   // ── Viewport tracking for scaling ─────────────────────────────────
   useEffect(() => {

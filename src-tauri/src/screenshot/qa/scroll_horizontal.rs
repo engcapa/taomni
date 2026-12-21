@@ -25,29 +25,44 @@ pub(super) async fn run(app: &AppHandle) -> anyhow::Result<String> {
     )
     .await?;
     wait_for_frames(1).await?;
-    let mut positions = vec![0];
-    loop {
-        let position = run_js(
-            &fixture,
-            r#"
-            const el = document.querySelector('[data-testid="screenshot-qa-fixture-ready"]');
-            el.scrollLeft += 128;
-            return {x: el.scrollLeft, end: el.scrollWidth - el.clientWidth};
-        "#,
-            Duration::from_secs(5),
-        )
-        .await?;
-        let x = position["x"].as_u64().context("horizontal offset")?;
-        anyhow::ensure!(
-            Some(&x) > positions.last(),
-            "fixture did not advance: {position}"
-        );
-        positions.push(x);
-        wait_for_frames(positions.len() as u32).await?;
-        if position["end"] == x {
-            break;
+    // Keep the complete scroll loop in one WebView2 evaluation. On Windows,
+    // repeated native eval callbacks can briefly return no document while the
+    // fixture is being repainted behind the capture surface. The page can
+    // await its own capture status without losing the loaded document.
+    let positions_value = run_js(
+        &fixture,
+        r#"
+        const el = document.querySelector('[data-testid="screenshot-qa-fixture-ready"]');
+        const invoke = window.__TAURI_INTERNALS__?.invoke;
+        if (!el || !invoke) throw new Error('horizontal fixture bridge unavailable');
+        const positions = [el.scrollLeft];
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const waitForFrame = async expected => {
+          for (let i = 0; i < 190; i++) {
+            const status = await invoke('screenshot_scroll_status');
+            if (status?.frames >= expected) return;
+            await sleep(80);
+          }
+          throw new Error(`capture did not accept horizontal frame ${expected}`);
+        };
+        const end = el.scrollWidth - el.clientWidth;
+        for (let expected = 2; el.scrollLeft < end; expected++) {
+          el.scrollLeft = Math.min(end, el.scrollLeft + 128);
+          if (el.scrollLeft <= positions.at(-1)) throw new Error('fixture did not advance');
+          await waitForFrame(expected);
+          positions.push(el.scrollLeft);
         }
-    }
+        return positions;
+    "#,
+        Duration::from_secs(90),
+    )
+    .await?;
+    let positions: Vec<u64> = positions_value
+        .as_array()
+        .context("horizontal positions")?
+        .iter()
+        .map(|value| value.as_u64().context("horizontal offset"))
+        .collect::<anyhow::Result<_>>()?;
     run_js(&bar, r#"
         if (document.querySelector('[data-testid="screenshot-scroll-switch-mode"]')) throw new Error("unexpected Auto switch");
         document.querySelector('[data-testid="screenshot-scroll-stop"]').click();

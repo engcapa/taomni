@@ -41,18 +41,18 @@ steps:
 - assert_craft_menu_language: {editor: deckcraft, language: zh-CN}
 - assert_craft_canvas_text: {name: deckcraft-zh-show-setup, contains: 设置幻灯片放映, language: chi_sim, region: {x: 0, y: 55, width: 840, height: 100}}
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: deckcraft-zh-animations-tab, contains: 动画, language: chi_sim, region: {x: 0, y: 24, width: 130, height: 390}}
+- click_craft_canvas_text: {name: deckcraft-zh-animations-tab, contains: 动画, language: chi_sim, region: {x: 0, y: 0, width: 840, height: 120}}
 - assert_craft_canvas_text: {name: deckcraft-zh-animations, pattern: '添加动画|动画窗格|效果选项', language: chi_sim, region: {x: 0, y: 45, width: 840, height: 115}}
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: deckcraft-zh-review-tab, contains: 审阅, language: chi_sim, region: {x: 0, y: 24, width: 130, height: 390}}
+- click_craft_canvas_text: {name: deckcraft-zh-review-tab, contains: 审阅, language: chi_sim, region: {x: 0, y: 0, width: 840, height: 120}}
 - assert_craft_canvas_text: {name: deckcraft-zh-review, contains: 新建批注, language: chi_sim, region: {x: 0, y: 45, width: 840, height: 115}}
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: deckcraft-zh-view-tab, contains: 视图, language: chi_sim, region: {x: 0, y: 24, width: 130, height: 390}}
+- click_craft_canvas_text: {name: deckcraft-zh-view-tab, contains: 视图, language: chi_sim, region: {x: 0, y: 0, width: 840, height: 120}}
 - click_craft_canvas_text: {name: deckcraft-zh-slide-master-open, contains: 幻灯片母版, language: chi_sim, region: {x: 0, y: 45, width: 640, height: 115}}
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: deckcraft-zh-slide-master-tab, contains: 幻灯片母版, language: chi_sim, region: {x: 0, y: 24, width: 165, height: 450}}
+- click_craft_canvas_text: {name: deckcraft-zh-slide-master-tab, contains: 幻灯片母版, language: chi_sim, region: {x: 0, y: 0, width: 840, height: 120}}
 - assert_craft_canvas_text: {name: deckcraft-zh-slide-master, contains: 关闭母版视图, language: chi_sim, region: {x: 0, y: 45, width: 840, height: 115}}
-- click_craft_canvas_text: {name: deckcraft-zh-slide-master-close, contains: 关闭母版视图, language: chi_sim, region: {x: 465, y: 45, width: 110, height: 68}}
+- click_craft_canvas_text: {name: deckcraft-zh-slide-master-close, contains: 关闭母版视图, language: chi_sim, region: {x: 0, y: 45, width: 840, height: 115}}
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: deckcraft-zh-show-return, contains: 幻灯片放映, language: chi_sim, region: {x: 0, y: 24, width: 130, height: 390}}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'

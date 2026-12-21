@@ -51,21 +51,21 @@ export function registerVncPanelLayout1Cases() {
       expect(screen.getByTestId("vnc-canvas")).toHaveStyle({ cursor: "none" });
     });
 
-    it("shows a locator for missing shapes and recovers after the server hides its cursor", async () => {
+    it("keeps a visible platform pointer when the server has no usable shape", async () => {
       const { socket, canvas } = await renderConnected();
       const message = (data: object) => act(() => {
         socket.onmessage?.({ data: JSON.stringify(data) } as MessageEvent);
       });
-      act(() => { vi.advanceTimersByTime(501); });
-      expect(canvas.style.cursor).toContain("4 4, crosshair");
+      act(() => { vi.advanceTimersByTime(301); });
+      expect(canvas.style.cursor).toBe("default");
       message({ type: "cursor", visible: true, hotspot_x: 0, hotspot_y: 0,
         width: 1, height: 1, png_base64: "iVBORw0KGgo=" });
       expect(canvas.style.cursor).toContain("0 0, default");
       message({ type: "cursor", visible: false, hotspot_x: 0, hotspot_y: 0,
         width: 0, height: 0, png_base64: "" });
       expect(canvas.style.cursor).toBe("none");
-      act(() => { vi.advanceTimersByTime(501); });
-      expect(canvas.style.cursor).toContain("4 4, crosshair");
+      act(() => { vi.advanceTimersByTime(301); });
+      expect(canvas.style.cursor).toBe("default");
       message({ type: "pointer_pos", x: 10, y: 25 });
       expect(canvas.style.cursor).toBe("default");
     });

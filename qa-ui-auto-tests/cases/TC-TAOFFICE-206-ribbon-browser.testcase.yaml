@@ -3,7 +3,7 @@ title: Switch ribbon categories and request files from the default Word, Excel a
 modes: [browser]
 covers: [F-FILEOPEN-1]
 fixtures: [reset_db, file_open_files]
-tags: [file-open, taoffice, craft, ui-contract]
+tags: [file-open, taoffice, taoffice-word, taoffice-excel, taoffice-ppt, craft, ui-contract]
 ui_standard: [UI-SRF-01, UI-BTN-07, UI-MNU-05, UI-PAT-01]
 timeout_sec: 480
 steps:

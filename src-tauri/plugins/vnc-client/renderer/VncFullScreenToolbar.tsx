@@ -11,8 +11,12 @@ import { useT } from "../../../../src/lib/vnc/viewerHost";
 export const VNC_TOOLBAR_HIDE_MS = 50;
 /** Slide in/out duration (RealVNC Viewer: ~0.25 s each way). */
 const VNC_TOOLBAR_SLIDE_MS = 250;
-/** Height of the top-edge strip that reveals the toolbar, in device pixels (RealVNC: rows 0-2). */
-const VNC_TOOLBAR_EDGE_DEVICE_PX = 3;
+/**
+ * Height of the top-edge strip that reveals the toolbar, in device pixels.
+ * Keep a generous hit area for native WebViews whose pointer coordinates are
+ * rounded at the window edge, while the toolbar itself remains compact.
+ */
+const VNC_TOOLBAR_EDGE_DEVICE_PX = 12;
 
 export interface VncFullScreenToolbarProps {
   scaledTo100: boolean;
