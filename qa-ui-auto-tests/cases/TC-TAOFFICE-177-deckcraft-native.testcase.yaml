@@ -100,16 +100,16 @@ steps:
 - craft_open_document: deckcraft
 - native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="second-54542_cropped_bitmap.pptx"]'
-- wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="false"]'
-- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"]'
 - craft_open_document: deckcraft
 - native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - assert_text: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"]', contains: 'second-54542_cropped_bitmap.pptx'}
 - craft_edit: deckcraft
-- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"]'
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
@@ -119,10 +119,10 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="second-54542_cropped_bitmap.pptx"]'
 - wait_for: '[data-testid="document-draft-recovery"]'
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
-- wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
-- click: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] iframe'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_save: shortcut
-- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"]'
 - assert_office_package:
     file: second-54542_cropped_bitmap.pptx
     reference: 54542_cropped_bitmap.pptx
@@ -136,14 +136,14 @@ steps:
 - click_craft_canvas_text: {name: deckcraft-expand-menu, contains: Expand Ribbon}
 - assert_craft_ribbon_layout: deckcraft
 - craft_edit: deckcraft
-- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"]'
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: deckcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 220, height: 160}}
 - click_craft_canvas_text: {name: deckcraft-export-page, contains: Export, region: {x: 0, y: 0, width: 210, height: 500}}
 - click_craft_canvas_text: {name: deckcraft-create-pdf, contains: Create PDF, region: {x: 400, y: 0, width: 440, height: 460}}
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/draft-slides.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/draft-slides.pdf', kind: deckcraft-edited-pdf}
-- assert_visible: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"]'
 - assert_office_package:
     file: second-54542_cropped_bitmap.pptx
     reference: 54542_cropped_bitmap.pptx

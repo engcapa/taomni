@@ -114,6 +114,13 @@ async function dispatchQaActions(sources, emitKey, modifiers, resolveOrigin, tar
           ctrlKey: modifiers.Control, shiftKey: modifiers.Shift, altKey: modifiers.Alt, metaKey: modifiers.Meta,
         };
         if (action.type === "pointerMove") {
+          // React derives onPointerEnter/Leave from bubbling boundary events.
+          const previous = state.hover?.isConnected ? state.hover : null;
+          if (target !== previous) {
+            previous?.dispatchEvent(new PointerEvent("pointerout", { ...init, relatedTarget: target }));
+            target.dispatchEvent(new PointerEvent("pointerover", { ...init, relatedTarget: previous }));
+            state.hover = target;
+          }
           target.dispatchEvent(new PointerEvent("pointermove", init));
           target.dispatchEvent(new MouseEvent("mouseover", init));
           if (!state.suppressMouse) target.dispatchEvent(new MouseEvent("mousemove", init));

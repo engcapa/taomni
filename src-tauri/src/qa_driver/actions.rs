@@ -13,6 +13,7 @@ use serde_json::Value;
 use serde_json::json;
 use std::time::Duration;
 use std::time::Instant;
+use tauri::Manager;
 use tauri::Runtime;
 
 pub(super) async fn actions_script<R: Runtime>(
@@ -174,7 +175,11 @@ pub(super) async fn actions<R: Runtime>(
     // WKWebView serializes a pending Promise as an empty object. Own the
     // asynchronous action sequence until it finishes, and cancel its later
     // ticks on timeout instead of returning success before pointer-up.
-    let result: Result<Value, String> = async {
+    let source = match state.current_window() {
+        Ok(window) => window,
+        Err(message) => return error(message),
+    };
+    let perform = async {
         eval_js(&state, script).await?;
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
@@ -200,9 +205,24 @@ pub(super) async fn actions<R: Runtime>(
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-    }
-    .await;
+    };
+    // A click can destroy the source WKWebView before it acknowledges the
+    // action. Report a lost window to the caller, which must verify the
+    // surviving window and its contents. Never replay the click or send a
+    // cleanup evaluation to the destroyed view.
+    let closed = async {
+        while state.app.get_webview_window(source.label()).is_some() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let result: Result<Value, String> = tokio::select! {
+        result = perform => result,
+        _ = closed => return error("no such window"),
+    };
     if result.is_err() {
+        if state.app.get_webview_window(source.label()).is_none() {
+            return error("no such window");
+        }
         let _ = eval_js(&state, format!("delete window[{key}]; return true;")).await;
     }
     match result {

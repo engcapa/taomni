@@ -40,7 +40,10 @@ pub(super) async fn run(app: &AppHandle) -> anyhow::Result<String> {
         const waitForFrame = async expected => {
           for (let i = 0; i < 190; i++) {
             const status = await invoke('screenshot_scroll_status');
-            if (status?.frames >= expected) return;
+            if (status?.mode !== "manual" || status.axis !== "horizontal" || status.frames > expected) {
+              throw new Error("unexpected capture status: " + JSON.stringify(status));
+            }
+            if (status.frames === expected) return;
             await sleep(80);
           }
           throw new Error(`capture did not accept horizontal frame ${expected}`);
@@ -65,9 +68,12 @@ pub(super) async fn run(app: &AppHandle) -> anyhow::Result<String> {
         .collect::<anyhow::Result<_>>()?;
     run_js(&bar, r#"
         if (document.querySelector('[data-testid="screenshot-scroll-switch-mode"]')) throw new Error("unexpected Auto switch");
-        document.querySelector('[data-testid="screenshot-scroll-stop"]').click();
+        if (!document.querySelector('[data-testid="screenshot-scroll-stop"]:enabled')) throw new Error("missing stop button");
         return true;
     "#, Duration::from_secs(5)).await?;
+    // The Stop action destroys the bar, including any pending reply slot on
+    // WebView2. Verify completion on the surviving overlay, as in vertical mode.
+    bar.eval(r#"document.querySelector('[data-testid="screenshot-scroll-stop"]').click()"#)?;
     let preview = run_js(
         &overlay,
         r#"
