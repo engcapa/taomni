@@ -5,6 +5,7 @@ const t = (key: string) => key;
 
 function actions(): VncSessionMenuActions {
   return {
+    toggleMaximize: vi.fn(),
     toggleFullScreen: vi.fn(),
     sendF8: vi.fn(),
     sendCtrlAltDel: vi.fn(),
@@ -23,7 +24,7 @@ function actions(): VncSessionMenuActions {
 
 const BASE: VncSessionMenuState = {
   fullScreen: false,
-  canFullScreen: true,
+  maximized: false,
   viewOnly: false,
   ctrlLatched: false,
   altLatched: false,
@@ -40,6 +41,7 @@ describe("VNC session menu (RealVNC F8 order)", () => {
       .map((item) => item.testId);
     expect(labels).toEqual([
       "vnc-menu-close",
+      "vnc-menu-maximize",
       "vnc-menu-fullscreen",
       "vnc-menu-send-f8",
       "vnc-menu-send-cad",

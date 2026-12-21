@@ -2347,7 +2347,7 @@ export const zhCN: DeepPartial<typeof en> = {
     connectionStopped: "已停止连接",
     continue: "继续",
     endSession: "结束会话",
-    fullScreenToolbar: "全屏工具栏",
+    fullScreenToolbar: "远程桌面工具栏",
     infoQuality: "画质",
     infoQualityValue: "{preset}（当前 {level}）",
     ok: "确定",

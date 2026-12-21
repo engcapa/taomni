@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize, Menu as MenuIcon, Minimize, Minimize2, Pin, PinOff, Power, ShieldAlert } from "lucide-react";
+import { Fullscreen, Maximize2, Maximize, Menu as MenuIcon, Minimize, Minimize2, Pin, PinOff, Power, ShieldAlert } from "lucide-react";
 import { useT } from "../../../../src/lib/vnc/viewerHost";
 
 /**
@@ -17,7 +17,10 @@ const VNC_TOOLBAR_EDGE_DEVICE_PX = 3;
 export interface VncFullScreenToolbarProps {
   scaledTo100: boolean;
   viewOnly: boolean;
-  onExitFullScreen: () => void;
+  maximized: boolean;
+  fullScreen: boolean;
+  onToggleMaximize: () => void;
+  onToggleFullScreen?: () => void;
   onToggleScale: () => void;
   onSendCtrlAltDel: () => void;
   onOpenMenu: (x: number, y: number) => void;
@@ -26,6 +29,7 @@ export interface VncFullScreenToolbarProps {
 
 const ICON_BUTTON: React.CSSProperties = {
   width: 30,
+  flexShrink: 0,
   height: 30,
   display: "inline-flex",
   alignItems: "center",
@@ -63,7 +67,8 @@ export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
   }, [cancelHide]);
   useEffect(() => cancelHide, [cancelHide]);
 
-  const visible = shown || pinned;
+  const [focused, setFocused] = useState(false);
+  const visible = shown || pinned || focused;
   const button = (testId: string, label: string, icon: React.ReactNode, onClick: (event: React.MouseEvent<HTMLButtonElement>) => void) => (
     <button
       type="button"
@@ -106,6 +111,13 @@ export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
         data-visible={visible ? "true" : "false"}
         role="toolbar"
         aria-label={t("vnc.fullScreenToolbar")}
+        // Keep mouse actions from trapping keyboard focus on a hidden bar.
+        // Tab focus still holds the controls open until focus leaves.
+        onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+        }}
         onPointerEnter={cancelHide}
         onPointerLeave={() => {
           if (!pinned) scheduleHide();
@@ -118,6 +130,8 @@ export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
           transition: `transform ${VNC_TOOLBAR_SLIDE_MS}ms ease-out`,
           zIndex: "var(--taomni-z-docked-overlay, 500)",
           display: "flex",
+          maxWidth: "100%",
+          overflowX: "auto",
           gap: 4,
           padding: "4px 8px",
           background: "var(--taomni-panel-bg)",
@@ -128,7 +142,14 @@ export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
           boxShadow: "var(--taomni-shadow-md)",
         }}
       >
-        {button("vnc-fs-exit", t("vnc.exitFullScreen"), <Minimize2 size={16} />, props.onExitFullScreen)}
+        {!props.fullScreen && button("vnc-bar-maximize",
+          props.maximized ? t("rdp.restore") : t("rdp.maximize"),
+          props.maximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />,
+          props.onToggleMaximize)}
+        {props.onToggleFullScreen && button("vnc-bar-fullscreen",
+          props.fullScreen ? t("vnc.exitFullScreen") : t("vnc.fullScreen"),
+          props.fullScreen ? <Minimize2 size={16} /> : <Fullscreen size={16} />,
+          props.onToggleFullScreen)}
         {button(
           "vnc-fs-scale",
           props.scaledTo100 ? t("vnc.scaleAutomatically") : t("vnc.scaleTo100"),

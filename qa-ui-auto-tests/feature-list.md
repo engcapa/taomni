@@ -4492,6 +4492,26 @@ files:
   - src/stubs/vncClient.ts
   - .agents/skills/vnc-realvnc-task/scripts/vnc_fixture_server.py
 controls:
+  - id: vnc-fullscreen-toolbar
+    selector: '[data-testid="vnc-fullscreen-toolbar"]'
+    kind: display
+    optional: true
+  - id: vnc-fullscreen-hotzone
+    selector: '[data-testid="vnc-fullscreen-hotzone"]'
+    kind: interactive
+    optional: true
+  - id: vnc-menu-maximize
+    selector: '[data-testid="vnc-menu-maximize"]'
+    kind: interactive
+    optional: true
+  - id: vnc-bar-fullscreen
+    selector: '[data-testid="vnc-bar-fullscreen"]'
+    kind: interactive
+    optional: true
+  - id: vnc-bar-maximize
+    selector: '[data-testid="vnc-bar-maximize"]'
+    kind: interactive
+    optional: true
   # Detach/reattach/fullscreen controls rendered by VncPanel are owned by
   # F-Detach-1 to avoid duplicate selector ownership.
   - id: panel-root
@@ -4510,8 +4530,8 @@ controls:
     selector: '[data-testid="vnc-send-cad"]'
     kind: interactive
     optional: true          # connected, not view-only (VNC-INPUT-002)
-  - id: fullscreen
-    selector: '[data-testid="vnc-fullscreen"]'
+  - id: maximize-in-window
+    selector: '[data-testid="vnc-maximize"]'
     kind: interactive
     optional: true          # connected tab sessions (VNC-SESS-001 / DEC-VNC-10)
   - id: session-menu
@@ -4603,8 +4623,9 @@ controls:
 -->
 
 - Canvas 画面渲染；RealVNC 对齐缩放：自动（只缩小）/ 适应窗口 / 适应宽度 / 适应高度 / 25–400%，100% 为一个远端像素对应一个设备像素，可保持宽高比（VNC-VIEW-001）
-- F8 会话菜单与工具栏菜单按钮：关闭连接、全屏、发送 F8、发送 Ctrl+Alt+Del、以按键发送剪贴板、Ctrl/Alt 锁定、缩放、画质、刷新屏幕、会话信息、属性（VNC-SESS-001、VNC-INPUT-002、VNC-PERF-004；TC-153 native 用 F8 打开菜单、切到 Low 并发送 F8）
-- 屏幕级全屏：Esc 发往远端，顶端热区滑出工具栏、离开即收起，退出恢复原窗口状态（VNC-VIEW-002）
+- F8 会话菜单与工具栏菜单按钮：关闭连接、窗口内最大化、独立窗口全屏、发送 F8、发送 Ctrl+Alt+Del、以按键发送剪贴板、Ctrl/Alt 锁定、缩放、画质、刷新屏幕、会话信息、属性（VNC-SESS-001、VNC-INPUT-002、VNC-PERF-004；TC-153 native 用 F8 打开菜单、切到 Low 并发送 F8）
+- 主窗口和独立窗口均支持窗口内最大化、还原和顶部悬浮工具栏，仅独立窗口提供系统全屏。Esc 发往远端。
+- 连接后持续 500 毫秒没有可见光标图形时显示小定位点，收到有效图形后恢复远端指针。
 - 连接生命周期浮层：每次连接前的未加密警告（可选不再提示）、认证表单（只在服务器要求密码时出现，提交后的重连沿用已确认的未加密警告，VNC-AUTH-002）、Stop、断线后自动重连倒计时、KeepAlive 探测（VNC-SESS-003）
 - 会话内 Properties：画质、view-only、缩放、菜单键、特殊键直通、剪贴板方向与连接时推送、共享会话、未加密警告、自动重连、响铃，写回会话，需要时提示重连生效（VNC-CONN-001）
 - 会话信息：桌面名、尺寸、像素格式、请求/最近编码、线路速度、更新/帧速率、协议、安全、连接类型（VNC-SESS-002）
@@ -4641,6 +4662,14 @@ files:
   - src/lib/rdp.ts
   - src/types/rdp.ts
 controls:
+  - id: rdp-bar-fullscreen
+    selector: '[data-testid="rdp-bar-fullscreen"]'
+    kind: interactive
+    optional: true
+  - id: rdp-bar-scale
+    selector: '[data-testid="rdp-bar-scale"]'
+    kind: interactive
+    optional: true
   - id: panel-root
     selector: '[data-testid="rdp-panel"]'
     kind: display
@@ -4693,7 +4722,7 @@ controls:
     kind: interactive
   - id: view-cycle
     selector: '[data-testid="rdp-view-cycle"]'
-    kind: interactive       # one button cycles normal → maximized → fullscreen
+    kind: interactive       # maximize or restore within this window
   - id: ctrl-alt-del
     selector: '[data-testid="rdp-ctrl-alt-del"]'
     kind: interactive
@@ -4735,7 +4764,7 @@ controls:
     optional: true       # only in OS full screen while connected
 -->
 
-全屏连接栏的按钮在本地响应 Tab、Enter 和 Space。画布和 IME 输入继续向远端投递按键。连接状态文字及工具栏跟随当前窗口主题和界面字号。
+顶部悬浮连接栏的按钮在本地响应 Tab、Enter 和 Space。画布和 IME 输入继续向远端投递按键。连接状态文字及工具栏跟随当前窗口主题和界面字号。
 
 - Tauri desktop 模式下通过 IronRDP 0.17 驱动真实 RDP 会话：CredSSP/NLA、active-stage 图像解码、键盘/鼠标/滚轮输入、画布绘制
 - 传输路径支持 direct TCP、HTTP/SOCKS5 proxy，以及 RD Gateway（MS-TSGU）代码路径；RD Gateway 当前无真实环境，只以 unit test + ignored live smoke 作为验收
@@ -4743,7 +4772,7 @@ controls:
 - resize 优先使用 DisplayControl DVC；服务器不开放该通道时保持同一 WS/control session 并按新桌面尺寸重连
 - RDP options 表单已持久化 domain、color depth、NLA/performance、clipboard、audio、drive redirection、RD Gateway 配置
 - 浏览器预览模式只提供 desktop-only stub；真实协议连接和画面验证必须在 Tauri/native 或 Rust live test 环境下执行
-- OS 全屏连接栏（仿 mstsc）：固定、连接质量（服务端 Network Characteristics Result 的 RTT/带宽 → 4 格）、主机名、Ctrl+Alt+Del、最小化、还原、断开；未固定时 2.5 s 后收起，顶部 4 px 热区、Tab 聚焦或 Ctrl+Alt+Home 重新显示；窗口模式工具栏也有 Ctrl+Alt+Del。TC-RDPJ-01 用同一 QA 构建的客户端连接自家服务端联合验证
+- 窗口内最大化与顶部悬浮连接栏（仅独立窗口支持系统全屏）：固定、连接质量（服务端 Network Characteristics Result 的 RTT/带宽 → 4 格）、主机名、Ctrl+Alt+Del、最小化、还原、断开；未固定时 2.5 s 后收起，顶部 4 px 热区、Tab 聚焦或 Ctrl+Alt+Home 重新显示；窗口模式工具栏也有 Ctrl+Alt+Del。TC-RDPJ-01 用同一 QA 构建的客户端连接自家服务端联合验证
 - TC-111 检查 Browser 重连操作后仍保留单个 RDP 画布。原生 TC-RDPJ-01-client-server-loopback 检查断开后的重连使用原证书确认，再次完成 NLA，并把第二次画布点击转给宿主桌面。
 - TC-MODULES-056 检查签名 RDP 模块连接、停用后释放、重新启用后沿用证书确认和恢复输入，以及缺少 RD Gateway 用户名的错误。重连后测量 40 次点击到签名查看器收到画面的延迟。TC-MODULES-057 检查网关选项与原标签启停。
 - TC-MODULES-058 检查旧版备份中的证书记录经启动还原进入保留的 RDP 数据库，核心会话一并恢复。
@@ -6476,7 +6505,7 @@ controls:
 - 终端分离保留后端 PTY/SSH 会话（`preserveSessionOnUnmountRef` + detach-pending 标志跳过 `closeTerminal`），新窗口通过 `consumeDetachedHandoff` adopt 既有连接而非重新拨号
 - 分离窗口由 `DetachedSessionWindow` 承载：镜像主窗口主题 / 字体副作用，提供 `detached-reattach`（把会话送回主窗口）与 `detached-os-fullscreen`
 - 终端面板另提供 `terminal-maximize`（在非分屏模式下最大化/还原当前终端 pane）
-- 模块窗口只传递清理后的 locator；原生 close-request 与返回按钮共用幂等回挂，回挂后立即卸载原模块，即使窗口关闭失败也不保留第二个可操作副本。browser reload 不触发回挂，preview 通过显式按钮返回；浏览器 OS 关闭自动回挂仍未覆盖。
+- 关闭独立会话、模块或浏览器窗口时结束其中的标签。只有显式重新附加才将标签送回主窗口。文档沿用未保存确认，浏览器预检超时可重试。
 - **e2e 测试限制**：分离会 spawn 新窗口并销毁源标签，属破坏性操作，用例只在最后一步点击（参照 TC-043/TC-111）；reattach / detached-window 内部控件需真实分离窗口或 Tauri 环境，浏览器冒烟无法挂载，留待 native/手动回归
 
 ---

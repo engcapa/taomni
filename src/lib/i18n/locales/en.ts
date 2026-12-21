@@ -2370,7 +2370,7 @@ const dict = {
     connectionStopped: "Connection stopped",
     continue: "Continue",
     endSession: "End session",
-    fullScreenToolbar: "Full-screen toolbar",
+    fullScreenToolbar: "Remote desktop toolbar",
     infoQuality: "Picture quality",
     infoQualityValue: "{preset} (now {level})",
     ok: "OK",

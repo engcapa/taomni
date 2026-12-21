@@ -4567,6 +4567,8 @@
 
 ## rdp (F9.7)
 
+- `[data-testid="rdp-bar-fullscreen"]` — interactive [optional] — F9.7.rdp-bar-fullscreen
+- `[data-testid="rdp-bar-scale"]` — interactive [optional] — F9.7.rdp-bar-scale
 - `[data-testid="rdp-panel"]` — display — F9.7.panel-root
 - `[data-testid="rdp-status"]` — display — F9.7.status
 - `[data-testid="rdp-panel"] .rdp-overlay` — display — F9.7.status-overlay
@@ -6102,12 +6104,17 @@
 
 ## vnc (F9.6)
 
+- `[data-testid="vnc-fullscreen-toolbar"]` — display [optional] — F9.6.vnc-fullscreen-toolbar
+- `[data-testid="vnc-fullscreen-hotzone"]` — interactive [optional] — F9.6.vnc-fullscreen-hotzone
+- `[data-testid="vnc-menu-maximize"]` — interactive [optional] — F9.6.vnc-menu-maximize
+- `[data-testid="vnc-bar-fullscreen"]` — interactive [optional] — F9.6.vnc-bar-fullscreen
+- `[data-testid="vnc-bar-maximize"]` — interactive [optional] — F9.6.vnc-bar-maximize
 - `[data-testid="vnc-panel"]` — display — F9.6.panel-root
   ↳ `[data-testid="vnc-panel"][data-frontend-source]` — alias
 - `[data-testid="vnc-canvas"]` — display — F9.6.canvas
 - `[data-testid="vnc-scale-toggle"]` — interactive [optional] — F9.6.scale-toggle
 - `[data-testid="vnc-send-cad"]` — interactive [optional] — F9.6.send-ctrl-alt-del
-- `[data-testid="vnc-fullscreen"]` — interactive [optional] — F9.6.fullscreen
+- `[data-testid="vnc-maximize"]` — interactive [optional] — F9.6.maximize-in-window
 - `[data-testid="vnc-session-menu"]` — interactive [optional] — F9.6.session-menu
 - `[data-testid="vnc-menu-properties"]` — interactive — F9.6.vnc-menu-properties
 - `[data-testid="vnc-prop-quality"]` — interactive — F9.6.vnc-prop-quality

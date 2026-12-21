@@ -238,22 +238,41 @@ export default function DetachedSessionWindow({
   // mode so the dev experience matches.
   const [osFullscreen, setOsFullscreen] = useState(false);
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
+  const restoreMaximized = useRef(false);
+  const switching = useRef(false);
+  useEffect(() => {
+    if (tauri) return;
+    const sync = () => setOsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, [tauri]);
   const toggleOsFullscreen = useCallback(async () => {
     if (tauri) {
+      if (switching.current) return;
+      switching.current = true;
+      const w = getCurrentWindow();
       try {
-        const w = getCurrentWindow();
         const next = !(await w.isFullscreen());
         // Borderless windows that are OS-maximized don't cleanly escape the
         // maximized state on `setFullscreen(true)` (Windows leaves the webview
         // surface at the work-area height, showing a taskbar-height black
         // band). Drop maximize first so the surface fills the whole screen.
-        if (next && (await w.isMaximized())) {
-          await w.unmaximize();
+        if (next) {
+          restoreMaximized.current = await w.isMaximized();
+          if (restoreMaximized.current) await w.unmaximize();
         }
         await w.setFullscreen(next);
         setOsFullscreen(next);
+        if (!next && restoreMaximized.current) {
+          await w.maximize();
+          restoreMaximized.current = false;
+        }
       } catch {
-        /* noop */
+        if (restoreMaximized.current && !(await w.isFullscreen().catch(() => true))) {
+          await w.maximize().catch(() => undefined);
+        }
+      } finally {
+        switching.current = false;
       }
       return;
     }

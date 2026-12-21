@@ -161,6 +161,22 @@ describe("RdpPanel framebuffer lifecycle", () => {
     return { canvas, readPixel, socket };
   }
 
+  it("maximizes an attached viewer locally and keeps a working floating restore button", async () => {
+    const { canvas, socket } = await connectPanel(994, 750);
+    socket.send.mockClear();
+    const panel = screen.getByTestId("rdp-panel");
+    expect(screen.queryByTestId("rdp-bar-fullscreen")).toBeNull();
+    expect(screen.queryByTestId("rdp-bar-minimize")).toBeNull();
+    fireEvent.keyDown(canvas, { code: "F11" });
+    fireEvent.keyUp(canvas, { code: "F11" });
+    expect(panel.style.position).toBe("fixed");
+    expect(panel.dataset.fullscreen).toBe("false");
+    fireEvent.click(screen.getByTestId("rdp-bar-restore"));
+    expect(panel.style.position).toBe("relative");
+    expect(screen.getByTestId("rdp-canvas")).toBe(canvas);
+    expect(socket.send).not.toHaveBeenCalled();
+  });
+
   it("keeps fullscreen toolbar activation local and sends keys from the remote input surface", async () => {
     const controls = { osFullscreen: true, onReattach: vi.fn(), onToggleOsFullscreen: vi.fn() };
     render(<RdpPanel tabId="rdp-tab" host="rdp.test" port={3389} options={DEFAULT_RDP_OPTIONS}
@@ -170,6 +186,8 @@ describe("RdpPanel framebuffer lifecycle", () => {
     act(() => { socket.connected(994, 750); });
     socket.send.mockClear();
 
+    fireEvent.click(screen.getByTestId("rdp-bar-fullscreen"));
+    expect(controls.onToggleOsFullscreen).toHaveBeenCalledOnce();
     const pin = screen.getByTestId("rdp-bar-pin");
     pin.focus();
     for (const key of ["Space", "Tab", "Enter"]) {

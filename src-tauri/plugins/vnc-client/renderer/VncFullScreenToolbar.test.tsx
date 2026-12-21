@@ -7,7 +7,10 @@ function renderToolbar() {
     <VncFullScreenToolbar
       scaledTo100={false}
       viewOnly={false}
-      onExitFullScreen={() => {}}
+      maximized={false}
+      fullScreen={true}
+      onToggleMaximize={() => {}}
+      onToggleFullScreen={() => {}}
       onToggleScale={() => {}}
       onSendCtrlAltDel={() => {}}
       onOpenMenu={() => {}}
