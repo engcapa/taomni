@@ -94,7 +94,7 @@ fn dispatch_download(
     let inner = &delegate.ivars().inner;
     let tab = &delegate.ivars().tab_id;
     let Some(intake) = downloads::take_origin(download) else {
-        // No validated origin view/epoch: fail closed without an offer.
+        // No validated origin view: fail closed without an offer.
         unsafe { (*completion_handler).call((null_mut(),)) };
         return;
     };
@@ -108,13 +108,11 @@ fn dispatch_download(
         // Without the original request no method/identity evidence exists;
         // cancel the engine download rather than guessing a public GET.
         unsafe { (*completion_handler).call((null_mut(),)) };
-        inner.emit_view(
-            intake.origin.epoch,
-            DriverEvent::PermissionDenied {
-                tab_id: tab.clone(),
-                kind: "download".to_string(),
-            },
-        );
+        inner.emit(intake.origin.wrap_download(DriverEvent::DownloadRejected {
+            tab_id: tab.clone(),
+            url: String::new(),
+            reason: "unsupported-response".into(),
+        }));
         return;
     };
     downloads::handle_download(

@@ -9,6 +9,7 @@ use super::super::service::{BrowserService, Inner, RouteState};
 use super::super::session_driver::safe_notice_url;
 use super::DownloadRequest;
 use super::engine::EngineHooks;
+use super::origin::NativeDownloadBinding;
 use std::sync::Arc;
 
 /// Download notices are surfaced to the renderer and system-browser action
@@ -23,6 +24,84 @@ fn safe_download_notice_url(url: &str) -> Option<String> {
 }
 
 impl BrowserService {
+    /// An initial EngineManaged DownloadRequested event that Core drops
+    /// (stale view epoch, closed tab, shutdown) must abort the native capture
+    /// and private temp unless its transfer id is already represented by an
+    /// accepted offer/task (duplicate event / established transfer).
+    pub(crate) fn abort_unaccepted_engine_download(&self, inner: &mut Inner, event: &DriverEvent) {
+        let DriverEvent::DownloadRequested {
+            transport: DownloadTransport::EngineManaged,
+            engine_transfer_id: Some(transfer_id),
+            ..
+        } = event
+        else {
+            return;
+        };
+        let known = inner
+            .download
+            .as_ref()
+            .is_some_and(|manager| manager.engine_transfer_known(transfer_id));
+        if known {
+            return;
+        }
+        if let Some(driver) = inner.driver.clone() {
+            let _ = driver.cancel_engine_download(transfer_id);
+        }
+        #[cfg(test)]
+        inner.test_engine_cancels.push(transfer_id.clone());
+    }
+
+    /// Verify queued native intake without synchronously calling the UI thread.
+    pub(crate) fn handle_bound_download_event(
+        &self,
+        inner: &mut Inner,
+        binding: Option<&NativeDownloadBinding>,
+        event: DriverEvent,
+    ) {
+        let valid = !inner.down
+            && !inner.exiting
+            && binding.is_some_and(|binding| {
+                let Some(tab) = event.tab_id() else {
+                    return false;
+                };
+                let Some(owner) = inner.session.tab_window(tab) else {
+                    return false;
+                };
+                let Some(driver) = inner.driver.as_ref() else {
+                    return false;
+                };
+                let Ok(route) = inner.admit_network() else {
+                    return false;
+                };
+                binding.matches(
+                    driver.download_driver_id(),
+                    tab,
+                    &owner,
+                    &NativeDownloadBinding::route_key(&route),
+                )
+            });
+        if !valid {
+            self.abort_unaccepted_engine_download(inner, &event);
+            return;
+        }
+        // Duplicate intake must not create another offer or cancel a capture
+        // already owned by an established offer/task.
+        if let DriverEvent::DownloadRequested {
+            engine_transfer_id: Some(id),
+            ..
+        } = &event
+        {
+            if inner
+                .download
+                .as_ref()
+                .is_some_and(|manager| manager.engine_transfer_known(id))
+            {
+                return;
+            }
+        }
+        self.handle_download_event(inner, event);
+    }
+
     /// Handle one `DownloadRequested` or `DownloadRejected` driver event.
     /// Caller owns the `Inner` guard and flushes after this returns.
     pub(crate) fn handle_download_event(&self, inner: &mut Inner, event: DriverEvent) {

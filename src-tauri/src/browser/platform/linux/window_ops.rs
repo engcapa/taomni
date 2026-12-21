@@ -209,7 +209,9 @@ impl PlatformDriver {
                     target_fixed.put(&entry.view, x + target_offset.0, y + target_offset.1);
                     entry.view.set_no_show_all(true);
                     entry.view.hide();
-                    entry.runtime_mut().window_label = target.clone();
+                    let mut runtime = entry.runtime_mut();
+                    runtime.document_guard.transfer_download_owner(&target);
+                    runtime.window_label = target.clone();
                 }
                 // Update tab ownership after validation/move.
                 for tab in &tabs {

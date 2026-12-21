@@ -647,3 +647,23 @@ fn checked_begin_issue_distinguishes_no_previous_from_failure() {
     saturated.saturate();
     assert!(saturated.begin_issue_checked(1).is_err());
 }
+
+#[test]
+fn native_identity_capacity_is_visible_before_unadmitted_load() {
+    let mut table = NavigationIdTable::default();
+    for address in 1..=MAX_TRACKED_NAVIGATIONS as u64 {
+        assert!(table.can_register_new());
+        assert_eq!(
+            table.register(address).kind,
+            NavigationRegistrationKind::New
+        );
+    }
+    assert!(!table.can_register_new());
+    assert!(!table.is_saturated());
+    assert_eq!(table.register(1).kind, NavigationRegistrationKind::Existing);
+    assert_eq!(
+        table.register(999).kind,
+        NavigationRegistrationKind::Saturated
+    );
+    assert!(NavigationIdTable::default().can_register_new());
+}

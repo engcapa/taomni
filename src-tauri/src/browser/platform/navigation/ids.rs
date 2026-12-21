@@ -19,6 +19,7 @@ pub(crate) struct ViewOrigin {
     pub view_id: u64,
     pub epoch: u64,
     pub navigation_id: Option<u64>,
+    binding: Option<crate::browser::download::origin::NativeDownloadBinding>,
 }
 
 impl ViewOrigin {
@@ -27,6 +28,38 @@ impl ViewOrigin {
             view_id,
             epoch,
             navigation_id,
+            binding: None,
+        }
+    }
+
+    /// A native operation proves a physical view, not a current document.
+    pub(crate) fn download(
+        binding: crate::browser::download::origin::NativeDownloadBinding,
+    ) -> Self {
+        Self {
+            view_id: binding.view_id(),
+            epoch: 0,
+            navigation_id: None,
+            binding: Some(binding),
+        }
+    }
+
+    pub(crate) fn matches_download(
+        &self,
+        binding: Option<crate::browser::download::origin::NativeDownloadBinding>,
+    ) -> bool {
+        self.binding
+            .as_ref()
+            .is_some_and(|held| held.is_live() && binding.as_ref() == Some(held))
+    }
+
+    pub(crate) fn wrap_download(
+        &self,
+        event: crate::browser::driver::DriverEvent,
+    ) -> crate::browser::driver::DriverEvent {
+        crate::browser::driver::DriverEvent::NativeDownload {
+            binding: self.binding.clone(),
+            event: Box::new(event),
         }
     }
 
@@ -136,6 +169,11 @@ impl NavigationIdTable {
 
     pub(crate) fn is_saturated(&self) -> bool {
         self.saturated
+    }
+
+    /// Check before issuing a new native load, not after it has started.
+    pub(crate) fn can_register_new(&self) -> bool {
+        !self.saturated && self.bindings.len() < MAX_TRACKED_NAVIGATIONS
     }
 
     pub(crate) fn len(&self) -> usize {

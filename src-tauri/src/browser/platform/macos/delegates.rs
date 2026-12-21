@@ -25,6 +25,7 @@ mod document;
 mod intake;
 mod policy;
 mod ui;
+pub(super) use document::quarantine_unadmitted;
 use document::{emit_history, emit_title, refresh_page, reject_document};
 pub(in crate::browser::platform::macos) use ui::{DownloadDelegate, UiDelegate};
 
@@ -316,6 +317,13 @@ define_class!(
                 entry.admit_started_navigation(navigation, &fallback)
             })
             .flatten();
+            if started.is_none() && state::with_view(inner.id, &tab, |entry| {
+                std::ptr::eq(&*entry.webview, webview) && entry.runtime.navigation.is_saturated()
+                    && entry.navigation_object_id(navigation).is_none()
+            }).unwrap_or(false) {
+                quarantine_unadmitted(&inner, &tab, webview);
+                return;
+            }
             if let Some(start) = started {
                 inner.emit_view(
                     start.epoch,
@@ -383,6 +391,7 @@ define_class!(
             enum CommitOutcome {
                 Ignore,
                 Invalid,
+                Unadmitted,
                 Committed(u64, String),
             }
             let committed = state::with_view(inner.id, &tab, |entry| {
@@ -398,7 +407,7 @@ define_class!(
                     return CommitOutcome::Invalid;
                 };
                 let Some(id) = entry.navigation_object_id(navigation) else {
-                    return CommitOutcome::Ignore;
+                    return if entry.runtime.navigation.is_saturated() { CommitOutcome::Unadmitted } else { CommitOutcome::Ignore };
                 };
                 let epoch = entry.runtime.view_epoch;
                 let Some(epoch) = entry.runtime.navigation.accept_commit(epoch, Some(id)) else {
@@ -418,6 +427,7 @@ define_class!(
                     reject_document(&inner, &tab, webview, &url);
                     return;
                 }
+                CommitOutcome::Unadmitted => { quarantine_unadmitted(&inner, &tab, webview); return; }
                 CommitOutcome::Ignore => return,
             };
             inner.emit_view(
@@ -529,6 +539,7 @@ define_class!(
                 {
                     return None;
                 }
+                entry.runtime.document_guard.invalidate_download();
                 entry.runtime.crashed = true;
                 Some(entry.runtime.view_epoch)
             })

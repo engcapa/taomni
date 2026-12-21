@@ -51,15 +51,28 @@ pub(super) fn live_document_epoch(
 }
 
 pub(super) fn reject_document(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebView, uri: &str) {
+    quarantine_with(inner, tab, view, Some(uri));
+}
+
+/// An unadmitted actual native document must not be shown even if its URL is HTTP.
+pub(in crate::browser::platform::macos) fn quarantine_unadmitted(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    view: &WKWebView,
+) {
+    quarantine_with(inner, tab, view, None);
+}
+
+fn quarantine_with(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebView, uri: Option<&str>) {
     let rejected = state::with_view(inner.id, tab, |entry| {
         if !std::ptr::eq(&*entry.webview, view) {
             return None;
         }
-        entry
-            .runtime
-            .document_guard
-            .reject(uri)
-            .map(|token| (token, entry.runtime.view_epoch))
+        let token = match uri {
+            Some(uri) => entry.runtime.document_guard.reject(uri),
+            None => entry.runtime.document_guard.quarantine(),
+        }?;
+        Some((token, entry.runtime.view_epoch))
     })
     .flatten();
     if let Some((token, view_epoch)) = rejected {

@@ -464,6 +464,39 @@ pub fn classify_interception(
     }
 }
 
+/// Native original/final URL equality is not evidence that every hop in
+/// between was observed. Even an otherwise anonymous GET stays engine-owned
+/// unless the complete redirect history is positively verified.
+pub(crate) fn classify_with_chain_evidence(
+    facts: &InterceptionFacts,
+    site_has_cookies: Option<bool>,
+    chain_verified: bool,
+) -> InterceptionDecision {
+    let decision = classify_interception(facts, site_has_cookies);
+    if chain_verified {
+        return decision;
+    }
+    // Missing cookie evidence may hide a file-like HTML login response.
+    // Preserve the conservative rejection without claiming cookies existed.
+    if site_has_cookies.is_none()
+        && let InterceptionDecision::Reject { reason } = classify_interception(facts, Some(true))
+    {
+        return reject(reason);
+    }
+    if is_html(facts.content_type.as_deref())
+        && !facts.has_content_disposition
+        && login_like_url(facts.final_url.as_deref().unwrap_or(&facts.request_url))
+    {
+        return reject("login-page");
+    }
+    match decision {
+        InterceptionDecision::ManagedGet | InterceptionDecision::ProbeCookies => {
+            engine("redirect-chain-unknown")
+        }
+        other => other,
+    }
+}
+
 /// Turn one classification into a platform-independent download plan.
 ///
 /// `can_capture_engine` is true only when the adapter can keep the native
@@ -475,6 +508,37 @@ pub fn plan_interception(
     site_has_cookies: Option<bool>,
     metadata: &DownloadMetadata,
     can_capture_engine: bool,
+) -> DownloadPlan {
+    build_plan(
+        facts,
+        metadata,
+        can_capture_engine,
+        classify_interception(facts, site_has_cookies),
+    )
+}
+
+/// Production native adapters must explicitly establish complete redirect
+/// history before the generic replay-safe classification is usable.
+pub(crate) fn plan_with_chain_evidence(
+    facts: &InterceptionFacts,
+    site_has_cookies: Option<bool>,
+    metadata: &DownloadMetadata,
+    can_capture_engine: bool,
+    chain_verified: bool,
+) -> DownloadPlan {
+    build_plan(
+        facts,
+        metadata,
+        can_capture_engine,
+        classify_with_chain_evidence(facts, site_has_cookies, chain_verified),
+    )
+}
+
+fn build_plan(
+    facts: &InterceptionFacts,
+    metadata: &DownloadMetadata,
+    can_capture_engine: bool,
+    decision: InterceptionDecision,
 ) -> DownloadPlan {
     let event_facts = |method: String| DownloadEventFacts {
         method,
@@ -504,7 +568,7 @@ pub fn plan_interception(
         .filter(|value| !value.is_empty())
         .map(|value| value.to_ascii_uppercase())
         .unwrap_or_else(|| "UNKNOWN".to_string());
-    match classify_interception(facts, site_has_cookies) {
+    match decision {
         InterceptionDecision::ManagedGet => DownloadPlan::ManagedGet(event_facts("GET".into())),
         InterceptionDecision::EngineManaged { reason } => {
             if can_capture_engine {

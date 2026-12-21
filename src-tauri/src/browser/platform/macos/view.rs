@@ -193,7 +193,7 @@ pub(super) fn ensure_view_main(
             (
                 entry.runtime.crashed,
                 entry.runtime.document_guard.quarantined(),
-                entry.runtime.navigation.is_saturated(),
+                !entry.can_issue_navigation(),
                 entry.window_label.clone(),
                 entry.runtime.view_epoch,
             )
@@ -202,10 +202,10 @@ pub(super) fn ensure_view_main(
         if spec.view_epoch < current_epoch {
             return Err(BrowserError::stale_owner("view-epoch"));
         }
+        if window_label != label {
+            return Err(BrowserError::stale_owner("tab-window"));
+        }
         if !crashed && !quarantined && !saturated {
-            if window_label != label {
-                return Err(BrowserError::stale_owner("tab-window"));
-            }
             let target = state::with_view(inner.id, &tab, |entry| {
                 let epoch_changed = entry.runtime.view_epoch != spec.view_epoch;
                 if epoch_changed {
@@ -257,7 +257,8 @@ pub(super) fn ensure_view_main(
     }
 
     let store_info = super::environment::ensure_store(inner)?;
-    inner.set_store_key(inner.route_key()?);
+    let route_key = store_info.route_key.clone();
+    inner.set_store_key(route_key.clone());
     let (webview, navigation, ui, download) = build_webview(inner, &tab, &store_info.store)?;
     if let Some(parent) = parent_view(parent_raw) {
         parent.addSubview(&webview);
@@ -277,6 +278,10 @@ pub(super) fn ensure_view_main(
     unsafe {
         webview.setHidden(true);
     }
+    let mut runtime = ViewRuntime::new(zoom, spec.view_epoch);
+    runtime
+        .document_guard
+        .bind_download(inner.id, runtime.view_id, &tab, &label, route_key);
     let entry = ViewEntry {
         tab_id: tab.clone(),
         window_label: label.clone(),
@@ -285,7 +290,7 @@ pub(super) fn ensure_view_main(
         navigation_delegate: navigation,
         ui_delegate: ui,
         download_delegate: download,
-        runtime: ViewRuntime::new(zoom, spec.view_epoch),
+        runtime,
     };
     entry.observe_page();
     state::insert_view(inner.id, entry);
@@ -314,7 +319,8 @@ pub(super) fn ensure_view_main(
     Ok(())
 }
 
-fn destroy_entry(entry: ViewEntry) {
+fn destroy_entry(mut entry: ViewEntry) {
+    entry.runtime.document_guard.invalidate_download();
     unsafe {
         entry.webview.stopLoading();
         entry.webview.removeFromSuperview();
@@ -343,7 +349,7 @@ pub(super) fn navigate_main(
         if entry.runtime.crashed {
             return Err(crashed_error());
         }
-        if entry.runtime.document_guard.quarantined() || entry.runtime.navigation.is_saturated() {
+        if entry.runtime.document_guard.quarantined() || !entry.can_issue_navigation() {
             return Ok(Target::Rebuild {
                 parent: entry.parent,
                 label: entry.window_label.clone(),
@@ -399,7 +405,7 @@ pub(super) fn navigation_action_main(
         if entry.runtime.document_guard.quarantined() {
             return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("view-quarantined"));
         }
-        if entry.runtime.navigation.is_saturated() {
+        if !entry.can_issue_navigation() {
             return Err(
                 BrowserError::new(ErrorCode::Unavailable, true).detail("view-identity-saturated")
             );
@@ -421,7 +427,11 @@ pub(super) fn navigation_action_main(
         }
     };
     let uri_key = Some(state::navigation_uri_key(&webview_url(&webview)));
-    let _ = bind_issued_result(inner, tab, &webview, returned, previous, uri_key);
+    let missing = returned.is_none();
+    bind_issued_result(inner, tab, &webview, returned, previous, uri_key)?;
+    if missing && action == "reload" {
+        return Err(BrowserError::unavailable("navigation-not-started"));
+    }
     Ok(())
 }
 
@@ -594,6 +604,10 @@ pub(super) fn move_views_main(
     }
     for (tab, old_label) in previous {
         let webview = state::with_view(inner.id, &tab, |entry| {
+            entry
+                .runtime
+                .document_guard
+                .transfer_download_owner(target_label);
             entry.window_label = target_label.to_string();
             entry.parent = target_parent_raw;
             entry.webview.clone()

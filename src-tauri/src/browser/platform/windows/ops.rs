@@ -377,6 +377,10 @@ pub(super) fn move_views_main(
         unsafe { SetParent(container, Some(target_parent)) }
             .map_err(|_| BrowserError::unavailable("move"))?;
         let updated = state::with_view(inner.id, &tab, |entry| {
+            entry
+                .runtime
+                .document_guard
+                .transfer_download_owner(target_label);
             entry.window_label = target_label.to_string();
             entry.parent = target_parent;
         });
@@ -484,7 +488,8 @@ pub(super) fn destroy_window_main(inner: &Arc<PlatformInner>, label: &str) {
 pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), BrowserError> {
     super::downloads::engine_cancel_all();
     let mut failed = false;
-    for entry in state::drain_driver(inner.id) {
+    for mut entry in state::drain_driver(inner.id) {
+        entry.runtime.document_guard.invalidate_download();
         super::popup::invalidate(inner, &entry.tab_id);
         let close_ok = unsafe { entry.controller.Close().is_ok() };
         failed |= !close_ok;

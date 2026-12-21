@@ -142,6 +142,9 @@ export function BrowserDownloadsPanel() {
             {task.totalBytes === null && !terminal && (
               <div className="browser-download-hint">{t("browser.downloadIndeterminate")}</div>
             )}
+            {task.transport === "engine-managed" && !terminal && task.state !== "needsSource" && (
+              <div className="browser-download-hint">{t("browser.downloadNativeResponseHint")}</div>
+            )}
             {task.restarted && <div className="browser-download-hint" data-testid="browser-download-restarted">{t("browser.downloadRestarted")}</div>}
             {task.routeChanged && <div className="browser-download-hint" data-testid="browser-download-route-changed">{t("browser.downloadRouteChanged")}</div>}
             {task.state === "restartRequired" && (

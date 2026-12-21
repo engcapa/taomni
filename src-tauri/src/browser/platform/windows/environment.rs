@@ -97,8 +97,12 @@ pub(super) fn browser_arguments(proxy_url: Option<&str>) -> String {
 /// Create the isolated profile environment on the UI thread.
 pub(super) fn create_environment(
     inner: &PlatformInner,
+    expected_key: &str,
 ) -> Result<ICoreWebView2Environment, BrowserError> {
     let route = inner.route_snapshot()?;
+    if route.key != expected_key {
+        return Err(proxy_failed("route-changed"));
+    }
     let sites = SitePaths::for_profile(&inner.paths);
     sites.ensure()?;
     let data_dir = windows::core::HSTRING::from(sites.data.to_string_lossy().to_string());

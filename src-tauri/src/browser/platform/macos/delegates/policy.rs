@@ -82,21 +82,12 @@ fn finish_policy_cancel(
     Some(view_epoch)
 }
 
-fn committed_action_origin(
+fn download_origin(
     inner: &Arc<PlatformInner>,
     tab: &str,
     webview: &WKWebView,
 ) -> Option<ViewOrigin> {
-    state::with_view(inner.id, tab, |entry| {
-        if !std::ptr::eq(&*entry.webview, webview)
-            || entry.runtime.crashed
-            || entry.runtime.document_guard.quarantined()
-        {
-            return None;
-        }
-        entry.committed_origin()
-    })
-    .flatten()
+    super::super::downloads::current_origin(inner, tab, webview)
 }
 
 pub(super) fn handle_navigation_policy(
@@ -140,7 +131,7 @@ pub(super) fn handle_navigation_policy(
                 NavigationVerdict::Allow | NavigationVerdict::AllowBlank
             ) {
             if should_download {
-                if committed_action_origin(&inner, &tab, webview).is_some_and(|origin| {
+                if download_origin(&inner, &tab, webview).is_some_and(|origin| {
                     intake::remember_action_origin(&inner, &tab, webview, action, origin)
                 }) {
                     WKNavigationActionPolicy::Download
@@ -158,9 +149,16 @@ pub(super) fn handle_navigation_policy(
     }
     let saturated = state::with_view(inner.id, &tab, |entry| {
         entry.runtime.navigation.is_saturated()
+            || (!entry.can_issue_navigation()
+                && !entry.runtime.issuing
+                && !entry
+                    .runtime
+                    .navigation
+                    .active()
+                    .is_some_and(|active| !active.committed))
     })
     .unwrap_or(true);
-    if saturated {
+    if saturated && !should_download {
         inner.emit_view(
             view_epoch,
             DriverEvent::PermissionDenied {
@@ -177,7 +175,7 @@ pub(super) fn handle_navigation_policy(
         })
     })
     .unwrap_or(false);
-    if pending_mismatch {
+    if pending_mismatch && !should_download {
         unsafe { (*handler).call((WKNavigationActionPolicy::Cancel,)) };
         return;
     }
@@ -196,11 +194,10 @@ pub(super) fn handle_navigation_policy(
     match decide::classify_navigation_url(&uri) {
         NavigationVerdict::Allow => {
             if should_download {
-                // A Download policy never starts a document; capture the
-                // committed source document identity at policy time and bind
-                // it to this exact action object. Never take a provisional
-                // successor snapshot as the source.
-                if committed_action_origin(&inner, &tab, webview).is_some_and(|origin| {
+                // A Download policy never starts a document. Bind the exact
+                // action object to its physical view/owner/route, not the
+                // current document or pending successor.
+                if download_origin(&inner, &tab, webview).is_some_and(|origin| {
                     intake::remember_action_origin(&inner, &tab, webview, action, origin)
                 }) {
                     unsafe { (*handler).call((WKNavigationActionPolicy::Download,)) };
@@ -338,21 +335,7 @@ pub(super) fn handle_navigation_response(
         return;
     }
     if response_requires_download_attribution(is_main, is_redirect, can_show_mime) {
-        let origin = state::with_view(inner.id, &tab, |entry| -> Option<ViewOrigin> {
-            if !std::ptr::eq(&*entry.webview, webview)
-                || entry.runtime.crashed
-                || entry.runtime.document_guard.quarantined()
-            {
-                return None;
-            }
-            if is_main {
-                let active_id = entry.runtime.navigation.active_id();
-                entry.runtime.response_expectations.take_response(active_id)
-            } else {
-                entry.committed_origin()
-            }
-        })
-        .flatten();
+        let origin = download_origin(&inner, &tab, webview);
         let Some(origin) = origin else {
             unsafe { (*handler).call((WKNavigationResponsePolicy::Cancel,)) };
             return;

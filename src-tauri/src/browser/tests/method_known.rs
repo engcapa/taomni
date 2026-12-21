@@ -224,3 +224,33 @@ fn explicit_unknown_same_pending_clears_prior_known_get() {
         .expect("retry");
     assert!(!retry.replayable);
 }
+
+#[test]
+fn actual_commit_method_unknown_does_not_keep_prior_get() {
+    let h = Harness::new();
+    let mount = h.open_main();
+    let lease = LeaseRef::from_mount(&mount);
+    let tab_id = create_blank(&h, &lease);
+    let url = "https://example.org/commit-conflict".to_string();
+    h.drive(DriverEvent::LoadStarted {
+        tab_id: tab_id.clone(),
+        url: url.clone(),
+        is_main_frame: true,
+        method: Some("GET".into()),
+        user_gesture: true,
+        is_redirect: false,
+    });
+    h.drive(DriverEvent::LoadCommittedWithMethod {
+        tab_id: tab_id.clone(),
+        url: url.clone(),
+        method: None,
+    });
+    h.drive(DriverEvent::LoadFinished {
+        tab_id: tab_id.clone(),
+        url,
+    });
+    let inner = h.service.lock();
+    let tab = inner.session.tab(&tab_id).unwrap();
+    assert!(!tab.committed_method_known);
+    assert!(!crate::browser::transfer_ops::is_safe_get(tab));
+}

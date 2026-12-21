@@ -243,6 +243,19 @@ describe("browser panels and dialogs", () => {
     expect(screen.getByTestId("browser-downloads-empty")).toBeInTheDocument();
   });
 
+  it("downloads: native response explains the unavailable pause and resume without an extra dialog", () => {
+    setStore({ downloads: [
+      task({ id: "native", fileName: "native.bin", transport: "engine-managed", canPause: false, canResume: false }),
+      task({ id: "public", fileName: "public.bin", transport: "managed-get" }),
+    ] });
+    render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(within(downloadRow("native.bin")).getByText(/Pause and resume are unavailable/)).toBeInTheDocument();
+    expect(within(downloadRow("native.bin")).queryByTestId("browser-download-pause")).not.toBeInTheDocument();
+    expect(within(downloadRow("public.bin")).queryByText(/Pause and resume are unavailable/)).not.toBeInTheDocument();
+    expect(within(downloadRow("public.bin")).getByTestId("browser-download-pause")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("downloads: explicit whole-file Retry marks only the chosen task row and keeps the hint after completion and panel reopen", async () => {
     const slow = task({
       id: "task-slow",

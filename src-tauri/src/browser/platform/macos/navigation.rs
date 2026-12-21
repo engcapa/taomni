@@ -3,7 +3,7 @@
 
 use super::super::navigation::ActiveNavigation;
 use super::PlatformInner;
-use super::delegates::{fail_event_with_id, webview_url};
+use super::delegates::{fail_event_with_id, quarantine_unadmitted, webview_url};
 use super::state::{self, StartEmission};
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::BrowserError;
@@ -47,6 +47,7 @@ pub(super) fn bind_issued_result(
 ) -> Result<Option<StartEmission>, BrowserError> {
     type BindOutcome =
         Result<Option<(Option<StartEmission>, Option<(u64, Retained<NSError>)>)>, BrowserError>;
+    let issued = returned.is_some();
     let outcome = state::with_view(inner.id, tab, move |entry| -> BindOutcome {
         if !std::ptr::eq(&*entry.webview, webview) {
             return Err(BrowserError::unavailable("view"));
@@ -109,7 +110,17 @@ pub(super) fn bind_issued_result(
             }
         }
     });
-    let outcome = outcome.ok_or_else(|| BrowserError::unavailable("view"))??;
+    let outcome = match outcome.ok_or_else(|| BrowserError::unavailable("view"))? {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            // A real returned native load could not be admitted. Never leave
+            // that document visible; the helper also checks physical view identity.
+            if issued {
+                quarantine_unadmitted(inner, tab, webview);
+            }
+            return Err(error);
+        }
+    };
     let Some((start, failure)) = outcome else {
         return Ok(None);
     };
@@ -152,7 +163,11 @@ pub(super) fn load_and_bind(
     match returned {
         Ok(returned) => {
             let uri_key = Some(state::navigation_uri_key(url));
+            let missing = returned.is_none();
             bind_issued_result(inner, tab, webview, returned, previous, uri_key)?;
+            if missing {
+                return Err(BrowserError::unavailable("navigation-not-started"));
+            }
             Ok(())
         }
         Err(error) => {

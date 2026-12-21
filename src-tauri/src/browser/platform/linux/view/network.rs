@@ -327,20 +327,21 @@ fn handle_load_changed(
     match event {
         LoadEvent::Started => {
             runtime.borrow_mut().active_epoch = Some(view_epoch);
-            let main_resource = view.main_resource();
-            let main_ptr = main_resource.as_ref().map(|main| main.as_ptr() as usize);
-            let main_uri = main_resource
-                .as_ref()
-                .and_then(|main| main.uri())
-                .map(|value| value.to_string())
-                .filter(|value| !value.trim().is_empty());
+            // STARTED may expose either the previous or the new resource.
+            // Retain only the prior load's recorded resource as negative
+            // evidence; do not sample a potentially new resource as the old one.
             let (url, method, method_known, user_gesture, is_redirect, method_conflict) = {
                 let mut state = runtime.borrow_mut();
-                if let Some(main_ptr) = main_ptr {
-                    state.resource_methods.retain(|ptr, _| *ptr == main_ptr);
-                } else {
-                    state.resource_methods.clear();
+                if let Some(previous) = state
+                    .resource_methods
+                    .values()
+                    .next()
+                    .map(|(resource, _)| resource.clone())
+                {
+                    state.previous_main_resource = Some(previous);
                 }
+                state.resource_methods.clear();
+                state.resource_capture_open = true;
                 let pending = state.pending_nav.take();
                 state.failed_load = false;
                 state.tls_failure_pending = false;
@@ -348,26 +349,14 @@ fn handle_load_changed(
                     .uri()
                     .map(|value| value.to_string())
                     .unwrap_or_default();
-                let main_method = main_ptr.and_then(|ptr| {
-                    state
-                        .resource_methods
-                        .get(&ptr)
-                        .map(|(_, method)| method.clone())
-                });
                 let url = pending
                     .as_ref()
                     .map(|nav| nav.uri.clone())
-                    .or(main_uri)
                     .unwrap_or(fallback);
                 let pending_method = pending.as_ref().and_then(|nav| nav.method.as_deref());
-                let method_conflict = super::super::super::navigation::top_level_method_conflict(
-                    pending_method,
-                    main_method.as_deref(),
-                );
-                let (method, method_known) = super::resource_methods::resolve_started_method(
-                    pending_method,
-                    main_method.as_deref(),
-                );
+                let (method, method_known) =
+                    super::resource_methods::resolve_started_method(pending_method, None);
+                let method_conflict = pending.is_none();
                 let gesture = pending
                     .as_ref()
                     .map(|nav| nav.user_gesture)
@@ -494,13 +483,15 @@ fn handle_load_changed(
             let Some(epoch) = live_document_epoch(runtime, retired) else {
                 return;
             };
+            let method = super::resource_methods::commit_method(runtime, view);
             runtime.borrow_mut().document_guard.accept_web_document();
             emit_view_event(
                 inner,
                 epoch,
-                DriverEvent::LoadCommitted {
+                DriverEvent::LoadCommittedWithMethod {
                     tab_id: tab_id.to_string(),
                     url,
+                    method,
                 },
             );
             emit_observable_changes(inner, tab_id, runtime, retired, view);
@@ -543,6 +534,8 @@ fn handle_load_changed(
             {
                 let mut state = runtime.borrow_mut();
                 state.resource_methods.clear();
+                state.resource_capture_open = false;
+                state.previous_main_resource = view.main_resource();
                 state.top_method = None;
                 state.top_method_known = false;
                 state.top_start_url = None;

@@ -24,6 +24,7 @@ mod journal;
 pub(super) mod observation;
 mod offer_gc;
 mod offers;
+pub(crate) mod origin;
 mod plan;
 mod publish;
 mod restore;

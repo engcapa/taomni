@@ -219,6 +219,7 @@ export const browserZhCN: BrowserLocaleShape = {
     downloadRestarted: "此下载已从头重新开始。",
     downloadRouteChanged: "网络路由已变更，继续前请核对连接。",
     downloadRestartRequired: "此下载需要从头重新开始。",
+    downloadNativeResponseHint: "正在保存网站原始响应，不支持暂停和续传；若中断，请返回网站重新下载。",
     downloadNeedsSource: "登录已过期。请回到网站重新授权后再下载。",
     downloadNeedsSourceAction: "回到网站",
     downloadRenameResume: "另选文件名",

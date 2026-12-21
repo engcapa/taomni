@@ -309,9 +309,10 @@ pub(super) fn apply_proxy_to_store(
 pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, BrowserError> {
     let route = inner.route_snapshot()?;
     if let Some(info) = state::store_get(inner.id) {
-        if info.proxy_applied != route.proxy_url {
+        if info.route_key != route.key {
+            invalidate_download_bindings(inner);
             apply_proxy_to_store(&info.store, route.proxy_url.as_deref())?;
-            state::store_mark_proxy(inner.id, route.proxy_url.clone());
+            state::store_mark_proxy(inner.id, route.proxy_url.clone(), route.key.clone());
         }
         return state::store_get(inner.id).ok_or_else(|| proxy_failed("store"));
     }
@@ -333,6 +334,7 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
         persistent: major >= PROXY_ROUTES_MIN_MAJOR,
         identifier: (major >= PROXY_ROUTES_MIN_MAJOR).then_some(identifier),
         proxy_applied: route.proxy_url,
+        route_key: route.key,
     };
     state::store_set(inner.id, info.clone());
     Ok(info)
@@ -343,12 +345,24 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
 pub(super) fn apply_store_route(
     inner: &Arc<PlatformInner>,
     proxy_url: Option<&str>,
+    route_key: String,
 ) -> Result<(), BrowserError> {
     if let Some(info) = state::store_get(inner.id) {
+        if info.route_key != route_key {
+            invalidate_download_bindings(inner);
+        }
         apply_proxy_to_store(&info.store, proxy_url)?;
-        state::store_mark_proxy(inner.id, proxy_url.map(str::to_string));
+        state::store_mark_proxy(inner.id, proxy_url.map(str::to_string), route_key);
     }
     Ok(())
+}
+
+fn invalidate_download_bindings(inner: &Arc<PlatformInner>) {
+    for tab in state::view_tabs(inner.id) {
+        state::with_view(inner.id, &tab, |entry| {
+            entry.runtime.document_guard.invalidate_download()
+        });
+    }
 }
 
 /// Pump the main run loop until `done` or timeout. Blocks are delivered on the

@@ -269,7 +269,10 @@ pub(super) fn connect_termination(
         match reason {
             WebProcessTerminationReason::Crashed
             | WebProcessTerminationReason::ExceededMemoryLimit => {
-                runtime.borrow_mut().crashed = true;
+                let mut state = runtime.borrow_mut();
+                state.document_guard.invalidate_download();
+                state.crashed = true;
+                drop(state);
                 emit_view_event(
                     &inner,
                     view_epoch,

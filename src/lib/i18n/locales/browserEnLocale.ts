@@ -218,6 +218,7 @@ export const browserEn = {
     downloadRestarted: "This download restarted from the beginning.",
     downloadRouteChanged: "The network route changed. Verify the connection before resuming.",
     downloadRestartRequired: "This download must be restarted from the beginning.",
+    downloadNativeResponseHint: "Saving the original response. Pause and resume are unavailable; if interrupted, download again from the website.",
     downloadNeedsSource: "Your session has expired. Return to the website to authorize, then download again.",
     downloadNeedsSourceAction: "Return to website",
     downloadRenameResume: "Choose another name",

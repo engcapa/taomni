@@ -5,30 +5,19 @@
 //! can never write into its default Downloads directory before Core has chosen
 //! a destination. The handler then classifies the native response:
 //!
-//! - replay-safe anonymous public `GET` → the engine transfer is cancelled and
-//!   removed, and `DownloadRequested { transport: ManagedGet }` lets Core
-//!   replay it with its independent client (identity is re-checked there:
-//!   final URL, MIME type, validators, length and digest).
-//! - authenticated / redirected / one-time / unknown-method / non-GET →
-//!   the engine keeps its only request and captures the body into the private
-//!   temp; `DownloadRequested { transport: EngineManaged }` carries the opaque
-//!   transfer id, final URL, status and response metadata. Core never issues a
-//!   second request for these bytes.
-//! - auth failures (`401`/`403`), error statuses and login-page redirects →
-//!   `DownloadRejected` (notice only; no offer, task or artifact).
-//!
-//! WebKitGTK may add cookies outside the exposed request headers, so a
-//! candidate anonymous GET is only accepted after the profile CookieManager
-//! confirms no cookie applies to the request URL; any probe error routes to
-//! `EngineManaged` (conservative). Cookie and header values are never stored,
-//! logged or emitted.
+//! - No complete redirect-chain evidence is exposed by this intake; even
+//!   equal original/final URLs do not prove that an anonymous GET can be
+//!   replayed. Save the original native response only.
+//! - Auth failures, error statuses, invalid URLs and login-page responses
+//!   reject before an offer. No speculative cookie probe or re-request.
+//! - The response-polling path retains and revalidates the physical view lease.
 
 use super::super::super::decide;
 use super::super::super::navigation::ViewOrigin;
 use super::super::PlatformDriver;
 use super::super::PlatformInner;
 use super::super::run_on_main;
-use super::super::state::{self, emit_view_event};
+use super::super::state;
 use crate::browser::download::classify::{self, InterceptionDecision, InterceptionFacts};
 use crate::browser::download::engine;
 use crate::browser::driver::DriverEvent;
@@ -48,9 +37,6 @@ use webkit2gtk::*;
 /// Maximum time to wait for the final (non-3xx) native response before
 /// rejecting: a download whose response identity cannot be read is not offered.
 const RESPONSE_WAIT: Duration = Duration::from_millis(5000);
-/// Maximum time to wait for the CookieManager probe; on timeout the transfer
-/// is conservatively treated as engine-managed.
-const COOKIE_WAIT: Duration = Duration::from_millis(1500);
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 thread_local! {
@@ -192,14 +178,18 @@ fn connect_engine_signals(download: &Download, transfer_id: &str, temp_text: &st
 /// Connect `download-started` on the profile context.
 pub(crate) fn connect_download_handler(context: &WebContext, inner: &Arc<PlatformInner>) {
     let inner = inner.clone();
-    context.connect_download_started(move |context, download| {
-        handle_download_started(&inner, context, download);
+    context.connect_download_started(move |_context, download| {
+        handle_download_started(&inner, download);
     });
 }
 
 fn resolve_origin(inner: &Arc<PlatformInner>, download: &Download) -> Option<(String, ViewOrigin)> {
     let pointer = download.web_view()?.as_ptr() as usize;
+    let route = inner.download_route_key()?;
     state::with_state(inner.id, |state| {
+        if state.network_blocked {
+            return None;
+        }
         state.views.iter().find_map(|(tab_id, entry)| {
             if entry.view.as_ptr() as usize != pointer || entry.retired.get() {
                 return None;
@@ -208,34 +198,33 @@ fn resolve_origin(inner: &Arc<PlatformInner>, download: &Download) -> Option<(St
             if runtime.crashed || runtime.document_guard.quarantined() {
                 return None;
             }
-            if runtime.active_epoch != Some(runtime.view_epoch) {
-                return None;
-            }
-            Some((
-                tab_id.clone(),
-                ViewOrigin::new(runtime.view_id, runtime.view_epoch, None),
-            ))
+            let binding = runtime.document_guard.download_binding()?;
+            binding
+                .matches(inner.id, tab_id, &runtime.window_label, &route)
+                .then(|| (tab_id.clone(), ViewOrigin::download(binding)))
         })
     })
 }
 
-/// WebKitGTK exposes no per-navigation identifier. Linux intake therefore
-/// binds the exact logical view instance, Core epoch and current top-level
-/// active document epoch; a same-view page navigation that reuses the same
-/// Core epoch cannot be distinguished natively (recorded limitation).
 fn origin_valid(inner: &Arc<PlatformInner>, tab_id: &str, origin: &ViewOrigin) -> bool {
+    let Some(route) = inner.download_route_key() else {
+        return false;
+    };
     state::with_state(inner.id, |state| {
         let Some(entry) = state.views.get(tab_id) else {
             return false;
         };
-        if entry.retired.get() {
+        if entry.retired.get() || state.network_blocked {
             return false;
         }
         let runtime = entry.runtime();
-        let live = !runtime.crashed
+        let binding = runtime.document_guard.download_binding();
+        !runtime.crashed
             && !runtime.document_guard.quarantined()
-            && runtime.active_epoch == Some(runtime.view_epoch);
-        origin.matches(Some(runtime.view_id), live, Some(runtime.view_epoch), None)
+            && binding.as_ref().is_some_and(|binding| {
+                binding.matches(inner.id, tab_id, &runtime.window_label, &route)
+            })
+            && origin.matches_download(binding)
     })
 }
 
@@ -312,13 +301,15 @@ fn read_response_meta(download: &Download) -> Option<ResponseMeta> {
                 .as_deref()
                 .and_then(decide::parse_digest_sha256)
         });
+    // Wait for an actual final URI. Endpoint validation is a hard gate,
+    // distinct from unavailable intermediate replay evidence.
     let final_url = response
         .uri()
         .map(|value| value.to_string())
-        .filter(|value| !value.trim().is_empty());
+        .filter(|value| !value.trim().is_empty())?;
     Some(ResponseMeta {
-        final_url,
-        status,
+        final_url: Some(final_url),
+        status: Some(status?),
         mime: content_type,
         suggested_name: response
             .suggested_filename()
@@ -342,21 +333,31 @@ struct ProbeState {
     request_url: String,
     method: Option<String>,
     request_has_credentials: bool,
-    cookie_manager: Option<CookieManager>,
-    /// `Some(true)` when cookies apply (or the probe failed conservatively).
-    cookies: Option<bool>,
-    cookie_probe_sent: bool,
     decided: bool,
     started: Instant,
 }
 
-fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, download: &Download) {
-    // Bind to the actual initiating native view/epoch before creating a temp
+fn handle_download_started(inner: &Arc<PlatformInner>, download: &Download) {
+    // Bind to the actual initiating native view before creating a temp
     // capture or any event. Missing/retired/quarantined views fail closed.
     let Some((tab_id, origin)) = resolve_origin(inner, download) else {
         download.cancel();
         return;
     };
+    let capacity_available = PENDING_PROBES.with(|probes| {
+        let mut probes = probes.borrow_mut();
+        probes.retain(|probe| probe.strong_count() > 0);
+        probes.len() < 64
+    });
+    if !capacity_available {
+        download.cancel();
+        inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
+            tab_id,
+            url: String::new(),
+            reason: "engine-unavailable".into(),
+        }));
+        return;
+    }
     // Never let the engine write into its default Downloads directory: point
     // it at an app-private temp file before any decision is made.
     let transfer_id = uuid::Uuid::new_v4().to_string();
@@ -371,15 +372,11 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
                 .map(|value| value.to_string())
                 .unwrap_or_default();
             if let Ok(url) = decide::validate_target_url(&raw) {
-                emit_view_event(
-                    inner,
-                    origin.epoch,
-                    DriverEvent::DownloadRejected {
-                        tab_id,
-                        url,
-                        reason: "engine-unavailable".into(),
-                    },
-                );
+                inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
+                    tab_id,
+                    url,
+                    reason: "engine-unavailable".into(),
+                }));
             }
             return;
         }
@@ -412,14 +409,11 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
         // can be written by this probe.
         registry_cancel(&transfer_id);
         if origin_valid(inner, &tab_id, &origin) {
-            emit_view_event(
-                inner,
-                origin.epoch,
-                DriverEvent::PermissionDenied {
-                    tab_id,
-                    kind: "download".into(),
-                },
-            );
+            inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
+                tab_id,
+                url: String::new(),
+                reason: "unsupported-response".into(),
+            }));
         }
         return;
     };
@@ -437,9 +431,6 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
         request_url,
         method,
         request_has_credentials: request_has_credentials(request.as_ref()),
-        cookie_manager: context.cookie_manager(),
-        cookies: None,
-        cookie_probe_sent: false,
         decided: false,
         started: Instant::now(),
     }));
@@ -457,26 +448,13 @@ fn handle_download_started(inner: &Arc<PlatformInner>, context: &WebContext, dow
 }
 
 fn tick_probe(pending: &Rc<RefCell<ProbeState>>) -> ControlFlow {
-    let (
-        meta,
-        request_url,
-        method,
-        has_credentials,
-        cookie_manager,
-        cookies,
-        probe_sent,
-        elapsed,
-        decided,
-    ) = {
+    let (meta, request_url, method, has_credentials, elapsed, decided) = {
         let state = pending.borrow();
         (
             read_response_meta(&state.download),
             state.request_url.clone(),
             state.method.clone(),
             state.request_has_credentials,
-            state.cookie_manager.clone(),
-            state.cookies,
-            state.cookie_probe_sent,
             state.started.elapsed(),
             state.decided,
         )
@@ -508,71 +486,11 @@ fn tick_probe(pending: &Rc<RefCell<ProbeState>>) -> ControlFlow {
             response_sets_cookie: meta.response_sets_cookie,
             has_content_disposition: meta.has_content_disposition,
         };
-        let site_cookies = if probe_sent {
-            Some(cookies.unwrap_or(true))
-        } else {
-            None
-        };
-        match classify::classify_interception(&facts, site_cookies) {
-            InterceptionDecision::ProbeCookies => {
-                if let Some(has_cookies) = cookies {
-                    // Probe result arrived between ticks; classify again.
-                    let decision = classify::classify_interception(&facts, Some(has_cookies));
-                    act_on_decision(pending, &meta, decision);
-                    return ControlFlow::Break;
-                }
-                if elapsed >= COOKIE_WAIT {
-                    // Conservative: a probe that cannot prove anonymity keeps
-                    // the native engine as the single transfer owner.
-                    act_on_decision(
-                        pending,
-                        &meta,
-                        InterceptionDecision::EngineManaged {
-                            reason: "cookie-probe-failed",
-                        },
-                    );
-                    return ControlFlow::Break;
-                }
-                if !probe_sent {
-                    match &cookie_manager {
-                        Some(manager) => {
-                            pending.borrow_mut().cookie_probe_sent = true;
-                            let manager = manager.clone();
-                            let probe = Rc::clone(pending);
-                            let probe_url = request_url.clone();
-                            manager.cookies(
-                                &probe_url,
-                                None::<&webkit2gtk::gio::Cancellable>,
-                                move |result| {
-                                    let has = match result {
-                                        Ok(list) => !list.is_empty(),
-                                        Err(_) => true,
-                                    };
-                                    if let Ok(mut state) = probe.try_borrow_mut() {
-                                        state.cookies = Some(has);
-                                    }
-                                },
-                            );
-                        }
-                        None => {
-                            act_on_decision(
-                                pending,
-                                &meta,
-                                InterceptionDecision::EngineManaged {
-                                    reason: "cookie-probe-unavailable",
-                                },
-                            );
-                            return ControlFlow::Break;
-                        }
-                    }
-                }
-                return ControlFlow::Continue;
-            }
-            decision => {
-                act_on_decision(pending, &meta, decision);
-                return ControlFlow::Break;
-            }
-        }
+        // Original and final URL alone cannot prove the redirect chain.
+        // The user-approved safe fallback preserves the original response.
+        let decision = classify::classify_with_chain_evidence(&facts, None, false);
+        act_on_decision(pending, &meta, decision);
+        return ControlFlow::Break;
     }
     // No final response yet: abort/reject on engine failure or timeout. A 3xx
     // response with no reachable target must never become an offer.
@@ -617,68 +535,56 @@ fn act_on_decision(
             // The engine transfer is stopped and its private temp removed
             // before Core's independent client re-issues the GET.
             registry_cancel(&transfer_id);
-            emit_view_event(
-                &inner,
-                origin.epoch,
-                DriverEvent::DownloadRequested {
-                    tab_id,
-                    url: request_url.clone(),
-                    method: "GET".into(),
-                    suggested_name: decide::download_file_name(
-                        meta.suggested_name.as_deref(),
-                        &request_url,
-                    ),
-                    size: meta.size,
-                    mime: meta.mime.clone(),
-                    etag: meta.etag.clone(),
-                    last_modified: meta.last_modified.clone(),
-                    digest_sha256: meta.digest_sha256.clone(),
-                    transport: DownloadTransport::ManagedGet,
-                    // Classification proved there was no redirect.
-                    final_url: Some(request_url),
-                    status: meta.status,
-                    engine_transfer_id: None,
-                },
-            );
+            inner.emit(origin.wrap_download(DriverEvent::DownloadRequested {
+                tab_id,
+                url: request_url.clone(),
+                method: "GET".into(),
+                suggested_name: decide::download_file_name(
+                    meta.suggested_name.as_deref(),
+                    &request_url,
+                ),
+                size: meta.size,
+                mime: meta.mime.clone(),
+                etag: meta.etag.clone(),
+                last_modified: meta.last_modified.clone(),
+                digest_sha256: meta.digest_sha256.clone(),
+                transport: DownloadTransport::ManagedGet,
+                // Classification proved there was no redirect.
+                final_url: Some(request_url),
+                status: meta.status,
+                engine_transfer_id: None,
+            }));
         }
         InterceptionDecision::EngineManaged { .. } => {
             // Keep the engine request running into the private temp; emit the
             // opaque capture for Core's offer. The method is recorded as
             // observed (`UNKNOWN` when absent) and is never rewritten.
-            emit_view_event(
-                &inner,
-                origin.epoch,
-                DriverEvent::DownloadRequested {
-                    tab_id,
-                    url: request_url.clone(),
-                    method: method.unwrap_or_else(|| "UNKNOWN".into()),
-                    suggested_name: decide::download_file_name(
-                        meta.suggested_name.as_deref(),
-                        &request_url,
-                    ),
-                    size: meta.size,
-                    mime: meta.mime.clone(),
-                    etag: meta.etag.clone(),
-                    last_modified: meta.last_modified.clone(),
-                    digest_sha256: meta.digest_sha256.clone(),
-                    transport: DownloadTransport::EngineManaged,
-                    final_url: meta.final_url.clone(),
-                    status: meta.status,
-                    engine_transfer_id: Some(transfer_id),
-                },
-            );
+            inner.emit(origin.wrap_download(DriverEvent::DownloadRequested {
+                tab_id,
+                url: request_url.clone(),
+                method: method.unwrap_or_else(|| "UNKNOWN".into()),
+                suggested_name: decide::download_file_name(
+                    meta.suggested_name.as_deref(),
+                    &request_url,
+                ),
+                size: meta.size,
+                mime: meta.mime.clone(),
+                etag: meta.etag.clone(),
+                last_modified: meta.last_modified.clone(),
+                digest_sha256: meta.digest_sha256.clone(),
+                transport: DownloadTransport::EngineManaged,
+                final_url: meta.final_url.clone(),
+                status: meta.status,
+                engine_transfer_id: Some(transfer_id),
+            }));
         }
         InterceptionDecision::Reject { reason } => {
             registry_cancel(&transfer_id);
-            emit_view_event(
-                &inner,
-                origin.epoch,
-                DriverEvent::DownloadRejected {
-                    tab_id,
-                    url: request_url,
-                    reason: reason.to_string(),
-                },
-            );
+            inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
+                tab_id,
+                url: request_url,
+                reason: reason.to_string(),
+            }));
         }
         InterceptionDecision::ProbeCookies => {
             // Caller never passes ProbeCookies here.
@@ -704,15 +610,11 @@ fn reject_pending(pending: &Rc<RefCell<ProbeState>>, reason: &'static str) {
     };
     registry_cancel(&transfer_id);
     if origin_valid(&inner, &tab_id, &origin) {
-        emit_view_event(
-            &inner,
-            origin.epoch,
-            DriverEvent::DownloadRejected {
-                tab_id,
-                url: request_url,
-                reason: reason.to_string(),
-            },
-        );
+        inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
+            tab_id,
+            url: request_url,
+            reason: reason.to_string(),
+        }));
     }
 }
 

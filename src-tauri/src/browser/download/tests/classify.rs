@@ -5,7 +5,7 @@
 use crate::browser::download::classify::{
     CookieScope, DownloadMetadata, DownloadPlan, InterceptionDecision as Decision,
     InterceptionFacts, classify_interception, cookie_applies_to_url, download_like_url,
-    login_like_url, normalized_url_key, one_time_url, plan_interception,
+    login_like_url, normalized_url_key, one_time_url, plan_interception, plan_with_chain_evidence,
 };
 
 const FILE_URL: &str = "https://example.org/download/report.bin";
@@ -380,6 +380,48 @@ fn native_event_plan_replays_only_a_complete_anonymous_public_get() {
 }
 
 #[test]
+fn unverified_redirect_history_never_replays_even_when_urls_match() {
+    let mut facts = anonymous_get();
+    let metadata = metadata_with_digest();
+    for cookies in [None, Some(false)] {
+        assert!(matches!(
+            plan_with_chain_evidence(&facts, cookies, &metadata, true, false),
+            DownloadPlan::EngineManaged {
+                reason: "redirect-chain-unknown",
+                facts: event,
+            } if event.method == "GET" && event.final_url.as_deref() == Some(FILE_URL)
+        ));
+    }
+    assert!(matches!(
+        plan_with_chain_evidence(&facts, Some(false), &metadata, false, false),
+        DownloadPlan::Reject {
+            reason: "engine-unavailable"
+        }
+    ));
+    // Only separately verified complete chain evidence preserves replay.
+    assert!(matches!(
+        plan_with_chain_evidence(&facts, Some(false), &metadata, true, true),
+        DownloadPlan::ManagedGet(_)
+    ));
+    facts.status = Some(403);
+    assert_eq!(
+        plan_with_chain_evidence(&facts, None, &metadata, true, false),
+        DownloadPlan::Reject {
+            reason: "auth-required"
+        }
+    );
+    facts.status = Some(200);
+    facts.content_type = Some("text/html".into());
+    facts.has_content_disposition = false;
+    assert_eq!(
+        plan_with_chain_evidence(&facts, None, &metadata, true, false),
+        DownloadPlan::Reject {
+            reason: "login-page"
+        }
+    );
+}
+
+#[test]
 fn windows_missing_method_final_url_status_or_mime_never_becomes_managed_get() {
     // Windows WebView2 could not expose the request method: event keeps
     // UNKNOWN and the request stays engine-owned.
@@ -597,15 +639,16 @@ fn cookie_scope_matching_is_conservative_and_host_bounded() {
 
 #[test]
 fn macos_original_request_and_final_response_map_to_shared_decision() {
-    // WKDownload exposes the original request (method/headers) and the final
-    // response (URL/status/headers). Anonymous public GET carries validators.
+    // Generic positive replay model: a separately proven complete chain and
+    // anonymous request preserve validators. WKDownload endpoint equality alone
+    // is not that proof (covered by unverified_redirect_history test).
     let mut facts = anonymous_get();
     facts.request_url = "https://example.org/files/report.bin".into();
     facts.final_url = Some("https://example.org/files/report.bin".into());
     let metadata = metadata_with_digest();
-    let plan = plan_interception(&facts, Some(false), &metadata, true);
+    let plan = plan_with_chain_evidence(&facts, Some(false), &metadata, true, true);
     let DownloadPlan::ManagedGet(event) = plan else {
-        panic!("anonymous macOS GET should replay only with complete proof");
+        panic!("verified complete anonymous GET should replay");
     };
     assert_eq!(event.method, "GET");
     assert_eq!(event.final_url.as_deref(), Some(facts.request_url.as_str()));

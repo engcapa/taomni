@@ -158,10 +158,9 @@ pub(super) fn ensure_view_main(
             let context = state
                 .context
                 .as_ref()
-                .ok_or_else(|| BrowserError::unavailable("context"))?
-                .context
-                .clone();
-            let entry = view::build_view(&inner, &context, &spec)?;
+                .ok_or_else(|| BrowserError::unavailable("context"))?;
+            let entry =
+                view::build_view(&inner, &context.context, &spec, context.route_key.clone())?;
             let view = entry.view.clone();
             state.views.insert(tab_id.clone(), entry);
             if let Some(window) = state.windows.get_mut(&window_label) {

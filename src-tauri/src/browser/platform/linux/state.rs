@@ -49,6 +49,7 @@ pub(super) fn with_state<R>(driver_id: u64, f: impl FnOnce(&mut MainState) -> R)
 pub(super) struct ContextState {
     pub context: WebContext,
     pub manager: WebsiteDataManager,
+    pub route_key: String,
 }
 
 /// One browser window: the overlay wrapping Tauri's `default_vbox` plus a
@@ -116,6 +117,8 @@ pub(super) struct ViewRuntime {
     /// Top-level resource request methods captured from `resource-load-started`
     /// and keyed by retained WebResource object identity (never URL equality).
     pub resource_methods: HashMap<usize, (WebResource, String)>,
+    pub previous_main_resource: Option<WebResource>,
+    pub resource_capture_open: bool,
     /// Trusted method for the current top-level navigation (Core pending or
     /// top-level WebResource request evidence; never borrowed across documents).
     pub top_method: Option<String>,
@@ -144,6 +147,8 @@ impl ViewRuntime {
             tls_failure_pending: false,
             pending_nav: None,
             resource_methods: HashMap::new(),
+            previous_main_resource: None,
+            resource_capture_open: false,
             top_method: None,
             top_method_known: false,
             top_start_url: None,
@@ -181,6 +186,10 @@ impl ViewEntry {
 
     pub(super) fn retire(&self) {
         self.retired.set(true);
+        self.runtime
+            .borrow_mut()
+            .document_guard
+            .invalidate_download();
     }
 }
 
@@ -563,13 +572,20 @@ pub(super) fn ensure_context(inner: &Arc<PlatformInner>) -> Result<(), BrowserEr
         // the 120s D-Bus activation timeout when no Secret Service daemon owns
         // the current session bus.
         manager.set_persistent_credential_storage_enabled(false);
-        apply_proxy_to_manager(&manager, inner.proxy_url().as_deref());
+        let (route_key, proxy_url) = inner
+            .download_route_snapshot()
+            .ok_or_else(|| BrowserError::unavailable("route-unset"))?;
+        apply_proxy_to_manager(&manager, proxy_url.as_deref());
         manager.set_tls_errors_policy(TLSErrorsPolicy::Fail);
         let context = WebContext::with_website_data_manager(&manager);
         context.set_automation_allowed(false);
         context.set_spell_checking_enabled(false);
         super::view::connect_download_handler(&context, inner);
-        state.context = Some(ContextState { context, manager });
+        state.context = Some(ContextState {
+            context,
+            manager,
+            route_key,
+        });
         Ok(())
     })
 }
@@ -609,7 +625,10 @@ pub(super) fn block_network_on_main(inner: &Arc<PlatformInner>, sink_url: &str) 
         state
             .views
             .values()
-            .map(|entry| entry.view.clone())
+            .map(|entry| {
+                entry.runtime_mut().document_guard.invalidate_download();
+                entry.view.clone()
+            })
             .collect()
     });
     for view in views {

@@ -91,6 +91,9 @@ pub(crate) struct ObservationQueues {
     /// Bounded per-tab tombstones for origins whose redirect evidence was
     /// evicted while still potentially referenced; those origins stay Unknown.
     redirect_evicted: HashMap<String, HashSet<ViewOrigin>>,
+    /// Once tombstone capacity is exhausted, missing history is uncertain
+    /// until physical tab retirement. Never forget an eviction as NotTarget.
+    redirect_history_lost: HashSet<String>,
 }
 
 impl ObservationQueues {
@@ -115,6 +118,7 @@ impl ObservationQueues {
                         if tombstones.len() > 64 {
                             // Keep a bounded tombstone set; old retired origins
                             // are expected to be pruned via prune_origin/tab.
+                            self.redirect_history_lost.insert(tab.to_string());
                             tombstones.clear();
                         }
                     }
@@ -352,6 +356,14 @@ impl ObservationQueues {
         origin: &ViewOrigin,
         key: &str,
     ) -> RedirectTargetEvidence {
+        if self.redirect_history_lost.contains(tab)
+            || self
+                .redirect_evicted
+                .get(tab)
+                .is_some_and(|known| known.contains(origin))
+        {
+            return RedirectTargetEvidence::Unknown;
+        }
         let Some(origins) = self.redirect_targets.get(tab) else {
             return if self
                 .redirect_evicted
@@ -390,6 +402,12 @@ impl ObservationQueues {
     /// Retire one proven origin's observation/redirect evidence at its real
     /// lifecycle boundary without disturbing other live origins.
     pub(crate) fn prune_origin(&mut self, tab: &str, origin: &ViewOrigin) {
+        if let Some(queue) = self.requests.get_mut(tab) {
+            queue.retain(|fact| &fact.origin != origin);
+        }
+        if let Some(queue) = self.responses.get_mut(tab) {
+            queue.retain(|fact| &fact.origin != origin);
+        }
         if let Some(origins) = self.redirect_targets.get_mut(tab) {
             origins.remove(origin);
         }
@@ -407,6 +425,7 @@ impl ObservationQueues {
         self.redirect_targets.remove(tab);
         self.redirect_order.remove(tab);
         self.redirect_evicted.remove(tab);
+        self.redirect_history_lost.remove(tab);
     }
 }
 
@@ -705,6 +724,35 @@ mod tests {
         queues.prune_origin("tab", &latest);
         assert_eq!(
             queues.redirect_target_evidence("tab", &latest, "https://example.test/u"),
+            RedirectTargetEvidence::NotTarget
+        );
+    }
+
+    #[test]
+    fn repeated_origin_eviction_cannot_forget_redirect_uncertainty() {
+        let mut queues = ObservationQueues::default();
+        for id in 1..=110 {
+            let mut response = resp("start", Some("GET"), id);
+            response.origin = ViewOrigin::new(id, 1, Some(id));
+            response.redirect_target = Some("redirect".into());
+            queues.record_response("tab", response);
+        }
+        let old = ViewOrigin::new(1, 1, Some(1));
+        assert_eq!(
+            queues.redirect_target_evidence("tab", &old, "redirect"),
+            RedirectTargetEvidence::Unknown
+        );
+        let mut reappeared = resp("new", Some("GET"), 111);
+        reappeared.origin = old.clone();
+        reappeared.redirect_target = Some("other".into());
+        queues.record_response("tab", reappeared);
+        assert_eq!(
+            queues.redirect_target_evidence("tab", &old, "redirect"),
+            RedirectTargetEvidence::Unknown
+        );
+        queues.prune_tab("tab");
+        assert_eq!(
+            queues.redirect_target_evidence("tab", &old, "redirect"),
             RedirectTargetEvidence::NotTarget
         );
     }

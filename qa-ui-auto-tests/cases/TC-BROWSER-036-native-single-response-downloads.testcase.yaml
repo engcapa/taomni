@@ -1,0 +1,236 @@
+id: TC-BROWSER-036
+title: Native browser downloads save the original response without replay
+description: AC-DL1/DL4. Public GET, one-time GET, POST export and authenticated GET each open one native save chooser, save fixture bytes and leave exactly one original origin request per operation. Independent origin and host-disk assertions; not browser stub evidence.
+modes:
+- native
+native_platforms:
+- Windows
+- Linux
+- macOS
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- native
+- downloads
+- security
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-FBK-04
+- UI-PAT-09
+- UI-DLG-07
+- UI-OTH-03
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-036
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /
+    native_target: download
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/public.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/public.bin
+    sha256: ${fixture.browser_site_download_sha256}
+    size: ${fixture.browser_site_download_size}
+    timeout_sec: 45
+- assert_site_quiescent:
+    path: /download
+    idle_ms: 800
+- assert_site_requests:
+    path: /download
+    count: 1
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/one-time
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /one-time
+    native_target: onetime-download
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/onetime.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/onetime.bin
+    sha256: ${fixture.browser_site_download_onetime_sha256}
+    size: ${fixture.browser_site_download_onetime_size}
+    timeout_sec: 45
+- assert_site_quiescent:
+    path: /one-time/download
+    idle_ms: 800
+- assert_site_requests:
+    path: /one-time/download
+    count: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: one-time-served
+    path: /one-time/download
+    count: 1
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/export
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /export
+    native_target: post-export
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/post-export.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/post-export.bin
+    sha256: ${fixture.browser_site_download_post_sha256}
+    size: ${fixture.browser_site_download_post_size}
+    timeout_sec: 45
+- assert_site_quiescent:
+    path: /export/download
+    idle_ms: 800
+- assert_site_requests:
+    path: /export/download
+    method: POST
+    count: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /export/download
+    method: GET
+    count: 0
+    timeout_sec: 1.2
+- assert_site_events:
+    event: post-export-served
+    path: /export/download
+    count: 1
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/login?set=1&next=/downloads
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- browser_site_click:
+    native_page: /downloads
+    native_target: auth-download
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/auth-download.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/auth-download.bin
+    sha256: ${fixture.browser_site_download_auth_sha256}
+    size: ${fixture.browser_site_download_auth_size}
+    timeout_sec: 45
+- assert_site_quiescent:
+    path: /auth/download
+    idle_ms: 800
+- assert_site_requests:
+    path: /auth/download
+    count: 1
+    auth: true
+    has_cookie: true
+    cookie_valid: true
+    timeout_sec: 15
+- assert_site_events:
+    event: download-served
+    path: /auth/download
+    count: 1
+    timeout_sec: 10
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="completed"]'
+- assert_count:
+    selector: '[data-testid="browser-download-task"][data-state="completed"]'
+    equal: 4
+- assert_count:
+    selector: '[data-testid="browser-download-task"]'
+    equal: 4
+- screenshot: browser-single-response-downloads.png
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-07
+    - UI-OTH-03
+    requirement: A normal public GET is saved with exact bytes and no repeated request.
+    actions: [7, 8]
+    checkpoints:
+    - step: 9
+      expectation: The host artifact has exact size and SHA-256.
+    - step: 11
+      expectation: Only the original native GET reached the independent origin.
+    results: [9, 11]
+  - id: R2
+    ui_standard:
+    - UI-DLG-07
+    - UI-OTH-03
+    requirement: One-time GET is saved once and the original token is consumed only once.
+    actions: [14, 15]
+    checkpoints:
+    - step: 16
+      expectation: The original artifact is saved.
+    - step: 18
+      expectation: The download endpoint received exactly one request.
+    - step: 19
+      expectation: The origin served exactly one one-time response.
+    results: [16, 18, 19]
+  - id: R3
+    ui_standard:
+    - UI-FBK-04
+    - UI-PAT-09
+    - UI-OTH-03
+    requirement: POST export retains its method and is never replayed as GET.
+    actions: [22, 23]
+    checkpoints:
+    - step: 24
+      expectation: The original POST response bytes are saved.
+    - step: 26
+      expectation: Exactly one POST reached the origin.
+    - step: 27
+      expectation: No GET reached the export endpoint.
+    - step: 28
+      expectation: Exactly one POST export was served.
+    results: [24, 26, 27, 28]
+  - id: R4
+    ui_standard:
+    - UI-FBK-04
+    - UI-PAT-09
+    - UI-OTH-03
+    requirement: Authenticated GET preserves the browser profile cookie, saves the response without replay, and the four completed tasks remain visible.
+    actions: [31, 32, 37]
+    checkpoints:
+    - step: 33
+      expectation: The authenticated artifact matches the fixture bytes.
+    - step: 35
+      expectation: Exactly one authenticated request used the valid profile cookie.
+    - step: 36
+      expectation: The origin served the authenticated download once.
+    - step: 39
+      expectation: Four distinct completed tasks are visible.
+    - step: 40
+      expectation: No additional offer-created task exists.
+    - step: 42
+      expectation: No runtime errors.
+    results: [33, 35, 36, 39, 40, 42]
+  visual:
+  - check: Completed tasks are readable and the original save workflow remains clear.
+    method: manual
+    reason: Screenshot supports review; independent artifact and request assertions own behavior.
+  native:
+  - check: Original public, one-time, POST and authenticated responses saved on the three native engines without replay.
+    method: automated
+    reason: Native pointer clicks and OS chooser plus independent origin requests and host file SHA-256.

@@ -444,6 +444,7 @@ pub(super) fn attach_handlers(
                             {
                                 return None;
                             }
+                            entry.runtime.document_guard.invalidate_download();
                             entry.runtime.crashed = true;
                             Some(entry.runtime.view_epoch)
                         })
@@ -504,43 +505,13 @@ pub(super) fn attach_handlers(
 
     super::popup::attach(webview, inner, tab)?;
 
-    // --- Resource observations for download identity evidence ---------------
-    //
-    // WebView2 does not expose method/status/headers directly on the download
-    // operation; WebResourceRequested (request method/credentials) and
-    // WebResourceResponseReceived (final response status/headers/redirects)
-    // provide the evidence the shared classifier requires. Values are reduced
-    // to allowlisted metadata immediately; cookies/headers are never logged.
-    {
-        let inner = inner.clone();
-        let tab = tab.to_string();
-        let webview2: ICoreWebView2_2 = webview
-            .cast()
-            .map_err(|_| BrowserError::unavailable("web-resource-response"))?;
-        unsafe {
-            webview2
-                .add_WebResourceResponseReceived(
-                    &WebResourceResponseReceivedEventHandler::create(Box::new(
-                        move |webview, args| {
-                            if let (Some(webview), Some(args)) = (webview, args)
-                                && live_document_epoch(&inner, &tab, &webview).is_some()
-                            {
-                                downloads::record_response(&inner, &tab, &webview, &args);
-                            }
-                            Ok(())
-                        },
-                    )),
-                    &mut token,
-                )
-                .map_err(|_| BrowserError::unavailable("web-resource-response"))?;
-        }
-    }
+    // DownloadStarting carries no request/response correlation ID. Do not
+    // collect URL/time-matched resource facts as download identity evidence.
 
     // --- Download interception: classify evidence, capture natively or replay
     {
         let inner = inner.clone();
         let tab = tab.to_string();
-        let webview_for_download = webview.clone();
         let webview4: ICoreWebView2_4 = webview
             .cast()
             .map_err(|_| BrowserError::unavailable("download"))?;
@@ -551,23 +522,15 @@ pub(super) fn attach_handlers(
                         let Some(args) = args else {
                             return Ok(());
                         };
-                        let live = sender
-                            .as_ref()
-                            .and_then(|sender| live_document_epoch(&inner, &tab, sender))
-                            .is_some();
-                        if !live {
-                            // A retired/quarantined view cannot create a successor
-                            // download offer or pollute observation state.
-                            let _ = unsafe { args.SetHandled(true) };
-                            let _ = unsafe { args.SetCancel(true) };
+                        let Some(sender) = sender else {
+                            let _ = args.SetHandled(true);
+                            let _ = args.SetCancel(true);
+                            if let Ok(operation) = args.DownloadOperation() {
+                                let _ = operation.Cancel();
+                            }
                             return Ok(());
-                        }
-                        downloads::handle_download_starting(
-                            &inner,
-                            &tab,
-                            &webview_for_download,
-                            &args,
-                        );
+                        };
+                        downloads::handle_download_starting(&inner, &tab, &sender, &args);
                         Ok(())
                     })),
                     &mut token,
@@ -597,12 +560,8 @@ pub(super) fn attach_handlers(
                         let view_epoch = sender
                             .as_ref()
                             .and_then(|sender| live_document_epoch(&inner, &tab, sender));
-                        if let Some(view_epoch) = view_epoch {
-                            if let Some(sender) = sender.as_ref() {
-                                downloads::record_request(&inner, &tab, sender, &request);
-                            }
+                        if view_epoch.is_some() {
                             super::popup::observe_first_document(&inner, &tab, &args, &request);
-                            let _ = view_epoch;
                         }
                         let uri = take_uri(|ptr| request.Uri(ptr));
                         let Ok(parsed) = url::Url::parse(&uri) else {

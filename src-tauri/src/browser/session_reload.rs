@@ -91,7 +91,7 @@ impl BrowserService {
                 if let Some(error) = test_error {
                     let recoverable = matches!(
                         error.detail_id.as_deref(),
-                        Some("view-quarantined") | Some("tab")
+                        Some("view-quarantined") | Some("tab") | Some("view-identity-saturated")
                     );
                     if !recoverable {
                         return Err(error);

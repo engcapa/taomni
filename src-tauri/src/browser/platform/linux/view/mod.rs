@@ -67,6 +67,7 @@ pub(super) fn build_view(
     inner: &Arc<PlatformInner>,
     context: &WebContext,
     spec: &ViewSpec,
+    route_key: String,
 ) -> Result<ViewEntry, BrowserError> {
     // A dedicated UserContentManager per view: no script message handlers, no
     // user scripts, no host bridge. Remote pages therefore cannot reach Tauri
@@ -81,11 +82,15 @@ pub(super) fn build_view(
     }
 
     let zoom = decide::clamp_zoom(spec.zoom)?;
-    let runtime = Rc::new(RefCell::new(ViewRuntime::new(
+    let mut initial_runtime = ViewRuntime::new(&spec.window_label, zoom, spec.view_epoch);
+    initial_runtime.document_guard.bind_download(
+        inner.id,
+        initial_runtime.view_id,
+        &spec.tab_id,
         &spec.window_label,
-        zoom,
-        spec.view_epoch,
-    )));
+        route_key,
+    );
+    let runtime = Rc::new(RefCell::new(initial_runtime));
     let intentional = Rc::new(std::cell::Cell::new(false));
     let retired = Rc::new(std::cell::Cell::new(false));
     let tab_id = spec.tab_id.clone();

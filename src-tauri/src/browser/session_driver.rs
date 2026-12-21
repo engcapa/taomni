@@ -42,33 +42,6 @@ fn sanitize_detail(raw: &str, fallback: &str) -> String {
 }
 
 impl BrowserService {
-    /// An initial EngineManaged DownloadRequested event that Core drops
-    /// (stale view epoch, closed tab, shutdown) must abort the native capture
-    /// and private temp unless its transfer id is already represented by an
-    /// accepted offer/task (duplicate event / established transfer).
-    fn abort_unaccepted_engine_download(&self, inner: &mut Inner, event: &DriverEvent) {
-        let DriverEvent::DownloadRequested {
-            transport: DownloadTransport::EngineManaged,
-            engine_transfer_id: Some(transfer_id),
-            ..
-        } = event
-        else {
-            return;
-        };
-        let known = inner
-            .download
-            .as_ref()
-            .is_some_and(|manager| manager.engine_transfer_known(transfer_id));
-        if known {
-            return;
-        }
-        if let Some(driver) = inner.driver.clone() {
-            let _ = driver.cancel_engine_download(transfer_id);
-        }
-        #[cfg(test)]
-        inner.test_engine_cancels.push(transfer_id.clone());
-    }
-
     pub(crate) fn on_driver_event(self: &Arc<Self>, event: DriverEvent) {
         self.on_driver_event_from(None, event);
     }
@@ -82,9 +55,21 @@ impl BrowserService {
         event: DriverEvent,
     ) {
         if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
-            eprintln!("[browser-debug] driver event (epoch={view_epoch:?}): {event:?}");
+            eprintln!(
+                "[browser-debug] driver event (epoch={view_epoch:?}): {:?}",
+                std::mem::discriminant(&event)
+            );
         }
         let mut inner = self.lock();
+        let event = match event {
+            DriverEvent::NativeDownload { binding, event } => {
+                self.handle_bound_download_event(&mut inner, binding.as_ref(), *event);
+                drop(inner);
+                self.flush();
+                return;
+            }
+            event => event,
+        };
         if inner.down || inner.exiting {
             self.abort_unaccepted_engine_download(&mut inner, &event);
             return;
@@ -120,7 +105,11 @@ impl BrowserService {
             &event,
             DriverEvent::DownloadRequested { .. } | DriverEvent::DownloadRejected { .. }
         ) {
+            // Production native intake must bring immutable binding evidence.
+            #[cfg(test)]
             self.handle_download_event(&mut inner, event);
+            #[cfg(not(test))]
+            self.abort_unaccepted_engine_download(&mut inner, &event);
             drop(inner);
             self.flush();
             return;
@@ -242,7 +231,17 @@ impl BrowserService {
                 self.persist_checkpoint(&mut inner, &window);
                 let _ = nav_id;
             }
-            DriverEvent::LoadCommitted { tab_id, url } => {
+            event @ (DriverEvent::LoadCommitted { .. }
+            | DriverEvent::LoadCommittedWithMethod { .. }) => {
+                let (tab_id, url, observed_method) = match event {
+                    DriverEvent::LoadCommitted { tab_id, url } => (tab_id, url, None),
+                    DriverEvent::LoadCommittedWithMethod {
+                        tab_id,
+                        url,
+                        method,
+                    } => (tab_id, url, Some(method)),
+                    _ => unreachable!(),
+                };
                 let Ok(parsed) = validate_web_url(&url) else {
                     // Only a native token-bearing rejection can destroy a view;
                     // URL events are independently revalidated, never trusted.
@@ -256,6 +255,10 @@ impl BrowserService {
                     let tab = &mut inner.session.groups[group_index].tabs[tab_index];
                     if tab.kind != TabKind::Web || tab.phase != TabPhase::Loading {
                         return;
+                    }
+                    if let Some(observed) = observed_method {
+                        tab.nav_method_known = observed.is_some();
+                        tab.nav_method = observed;
                     }
                     tab.committed_url = Some(canonical.clone());
                     tab.committed_method = tab.nav_method.clone();

@@ -305,7 +305,8 @@ pub(super) fn apply_window_visibility(inner: &PlatformInner, label: &str) {
 }
 
 /// Destroy a view's COM objects and child window. Idempotent-safe.
-pub(super) fn close_entry(entry: ViewEntry) {
+pub(super) fn close_entry(mut entry: ViewEntry) {
+    entry.runtime.document_guard.invalidate_download();
     unsafe {
         let _ = entry.webview.Stop();
         let _ = entry.controller.Close();
@@ -416,17 +417,17 @@ pub(super) fn ensure_view_main(
                 return Err(proxy_failed("route-restart-required"));
             }
             state::drop_env(inner.id);
-            let env = super::environment::create_environment(inner)?;
+            let env = super::environment::create_environment(inner, &route_key)?;
             state::env_set(inner.id, env.clone(), route_key.clone());
             env
         }
         None => {
-            let env = super::environment::create_environment(inner)?;
+            let env = super::environment::create_environment(inner, &route_key)?;
             state::env_set(inner.id, env.clone(), route_key.clone());
             env
         }
     };
-    inner.set_env_key(route_key);
+    inner.set_env_key(route_key.clone());
 
     let container = create_container(parent)?;
     let controller = match create_controller(&env, container) {
@@ -468,6 +469,10 @@ pub(super) fn ensure_view_main(
         let _ = controller.SetIsVisible(false);
         let _ = ShowWindow(container, SW_HIDE);
     }
+    let mut runtime = ViewRuntime::new(zoom, spec.view_epoch);
+    runtime
+        .document_guard
+        .bind_download(inner.id, runtime.view_id, &tab, &label, route_key);
     let entry = ViewEntry {
         tab_id: tab.clone(),
         window_label: label.clone(),
@@ -475,7 +480,7 @@ pub(super) fn ensure_view_main(
         container,
         controller,
         webview: webview.clone(),
-        runtime: ViewRuntime::new(zoom, spec.view_epoch),
+        runtime,
         find: None,
     };
     state::insert_view(inner.id, entry);

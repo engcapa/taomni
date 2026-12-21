@@ -38,15 +38,47 @@ pub(super) fn handle_resource_load_started(
         return;
     };
     let _ = (inner, tab_id);
-    let main_ptr = view.main_resource().map(|main| main.as_ptr() as usize);
     let resource_ptr = resource.as_ptr() as usize;
-    let is_main = main_ptr == Some(resource_ptr);
-    let _ = (view_epoch, is_main);
-    let mut state = runtime.borrow_mut();
-    if state.resource_methods.len() >= 64 {
-        state.resource_methods.clear();
+    if view
+        .main_resource()
+        .as_ref()
+        .map(|main| main.as_ptr() as usize)
+        != Some(resource_ptr)
+    {
+        return;
     }
+    let mut state = runtime.borrow_mut();
+    if !state.resource_capture_open
+        || state.active_epoch != Some(view_epoch)
+        || state
+            .previous_main_resource
+            .as_ref()
+            .is_some_and(|previous| previous.as_ptr() == resource.as_ptr())
+    {
+        return;
+    }
+    // Only the exact current main resource, during the Started-to-Commit
+    // interval. No late callback may create a synthetic navigation.
+    state.resource_methods.clear();
     state
         .resource_methods
         .insert(resource_ptr, (resource.clone(), method));
+}
+
+/// Resolve only the exact main resource seen during this actual load. A
+/// conflicting method is unknown; no prior resource is used as evidence.
+pub(super) fn commit_method(runtime: &Rc<RefCell<ViewRuntime>>, view: &WebView) -> Option<String> {
+    let mut state = runtime.borrow_mut();
+    state.resource_capture_open = false;
+    let resource = view.main_resource();
+    let observed = resource
+        .as_ref()
+        .and_then(|resource| state.resource_methods.get(&(resource.as_ptr() as usize)))
+        .map(|(_, method)| method.clone());
+    let (method, _) = resolve_started_method(state.top_method.as_deref(), observed.as_deref());
+    state.resource_methods.clear();
+    state.previous_main_resource = resource;
+    state.top_method = method.clone();
+    state.top_method_known = method.is_some();
+    method
 }

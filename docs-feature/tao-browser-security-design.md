@@ -124,6 +124,27 @@
 3. **传输**　显示连接、下载、校验、发布和最终状态，始终显示收到的字节数，已知总量显示比例，否则使用不定进度。下载重定向继续逐跳校验，拒绝不安全降级。暂停或取消须停止网络 I/O，视图关闭不隐式取消。中断时隔离安全分片，明确取消后按用户选择处理分片。
 4. **恢复与发布**　检查最终资源身份、Range、Content-Range 和强校验信息。无法证明连续性时不追加，明确提示重新开始。完整响应不得覆盖既有的可信摘要要求。校验可用摘要、文件身份与平台来源标记后原子发布。标记失败时保留未发布状态，说明原因和可执行的重试步骤。完成后不自动执行。清除记录、删除身份不删除用户保存的成品。
 
+### P1-DL-ORIGIN-v2（2026-12-21，用户确认）：下载来源分级与顺畅确认
+替代 §13 Round 5/6 对 E5「所有首次下载回调必须确定具体文档/导航 ID」的要求，仅调整下载归因；§7 顶层导航/旧事件校验及其他安全边界不变。三端原生回调并不总是暴露可验证的文档 ID。**不猜来源、不重复请求、不让正常下载因文档 ID 缺失而无故失败。** 既有下载确认、路由、限额及恢复契约保留，不为每次导航或每次下载重建视图、不为单纯文档归因缺失额外弹窗。
+
+| 原生证据 | 处理及用户选择 |
+|---|---|
+| 实际原生下载对象/可信 Core 发起入口与请求、响应、物理 view、owner（现行 profile/driver、tab 与合法窗口归属）、生效出口修订、方法、Cookie/凭据、最终 URL、重定向链均可按既有契约核验，明确匿名安全 GET | `ManagedGet`；按原确认/保存与续传流程处理，不额外提示。必须能证明同一次请求与重放安全，不以回调时 current nav/URI、相同 URL、时窗或观察队列唯一命中推断。 |
+| 真实原生 operation 与活跃物理 view、owner、配置出口可验证，但具体文档/请求重放证据缺失或会话/一次性 URL/非 GET 等不能重放 | `EngineManaged`：仅保存原生单次响应，沿用私有临时文件、原保存确认、风险提示与限额；禁止构造 GET、跨请求借用 headers/validator/redirect/方法、取消后再请求。文档未知则内部标明未知，不冒认当前 B 页面；来源 UI 用真实下载目标的脱敏域名/已证事实，不把 B 的地址、标题或站点身份当发起来源。正常安全原生响应不加二次确认；当重放/续传受限或有实际可管理风险时在原确认/错误提示内解释，可选择继续保存当前原生响应（仅满足门禁时）、取消、返回原站由用户主动重新发起。 |
+| 物理 view/operation、owner/profile/窗口移交、有效路由或权限无法证明，视图已退役/隔离/崩溃，Vault/网络阻断，或 URL/响应违反硬性安全策略 | 拒绝当前未成立下载并精确取消自身、释放 deferral/intent/capture/私有临时文件；不建立 offer/task、不得归到新 view/窗口/身份或用当前 route 补写。若有可信当前用户归属，可给脱敏原因和明确可操作选项（取消、返回原站、检查/修复网络或权限后主动重试，或原设计允许的显式系统浏览器入口并说明出口差异）；不自动转出、不允许以确认绕过身份/授权/Vault/禁用地址/网络门禁，不将不可信 URL/私有数据投递给继任者。 |
+
+**具体契约。** 入站时从平台实际 sender/download.web_view/受保留的确切 policy action/response/download 对象证明原生 operation 的物理视图身份（独立 incarnation，不能用 tabId/当前 epoch 假造）；用所属 driver/profile 与该 view 实际配置的生效出口的不可变标识、tab 及有效 owner 绑定，复用已有 Core 路由修订/会话生命周期，不提前实施 P2 多身份储存。document/navigation 为可选且只有因果证据才赋值。Windows 资源观察及 DownloadStarting 不自带 NavigationId、Linux 同 view 页面导航缺 document ID、macOS policy response 不自带 WKNavigation 时不补写当前导航；必要时丢弃未经证明的 observations，仅在 exact operation/native 单次响应及安全准入证据足够时降级 EngineManaged。跨导航 A→B **仍是同一个有效物理 view/同 owner/profile/同有效出口时**，允许原生 operation 以原生响应归到该标签/所有者而不归到 B 文档；这是用户批准的有限调整。开始后异步 Cookie/probe/deferral、offer 前以及 Core 接收队列中重新核验不可变 binding；禁止晚到事件凭当前 tabId 或 `MAIN_WINDOW` /当前 route fallback 授权。发生 owner/driver/view/route 变化时，仅在已证明的原有合法转移协议下保持原 owner 任务或精确迁移（不能以现 owner 猜测）；未建立、不明归属的请求拒绝/清理，已建立 transfer 独立于导航、依既有关闭/移窗/路由/Vault 规则继续或暂停。不能保证 native 响应/逐跳地址约束时拒绝并说明。内部 route key/凭证、header 内容、敏感 URL 查询不进提示或日志。最小改动复用 `ViewOrigin`/平台 guard、`DownloadRequested`、`download/session_events.rs`、`ObservationQueues`、`plan_interception` 与现有 offer/notice/选择保存流程；确需新增可选原因字段时保持兼容、翻译与测试，不新增复杂权限 UI。
+
+**2026-12-21 补充决策（用户确认）：** 原始 URL 与最终 URL 相同不能证明完整中间重定向链。Windows、Linux、macOS 当前 native 下载入口均先保存原生单次响应；只在以后具备完整可信链与其他匿名重放证据时启用 ManagedGet。正常下载仍沿用一次保存选择，不追加确认；任务面板在实际原生下载进行中说明无法暂停/续传、中断后须回原站重新发起。保留 ManagedGet、校验器、断点续传实现和原有用例断言，TC-BROWSER-013 的依赖独立 GET 的部分暂时不能通过，后续专门恢复，不以降低既有断言掩盖能力缺口。新增 TC-BROWSER-036 计划验证三端公开 GET、一次性 GET、POST、认证下载确切单次原生请求和成品摘要；仍需逐跳地址硬门禁实证。
+
+**AC-DL1–DL6（P1 下载入口，必须）：**
+- DL1 可信匿名 GET 及完整请求证明走原 ManagedGet 正常路径；缺 document ID、方法/重定向/凭据事实时绝不误升级，合法明确 EngineManaged 单次响应可保存，服务端计数证明不重放。
+- DL2 A→B 同 live view/owner/profile/route 的首次 request/response/Starting 晚到及同 URL 时，不用 B 的导航/站点归因或借用 B 的观察证据；仅按已证明 native operation 持有原生响应；已绑定等待中的下载同条件可继续，无额外 modal。实际三端可用 API 与生产路径测试正反例。
+- DL3 view 重建、关闭、移窗/合法移交、profile generation 或生效出口变化（包括相同配置名的 revision 变化）、Vault 锁定、无实际原生 operation/source、未知 owner、旧回调在 Core 队列抵达时，不能建立错误 owner/route offer/capture；精确释放私有临时文件且不取消已成立任务。拒绝无秘密泄漏，不把 old A 提示显示给无关 B。
+- DL4 用户正常保存/取消流、真实认证/POST/一次性下载保留；可管理风险复用原确认（仅一次、必要提示和可用选择）；硬性拒绝给安全恢复指引而非越权“仍然下载”。风险提示/确认不等于来源证据。
+- DL5 决策/观察/intent/redirect evidence 容量严格有界，按已证 origin 生命周期回收且不误放宽；对缺失、跨 origin、冲突及溢出作为 Unknown；不污染真实独立 native operation，不因长时间使用永远降级后续正常来源。
+- DL6 真正从平台入口到 Core offer/拒绝的 tests，含 pending/probe/异步入队、跨 view/route/owner、同 URL/不同 URL、正常合法下载以及关闭/移窗后已成立任务；保留旧 AC-R1/R2/R3（除本处明确调整的 E5 文档级下载归因约束）、TC-BROWSER-003 真实验收。mock/纯模型不是原生平台通过证明。
+
 ## 9. 本地 HTML 和远控
 
 **本地项目。** 在 `src/components/browser/local/`、`src/lib/browser/openLocalHtml.ts` 与 `src-tauri/src/browser/local/` 保留编辑草稿、控制台、设备预览及移窗。脚本和正常关联资源可用，目录读取与外部联网分开授权。原生层限制文档可加载的资源和导航，网络关闭时对所有外部通信使用同一限制。展示实际读取范围、脚本和联网状态。不能满足断网条件时给出受限预览说明，不显示虚假保证。
@@ -223,6 +244,127 @@ TASK 编号对应 D36 阶段。各阶段均要提交用户入口、失败恢复�
 | P1-R5 / AC-02、03 | 保留行为、测试质量和完整基线对照：以新提交重新编译，复跑七组 Rust、相关 Vitest、静态与格式检查；广域 `browser::` 默认并行和单线程逐项与原基线比较，不按汇总失败数量推断回归；TC-BROWSER-023/024/025 映射修正未放宽要求 | 定向 166/166、46/46 与静态门禁已通过；广域及独立复审待验证 |
 
 - **原生验收门禁（审核通过后仍必须执行）**：对确切提交组织 Linux/Windows/macOS 的 TC-BROWSER-003 等 AC-02/V-02 相关用例；补齐真实原生销毁/恢复、signed Mail 附件与 updater 的下载安装和出口证据，按 §14 逐阶段补齐 AC-03/V-03 的跨身份授权、撤销及在途读取矩阵。QA audit/CI plan 仅证明静态门禁与选例，必须记录实际运行的 SHA、case、平台、结果和证据链接；不能把未执行或独立基线失败当作候选通过。若审核发现必须修复项，先修复并重新审核该版本；关键证据不足时不得关闭 P1 或声称完整 AC 已通过。
+
+### P1 第二次独立复核检查点（2026-12-20）
+
+本次按用户要求由 ChatGPT 负责独立代码审核、验收及二次判定，Claude 本地代理负责必修项实现。复核输入为 `feature/browser-security-p1` 的干净提交 `312c8665a167cc87cb50e2c457f2ce16e1f5f882`；完整对照父提交 `188108840de95be01d633e25ba48b948e7593633`（39 个文件）及 P0 基线 `ee8d38c34d35693335d29bdc89271f13592f856d`（45 个文件）。原评审 task `119f4d56-64e6-4786-99d0-982bf50805e0` round 1 报告在第 6 项截断，未能恢复尾部；本次以实际代码、差异和测试独立复核，不将旧报告当作通过证明。
+
+| 发现/验收 | 结论与依据（上述 HEAD 的行号） | 下一步 |
+|---|---|---|
+| F1 / AC-R1 / AC-02 | 必修：`src-tauri/src/browser/driver.rs:194-257` 的 begin_web 清除拒绝 token 但尚处隔离；macOS `platform/macos/delegates.rs:451-468` 在准入/下载路径调用，`delegates/document.rs:101-110` 的 URL KVO 可能提前恢复；三端 ensure_view 同 URL/pending 可以复用隔离视图，清理超时后仍隐藏的旧 view 可能存活。 | 拒绝隔离保持至明确销毁/安全重建，不因开始、取消、失败、下载、迟到 URL 解除；新 view 不受旧 token 影响。 |
+| F2 / AC-R2 / AC-02 | 必修：macOS `platform/macos/delegates.rs:121-149,259-272,337-345,514-549,667-675`、Windows `platform/windows/handlers.rs:475-493`、Linux 的旧 runtime 回调需要生命周期验证；`session_driver.rs:216-237,308-351` 仅 tabId/Loading 无法排除旧加载成功/失败。 | 退役及隔离 view 的迟到状态、历史、标题、popup/process 事件不得影响继任 view；支持导航 ID 的平台匹配实际 ID，明确 Linux 无 native ID 限制，防止同步销毁回调重入。 |
+| F3 / AC-R3 / AC-03 | 必修契约：`session_open.rs:96-129` 仅 caller + requestId 的重放缓存早于资源/grant 校验，冲突输入可错误返回旧操作；`service/checkpointing.rs:71-74` 的代次变化也需核对。 | 精确重复仍幂等；不同资源或 grant 的同 ID 请求拒绝、无副作用，核对调用窗口闭合及 profile generation 生命周期。保留受信任签名 Mail 的注册只读附件，不声称同 JS realm 模块隔离。 |
+| F4 / Updater（用户确认延后） | `src/lib/updateService.ts:129-152,217-235`、`src-tauri/src/update.rs:81-97`：检查更新后缓存的原生 Update resource 可能继续使用当时的路由。若期间启用/更换代理或锁定 Vault，下载安装可能仍沿旧出口。 | **后续待办；用户明确要求保持当前缓存行为，不纳入本轮 P1 修复。** 后续单独设计路由/Vault 代次变更后的缓存重检、失效与非直连回退策略，并验证真实安装和实际出口。 |
+
+本轮独立基线复验（在上述 HEAD、Windows 本地 MCP 环境执行）：七组定向 Rust 过滤器全部退出码 0；相关前端 Vitest 46/46；`pnpm check:refactor`、QA audit gate、TC-BROWSER-003 三端 CI plan 均退出码 0（仅选例计划）。同一 HEAD 广域 `browser::` 474 项：默认并行 442 通过 / 32 失败，单线程 465 通过 / 9 失败。已知失败集中于 download 网络/Windows 路径与 local/filebrowser 路径语义；必须以修复候选的逐项失败对比识别新增回归，不能以总数下降或旧二进制代替。三平台 native、签名 Mail、真实下载安装及实际代理出口、跨身份授权矩阵仍未验证。
+
+实现交接：Claude task `27d12c56-b000-442f-bc31-45b1aefef797`，设计 P1-REVIEW-2，base `312c8665a167cc87cb50e2c457f2ce16e1f5f882`，round 1，范围为 F1/F2/F3 和对应测试，不改 Updater 缓存、不扩大到 P2 或独立基线问题。读取本记录时须先核对任务实际状态、round/base 与目标分支；本检查点创建时任务仍 running，尚无已验收补丁或本轮产品代码提交。代理结束后由 ChatGPT 完整分页评审对应轮次补丁、逐条裁决 AC-R1/R2/R3；必要时打回，核对回归、实际测试和跨平台缺口后再整合。P1 及 AC-02/03 继续保持未关闭。
+
+### P1-REVIEW-2 实现提交候选 Round 1 复核结果（2026-12-21）
+
+Claude task `27d12c56-b000-442f-bc31-45b1aefef797` round 1 在原 base `312c8665a167cc87cb50e2c457f2ce16e1f5f882` 已 succeeded；ChatGPT 固定 task/base/round 独立完整取得 42 页、52 个文件的补丁，按语义去除行尾噪声（12 个路径仅 LF→CRLF，无语义变更），逐项审查。**Round 1 不通过，不合入。** 以下为候选新行号（路径均相对于 src-tauri/src/browser，另注明的除外），不是当前目标工作区行号。
+
+| 发现 / 验收 | 阻塞原因与修复验收 |
+|---|---|
+| B1 / P1 / AC-R1 | `session_driver.rs:111-119,45-79` 先按 epoch 丢弃陈旧 DocumentRejected，若 `session_tabs.rs:296-320` 已推进 epoch 而原生导航/路由派发失败，原 token 仍匹配且隔离 view 存活，却不再执行条件清理。分离 token 原子清理与 Core 状态代次检查，旧 token 不误伤继任者；补迟到 rejection、失败派发、超时/重试和真实 successor 回归。 |
+| B2 / P1 / AC-R2 | Windows `platform/windows/view.rs:318-344,516-526` 更新 epoch 但保留旧 navigation ID，`handlers.rs:305-357,430-496` 可将 A 的完成/URI 事件标为 B；`view_guard.rs:46-48` 接受 None==None。macOS `platform/macos/view.rs:209-235,340-349`、`state.rs:86-93`、`delegates.rs:125-138,241-272` 同类，且 blocked_nav 绕过身份匹配。绑定真实导航身份与原代次，补 A→B（含同 URL）开始前/后迟到、取消、失败与正常恢复序列；检查 same-URL ensure 与同步重入。Linux 无 per-navigation ID 的限制继续如实记录。 |
+| B3 / P1 / 编译 | `platform/macos/delegates/ui.rs:35,74-84,130,201-209` 的类型及构造函数仅 pub(super)，`delegates.rs:30` 重导出到更宽范围供 sibling 使用；Rust 可见性不成立。调整最小可见性并以实际 macOS 类型检查/CI 验证；此次为静态发现，未运行 macOS 编译。 |
+| B4 / P2 / AC-R3 必修契约 | `session_window.rs:232-236` 只按 target_window 清重放缓存；caller label 可复用（`src/lib/pluginTabWindow.ts:14-18`、`src-tauri/src/windowing/mod.rs:41-47,90-98,172-179`）。源 plugin 窗关闭而目标 browser 窗仍存活时，重建同 label 继承旧请求冲突/结果。补 caller 生命周期清理及重建用例，保持精确重放、冲突无副作用、签名 Mail 只读授权。 |
+| B5 / P1 / AC-R1/R2 | `platform/macos/delegates.rs:461-478` 的 didBecomeDownload 忽略 origin view，`delegates/ui.rs:87-114`、`downloads.rs:139-229,296-342` 按 tabId 发初次下载请求；隔离/退役后迟到的新 intake 仍可能归入继任页面。新入口绑定 origin/lifetime，拒绝退役来源而保留合法已建立的在途下载。 |
+
+本轮通过/部分通过：sticky DocumentGuard 及三端隔离 view 重建方向合理；原生视图 origin/retired 守卫、精确 source/resource/grant fingerprint、profile generation 清理以及冲突无副作用等已有实现和针对性断言，但 B1/B2/B4/B5 使 AC-R1/R2/R3 的整体验收仍不通过；macOS 编译门禁 B3 阻塞。候选的 3 项新增 Core 回归未覆盖上述关键次序及 caller 销毁。代理报告 Windows 定向 Rust 通过（含 document_guard 3、security 5、browser::tests 124、Windows tests 4），Vitest 16/16、rustfmt/refactor/QA audit/plan 通过，local::tests 38/39（既有 Windows canonical path 失败）；未完成 Linux/macOS 类型检查/原生 QA、签名 Mail、真实安装/出口及广域基线逐项对比。以上为代理报告，不是目标提交复验。
+
+已用 `continue_agent_task(expected_round=1)` 将 B1–B5、回归验收、原行尾恢复及去除无关改动交给同一 Claude 独立副本；服务器已确认 round 2，末次核对为 running，同 base。F4 Updater 仍按用户决定延期、保持缓存行为。后续：轮询 round 2，完成后重新从 offset=0 取得全补丁并按所有 AC 独立复审；错误/阻塞先分析；不得应用未审轮次。仅在必修通过后核对目标工作区/HEAD、整合确切轮次并在目标提交重新运行试验，比较单线程/并行失败清单，按原门禁完成三端 native、签名 Mail、实际更新/代理出口以及 AC-03 授权矩阵后才可关闭 P1。当前本轮无产品代码合入或提交。
+
+**环境中断恢复检查点（2026-12-21）。** 用户报告本地 Claude 环境重启，MCP 确认上述 task 的 round 2 为 failed，原因 `Service restarted during the previous round`，并非代码审核失败；未交付可验收的最终结果。独立 worktree 仍可用，实际 diff/status 显示保留了导航状态机、拒绝清理及窗口生命周期相关开发（含 `platform/navigation.rs`、`platform/macos/navigation.rs`、`platform/windows/navigation.rs`、`session_reject.rs`、`tests/open_replay_lifecycle.rs`、`tests/view_epoch_lifecycle.rs` 等），不代表各项已正确实现或测试通过。目标工作区仍是原 base 与分支，仅本设计文档存在未提交修改。Claude CLI 探测可用；已通过 `continue_agent_task(expected_round=2)` 以完整 B1–B5 及原 handoff 在同一任务、原副本续接，要求保留有效修改、检查中断遗留、完成剩余修复、重新验证并消除噪声。MCP 已确认 round 3 为 running（北京时间 09:30:03 开始），base 不变。此轮编号增加为环境恢复，不是第二轮代码复核打回；后续重新取得 round 3 完整最终补丁独立验收，之前的未完成结果不得合入，F4 仍延期。
+
+### P1-REVIEW-2 Round 3 独立复核（2026-12-21）
+
+任务 `27d12c56-b000-442f-bc31-45b1aefef797` round 3 succeeded，原 base `312c8665a167cc87cb50e2c457f2ce16e1f5f882` 不变；ChatGPT 固定 task/base/round 取全 11 页、49 文件、329447 字符，4805 新增 / 1181 删除，CRLF 噪声已移除，代理未修改本设计文档。**独立复核不通过，不合入。** Round 2 环境中断不计代码审核打回；本次为第二次实际评审打回。以下为 round 3 候选新行号（路径相对于 src-tauri/src/browser）。
+
+| 发现 / 验收 | 本轮阻塞及复验要求 |
+|---|---|
+| C1 / P1 / B3 | 原 UI delegate 可见性已改，但 `platform/macos/navigation.rs:4,26,84` PlatformInner 路径错误、按值参数传 &start；`platform/macos/view.rs:202-233,411` 非嵌套 Option.flatten()/未导入 webview_url；`platform/macos/state.rs:147-150` String 用于 and_then，静态类型错误。修复全部 macOS 编译阻塞，实际目标编译仍待验证。 |
+| C2 / P1 / B2 | `platform/navigation.rs:131-144,266-310` 不匹配原 active ID 即重绑 redirect；policy 布尔标志仍可放行任意陌生 failure。调用路径 `platform/windows/navigation.rs:114-124`、`platform/macos/delegates.rs:285-307,119-145`，Mac issuing 期间仍需校验实际返回身份。要求旧 A redirect/failure 不抢占 B，含 B policy后、原生 issue返回前和同URL场景。 |
+| C3 / P1 / B2 | `platform/navigation.rs:109-125,212-246`、`platform/windows/handlers.rs:292-305,325-334`：Windows 刷新同URL时未触发 SourceChanged，成功 completion 未将 active 标记 committed，后续合法新ID页内导航被拒。用匹配实际 ID 的完成转换状态，补无 SourceChanged 的真实序列及正常后继。官方 [Navigation events](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/navigation-events) 说明重定向保留同 ID；[ICoreWebView2 SourceChanged](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2?view=webview2-1.0.4191.47) 说明刷新不触发该事件（2026-12-21核对）。 |
+| C4 / P1 / B1/AC-R1 | `platform/windows/handlers.rs:168-215,292-309`、`platform/macos/delegates/document.rs:149-176`、`platform/linux/view/network.rs:419-474,636-646` 对当前 view 的非法顶层文档先做事件归属门控，未匹配时跳过实际 URL 验证和拒绝，削弱原防御。将当前原生文档实际非法观察的隔离处理与业务事件身份过滤分开，严格保留初始化 blank/合法子 frame 和 token 不误伤。 |
+| C5 / P1 / B1 | `session_reject.rs:28-44` 陈旧 token 成功销毁旧 view 后仍直接返回，`session_tabs.rs:289-316` 原调用派发失败并未清 view_ready，后续 Navigate/Reload 可仍尝试不存在的 native view，无法重建。保留 B 的目标，区分实际持有 native view 与请求状态、确保 retry 路径及超时恢复；现 `tests/security_regressions.rs:591-781` headless 方式未真正注入 driver navigate 失败，手工 hold 新 view 掩盖此状态。 |
+| C6 / P1 / B5 | `platform/macos/delegates.rs:471-489` 与 `downloads.rs:59-107` 在迟到 didBecomeDownload 时读取现 epoch，未从 A policy 绑定原 intake；origin_valid 也仅检查 view_epoch，不核对 admitted navigation。另 `downloads.rs:252-308` 创建 native capture 后异步 emit_view，`session_driver.rs:74-86` 可因 B 新 epoch 丢弃 event，绕过原 `download/session_events.rs:73-80,127-135` 的取消/清理（base 行号），遗留无 offer 私有 temp/capture。补真实入口来源绑定、stale transfer-id 条件清理、正常既有传输保留及回归。 |
+
+B4 / AC-R3 代码级通过原 caller cache 清理关注点：`session_open.rs:65-67`、`session_window.rs:232-237`、`src-tauri/src/windowing/thread_delivery.rs:207-213`、`tests/open_replay_lifecycle.rs:7-194`，仍需实际窗口重建及 UI-thread 并发/native 签名 Mail 证据。B1 sticky guard 与 token 条件销毁、B2 ID/epoch 状态机、原 B3 UI delegate visibility、B5 intake 后续检查有进展，但 C1–C6 阻塞 AC-R1/R2；AC-R3 方法级已有证据，不等同 AC-03 原生验收。
+
+代理报告（非目标提交独立复验）：Windows document_guard 3/3、security 6/6、navigation 12/12、browser::tests 127/127、Windows tests 4/4；相关 Vitest 46/46，refactor/rustfmt/QA audit/plan 退出 0。Broad browser:: 493 项，并行 463/30、串行 483/10（exit 101），base 474 项并行442/32、串行465/9。串行失败多 1 项；不能据总数或模块未改就判定均为基线故障，待确切提交复验逐项失败名称/根因对比。Linux/macOS 类型检查仍缺 std/SDK/C工具链，原生三端、签名 Mail、真实安装/代理出口与 AC-03 授权矩阵未执行。静态源审/模拟测试不代替 native 验收。
+
+已 `continue_agent_task(expected_round=3)` 同一 task 同 base 进入 round 4，MCP 确认 running（北京时间 10:55:04），交接上述 C1–C6 及全部原验收，限制范围、不放宽断言、不改 F4 Updater 缓存、不提交/推送。待完成后固定 round4 全量补丁独立再审；必须项和关键证据通过前不合入，不关闭 P1。目标分支仍无候选产品代码合入；本检查点为未提交设计记录。
+
+### P1-REVIEW-2 Round 4 独立复核及 Round 5 续接（2026-12-21）
+
+任务 `27d12c56-b000-442f-bc31-45b1aefef797` round 4 于北京时间 12:05:39 succeeded，base `312c8665a167cc87cb50e2c457f2ce16e1f5f882` 不变。ChatGPT 固定 task/base/round 取得完整 13 页、56 文件、400749 字符，6423 新增 / 1308 删除的候选补丁，逐文件复核并沿基线调用链核对。**Round 4 独立复核不通过，不合入。** 此为第三次实际评审打回，round 2 环境中断不计入。以下路径相对于 `src-tauri/src/browser/`，行号为 round 4 候选（标明基线除外）；原生触发频率及回调顺序尚未真实复现，按静态可观察缺陷/证据不足阻塞验收。
+
+| 发现 / 验收 | 阻塞及 Round 5 验收 |
+|---|---|
+| D1 / P1 / C2 / AC-R2 | `platform/navigation.rs:471-514` policy pending 仍接受未绑定的未知 native failure ID，`platform/navigation/tests.rs:280-314` 将此写为预期断言。只有匹配真实 admitted/issued 身份的失败可改写当前 B；policy 的明确取消应直接产生相应可观察结果，而非授权任意后续 failure。补未绑定/退休 A、B allowed/cancelled、同期 issue、同 URL 及合法 B 完成/失败。 |
+| D2 / P1 / C2 | `platform/macos/state.rs:103-116` 存 WKNavigation 对象裸地址后释放 Retained，`platform/navigation.rs:75-93,189-201` 保留退休地址可能误拒地址被复用的合法对象。区分真实对象所有权/有效生命周期与逻辑 ID，有界回收，旧对象不可复活且新对象不被错误拒绝。 |
+| D3 / P1 / C5 / AC-R1 | `session_reject.rs:34-40` stale timeout 后 readiness 仍真；三端基线的 main-thread 派发 recv_timeout 不取消已入队销毁。迟到实际销毁 A 后 `session_tabs.rs:313-334` 再 Navigate 仍指向缺失 view，真实 UI Retry 是 Navigate（`src/components/browser/BrowserSurface.tsx:97-109` 基线）。补超时未知状态、迟到销毁、保留 B 目标与安全 GET rebuild/幂等重试；旧 token 不误伤 successor，禁止自动 POST/unknown 重放。 |
+| D4 / P1 / C4 | `platform/linux/view/network.rs:109-122` frame-agnostic policy 以非重定向 URL 不等于顶层 pending 即取消，可能误拦合法子框架；不能以子框架行动冒充顶层身份。保留合法 HTTP/blank 子 frame、阻断非法目标、实际非法顶层隔离独立于业务 gate；如实记录无 native navigation ID 的限制。 |
+| D5 / P1 / C6 | `platform/macos/delegates.rs:727-774`、`platform/macos/downloads.rs:60-80,133-155` 对迟到 A response policy 仍可能读取 B 当前身份。补从发起/可信准入至 policy、didBecomeDownload、destination、cookie probe 的真实一致归属；未知来源不得冒认 B，保留合法正常下载和已经接受的 transfer。 |
+| D6 / P1 / AC-R2/C6 | Windows `platform/windows/downloads.rs:625-698`、Linux `platform/linux/view/download.rs:533-603`（未改基线）异步首次 download 事件只按 tabId、无 epoch，`session_driver.rs:95-118` 对同 tab 的继任 view 不可区分。补 pending 的 immutable origin、完成前重验/精确 abort 无 offer Capture 和 temp、保持已建立传输及正常下载分类，不扩张无关 download 重构。 |
+
+C1 原列 macOS 静态错误已修正但目标编译未验证；C3 Windows completion 同 URL 机制、B4/AC-R3 replay 生命周期代码级通过，sticky guard/非法顶层观测和 stale token 条件清理有进展，不得回退。C2/C4/C5/C6 仍有 D1–D6 阻塞，AC-R1/R2 未通过；AC-R3 仍需真实签名 Mail 等 native 证据。代理报告而非目标提交独立复验：Windows 非 test check OK、定向 Rust 178/178、Vitest 46/46、refactor/rustfmt/QA audit/plan OK；广域 505 项并行 469/36、串行495/10（exit 101），base 并行442/32、串行465/9，失败身份对照不足，不能仅依据计数认定均为基线问题。macOS/Linux 缺目标 std/SDK/C工具链，真实三端 native、签名 Mail、安装/升级与实际代理出口及 AC-03 授权矩阵继续未验证。
+
+用户明确要求继续启动 Claude 下一轮修复，**本任务不预设必须在几轮内完成**，仍须复盘重复失败、冻结范围、保留行为、完整独立评审及实测验收。已核对目标 HEAD/分支 `feature/browser-security-p1`、工作区仅本设计文档 dirty、Claude 2.1.353 CLI 可用；已通过 `continue_agent_task(expected_round=4)` 将 D1–D6 的整体生命周期/身份设计、回归反例/正例、真实 Retry、三端 pending 下载归属、原验收及验证缺口交接同一独立 worktree，MCP 确认 round 5 running（北京时间 12:18:18），base 未变。契约冲突/原生 API 无法可信关联需报告阻塞和设计备选，不自行扩大范围或取消合法功能。F4 Updater 缓存保持用户确认的后续待办。结束后固定 round 5 全量补丁独立复核；必须项和关键证据未通过前不得合入、关闭 P1 或声明完整验收。当前无候选产品代码合入、提交或推送；此检查点未提交。
+
+### P1-REVIEW-2 Round 5 独立复核及 Round 6 续接（2026-12-21）
+
+任务 `27d12c56-b000-442f-bc31-45b1aefef797` round 5 于北京时间 13:15:33 succeeded，base `312c8665a167cc87cb50e2c457f2ce16e1f5f882` 不变。ChatGPT 固定该轮取得完整 16 页、67 文件（8118 新增 / 1817 删除）补丁，独立核查关键候选代码、调用链及回归证据。**Round 5 复核不通过，不合入。** 此为第四次实际评审打回；原生触发频率、回调顺序未实测。以下路径相对于 `src-tauri/src/browser/`，行号为 round 5 候选（明确 base 除外）。
+
+| 发现 / 验收 | Round 6 必修方案与门禁 |
+|---|---|
+| E1 / P0 / D1–D5 | `platform/macos/delegates.rs:15,30,283,293` policy 名称重复、子模块入口私有；`delegates/policy.rs:8-15,102,128-129,269` 缺导入/可见性。修复模块与 objc2 真实类型检查；Windows check/rustfmt 非 macOS 编译证明。 |
+| E2 / P1 / D4 / AC-R1/R2 | `platform/linux/view/network.rs:117-129,319-340` 丢弃 HTTP method；`session/tab.rs:280-282`、base:353-390 的 checkpoint 与 history 将 unknown 当 GET 风险。可信顶层方法（不可 URL/frame 猜测），未知一致禁止重放、历史可恢复项/checkpoint/restore，保留明确 GET 的 Retry、合法 iframe/blank/srcdoc 与非 GET 安全行为。 |
+| E3 / P1 / D1/D5 | `platform/navigation/ids.rs:220-262`、`macos/delegates/policy.rs:350-378` response 歧义也取消正常 HTML；`macos/navigation.rs:63-79` issue 中旧 terminal 丢清理。显示准入与下载归属分开，旧 terminal 仅清自身状态，迟到同 URL policy 不得误取消当前导航，长期歧义有可观察安全恢复；禁止自动重放 POST/unknown。 |
+| E4 / P1 / D2/D5 | `platform/navigation/ids.rs:67-94,230-235`、`macos/state.rs:217-232` 记录淘汰可能使存活旧对象重获新 ID、歧义无终止证据却消失；全 protected 时可能突破上限。保留可证生命周期/tombstone、有界饱和 fail-closed，必要时先退役再重建物理 view；验证超容量、真实旧对象回调、新对象地址复用和合法后继恢复。 |
+| E5 / P1 / D5/D6 / AC-R2 | `platform/windows/downloads/observe.rs:23-25,69-71`、`downloads.rs:171`、`view_guard.rs:67-87` 首次回调读取当前导航会把迟到 A 归 B；Linux `view/download.rs:200-239` 同 view/epoch 限制、macOS `delegates/policy.rs:66-80,142-149,183-194` 当前 committed 快照仍非 causal proof。以真实原生 initiating ID/可信入口绑定不可变 origin，不能用 URL、时间或当前快照猜测；来源不可证明不生成 offer/capture，已确认归属但 replay facts 不足才可保守 engine-owned。保留合法下载及已成立 transfer；API 无力同时满足时呈报真实证据、正例缺口和设计备选，不擅自取消合法功能。 |
+| E6 / P2 | `download/observation.rs:310-318`、`platform/windows/downloads.rs:479-485` redirect evidence 改用 response queue，淘汰后可放宽 ManagedGet 分类。按可信 origin 独立有界记录；溢出/不全 fail-closed，不把无记录当未重定向；测 >64 普通响应、redirect 上限、同 URL 跨 origin、正常分类正例。 |
+
+D3 真实 Retry/迟到清理代码层面通过；D1/D6 部分通过；D2/D4/D5 未通过。保留 sticky quarantine、view incarnation/epoch、Windows 同 URL completion、AC-R3 open replay/owner 绑定等已有有效改动，不回退。代理报告：Windows check OK、定向 Rust 189/189、Vitest 46/46、refactor/rustfmt/QA audit/plan OK；browser 全量 512 项并行 478/34、串行 505/7（exit 101），base 474 并行 442/32、串行 465/9，exact failures 不全不能证明无回归。macOS/Linux target std/C toolchain/SDK 阻塞目标编译，三端真实 native、签名 Mail、安装升级、代理出口、AC-03 授权矩阵尚未独立验证。
+
+用户要求本轮尽可能全部修复并通过。已复核同 base、目标分支 `feature/browser-security-p1`、主工作区仅本设计文档 dirty、Claude CLI 可用；`continue_agent_task(expected_round=5)` 将 E1–E6 详细方案、AC-E1–E6 正反例、原 AC-R1/R2/R3、范围及测试门禁交接到同一副本，MCP 确认 round 6 running（北京时间 13:48:04）。要求避免虚假归属、无界状态、全量拒绝正常功能、削弱断言及重复基线问题；如重大平台契约矛盾，具体说明实证与备选供主审裁决。F4 Updater cache 用户决定仍延期；DEC-02 不变。后续先核对 round 6 终态，再从 offset=0 分页审完整累计补丁和新旧测试；必修通过前不合入、不关闭 P1；仅整合确切已审轮次并在目标提交独立复验，通过真实原生和原安全门禁才算交付。无产品代码合入、提交、推送；检查点未提交。
+
+**Claude 后续任务的固定交接偏好（用户确认，2026-12-21）：** 每次新派或续接任务均要求先阅读 `docs-feature/tao-browser-security-design.md`，另传未提交的最新设计决策与验收要求；同时附以下原文：尽量减少思考令牌。仅进行必要的推理。不要循环、重新评估正确的想法，或生成冗长的理论讨论。优先采取行动和验证，而非无休止的斟酌。思考和最终回复都要简洁。此偏好不降低必要安全分析、编译/测试、可验证证据和独立验收标准；有新证据或契约冲突仍须复核并报告。Round 6 已启动，不为此重启。
+
+### P1-REVIEW-3 Round 6 独立复核及 Round 7 计划（2026-12-21）
+
+Round 6 已于北京时间 14:42:39 succeeded（任务 `27d12c56-b000-442f-bc31-45b1aefef797`，base `312c8665a167cc87cb50e2c457f2ce16e1f5f882`）。ChatGPT 获取完整 18 页、71 文件（9018 新增 / 1865 删除）累计候选补丁；**独立复核不通过，未合入。** 以下均是 round 6 候选行号，相对于 `src-tauri/src/browser/`。原 macOS 名称冲突等静态修复有效，普通 displayable response 不再因下载歧义取消；unknown method 的 Core history/checkpoint 门禁、sticky 容量与 redirect 独立证据有进展，不得回退。
+
+| 发现 / 新验收 | Round 7 必修方案 |
+|---|---|
+| F1 / P1 / E4 | `platform/navigation/ids.rs:87-115` 16 identity 后饱和；`platform/macos/navigation.rs:140-161` 忽略 bind 异常仍返回 OK；`platform/macos/view.rs:191-248,338-385,401-405` ensure/navigate 没有饱和重建路径，`session_tabs.rs:325-339` 仅 tab/quarantined 可恢复。正常连续导航不应卡死或展示未登记新文档；显式 safe GET Navigate/Retry 可真实重建，Reload 仅原已知 GET，页面主动触发溢出须可观察错误与恢复，不能盲目重放 POST/unknown；物理 view 先退役再 teardown，防旧回调。测试生产入口 >16 导航、容量前后及恢复，不只创建新模型。 |
+| F2 / P1 / E3 | `platform/macos/state.rs:214-226` begin_issue 返回 None(previous 无对象) 经 ? 提前退出，未设置 issuing，显式 navigate 常触发；`delegates/policy.rs:28-83` 仅按 current provisional 检查，同步 issue 无 active 时旧同 URL action 仍可能直接清 pending/伪造 terminal。区分成功无 previous 与失败；同步 callback 只对返回的真实 native ID 发 terminal，旧 A 仅清自身表；未知拒绝可观察但不能取消 B；初次/同 URL 失败、cancel 无 callback、正常后继恢复需测试。 |
+| F3 / P1 / E2 | `platform/linux/view/network.rs:344-366`、`platform/navigation.rs:531-541`、`platform/navigation/tests.rs:580-584` 明确在 pending GET 与 native POST 冲突时认 GET。冲突≠未知/可信，不能写成可重放 GET；可信顶层资源与当前 load 因果关联、旧 resource/同 URL frame 不得污染；Core same_pending 原 known method 不能掩盖真正冲突。涵盖 GET/POST/unknown、frame、redirect、history/checkpoint/restore/Retry。 |
+| F4 / P0 待 Linux 编译 | `platform/linux/view/resource_methods.rs:9-15,40-41` 缺 GLib 0.18.5 `ObjectType` trait（as_ptr）；静态核对导入、跨目标实际编译，macOS 同样不能以 Windows check 证明。 |
+| F5 / P1 / E5 | 本轮是明确设计变更：用户批准 §8 P1-DL-ORIGIN-v2 / AC-DL1–6。不要再强行证明三端均有精确 nav ID；强制可证原生 operation、物理 view、owner/profile/生效出口/有效权限；按高可信 replay vs native single-response 分级；保留正常原生下载及既有确认，提示实际风险并给安全选择，拒绝不明 owner 或硬性安全问题而非盲目接受。 |
+| F6 / P2 / E6 | `download/observation.rs:102-114,334-371` per-tab 32 origins 累积，仅 prune_tab 清空，活跃标签长时间使用新来源可能持续 Unknown；按可证 origin 生命周期回收，并禁止淘汰后错误升级，测试 >32 导航、队列溢出、正常后继 ManagedGet（有完整可信证明）及 native response 降级。 |
+
+Claude 报告 Windows check、定向 Rust 199/199、Vitest 46/46、refactor/rustfmt/QA audit/plan 通过；browser 522 项并行 485/37、串行 510/12（exit 101），比 round 5 的 478/34、505/7 失败数增加。缺基线逐用例对照仍不足；Linux/macOS 目标编译缺 std/SDK/cc，三端 native、真实签名 Mail、更新安装/实际出口、AC-03 仍未验证。E5 上轮明确未完成；新契约是用户确认后收敛范围，不是豁免硬性安全规则。用户已要求同一 Claude 副本继续 Round 7；交接必须先读基线设计文档、传 §8 新设计全文、F1–F6 及 AC-DL1–DL6，并附固定节省令牌偏好。保持 DEC-02、F4 Updater 延期不变。已通过 `continue_agent_task(expected_round=6)` 向同一 Claude 副本发送最新 §8 全文、F1–F6、AC-DL1–DL6、保留门禁和用户节省令牌原文；MCP 确认 round 7 running，启动于北京时间 15:03:38，base 未变。结束后按同一 task/round/base 从 offset=0 完整复审；验收前不应用补丁。无产品代码合入/提交/推送。
+
+### P1-REVIEW-4 Round 7 checkpoint 与主审自行开发（2026-12-21）
+
+Claude round 7（同一 task `27d12c56-b000-442f-bc31-45b1aefef797`、base `312c8665a167cc87cb50e2c457f2ce16e1f5f882`）北京时间 15:27:39 succeeded，用时约 24 分 01 秒，累计 72 文件、9209 新增/1872 删除。主审已取得并核对全部 18 页候选补丁；F2 静态修复有效，F1/F3 有残留，F5 明确仅部分实现，F6 淘汰仍有缺口。代理报告 Windows check、定向 202/202、Vitest 46/46、QA/refactor 通过；广域 525 项并行 490/35、串行 510/15（exit 101），不能代替独立验收。
+
+按用户新决定，先将确切已审 round 7 应用至现有功能分支 `feature/browser-security-p1`，checkpoint **`cf1a62a1e484df31528966436f94d103c59e4f7f`**（父提交为上述 base，标题 `chore(browser): checkpoint Claude round 7 before independent fixes`）；主工作区原有设计文档改动保留，不覆盖。此提交仅保存开发进度，**不是 P1 验收通过**。本轮由 ChatGPT 自行开发和复核，未再派发 Claude。
+
+| Round 7 发现与本轮处理 | 独立复核 |
+|---|---|
+| G1 / AC-DL2、DL3、DL6：旧实现仅依赖事件 epoch 和当前 route。新增 `download/origin.rs:20-76` 的不可变物理 view、driver、tab、owner、生效 route 绑定；`driver.rs:246-327` 管理隔离/退役/合法移交时撤销；三端创建时持有真实配置出口，事件进入 `session_driver.rs:65-75` 与 `download/session_events.rs:54-103` 再核对 Vault、route、owner、driver、live binding。生产 raw DownloadRequested 不再准入。 | Core 单元正反例与重复/已成立 capture 保留通过；真实三端异步入队、移窗、route 阻断与私有 temp 清理需托管 native 验证。 |
+| G2 / AC-DL1、DL2、DL4：Windows 下载回调无可用因果 request ID，不可用同 URL/时间观察事实推断方法、身份或重放。改为 `platform/windows/downloads.rs` 实际 sender/operation 保持单次原生响应，未知方法/状态不伪造，不再启动下载相关资源观察；保留已有地址 guard 和保存流程；macOS 精确 retained policy action/response/operation，Linux exact download.web_view 在 probe 及事件前复验同一绑定。 | Windows 仅静态/单元证据；新增 `TC-BROWSER-036` 用三端真实 OS chooser、独立站点请求计数、公开 GET/一次性 GET/POST/认证下载、实文件 SHA-256 和完成任务状态验证。原 007/013 断言保留，未实测。未引用的旧 Windows observation/attachment 源文件保留（未编译进 adapter），后续可按清理范围删除。 |
+| G3 / AC-R1/R2：macOS 16 identity 容量预检、safe Navigate/Reload 真实物理重建、owner 验证先于重建，nil 原生导航与 bind 失败不再报告成功，已返回但无法准入的实际 native load 隔离；保留普通 displayable response、旧 terminal 清自身。 | `platform/navigation/ids.rs`、`macos/navigation.rs`、`macos/view.rs`、`macos/delegates/document.rs` 候选静态检查与容量/失败恢复单元通过；仍需 macOS SDK/runner 验证实际 >16 导航、同步回调、合法后继与 POST/unknown 不重放。 |
+| G4 / AC-DL5：`download/observation.rs` redirect tombstones 溢出不再将 Unknown 变回 NotTarget，prune_origin 清关联队列，新增超过 110 origins、重现和物理 tab 退役回归；Windows adapter 不再依赖该非因果观察队列。macOS intake 保留确切 WKDownload、限定 64，Linux pending probe 限定 64。 | 定向单元通过；native 临时捕获/队列高并发、超限恢复尚未实测。 |
+| G5 / AC-R2：Linux `view/resource_methods.rs` 仅 Started→Commit 内的 exact main resource，保留上一 load 的对象负证据，不用旧 URI/时间替代；Core 收 actual commit 的可选方法，未知明确清除先前 known GET；pending-only true GET 的 transfer replayability 保留。 | 新增 `tests/method_known.rs` actual commit unknown 回归通过；Linux 真实资源事件先后、页内 GET/POST/redirect/frame 仍需目标编译及 native 测试。 |
+
+**剩余必须门禁（本轮明确未验收）**：① 用户已确认先采用安全降级：`download/classify.rs` 增加显式完整 chain evidence 门禁，三个平台目前均传未验证，合法原生响应不会再触发独立 GET；保留已知错误/登录 HTML 拒绝，取消无必要 Cookie probe，Linux 仍等待实际响应并二次验证 lease。保留完整证明时的 ManagedGet 正例，实际平台的完整链证明、应用级 pause/resume 和 TC-BROWSER-013 原独立 GET/validator 断言暂未恢复；前端活跃原生下载任务内提示限制，不加 modal。DL1 的三端真实非重放与后续可信重放能力仍须验收。② Linux/macOS 目标编译及三端 native 逐跳地址硬门禁、实际 egress/Vault 变化、认证/POST/一次性及保存/取消流，不能以 Rust 单元/QA plan 替代。③ 广域失败需在相同基线和环境逐项复验，不按失败数断言无回归；真实 signed Mail、安装升级/实际代理出口及完整 AC-03 授权矩阵仍未验证。④ F4 Updater 缓存行为按用户此前决定仅列后续待办，不擅改；DEC-02 不变。
+
+**独立复验证据（本轮候选）**：Windows Rust 1.94.0 已实际重编译最新 Windows 可达源和共享分类器，`cargo +1.94.0 test --manifest-path src-tauri/Cargo.toml --locked --offline --lib browser::download::tests::classify -- --test-threads=1` 后在同一二进制复核：分类 16/16、Core browser::tests 139/139、导航 29/29、观察 9/9、DocumentGuard 3/3、Windows adapter 纯规则 5/5，共 201/201，exit 0。其中新增长链未知不重放且保留完整证明正例、真实 commit unknown、容量边界、binding stale/duplicate 和 tombstones 回归。前端 `BrowserPanels.test.tsx` 13/13（原生限制提示与无额外弹窗），TS typecheck、refactor（913 native commands / 274 facade exports / 29 literal events）、全部本轮 Rust 源 rustfmt check 与 git diff --check、QA audit --gate 和 TC-BROWSER-003/007/013/036 三平台 plan 均退出 0。第一次自行开发候选广域串行 529 项：518 通过 / 11 失败（exit 101，包括 download loopback 网络、路径/发布、local/filebrowser Windows 路径对照）；完整 checkpoint 广域基线因超时未取得原始失败清单，因此不能认定无回归。最终增加 chain regression 后复跑广域 530 项：**521 通过 / 9 失败（exit 101，65.88s）**。与第一次候选有 7 项共同失败：target_resolution_rejects_relative_traversal_and_links、persisted_roundtrip_preserves_sensitive_fields_inside_payload_only、transfer_ids_are_opaque_and_reject_path_text、replaced_parent_directory_is_detected_before_publish、grant_accepts_real_html_and_htm_files_only_with_canonical_identity、canonical_entry_path_resolves_files_symlinks_and_directories、move_same_volume_moves_and_same_folder_cut_is_noop；本次其余 2 项为 same_url_login_html_200_is_rejected_before_overwriting 和 resume_200_with_changed_etag_restarts_and_drops_stale_digest。首次候选另有 4 项网络/身份下载失败，本次未失败。上述本次新增的两项失败分别使用同一最新 Windows 测试二进制独立精确过滤复跑，均 1/1 通过（job `bc90133d-a14d-43a2-a900-9b8f73a7664b`，exit 0，2.06s / 0.22s）。失败集合非稳定，尚不能确定根因；不得据此认定完全没有回归。Rustup 1.94.0 实际只有 `x86_64-pc-windows-msvc`，macOS/Linux 源 rustfmt 与静态阅读不代表目标编译。当前工作区只保留本轮修复和设计记录，未推送、未合并 PR、未关闭 AC-02/03 或 P1。
 
 **失败和回退。** 每个阶段保持已有调用方可用，兼容字段先加后用，跨模块同步权限和备份契约。独立拆分新增状态机、界面、平台适配和测试，遵守仓库文件上限。失败先停用受影响入口，不切换到不受保护的网络或主壳环境。保留原数据与可重试状态，旧版运行时不能直接打开新模型存储。未经用户决定不执行不可逆数据转换。
 

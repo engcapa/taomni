@@ -99,6 +99,12 @@ pub enum DriverEvent {
         tab_id: String,
         url: String,
     },
+    /// Main-resource evidence resolved at the actual top-level commit.
+    LoadCommittedWithMethod {
+        tab_id: String,
+        url: String,
+        method: Option<String>,
+    },
     LoadFinished {
         tab_id: String,
         url: String,
@@ -143,6 +149,11 @@ pub enum DriverEvent {
     PermissionDenied {
         tab_id: String,
         kind: String,
+    },
+    /// Native operation with immutable physical-view/owner/route evidence.
+    NativeDownload {
+        binding: Option<super::download::origin::NativeDownloadBinding>,
+        event: Box<DriverEvent>,
     },
     DownloadRequested {
         tab_id: String,
@@ -206,6 +217,7 @@ pub(crate) struct DocumentGuard {
     web_started: bool,
     rejected: Option<u64>,
     quarantined: bool,
+    download_binding: Option<super::download::origin::NativeDownloadBinding>,
 }
 
 #[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
@@ -234,6 +246,42 @@ impl DocumentGuard {
         self.begin_web();
     }
 
+    pub(crate) fn bind_download(
+        &mut self,
+        driver: u64,
+        view: u64,
+        tab: &str,
+        owner: &str,
+        route_key: String,
+    ) {
+        self.invalidate_download();
+        self.download_binding = Some(super::download::origin::NativeDownloadBinding::new(
+            driver, view, tab, owner, route_key,
+        ));
+    }
+
+    pub(crate) fn download_binding(
+        &self,
+    ) -> Option<super::download::origin::NativeDownloadBinding> {
+        self.download_binding
+            .as_ref()
+            .filter(|binding| binding.is_live())
+            .cloned()
+    }
+
+    pub(crate) fn invalidate_download(&mut self) {
+        if let Some(binding) = self.download_binding.take() {
+            binding.invalidate();
+        }
+    }
+
+    pub(crate) fn transfer_download_owner(&mut self, owner: &str) {
+        self.download_binding = self
+            .download_binding
+            .as_ref()
+            .and_then(|binding| binding.transfer(owner));
+    }
+
     pub(crate) fn quarantined(&self) -> bool {
         self.quarantined
     }
@@ -244,8 +292,6 @@ impl DocumentGuard {
 
     pub(crate) fn reject(&mut self, raw_uri: &str) -> Option<u64> {
         use super::platform::decide::{NavigationVerdict, classify_navigation_url};
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(1);
         if policy::validate_web_url(raw_uri).is_ok() {
             self.accept_web_document();
             return None;
@@ -255,17 +301,32 @@ impl DocumentGuard {
         {
             return None;
         }
+        self.quarantine()
+    }
+
+    /// Quarantine an actual live view whose document identity cannot be admitted.
+    pub(crate) fn quarantine(&mut self) -> Option<u64> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         if self.rejected.is_some() {
             return None;
         }
         let token = NEXT.fetch_add(1, Ordering::Relaxed);
         self.rejected = Some(token);
         self.quarantined = true;
+        self.invalidate_download();
         Some(token)
     }
 
     pub(crate) fn matches(&self, token: u64) -> bool {
         self.rejected == Some(token)
+    }
+}
+
+#[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
+impl Drop for DocumentGuard {
+    fn drop(&mut self) {
+        self.invalidate_download();
     }
 }
 
@@ -347,12 +408,14 @@ impl DriverEvent {
     /// stamped with a retired view epoch.
     pub(crate) fn tab_id(&self) -> Option<&str> {
         match self {
+            DriverEvent::NativeDownload { event, .. } => event.tab_id(),
             #[cfg(windows)]
             DriverEvent::Popup { tab_id, .. } | DriverEvent::PopupClosed { tab_id, .. } => {
                 Some(tab_id)
             }
             DriverEvent::LoadStarted { tab_id, .. }
             | DriverEvent::LoadCommitted { tab_id, .. }
+            | DriverEvent::LoadCommittedWithMethod { tab_id, .. }
             | DriverEvent::LoadFinished { tab_id, .. }
             | DriverEvent::DocumentRejected { tab_id, .. }
             | DriverEvent::LoadFailed { tab_id, .. }
@@ -402,6 +465,10 @@ impl Driver {
         Self {
             inner: PlatformDriver::new(paths),
         }
+    }
+
+    pub(crate) fn download_driver_id(&self) -> u64 {
+        self.inner.download_driver_id()
     }
 
     /// Platform capabilities and limitations. Safe to call before `attach`.

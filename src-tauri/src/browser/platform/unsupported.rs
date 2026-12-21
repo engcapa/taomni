@@ -37,6 +37,10 @@ pub struct PlatformDriver {
 }
 
 impl PlatformDriver {
+    pub(crate) fn download_driver_id(&self) -> u64 {
+        0
+    }
+
     pub fn new(paths: ProfilePaths) -> Self {
         Self { _paths: paths }
     }

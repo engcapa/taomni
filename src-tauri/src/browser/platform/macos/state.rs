@@ -211,11 +211,15 @@ impl ViewEntry {
         self.runtime.active_navigation = None;
     }
 
+    pub(super) fn can_issue_navigation(&self) -> bool {
+        !self.runtime.navigation.is_saturated() && self.runtime.navigation_ids.can_register_new()
+    }
+
     pub(super) fn begin_navigation_issue(
         &mut self,
         epoch: u64,
     ) -> Result<Option<ActiveNavigation>, ()> {
-        if self.runtime.navigation.is_saturated() {
+        if !self.can_issue_navigation() {
             return Err(());
         }
         if let Some(id) = self.runtime.navigation.active_id() {
@@ -370,6 +374,7 @@ pub(super) struct StoreInfo {
     pub persistent: bool,
     pub identifier: Option<[u8; 16]>,
     pub proxy_applied: Option<String>,
+    pub route_key: String,
 }
 
 thread_local! {
@@ -387,10 +392,11 @@ pub(super) fn store_set(driver_id: u64, info: StoreInfo) {
     });
 }
 
-pub(super) fn store_mark_proxy(driver_id: u64, proxy_applied: Option<String>) {
+pub(super) fn store_mark_proxy(driver_id: u64, proxy_applied: Option<String>, route_key: String) {
     STORES.with(|stores| {
         if let Some(info) = stores.borrow_mut().get_mut(&driver_id) {
             info.proxy_applied = proxy_applied;
+            info.route_key = route_key;
         }
     });
 }

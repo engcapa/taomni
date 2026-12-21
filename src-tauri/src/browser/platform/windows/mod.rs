@@ -282,6 +282,10 @@ fn dispatch_app<T: Send + 'static>(
 }
 
 impl PlatformDriver {
+    pub(crate) fn download_driver_id(&self) -> u64 {
+        self.inner.id
+    }
+
     pub fn new(paths: ProfilePaths) -> Self {
         let (engine, available, unavailable_detail) = environment::engine_info();
         let id = NEXT_DRIVER_ID.fetch_add(1, Ordering::Relaxed);
@@ -349,7 +353,7 @@ impl PlatformDriver {
             persistent_sites: true,
             live_move: true,
             find: find_supported,
-            download_kinds: vec!["managed-get".into(), "native-response".into()],
+            download_kinds: vec!["native-response".into()],
             engine: inner.engine.clone(),
             limitations,
             capabilities: Vec::new(),

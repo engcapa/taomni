@@ -47,6 +47,7 @@ struct RouteRuntime {
     token: Option<ProxyToken>,
     configured: bool,
     blocked: bool,
+    route_key: Option<String>,
 }
 
 /// Shared, `Send + Sync` driver data captured by main-thread closures.
@@ -87,6 +88,18 @@ impl PlatformInner {
 
     fn app(&self) -> Option<AppHandle> {
         self.app.lock().ok().and_then(|slot| slot.clone())
+    }
+
+    pub(super) fn download_route_snapshot(&self) -> Option<(String, Option<String>)> {
+        let state = self.route.lock().ok()?;
+        if !state.configured || state.blocked {
+            return None;
+        }
+        Some((state.route_key.clone()?, state.proxy_url.clone()))
+    }
+
+    pub(super) fn download_route_key(&self) -> Option<String> {
+        self.download_route_snapshot().map(|(key, _)| key)
     }
 
     fn route_configured(&self) -> bool {
@@ -205,6 +218,10 @@ pub struct PlatformDriver {
 }
 
 impl PlatformDriver {
+    pub(crate) fn download_driver_id(&self) -> u64 {
+        self.inner.id
+    }
+
     pub fn new(paths: ProfilePaths) -> Self {
         let (engine, available, unavailable_detail) = engine_info();
         let id = NEXT_DRIVER_ID.fetch_add(1, Ordering::Relaxed);
@@ -260,8 +277,9 @@ impl PlatformDriver {
             persistent_sites: cookie_limitation.is_none(),
             live_move: true,
             find: true,
-            // Native engine captures plus Core/download managed GET transfers.
-            download_kinds: vec!["managed-get".into(), "native-response".into()],
+            // Native intake captures the original response until complete
+            // redirect-chain proof can support a safe independent GET.
+            download_kinds: vec!["native-response".into()],
             engine: inner.engine.clone(),
             limitations,
             capabilities: Vec::new(),
@@ -315,6 +333,8 @@ impl PlatformDriver {
                 .route
                 .lock()
                 .map_err(|_| BrowserError::unavailable("route"))?;
+            route_state.route_key =
+                Some(crate::browser::download::origin::NativeDownloadBinding::route_key(&route));
             route_state.proxy_url = new_url.clone();
             route_state.token = new_token;
             route_state.configured = true;
@@ -328,11 +348,19 @@ impl PlatformDriver {
         let applied = if let Some(app) = inner.app() {
             let apply_inner = inner.clone();
             let apply_url = new_url.clone();
+            let apply_key =
+                crate::browser::download::origin::NativeDownloadBinding::route_key(&route);
             run_on_main(&app, move || {
                 with_state(apply_inner.id, |state| {
                     state.network_blocked = false;
-                    if let Some(context) = state.context.as_ref() {
+                    if let Some(context) = state.context.as_mut() {
+                        if context.route_key != apply_key {
+                            for entry in state.views.values() {
+                                entry.runtime_mut().document_guard.invalidate_download();
+                            }
+                        }
                         state::apply_proxy_to_manager(&context.manager, apply_url.as_deref());
+                        context.route_key = apply_key;
                     }
                 });
             })

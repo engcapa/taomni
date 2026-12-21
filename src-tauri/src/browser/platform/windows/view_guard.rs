@@ -62,13 +62,16 @@ pub(super) fn apply_navigation_completion(
     gate.complete_navigation(epoch, navigation_id, completed_ok)
 }
 
-/// Capture the logical view instance, Core epoch and admitted navigation
-/// identity for a live download initiating view.
+/// DownloadStarting identifies the actual sender but not a document.
 pub(super) fn current_download_origin(
     inner: &Arc<PlatformInner>,
     tab: &str,
     view: &ICoreWebView2,
 ) -> Option<ViewOrigin> {
+    if inner.is_blocked() {
+        return None;
+    }
+    let route = inner.route_key().ok()?;
     state::with_view(inner.id, tab, |entry| {
         if entry.webview.as_raw() != view.as_raw()
             || entry.runtime.crashed
@@ -76,13 +79,10 @@ pub(super) fn current_download_origin(
         {
             return None;
         }
-        let epoch = entry.runtime.view_epoch;
-        let navigation_id = entry.runtime.navigation.document_navigation_id(epoch)?;
-        Some(ViewOrigin::new(
-            entry.runtime.view_id,
-            epoch,
-            Some(navigation_id),
-        ))
+        let binding = entry.runtime.document_guard.download_binding()?;
+        binding
+            .matches(inner.id, tab, &entry.window_label, &route)
+            .then(|| ViewOrigin::download(binding))
     })
     .flatten()
 }
@@ -93,21 +93,24 @@ pub(super) fn download_origin_valid(
     view: Option<&ICoreWebView2>,
     origin: &ViewOrigin,
 ) -> bool {
+    if inner.is_blocked() {
+        return false;
+    }
+    let Ok(route) = inner.route_key() else {
+        return false;
+    };
     state::with_view(inner.id, tab, |entry| {
-        if view.is_some_and(|view| entry.webview.as_raw() != view.as_raw()) {
+        if view.is_some_and(|view| entry.webview.as_raw() != view.as_raw())
+            || entry.runtime.crashed
+            || entry.runtime.document_guard.quarantined()
+        {
             return false;
         }
-        let live = !entry.runtime.crashed && !entry.runtime.document_guard.quarantined();
-        let identity = entry
-            .runtime
-            .navigation
-            .document_identity(entry.runtime.view_epoch);
-        origin.matches(
-            Some(entry.runtime.view_id),
-            live,
-            Some(entry.runtime.view_epoch),
-            identity,
-        )
+        let binding = entry.runtime.document_guard.download_binding();
+        binding
+            .as_ref()
+            .is_some_and(|binding| binding.matches(inner.id, tab, &entry.window_label, &route))
+            && origin.matches_download(binding)
     })
     .unwrap_or(false)
 }
