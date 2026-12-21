@@ -1197,10 +1197,10 @@ index cee822b..01d5153 100644
      /// startup `fonts_ready` gate (egui applies new definitions at the next pass).
      fonts_rebind: bool,
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index d42f912..e9d0d12 100644
+index d42f912..476952c 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -46,83 +46,75 @@ use view::view;
+@@ -46,18 +46,65 @@ use view::view;
  pub const TABS: &[&str] = &["Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View", "Automate"];
  const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
  
@@ -1265,65 +1265,66 @@ index d42f912..e9d0d12 100644
      }
      egui::Panel::top("ribbon")
 -        .exact_size(h)
-+        .exact_size(92.0)
++        .exact_size(34.0 + 92.0)
          .frame(egui::Frame::NONE.fill(t.window).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 6 }))
          .show(ui, |ui| {
--            // Tabs row.
--            let tabs_rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 32.0));
--            ui.scope_builder(egui::UiBuilder::new().max_rect(tabs_rect), |ui| {
--                ui.horizontal(|ui| {
--                    ui.spacing_mut().item_spacing.x = 2.0;
--                    ui.add_space(8.0);
--                    if app.chrome.file_tab {
--                        file_menu(app, ui);
--                    }
--                    let mut tabs: Vec<&str> = TABS.to_vec();
--                    let ctx_tabs = contextual_tabs(app);
--                    tabs.extend(ctx_tabs.iter());
+             // Tabs row.
+@@ -72,14 +119,26 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
+                     let mut tabs: Vec<&str> = TABS.to_vec();
+                     let ctx_tabs = contextual_tabs(app);
+                     tabs.extend(ctx_tabs.iter());
 -                    for tab in tabs {
--                        let active = app.ui.ribbon_tab == tab;
--                        let contextual = ctx_tabs.contains(&tab);
--                        let font = theme::ui_font(13.5);
--                        let label = app.ui.language.tr_tab(tab);
--                        let tw = ui.painter().layout_no_wrap(label.to_string(), font.clone(), t.text).size().x;
--                        let (r, resp) = ui.allocate_exact_size(vec2(tw + 22.0, 30.0), Sense::click());
++                    for (index, &tab) in tabs.iter().enumerate() {
+                         let active = app.ui.ribbon_tab == tab;
+                         let contextual = ctx_tabs.contains(&tab);
+                         let font = theme::ui_font(13.5);
+                         let label = app.ui.language.tr_tab(tab);
+                         let tw = ui.painter().layout_no_wrap(label.to_string(), font.clone(), t.text).size().x;
++                        let reserve = if index + 1 == tabs.len() { 0.0 } else { 32.0 };
++                        if tw + 22.0 + reserve > ui.available_width() {
++                            ui.menu_button("»", |ui| {
++                                for &name in &tabs[index..] {
++                                    if ui.selectable_label(app.ui.ribbon_tab == name, app.ui.language.tr_tab(name)).clicked() {
++                                        app.ui.ribbon_tab = name.into();
++                                        ui.close();
++                                    }
++                                }
++                            }).response.on_hover_text(app.ui.language.tr("More commands"));
++                            break;
++                        }
+                         let (r, resp) = ui.allocate_exact_size(vec2(tw + 22.0, 30.0), Sense::click());
 -                        if resp.hovered() && !active {
--                            ui.painter().rect_filled(r.shrink2(vec2(2.0, 4.0)), 5.0, t.hover);
--                        }
--                        let color = if contextual {
--                            t.accent
--                        } else if active {
--                            t.text
--                        } else {
--                            t.text_dim
--                        };
--                        ui.painter().text(r.center(), Align2::CENTER_CENTER, label, if active { theme::ui_bold(13.5) } else { font }, color);
--                        if active {
--                            let ul = Rect::from_center_size(pos2(r.center().x, r.bottom() - 3.0), vec2(tw.clamp(20.0, 40.0), 3.0));
--                            ui.painter().rect_filled(ul, 1.5, t.accent);
--                        }
--                        if resp.clicked() {
++                        if (resp.hovered() || resp.has_focus()) && !active {
+                             ui.painter().rect_filled(r.shrink2(vec2(2.0, 4.0)), 5.0, t.hover);
+                         }
+                         let color = if contextual {
+@@ -94,16 +153,12 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
+                             let ul = Rect::from_center_size(pos2(r.center().x, r.bottom() - 3.0), vec2(tw.clamp(20.0, 40.0), 3.0));
+                             ui.painter().rect_filled(ul, 1.5, t.accent);
+                         }
++                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label));
+                         if resp.clicked() {
 -                            if active && !collapsed {
 -                                app.ui.ribbon_collapsed = true;
 -                            } else {
 -                                app.ui.ribbon_tab = tab.to_string();
 -                                app.ui.ribbon_collapsed = false;
 -                            }
--                        }
--                        if resp.double_clicked() {
++                            app.ui.ribbon_tab = tab.to_string();
+                         }
+                         if resp.double_clicked() {
 -                            app.ui.ribbon_collapsed = !collapsed;
--                        }
--                        if app.keytips.prefix() == Some("")
--                            && let Some(sequence) = keytip_table::tab_sequence(tab)
--                        {
--                            keytip(app, ui, sequence, pos2(r.center().x, r.bottom() - 1.0));
--                        }
--                    }
--                });
--            });
++                            app.ui.ribbon_collapsed = true;
+                         }
+                         if app.keytips.prefix() == Some("")
+                             && let Some(sequence) = keytip_table::tab_sequence(tab)
+@@ -113,16 +168,14 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
+                     }
+                 });
+             });
 -            if collapsed {
 -                return;
-+            let origin = ui.cursor().min;
++            let origin = tabs_rect.left_bottom() + vec2(0.0, 2.0);
 +            let bounds = ui.max_rect();
 +            let button = Rect::from_min_size(pos2((bounds.right() - 24.0).max(origin.x), origin.y), vec2(24.0, 24.0));
 +            let mut disclosure_ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
@@ -1341,7 +1342,7 @@ index d42f912..e9d0d12 100644
              ui.painter().rect_filled(card, 10.0, t.ribbon);
              ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, t.ribbon_border), StrokeKind::Inside);
              let inner = card.shrink2(vec2(10.0, 6.0));
-@@ -322,3 +314,21 @@ mod tooltip_tests {
+@@ -322,3 +375,21 @@ mod tooltip_tests {
          assert!(mac_only.is_empty(), "Command-key glyph in ribbon text: {mac_only:?}");
      }
  }
@@ -1364,7 +1365,7 @@ index d42f912..e9d0d12 100644
 +    response
 +}
 diff --git a/crates/ui-egui/src/ribbon/title_bar.rs b/crates/ui-egui/src/ribbon/title_bar.rs
-index e6de96f..04bb457 100644
+index e6de96f..cc05536 100644
 --- a/crates/ui-egui/src/ribbon/title_bar.rs
 +++ b/crates/ui-egui/src/ribbon/title_bar.rs
 @@ -47,6 +47,7 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
@@ -1375,7 +1376,21 @@ index e6de96f..04bb457 100644
              // AutoSave toggle (saves after each change when the workbook has a file).
              ui.label(egui::RichText::new(app.ui.language.tr("AutoSave")).font(theme::ui_font(12.5)).color(t.text_dim));
              let on = app.ui.autosave;
-@@ -124,6 +125,9 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
+@@ -101,6 +102,13 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
+             if redo.clicked() && can_redo {
+                 app.run_or_alert("edit.redo", json!({}));
+             }
++            for (icon, label, id) in [(Icon::NewFile, "New Workbook", "file.new"), (Icon::OpenFolder, "Open…", "file.open")] {
++                let button = icon_button(ui, icon, t.text_dim, label, vec2(26.0, ch));
++                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, app.ui.language.tr(label)));
++                if button.clicked() && app.commit_edit(0, 0, false, false) {
++                    app.run_or_alert(id, json!({}));
++                }
++            }
+             let more = icon_button(ui, Icon::More, t.text_dim, "More commands", vec2(26.0, ch));
+             egui::Popup::menu(&more).show(|ui| {
+                 for (label, id) in [
+@@ -124,6 +132,9 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
                      ui.add_space(3.0 * CONTROL_W);
                  }
                  ui.add_space(8.0);
@@ -1385,7 +1400,7 @@ index e6de96f..04bb457 100644
                  let __k = icon_button(ui, Icon::Search, t.text_dim, "Search commands", vec2(28.0, ch));
                  control_keytip(app, ui, &__k, "commandSearch");
                  if __k.clicked() {
-@@ -160,7 +164,8 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
+@@ -160,7 +171,8 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
                  ui.min_rect().left()
              });
              // Centred title, cut with "…" so it never runs under the controls on either side.
