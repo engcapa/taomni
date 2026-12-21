@@ -47,8 +47,7 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
 
   // R02/R05: Core holds a system close request for a mounted browser window
   // until the shell freezes the batch and resolves dirty local documents plus
-  // platform leave protection. Only listen once a lease is ready; an unmounted
-  // window keeps Core's immediate merge fallback.
+  // platform leave protection. Only listen once a lease is ready; unverified pages stay open for retry.
   useEffect(() => {
     if (!isTauriRuntime() || status !== "ready") return undefined;
     let disposed = false;
@@ -62,8 +61,7 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
     });
     void getCurrentWindow().onCloseRequested(async (event) => {
       event.preventDefault();
-      // Core destroys the empty source after the handoff ACK. A second
-      // system close while the transfer is pending cannot bypass that gate.
+      // Ignore duplicate requests during the close commit.
       if (isBrowserWindowCloseApproved()) return;
       if (closingRef.current) return;
       closingRef.current = true;
@@ -106,8 +104,8 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
 
   const closeWindow = () => {
     if (isTauriRuntime()) {
-      // Core intercepts close-requested and merges the tabs back to main.
-      void getCurrentWindow().close().catch(() => void closeCurrentBrowserWindow().catch(() => undefined));
+      // Core holds the request until document and page preflight completes.
+      void getCurrentWindow().close().catch(() => undefined);
     } else {
       if (closingRef.current) return;
       closingRef.current = true;

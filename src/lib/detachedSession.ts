@@ -16,9 +16,8 @@
  *      `BroadcastChannel`. The main window reattaches the tab and the
  *      detached window calls `getCurrentWindow().close()`.
  *
- * Closing the detached window via the OS title-bar X is treated the same
- * as clicking Reattach — `attachDetachedCloseRequestedReattach` wires
- * the Tauri `close-requested` event up to the same path.
+ * OS close disposes the session. Only an explicit Reattach action
+ * publishes an envelope for the main window.
  *
  * We keep a 60s TTL on credential blobs so anything that fails midway
  * (popup blocker, OS prompt cancelled, app crashed) doesn't leave secrets

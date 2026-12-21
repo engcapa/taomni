@@ -11,9 +11,7 @@
 //      relevant panel full-window.
 //   3. The panel's own floating toolbar offers `Reattach` and an
 //      OS-fullscreen toggle (`setFullscreen`).
-//   4. Closing via the OS X button is treated as Reattach: we hook
-//      `onCloseRequested`, broadcast the reattach payload synchronously,
-//      and then let the close proceed.
+//   4. Only Reattach transfers ownership. Close disposes the detached session.
 
 import {
   Suspense,
@@ -35,6 +33,7 @@ import {
   broadcastReattach,
   HANDOFF_TTL_MS,
 } from "../../lib/detachedSession";
+import { closeTerminal } from "../../lib/ipc";
 import { closeCurrentDetachedWindow } from "../../lib/detachWindowing";
 import type { RdpOptions } from "../../types/rdp";
 import type { DbConnectInfo, Tab, TabKind, VncConnectInfo } from "../../types";
@@ -275,6 +274,7 @@ export default function DetachedSessionWindow({
   // `broadcastReattach`, clear local handoffs, then close the window.
   // The main window's `subscribeReattach` recreates/adopts the tab.
   const reattachingRef = useRef(false);
+  const closingRef = useRef(false);
   const terminalReattachStateRef = useRef<TerminalReattachState>({});
   const mergeTerminalReattachState = useCallback((state?: TerminalReattachState) => {
     if (kind !== "terminal") return params;
@@ -289,7 +289,7 @@ export default function DetachedSessionWindow({
     } satisfies DetachedTerminalParams;
   }, [kind, params]);
   const requestReattach = useCallback(async (state?: TerminalReattachState) => {
-    if (reattachingRef.current) return;
+    if (reattachingRef.current || closingRef.current) return;
     if (!params) return;
     reattachingRef.current = true;
     let payload = mergeTerminalReattachState(state);
@@ -305,7 +305,11 @@ export default function DetachedSessionWindow({
         view_only: current.viewOnly ?? false,
         clipboard_policy: current.clipboardPolicy ?? "bidirectional",
         viewer_options_json: current.viewerOptions ? serializeVncViewerOptions(current.viewerOptions) : null,
-      });
+      }).catch(() => null);
+      if (!claimId) {
+        reattachingRef.current = false;
+        return;
+      }
       payload = redactVncHandoff({ ...current, viewerOptions: undefined }, claimId);
     }
     broadcastReattach(kind, id, payload);
@@ -329,69 +333,36 @@ export default function DetachedSessionWindow({
     }
   }, [kind, id, mergeTerminalReattachState, params, tauri]);
 
-  // Treat OS-close (title-bar X) as Reattach. The Tauri close-requested
-  // hook fires before the window is destroyed; we cancel Tauri's default
-  // JS-side destroy (it lacks the `allow-destroy` capability and would
-  // throw) and route the close through the same Rust command the Reattach
-  // button uses, after publishing the reattach payload. In browser dev we
-  // fall back to beforeunload/pagehide since there is no close-requested.
+  // A system close never creates a new claim or sends credentials to main.
+  // Explicitly end adopted PTYs because they survive renderer teardown.
   useEffect(() => {
-    if (!tauri) {
-      const handler = () => {
-        if (params && !reattachingRef.current) {
-          const payload = kind === "vnc"
-            ? redactVncHandoff(params as DetachedVncParams)
-            : mergeTerminalReattachState();
-          broadcastReattach(kind, id, payload);
-        }
-        clearDetachedHandoff(kind, id);
-      };
-      window.addEventListener("beforeunload", handler);
-      window.addEventListener("pagehide", handler);
-      return () => {
-        window.removeEventListener("beforeunload", handler);
-        window.removeEventListener("pagehide", handler);
-      };
-    }
-    let unlisten: (() => void) | undefined;
+    if (!tauri) return;
     let disposed = false;
-    void getCurrentWindow()
-      .onCloseRequested((event) => {
-        // IMPORTANT: prevent the Tauri JS wrapper from auto-calling
-        // `window.destroy()`. That IPC needs the `core:window:allow-destroy`
-        // capability, which we do NOT grant (only `allow-close`), so it
-        // throws and the window never actually closes — while the reattach
-        // broadcast below has already spawned a tab, leaving the user with
-        // both a stuck window and a duplicate tab. Instead we close through
-        // the Rust `close_current_detached_window` command (same path the
-        // Reattach button uses), which destroys the window unconditionally.
-        event.preventDefault();
-        if (reattachingRef.current) return;
-        if (params) {
-          // Treat OS-close as Reattach: broadcast the payload, then close.
-          void requestReattach();
-          return;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow().onCloseRequested(async (event) => {
+      event.preventDefault();
+      if (disposed || reattachingRef.current || closingRef.current) return;
+      closingRef.current = true;
+      clearDetachedHandoff(kind, id);
+      try {
+        if (kind === "terminal") {
+          const sid = terminalReattachStateRef.current.terminalSessionId
+            ?? (params as DetachedTerminalParams | null)?.reattach?.terminalSessionId;
+          if (sid) await closeTerminal(sid).catch(() => undefined);
         }
-        // No payload to reattach (e.g. handoff never arrived) — just close.
-        reattachingRef.current = true;
-        clearDetachedHandoff(kind, id);
-        void closeCurrentDetachedWindow().catch(() => undefined);
-      })
-      .then((fn) => {
-        // Guard the effect-rerun race: if cleanup ran before this resolved,
-        // unlisten immediately so we never leak a stale close-requested
-        // listener across the params null→loaded transition.
-        if (disposed) {
-          fn();
-          return;
-        }
-        unlisten = fn;
-      });
+        await closeCurrentDetachedWindow();
+      } catch {
+        closingRef.current = false;
+      }
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
     return () => {
       disposed = true;
       unlisten?.();
     };
-  }, [kind, id, mergeTerminalReattachState, params, requestReattach, tauri]);
+  }, [kind, id, tauri, params]);
 
   // Wipe the handoff if the page is unloaded for any other reason
   // (page navigation, reload, app shutdown). Defence-in-depth — the

@@ -62,12 +62,12 @@ export function LegacyPluginTabPane(props: LegacyPluginTabPaneProps) {
       content = tab.proxyTest ? <LegacyProxyTestTab info={tab.proxyTest} /> : <MissingPayload tab={tab} />;
       break;
     case "mail":
-      content = tab.mail ? <LiveWindow title={tab.title}>{(detached) =>
+      content = tab.mail ? <LiveWindow title={tab.title} onChildClose={() => props.onClose(tab.id)}>{(detached) =>
         <MailSessionPane view="account" tabId={tab.id} info={tab.mail!} active={active || detached} onEditSession={props.onEditMailSession} />
       }</LiveWindow> : <MissingPayload tab={tab} />;
       break;
     case "mail-unified":
-      content = <LiveWindow title={tab.title}>{(detached) =>
+      content = <LiveWindow title={tab.title} onChildClose={() => props.onClose(tab.id)}>{(detached) =>
         <MailSessionPane view="unified" tabId={tab.id} accounts={props.unifiedMailAccounts} active={active || detached} onOpenAccount={props.onOpenMailAccount} />
       }</LiveWindow>;
       break;

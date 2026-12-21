@@ -33,7 +33,8 @@ describe("LiveWindow", () => {
     const popup = frame.contentWindow!;
     vi.spyOn(window, "open").mockReturnValue(popup);
     const closeSpy = vi.spyOn(popup, "close").mockImplementation(() => {});
-    render(<LiveWindow title="Draft">{() => <textarea aria-label="draft" />}</LiveWindow>);
+    const requestClose = vi.fn();
+    render(<LiveWindow title="Draft" onChildClose={requestClose}>{() => <textarea aria-label="draft" />}</LiveWindow>);
     const draft = screen.getByLabelText("draft");
     fireEvent.change(draft, { target: { value: "unsaved" } });
     fireEvent.click(screen.getByTestId("live-window-detach"));
@@ -43,6 +44,7 @@ describe("LiveWindow", () => {
     fireEvent(popup, new Event("pagehide"));
     expect(screen.getByLabelText("draft")).toBe(draft);
     expect(draft).toHaveValue("updated");
+    expect(requestClose).toHaveBeenCalledTimes(1);
     // Child closed itself: host must not call popup.close() again.
     expect(closeSpy).not.toHaveBeenCalled();
     frame.remove();

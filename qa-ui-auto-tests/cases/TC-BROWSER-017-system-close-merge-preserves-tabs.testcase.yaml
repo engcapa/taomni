@@ -1,10 +1,6 @@
 id: TC-BROWSER-017
-title: Native browser system-close merge preserves existing tab IDs and a user-created pinned blank tab
-description: AC-R05 / S07 (native-only, Linux and Windows). Opens a local HTML tab (report.html) and adds a user-created blank tab, pins the blank,
-  then moves both tabs to a detached window. Closing the detached window through its production window-close request (the system-close/merge path)
-  returns exactly the same two tab IDs in the same order to the main browser group, keeps the pinned blank tab and active state instead of consuming
-  or replacing it, adds no placeholder page, and leaves local file bytes unchanged. macOS native traffic-light close automation and dirty-document
-  close prompts remain explicit gaps.
+title: Closing a detached browser window ends its tabs and preserves the local document on disk
+description: Move a local page and pinned blank with an address draft to a child. Close through the production window button and check the clean main group.
 modes:
 - native
 native_platforms:
@@ -125,39 +121,32 @@ steps:
 - wait_for: '[data-testid="browser-workspace"]'
 - wait_for: '[data-testid="browser-tab"]'
 - record_browser_tabs:
-    label: merged-2
+    label: after-close
 - assert_browser_tabs:
-    label: merged-2
-    count: 2
-    kinds:
-    - local
-    - web
-    same_ids_as: detached-2
+    label: after-close
+    count: 1
+    kinds: [web]
     active_kind: web
-    phase_counts:
-      blank: 1
+    phase_counts: {blank: 1}
     unique_ids: true
     surface_detached: false
-- assert_attribute:
-    selector: '[data-testid="browser-tab"][data-phase="blank"]'
-    name: data-pinned
-    equals: 'true'
+- assert_count: {selector: '[data-testid="browser-tab"][data-pinned="true"]', equal: 0}
 - click: '[data-testid="browser-address"]'
 - eval_readonly:
-    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/after')
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/') === false
     expect_truthy: true
     timeout_sec: 10
 - assert_count:
     selector: '[data-testid="browser-tab"][data-kind="local"]'
-    equal: 1
+    equal: 0
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
 - assert_no_runtime_errors: null
-- screenshot: browser-s07-system-close-merge.png
+- screenshot: browser-s07-system-close.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard:
@@ -165,9 +154,7 @@ verification:
     - UI-TAB-03
     - UI-TAB-05
     - UI-WIN-02
-    requirement: Moving a tab and closing its detached window must preserve the latest unsubmitted address in both directions. Moving a group with a local HTML tab and a user-created pinned blank tab to a detached window keeps both tab IDs, order and active
-      state; closing that detached window through its production system-close request merges exactly those two tabs back into main without consuming
-      the user-created blank tab or adding a placeholder page, and the local file bytes remain unchanged.
+    requirement: Detach keeps both tab identities and the draft. Closing ends both tabs without transferring either one back or changing local file bytes.
     actions:
     - 26
     - 35
@@ -182,7 +169,7 @@ verification:
     - step: 36
       expectation: Focusing the address restores the unsubmitted draft draft.example/before.
     - step: 47
-      expectation: Focusing the address restores the unsubmitted draft draft.example/after.
+      expectation: The main address contains no detached draft.
     - step: 15
       expectation: The local HTML tab is open in the browser group.
     - step: 17
@@ -202,17 +189,17 @@ verification:
     - step: 34
       expectation: The user-created blank tab stays pinned after moving.
     - step: 41
-      expectation: The main window reopens the merged browser group after system close.
+      expectation: The main browser opens normally.
     - step: 44
-      expectation: System close merges exactly the same two tab IDs/order back into main with no extra placeholder page.
+      expectation: There is one fresh blank page.
     - step: 45
-      expectation: The user-created blank tab is still pinned after the system-close merge.
+      expectation: No pinned page returned.
     - step: 48
-      expectation: The local HTML tab survives the system-close merge.
+      expectation: No local page returned.
     - step: 49
-      expectation: The local HTML file bytes are unchanged by the move and system-close merge.
+      expectation: The local file bytes are unchanged.
     - step: 50
-      expectation: The system-close merge flow leaves runtime errors empty.
+      expectation: No runtime errors occurred.
     results:
     - 36
     - 47
@@ -232,16 +219,13 @@ verification:
     - 49
     - 50
   visual:
-  - check: Detached and merged browser chrome, pinned blank tab and local tab remain legible in both themes.
+  - check: Detached and main browser chrome, pinned blank tab and local tab remain legible in both themes.
     method: manual
     reason: Screenshot supports visual review; tab IDs/order/pin, active state and file bytes own functional assertions.
   native:
-  - check: Real WebKitGTK / WebView2 detached window system-close request merging an existing local tab and a user-created pinned blank tab back
-      into the main browser group.
+  - check: The real window close runs browser preflight and removes only the child group.
     method: automated
-    reason: 'Native-only case: production window-close request, real Core transfer merge and exact tab-ID snapshots prove the placeholder-consumption
-      boundary; browser mode cannot exercise the Tauri close-requested merge path. Rust browser::tests::placeholder::system_close_merge_preserves_existing_content_and_user_blank
-      owns the Core system-close/blank invariants alongside this UI proof.'
+    reason: The native window button and subsequent main snapshot exercise Core ownership.
   - check: Dirty-document or loaded-page system close prompts, macOS native traffic-light close, and >1500 ms hold timeout/retry.
     method: manual
     reason: Dirty/loaded close prompts require cross-window prompt automation that cannot yet target a detached window; macOS hides custom window
