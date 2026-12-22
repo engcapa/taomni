@@ -672,7 +672,7 @@ export interface BrowserExitStatusEvent {
  * detached windows still hold edits.
  */
 export async function browserExitPrepare(docs: LocalDocSnapshot[]): Promise<BrowserApplyResult> {
-  return invoke<BrowserApplyResult>("browser_exit_prepare", { docs });
+  return invoke<BrowserApplyResult>("browser_exit_prepare", { docs, language: document.documentElement.lang.toLowerCase().startsWith("zh") ? "zh" : "en" });
 }
 
 export async function browserExitCommit(

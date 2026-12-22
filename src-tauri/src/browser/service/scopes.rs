@@ -5,6 +5,7 @@ use crate::browser::identity::{self, BrowserBinding, IdentityActivateResult, Ide
 use std::collections::HashMap;
 use std::sync::RwLock;
 
+mod exit;
 mod lifecycle;
 pub(in crate::browser) mod module_access;
 mod private;
@@ -40,6 +41,8 @@ impl BrowserService {
 
 #[derive(Default)]
 struct Registry {
+    exit: Option<exit::Batch>,
+    shutting_down: bool,
     private_id: Option<String>,
     private_owner_guard: Option<std::fs::File>,
     private_cleanup_pending: bool,
@@ -84,6 +87,9 @@ impl BrowserRuntime {
     }
     fn scope(&self, id: &str) -> Result<Arc<BrowserService>, BrowserError> {
         let mut reg = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+        if reg.shutting_down {
+            return Err(BrowserError::unavailable("shutting-down"));
+        }
         if let Some(service) = reg.services.get(id) {
             return Ok(service.clone());
         }
@@ -237,6 +243,8 @@ impl BrowserRuntime {
                 return n;
             }
             reg.generation = n.clone();
+            reg.exit = None;
+            reg.shutting_down = false;
             reg.routing = Default::default();
             reg.module_access = Default::default();
             reg.lifecycle = Default::default();
@@ -502,20 +510,8 @@ impl BrowserRuntime {
             .unwrap_or_else(|p| p.into_inner());
         crate::browser::portable_backup::export(&self.paths, history)
     }
-    pub(crate) fn prepare_for_exit(
-        &self,
-        app: &AppHandle,
-        operation: Option<&str>,
-    ) -> Result<(), String> {
-        let main = self.peek_service();
-        let all = self.all_services();
-        for service in all {
-            let op = operation.filter(|_| main.as_ref().is_some_and(|m| Arc::ptr_eq(m, &service)));
-            service.prepare_for_exit(app, op)?;
-        }
-        Ok(())
-    }
     pub(crate) fn shutdown(&self, app: &AppHandle) {
+        self.finalize_private_windows();
         for s in self.all_services() {
             s.shutdown(app);
         }

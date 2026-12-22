@@ -276,5 +276,6 @@ export async function relaunchApp(): Promise<void> {
   // the relaunch prompt, so teardown once more immediately before exit.
   await prepareSocksCapForUpgrade();
   const { invoke } = await import("@tauri-apps/api/core");
-  await invoke("restart_app");
+  const { withRestartApproval } = await import("./browser/restartApproval");
+  await withRestartApproval((id) => id ? invoke("restart_app", { operationId: id }) : invoke("restart_app"));
 }

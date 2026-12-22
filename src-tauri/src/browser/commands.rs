@@ -211,6 +211,7 @@ pub async fn browser_exit_prepare(
     app: AppHandle,
     window: WebviewWindow,
     docs: Vec<LocalDocSnapshot>,
+    language: Option<String>,
 ) -> Result<BrowserApplyResult, BrowserError> {
     let label = trusted_shell(&app, &window)?;
     if label != "main" {
@@ -219,11 +220,21 @@ pub async fn browser_exit_prepare(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service_for(&label)?;
-        // Exit can be the first browser command in a workspace-only session.
-        // Bind the event transport before sending any directed approval checks.
-        service.attach_app(app);
-        service.exit_prepare(&docs)
+        let out=runtime.exit_prepare(Some(app), &docs)?;
+        if let Some(o)=out.result.as_ref() && let Some(count)=o["privatePending"].as_u64().filter(|n| *n>0) {
+            use tauri_plugin_dialog::{DialogExt,MessageDialogButtons};
+            let id=o["operationId"].as_str().ok_or_else(|| stale("exit-operation"))?;
+            let zh=language.as_deref()==Some("zh");
+            let message=if zh { format!("退出会取消无痕窗口中 {} 项未完成的下载或保存请求。已保存文件不会删除。", count) } else { format!("Quitting cancels {count} pending private downloads or save requests. Files already saved are kept.") };
+            let yes=if zh {"退出并取消这些请求"} else {"Quit and cancel pending work"};
+            let no=if zh {"保留窗口"} else {"Keep windows open"};
+            let reply=window.dialog().message(message).title(if zh {"结束无痕浏览？"}else{"End private browsing?"}).parent(&window).buttons(MessageDialogButtons::OkCancelCustom(yes.into(),no.into())).blocking_show_with_result();
+            use tauri_plugin_dialog::MessageDialogResult;
+            let accepted=matches!(reply,MessageDialogResult::Ok)||matches!(&reply,MessageDialogResult::Custom(x) if x==yes);
+            if !accepted { let _=runtime.exit_cancel(&label,id); return Err(BrowserError::new(ErrorCode::Cancelled,false).detail("private-close-cancelled")); }
+            if let Err(e)=runtime.confirm_private_exit(id) { let _=runtime.exit_cancel(&label,id); return Err(e); }
+        }
+        Ok(out)
     })
     .await
 }
@@ -243,8 +254,7 @@ pub async fn browser_exit_commit(
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service_for(&label)?;
-        service.exit_commit(&operation_id, &decisions, &confirmed_leave)
+        runtime.exit_commit(&operation_id, &decisions, &confirmed_leave)
     })
     .await
 }
@@ -259,11 +269,7 @@ pub async fn browser_exit_cancel(
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service_for(&label)?;
-        if label != "main" && !service.participates_in_exit(&label, &operation_id) {
-            return Err(policy("exit-owner"));
-        }
-        service.exit_cancel(&operation_id)
+        runtime.exit_cancel(&label, &operation_id)
     })
     .await
 }

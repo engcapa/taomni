@@ -345,7 +345,8 @@ export function executePluginMigration(fromVersion?: string): Promise<MigrationE
 }
 
 export function migrateMfaAndRestart(archive: string | undefined, signature: string | undefined, masterPassword: string): Promise<void> {
-  return invoke<void>("plugin_mfa_migrate_and_restart", { archive, signature, masterPassword });
+  return import("../browser/restartApproval").then(({ withRestartApproval }) => withRestartApproval((operationId) =>
+    invoke<void>("plugin_mfa_migrate_and_restart", { archive, signature, masterPassword, ...(operationId ? { operationId } : {}) })));
 }
 
 export function isMfaMigrationRequired(): Promise<boolean> {

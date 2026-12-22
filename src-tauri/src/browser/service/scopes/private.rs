@@ -77,6 +77,9 @@ impl BrowserRuntime {
             return Err(BrowserError::stale_owner("private-shell"));
         }
         let mut reg = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+        if reg.shutting_down {
+            return Err(BrowserError::unavailable("shutting-down"));
+        }
         let service = if let Some(id) = &reg.private_id {
             reg.services.get(id).cloned().ok_or_else(invalid)?
         } else {
@@ -261,6 +264,12 @@ impl BrowserService {
         w.push(i.generation.clone());
         w.push(l.lease_id.clone());
         w.push(l.epoch.to_string());
+        let ids = Self::private_exit_keys(i);
+        let count = ids.len();
+        w.extend(ids);
+        Ok((w, count))
+    }
+    pub(super) fn private_exit_keys(i: &Inner) -> Vec<String> {
         let (tasks, offers, decisions) = i
             .download
             .as_ref()
@@ -281,9 +290,7 @@ impl BrowserService {
             )
             .collect();
         ids.sort();
-        let count = ids.len();
-        w.extend(ids);
-        Ok((w, count))
+        ids
     }
     pub(crate) fn private_review(
         &self,
@@ -394,6 +401,30 @@ impl BrowserRuntime {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .private_cleanup_pending
+    }
+    /// After whole-app consent, retire the temporary actor through exactly the
+    /// same witnessed cleanup path as a normal last-window close.
+    pub(super) fn finalize_private_windows(&self) {
+        let id = self
+            .registry
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .private_id
+            .clone();
+        let Some(id) = id else {
+            return;
+        };
+        let labels = self
+            .owners
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|(_, v)| **v == id)
+            .map(|(k, _)| k.clone())
+            .collect::<Vec<_>>();
+        for label in labels {
+            self.release_private_window(&label);
+        }
     }
     pub(crate) fn release_private_window(&self, label: &str) -> bool {
         let _transition = self.transition.lock().unwrap_or_else(|e| e.into_inner());

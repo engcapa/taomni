@@ -120,7 +120,11 @@ impl BrowserService {
     }
 
     pub(crate) fn push_notice_delta(&self, inner: &mut Inner, window: &str, notice: NoticeDelta) {
-        let window = if window.is_empty() { MAIN_WINDOW } else { window };
+        let window = if window.is_empty() {
+            MAIN_WINDOW
+        } else {
+            window
+        };
         let delta = serde_json::to_value(&notice).unwrap_or(serde_json::Value::Null);
         let tab_id = notice.tab_id.clone();
         self.push_change(inner, window, "notice", tab_id.as_deref(), None, delta);
@@ -138,12 +142,7 @@ impl BrowserService {
         });
     }
 
-    pub(crate) fn push_command(
-        &self,
-        inner: &mut Inner,
-        window: &str,
-        event: CommandEvent,
-    ) {
+    pub(crate) fn push_command(&self, inner: &mut Inner, window: &str, event: CommandEvent) {
         inner.outbox.push(EmitJob::Command {
             window: window.to_string(),
             event,
@@ -159,12 +158,15 @@ impl BrowserService {
                 .active_lease_for(window)
                 .and_then(|lease| inner.session.group(&lease.group_id))
                 .or_else(|| inner.session.group_for_window(window))?;
-            let pending_restore = inner.pending.as_ref().map(|pending| PendingRestoreSnapshot {
-                generation: pending.generation,
-                entries: pending.entries.clone(),
-                prompt_dismissed: inner.prompt_dismissed,
-                total_restorable: pending.restorable_count(),
-            });
+            let pending_restore = inner
+                .pending
+                .as_ref()
+                .map(|pending| PendingRestoreSnapshot {
+                    generation: pending.generation,
+                    entries: pending.entries.clone(),
+                    prompt_dismissed: inner.prompt_dismissed,
+                    total_restorable: pending.restorable_count(),
+                });
             (
                 group.to_snapshot(),
                 inner.session.revision,
@@ -232,14 +234,24 @@ impl BrowserService {
             };
             for job in jobs {
                 let recipient = match &job {
-                    EmitJob::Snapshot{window} | EmitJob::Change{window,..}
-                    |EmitJob::OpenRequest{window,..}|EmitJob::Command{window,..}
-                    |EmitJob::FocusWindow{window}|EmitJob::CloseWindow{window}
-                    |EmitJob::IdentityChange{window,..}|EmitJob::ExitRequest{window,..}
-                    |EmitJob::ExitStatus{window,..} => Some(window),
-                    EmitJob::Preferences{..}=>None,
+                    EmitJob::Snapshot { window }
+                    | EmitJob::Change { window, .. }
+                    | EmitJob::OpenRequest { window, .. }
+                    | EmitJob::Command { window, .. }
+                    | EmitJob::FocusWindow { window }
+                    | EmitJob::CloseWindow { window }
+                    | EmitJob::IdentityChange { window, .. }
+                    | EmitJob::ExitRequest { window, .. }
+                    | EmitJob::ExitStatus { window, .. } => Some(window),
+                    EmitJob::Preferences { .. } => None,
                 };
-                if recipient.is_some_and(|w|!self.owns_event_window(w)) { continue; }
+                // The global exit transaction reports only a child's opaque window label,
+                // consent status and reason to the coordinator. Never relay a document,
+                // private address, renderer receipt or ordinary scoped event across owners.
+                let coordinator_status = matches!(&job, EmitJob::ExitStatus {window, event} if window == MAIN_WINDOW && event.receipt_id.is_none() && matches!(event.status.as_str(), "approved" | "cancelled" | "aborted" | "failed"));
+                if !coordinator_status && recipient.is_some_and(|w| !self.owns_event_window(w)) {
+                    continue;
+                }
                 match job {
                     EmitJob::Snapshot { window } => {
                         if let Some(change) = self.build_snapshot_event(&window) {
@@ -334,7 +346,8 @@ impl BrowserService {
                         recorded.push(TestEvent {
                             target: window,
                             name: "browser://change".into(),
-                            payload: serde_json::to_value(change).unwrap_or(serde_json::Value::Null),
+                            payload: serde_json::to_value(change)
+                                .unwrap_or(serde_json::Value::Null),
                         });
                     }
                 }
@@ -432,10 +445,17 @@ impl BrowserService {
         let Some(app) = self.app.get().cloned() else {
             return;
         };
-        if !self.owns_event_window(owner) { return; }
+        if !self.owns_event_window(owner) {
+            return;
+        }
         let change = {
             let inner = self.lock();
-            if inner.down || !inner.download.as_ref().is_some_and(|manager| manager.delta_belongs_to(owner, &delta)) {
+            if inner.down
+                || !inner
+                    .download
+                    .as_ref()
+                    .is_some_and(|manager| manager.delta_belongs_to(owner, &delta))
+            {
                 return;
             }
             let Some(lease) = inner.session.active_lease_for(owner) else {
@@ -459,5 +479,4 @@ impl BrowserService {
             change,
         );
     }
-
 }

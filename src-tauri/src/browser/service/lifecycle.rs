@@ -413,38 +413,6 @@ impl BrowserService {
         }
     }
 
-    pub(crate) fn prepare_for_exit(
-        &self,
-        app: &AppHandle,
-        operation: Option<&str>,
-    ) -> Result<(), String> {
-        self.attach_app(app);
-        {
-            let mut inner = self.lock();
-            if inner.down || inner.exiting {
-                return Ok(());
-            }
-            if let Some(id) = operation {
-                let state = inner.exit_finalize.as_ref().ok_or("browser-exit-stale")?;
-                if state.phase != ExitFinalizePhase::Checking
-                    || state.operation_id != id
-                    || !state.pending.is_empty()
-                    || state.leases != Self::exit_leases(&inner)
-                    || state.revision != inner.session.revision
-                {
-                    return Err("browser-exit-stale".into());
-                }
-            }
-            inner.exiting = true;
-        }
-        let result = self.prepare_exit_inner();
-        if result.is_err() {
-            let mut inner = self.lock();
-            inner.exiting = false;
-        }
-        result
-    }
-
     pub(super) fn prepare_exit_inner(&self) -> Result<(), String> {
         // 1. Pause active downloads and flush their encrypted log first.
         let download = self.lock().download.clone();
