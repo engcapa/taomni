@@ -21525,6 +21525,18 @@ controls:
   - id: browser-identity-label
     selector: '[data-testid="browser-identity-label"]'
     kind: display
+  - id: browser-network-coverage-toggle
+    selector: '[data-testid="browser-network-coverage-toggle"]'
+    kind: interactive
+  - id: browser-network-bound
+    selector: '[data-testid="browser-network-bound"]'
+    kind: display
+  - id: browser-network-bound-rtc
+    selector: '[data-testid="browser-network-bound"][data-kind="rtcConsent"]'
+    kind: display
+  - id: browser-network-bound-process
+    selector: '[data-testid="browser-network-bound"][data-kind="siteProcesses"]'
+    kind: display
   - id: browser-native-controls-toggle
     selector: '[data-testid="browser-native-controls-toggle"]'
     kind: interactive

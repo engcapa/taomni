@@ -505,3 +505,7 @@ WebKitGTK 只会给当前视图绑定、路由修订、实际回环监听地址�
 代理转发器每条路由最多同时服务 64 个连接，整个进程最多 256 个；满额不排入无界队列。请求头从开始读取起有绝对期限；活动隧道按双向合计流量判断 5 分钟空闲，单连接最多 8 小时。换路/关窗时取消当前路由的任务并回收配额。长时间单向传输不是空闲；未承诺操作系统或引擎一定自动恢复中断的连接。TC-BROWSER-006 保留真实流式回归，V-15 的现场数值仍待执行。
 
 代理普通 HTTP 请求通过项目锁定的标准 HTTP/1 实现解码请求与响应；每次普通交换结束即关闭，不把首个请求的许可借给同一连接上的后续消息。HTTP 上游使用经过校验的规范化绝对地址；SOCKS 使用同一地址推导的目的主机、端口、Host 和路径。只有与本次 WebSocket 握手匹配的原生 101 响应才进入同一连接的数据阶段；正常 POST、分块上传和流式响应保留。CONNECT 同样使用已校验的规范化主机和端口。代理认证不作为网页认证提示外发。TC-BROWSER-006 保留实机路线、流式和 WebSocket 确认；本地 HTTP 库的内存双工测试不是浏览器验收。
+
+“关于浏览器 → 网络和进程防护覆盖”分别说明各引擎的子资源地址回调、WebSocket、原生 DNS 实际对端、跨站进程隔离与 WebRTC 例外。无原生视图或过期视图均不推断。Windows/macOS 锁定的公共 SDK 没有本实现可回读的独立 WebRTC 通道总开关；拒绝设备、设置代理、可用的 WebView2 地址过滤均不能证明数据通道关闭。WebKitGTK 可回读视图禁用状态，但没有可同时满足原始发起站点和实际强制出口的按站点放行，因此不签发此类许可。D6 的完整三端保障仍不可声称。普通原生引擎没有独立对端 DNS 或完整 WebSocket 观测，不与直接本地 HTML 加载器的逐跳校验混为一谈。
+
+核对依据：[Apple WKPreferences 公共接口](https://developer.apple.com/documentation/webkit/wkpreferences)；[Microsoft WebRtcLocalhostIpHandling](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/webrtclocalhostiphandling) 中限制非代理 UDP 的设置仍可使用 TCP，不能当作通道已整体禁用。此背景说明不代替任何平台实测。

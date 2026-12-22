@@ -1,5 +1,5 @@
 import {useT} from "../../../lib/i18n";
-import type {BrowserSecurityReport} from "../../../lib/ipc/browserSecurity";
+import {observedAdapter,type BrowserSecurityReport} from "../../../lib/ipc/browserSecurity";
 
 type State = "nativeUnknown" | "nativeManaged" | "hoverGtk" | "hoverWinOn" | "hoverWinOff"
  | "mediaGesture" | "mediaNoGesture" | "elementOn" | "elementOff" | "scriptOn" | "scriptOff"
@@ -10,8 +10,7 @@ export function NativeInteractions({report}:{report:BrowserSecurityReport}){
  const t=useT(), obs=report.observations;
  // OS name or a linked engine version alone cannot establish that native
  // delegates were installed on this generation's currently displayed view.
- const adapter=report.engine&&((obs.viewAdapter==="gtk"&&report.platform==="linux")
-  ||(obs.viewAdapter==="wk"&&report.platform==="macos")||(obs.viewAdapter==="wv2"&&report.platform==="windows"))?obs.viewAdapter:null;
+ const adapter=observedAdapter(report);
  const value=(v:boolean|null|undefined,yes:State,no:State):State=>v===true?yes:v===false?no:"nativeUnknown";
  const fallback:State=adapter?"nativeManaged":"nativeUnknown";
  const rows:Record<typeof keys[number],State>={

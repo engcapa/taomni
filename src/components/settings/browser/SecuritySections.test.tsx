@@ -5,7 +5,7 @@ import {changedSections,resetBrowserPreferences} from "./defaults";
 import {defaultBrowserPreferences} from "../../../lib/ipc/browser";
 import {proxyEdit} from "../../../lib/ipc/proxyEditor";
 const f=vi.hoisted(()=>vi.fn());
-vi.mock("../../../lib/ipc/browserSecurity",()=>({browserSettingsScope:f}));
+vi.mock("../../../lib/ipc/browserSecurity",async(importOriginal)=>({...await importOriginal<typeof import("../../../lib/ipc/browserSecurity")>(),browserSettingsScope:f}));
 afterEach(()=>{cleanup();f.mockReset()});
 function Probe(){const data=useSecurityScope();return <><BrowserSecurityFacts data={data}/><DownloadsSettings data={data}/></>}
 const base={identity:"A",generation:"g",showCompleted:true,security:{platform:"preview",engine:null,engineVersion:null,observations:{},isolated:null,limitations:[]}};
@@ -60,4 +60,19 @@ it("reports a host file policy separately from audio/fullscreen getters without 
  await waitFor(()=>expect(screen.getByTestId("browser-native-interactions")).toHaveAttribute("data-adapter","wk"));
  expect(screen.queryByText(/requires a user gesture/i)).not.toBeInTheDocument();
  expect(screen.queryByText(/cancels site authentication/i)).not.toBeInTheDocument();expect(screen.getByText(/host cancels webpage file-picker/i)).toBeVisible();
+});
+
+it("separates request-filter coverage, DNS and process isolation from a per-site transport guarantee",async()=>{
+ const attached=(platform:string,viewAdapter:string,webRtcDisabled?:boolean)=>({...base,security:{...base.security,platform,engine:"attached",isolated:true,observations:{viewAdapter,webRtcDisabled,processSandbox:true}}});
+ f.mockResolvedValueOnce(base).mockResolvedValueOnce(attached("windows","wv2")).mockResolvedValueOnce(attached("linux","gtk",true));
+ render(<Probe/>);fireEvent.click(await screen.findByTestId("browser-network-coverage-toggle"));
+ const row=(name:string)=>screen.getAllByTestId("browser-network-bound").find(e=>e.dataset.kind===name)!;
+ expect(row("resourcesHeading")).toHaveAttribute("data-evidence","nativeUnknown");
+ fireEvent.click(screen.getByTestId("browser-security-refresh"));
+ await waitFor(()=>expect(row("resourcesHeading")).toHaveAttribute("data-evidence","resourcesWin"));
+ expect(row("siteProcesses")).toHaveTextContent(/do not prove/i);expect(row("rtcConsent")).toHaveTextContent(/does not block data channels/i);
+ expect(row("dnsHeading")).toHaveTextContent(/does not report/i);
+ fireEvent.click(screen.getByTestId("browser-security-refresh"));
+ await waitFor(()=>expect(row("resourcesHeading")).toHaveAttribute("data-evidence","resourcesWk"));
+ expect(row("rtcConsent")).toHaveTextContent(/per-site release is unavailable/i);
 });

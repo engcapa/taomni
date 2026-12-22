@@ -229,6 +229,10 @@
 - `[data-search-id="browser-about"]` — display — F-BROWSER-1.browser-security-search-about
 - `[data-search-id="browser-downloads"]` — display — F-BROWSER-1.browser-security-search-downloads
 - `[data-testid="browser-identity-label"]` — display — F-BROWSER-1.browser-identity-label
+- `[data-testid="browser-network-coverage-toggle"]` — interactive — F-BROWSER-1.browser-network-coverage-toggle
+- `[data-testid="browser-network-bound"]` — display — F-BROWSER-1.browser-network-bound
+- `[data-testid="browser-network-bound"][data-kind="rtcConsent"]` — display — F-BROWSER-1.browser-network-bound-rtc
+- `[data-testid="browser-network-bound"][data-kind="siteProcesses"]` — display — F-BROWSER-1.browser-network-bound-process
 - `[data-testid="browser-native-controls-toggle"]` — interactive — F-BROWSER-1.browser-native-controls-toggle
 - `[data-testid="browser-native-control"]` — display — F-BROWSER-1.browser-native-control
 - `[data-testid="browser-native-control"][data-control="pageDrop"]` — display — F-BROWSER-1.browser-native-pageDrop

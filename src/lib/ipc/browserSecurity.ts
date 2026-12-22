@@ -13,3 +13,12 @@ export interface FailedSubject {leaseId:string; epoch:number; tabId:string; navI
 export const openFailedSystem=(subject:FailedSubject)=>invoke<void>("browser_open_failed_system",{subject});
 
 export const reviewLinuxSandbox=(subject:FailedSubject,language:string)=>invoke<boolean>("browser_review_linux_sandbox",{subject,language});
+
+/** Platform strings may be projected by a preview. Only a matching physical
+ * adapter sample may describe an installed native policy. */
+export function observedAdapter(report:BrowserSecurityReport):SecurityObservations["viewAdapter"] {
+  const a=report.observations.viewAdapter;
+  if(!report.engine)return null;
+  return (a==="gtk"&&report.platform==="linux")||(a==="wv2"&&report.platform==="windows")
+    ||(a==="wk"&&report.platform==="macos")?a:null;
+}

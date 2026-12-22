@@ -35,6 +35,11 @@ steps:
 - select_option: {selector: '[data-testid="browser-manage-target"]', label: QA revised identity}
 - assert_attribute: {selector: '[data-testid="browser-manage-name"]', name: value, equals: QA revised identity}
 - assert_visible: '[data-testid="browser-engine-advice"]'
+- click: '[data-testid="browser-network-coverage-toggle"]'
+- assert_count: {selector: '[data-testid="browser-network-bound"]', equal: 5}
+- assert_visible: '[data-testid="browser-network-bound"][data-kind="rtcConsent"]'
+- click: '[data-testid="browser-network-coverage-toggle"]'
+- assert_not_visible: '[data-testid="browser-network-bound"][data-kind="siteProcesses"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -42,12 +47,15 @@ verification:
   - id: V-13
     requirement: The report refreshes from the current scope and exposes individual measured or unknown facts rather than treating a preview as a successful native probe.
     ui_standard: [UI-FBK-04]
-    actions: [16, 19]
+    actions: [16, 19, 28, 31]
     checkpoints:
     - {step: 17, expectation: WebRTC searches lead to the actual report.}
     - {step: 18, expectation: The report is visible.}
     - {step: 20, expectation: Separate engine/version/sandbox/tracking/cookies/RTC/route/reputation/device/isolation rows appear.}
-    results: [17, 18, 20]
+    - {step: 29, expectation: "Five independent resource, socket, DNS, process and WebRTC facts are visible."}
+    - {step: 30, expectation: The report does not equate denying capture with a verified WebRTC release.}
+    - {step: 32, expectation: Closing the evidence section returns to the original report.}
+    results: [17, 18, 20, 29, 30, 32]
   - id: V-14
     requirement: Settings exposes seven groups, creates an identity without switching and updates only the current identity's completed-download display flag.
     ui_standard: [UI-FRM-04]
@@ -60,8 +68,8 @@ verification:
     - {step: 15, expectation: Current identity save is reflected by the confirmed checkbox.}
     - {step: 26, expectation: Revisiting the saved identity shows its confirmed new name.}
     - {step: 27, expectation: Engine update guidance does not block the user based on version.}
-    - {step: 28, expectation: No runtime error.}
-    results: [5, 6, 11, 13, 15, 26, 27, 28]
+    - {step: 33, expectation: No runtime error.}
+    results: [5, 6, 11, 13, 15, 26, 27, 33]
   visual:
   - {check: Inspect a narrow settings window with long identity names and both translations., method: manual, reason: Native DPI and fonts cannot be proved from selector counts.}
   native:
