@@ -37,7 +37,7 @@ export interface BrowserIdentityActions {
   refreshIdentityList: () => Promise<IdentityDirectorySnapshot | null>;
   applyIdentityAction: (
     action: IdentityAction,
-    options?: { expectedRevision?: number; requestId?: string },
+    options?: { expectedRevision?: number; requestId?: string; impactToken?:string },
   ) => Promise<IdentityApplyResult>;
   activateIdentity: (
     identityId: string,
@@ -104,6 +104,7 @@ export function createBrowserIdentityActions({ get, set }: IdentityBridge): Brow
       const result = await browserIdentityApply({
         ...(options.requestId ? { requestId: options.requestId } : {}),
         expectedRevision,
+        impactToken:options.impactToken,
         action,
       });
       if (result.conflict) {

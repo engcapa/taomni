@@ -54,7 +54,7 @@ import {
   setBrowserWindowHidden,
 } from "../lib/browser/browserLayout";
 import { BROWSER_PENDING_GRANT_TTL_MS, emptyBrowserCaps } from "../lib/browser/browserConstants";
-import { listenBrowserIdentityChanges } from "../lib/ipc/browserIdentity";
+import { browserIdentityDraft,listenBrowserIdentityChanges } from "../lib/ipc/browserIdentity";
 import {
   createBrowserIdentityActions,
   initialIdentityState,
@@ -643,6 +643,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   },
 
   setAddressDraft(tabId, value) {
+    const state=get();
+    if(state.leaseId&&Boolean(state.addressDrafts[tabId])!==Boolean(value))void browserIdentityDraft(state.leaseId,state.epoch,tabId,Boolean(value)).catch(()=>{});
     set((state) => {
       const next = { ...state.addressDrafts };
       if (value === null) delete next[tabId];

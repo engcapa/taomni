@@ -15,6 +15,7 @@ vi.mock("../../lib/ipc/browserIdentity", async (importOriginal) => {
   const call=async(name:string,args:Record<string,unknown>={})=>(await import("../../stubs/commands/browser")).invokeBrowser(name,args);
   return {...actual,
     listenBrowserIdentityChanges:async(handler:(event:{revision:number})=>void)=>(await import("../../stubs/tauri-event")).listen<{revision:number}>(actual.BROWSER_IDENTITY_CHANGE_EVENT,event=>handler(event.payload)),
+    browserIdentityImpact:(identityId:string,operation:string)=>call("browser_identity_impact",{identityId,operation}),browserIdentityDraft:(leaseId:string,epoch:number,tabId:string,present:boolean)=>call("browser_identity_draft",{leaseId,epoch,tabId,present}),
     browserIdentityList:()=>call("browser_identity_list"),browserIdentityApply:(a:Record<string,unknown>)=>call("browser_identity_apply",{requestId:crypto.randomUUID(),...a}),browserIdentityActivate:(a:Record<string,unknown>)=>call("browser_identity_activate",a)};
 });
 
@@ -120,6 +121,21 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     resetBrowserStubForTests();
     resetBrowserOfferPromptsForTests();
     document.body.innerHTML = "";
+  });
+
+  it("reviews, cancels, disables, re-enables and deletes an unused identity from the same toolbar", async()=>{
+    const {host}=renderWorkspace();await ready(host);await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));
+    fireEvent.click(screen.getByTestId("browser-identity"));
+    fireEvent.change(screen.getByTestId("browser-identity-name"),{target:{value:"Review QA"}});fireEvent.click(screen.getByTestId("browser-identity-create"));
+    const option=await screen.findByTestId("browser-identity-option");const id=useBrowserStore.getState().identityDirectory!.identities.find(x=>x.name==="Review QA")!.id;
+    fireEvent.click(screen.getByTestId("browser-identity-management").querySelector("summary")!);
+    fireEvent.change(screen.getByTestId("browser-manage-target"),{target:{value:id}});
+    fireEvent.click(screen.getByTestId("browser-manage-disable"));
+    await screen.findByRole("alertdialog");expect(option).toBeEnabled();fireEvent.click(screen.getByTestId("browser-manage-cancel"));expect(option).toBeEnabled();
+    fireEvent.click(screen.getByTestId("browser-manage-disable"));fireEvent.click(await screen.findByTestId("browser-manage-confirm"));
+    await waitFor(()=>expect(option).toBeDisabled());fireEvent.click(screen.getByTestId("browser-manage-enable"));await waitFor(()=>expect(option).toBeEnabled());
+    fireEvent.click(screen.getByTestId("browser-manage-delete"));fireEvent.click(await screen.findByTestId("browser-manage-confirm"));
+    await waitFor(()=>expect(screen.queryByTestId("browser-identity-option")).not.toBeInTheDocument());expect(screen.getByTestId("browser-identity-current")).toHaveTextContent("Default");
   });
 
   it("creates an identity from the toolbar and switches back to the same original tab group", async () => {

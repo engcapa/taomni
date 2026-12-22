@@ -307,7 +307,10 @@ impl BrowserService {
 
     /// Freeze the live loaded views a browser proxy rebuild would destroy.
     /// Blank/deferred/failed/crashed tabs have no native view content to lose.
-    fn rebuild_frozen_tabs(inner: &Inner, transport: &dyn ViewTransport) -> Vec<FrozenTab> {
+    pub(super) fn rebuild_frozen_tabs(
+        inner: &Inner,
+        transport: &dyn ViewTransport,
+    ) -> Vec<FrozenTab> {
         let candidates: Vec<&crate::browser::session::TabState> = inner
             .session
             .groups
@@ -493,7 +496,9 @@ impl BrowserService {
 
         // No browser egress change (or same confirmed route): persist only.
         if !browser_changed || !route_changes {
-            let outcome = self.settings(db, |cfg| preferences::write_preferences(cfg, expected_revision, preferences))?;
+            let outcome = self.settings(db, |cfg| {
+                preferences::write_preferences(cfg, expected_revision, preferences)
+            })?;
             return match outcome {
                 PreferencesWriteOutcome::Conflict(current) => Ok(Self::conflict_result(current)),
                 PreferencesWriteOutcome::Accepted(saved) => {
@@ -520,14 +525,15 @@ impl BrowserService {
                     let version = inner.network_version;
                     inner.route = RouteState::Ready(route.clone());
                     inner.route_applied_version = version;
-                    let outcome =
-                        match self.settings(db, |cfg| preferences::write_preferences(cfg, expected_revision, preferences)) {
-                            Ok(outcome) => outcome,
-                            Err(error) => {
-                                self.restore_old_route_locked(inner, &old_route, old_ready);
-                                return Err(error);
-                            }
-                        };
+                    let outcome = match self.settings(db, |cfg| {
+                        preferences::write_preferences(cfg, expected_revision, preferences)
+                    }) {
+                        Ok(outcome) => outcome,
+                        Err(error) => {
+                            self.restore_old_route_locked(inner, &old_route, old_ready);
+                            return Err(error);
+                        }
+                    };
                     return match outcome {
                         PreferencesWriteOutcome::Conflict(current) => {
                             self.restore_old_route_locked(inner, &old_route, old_ready);
@@ -593,7 +599,9 @@ impl BrowserService {
             RouteState::Failed(error) => {
                 // Incomplete custom proxy: persist first so a failed save never
                 // destroys live views. The route then fails closed.
-                let outcome = self.settings(db, |cfg| preferences::write_preferences(cfg, expected_revision, preferences))?;
+                let outcome = self.settings(db, |cfg| {
+                    preferences::write_preferences(cfg, expected_revision, preferences)
+                })?;
                 let saved = match outcome {
                     PreferencesWriteOutcome::Conflict(current) => {
                         return Ok(Self::conflict_result(current));
@@ -669,14 +677,15 @@ impl BrowserService {
                     self.push_notice_to_leases(inner, Self::notice_proxy_failed(&error));
                     return Err(error);
                 }
-                let outcome =
-                    match self.settings(db, |cfg| preferences::write_preferences(cfg, expected_revision, preferences)) {
-                        Ok(outcome) => outcome,
-                        Err(error) => {
-                            self.restore_old_route_locked(inner, &old_route, old_ready);
-                            return Err(error);
-                        }
-                    };
+                let outcome = match self.settings(db, |cfg| {
+                    preferences::write_preferences(cfg, expected_revision, preferences)
+                }) {
+                    Ok(outcome) => outcome,
+                    Err(error) => {
+                        self.restore_old_route_locked(inner, &old_route, old_ready);
+                        return Err(error);
+                    }
+                };
                 match outcome {
                     PreferencesWriteOutcome::Conflict(current) => {
                         self.restore_old_route_locked(inner, &old_route, old_ready);

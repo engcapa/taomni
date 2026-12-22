@@ -359,6 +359,12 @@ impl DownloadManager {
             });
         };
         let resolved = publish::resolve_target(path)?;
+        let managed = self.inner.paths.data.join("browser");
+        let managed = managed.canonicalize().unwrap_or(managed);
+        if resolved.canonical_parent.starts_with(managed) {
+            return Err(BrowserError::policy_denied("download-target-private"));
+        }
+
         // The compatibility flag is a renderer claim, not informed consent.
         let _ = overwrite;
         let outcome = self.finish_choice_locked(&mut state, offer_id, resolved, false, None)?;

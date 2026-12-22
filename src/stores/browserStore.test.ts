@@ -92,6 +92,7 @@ vi.mock("../lib/ipc/browserIdentity", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/ipc/browserIdentity")>();
   return {
     ...actual,
+    browserIdentityDraft: vi.fn(async()=>{}),
     browserIdentityList: vi.fn(async () => {
       harness.state.identityListCalls += 1;
       return harness.state.identityDirectory;

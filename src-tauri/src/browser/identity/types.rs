@@ -92,6 +92,8 @@ pub struct IdentitySummary {
 #[serde(rename_all = "camelCase")]
 pub struct IdentityDirectorySnapshot {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cleanup_pending: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<super::routes::RouteRule>,
     pub identities: Vec<IdentitySummary>,
     pub default_id: String,

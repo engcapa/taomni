@@ -4,6 +4,7 @@ import { useT } from "../../lib/i18n";
 import {browserIdentityReopen} from "../../lib/ipc/browserIdentity";
 import { selectActiveTab,useBrowserStore } from "../../stores/browserStore";
 import { Modal } from "../ui/Modal";
+import { IdentityManagement } from "./BrowserIdentityManagement";
 import { IdentityRules } from "./BrowserIdentityRouting";
 import { Button } from "../ui/Button";
 
@@ -62,6 +63,7 @@ export function BrowserIdentityPicker() {
           const result=await useBrowserStore.getState().applyIdentityAction({type:"create",name:name.trim()});
           return result.accepted;
         })}>{t("browser.identityCreate")}</Button>
+        <IdentityManagement directory={directory} />
         <IdentityRules />
         {error&&<p role="alert" data-testid="browser-identity-error">{t("browser.identityFailed")}</p>}
       </div>

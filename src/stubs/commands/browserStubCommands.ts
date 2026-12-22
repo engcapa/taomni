@@ -1,3 +1,4 @@
+import { prepareImpact } from "./browserStubIdentityImpact";
 import { resolveIdentityRoute } from "../../lib/browser/identityRoutes";
 import { invokePlugin as previewPlugin } from "./plugin";
 /**
@@ -334,6 +335,16 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_identity_impact": {
+      const s=loadState();const res=prepareImpact(s,currentWindowLabel(),String(args.identityId),String(args.operation));saveState(s);return res as T;
+    }
+    case "browser_identity_cleanup":throw browserError("NOT_FOUND",false,"identity-cleanup");
+    case "browser_identity_draft": {
+      const s=loadState(),l=validateLease(s,String(args.leaseId),Number(args.epoch)),tab=String(args.tabId);
+      if(l.label!==currentWindowLabel()||!s.groups[l.label]?.tabs.some(t=>t.id===tab))throw browserError("STALE_OWNER",true,"tab");
+      if(args.present===true)(s.addressDrafts??={})[tab]=true;else if(s.addressDrafts)delete s.addressDrafts[tab];
+      saveState(s);return undefined as T;
+    }
     case "browser_identity_list":
       return identityListCommand(loadState()) as T;
     case "browser_identity_apply": {

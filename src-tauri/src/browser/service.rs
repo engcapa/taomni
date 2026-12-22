@@ -151,6 +151,7 @@ pub(crate) struct OpenRequestRecord {
 pub(crate) struct Inner {
     pub(crate) session: SessionState,
     pub(crate) identity: IdentityRuntimeState,
+    pub(crate) address_drafts: HashSet<String>,
     pub(crate) pending: Option<PendingData>,
     pub(crate) prompt_dismissed: bool,
     pub(crate) working_generation: u64,
@@ -200,6 +201,7 @@ impl Inner {
         Self {
             session: SessionState::new(),
             identity: IdentityRuntimeState::default(),
+            address_drafts: HashSet::new(),
             pending: None,
             prompt_dismissed: false,
             working_generation: 0,
@@ -269,7 +271,7 @@ pub(crate) struct TestControl {
 
 mod scopes;
 mod settings;
-pub(crate) use scopes::{BrowserRuntime,RouteChoice};
+pub(crate) use scopes::{BrowserRuntime, IdentityImpact, RouteChoice};
 
 /// Read the current profile generation from `.profile-state.json` without
 /// taking the profile-state lock. A missing/malformed file leaves the startup

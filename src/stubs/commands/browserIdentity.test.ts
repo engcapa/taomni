@@ -149,8 +149,10 @@ describe("browser identity preview IPC stub", () => {
         action: { type: "create", name: "   " },
       }),
     ).rejects.toMatchObject({ code: "POLICY_DENIED", detailId: "identity-name", requestId: "req-bad" });
+    await expect(invokeBrowser("browser_identity_apply",{requestId:"no-ticket",expectedRevision:2,action:{type:"disable",identityId:work.id}})).rejects.toMatchObject({detailId:"identity-confirmation-required"});
+    const ticket=await invokeBrowser<{token:string}>("browser_identity_impact",{identityId:work.id,operation:"disable"});
     const disabled = await invokeBrowser<typeof created>("browser_identity_apply", {
-      requestId: "req-disable",
+      requestId: "req-disable", impactToken:ticket.token,
       expectedRevision: 2,
       action: { type: "disable", identityId: work.id },
     });
@@ -163,11 +165,11 @@ describe("browser identity preview IPC stub", () => {
     expect(enabled.directory.identities.find((item) => item.id === work.id)?.state).toBe("active");
     await expect(
       invokeBrowser("browser_identity_apply", {
-        requestId: "req-delete-default",
+        requestId: "req-delete-default", impactToken:(await invokeBrowser<{token:string}>("browser_identity_impact",{identityId:initial.defaultId,operation:"delete"})).token,
         expectedRevision: 4,
         action: { type: "delete", identityId: initial.defaultId },
       }),
-    ).rejects.toMatchObject({ detailId: "identity-replacement" });
+    ).rejects.toMatchObject({ detailId: "identity-switch-or-default-first" });
   });
 
   it("activates after target validation, rotates the lease and replays idempotently", async () => {

@@ -226,6 +226,21 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="browser-identity-management"]` — interactive — F-BROWSER-1.browser-identity-management
+- `[data-testid="browser-manage-target"]` — interactive — F-BROWSER-1.browser-manage-target
+- `[data-testid="browser-manage-name"]` — interactive — F-BROWSER-1.browser-manage-name
+- `[data-testid="browser-manage-color"]` — interactive — F-BROWSER-1.browser-manage-color
+- `[data-testid="browser-manage-avatar"]` — interactive — F-BROWSER-1.browser-manage-avatar
+- `[data-testid="browser-manage-save"]` — interactive — F-BROWSER-1.browser-manage-save
+- `[data-testid="browser-manage-default"]` — interactive — F-BROWSER-1.browser-manage-default
+- `[data-testid="browser-manage-disable"]` — interactive — F-BROWSER-1.browser-manage-disable
+- `[data-testid="browser-manage-enable"]` — interactive — F-BROWSER-1.browser-manage-enable
+- `[data-testid="browser-manage-delete"]` — interactive — F-BROWSER-1.browser-manage-delete
+- `[data-testid="browser-manage-review"]` — display — F-BROWSER-1.browser-manage-review
+- `[data-testid="browser-manage-cancel"]` — interactive — F-BROWSER-1.browser-manage-cancel
+- `[data-testid="browser-manage-confirm"]` — interactive — F-BROWSER-1.browser-manage-confirm
+- `[data-testid="browser-manage-cleanup"]` — interactive — F-BROWSER-1.browser-manage-cleanup
+- `[data-testid="browser-manage-error"]` — display — F-BROWSER-1.browser-manage-error
 - `[data-testid="browser-identity-reopen"]` — interactive — F-BROWSER-1.browser-identity-reopen
 - `[data-testid="browser-route-choice"]` — display — F-BROWSER-1.browser-route-choice
 - `[data-testid="browser-route-cancel"]` — interactive — F-BROWSER-1.browser-route-cancel

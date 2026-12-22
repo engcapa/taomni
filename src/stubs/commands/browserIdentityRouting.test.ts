@@ -17,7 +17,7 @@ it("routes a real link IPC into a distinct active identity, caches replay and re
  expect(await call("one","https://portal.example/docs")).toEqual(hit);
  expect(loadState().groups.main.tabs.filter(t=>t.id===hit.tabId)).toHaveLength(1);
  const back=await invokeBrowser<IdentityActivateResult>("browser_identity_activate",{requestId:"back",mountId:"route-main",identityId:d.defaultId});expect(back.binding.groupId).toBe(first.groupId);
- await apply({type:"disable",identityId:work});
+ await invokeBrowser("browser_identity_apply",{expectedRevision:(await invokeBrowser<IdentityDirectorySnapshot>("browser_identity_list")).revision,requestId:"retire-work",impactToken:(await invokeBrowser<{token:string}>("browser_identity_impact",{identityId:work,operation:"disable"})).token,action:{type:"disable",identityId:work}});
  const unchanged=loadState().groups.main.tabs.map(t=>t.id);
  expect((await call("two","https://portal.example/private?q=redacted")).disposition).toBe("queued");
  const choices=await invokeBrowser<RouteChoice[]>("browser_route_choices");expect(choices).toHaveLength(1);expect(choices[0].host).toBe("portal.example");expect(JSON.stringify(choices)).not.toContain("redacted");

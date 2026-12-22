@@ -21510,6 +21510,51 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: browser-identity-management
+    selector: '[data-testid="browser-identity-management"]'
+    kind: interactive
+  - id: browser-manage-target
+    selector: '[data-testid="browser-manage-target"]'
+    kind: interactive
+  - id: browser-manage-name
+    selector: '[data-testid="browser-manage-name"]'
+    kind: interactive
+  - id: browser-manage-color
+    selector: '[data-testid="browser-manage-color"]'
+    kind: interactive
+  - id: browser-manage-avatar
+    selector: '[data-testid="browser-manage-avatar"]'
+    kind: interactive
+  - id: browser-manage-save
+    selector: '[data-testid="browser-manage-save"]'
+    kind: interactive
+  - id: browser-manage-default
+    selector: '[data-testid="browser-manage-default"]'
+    kind: interactive
+  - id: browser-manage-disable
+    selector: '[data-testid="browser-manage-disable"]'
+    kind: interactive
+  - id: browser-manage-enable
+    selector: '[data-testid="browser-manage-enable"]'
+    kind: interactive
+  - id: browser-manage-delete
+    selector: '[data-testid="browser-manage-delete"]'
+    kind: interactive
+  - id: browser-manage-review
+    selector: '[data-testid="browser-manage-review"]'
+    kind: display
+  - id: browser-manage-cancel
+    selector: '[data-testid="browser-manage-cancel"]'
+    kind: interactive
+  - id: browser-manage-confirm
+    selector: '[data-testid="browser-manage-confirm"]'
+    kind: interactive
+  - id: browser-manage-cleanup
+    selector: '[data-testid="browser-manage-cleanup"]'
+    kind: interactive
+  - id: browser-manage-error
+    selector: '[data-testid="browser-manage-error"]'
+    kind: display
   - id: browser-identity-reopen
     selector: '[data-testid="browser-identity-reopen"]'
     kind: interactive

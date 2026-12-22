@@ -1,3 +1,4 @@
+import { checkImpact, finishImpact } from "./browserStubIdentityImpact";
 import { normalizeRoute } from "../../lib/browser/identityRoutes";
 /**
  * Browser-mode stub for identity list/apply/activate, decision resolution and
@@ -224,7 +225,11 @@ export function identityApplyCommand(
     return { accepted: false, conflict: true, requestId, directory };
   }
   try {
-    applyIdentityAction(state, args.action as IdentityAction);
+    const action=args.action as IdentityAction;
+    const retire=action.type==="delete"||action.type==="disable";
+    if(retire)checkImpact(state,windowLabel,action.identityId,action.type,args.impactToken);
+    applyIdentityAction(state, action);
+    if(retire)finishImpact(state,action.identityId,action.type);
   } catch (error) {
     throw withRequest(error as BrowserError, requestId);
   }

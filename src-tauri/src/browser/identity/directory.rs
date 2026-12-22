@@ -28,12 +28,17 @@ pub struct StoredDirectory {
     pub identities: Vec<IdentitySummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<super::routes::RouteRule>,
+    /// Non-reusable retired IDs whose local native/filesystem data still
+    /// needs cleanup. Never interpreted as active identities or rules.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cleanup_pending: Vec<String>,
 }
 
 impl StoredDirectory {
     pub fn snapshot(&self) -> IdentityDirectorySnapshot {
         IdentityDirectorySnapshot {
             rules: self.rules.clone(),
+            cleanup_pending: self.cleanup_pending.clone(),
             identities: self.identities.clone(),
             default_id: self.default_id.clone(),
             revision: self.revision,
@@ -89,6 +94,12 @@ fn validate_directory(directory: &StoredDirectory) -> Result<(), BrowserError> {
     }
     if directory.identities.is_empty() {
         return Err(storage_error("identity-directory"));
+    }
+    for id in &directory.cleanup_pending {
+        super::storage::safe_identity_id(id)?;
+        if directory.identities.iter().any(|i| &i.id == id) {
+            return Err(storage_error("identity-cleanup"));
+        }
     }
     if directory.rules.len() > 512 {
         return Err(storage_error("identity-rules"));
@@ -161,6 +172,7 @@ pub fn load_or_create(paths: &ProfilePaths) -> Result<StoredDirectory, BrowserEr
         last_regular_id: None,
         identities: vec![identity],
         rules: Vec::new(),
+        cleanup_pending: Vec::new(),
     };
     validate_directory(&directory)?;
     write_directory_file(paths, &directory)?;
@@ -320,6 +332,7 @@ pub fn apply_action(
                 directory.default_id = replacement.to_string();
             }
             directory.identities.remove(index);
+            directory.cleanup_pending.push(identity_id.clone());
             directory.revision = directory.revision.saturating_add(1);
             sync_default_flags(&mut directory);
             if directory.default_id == *identity_id {

@@ -89,13 +89,15 @@ export interface StubPendingDecision {
 }
 
 const scopeFields = [
-  "groups", "tabHistory", "closedStack", "pendingRestore", "downloads", "offers", "decisions",
+  "addressDrafts", "groups", "tabHistory", "closedStack", "pendingRestore", "downloads", "offers", "decisions",
   "offerMeta", "downloadOwners", "bookmarks", "history", "preferences", "grants",
   "pendingOpenRequests", "placeholderTabs", "routeRevision", "routeQuotes", "popupSites", "popupRequests",
 ] as const;
 type StubScope = Pick<BrowserStubState, (typeof scopeFields)[number]>;
 
 export interface BrowserStubState {
+  addressDrafts?:Record<string,boolean>;
+  impactTickets?:import("./browserStubIdentityImpact").StubImpactTicket[];
   routeRules?:import("../../lib/ipc/browserIdentity").RouteRule[];
   pendingRouteChoices?:{token:string;host:string;url:string;source:string;requestId:string;until:number}[];
   routingResults?:Record<string,{url:string;source:string;result:import("../../lib/ipc/browser").BrowserOpenResult}>;

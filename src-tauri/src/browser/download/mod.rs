@@ -23,15 +23,15 @@ mod http;
 mod journal;
 pub(super) mod observation;
 mod offer_gc;
-mod ownership;
 mod offers;
 pub(crate) mod origin;
+mod ownership;
 mod plan;
 mod provenance;
-pub(crate) mod quota;
 mod publish;
-mod restore;
+pub(crate) mod quota;
 mod reconnect;
+mod restore;
 mod session_events;
 mod state;
 mod stream;
@@ -509,6 +509,20 @@ impl DownloadManager {
 
     /// Resolve the accessible parent folder for a task's target. Used by
     /// `reveal` and testable without launching a desktop file manager.
+    /// Refuse recursive private-data cleanup if a legacy/user-selected
+    /// final destination was actually inside the namespace being removed.
+    pub(crate) fn user_target_under(&self, root: &std::path::Path) -> bool {
+        let canonical = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
+        self.inner.lock_state().tasks.iter().any(|entry| {
+            let target = &entry.record.target_path;
+            target.starts_with(root)
+                || target
+                    .parent()
+                    .and_then(|p| p.canonicalize().ok())
+                    .is_some_and(|p| p.starts_with(&canonical))
+        })
+    }
+
     pub(crate) fn reveal_parent(&self, task_id: &str) -> Result<std::path::PathBuf, BrowserError> {
         let _ = offers::prune_expired(&self.inner);
         let target = {

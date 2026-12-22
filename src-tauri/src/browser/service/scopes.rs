@@ -5,7 +5,9 @@ use crate::browser::identity::{self, BrowserBinding, IdentityActivateResult, Ide
 use std::collections::HashMap;
 use std::sync::RwLock;
 
+mod lifecycle;
 mod routing;
+pub(crate) use lifecycle::IdentityImpact;
 pub(crate) use routing::{RouteChoice, RouteNotice};
 type Owners = Arc<RwLock<HashMap<String, String>>>;
 pub(super) struct Scope {
@@ -32,6 +34,7 @@ impl BrowserService {
 #[derive(Default)]
 struct Registry {
     routing: routing::RoutingState,
+    lifecycle: lifecycle::LifecycleState,
     services: HashMap<String, Arc<BrowserService>>,
     generation: String,
     vault_locked: bool,
@@ -214,6 +217,7 @@ impl BrowserRuntime {
             }
             reg.generation = n.clone();
             reg.routing = Default::default();
+            reg.lifecycle = Default::default();
             self.owners
                 .write()
                 .unwrap_or_else(|e| e.into_inner())
@@ -262,24 +266,21 @@ impl BrowserRuntime {
         let owner = self.service_for(caller)?;
         let result = owner.identity_apply(app, caller, request, revision, action)?;
         if result.accepted {
-            for s in self.all_services() {
-                if Arc::ptr_eq(&s, &owner) {
-                    continue;
-                }
-                let mut i = s.lock();
-                i.identity.directory = None;
-                let windows = i.identity.bindings.keys().cloned().collect::<Vec<_>>();
-                for window in windows {
-                    i.outbox.push(EmitJob::IdentityChange {
-                        window,
-                        revision: result.directory.revision,
-                    });
-                }
-                drop(i);
-                s.flush();
-            }
+            self.notify_catalog(result.directory.revision);
         }
         Ok(result)
+    }
+    fn notify_catalog(&self, revision: u64) {
+        for s in self.all_services() {
+            let mut i = s.lock();
+            i.identity.directory = None;
+            let windows = i.identity.bindings.keys().cloned().collect::<Vec<_>>();
+            for window in windows {
+                i.outbox.push(EmitJob::IdentityChange { window, revision });
+            }
+            drop(i);
+            s.flush();
+        }
     }
     pub(crate) fn release_window(
         &self,

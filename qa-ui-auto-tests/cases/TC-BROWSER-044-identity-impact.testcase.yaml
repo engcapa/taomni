@@ -1,0 +1,124 @@
+id: TC-BROWSER-044
+title: Review, cancel and confirm a regular identity retirement from the toolbar
+description: AC-07. Cancel keeps an ordinary identity usable. The same toolbar can confirm disable, restore it without
+  automatic downloads and delete only the selected identity.
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- identity
+fixtures:
+- reset_db
+ui_standard:
+- UI-DLG-06
+- UI-FBK-04
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-044
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-identity"]'
+- fill:
+    selector: '[data-testid="browser-identity-name"]'
+    value: QA Review
+- click: '[data-testid="browser-identity-create"]'
+- assert_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Review"]'
+- click: '[data-testid="browser-identity-management"] summary'
+- select_option:
+    selector: '[data-testid="browser-manage-target"]'
+    label: QA Review
+- click: '[data-testid="browser-manage-disable"]'
+- assert_visible: '[data-testid="browser-manage-review"]'
+- click: '[data-testid="browser-manage-cancel"]'
+- assert_visible: '[data-testid="browser-manage-disable"]'
+- click: '[data-testid="browser-manage-disable"]'
+- click: '[data-testid="browser-manage-confirm"]'
+- assert_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Review"]:disabled'
+- click: '[data-testid="browser-manage-enable"]'
+- assert_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Review"]:enabled'
+- click: '[data-testid="browser-manage-delete"]'
+- assert_visible: '[data-testid="browser-manage-review"]'
+- click: '[data-testid="browser-manage-confirm"]'
+- assert_not_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Review"]'
+- assert_text:
+    selector: '[data-testid="browser-identity-current"]'
+    contains: Default
+- click: '[data-testid="browser-identity-current"]'
+- assert_not_visible: '[data-testid="browser-identity-dialog"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Default
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    requirement: Changes are visible before consent, reversible until Confirm, and never change the wrong identity.
+    actions:
+    - 3
+    - 5
+    - 6
+    - 7
+    - 9
+    - 10
+    - 11
+    - 13
+    - 15
+    - 16
+    - 18
+    - 20
+    - 22
+    - 25
+    checkpoints:
+    - step: 8
+      expectation: The newly created inactive identity is available by name.
+    - step: 12
+      expectation: Disable opens a resource-impact review instead of committing.
+    - step: 14
+      expectation: Cancel leaves the target enabled.
+    - step: 17
+      expectation: Only the selected identity becomes unavailable.
+    - step: 19
+      expectation: Explicit enable makes the target available again.
+    - step: 21
+      expectation: Deletion opens a fresh destructive review.
+    - step: 23
+      expectation: The deleted identity is no longer selectable.
+    - step: 24
+      expectation: The original default identity remains selected.
+    - step: 26
+      expectation: Choosing the current identity closes the picker without losing its context.
+    - step: 27
+      expectation: The same toolbar identity remains operable.
+    - step: 28
+      expectation: No renderer or application errors occur.
+    results:
+    - 8
+    - 12
+    - 14
+    - 17
+    - 19
+    - 21
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+  visual:
+  - check: The cancel choice is focused first, the effect is readable and the impact can be reviewed using only the keyboard.
+    method: manual
+    reason: Platform focus handling and window-size accessibility require live acceptance.
+  native:
+  - check: Repeat with a paused task, a retained user-selected output file and an open detached form. Check cancellation
+      before change and preserve the output after final private-store cleanup.
+    method: manual
+    reason: Requires a maintained native engine, real filesystem chooser and detached native view; a browser preview
+      cannot verify these effects.

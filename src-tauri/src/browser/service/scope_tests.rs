@@ -259,3 +259,174 @@ fn external_application_link_obeys_core_rules_and_never_falls_back_after_target_
             .is_err()
     );
 }
+
+#[test]
+fn retirement_ticket_binds_resource_revision_and_keeps_user_files() {
+    let h = Harness::new();
+    let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
+    rt.open_window(
+        None,
+        &h.db,
+        &h.vault,
+        "main",
+        "impact-mount",
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    let dir = rt.service_for("main").unwrap().identity_list().unwrap();
+    let res = rt
+        .apply_directory(
+            None,
+            "main",
+            "new-impact",
+            dir.revision,
+            IdentityAction::Create {
+                name: "Retire".into(),
+                avatar_ref: None,
+                color: None,
+            },
+        )
+        .unwrap();
+    let rev = res.directory.revision;
+    let id = res
+        .directory
+        .identities
+        .iter()
+        .find(|x| x.name == "Retire")
+        .unwrap()
+        .id
+        .clone();
+    let disable = || IdentityAction::Disable {
+        identity_id: id.clone(),
+    };
+    assert!(
+        rt.apply_authorized(None, "main", "unapproved", rev, disable(), None)
+            .is_err()
+    );
+    let initial = rt.impact("main", &id, "disable").unwrap();
+    assert!(initial.can_commit);
+    assert!(
+        rt.apply_authorized(
+            None,
+            "main",
+            "wrong-op",
+            rev,
+            IdentityAction::Delete {
+                identity_id: id.clone(),
+                replacement_default_id: None
+            },
+            Some(&initial.token)
+        )
+        .is_err()
+    );
+    let staged = rt
+        .activate(
+            None,
+            &h.db,
+            &h.vault,
+            "main",
+            "retire-open",
+            &id,
+            "impact-mount",
+        )
+        .unwrap();
+    let target = rt.service_for("main").unwrap();
+    target
+        .apply_action(
+            None,
+            &h.db,
+            &h.vault,
+            "main",
+            &staged.binding.lease_id,
+            staged.binding.epoch,
+            "new-stale-tab",
+            staged.snapshot.revision,
+            BrowserAction::Create {
+                url: None,
+                active: Some(true),
+                pinned: None,
+                background: None,
+            },
+        )
+        .unwrap();
+    assert!(!rt.impact("main", &id, "disable").unwrap().can_commit);
+    rt.activate(
+        None,
+        &h.db,
+        &h.vault,
+        "main",
+        "retire-back",
+        &dir.default_id,
+        "impact-mount",
+    )
+    .unwrap();
+    assert!(
+        rt.apply_authorized(None, "main", "stale", rev, disable(), Some(&initial.token))
+            .is_err()
+    );
+    let ticket = rt.impact("main", &id, "disable").unwrap();
+    assert!(ticket.can_commit);
+    assert!(ticket.tabs > 0);
+    let res = rt
+        .apply_authorized(
+            None,
+            "main",
+            "confirmed-disable",
+            rev,
+            disable(),
+            Some(&ticket.token),
+        )
+        .unwrap();
+    assert!(res.accepted);
+    assert!(
+        rt.activate(
+            None,
+            &h.db,
+            &h.vault,
+            "main",
+            "blocked",
+            &id,
+            "impact-mount"
+        )
+        .is_err()
+    );
+    let res = rt
+        .apply_directory(
+            None,
+            "main",
+            "reenable",
+            res.directory.revision,
+            IdentityAction::Enable {
+                identity_id: id.clone(),
+            },
+        )
+        .unwrap();
+    let p = identity::storage::identities_root(&h.paths).join(&id);
+    let outside = h.paths.data.join("saved-user-document.txt");
+    std::fs::write(&outside, b"finished user file").unwrap();
+    std::fs::write(p.join("unowned-file.txt"), b"must not delete").unwrap();
+    let ticket = rt.impact("main", &id, "delete").unwrap();
+    let deleted = rt
+        .apply_authorized(
+            None,
+            "main",
+            "confirmed-delete",
+            res.directory.revision,
+            IdentityAction::Delete {
+                identity_id: id.clone(),
+                replacement_default_id: None,
+            },
+            Some(&ticket.token),
+        )
+        .unwrap();
+    assert!(deleted.directory.cleanup_pending.contains(&id));
+    assert!(rt.retry_cleanup(None, "main", &id).is_err());
+    assert!(p.join("unowned-file.txt").is_file());
+    std::fs::remove_file(p.join("unowned-file.txt")).unwrap();
+    let cleaned = rt.retry_cleanup(None, "main", &id).unwrap();
+    assert!(!cleaned.cleanup_pending.contains(&id));
+    assert!(!p.exists());
+    assert_eq!(std::fs::read(outside).unwrap(), b"finished user file");
+}

@@ -41,6 +41,7 @@ export interface RouteChoice {token:string;host:string}
 export interface RouteNotice {previousLeaseId:string;activation:IdentityActivateResult}
 export interface IdentityDirectorySnapshot {
   rules?:RouteRule[];
+  cleanupPending?:string[];
   identities: IdentitySummary[];
   defaultId: string;
   revision: number;
@@ -133,11 +134,13 @@ export async function browserIdentityApply(args: {
   requestId?: string;
   expectedRevision: number;
   action: IdentityAction;
+  impactToken?:string;
 }): Promise<IdentityApplyResult> {
   return invoke<IdentityApplyResult>("browser_identity_apply", {
     requestId: args.requestId ?? nextBrowserRequestId("identity"),
     expectedRevision: args.expectedRevision,
     action: args.action,
+    ...(args.impactToken?{impactToken:args.impactToken}:{}),
   });
 }
 
@@ -178,3 +181,8 @@ export const listenRouteChoice=(handler:()=>void)=>listen("browser://route-choic
 export const listenIdentityRebind=(handler:(note:RouteNotice)=>void)=>listen<RouteNotice>("browser://identity-rebind",e=>handler(e.payload));
 
 export const browserIdentityReopen=(args:{leaseId:string;epoch:number;tabId:string;identityId:string;requestId?:string})=>invoke<import("./browser").BrowserOpenResult>("browser_identity_reopen",{...args,requestId:args.requestId??nextBrowserRequestId("reopen")});
+
+export interface IdentityImpact {token:string;windows:number;tabs:number;addressDrafts:number;localDocuments:number;unfinishedDownloads:number;guardedPages:number;leaveState:string;rules:number;mustSwitch:boolean;canCommit:boolean}
+export const browserIdentityImpact=(identityId:string,operation:"disable"|"delete")=>invoke<IdentityImpact>("browser_identity_impact",{identityId,operation});
+export const browserIdentityCleanup=(identityId:string)=>invoke<IdentityDirectorySnapshot>("browser_identity_cleanup",{identityId});
+export const browserIdentityDraft=(leaseId:string,epoch:number,tabId:string,present:boolean)=>invoke<void>("browser_identity_draft",{leaseId,epoch,tabId,present});

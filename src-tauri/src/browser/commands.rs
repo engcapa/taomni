@@ -122,95 +122,15 @@ fn with_db<T>(
     f(&db)
 }
 
-#[tauri::command]
-pub async fn browser_identity_list(
-    app: AppHandle,
-    window: WebviewWindow,
-) -> Result<IdentityDirectorySnapshot, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
-    run(app, move |_app, state| {
-        let runtime = &state.core.browser;
-        runtime.sync_generation();
-        runtime.service_for(&label)?.identity_list()
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn browser_identity_apply(
-    app: AppHandle,
-    window: WebviewWindow,
-    request_id: String,
-    expected_revision: u64,
-    action: IdentityAction,
-) -> Result<IdentityApplyResult, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
-    run(app, move |app, state| {
-        let runtime = &state.core.browser;
-        runtime.sync_generation();
-        runtime.apply_directory(Some(app),&label,&request_id,expected_revision,action)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn browser_identity_activate(
-    app: AppHandle,
-    window: WebviewWindow,
-    request_id: String,
-    identity_id: String,
-    mount_id: String,
-) -> Result<IdentityActivateResult, BrowserError> {
-    let label = browser_mount_window(&app, &window)?;
-    run(app, move |app, state| {
-        let runtime = &state.core.browser;
-        runtime.sync_generation();
-        with_db(state, |db| runtime.activate(Some(app),db,&state.core.vault,&label,&request_id,&identity_id,&mount_id))
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn browser_decision_resolve(
-    app: AppHandle,
-    window: WebviewWindow,
-    request_id: String,
-    choice: DecisionChoice,
-    scope: Option<DecisionScope>,
-) -> Result<DecisionResolveResult, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
-    run(app, move |_app, state| {
-        let runtime = &state.core.browser;
-        runtime.sync_generation();
-        let service = runtime.service_for(&label)?;
-        service.decision_resolve(&label, &request_id, choice, scope)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn browser_identity_reopen(app:AppHandle,window:WebviewWindow,lease_id:String,epoch:u64,tab_id:String,identity_id:String,request_id:String)->Result<BrowserOpenResult,BrowserError>{
-    let label=browser_mount_window(&app,&window)?;
-    run(app,move|app,s|{s.core.browser.sync_generation();with_db(s,|db|s.core.browser.reopen_tab(Some(app),db,&s.core.vault,&label,&lease_id,epoch,&tab_id,&identity_id,&request_id))}).await
-}
-#[tauri::command]
-pub async fn browser_route_choices(app:AppHandle,window:WebviewWindow)->Result<Vec<super::service::RouteChoice>,BrowserError>{
-    if !main_shell_allowed(&app,&window){return Err(policy("identity-choice-owner"))}
-    run(app,move|_,s|{s.core.browser.sync_generation();Ok(s.core.browser.route_choices())}).await
-}
-#[tauri::command]
-pub async fn browser_route_answer(app:AppHandle,window:WebviewWindow,token:String,identity_id:Option<String>)->Result<Option<BrowserOpenResult>,BrowserError>{
-    if !main_shell_allowed(&app,&window){return Err(policy("identity-choice-owner"))}
-    run(app,move|app,s|{s.core.browser.sync_generation();with_db(s,|db|s.core.browser.answer_route(Some(app),db,&s.core.vault,&token,identity_id.as_deref()))}).await
-}
+mod identity_ipc;
 
 #[tauri::command]
 pub async fn browser_request_open(
     app: AppHandle,
     window: WebviewWindow,
     request: BrowserOpenRequest,
-    explicit_identity_id:Option<String>,
-    module_id:Option<String>,
+    explicit_identity_id: Option<String>,
+    module_id: Option<String>,
 ) -> Result<BrowserOpenResult, BrowserError> {
     let label = link_caller(&app, &window)?;
     if label.starts_with("plugin-") && matches!(&request.resource, OpenResource::Home) {
@@ -219,13 +139,35 @@ pub async fn browser_request_open(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let module=module_id.as_deref().and_then(|id|id.strip_prefix("taomni-plugin-")).and_then(|slug|{
-            // Signed same-realm code is trusted by the established module contract.
-            // Detached arbitrary labels never authenticate a different module.
-            if label!="main" && label!=format!("plugin-{slug}"){return None}
-            state.plugins.get(slug).filter(|r|r.state==crate::plugin::LifecycleState::Enabled && r.manifest.id==format!("taomni-plugin-{slug}")).map(|r|r.manifest.id)
-        });
-        with_db(state, |db| runtime.request_routed(Some(app),db,&state.core.vault,&label,request,explicit_identity_id.as_deref(),module.as_deref()))
+        let module = module_id
+            .as_deref()
+            .and_then(|id| id.strip_prefix("taomni-plugin-"))
+            .and_then(|slug| {
+                // Signed same-realm code is trusted by the established module contract.
+                // Detached arbitrary labels never authenticate a different module.
+                if label != "main" && label != format!("plugin-{slug}") {
+                    return None;
+                }
+                state
+                    .plugins
+                    .get(slug)
+                    .filter(|r| {
+                        r.state == crate::plugin::LifecycleState::Enabled
+                            && r.manifest.id == format!("taomni-plugin-{slug}")
+                    })
+                    .map(|r| r.manifest.id)
+            });
+        with_db(state, |db| {
+            runtime.request_routed(
+                Some(app),
+                db,
+                &state.core.vault,
+                &label,
+                request,
+                explicit_identity_id.as_deref(),
+                module.as_deref(),
+            )
+        })
     })
     .await
 }
@@ -436,31 +378,66 @@ pub async fn browser_snapshot(
 /// closing the window or replacing its lease cannot apply a stale path.
 #[tauri::command]
 pub async fn browser_download_pick_path(
-    app: AppHandle, window: WebviewWindow, lease_id: String, epoch: u64,
-    offer_id: String, language: String,
+    app: AppHandle,
+    window: WebviewWindow,
+    lease_id: String,
+    epoch: u64,
+    offer_id: String,
+    language: String,
 ) -> Result<Option<String>, BrowserError> {
     use std::sync::{Arc, OnceLock};
     use tauri_plugin_dialog::DialogExt;
     static PICKER: OnceLock<Arc<tokio::sync::Mutex<()>>> = OnceLock::new();
-    let label=browser_mount_window(&app,&window)?;
-    let permit=PICKER.get_or_init(Default::default).clone().lock_owned().await;
-    run(app, move |app,state| {
-        let _permit=permit;
-        browser_mount_window(app,&window)?;
-        let runtime=&state.core.browser;runtime.sync_generation();
-        let service=runtime.service_for(&label)?;
-        let owned=|| service.browser_snapshot(&label,&lease_id,epoch)?.offers.into_iter()
-            .find(|o|o.offer_id==offer_id).ok_or_else(||stale("offer-expired"));
-        let offer=owned()?;
-        let zh=language=="zh";
-        let mime=offer.mime.as_deref().unwrap_or(if zh{"未知文件类型"}else{"Unknown file type"});
-        let title=if zh{format!("从 {} 保存 · {mime}",offer.source_origin)}else{format!("Save from {} · {mime}",offer.source_origin)};
-        let selected=window.dialog().file().set_parent(&window).set_title(title)
-            .set_file_name(offer.suggested_name).blocking_save_file();
-        let _=owned()?;
-        selected.map(|file|file.into_path().ok().and_then(|p|p.into_os_string().into_string().ok())
-            .ok_or_else(||policy("target-invalid"))).transpose()
-    }).await
+    let label = browser_mount_window(&app, &window)?;
+    let permit = PICKER
+        .get_or_init(Default::default)
+        .clone()
+        .lock_owned()
+        .await;
+    run(app, move |app, state| {
+        let _permit = permit;
+        browser_mount_window(app, &window)?;
+        let runtime = &state.core.browser;
+        runtime.sync_generation();
+        let service = runtime.service_for(&label)?;
+        let owned = || {
+            service
+                .browser_snapshot(&label, &lease_id, epoch)?
+                .offers
+                .into_iter()
+                .find(|o| o.offer_id == offer_id)
+                .ok_or_else(|| stale("offer-expired"))
+        };
+        let offer = owned()?;
+        let zh = language == "zh";
+        let mime = offer.mime.as_deref().unwrap_or(if zh {
+            "未知文件类型"
+        } else {
+            "Unknown file type"
+        });
+        let title = if zh {
+            format!("从 {} 保存 · {mime}", offer.source_origin)
+        } else {
+            format!("Save from {} · {mime}", offer.source_origin)
+        };
+        let selected = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title(title)
+            .set_file_name(offer.suggested_name)
+            .blocking_save_file();
+        let _ = owned()?;
+        selected
+            .map(|file| {
+                file.into_path()
+                    .ok()
+                    .and_then(|p| p.into_os_string().into_string().ok())
+                    .ok_or_else(|| policy("target-invalid"))
+            })
+            .transpose()
+    })
+    .await
 }
 
 #[tauri::command]
@@ -542,7 +519,9 @@ pub async fn browser_preferences_read(
     let label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
         let service = state.core.browser.service_for(&label)?;
-        with_db(state, |db| service.settings(db, preferences::read_preferences))
+        with_db(state, |db| {
+            service.settings(db, preferences::read_preferences)
+        })
     })
     .await
 }
@@ -587,7 +566,9 @@ pub async fn browser_link_target_read(
     let label = link_caller(&app, &window)?;
     run(app, move |_app, state| {
         let service = state.core.browser.service_for(&label)?;
-        with_db(state, |db| service.settings(db, preferences::read_link_target))
+        with_db(state, |db| {
+            service.settings(db, preferences::read_link_target)
+        })
     })
     .await
 }
@@ -646,7 +627,12 @@ pub(crate) fn handles(command: &str) -> bool {
     matches!(
         command,
         "browser_request_open"
-            | "browser_identity_reopen" | "browser_route_choices" | "browser_route_answer"
+            | "browser_identity_impact"
+            | "browser_identity_cleanup"
+            | "browser_identity_draft"
+            | "browser_identity_reopen"
+            | "browser_route_choices"
+            | "browser_route_answer"
             | "browser_identity_list"
             | "browser_identity_apply"
             | "browser_identity_activate"
@@ -675,11 +661,16 @@ pub(crate) fn handles(command: &str) -> bool {
 pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         browser_request_open,
-        browser_identity_list,
-        browser_route_choices,browser_route_answer,browser_identity_reopen,
-        browser_identity_apply,
-        browser_identity_activate,
-        browser_decision_resolve,
+        identity_ipc::browser_identity_list,
+        identity_ipc::browser_route_choices,
+        identity_ipc::browser_route_answer,
+        identity_ipc::browser_identity_reopen,
+        identity_ipc::browser_identity_impact,
+        identity_ipc::browser_identity_cleanup,
+        identity_ipc::browser_identity_draft,
+        identity_ipc::browser_identity_apply,
+        identity_ipc::browser_identity_activate,
+        identity_ipc::browser_decision_resolve,
         browser_open,
         browser_apply,
         browser_exit_prepare,
