@@ -15,7 +15,12 @@ See the [semantic review of the 18 pre-existing case contracts](qa-contract-revi
 the proposed numbers in the original plan. A case is a place to look, not proof
 of every observation. The offline index joins these cases to each of the
 [49 original observations](../tao-browser-security-design.md#audit-map);
-it fails on missing/duplicate issues, V identifiers, or unregistered cases.
+it fails on missing/duplicate issues, V identifiers, missing or ambiguous case registrations,
+or a security-mapped requirement that still lacks semantic review. Its
+`traceability.caseContracts` contains the SHA-256 of each exact authored YAML
+and an explicit `execution: not-assessed`. This is not a runner receipt or a
+matching executed binary. Use the normal qa-ui-auto Python requirements for
+this offline check; no temporary case directory or UI run is necessary.
 Every row starts unassessed. For an isolated three-platform release:
 
 1. Retain selection.json, full shard and CI summaries with runner_receipt.json,

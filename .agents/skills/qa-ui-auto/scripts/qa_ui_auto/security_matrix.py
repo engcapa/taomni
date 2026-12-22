@@ -55,12 +55,13 @@ def parse_json(path):
 def index(root):
     design = (root / "docs-feature/tao-browser-security-design.md").read_text()
     mapping, _ = parse_json(root / "docs-feature/tao-browser-security/cases.json")
-    require(set(mapping) == {f"V-{n:02}" for n in range(1, 16)}, "expected V-01 through V-15")
-    cases = {m[1] for p in (root / "qa-ui-auto-tests/cases").glob("*.testcase.yaml")
-             if (m := re.search(r"^id:\s*([\w-]+)\s*$", p.read_text(), re.MULTILINE))}
+    from .security_case_contracts import reviewed_contracts
+    require(isinstance(mapping, dict) and set(mapping) == {f"V-{n:02}" for n in range(1, 16)},
+            "expected V-01 through V-15")
     for key, ids in mapping.items():
-        require(isinstance(ids, list) and bool(ids) and len(ids) == len(set(ids))
-                and set(ids) <= cases, f"missing or duplicate registered case for {key}")
+        require(isinstance(ids, list) and bool(ids) and all(string(i, LABEL) for i in ids)
+                and len(ids) == len(set(ids)), f"missing or duplicate case for {key}")
+    contracts = reviewed_contracts(root / "qa-ui-auto-tests/cases", {i for ids in mapping.values() for i in ids})
     by_issue = {}
     for number, description, references in re.findall(
             r"^\| (\d{2}) \| [^|]+ \| [^|]+ \| ([^|]+) \| ([^|]+) \|$", design, re.MULTILINE):
@@ -70,7 +71,7 @@ def index(root):
                             "cases": sorted({case for v in checks for case in mapping[v]}),
                             "acceptance": "not-inferred"}
     require(set(by_issue) == {f"{n:02}" for n in range(1, 50)}, "expected all 49 §15 issues")
-    return {"checks": mapping, "issues": by_issue}
+    return {"checks": mapping, "issues": by_issue, "caseContracts": contracts}
 
 
 def checked(sample, commits):
