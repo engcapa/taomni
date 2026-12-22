@@ -26,7 +26,9 @@ fn stale(detail: &str) -> BrowserError {
 }
 
 mod origin;
-pub(crate) use origin::{application_origin_allowed, local_origin_allowed, main_shell_allowed};
+pub(crate) use origin::{
+    application_origin_allowed, control_shell_label, local_origin_allowed, main_shell_allowed,
+};
 use origin::{browser_mount_window, link_caller, trusted_shell};
 
 async fn run<T, F>(app: AppHandle, f: F) -> Result<T, BrowserError>
