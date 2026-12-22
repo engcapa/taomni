@@ -442,6 +442,7 @@
 - `[data-testid="browser-proxy-host"]` — interactive — F-BROWSER-1.browser-proxy-host
 - `[data-testid="browser-proxy-modal"]` — display — F-BROWSER-1.browser-proxy-modal
 - `[data-testid="browser-proxy-mode"]` — interactive — F-BROWSER-1.browser-proxy-mode
+- `[data-testid="browser-proxy-kind-http"]` — interactive — F-BROWSER-1.browser-proxy-kind-http
 - `[data-testid="browser-proxy-port"]` — interactive — F-BROWSER-1.browser-proxy-port
 - `[data-testid="browser-proxy-save"]` — interactive — F-BROWSER-1.browser-proxy-save
 - `[data-testid="browser-reattach"]` — interactive — F-BROWSER-1.browser-reattach

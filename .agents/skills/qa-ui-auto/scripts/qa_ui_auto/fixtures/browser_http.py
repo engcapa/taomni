@@ -109,6 +109,7 @@ class BrowserServers:
         self.origin_host = origin_host
         self.origin_port = 0
         self.origin = ""
+        self.custom_proxy_auth_required = False
         self.proxy_ports: dict[str, int] = {}
         self.proxy_origins: dict[str, str] = {}
         self.persist_token = "persist-" + nonce[:20]

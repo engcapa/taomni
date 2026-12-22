@@ -22164,6 +22164,9 @@ controls:
   - id: browser-proxy-mode
     selector: '[data-testid="browser-proxy-mode"]'
     kind: interactive
+  - id: browser-proxy-kind-http
+    selector: '[data-testid="browser-proxy-kind-http"]'
+    kind: interactive
   - id: browser-proxy-port
     selector: '[data-testid="browser-proxy-port"]'
     kind: interactive
@@ -22997,3 +23000,5 @@ TC-BROWSER-070 verifies the current local document alone can request one develop
 TC-BROWSER-071 exercises native Core rejection through the active local document, retaining its input without creating a grant or opening a network connection.
 
 TC-BROWSER-072 opens the controlled native-page controls entry and compares its host, seven distinct policies/observations and refresh with the actual settings shown. The original AppKit settings path is covered separately by TC-BROWSER-067. Real input, modal cancellation and native media are not inferred from a rendered report.
+
+TC-BROWSER-073/074 use the ordinary Windows/GTK settings panel, and 075/076 use the installed AppKit Settings command. Each starts with fresh storage and explicitly selects an authenticated custom HTTP fixture. Positive cases require independent proxy and origin counts and a ready native page; negative cases require a real rejection, no origin/system fallback and the trusted recovery action. Synthetic credentials are not evidence fields. SOCKS5 and old-runtime behavior still require TC-BROWSER-006.

@@ -1,4 +1,5 @@
 """Exercise the local forward proxy against a disposable, owned origin."""
+import base64
 import http.client
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import unittest
 from urllib.parse import urlsplit
 
 from qa_ui_auto.fixtures.browser_http import BrowserServers
+from qa_ui_auto.fixtures.browser_proxy_auth import ACCOUNT, PASSWORD
 
 
 class BrowserForwardProxyTests(unittest.TestCase):
@@ -20,6 +22,29 @@ class BrowserForwardProxyTests(unittest.TestCase):
         client = http.client.HTTPConnection("127.0.0.1", self.servers.proxy_ports["app"], timeout=5)
         self.addCleanup(client.close)
         return client
+
+    def test_custom_proxy_requires_its_synthetic_pair_and_records_no_values(self):
+        self.servers.custom_proxy_auth_required = True
+        expected = "Basic " + base64.b64encode(f"{ACCOUNT}:{PASSWORD}".encode()).decode()
+        for method in ("GET", "CONNECT"):
+            target = self.servers.origin + "/a" if method == "GET" else urlsplit(self.servers.origin).netloc
+            for supplied, status in [("Basic not-our-fixture", 407), (expected, 200)]:
+                with self.subTest(method=method, status=status):
+                    c = http.client.HTTPConnection("127.0.0.1", self.servers.proxy_ports["custom"], timeout=4)
+                    self.addCleanup(c.close)
+                    c.request(method, target, headers={"Proxy-Authorization": supplied})
+                    response = c.getresponse()
+                    self.assertEqual(response.status, status)
+                    if status == 407:
+                        self.assertEqual(response.getheader("Proxy-Authenticate"), 'Basic realm="owned-qa-proxy"')
+                    c.close()
+        raw = self.servers.log.read_text()
+        events = [json.loads(line) for line in raw.splitlines()]
+        for outcome in ("proxy-auth-accepted", "proxy-auth-denied"):
+            self.assertEqual(sum(e["event"] == outcome for e in events), 2)
+        self.assertEqual(sum(e["event"] == "request" and e.get("role") == "origin" for e in events), 1)
+        for private in [expected, ACCOUNT, PASSWORD, "not-our-fixture"]:
+            self.assertNotIn(private, raw)
 
     def test_connect_and_absolute_form_requests_are_attributed_by_both_listeners(self):
         for tunnel in [True, False]:
