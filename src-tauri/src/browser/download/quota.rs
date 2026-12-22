@@ -14,6 +14,7 @@ const SITE: usize = 3;
 const PENDING: usize = 10;
 const LOW_SPACE: u64 = 1024 * 1024 * 1024;
 pub(crate) struct Budget {
+    pub destinations: super::destinations::Directory,
     all: Arc<Semaphore>,
     pending: Arc<Semaphore>,
     sites: Mutex<HashMap<String, Weak<Semaphore>>>,
@@ -22,6 +23,7 @@ impl Budget {
     fn new() -> Self {
         Self {
             all: Arc::new(Semaphore::new(ACTIVE)),
+            destinations: Default::default(),
             pending: Arc::new(Semaphore::new(PENDING)),
             sites: Mutex::new(HashMap::new()),
         }
@@ -143,8 +145,7 @@ mod tests {
         );
         pending.pop();
         assert!(budget.offer_slot().is_ok());
-        let a: Vec<_> =
-            futures::future::join_all((0..3).map(|_| budget.admit("site.test"))).await;
+        let a: Vec<_> = futures::future::join_all((0..3).map(|_| budget.admit("site.test"))).await;
         assert!(
             tokio::time::timeout(Duration::from_millis(4), budget.admit("SITE.test."))
                 .await

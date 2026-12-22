@@ -196,6 +196,7 @@ jaq-std = "3.0.1"
 jaq-json = "2.0.1"
 rig-core = { version = "=0.38.1", default-features = false, features = ["derive"] }
 urlencoding = "2"
+unicode-normalization = "0.1.25"
 unicode-properties = { version = "0.1.4", default-features = false, features = ["general-category"] }
 url = "2"
 which = "8"

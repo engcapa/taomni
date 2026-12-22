@@ -11392,6 +11392,7 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-java",
  "tungstenite",
+ "unicode-normalization",
  "unicode-properties",
  "url",
  "urlencoding",

@@ -6,6 +6,7 @@
 //! the production modules via `#[path]`.
 
 mod choices;
+mod reservations;
 mod classify;
 mod engine;
 mod engine_flow;

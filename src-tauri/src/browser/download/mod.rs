@@ -16,6 +16,7 @@
 //! - `restore`: crash/restart reconciliation without network I/O
 
 pub(crate) mod classify;
+mod destinations;
 pub(crate) mod engine;
 mod engine_transfer;
 mod exit;
@@ -96,9 +97,9 @@ fn shutting_down() -> BrowserError {
 
 impl DownloadManager {
     pub fn new(paths: ProfilePaths) -> Self {
-        Self {
-            inner: Inner::new(paths, DOWNLOAD_OFFER_TTL_MS),
-        }
+        let inner = Inner::new(paths, DOWNLOAD_OFFER_TTL_MS);
+        inner.budget.destinations.register(&inner);
+        Self { inner }
     }
 
     /// Test hook: shorten the offer TTL without changing production defaults.
@@ -150,7 +151,20 @@ impl DownloadManager {
         if self.inner.paths.private_browser() {
             return Ok(());
         }
-        restore::restore(&self.inner)
+        let _gate = self
+            .inner
+            .budget
+            .destinations
+            .gate
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let restored = restore::restore(&self.inner);
+        if restored.is_ok() {
+            self.inner
+                .reservations_loaded
+                .store(true, Ordering::Release);
+        }
+        restored
     }
 
     /// Current snapshot. Expired offers (and their decisions) are removed and

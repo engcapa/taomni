@@ -3,18 +3,32 @@
 use super::*;
 use std::path::Path;
 
-pub(super) fn reserved_elsewhere(state: &ManagerState, path: &Path, offer: &str) -> bool {
+pub(super) fn reserved_elsewhere(
+    state: &ManagerState,
+    path: &Path,
+    dir: &super::publish::DirIdentity,
+    offer: &str,
+) -> bool {
     state.tasks.iter().any(|e| {
-        e.record.target_path == path
-            && (!matches!(
-                e.record.state,
-                DownloadState::Completed | DownloadState::Cancelled
-            ) || e.record.can_cleanup
-                || e.record.publish_pending)
-    }) || state
-        .decisions
-        .iter()
-        .any(|d| d.offer_id != offer && d.target_path == path)
+        crate::browser::download::destinations::same_path(
+            &e.record.target_path,
+            e.record.dir_identity.as_ref(),
+            path,
+            dir,
+        ) && (!matches!(
+            e.record.state,
+            DownloadState::Completed | DownloadState::Cancelled
+        ) || e.record.can_cleanup
+            || e.record.publish_pending)
+    }) || state.decisions.iter().any(|d| {
+        d.offer_id != offer
+            && crate::browser::download::destinations::same_path(
+                &d.target_path,
+                Some(&d.dir_identity),
+                path,
+                dir,
+            )
+    })
 }
 
 impl DownloadManager {
@@ -96,6 +110,21 @@ impl DownloadManager {
         if self.inner.shutdown.load(Ordering::Acquire) {
             return Err(shutting_down());
         }
+        let _gate = self
+            .inner
+            .budget
+            .destinations
+            .gate
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let ext = if matches!(
+            choice.trim().to_ascii_lowercase().as_str(),
+            "overwrite" | "keep-both" | "allow-once"
+        ) {
+            self.inner.budget.destinations.snapshot(&self.inner)?
+        } else {
+            Default::default()
+        };
         let mut state = self.inner.lock_state();
         let d = state
             .decision(id)
@@ -103,6 +132,7 @@ impl DownloadManager {
             .ok_or_else(|| not_found("decision-not-found"))?;
         if d.route.is_some() {
             drop(state);
+            drop(_gate);
             return self.answer_route(
                 id,
                 choice,
@@ -197,13 +227,13 @@ impl DownloadManager {
                 true
             }
             ("overwrite", "keep-both") => {
-                r = unused_sibling(&state, offer, &r)?;
+                r = unused_sibling(&state, offer, &r, &ext)?;
                 false
             }
             _ => return Err(unsupported("invalid-choice")),
         };
         let outcome =
-            self.finish_choice_locked(&mut state, offer, r, overwrite, Some(id.into()))?;
+            self.finish_choice_locked(&mut state, offer, r, overwrite, Some(id.into()), &ext)?;
         drop(state);
         spawn_for_outcome(&self.inner, &outcome);
         Ok(outcome)
@@ -214,6 +244,7 @@ fn unused_sibling(
     state: &ManagerState,
     offer: &str,
     r: &ResolvedTarget,
+    ext: &crate::browser::download::destinations::View,
 ) -> Result<ResolvedTarget, BrowserError> {
     let (stem, ext) = r
         .file_name
@@ -237,7 +268,9 @@ fn unused_sibling(
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return Err(BrowserError::storage("target-inspect")),
         }
-        if reserved_elsewhere(state, &candidate, offer) {
+        if ext.conflicts(&candidate, &r.dir_identity)
+            || reserved_elsewhere(state, &candidate, &r.dir_identity, offer)
+        {
             continue;
         }
         let target = publish::resolve_target(

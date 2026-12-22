@@ -324,6 +324,19 @@ impl DownloadManager {
         if self.inner.shutdown.load(Ordering::Acquire) {
             return Err(shutting_down());
         }
+        let _destination_gate = self
+            .inner
+            .budget
+            .destinations
+            .gate
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // Cancellation must stay available even if another resting journal cannot be read.
+        let ext = if path.is_some_and(|p| !p.trim().is_empty()) {
+            self.inner.budget.destinations.snapshot(&self.inner)?
+        } else {
+            Default::default()
+        };
         let mut state = self.inner.lock_state();
         let Some(offer) = state.offer(offer_id) else {
             if state.was_consumed(offer_id) {
@@ -380,7 +393,8 @@ impl DownloadManager {
 
         // The compatibility flag is a renderer claim, not informed consent.
         let _ = overwrite;
-        let outcome = self.finish_choice_locked(&mut state, offer_id, resolved, false, None)?;
+        let outcome =
+            self.finish_choice_locked(&mut state, offer_id, resolved, false, None, &ext)?;
         drop(state);
         spawn_for_outcome(&self.inner, &outcome);
         Ok(outcome)
@@ -395,6 +409,7 @@ impl DownloadManager {
         resolved: ResolvedTarget,
         overwrite: bool,
         answered_decision: Option<String>,
+        external: &super::destinations::View,
     ) -> Result<ChooseOutcome, BrowserError> {
         let Some(offer) = state.offer(offer_id) else {
             return Err(stale("offer-expired"));
@@ -408,7 +423,8 @@ impl DownloadManager {
             .tasks
             .iter()
             .find(|entry| {
-                entry.record.dedupe_key == dedupe_key
+                entry.owner_window == owner
+                    && entry.record.dedupe_key == dedupe_key
                     && matches!(
                         entry.record.state,
                         DownloadState::Connecting
@@ -473,7 +489,13 @@ impl DownloadManager {
                 ..Default::default()
             });
         }
-        let reserved = decisions::reserved_elsewhere(state, &resolved.target, offer_id);
+        let reserved = external.conflict(&resolved)
+            || decisions::reserved_elsewhere(
+                state,
+                &resolved.target,
+                &resolved.dir_identity,
+                offer_id,
+            );
         let risk = policy::download_risk(
             &offer.offer.suggested_name,
             &resolved.file_name,
