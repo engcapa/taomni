@@ -449,7 +449,7 @@ export type BrowserLibraryOperation =
   | { kind: "remove"; id: string };
 
 export type BrowserAction =
-  | { type: "popup.answer"; tabId: string; request: string; decision: "once" | "always" | "deny" }
+  | { type: "popup.answer"; tabId: string; request: string; decision: "once" | "session" | "always" | "deny" | "always-deny" }
   | { type: "create"; url?: string; active?: boolean; pinned?: boolean; background?: boolean }
   | { type: "select"; tabId: string }
   | { type: "move"; tabId: string; toIndex: number }

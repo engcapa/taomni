@@ -180,6 +180,9 @@ pub(crate) struct Inner {
     handoffs: Vec<handoff::Handoff>,
     pub(crate) closing_windows: HashSet<String>,
     pub(crate) private_end: Option<scopes::PrivateEnd>,
+    #[cfg(windows)]
+    pub(crate) popup_tickets:std::collections::HashMap<String,super::popup::Ticket>,
+    pub(crate) site_rules: taomni_browser_routing::site_permissions::Book,
     pub(crate) site_clear_pending: bool,
     pub(crate) key_notice_emitted: bool,
     pub(crate) exit_finalize: Option<ExitFinalizeState>,
@@ -224,6 +227,9 @@ impl Inner {
             handoffs: Vec::new(),
             closing_windows: HashSet::new(),
             private_end: None,
+            #[cfg(windows)]
+            popup_tickets:Default::default(),
+            site_rules: Default::default(),
             site_clear_pending: false,
             key_notice_emitted: false,
             exit_finalize: None,

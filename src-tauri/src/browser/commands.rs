@@ -223,6 +223,12 @@ pub async fn browser_site_info(
     .await
 }
 
+#[tauri::command]
+pub async fn browser_site_rule_revoke(app:AppHandle,window:WebviewWindow,lease_id:String,epoch:u64,tab_id:String,nav_id:u64,revision:u64,capability:taomni_browser_routing::site_permissions::Capability)->Result<(),BrowserError>{
+    let caller=trusted_shell(&app,&window)?;
+    run(app,move |_app,state|{let rt=&state.core.browser;rt.sync_generation();rt.service_for(&caller)?.site_revoke(&caller,&lease_id,epoch,&tab_id,nav_id,revision,capability)}).await
+}
+
 /// App-exit preflight entry point (review S03). Unlike `browser_apply` this
 /// does not require a browser lease: the main window may be on Explorer while
 /// hidden browser groups and detached windows still hold edits/pages.
@@ -624,6 +630,7 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_open"
             | "browser_apply"
             | "browser_site_info"
+            | "browser_site_rule_revoke"
             | "browser_exit_prepare"
             | "browser_exit_commit"
             | "browser_exit_cancel"
@@ -665,6 +672,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_open,
         browser_apply,
         browser_site_info,
+        browser_site_rule_revoke,
         browser_exit_prepare,
         browser_exit_commit,
         browser_exit_cancel,

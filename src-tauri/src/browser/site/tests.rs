@@ -70,3 +70,66 @@ fn certificate_text_is_bounded_display_metadata_not_a_transport_or_a_trust_overr
             .is_none()
     );
 }
+#[test]
+fn site_rule_revocation_cannot_change_another_origin_or_replay_an_old_revision() {
+    use taomni_browser_routing::site_permissions::{Capability, Choice, Key};
+    let h = Harness::new();
+    let m = h.open_main();
+    let s = &h.service;
+    let key = Key::at("https://rule.test", Capability::Popup).unwrap();
+    let other = Key::at("https://other.test:8443", Capability::Popup).unwrap();
+    let (tab, rev) = {
+        let mut i = s.lock();
+        let t = &mut i.session.group_mut(&m.group_id).unwrap().tabs[0];
+        t.kind = TabKind::Web;
+        t.phase = TabPhase::Ready;
+        t.nav_id = 2;
+        t.nav_committed = true;
+        t.pending_url = None;
+        t.committed_url = Some("https://rule.test/a".into());
+        let id = t.id.clone();
+        for k in [&key, &other] {
+            s.site_decide(&mut i, k.clone(), Choice::AlwaysAllow)
+                .unwrap();
+        }
+        (id, i.site_rules.revision())
+    };
+    let revoke = |nav, revision| {
+        s.site_revoke(
+            "main",
+            &m.lease_id,
+            m.epoch,
+            &tab,
+            nav,
+            revision,
+            Capability::Popup,
+        )
+    };
+    assert!(revoke(1, rev).is_err());
+    assert!(revoke(2, rev - 1).is_err());
+    assert!(
+        s.site_revoke(
+            "browser-not-owner",
+            &m.lease_id,
+            m.epoch,
+            &tab,
+            2,
+            rev,
+            Capability::Popup
+        )
+        .is_err()
+    );
+    assert_eq!(
+        s.site_info("main", &m.lease_id, m.epoch, &tab, 2)
+            .unwrap()
+            .rules
+            .unwrap()
+            .rows
+            .len(),
+        1
+    );
+    revoke(2, rev).unwrap();
+    assert!(revoke(2, rev).is_err());
+    assert_eq!(s.site_decision(&s.lock(), &key).unwrap(), None);
+    assert_eq!(s.site_decision(&s.lock(), &other).unwrap(), Some(true));
+}

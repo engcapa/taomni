@@ -36,6 +36,8 @@ function show(action = "popup-consent") {
 describe("managed browser pop-ups", () => {
   it.each([
     ["browser-popup-once", "once"],
+    ["browser-popup-session", "session"],
+    ["browser-popup-deny-always", "always-deny"],
     ["browser-popup-always", "always"],
     ["browser-notice-dismiss", "deny"],
   ])("answers %s once for the originating tab", async (id, decision) => {

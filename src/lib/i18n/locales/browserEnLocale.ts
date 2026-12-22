@@ -4,7 +4,7 @@
  */
 export const browserEn = {
   browser: {
-    site: {"title": "Site information", "close": "Close", "source": "Committed origin", "connection": "Connection", "certificate": "Certificate", "subject": "Issued to", "issuer": "Issuer", "route": "Effective route", "local": "Local document, not a website", "pending": "Navigating; no committed source to display", "https": "HTTPS document", "http": "HTTP, not encrypted", "rejected": "The engine rejected the TLS connection", "unavailable": "Unavailable for this document", "verified": "Verified by the native engine", "mixed": "Contains insecure content", "notExposed": "Certificate details are not exposed by this engine", "notApplicable": "Not applicable", "direct": "Direct connection", "app": "Application proxy", "custom": "Identity proxy", "blocked": "Blocked", "routePending": "Route change pending", "retry": "Retry", "reading": "Reading the active document…"},
+    site: {"rules": "Site permissions", "allow": "Allowed", "deny": "Blocked", "session": "This session", "persistent": "Remembered", "revoke": "Reset", "revokeNamed": "Reset {name}", "noRules": "No saved decisions for this site.", "rulesUnavailable": "Cannot read permissions.", "ruleChanged": "The decision changed or could not be reset. Review the current list.", "external": "External app ({scheme})", "caps": {"camera": "Camera", "microphone": "Microphone", "camera-microphone": "Camera and microphone", "geolocation": "Location", "notifications": "Notifications", "clipboard-read": "Read clipboard", "popup": "Pop-ups", "automatic-downloads": "Automatic downloads", "local-network": "Local network", "autoplay": "Autoplay", "webrtc": "WebRTC"}, "title": "Site information", "close": "Close", "source": "Committed origin", "connection": "Connection", "certificate": "Certificate", "subject": "Issued to", "issuer": "Issuer", "route": "Effective route", "local": "Local document, not a website", "pending": "Navigating; no committed source to display", "https": "HTTPS document", "http": "HTTP, not encrypted", "rejected": "The engine rejected the TLS connection", "unavailable": "Unavailable for this document", "verified": "Verified by the native engine", "mixed": "Contains insecure content", "notExposed": "Certificate details are not exposed by this engine", "notApplicable": "Not applicable", "direct": "Direct connection", "app": "Application proxy", "custom": "Identity proxy", "blocked": "Blocked", "routePending": "Route change pending", "retry": "Retry", "reading": "Reading the active document…"},
     identityCopyTitle: "Copy from the current identity (optional)",
     identityCopy_search: "Search settings",
     identityCopy_proxy: "Proxy settings",
@@ -405,6 +405,8 @@ export const browserEn = {
     noticeLabel: "Browser notification",
     noticeDismiss: "Dismiss",
     popupOnce: "Allow once",
+    popupSession: "Allow this session",
+    popupAlwaysDeny: "Always block",
     popupAlways: "Always allow",
     popupDeny: "Block",
     protocolOpen: "Open app",

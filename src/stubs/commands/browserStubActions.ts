@@ -1,3 +1,4 @@
+import {previewSiteChoice} from "./browserStubSites";
 import { requestStubRoute, answerStubRoute } from "./browserStubDownloadRoute";
 import { applyStubDownloadChoice } from "./browserStubDownloadChoices";
 import { downloadActionOwner } from "./browserStubDownloadOwners";
@@ -117,11 +118,9 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
         throw browserError("STALE_OWNER", false);
       }
       delete state.popupRequests![action.request];
-      if (action.decision === "always") {
-        state.popupSites = [...new Set([...(state.popupSites ?? []), prompt.origin])];
-      }
+      if (action.decision === "always"||action.decision==="session"||action.decision==="always-deny")previewSiteChoice(state,prompt.origin,action.decision);
       saveState(state);
-      if (action.decision === "deny") return ok();
+      if (action.decision === "deny"||action.decision==="always-deny") return ok();
       return applyAction(state, lease, { type: "create", url: prompt.origin + "/b" }, requestId);
     }
     case "create": {

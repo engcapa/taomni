@@ -274,6 +274,8 @@
 - `[data-testid="browser-site-connection"]` — display — F-BROWSER-1.browser-site-connection
 - `[data-testid="browser-site-certificate"]` — display — F-BROWSER-1.browser-site-certificate
 - `[data-testid="browser-site-route"]` — display — F-BROWSER-1.browser-site-route
+- `[data-testid="browser-site-rules"]` — display — F-BROWSER-1.browser-site-rules
+- `[data-testid="browser-site-rule-revoke"]` — interactive — F-BROWSER-1.browser-site-rule-revoke
 - `[data-testid="browser-site-retry"]` — interactive — F-BROWSER-1.browser-site-retry
 - `[data-testid="browser-site-close"]` — interactive — F-BROWSER-1.browser-site-close
 - `[data-testid="browser-module-permissions"]` — interactive — F-BROWSER-1.browser-module-permissions
@@ -479,6 +481,8 @@
 - `[data-testid="browser-error-home"]` — interactive [optional] — F-BROWSER-1.browser-error-home
 - `[data-testid="browser-error-open-system"]` — interactive [optional] — F-BROWSER-1.browser-error-open-system
 - `[data-testid="browser-popup-once"]` — interactive — F-BROWSER-1.browser-popup-once
+- `[data-testid="browser-popup-session"]` — interactive — F-BROWSER-1.browser-popup-session
+- `[data-testid="browser-popup-deny-always"]` — interactive — F-BROWSER-1.browser-popup-deny-always
 - `[data-testid="browser-popup-always"]` — interactive — F-BROWSER-1.browser-popup-always
 - `[data-testid="browser-popup-remove"]` — interactive — F-BROWSER-1.browser-popup-remove
 - `[data-testid="browser-notice-dismiss"]` — interactive [optional] — F-BROWSER-1.browser-notice-dismiss

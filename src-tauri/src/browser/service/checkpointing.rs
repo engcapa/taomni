@@ -78,6 +78,7 @@ impl BrowserService {
             }
             inner.generation = new_generation.to_string();
             inner.open_requests.clear();
+            inner.site_rules=Default::default();
             inner.session.invalidate();
             inner.identity.clear_bindings();
             inner.session.groups.clear();

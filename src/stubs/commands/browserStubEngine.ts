@@ -1,3 +1,4 @@
+import {previewSiteRows} from "./browserStubSites";
 import { downloadOwner, pruneDownloadOwners, setDownloadOwner, windowDownloads } from "./browserStubDownloadOwners";
 /**
  * Browser-mode stub engine: simulated navigation, page side effects and
@@ -276,7 +277,8 @@ function schedulePageSideEffects(label: string, tabId: string, navId: number, ur
       if (!located || located.tab.navId !== navId) return;
       const request = nextId(state, "popup");
       const origin = scenarioOriginOf();
-      if (state.popupSites?.includes(origin)) {
+      const answer=previewSiteRows(state,origin).rows[0]; if(answer&&!answer.allow)return;
+      if (answer?.allow) {
         const target = createTab(state, {});
         appendTab(located.group, target);
         located.group.activeTabId = target.id;

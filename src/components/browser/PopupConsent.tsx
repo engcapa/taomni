@@ -3,7 +3,7 @@ import { useT } from "../../lib/i18n";
 import { runBrowserAction, useBrowserStore, type BrowserNoticeItem } from "../../stores/browserStore";
 import { Button } from "../ui/Button";
 
-type Decision = "once" | "always" | "deny";
+type Decision = "once" | "session" | "always" | "deny" | "always-deny";
 
 export function PopupConsent({ notice }: { notice: BrowserNoticeItem }) {
   const t = useT();
@@ -46,8 +46,10 @@ export function PopupConsent({ notice }: { notice: BrowserNoticeItem }) {
           {failed ? t("browser.noticeDismiss") : t("browser.popupDeny")}
         </Button>
         {!failed && !protocol && (
+          <><Button data-testid="browser-popup-deny-always" busy={busy==="always-deny"} disabled={!!busy} onClick={()=>void answer("always-deny")}>{t("browser.popupAlwaysDeny")}</Button>
+          <Button data-testid="browser-popup-session" busy={busy==="session"} disabled={!!busy} onClick={()=>void answer("session")}>{t("browser.popupSession")}</Button>
           <Button data-testid="browser-popup-always" busy={busy === "always"} disabled={!!busy}
-            onClick={() => void answer("always")}>{t("browser.popupAlways")}</Button>
+            onClick={() => void answer("always")}>{t("browser.popupAlways")}</Button></>
         )}
         {!failed && (
           <Button data-testid="browser-popup-once" busy={busy === "once"} disabled={!!busy}

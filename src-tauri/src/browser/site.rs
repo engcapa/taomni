@@ -47,6 +47,7 @@ pub(crate) struct SiteInfo {
     pub route_state: &'static str,
     pub egress: Option<String>,
     pub private: bool,
+    pub rules: Option<super::site_rules::SiteRules>,
 }
 #[derive(Clone, PartialEq, Eq)]
 struct Document {
@@ -181,7 +182,12 @@ impl BrowserService {
             RouteState::Pending => ("pending", None),
             _ => ("unavailable", None),
         };
+        let rules = frozen
+            .origin
+            .as_deref()
+            .and_then(|origin| self.site_rule_rows(&i, origin).ok());
         Ok(SiteInfo {
+            rules,
             tab_id: tab.into(),
             nav_id: nav,
             origin: frozen.origin,
@@ -191,5 +197,33 @@ impl BrowserService {
             egress,
             private: self.paths.private_browser(),
         })
+    }
+}
+
+impl BrowserService {
+    /// Revocation can only target a capability of the current committed page;
+    /// neither an origin nor a storage partition comes from the renderer.
+    pub(crate) fn site_revoke(
+        &self,
+        caller: &str,
+        lease: &str,
+        epoch: u64,
+        tab: &str,
+        nav: u64,
+        revision: u64,
+        capability: taomni_browser_routing::site_permissions::Capability,
+    ) -> Result<(), BrowserError> {
+        let mut i = self.lock();
+        super::session_ops::ensure_not_vault_locked(&i)?;
+        let doc = document(&i, caller, lease, epoch, tab, nav)?;
+        let origin = doc
+            .origin
+            .ok_or_else(|| BrowserError::stale_owner("site-navigation"))?;
+        if i.site_rules.revision() != revision {
+            return Err(BrowserError::stale_owner("site-rule-changed"));
+        }
+        let key = taomni_browser_routing::site_permissions::Key::at(&origin, capability)
+            .map_err(BrowserError::policy_denied)?;
+        self.forget_site_rule(&mut i, &key)
     }
 }

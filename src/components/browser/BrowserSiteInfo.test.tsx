@@ -4,10 +4,10 @@ import {BrowserSiteInfo} from "./BrowserSiteInfo";
 import {useBrowserStore} from "../../stores/browserStore";
 import type {BrowserTab} from "../../lib/ipc/browser";
 import type {SiteInfo} from "../../lib/ipc/browserSite";
-const read=vi.hoisted(()=>vi.fn());vi.mock("../../lib/ipc/browserSite",()=>({browserSiteInfo:read}));
+const {read,revoke}=vi.hoisted(()=>({read:vi.fn(),revoke:vi.fn()}));vi.mock("../../lib/ipc/browserSite",()=>({browserSiteInfo:read,browserSiteRevoke:revoke}));
 const tab:BrowserTab={id:"tab-1",kind:"web",order:0,pinned:false,title:"A",committedUrl:"https://site.example/a?hidden=1",pendingUrl:null,navId:8,phase:"ready",canGoBack:false,canGoForward:false,zoom:1};
-const info:SiteInfo={tabId:tab.id,navId:8,origin:"https://site.example",state:"https",certificate:{status:"not-exposed",issuer:null,subject:null},routeState:"pending",egress:null,private:false};
-beforeEach(()=>{read.mockReset();useBrowserStore.setState({leaseId:"lease-a",epoch:3});});afterEach(cleanup);
+const info:SiteInfo={tabId:tab.id,navId:8,origin:"https://site.example",state:"https",certificate:{status:"not-exposed",issuer:null,subject:null},routeState:"pending",egress:null,private:false,rules:{rows:[],revision:0}};
+beforeEach(()=>{read.mockReset();revoke.mockReset();useBrowserStore.setState({leaseId:"lease-a",epoch:3});});afterEach(cleanup);
 it("reads on user interaction, reports only the returned origin and never infers a valid certificate from https",async()=>{
  read.mockResolvedValue(info);render(<BrowserSiteInfo tab={tab}/>);expect(read).not.toHaveBeenCalled();fireEvent.click(screen.getByTestId("browser-site-info"));
  await waitFor(()=>expect(screen.getByTestId("browser-site-origin").textContent).toBe("https://site.example"));expect(read).toHaveBeenCalledWith("lease-a",3,"tab-1",8);expect(screen.getByTestId("browser-site-dialog")).not.toHaveTextContent("hidden=1");expect(screen.getByTestId("browser-site-certificate").textContent).not.toMatch(/verified by|已由原生引擎验证/i);fireEvent.click(screen.getByTestId("browser-site-close"));expect(screen.queryByTestId("browser-site-dialog")).toBeNull();
@@ -17,4 +17,10 @@ it("does not display a delayed reply after same-tab navigation or identity chang
 });
 it("keeps the original window on a read failure and allows a separate retry",async()=>{
  read.mockRejectedValueOnce(new Error("stale lease")).mockResolvedValueOnce({...info,certificate:{status:"verified",issuer:"Fixture issuer",subject:"Fixture leaf"}});render(<BrowserSiteInfo tab={tab}/>);fireEvent.click(screen.getByTestId("browser-site-info"));fireEvent.click(await screen.findByTestId("browser-site-retry"));expect(await screen.findByText("Fixture issuer")).toBeVisible();expect(read).toHaveBeenCalledTimes(2);
+});
+
+it("revokes only the displayed capability using the unchanged live lease, navigation and rule revision",async()=>{
+ read.mockResolvedValueOnce({...info,rules:{revision:17,rows:[{capability:"popup",allow:false,duration:"persistent"}]}}).mockResolvedValue(info);revoke.mockResolvedValue(undefined);
+ render(<BrowserSiteInfo tab={tab}/>);fireEvent.click(screen.getByTestId("browser-site-info"));fireEvent.click(await screen.findByTestId("browser-site-rule-revoke"));
+ await waitFor(()=>expect(screen.getByTestId("browser-site-rules")).toHaveAttribute("data-rule-count","0"));expect(revoke).toHaveBeenCalledExactlyOnceWith("lease-a",3,"tab-1",8,17,"popup");
 });

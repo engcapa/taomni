@@ -5,7 +5,7 @@ import type { BrowserLocaleShape } from "./browserEnLocale";
 
 export const browserZhCN: BrowserLocaleShape = {
   browser: {
-    site: {"title": "站点信息", "close": "关闭", "source": "已提交的来源", "connection": "连接", "certificate": "证书", "subject": "颁发给", "issuer": "颁发者", "route": "实际出口", "local": "本地文档，不是网站", "pending": "正在导航，尚无可展示的已提交来源", "https": "HTTPS 页面", "http": "HTTP，未加密", "rejected": "引擎已拒绝 TLS 连接", "unavailable": "此文档的信息不可用", "verified": "已由原生引擎验证", "mixed": "含未加密内容", "notExposed": "此引擎未提供证书详情", "notApplicable": "不适用", "direct": "直连", "app": "应用代理", "custom": "身份代理", "blocked": "已阻止", "routePending": "正在切换出口", "retry": "重试", "reading": "正在读取当前文档…"},
+    site: {"rules": "网站权限", "allow": "允许", "deny": "拒绝", "session": "本次会话", "persistent": "已记住", "revoke": "重置", "revokeNamed": "重置{name}", "noRules": "此站点没有已保存的决定。", "rulesUnavailable": "无法读取站点权限。", "ruleChanged": "该决定已改变或重置失败，请检查当前列表。", "external": "外部应用（{scheme}）", "caps": {"camera": "摄像头", "microphone": "麦克风", "camera-microphone": "摄像头和麦克风", "geolocation": "位置", "notifications": "通知", "clipboard-read": "读取剪贴板", "popup": "弹窗", "automatic-downloads": "自动下载", "local-network": "本地网络", "autoplay": "自动播放", "webrtc": "WebRTC"}, "title": "站点信息", "close": "关闭", "source": "已提交的来源", "connection": "连接", "certificate": "证书", "subject": "颁发给", "issuer": "颁发者", "route": "实际出口", "local": "本地文档，不是网站", "pending": "正在导航，尚无可展示的已提交来源", "https": "HTTPS 页面", "http": "HTTP，未加密", "rejected": "引擎已拒绝 TLS 连接", "unavailable": "此文档的信息不可用", "verified": "已由原生引擎验证", "mixed": "含未加密内容", "notExposed": "此引擎未提供证书详情", "notApplicable": "不适用", "direct": "直连", "app": "应用代理", "custom": "身份代理", "blocked": "已阻止", "routePending": "正在切换出口", "retry": "重试", "reading": "正在读取当前文档…"},
     identityCopyTitle: "从当前身份复制（可选）",
     identityCopy_search: "搜索设置",
     identityCopy_proxy: "代理配置",
@@ -406,6 +406,8 @@ export const browserZhCN: BrowserLocaleShape = {
     noticeLabel: "浏览器通知",
     noticeDismiss: "忽略",
     popupOnce: "允许一次",
+    popupSession: "本次会话允许",
+    popupAlwaysDeny: "始终拒绝",
     popupAlways: "始终允许",
     popupDeny: "阻止",
     protocolOpen: "打开应用",

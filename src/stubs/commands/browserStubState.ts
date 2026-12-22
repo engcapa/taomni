@@ -91,7 +91,7 @@ export interface StubPendingDecision {
 const scopeFields = [
   "showCompleted", "addressDrafts", "groups", "tabHistory", "closedStack", "pendingRestore", "downloads", "offers", "decisions",
   "offerMeta", "downloadOwners", "bookmarks", "history", "preferences", "grants",
-  "pendingOpenRequests", "placeholderTabs", "routeRevision", "routeQuotes", "popupSites", "popupRequests",
+  "pendingOpenRequests", "placeholderTabs", "routeRevision", "routeQuotes", "popupSites", "popupDenied","sitePermissionRevision", "popupRequests",
 ] as const;
 type StubScope = Pick<BrowserStubState, (typeof scopeFields)[number]>;
 
@@ -109,6 +109,7 @@ export interface BrowserStubState {
   routeRevision?: number;
   routeQuotes?: Record<string,{revision:number;op:"resume"|"retry";until:number}>;
   popupSites?: string[];
+  popupDenied?:string[]; sitePermissionRevision?:number;
   popupRequests?: Record<string, { source: string; navId: number; origin: string }>;
   revision: number;
   epochCounter: number;
