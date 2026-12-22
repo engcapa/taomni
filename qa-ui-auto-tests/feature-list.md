@@ -21479,6 +21479,8 @@ TC-TAOFFICE-114 通过 WordCraft 命令检索应用标题 1 和标题 2，核对
 
 三端原生下载的单次响应保存与非重放回归由 `TC-BROWSER-036` 覆盖：独立测试站计数验证公开 GET、一次性 GET、POST 和认证下载，真实保存路径校验文件大小和 SHA-256。原有下载选择保持，下载任务明确说明原生响应不支持暂停/续传。保留 TC-BROWSER-007、013 的原有断言；TC-BROWSER-013 的 managed GET/续传部分暂待完整重定向链证据恢复，TC-BROWSER-036 尚待托管原生执行。
 
+TC-BROWSER-007 also checks that a second window receives no download tasks from the first; the owner can still see its saved file. Runtime browser/native evidence is pending.
+
 <!-- feature
 id: F-BROWSER-1
 title: Built-in Browser, Local HTML and Web Link Routing

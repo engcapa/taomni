@@ -1,3 +1,4 @@
+import { transferDownloadOwners } from "./browserStubDownloadOwners";
 /**
  * R02/R05 browser-mode stub protocol: two-phase close guards, leave probes and
  * transfer prepare/confirm/abort. Kept separate from `browserStubActions.ts` so
@@ -375,6 +376,10 @@ export function performStubTransfer(
         throw browserError("UNAVAILABLE", true, "popup-blocked");
       }
     }
+    if (label !== "main" && !state.groups[label]) {
+      transferDownloadOwners(state, label, targetLabel);
+      saveState(state);
+    }
     if (state.groups[label]) emitSnapshot(state, label);
     else emitEmptySnapshot(state, label, group.id);
     return { transferId, windowLabel: targetLabel, groupId: targetGroup.id, windowId };
@@ -387,6 +392,7 @@ export function performStubTransfer(
   mainGroup.activeTabId = movedActive;
   if (label !== "main") {
     if (group.tabs.length === 0) {
+      transferDownloadOwners(state, label, "main");
       delete state.groups[label];
     } else {
       normalizeOrders(group);

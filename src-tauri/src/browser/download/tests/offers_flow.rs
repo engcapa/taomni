@@ -50,6 +50,9 @@ fn owners_move_with_transfer_owner_for_offers_decisions_and_tasks() {
         })
         .expect("offer delta");
     assert_eq!(offer_delta.1, "browser-1");
+    assert!(harness.manager.snapshot_for_window("main").1.is_empty());
+    assert_eq!(harness.manager.snapshot_for_window("browser-1").1, vec![offer.clone()]);
+    assert!(harness.manager.delta_belongs_to("browser-1", &offer_delta.0));
 
     // Offer + pending decision move together.
     let decision_id = harness
@@ -60,7 +63,12 @@ fn owners_move_with_transfer_owner_for_offers_decisions_and_tasks() {
         harness.manager.owner_for_decision(&decision_id).as_deref(),
         Some("browser-1")
     );
+    assert_eq!(harness.manager.snapshot_for_window("main").2.len(), 0);
     assert_eq!(harness.manager.transfer_owner("browser-1", "main"), 2);
+    assert!(!harness.manager.delta_belongs_to("browser-1", &offer_delta.0));
+    assert!(harness.manager.delta_belongs_to("main", &offer_delta.0));
+    assert_eq!(harness.manager.snapshot_for_window("main").2.len(), 1);
+    assert!(harness.manager.snapshot_for_window("browser-1").1.is_empty());
     assert_eq!(
         harness.manager.owner_for_offer(&offer.offer_id).as_deref(),
         Some("main")
@@ -95,6 +103,8 @@ fn owners_move_with_transfer_owner_for_offers_decisions_and_tasks() {
     );
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(task.id, task_id);
+    assert!(harness.manager.snapshot_for_window("main").0.is_empty());
+    assert_eq!(harness.manager.snapshot_for_window("browser-2").0[0].id, task_id);
     // Every delta after the move went to browser-2.
     harness.clear_events();
     assert_eq!(harness.manager.transfer_owner("browser-2", "browser-9"), 1);

@@ -193,8 +193,8 @@ impl BrowserService {
         action: &str,
         task_id: &str,
     ) -> Result<BrowserApplyResult, BrowserError> {
-        let _ = ctx;
         let manager = require_download(download)?;
+        Self::ensure_owner(manager.owner_for_task(task_id), &ctx.window, "task-owner")?;
         match action {
             "pause" => manager.pause(task_id)?,
             "resume" => manager.resume(task_id)?,
@@ -219,8 +219,8 @@ impl BrowserService {
         download: Option<&Arc<DownloadManager>>,
         task_id: &str,
     ) -> Result<BrowserApplyResult, BrowserError> {
-        let _ = ctx;
         let manager = require_download(download)?;
+        Self::ensure_owner(manager.owner_for_task(task_id), &ctx.window, "task-owner")?;
         let Some(app) = app else {
             return Err(BrowserError::unavailable("app-unavailable"));
         };

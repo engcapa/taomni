@@ -1,3 +1,4 @@
+import { downloadActionOwner, setDownloadOwner } from "./browserStubDownloadOwners";
 /**
  * Browser-mode stub action handlers (`browser_apply` switch). Browser preview
  * only; see `browserStubEngine.ts` for navigation/download simulation.
@@ -96,6 +97,9 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     group.activeTabId = tabId;
   };
 
+  const downloadWindow = downloadActionOwner(state, action);
+  if (downloadWindow && downloadWindow !== label) throw browserError("STALE_OWNER", true,
+    "offerId" in action ? "offer-owner" : "decisionId" in action ? "decision-owner" : "task-owner");
   switch (action.type) {
     case "layout": {
       browserQa.layouts.push({ windowLabel: label, rect: action.rect, visible: action.visible, layoutSeq: action.layoutSeq, ts: Date.now() });
@@ -513,6 +517,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
           fileName: action.path.split(/[\\/]/).pop() || offer.suggestedName,
           targetPath: action.path,
         };
+        setDownloadOwner(state, decision.decisionId, label);
         state.decisions.push(decision);
         saveState(state);
         emitDownloadDelta(state, { decision: { ...decision } });

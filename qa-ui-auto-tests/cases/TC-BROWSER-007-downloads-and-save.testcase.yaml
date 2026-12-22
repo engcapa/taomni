@@ -90,9 +90,36 @@ steps:
     equal: 1
 - screenshot: browser-download-panel.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-phase="blank"]'
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- click: '[data-testid="browser-tab-menu-move-detached"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-downloads-empty"]'
+- assert_count: {selector: '[data-testid="browser-download-task"]', equal: 0}
+- switch_window:
+    selector: '[data-testid="browser-workspace"]'
+    timeout_sec: 30
+- click: '[data-testid="browser-downloads"]'
+- assert_text: {selector: '[data-testid="browser-download-task"][data-state="completed"]', contains: download-qa.bin}
+- assert_no_runtime_errors: null
 verification:
   review: pending
   requirements:
+  - id: V-03-owner-snapshot
+    requirement: A separate mounted browser window sees no task filename, save path or pending prompt owned by the main window. The owner retains its completed task.
+    ui_standard: [UI-FBK-04, UI-DLG-07]
+    actions: [37, 39, 40, 41, 42, 45, 46]
+    checkpoints:
+    - step: 44
+      expectation: A newly opened second window shows the empty downloads panel with zero tasks.
+    - step: 47
+      expectation: The main window still owns and displays the original finished file when its panel reopens.
+    results: [44, 47]
   - id: R1
     ui_standard:
     - UI-DLG-07

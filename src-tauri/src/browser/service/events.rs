@@ -173,7 +173,7 @@ impl BrowserService {
             )
         };
         let (downloads, offers, decisions) = match download {
-            Some(manager) => manager.snapshot(),
+            Some(manager) => manager.snapshot_for_window(window),
             None => (Vec::new(), Vec::new(), Vec::new()),
         };
         Some(BrowserSnapshot {
@@ -425,20 +425,14 @@ impl BrowserService {
         };
         let change = {
             let inner = self.lock();
-            if inner.down {
+            if inner.down || !inner.download.as_ref().is_some_and(|manager| manager.delta_belongs_to(owner, &delta)) {
                 return;
             }
-            let group_id = inner
-                .session
-                .active_lease_for(owner)
-                .map(|lease| lease.group_id.clone())
-                .or_else(|| {
-                    inner
-                        .session
-                        .group_for_window(owner)
-                        .map(|group| group.id.clone())
-                })
-                .unwrap_or_default();
+            let Some(lease) = inner.session.active_lease_for(owner) else {
+                // An unmounted owner reads its current projection on remount.
+                return;
+            };
+            let group_id = lease.group_id.clone();
             BrowserChange {
                 epoch: inner.session.epoch,
                 group_id,

@@ -392,6 +392,7 @@ fn download_offer_owner_binding_and_cancel_choose() {
     // A second (detached) window cannot act on the main window's offer.
     let detached = h.open("browser-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "mount-det");
     let detached_lease = LeaseRef::from_mount(&detached);
+    assert!(detached.snapshot.offers.is_empty());
     let error = h.apply_err(
         "browser-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         &detached_lease,

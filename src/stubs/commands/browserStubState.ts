@@ -1,3 +1,4 @@
+import { downloadDeltaOwner, windowDownloads } from "./browserStubDownloadOwners";
 /**
  * Shared state, QA observation and event helpers for the browser-mode stub.
  *
@@ -101,6 +102,7 @@ export interface BrowserStubState {
   offers: BrowserDownloadOffer[];
   decisions: BrowserDownloadDecision[];
   offerMeta: Record<string, StubOfferMeta>;
+  downloadOwners?: Record<string, string>;
   bookmarks: BrowserBookmark[];
   history: BrowserHistoryEntry[];
   preferences: BrowserPreferences;
@@ -463,9 +465,7 @@ export function snapshotFor(state: BrowserStubState, label: string): BrowserSnap
     revision: state.revision,
     group: copy,
     pendingRestore: label === "main" ? state.pendingRestore : null,
-    downloads: state.downloads.map((task) => ({ ...task })),
-    offers: state.offers.map((offer) => ({ ...offer })),
-    decisions: state.decisions.map((decision) => ({ ...decision })),
+    ...windowDownloads(state, label),
   };
 }
 
@@ -496,10 +496,10 @@ export function emitTab(state: BrowserStubState, label: string, tab: BrowserTab)
 }
 
 export function emitDownloadDelta(state: BrowserStubState, delta: BrowserDownloadDelta): void {
-  for (const label of Object.keys(state.leases)) {
-    const change = baseChange(state, label, { kind: "download", delta });
-    if (change) void emitTo(label, BROWSER_CHANGE_EVENT, change);
-  }
+  const label = downloadDeltaOwner(state, delta);
+  if (!label) return;
+  const change = baseChange(state, label, { kind: "download", delta });
+  if (change) void emitTo(label, BROWSER_CHANGE_EVENT, change);
 }
 
 export function emitFindDelta(state: BrowserStubState, label: string, delta: BrowserFindDelta): void {

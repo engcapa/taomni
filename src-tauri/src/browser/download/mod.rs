@@ -23,6 +23,7 @@ mod http;
 mod journal;
 pub(super) mod observation;
 mod offer_gc;
+mod ownership;
 mod offers;
 pub(crate) mod origin;
 mod plan;

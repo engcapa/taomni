@@ -1,3 +1,4 @@
+import { downloadOwner, pruneDownloadOwners, setDownloadOwner, windowDownloads } from "./browserStubDownloadOwners";
 /**
  * Browser-mode stub engine: simulated navigation, page side effects and
  * download task progression. Browser preview only — never native evidence.
@@ -318,10 +319,12 @@ export function pruneOffers(state: BrowserStubState): boolean {
   return true;
 }
 
-export function offerDownload(state: BrowserStubState, _label: string, tabId: string | undefined, url: string): void {
+export function offerDownload(state: BrowserStubState, label: string, tabId: string | undefined, url: string): void {
   const sc = scenario();
   const download = sc.download ?? { name: "browser-qa.bin", size: 8192 };
+  pruneDownloadOwners(state);
   const offerId = nextId(state, "offer");
+  setDownloadOwner(state, offerId, label);
   state.offers.push({
     offerId,
     tabId,
@@ -374,6 +377,7 @@ export function startDownloadTask(state: BrowserStubState, offerId: string, path
     updatedAt: now,
     version: 1,
   };
+  setDownloadOwner(state, task.id, downloadOwner(state, offerId));
   state.downloads.unshift(task);
   state.offers = state.offers.filter((item) => item.offerId !== offerId);
   state.decisions = state.decisions.filter((item) => item.offerId !== offerId);
@@ -516,9 +520,7 @@ export function emitEmptySnapshot(state: BrowserStubState, label: string, groupI
       revision: state.revision,
       group: { id: groupId, windowLabel: label, activeTabId: null, tabs: [] },
       pendingRestore: label === "main" ? state.pendingRestore : null,
-      downloads: state.downloads,
-      offers: state.offers,
-      decisions: state.decisions,
+      ...windowDownloads(state, label),
     },
   };
   void emitTo(label, BROWSER_CHANGE_EVENT, change);
