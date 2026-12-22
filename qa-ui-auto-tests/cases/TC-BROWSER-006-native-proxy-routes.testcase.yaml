@@ -628,3 +628,7 @@ verification:
   - check: "Use a disposable profile and the normal controlled stream fixture. Keep one active stream, close another, change route, and retry. Confirm the surviving active transfer is not timed out merely because it is one-way; after route retirement counters settle and the normal next request can obtain capacity. Inspect only counters and timings."
     method: manual
     reason: "Small unit budgets confirm resource accounting, but actual WebKit socket lifetime must be observed on an isolated installation."
+
+  - check: "Using only this run's selected proxy and fixtures, submit a normal form twice as two independent actions, load another allowed page, and use the normal WebSocket stream. Compare method, normalized target, body length and response attribution for each action; a retired route does not supply credentials or replay the previous request. Do not collect header values or form contents."
+    method: manual
+    reason: "Framing units cover controlled streams; native engine connection caching and route attribution must be observed separately."

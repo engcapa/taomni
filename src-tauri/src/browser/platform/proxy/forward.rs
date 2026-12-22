@@ -1,5 +1,5 @@
 //! Client-facing side of the loopback proxy: request head parsing, auth
-//! challenge, CONNECT/plain-HTTP dispatch and transparent byte relay.
+//! challenge, native CONNECT tunnel and one framed, authorized plain-HTTP exchange.
 
 use super::upstream::{connect_upstream, http_open_tunnel, socks5_open_tunnel};
 use super::{
@@ -12,71 +12,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
 use url::Url;
-
-struct RequestHead {
-    method: String,
-    target: String,
-    version: String,
-    headers: Vec<(String, String)>,
-}
-
-fn parse_head(head: &[u8]) -> Option<RequestHead> {
-    let text = String::from_utf8_lossy(head);
-    let mut lines = text.split('\n').map(|line| line.trim_end_matches('\r'));
-    let first = lines.next()?;
-    let mut parts = first.split_whitespace();
-    let method = parts.next()?.to_string();
-    let target = parts.next()?.to_string();
-    let version = parts.next().unwrap_or("HTTP/1.1").to_string();
-    let mut headers = Vec::new();
-    for line in lines {
-        if line.is_empty() {
-            continue;
-        }
-        if let Some((name, value)) = line.split_once(':') {
-            let name = name.trim();
-            if name.is_empty() {
-                continue;
-            }
-            headers.push((name.to_string(), value.trim().to_string()));
-        }
-    }
-    Some(RequestHead {
-        method,
-        target,
-        version,
-        headers,
-    })
-}
-
-fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    headers
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.as_str())
-}
-
-fn rewrite_head(first_line: &str, headers: &[(String, String)]) -> Vec<u8> {
-    let mut out = String::new();
-    out.push_str(first_line);
-    out.push_str("\r\n");
-    for (name, value) in headers {
-        out.push_str(name);
-        out.push_str(": ");
-        out.push_str(value);
-        out.push_str("\r\n");
-    }
-    out.push_str("\r\n");
-    out.into_bytes()
-}
-
-fn strip_headers(headers: &[(String, String)], names: &[&str]) -> Vec<(String, String)> {
-    headers
-        .iter()
-        .filter(|(name, _)| !names.iter().any(|drop| name.eq_ignore_ascii_case(drop)))
-        .cloned()
-        .collect()
-}
 
 async fn respond(stream: &mut TcpStream, status: &str, extra: &[(&str, &str)]) {
     let mut text = format!("HTTP/1.1 {status}\r\n");
@@ -171,9 +106,14 @@ pub(super) struct PlainTarget {
     pub(super) host: String,
     pub(super) port: u16,
     pub(super) path_and_query: String,
+    pub(super) absolute: String,
+    pub(super) authority: String,
 }
 
 pub(super) fn parse_plain_target(target: &str) -> Option<PlainTarget> {
+    if target.contains(['\\', '#']) || target.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
     let url = Url::parse(target).ok()?;
     if url.scheme() != "http" {
         return None;
@@ -198,6 +138,8 @@ pub(super) fn parse_plain_target(target: &str) -> Option<PlainTarget> {
         host,
         port,
         path_and_query,
+        absolute: url.as_str().to_string(),
+        authority: url[url::Position::BeforeHost..url::Position::AfterPort].to_string(),
     })
 }
 
@@ -206,7 +148,7 @@ pub(super) fn parse_plain_target(target: &str) -> Option<PlainTarget> {
 /// A bare host without an explicit port is rejected.
 pub(super) fn parse_connect_target(target: &str) -> Option<(String, u16)> {
     if target.contains("://")
-        || target.contains('/')
+        || target.contains(['/', '\\'])
         || target.contains('?')
         || target.contains('#')
         || target.contains('@')
@@ -294,20 +236,22 @@ pub(super) async fn handle_client(
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
-    let Some(parsed) = parse_head(&head) else {
+    let Some(parsed) = taomni_browser_http1::read_admission(&head) else {
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
     // Every request must carry this forwarder's random token; otherwise answer
     // the standard 407 challenge so WebKit can supply it via `authenticate`.
-    let authorized = header_value(&parsed.headers, "proxy-authorization")
+    let authorized = parsed
+        .proxy_authorization
+        .as_deref()
         .is_some_and(|value| token.matches_basic(value));
     if !authorized {
         respond_407(&mut client).await;
         return Ok(());
     }
 
-    if parsed.method.eq_ignore_ascii_case("CONNECT") {
+    if parsed.method == "CONNECT" {
         let Some((host, port)) = parse_connect_target(&parsed.target) else {
             respond(&mut client, "400 Bad Request", &[]).await;
             return Ok(());
@@ -317,16 +261,19 @@ pub(super) async fn handle_client(
             return Ok(());
         }
         let (mut upstream_stream, upstream_leftover) = match upstream.kind {
-            UpstreamKind::Http => match http_open_tunnel(&upstream, &parsed.target).await {
-                Ok(pair) => pair,
-                Err(_) => {
-                    // Fail closed by closing the client connection without an
-                    // HTTP response: WebKit then reports load-failed and the
-                    // trusted browser error view (PROXY_FAILED) is shown rather
-                    // than a bare proxy 502 page.
-                    return Ok(());
+            UpstreamKind::Http => {
+                match http_open_tunnel(&upstream, &format!("{}:{port}", host_for_url(&host))).await
+                {
+                    Ok(pair) => pair,
+                    Err(_) => {
+                        // Fail closed by closing the client connection without an
+                        // HTTP response: WebKit then reports load-failed and the
+                        // trusted browser error view (PROXY_FAILED) is shown rather
+                        // than a bare proxy 502 page.
+                        return Ok(());
+                    }
                 }
-            },
+            }
             UpstreamKind::Socks5 => match socks5_open_tunnel(&upstream, &host, port).await {
                 Ok(stream) => (stream, Vec::new()),
                 Err(_) => {
@@ -335,26 +282,30 @@ pub(super) async fn handle_client(
                 }
             },
         };
-        if tokio::time::timeout(
-            HEAD_TIMEOUT,
-            client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n"),
-        )
-        .await
-        .is_err()
-        {
+        if !matches!(
+            tokio::time::timeout(
+                HEAD_TIMEOUT,
+                client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n"),
+            )
+            .await,
+            Ok(Ok(()))
+        ) {
             return Ok(());
         }
         if !client_leftover.is_empty()
-            && tokio::time::timeout(HEAD_TIMEOUT, upstream_stream.write_all(&client_leftover))
-                .await
-                .is_err()
+            && !matches!(
+                tokio::time::timeout(HEAD_TIMEOUT, upstream_stream.write_all(&client_leftover))
+                    .await,
+                Ok(Ok(()))
+            )
         {
             return Ok(());
         }
         if !upstream_leftover.is_empty()
-            && tokio::time::timeout(HEAD_TIMEOUT, client.write_all(&upstream_leftover))
-                .await
-                .is_err()
+            && !matches!(
+                tokio::time::timeout(HEAD_TIMEOUT, client.write_all(&upstream_leftover)).await,
+                Ok(Ok(()))
+            )
         {
             return Ok(());
         }
@@ -372,71 +323,48 @@ pub(super) async fn handle_client(
         respond(&mut client, "403 Forbidden", &[]).await;
         return Ok(());
     }
-    let upgrade = header_value(&parsed.headers, "upgrade").is_some();
-    match upstream.kind {
+    let (stream, destination, auth) = match upstream.kind {
         UpstreamKind::Http => {
-            let Ok(mut upstream_stream) = connect_upstream(&upstream).await else {
-                // Close without a response so WebKit surfaces a proxy load
-                // failure (trusted error view) instead of a 502 page.
-                return Ok(());
-            };
-            let mut headers = strip_headers(
-                &parsed.headers,
-                &["proxy-authorization", "proxy-connection"],
-            );
-            if upstream.has_credentials() {
-                headers.push((
-                    "Proxy-Authorization".into(),
-                    basic_header(&upstream.username, &upstream.password),
-                ));
-            }
-            let first_line = format!("{} {} {}", parsed.method, parsed.target, parsed.version);
-            let rewritten = rewrite_head(&first_line, &headers);
-            let mut request = Vec::with_capacity(rewritten.len() + client_leftover.len());
-            request.extend_from_slice(&rewritten);
-            request.extend_from_slice(&client_leftover);
-            if tokio::time::timeout(HEAD_TIMEOUT, upstream_stream.write_all(&request))
-                .await
-                .is_err()
-            {
-                return Ok(());
-            }
-            relay(client, upstream_stream, shutdown).await;
-        }
-        UpstreamKind::Socks5 => {
-            let Ok(mut upstream_stream) =
-                socks5_open_tunnel(&upstream, &target.host, target.port).await
-            else {
+            let Ok(stream) = connect_upstream(&upstream).await else {
                 respond(&mut client, "502 Bad Gateway", &[]).await;
                 return Ok(());
             };
-            let mut headers = strip_headers(
-                &parsed.headers,
-                &["proxy-authorization", "proxy-connection", "connection"],
-            );
-            if upgrade {
-                if let Some(connection) = header_value(&parsed.headers, "connection") {
-                    headers.push(("Connection".into(), connection.to_string()));
-                }
-            } else {
-                headers.push(("Connection".into(), "close".into()));
-            }
-            let first_line = format!(
-                "{} {} {}",
-                parsed.method, target.path_and_query, parsed.version
-            );
-            let rewritten = rewrite_head(&first_line, &headers);
-            let mut request = Vec::with_capacity(rewritten.len() + client_leftover.len());
-            request.extend_from_slice(&rewritten);
-            request.extend_from_slice(&client_leftover);
-            if tokio::time::timeout(HEAD_TIMEOUT, upstream_stream.write_all(&request))
-                .await
-                .is_err()
-            {
-                return Ok(());
-            }
-            relay(client, upstream_stream, shutdown).await;
+            let auth = upstream
+                .has_credentials()
+                .then(|| basic_header(&upstream.username, &upstream.password));
+            (stream, target.absolute, auth)
         }
+        UpstreamKind::Socks5 => {
+            let Ok(stream) = socks5_open_tunnel(&upstream, &target.host, target.port).await else {
+                respond(&mut client, "502 Bad Gateway", &[]).await;
+                return Ok(());
+            };
+            (stream, target.path_and_query, None)
+        }
+    };
+    let mut prefix = head;
+    prefix.extend_from_slice(&client_leftover);
+    let activity = Arc::new(super::limits::Activity::new());
+    let progress = activity.clone();
+    let route = taomni_browser_http1::Admitted {
+        method: parsed.method,
+        submitted_target: parsed.target,
+        canonical_destination: destination,
+        canonical_authority: target.authority,
+        upstream_proxy_auth: auth,
+    };
+    let exchange = taomni_browser_http1::exchange(
+        client,
+        stream,
+        prefix,
+        route,
+        Arc::new(move || progress.touch()),
+    );
+    let mut cancelled = shutdown;
+    tokio::select! {
+        biased;
+        _ = cancelled.changed()=> Ok(()),
+        _ = activity.idle()=> Ok(()),
+        result = exchange=> result,
     }
-    Ok(())
 }

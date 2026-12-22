@@ -1,0 +1,17 @@
+[package]
+name = "taomni-browser-http1"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "MIT"
+description = "A single authorized HTTP/1 exchange for Taomni's native browser forwarder"
+
+[dependencies]
+bytes = "1"
+http-body-util = "0.1"
+hyper = {version = "1", features = ["http1", "server", "client"]}
+hyper-util = {version = "0.1", features = ["tokio"]}
+tokio = {version = "1", features = ["io-util", "macros", "rt", "sync", "time"]}
+httparse = "1"
+tungstenite = {version = "0.29", default-features = false, features = ["handshake"]}

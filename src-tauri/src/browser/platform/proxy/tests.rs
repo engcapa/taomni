@@ -551,6 +551,11 @@ fn target_parsing_and_token_matching_are_strict() {
     assert_eq!(plain.host, "example.test");
     assert_eq!(plain.port, 8080);
     assert_eq!(plain.path_and_query, "/a?b=1");
+    assert_eq!(plain.authority, "example.test:8080");
+    let normalized = parse_plain_target("http://EXAMPLE.test:80/project/../report?q=1").unwrap();
+    assert_eq!(normalized.absolute, "http://example.test/report?q=1");
+    assert_eq!(normalized.authority, "example.test");
+    assert_eq!(normalized.path_and_query, "/report?q=1");
     assert!(parse_plain_target("https://example.test/").is_none());
     assert!(parse_plain_target("http://user:pass@example.test/").is_none());
     assert!(parse_plain_target("/relative").is_none());
