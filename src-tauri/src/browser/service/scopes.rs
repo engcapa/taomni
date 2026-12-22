@@ -5,6 +5,8 @@ use crate::browser::identity::{self, BrowserBinding, IdentityActivateResult, Ide
 use std::collections::HashMap;
 use std::sync::RwLock;
 
+mod routing;
+pub(crate) use routing::{RouteChoice, RouteNotice};
 type Owners = Arc<RwLock<HashMap<String, String>>>;
 pub(super) struct Scope {
     id: String,
@@ -29,6 +31,7 @@ impl BrowserService {
 
 #[derive(Default)]
 struct Registry {
+    routing: routing::RoutingState,
     services: HashMap<String, Arc<BrowserService>>,
     generation: String,
     vault_locked: bool,
@@ -210,6 +213,7 @@ impl BrowserRuntime {
                 return n;
             }
             reg.generation = n.clone();
+            reg.routing = Default::default();
             self.owners
                 .write()
                 .unwrap_or_else(|e| e.into_inner())
@@ -316,8 +320,20 @@ impl BrowserRuntime {
         id: &str,
         mount: &str,
     ) -> Result<IdentityActivateResult, BrowserError> {
-        let request = identity::validate_request_id(request)?;
         let _switch = self.transition.lock().unwrap_or_else(|e| e.into_inner());
+        self.activate_locked(app, db, vault, caller, request, id, mount)
+    }
+    fn activate_locked(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Connection,
+        vault: &crate::vault::Vault,
+        caller: &str,
+        request: &str,
+        id: &str,
+        mount: &str,
+    ) -> Result<IdentityActivateResult, BrowserError> {
+        let request = identity::validate_request_id(request)?;
         let source = self.service_for(caller)?;
         let prior: BrowserBinding = {
             let i = source.lock();

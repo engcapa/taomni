@@ -11333,6 +11333,7 @@ dependencies = [
  "subtle",
  "taomni",
  "taomni-asr-models",
+ "taomni-browser-routing",
  "taomni-capture",
  "taomni-file-search",
  "taomni-file-uri",
@@ -11422,6 +11423,14 @@ dependencies = [
  "serde",
  "sha2 0.11.0",
  "tempfile",
+]
+
+[[package]]
+name = "taomni-browser-routing"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "url",
 ]
 
 [[package]]

@@ -1,3 +1,4 @@
+import { normalizeRoute } from "../../lib/browser/identityRoutes";
 /**
  * Browser-mode stub for identity list/apply/activate, decision resolution and
  * the directed `browser://identity-change` event (DEC-01 / TASK-P0).
@@ -65,6 +66,7 @@ function normalizeOptional(raw: unknown, detail: string, max: number): string | 
 function directoryOf(state: BrowserStubState): IdentityDirectorySnapshot {
   ensureStubIdentityState(state);
   return {
+    ...(state.routeRules?.length ? {rules:clone(state.routeRules)} : {}),
     identities: clone(state.identities ?? []),
     defaultId: state.defaultIdentityId ?? "",
     revision: state.identityRevision ?? 1,
@@ -87,6 +89,22 @@ function findIdentity(state: BrowserStubState, identityId: string): IdentitySumm
 function applyIdentityAction(state: BrowserStubState, action: IdentityAction): void {
   const identities = state.identities ?? [];
   switch (action.type) {
+    case "putRule": {
+      const list=state.routeRules??=[];
+      if(findIdentity(state,action.identityId).state!=="active")throw browserError("POLICY_DENIED",false,"identity-disabled");
+      const selector=normalizeRoute(action.selector);
+      if(list.some(r=>r.id!==action.ruleId&&JSON.stringify(r.selector)===JSON.stringify(selector)))throw browserError("POLICY_DENIED",false,"identity-route-duplicate");
+      const existing=action.ruleId?list.find(r=>r.id===action.ruleId):undefined;
+      if(action.ruleId&&!existing)throw browserError("STALE_OWNER",true,"identity-rule");
+      if(!existing&&list.length>=512)throw browserError("POLICY_DENIED",false,"identity-route-limit");
+      if(existing)Object.assign(existing,{selector,identityId:action.identityId});
+      else list.push({id:nextId(state,"rule"),selector,identityId:action.identityId});break;
+    }
+    case "removeRule": {
+      const list=state.routeRules??=[];const i=list.findIndex(r=>r.id===action.ruleId);
+      if(i<0)throw browserError("NOT_FOUND",false,"identity-rule");
+      list.splice(i,1);break;
+    }
     case "create": {
       const created: IdentitySummary = {
         id: nextId(state, "idn"),

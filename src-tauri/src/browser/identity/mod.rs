@@ -11,6 +11,7 @@
 mod access;
 mod capability;
 pub(crate) mod directory;
+pub(crate) mod routes;
 mod service;
 mod state;
 pub(crate) mod storage;

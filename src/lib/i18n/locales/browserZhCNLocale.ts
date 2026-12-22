@@ -5,6 +5,20 @@ import type { BrowserLocaleShape } from "./browserEnLocale";
 
 export const browserZhCN: BrowserLocaleShape = {
   browser: {
+    identityReopen: "只重新打开此网址",
+    routeRules: "链接身份规则",
+    routeOrder: "依次采用明确选择、精确主机和端口、最长子域、签名模块、默认身份。",
+    routeMatch: "匹配方式",
+    routeExact: "精确主机（可含端口）",
+    routeSubdomain: "该域名的子域",
+    routeModule: "已注册的签名模块",
+    routePattern: "主机或模块 ID",
+    routeIdentity: "打开到身份",
+    routeSave: "保存规则",
+    routeRemove: "移除规则",
+    routeFailed: "规则未保存。请检查格式、重复规则和目标身份。",
+    routeChoose: "选择打开链接的身份",
+    routeUnavailable: "{host} 匹配的身份不可用，尚未打开页面。",
     identities: "浏览器身份",
     identityUnavailable: "身份不可用",
     identityFixed: "独立窗口固定使用其原身份。",

@@ -546,8 +546,8 @@ export function defaultBrowserPreferences(): BrowserPreferences {
   };
 }
 
-export async function browserRequestOpen(request: BrowserOpenRequest): Promise<BrowserOpenResult> {
-  return invoke<BrowserOpenResult>("browser_request_open", { request });
+export async function browserRequestOpen(request: BrowserOpenRequest, options?:{explicitIdentityId?:string;moduleId?:string}): Promise<BrowserOpenResult> {
+  return invoke<BrowserOpenResult>("browser_request_open", { request, ...options });
 }
 
 export async function browserOpen(args: {

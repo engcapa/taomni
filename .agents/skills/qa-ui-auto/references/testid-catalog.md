@@ -226,6 +226,18 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="browser-identity-reopen"]` — interactive — F-BROWSER-1.browser-identity-reopen
+- `[data-testid="browser-route-choice"]` — display — F-BROWSER-1.browser-route-choice
+- `[data-testid="browser-route-cancel"]` — interactive — F-BROWSER-1.browser-route-cancel
+- `[data-testid="browser-route-target"]` — interactive — F-BROWSER-1.browser-route-target
+- `[data-testid="browser-route-rules"]` — interactive — F-BROWSER-1.browser-route-rules
+- `[data-testid="browser-route-row"]` — display — F-BROWSER-1.browser-route-row
+- `[data-testid="browser-route-remove"]` — interactive — F-BROWSER-1.browser-route-remove
+- `[data-testid="browser-route-kind"]` — interactive — F-BROWSER-1.browser-route-kind
+- `[data-testid="browser-route-pattern"]` — interactive — F-BROWSER-1.browser-route-pattern
+- `[data-testid="browser-route-identity"]` — interactive — F-BROWSER-1.browser-route-identity
+- `[data-testid="browser-route-save"]` — interactive — F-BROWSER-1.browser-route-save
+- `[data-testid="browser-route-error"]` — display — F-BROWSER-1.browser-route-error
 - `[data-testid="browser-identity"]` — interactive — F-BROWSER-1.browser-identity
 - `[data-testid="browser-identity-dialog"]` — display — F-BROWSER-1.browser-identity-dialog
 - `[data-testid="browser-identity-current"]` — interactive — F-BROWSER-1.browser-identity-current

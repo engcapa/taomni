@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, UserRound } from "lucide-react";
 import { useT } from "../../lib/i18n";
-import { useBrowserStore } from "../../stores/browserStore";
+import {browserIdentityReopen} from "../../lib/ipc/browserIdentity";
+import { selectActiveTab,useBrowserStore } from "../../stores/browserStore";
 import { Modal } from "../ui/Modal";
+import { IdentityRules } from "./BrowserIdentityRouting";
 import { Button } from "../ui/Button";
 
 /** Ids come from the Core directory, never from an address or typed path. */
@@ -10,6 +12,7 @@ export function BrowserIdentityPicker() {
   const t=useT();
   const directory=useBrowserStore(s=>s.identityDirectory);
   const binding=useBrowserStore(s=>s.identityBinding);
+  const tab=useBrowserStore(selectActiveTab);
   const pending=useBrowserStore(s=>s.identitySwitch);
   const active=directory?.identities.find(i=>i.id===binding?.context.identityId);
   const [open,setOpen]=useState(false);
@@ -42,13 +45,16 @@ export function BrowserIdentityPicker() {
       footer={<Button data-testid="browser-identity-close" disabled={busy} onClick={close}>{t("browser.cancel")}</Button>}>
       <div className="browser-dialog-form">
         <p>{t("browser.identitySeparation")}</p>
-        {directory.identities.map(i=><Button key={i.id}
+        {directory.identities.map(i=><div key={i.id}><Button
           data-testid={i.id===active?.id?"browser-identity-current":"browser-identity-option"}
           data-identity-name={i.name} aria-pressed={i.id===active?.id}
           disabled={busy||i.state!=="active"} onClick={()=>select(i.id)}>
           {i.id===active?.id&&<Check size={15} aria-hidden="true"/>}{i.name}
           {i.state!=="active"&&` (${t("browser.identityDisabled")})`}
-        </Button>)}
+        </Button>
+          {i.id!==active?.id&&tab?.kind==="web"&&tab.committedUrl&&<Button disabled={busy||i.state!=="active"} data-testid="browser-identity-reopen" data-identity-name={i.name}
+            onClick={()=>void run(async()=>{const current=useBrowserStore.getState();if(!current.leaseId)return false;await browserIdentityReopen({leaseId:current.leaseId,epoch:current.epoch,tabId:tab.id,identityId:i.id});return true},true)}>{t("browser.identityReopen")}</Button>}
+        </div>)}
         <label className="browser-dialog-field"><span>{t("browser.identityName")}</span>
           <input data-testid="browser-identity-name" maxLength={64} value={name} onChange={e=>setName(e.target.value)}/>
         </label>
@@ -56,6 +62,7 @@ export function BrowserIdentityPicker() {
           const result=await useBrowserStore.getState().applyIdentityAction({type:"create",name:name.trim()});
           return result.accepted;
         })}>{t("browser.identityCreate")}</Button>
+        <IdentityRules />
         {error&&<p role="alert" data-testid="browser-identity-error">{t("browser.identityFailed")}</p>}
       </div>
     </Modal>}

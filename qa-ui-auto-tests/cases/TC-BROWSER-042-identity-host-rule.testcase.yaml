@@ -1,0 +1,147 @@
+id: TC-BROWSER-042
+title: A saved host/port rule routes a normal Markdown link to the specified identity
+description: 'AC-08: create an independent identity, save a normalized host+port rule, reject its duplicate, return to the default,
+  then click the real Markdown link. No direct IPC actions or website login assumptions.'
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+- F-FILEOPEN-1
+- F-WS-1
+tags:
+- p0
+- browser
+- identity
+fixtures:
+- reset_db
+- browser_site
+- file_open_files
+ui_standard:
+- UI-DLG-06
+- UI-FBK-04
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-042
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-identity"]'
+- fill:
+    selector: '[data-testid="browser-identity-name"]'
+    value: Work Rules
+- click: '[data-testid="browser-identity-create"]'
+- click: '[data-testid="browser-identity-option"][data-identity-name="Work Rules"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Work Rules
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-route-rules"] > summary'
+- fill:
+    selector: '[data-testid="browser-route-pattern"]'
+    value: EXAMPLE.TEST.:443
+- click: '[data-testid="browser-route-save"]'
+- assert_text:
+    selector: '[data-testid="browser-route-row"]'
+    contains: example.test:443
+- fill:
+    selector: '[data-testid="browser-route-pattern"]'
+    value: example.test:443
+- click: '[data-testid="browser-route-save"]'
+- assert_visible: '[data-testid="browser-route-error"]'
+- assert_count:
+    selector: '[data-testid="browser-route-row"]'
+    equal: 1
+- click: '[data-testid="browser-identity-option"][data-identity-name="Default"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Default
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for: '[data-testid="explorer-file-row"][data-name="table.md"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="table.md"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- assert_text:
+    selector: '[data-testid="markdown-editor"]'
+    contains: Live table
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Work Rules
+- assert_visible: '[data-testid="browser-tab"][data-active="true"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    requirement: The exact host rule is canonical, unique and used by the real Markdown entry rather than the currently visible identity.
+    actions:
+    - 3
+    - 5
+    - 6
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 15
+    - 16
+    - 19
+    - 21
+    - 24
+    - 25
+    - 26
+    - 28
+    checkpoints:
+    - step: 9
+      expectation: The new regular identity is selected.
+    - step: 14
+      expectation: The rule shows its canonical host and port.
+    - step: 17
+      expectation: Duplicate canonical input produces an actionable error.
+    - step: 18
+      expectation: Exactly one rule remains after the rejected save.
+    - step: 20
+      expectation: Default is active before the external Markdown link.
+    - step: 30
+      expectation: The destination has an active tab.
+    - step: 32
+      expectation: The real Markdown entry switches to the saved Work identity.
+    - step: 33
+      expectation: The destination has an active tab.
+    - step: 34
+      expectation: No runtime errors occurred.
+    results:
+    - 9
+    - 14
+    - 17
+    - 18
+    - 20
+    - 30
+    - 32
+    - 33
+    - 34
+  visual:
+  - check: The selected identity remains visible in the toolbar; the picker can be operated with the keyboard.
+    method: manual
+    reason: Actual platform accessibility and narrow-window appearance require maintained engine runs.
+  native:
+  - check: Real signed module, normal Markdown and disabled-target next steps on all three platforms.
+    method: manual
+    reason: This case drives the actual Markdown entry; TC-BROWSER-012 covers separate signed Mail package interoperability and remains
+      unexecuted.

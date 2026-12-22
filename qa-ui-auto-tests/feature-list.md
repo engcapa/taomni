@@ -21510,6 +21510,42 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: browser-identity-reopen
+    selector: '[data-testid="browser-identity-reopen"]'
+    kind: interactive
+  - id: browser-route-choice
+    selector: '[data-testid="browser-route-choice"]'
+    kind: display
+  - id: browser-route-cancel
+    selector: '[data-testid="browser-route-cancel"]'
+    kind: interactive
+  - id: browser-route-target
+    selector: '[data-testid="browser-route-target"]'
+    kind: interactive
+  - id: browser-route-rules
+    selector: '[data-testid="browser-route-rules"]'
+    kind: interactive
+  - id: browser-route-row
+    selector: '[data-testid="browser-route-row"]'
+    kind: display
+  - id: browser-route-remove
+    selector: '[data-testid="browser-route-remove"]'
+    kind: interactive
+  - id: browser-route-kind
+    selector: '[data-testid="browser-route-kind"]'
+    kind: interactive
+  - id: browser-route-pattern
+    selector: '[data-testid="browser-route-pattern"]'
+    kind: interactive
+  - id: browser-route-identity
+    selector: '[data-testid="browser-route-identity"]'
+    kind: interactive
+  - id: browser-route-save
+    selector: '[data-testid="browser-route-save"]'
+    kind: interactive
+  - id: browser-route-error
+    selector: '[data-testid="browser-route-error"]'
+    kind: display
   - id: browser-identity
     selector: '[data-testid="browser-identity"]'
     kind: interactive

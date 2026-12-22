@@ -269,7 +269,7 @@ pub(crate) struct TestControl {
 
 mod scopes;
 mod settings;
-pub(crate) use scopes::BrowserRuntime;
+pub(crate) use scopes::{BrowserRuntime,RouteChoice};
 
 /// Read the current profile generation from `.profile-state.json` without
 /// taking the profile-state lock. A missing/malformed file leaves the startup

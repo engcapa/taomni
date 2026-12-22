@@ -126,3 +126,136 @@ fn unopened_profile_vault_lock_is_inherited_without_opening_legacy_data() {
     assert!(s.paths.browser_partition.is_some());
     assert!(!crate::browser::paths::key_path(&h.paths).exists());
 }
+
+#[test]
+fn external_application_link_obeys_core_rules_and_never_falls_back_after_target_revocation() {
+    use identity::{IdentityAction, routes::RouteSelector};
+    let h = Harness::new();
+    let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
+    let a = rt
+        .open_window(None, &h.db, &h.vault, "main", "route", None, None, None)
+        .unwrap();
+    let dir = rt.service_for("main").unwrap().identity_list().unwrap();
+    let b = rt
+        .apply_directory(
+            None,
+            "main",
+            "make-work",
+            dir.revision,
+            IdentityAction::Create {
+                name: "B".into(),
+                avatar_ref: None,
+                color: None,
+            },
+        )
+        .unwrap()
+        .directory;
+    let id = b
+        .identities
+        .iter()
+        .find(|i| i.name == "B")
+        .unwrap()
+        .id
+        .clone();
+    let rules = rt
+        .apply_directory(
+            None,
+            "main",
+            "rule",
+            b.revision,
+            IdentityAction::PutRule {
+                rule_id: None,
+                selector: RouteSelector::ExactHost {
+                    authority: "login.example:443".into(),
+                },
+                identity_id: id.clone(),
+            },
+        )
+        .unwrap()
+        .directory;
+    let req = |n: &str| BrowserOpenRequest {
+        request_id: n.into(),
+        source: "markdown".into(),
+        resource: OpenResource::Web {
+            url: "https://login.example/fixture?private=test".into(),
+        },
+    };
+    let first = rt
+        .request_routed(None, &h.db, &h.vault, "main", req("app1"), None, None)
+        .unwrap();
+    assert_eq!(
+        rt.service_for("main").unwrap().scoped_id(),
+        Some(id.as_str())
+    );
+    assert_eq!(
+        rt.request_routed(None, &h.db, &h.vault, "main", req("app1"), None, None)
+            .unwrap(),
+        first
+    );
+    let back = rt
+        .activate(
+            None,
+            &h.db,
+            &h.vault,
+            "main",
+            "back",
+            &dir.default_id,
+            "route",
+        )
+        .unwrap();
+    assert_eq!(back.binding.group_id, a.group_id);
+    // Persist a revoked target using the same pure catalog transition used by
+    // the lifecycle coordinator; ensure the stale rule survives as a tombstone.
+    rt.service_for("main")
+        .unwrap()
+        .identity_apply(
+            None,
+            "main",
+            "disable",
+            rules.revision,
+            IdentityAction::Disable {
+                identity_id: id.clone(),
+            },
+        )
+        .unwrap();
+    let before = rt
+        .service_for("main")
+        .unwrap()
+        .browser_snapshot("main", &back.binding.lease_id, back.binding.epoch)
+        .unwrap();
+    let pending = rt
+        .request_routed(None, &h.db, &h.vault, "main", req("app2"), None, None)
+        .unwrap();
+    assert_eq!(pending.disposition, OpenDisposition::Queued);
+    assert_eq!(
+        rt.service_for("main")
+            .unwrap()
+            .browser_snapshot("main", &back.binding.lease_id, back.binding.epoch)
+            .unwrap()
+            .group,
+        before.group
+    );
+    let choices = rt.route_choices();
+    assert_eq!(choices.len(), 1);
+    assert_eq!(choices[0].host, "login.example");
+    assert!(!serde_json::to_string(&choices).unwrap().contains("private"));
+    assert!(
+        rt.answer_route(None, &h.db, &h.vault, &choices[0].token, Some(&id))
+            .is_err()
+    );
+    assert!(
+        rt.answer_route(
+            None,
+            &h.db,
+            &h.vault,
+            &choices[0].token,
+            Some(&dir.default_id)
+        )
+        .unwrap()
+        .is_some()
+    );
+    assert!(
+        rt.answer_route(None, &h.db, &h.vault, &choices[0].token, None)
+            .is_err()
+    );
+}

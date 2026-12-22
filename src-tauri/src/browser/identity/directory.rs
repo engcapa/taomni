@@ -26,11 +26,14 @@ pub struct StoredDirectory {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_regular_id: Option<String>,
     pub identities: Vec<IdentitySummary>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<super::routes::RouteRule>,
 }
 
 impl StoredDirectory {
     pub fn snapshot(&self) -> IdentityDirectorySnapshot {
         IdentityDirectorySnapshot {
+            rules: self.rules.clone(),
             identities: self.identities.clone(),
             default_id: self.default_id.clone(),
             revision: self.revision,
@@ -86,6 +89,20 @@ fn validate_directory(directory: &StoredDirectory) -> Result<(), BrowserError> {
     }
     if directory.identities.is_empty() {
         return Err(storage_error("identity-directory"));
+    }
+    if directory.rules.len() > 512 {
+        return Err(storage_error("identity-rules"));
+    }
+    for (i, rule) in directory.rules.iter().enumerate() {
+        super::storage::safe_identity_id(&rule.id)?;
+        super::storage::safe_identity_id(&rule.identity_id)?;
+        if super::routes::normalize(&rule.selector)? != rule.selector
+            || directory.rules[..i]
+                .iter()
+                .any(|r| r.id == rule.id || r.selector == rule.selector)
+        {
+            return Err(storage_error("identity-rules"));
+        }
     }
     let mut defaults = 0usize;
     for (index, identity) in directory.identities.iter().enumerate() {
@@ -143,6 +160,7 @@ pub fn load_or_create(paths: &ProfilePaths) -> Result<StoredDirectory, BrowserEr
         default_id: id,
         last_regular_id: None,
         identities: vec![identity],
+        rules: Vec::new(),
     };
     validate_directory(&directory)?;
     write_directory_file(paths, &directory)?;
@@ -172,6 +190,34 @@ pub fn apply_action(
 ) -> Result<(StoredDirectory, Option<String>), BrowserError> {
     let mut directory = current.clone();
     match action {
+        IdentityAction::PutRule {
+            rule_id,
+            selector,
+            identity_id,
+        } => {
+            let idx = find_index(current, identity_id)?;
+            if current.identities[idx].state != IdentityState::Active {
+                return Err(policy_error("identity-disabled"));
+            }
+            super::routes::put(
+                &mut directory.rules,
+                rule_id.as_deref(),
+                selector,
+                identity_id,
+            )?;
+            directory.revision = directory.revision.saturating_add(1);
+            Ok((directory, None))
+        }
+        IdentityAction::RemoveRule { rule_id } => {
+            let idx = directory
+                .rules
+                .iter()
+                .position(|r| r.id == *rule_id)
+                .ok_or_else(not_found)?;
+            directory.rules.remove(idx);
+            directory.revision = directory.revision.saturating_add(1);
+            Ok((directory, None))
+        }
         IdentityAction::Create {
             name,
             avatar_ref,

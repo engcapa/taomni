@@ -35,13 +35,20 @@ export interface IdentitySummary {
   revision: number;
 }
 
+export type RouteSelector = {kind:"exactHost";authority:string} | {kind:"subdomain";suffix:string} | {kind:"module";moduleId:string};
+export interface RouteRule {id:string; selector:RouteSelector; identityId:string}
+export interface RouteChoice {token:string;host:string}
+export interface RouteNotice {previousLeaseId:string;activation:IdentityActivateResult}
 export interface IdentityDirectorySnapshot {
+  rules?:RouteRule[];
   identities: IdentitySummary[];
   defaultId: string;
   revision: number;
 }
 
 export type IdentityAction =
+  | {type:"putRule";ruleId?:string;selector:RouteSelector;identityId:string}
+  | {type:"removeRule";ruleId:string}
   | { type: "create"; name: string; avatarRef?: string; color?: string }
   | { type: "edit"; identityId: string; name?: string; avatarRef?: string; color?: string }
   | { type: "setDefault"; identityId: string }
@@ -164,3 +171,10 @@ export function listenBrowserIdentityChanges(
 ): Promise<UnlistenFn> {
   return listen<BrowserIdentityChangeEvent>(BROWSER_IDENTITY_CHANGE_EVENT, (event) => handler(event.payload));
 }
+
+export const browserRouteChoices=()=>invoke<RouteChoice[]>("browser_route_choices");
+export const browserRouteAnswer=(token:string,identityId?:string)=>invoke("browser_route_answer",{token,identityId});
+export const listenRouteChoice=(handler:()=>void)=>listen("browser://route-choice",handler);
+export const listenIdentityRebind=(handler:(note:RouteNotice)=>void)=>listen<RouteNotice>("browser://identity-rebind",e=>handler(e.payload));
+
+export const browserIdentityReopen=(args:{leaseId:string;epoch:number;tabId:string;identityId:string;requestId?:string})=>invoke<import("./browser").BrowserOpenResult>("browser_identity_reopen",{...args,requestId:args.requestId??nextBrowserRequestId("reopen")});

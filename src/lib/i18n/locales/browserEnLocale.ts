@@ -4,6 +4,20 @@
  */
 export const browserEn = {
   browser: {
+    identityReopen: "Reopen only this address",
+    routeRules: "Link routing rules",
+    routeOrder: "An explicit choice wins, then exact host and port, longest subdomain, signed module, and default identity.",
+    routeMatch: "Match by",
+    routeExact: "Exact host (optional port)",
+    routeSubdomain: "Subdomains of",
+    routeModule: "Registered signed module",
+    routePattern: "Host or module ID",
+    routeIdentity: "Open in identity",
+    routeSave: "Save rule",
+    routeRemove: "Remove rule",
+    routeFailed: "Rule not saved. Check the pattern, duplicate rules, and the target identity.",
+    routeChoose: "Choose an identity",
+    routeUnavailable: "The rule for {host} points to an unavailable identity. No page has opened.",
     identities: "Browser identity",
     identityUnavailable: "Identity unavailable",
     identityFixed: "This window stays in its original identity.",

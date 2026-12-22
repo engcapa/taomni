@@ -15,6 +15,7 @@ default-run = "taomni"
 [workspace]
 members = [
     "crates/taomni-asr-models",
+    "crates/taomni-browser-routing",
     "crates/taomni-local-voice-api",
     "crates/taomni-capture",
     "crates/taomni-download-gates",
@@ -111,6 +112,7 @@ tauri-plugin-shell = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 taomni-asr-models = { path = "crates/taomni-asr-models" }
+taomni-browser-routing = { path = "crates/taomni-browser-routing" }
 taomni-local-voice-api = { path = "crates/taomni-local-voice-api" }
 taomni-local-voice-engine = { path = "plugins/ai-voice-local/engine", optional = true }
 taomni-plugin-api = { path = "crates/taomni-plugin-api" }

@@ -43,6 +43,7 @@ export interface BrowserIdentityActions {
     identityId: string,
     options?: { requestId?: string },
   ) => Promise<IdentityActivateResult | null>;
+  acceptCoreIdentitySwitch: (note: import("../lib/ipc/browserIdentity").RouteNotice)=>void;
   applyIdentityChangeEvent: (event: BrowserIdentityChangeEvent | number) => void;
 }
 
@@ -82,6 +83,11 @@ export function initialIdentityState(): BrowserIdentityFields {
 
 export function createBrowserIdentityActions({ get, set }: IdentityBridge): BrowserIdentityActions {
   const actions: BrowserIdentityActions = {
+    acceptCoreIdentitySwitch({previousLeaseId,activation}) {
+      const state=get(), b=activation.binding;
+      if(state.status!=="ready"||state.leaseId!==previousLeaseId||state.mountId!==b.mountId||state.windowLabel!==b.windowLabel||state.identityBinding?.generation!==b.generation)return;
+      set({leaseId:b.leaseId,epoch:b.epoch,groupId:b.groupId,identityBinding:b,snapshot:activation.snapshot,revision:activation.snapshot.revision,find:null,panel:null,notices:[],bookmarkDialog:null,clearDialogOpen:false,pendingRestoreDismissed:activation.snapshot.pendingRestore?.promptDismissed??false,identitySwitch:null,identityError:null});
+    },
     async refreshIdentityList() {
       const directory = await browserIdentityList();
       const latest = get();

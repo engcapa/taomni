@@ -91,6 +91,8 @@ pub struct IdentitySummary {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityDirectorySnapshot {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<super::routes::RouteRule>,
     pub identities: Vec<IdentitySummary>,
     pub default_id: String,
     pub revision: u64,
@@ -103,6 +105,15 @@ pub struct IdentityDirectorySnapshot {
     rename_all_fields = "camelCase"
 )]
 pub enum IdentityAction {
+    PutRule {
+        #[serde(default)]
+        rule_id: Option<String>,
+        selector: super::routes::RouteSelector,
+        identity_id: String,
+    },
+    RemoveRule {
+        rule_id: String,
+    },
     Create {
         name: String,
         #[serde(default)]

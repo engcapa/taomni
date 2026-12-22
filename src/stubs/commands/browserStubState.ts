@@ -96,6 +96,9 @@ const scopeFields = [
 type StubScope = Pick<BrowserStubState, (typeof scopeFields)[number]>;
 
 export interface BrowserStubState {
+  routeRules?:import("../../lib/ipc/browserIdentity").RouteRule[];
+  pendingRouteChoices?:{token:string;host:string;url:string;source:string;requestId:string;until:number}[];
+  routingResults?:Record<string,{url:string;source:string;result:import("../../lib/ipc/browser").BrowserOpenResult}>;
   currentIdentity?: string;
   windowIdentities?: Record<string, string>;
   storedIdentities?: Record<string, StubScope>;

@@ -1,0 +1,36 @@
+import { beforeEach,expect,it } from "vitest";
+import { invokeBrowser,resetBrowserStubTimersForTests } from "./browser";
+import { loadState,resetBrowserStubForTests } from "./browserStubState";
+import { type IdentityActivateResult,type IdentityDirectorySnapshot,type IdentityApplyResult,type RouteChoice } from "../../lib/ipc/browserIdentity";
+import { type BrowserMount,type BrowserOpenResult } from "../../lib/ipc/browser";
+import {normalizeRoute,resolveIdentityRoute} from "../../lib/browser/identityRoutes";
+beforeEach(()=>{resetBrowserStubTimersForTests();resetBrowserStubForTests()});
+const list=()=>invokeBrowser<IdentityDirectorySnapshot>("browser_identity_list");
+const call=(key:string,url:string)=>invokeBrowser<BrowserOpenResult>("browser_request_open",{request:{requestId:key,source:"markdown",resource:{kind:"web",url}}});
+it("routes a real link IPC into a distinct active identity, caches replay and requires an explicit choice for a stale target",async()=>{
+ const first=await invokeBrowser<BrowserMount>("browser_open",{mountId:"route-main",protocol:1});const d=await list();
+ let rev=d.revision;
+ const apply=async(action:object)=>{const a=await invokeBrowser<IdentityApplyResult>("browser_identity_apply",{requestId:crypto.randomUUID(),expectedRevision:rev,action});expect(a.accepted).toBe(true);rev=a.directory.revision;return a.directory};
+ const work=(await apply({type:"create",name:"Work"})).identities.find(i=>i.name==="Work")!.id;
+ await apply({type:"putRule",identityId:work,selector:{kind:"exactHost",authority:"PORTAL.EXAMPLE.:443"}});
+ const hit=await call("one","https://portal.example/docs");expect(loadState().identityBindings?.main.context.identityId).toBe(work);
+ expect(await call("one","https://portal.example/docs")).toEqual(hit);
+ expect(loadState().groups.main.tabs.filter(t=>t.id===hit.tabId)).toHaveLength(1);
+ const back=await invokeBrowser<IdentityActivateResult>("browser_identity_activate",{requestId:"back",mountId:"route-main",identityId:d.defaultId});expect(back.binding.groupId).toBe(first.groupId);
+ await apply({type:"disable",identityId:work});
+ const unchanged=loadState().groups.main.tabs.map(t=>t.id);
+ expect((await call("two","https://portal.example/private?q=redacted")).disposition).toBe("queued");
+ const choices=await invokeBrowser<RouteChoice[]>("browser_route_choices");expect(choices).toHaveLength(1);expect(choices[0].host).toBe("portal.example");expect(JSON.stringify(choices)).not.toContain("redacted");
+ expect(loadState().groups.main.tabs.map(t=>t.id)).toEqual(unchanged);
+ await expect(invokeBrowser("browser_route_answer",{token:choices[0].token,identityId:work})).rejects.toMatchObject({detailId:"identity-route-choose"});
+ const answered=await invokeBrowser<BrowserOpenResult>("browser_route_answer",{token:choices[0].token,identityId:d.defaultId});expect(answered.tabId).toBeTruthy();
+ expect(await invokeBrowser("browser_route_choices")).toEqual([]);
+ await expect(invokeBrowser("browser_route_answer",{token:choices[0].token,identityId:d.defaultId})).rejects.toMatchObject({detailId:"identity-route-expired"});
+});
+it("normalizes the actual authority and does not treat an unavailable matching identity as default",async()=>{
+ expect(normalizeRoute({kind:"exactHost",authority:"Bücher.Example.:443"})).toEqual({kind:"exactHost",authority:"xn--bcher-kva.example:443"});
+ const d=await list();d.rules=[{id:"removed",identityId:"absent",selector:{kind:"subdomain",suffix:"example.test"}}];
+ expect(()=>resolveIdentityRoute(d,"https://a.example.test/x")).toThrow("identity-route-choose");
+ expect(resolveIdentityRoute(d,"https://notexample.test/x")).toBe(d.defaultId);
+ expect(resolveIdentityRoute(d,"https://a.example.test/x",undefined,d.defaultId)).toBe(d.defaultId);
+});

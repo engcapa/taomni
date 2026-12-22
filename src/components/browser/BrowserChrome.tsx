@@ -15,6 +15,7 @@ import {
 } from "../../stores/browserStore";
 import { installBrowserShortcuts } from "../../lib/browser/browserShortcuts";
 import { Button } from "../ui/Button";
+import { BrowserIdentityRouting } from "./BrowserIdentityRouting";
 import { BrowserToolbar } from "./BrowserToolbar";
 import { BrowserSurface } from "./BrowserSurface";
 import { BrowserPanels } from "./BrowserPanels";
@@ -289,6 +290,7 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
         )}
       </div>
       <BrowserNoticeStack />
+      <BrowserIdentityRouting />
       <BrowserDialogs key={contextKey} />
       {windowKind === "detached" && (
         <>

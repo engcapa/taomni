@@ -1,3 +1,5 @@
+import { resolveIdentityRoute } from "../../lib/browser/identityRoutes";
+import { invokePlugin as previewPlugin } from "./plugin";
 /**
  * Browser-mode stub commands (`browser_*`, `open_external_url`): mount
  * lifecycle, open requests, grants, preferences and data clearing.
@@ -28,6 +30,7 @@ import {
   ensureBlankTab,
   ensureGroup,
   ensureStubIdentityState,
+  selectStubScope,
   findTab,
   loadState,
   makeLocalTabLocal,
@@ -101,6 +104,33 @@ async function requestOpen(args: { request?: { requestId?: string; source?: stri
   const request = (args.request ?? args) as { requestId?: string; source?: string; resource?: BrowserOpenResource };
   const resource = request.resource ?? { kind: "home" };
   const state = loadState();
+  const caller=currentWindowLabel();
+  if(resource.kind==="web"){
+    if(!validateWebUrl(resource.url).ok)throw browserError("INVALID_URL",false,"invalid-url");
+    const key=caller+":"+request.requestId;
+    const prior=state.routingResults?.[key];
+    if(prior){if(prior.source!==request.source||prior.url!==resource.url)throw browserError("POLICY_DENIED",false,"request-reuse");return prior.result;}
+    const pending=state.pendingRouteChoices?.find(r=>r.requestId===request.requestId&&r.until>Date.now());
+    if(pending && args.explicitIdentityId===undefined){if(pending.url!==resource.url||pending.source!==request.source)throw browserError("POLICY_DENIED",false,"request-reuse");return {operationId:pending.requestId,disposition:"queued"}}
+    const explicit=typeof args.explicitIdentityId==="string"?args.explicitIdentityId:undefined;
+    if(explicit && caller!=="main")throw browserError("POLICY_DENIED",false,"identity-choice-owner");
+    const moduleId=typeof args.moduleId==="string"?args.moduleId:undefined;
+    const modules=moduleId?await previewPlugin<{manifest?:{id?:string};state?:string;lifecycle?:string}[]>("plugin_list"):[];
+    const verified=modules.some(r=>r.manifest?.id===moduleId&&(r.lifecycle??r.state)==="enabled")?moduleId:undefined;
+    let id:string;
+    try{id=resolveIdentityRoute(identityListCommand(state),resource.url,verified,explicit??(caller!=="main"?state.currentIdentity:undefined));}
+    catch(e){if((e as {detailId?:string}).detailId!=="identity-route-choose")throw e;
+      const entries=state.pendingRouteChoices=(state.pendingRouteChoices??[]).filter(x=>x.until>Date.now());
+      if(entries.length>=10)throw browserError("POLICY_DENIED",false,"identity-route-busy");
+      entries.push({token:nextId(state,"route"),host:new URL(resource.url).hostname,url:resource.url,source:String(request.source),requestId:String(request.requestId),until:Date.now()+120000});
+      saveState(state);await emitTo("main","browser://route-choice",{});return {operationId:String(request.requestId),disposition:"queued"};
+    }
+    if((state.currentIdentity??state.defaultIdentityId)!==id){
+      const binding=state.identityBindings?.main;
+      if(binding){const activation=identityActivateCommand(state,"main",{requestId:nextId(state,"route-switch"),mountId:binding.mountId,identityId:id});saveState(state);await emitTo("main","browser://identity-rebind",{previousLeaseId:binding.leaseId,activation});}
+      else {selectStubScope(state,id);(state.windowIdentities??={}).main=id;saveState(state);}
+    }
+  }
   const target = requestTarget(state, resource, currentWindowLabel());
   const label = target.label;
   let tabId: string | undefined;
@@ -169,7 +199,9 @@ async function requestOpen(args: { request?: { requestId?: string; source?: stri
   if (browserQa.openRequests.length > 128) browserQa.openRequests.shift();
   void emitTo(label, BROWSER_OPEN_REQUEST_EVENT, event);
   void emitTo(label === "main" ? "*" : label, BROWSER_OPEN_REQUEST_EVENT, event);
-  return { operationId, disposition: target.disposition, ...(tabId ? { tabId } : {}) };
+  const result={ operationId, disposition: target.disposition, ...(tabId ? { tabId } : {}) };
+  if(resource.kind==="web"&&request.requestId){const cache=state.routingResults??={};cache[caller+":"+request.requestId]={url:resource.url,source:String(request.source),result};const keys=Object.keys(cache);if(keys.length>256)delete cache[keys[0]];saveState(state);}
+  return result;
 }
 
 function openBrowser(args: { mountId?: string; groupId?: string; transferId?: string }): {
@@ -322,6 +354,25 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       const result = decisionResolveCommand(state, currentWindowLabel(), args);
       saveState(state);
       return result as T;
+    }
+    case "browser_identity_reopen": {
+      const state=loadState(),lease=validateLease(state,String(args.leaseId),Number(args.epoch)),g=state.groups[lease.label];
+      const tab=g?.tabs.find(t=>t.id===args.tabId);
+      if(!tab||tab.kind!=="web"||!tab.committedUrl)throw browserError("POLICY_DENIED",false,"identity-reopen-url-only");
+      if(!state.identities?.some(i=>i.id===args.identityId&&i.state==="active"))throw browserError("POLICY_DENIED",false,"identity-route-choose");
+      return await requestOpen({request:{requestId:String(args.requestId),source:"identity-reopen",resource:{kind:"web",url:tab.committedUrl}},explicitIdentityId:args.identityId}) as T;
+    }
+    case "browser_route_choices": {
+      if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"identity-choice-owner");
+      return (loadState().pendingRouteChoices??[]).filter(x=>x.until>Date.now()).map(({token,host})=>({token,host})) as T;
+    }
+    case "browser_route_answer": {
+      if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"identity-choice-owner");
+      const state=loadState(), ticket=state.pendingRouteChoices?.find(t=>t.token===args.token&&t.until>Date.now());
+      if(!ticket)throw browserError("STALE_OWNER",true,"identity-route-expired");
+      if(args.identityId&&!state.identities?.some(i=>i.id===args.identityId&&i.state==="active"))throw browserError("POLICY_DENIED",false,"identity-route-choose");
+      const result=args.identityId?await requestOpen({request:{requestId:ticket.requestId,source:ticket.source,resource:{kind:"web",url:ticket.url}},explicitIdentityId:args.identityId}):null;
+      const latest=loadState();latest.pendingRouteChoices=latest.pendingRouteChoices?.filter(t=>t.token!==args.token);saveState(latest);return result as T;
     }
     case "browser_request_open":
       return await requestOpen(args as never) as T;
