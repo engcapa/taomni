@@ -465,6 +465,23 @@ impl BrowserRuntime {
         }
         result
     }
+    /// Directory mutation and scoped actors are held only during the logical
+    /// snapshot; archive packing and transport never happen under these locks.
+    pub(crate) fn portable_snapshot(
+        &self,
+        history: bool,
+    ) -> Result<Option<taomni_browser_routing::portable::Profile>, BrowserError> {
+        let _switch = self.transition.lock().unwrap_or_else(|p| p.into_inner());
+        let reg = self.registry.lock().unwrap_or_else(|p| p.into_inner());
+        let mut entries = reg.services.values().cloned().collect::<Vec<_>>();
+        entries.sort_by(|a, b| a.scoped_id().cmp(&b.scoped_id()));
+        let _guards = entries.iter().map(|s| s.lock()).collect::<Vec<_>>();
+        let _catalog = self
+            .directory_gate
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        crate::browser::portable_backup::export(&self.paths, history)
+    }
     pub(crate) fn prepare_for_exit(
         &self,
         app: &AppHandle,

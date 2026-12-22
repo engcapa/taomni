@@ -91,7 +91,7 @@ fn normalize_optional(
     }
 }
 
-fn validate_directory(directory: &StoredDirectory) -> Result<(), BrowserError> {
+pub(crate) fn validate_directory(directory: &StoredDirectory) -> Result<(), BrowserError> {
     if directory.format_version != IDENTITY_SCHEMA {
         return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("identity-schema"));
     }

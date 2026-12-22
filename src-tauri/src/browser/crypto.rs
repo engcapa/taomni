@@ -230,6 +230,11 @@ pub struct LocalCipher {
 }
 
 impl LocalCipher {
+    /// Observation/restore paths must never create a replacement key.
+    pub(crate) fn existing(paths:&ProfilePaths)->Result<Self,BrowserError>{
+        let key=read_existing_key(paths)?.ok_or_else(||BrowserError::storage("key-unavailable"))?;Ok(Self{key})
+    }
+
     pub fn open(paths: &ProfilePaths) -> Result<Self, BrowserError> {
         let key = load_or_create_key(paths)?;
         Ok(Self { key })

@@ -24,6 +24,7 @@ pub mod platform;
 pub mod policy;
 #[cfg(windows)]
 mod popup;
+pub(crate) mod portable_backup;
 pub mod preferences;
 pub mod service;
 pub mod service_prefs;

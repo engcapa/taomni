@@ -8,3 +8,4 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 url = "2"
+serde_json="1"

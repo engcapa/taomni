@@ -46,3 +46,20 @@ it("includes retained module data by default and keeps its Vault dependency unti
   expect(screen.getByTestId("backup-global-includeVault")).toBeDisabled();
   expect(screen.getByTestId("backup-range-summary")).toHaveTextContent("retained data");
 });
+
+it("never treats full as consent for browsing history and clears that consent with configurations", () => {
+  render(<Editor initial={{ scope: "full", customOptions: null }} />);
+  const history = screen.getByTestId("backup-global-includeBrowserHistory");
+  const configs = screen.getByTestId("backup-global-includeConfigs");
+  expect(history).not.toBeChecked();
+  fireEvent.click(configs);
+  expect(configs).not.toBeChecked();
+  fireEvent.click(history);
+  expect(configs).toBeChecked();
+  expect(history).toBeChecked();
+  fireEvent.click(configs);
+  expect(history).not.toBeChecked();
+  expect(JSON.parse(screen.getByTestId("value").textContent!)).toMatchObject({
+    scope: "custom", customOptions: { includeBrowserHistory: false, includeConfigs: false },
+  });
+});

@@ -88,6 +88,11 @@ pub(super) fn verified_archive_with_context(
     let mut total = 0u64;
     for entry in &manifest.files {
         destination(Path::new("."), &manifest, &entry.path)?;
+        if entry.path == "browser/portable-v1.json"
+            && entry.size_bytes > taomni_browser_routing::portable::MAX_BYTES as u64
+        {
+            return Err("browser-backup-size".into());
+        }
         if !names.insert(entry.path.to_lowercase()) {
             return Err("Duplicate backup entry".into());
         }
@@ -127,6 +132,7 @@ pub(super) fn verified_archive_with_context(
         let mut hash = Sha256::new();
         let mut buffer = [0u8; 65536];
         let mut header = Vec::with_capacity(16);
+        let mut browser_payload = (name == "browser/portable-v1.json").then(Vec::new);
         let mut length = 0u64;
         loop {
             context.check()?;
@@ -142,10 +148,19 @@ pub(super) fn verified_archive_with_context(
             if header.len() < 16 {
                 header.extend_from_slice(&buffer[..n.min(16 - header.len())]);
             }
+            if let Some(bytes) = browser_payload.as_mut() {
+                bytes.extend_from_slice(&buffer[..n]);
+            }
             hash.update(&buffer[..n]);
         }
         if length != expected.size_bytes || hex::encode(hash.finalize()) != expected.sha256 {
             return Err(format!("Checksum mismatch for {name}"));
+        }
+        if let Some(bytes) = browser_payload {
+            let portable = crate::browser::portable_backup::parse(&bytes)?;
+            if portable.history_included && !manifest.encrypted {
+                return Err("Unprotected browser history is not accepted".into());
+            }
         }
         if let Some(kind) = plugin_entries.get(&name) {
             let declared_db = *kind == PluginDataFileKind::Sqlite;

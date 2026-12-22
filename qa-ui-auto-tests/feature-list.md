@@ -13733,6 +13733,9 @@ files:
 - src-tauri/src/backup/local_jobs.rs
 - src/lib/backup.ts
 controls:
+- id: backup-global-browser-history
+  selector: '[data-testid="backup-global-includeBrowserHistory"]'
+  kind: interactive
 - id: backup-global-include-mail
   selector: '[data-testid="backup-global-include-mail"]'
   kind: interactive

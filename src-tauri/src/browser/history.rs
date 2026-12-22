@@ -8,11 +8,9 @@
 //! makes late visit callbacks harmless after the user clears history.
 
 use super::crypto::{LocalCipher, read_existing_key};
-use super::model::{
-    BrowserError, HistoryEntry, HistoryPage, MAX_HISTORY_LIMIT, MAX_RECENT_CLOSED,
-};
-use super::paths;
+use super::model::{BrowserError, HistoryEntry, HistoryPage, MAX_HISTORY_LIMIT, MAX_RECENT_CLOSED};
 use super::model::{sanitize_title, title_fallback};
+use super::paths;
 use super::policy::validate_web_url;
 use super::store::now_ms;
 use crate::runtime::paths::ProfilePaths;
@@ -118,10 +116,65 @@ impl HistoryStore {
     }
 
     /// Run schema creation immediately (used by tests and startup).
+    /// Export already-retained visits only. No schema initialization, checkpoint,
+    /// pruning, key creation or corruption bookkeeping is performed.
+    pub(crate) fn backup_visits(
+        paths: &ProfilePaths,
+        limit: usize,
+        now: u64,
+    ) -> Result<Vec<HistoryEntry>, BrowserError> {
+        use rusqlite::OpenFlags;
+        let conn = Connection::open_with_flags(
+            paths::browsing_db_path(paths),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )
+        .map_err(|_| storage("browser-backup-history"))?;
+        conn.execute_batch("PRAGMA trusted_schema=OFF;BEGIN;")
+            .map_err(|_| storage("browser-backup-history"))?;
+        let cutoff = now.saturating_sub(HISTORY_RETENTION_MS) as i64;
+        let mut stmt=conn.prepare("SELECT id,url_enc,title_enc,visited_at FROM history WHERE visited_at >= ?1 ORDER BY visited_at DESC, seq DESC LIMIT ?2").map_err(|_|storage("browser-backup-history"))?;
+        let it = stmt
+            .query_map(params![cutoff, limit.saturating_add(1) as i64], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|_| storage("browser-backup-history"))?;
+        let mut results = Vec::new();
+        let mut reader = None;
+        let mut bytes = 0usize;
+        for row in it {
+            if results.len() >= limit {
+                return Err(storage("browser-backup-size"));
+            }
+            let (id, u, t, at) = row.map_err(|_| storage("browser-backup-history"))?;
+            if reader.is_none() {
+                reader = Some(LocalCipher::existing(paths)?);
+            }
+            let c = reader.as_ref().ok_or_else(|| storage("key-unavailable"))?;
+            let url = c.open_text(CTX_URL, &u)?;
+            let title = c.open_text(CTX_TITLE, &t)?;
+            bytes = bytes.saturating_add(url.len() + title.len());
+            if bytes > taomni_browser_routing::portable::MAX_BYTES {
+                return Err(storage("browser-backup-size"));
+            }
+            results.push(HistoryEntry {
+                id,
+                url,
+                title,
+                visited_at: at.max(0) as u64,
+            });
+        }
+        Ok(results)
+    }
+
     pub fn open_existing(paths: &ProfilePaths) -> Result<Self, BrowserError> {
         paths::ensure_private_dir(paths, None)?;
-        let conn =
-            open_private_db(&paths::browsing_db_path(paths)).map_err(|_| storage("history-open"))?;
+        let conn = open_private_db(&paths::browsing_db_path(paths))
+            .map_err(|_| storage("history-open"))?;
         let _ = conn.busy_timeout(std::time::Duration::from_millis(2000));
         init_schema(&conn)?;
         let cipher = match read_existing_key(paths) {
@@ -230,7 +283,11 @@ impl HistoryStore {
         let title = sanitize_title(title);
         let title = if title.is_empty() {
             let fallback = title_fallback(Some(&url));
-            if fallback.is_empty() { "page".into() } else { fallback }
+            if fallback.is_empty() {
+                "page".into()
+            } else {
+                fallback
+            }
         } else {
             title
         };
@@ -365,9 +422,7 @@ impl HistoryStore {
                 continue;
             };
             if let Some(query) = query_lower.as_ref() {
-                if !url.to_lowercase().contains(query)
-                    && !title.to_lowercase().contains(query)
-                {
+                if !url.to_lowercase().contains(query) && !title.to_lowercase().contains(query) {
                     continue;
                 }
             }
@@ -410,7 +465,9 @@ impl HistoryStore {
             .optional()
             .map_err(|_| storage("history-read"))?;
         let Some((url_enc, title_enc, visited_at)) = row else {
-            return Err(BrowserError::new(super::model::ErrorCode::NotFound, false).detail("history"));
+            return Err(
+                BrowserError::new(super::model::ErrorCode::NotFound, false).detail("history")
+            );
         };
         let cipher = self.ensure_cipher(false)?;
         let url = cipher.open_text(CTX_URL, &url_enc)?;
@@ -507,10 +564,9 @@ impl HistoryStore {
             let Some((seq, url_enc, title_enc, pinned, zoom)) = row else {
                 return Ok(None);
             };
-            let _ = self.conn.execute(
-                "DELETE FROM recently_closed WHERE seq = ?1",
-                params![seq],
-            );
+            let _ = self
+                .conn
+                .execute("DELETE FROM recently_closed WHERE seq = ?1", params![seq]);
             let Ok(cipher) = self.ensure_cipher(false) else {
                 continue;
             };

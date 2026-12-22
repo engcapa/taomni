@@ -1,5 +1,6 @@
 //! Pure browser identity routing policy, independent of native engines and the renderer.
 pub mod change_review;
+pub mod portable;
 pub mod startup;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
@@ -8,7 +9,8 @@ use url::{Host, Url};
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
-    rename_all_fields = "camelCase"
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
 )]
 pub enum RouteSelector {
     ExactHost { authority: String },
@@ -16,7 +18,7 @@ pub enum RouteSelector {
     Module { module_id: String },
 }
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RouteRule {
     pub id: String,
     pub selector: RouteSelector,
