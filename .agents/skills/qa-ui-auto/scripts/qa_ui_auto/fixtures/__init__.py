@@ -100,6 +100,7 @@ from . import xrdp_server_required
 from . import backup_policy
 from . import core_profile_state
 from . import model_inspector_gateway
+from . import browser_limited_process
 from . import browser_rejected_tls
 from . import browser_module_grant
 from . import backup_cloud
@@ -240,6 +241,7 @@ REGISTRY: dict[str, Fixture] = {
     "markdown_native": Fixture("markdown_native", markdown_native.setup, markdown_native.teardown),
     "file_open_entries": Fixture("file_open_entries", file_open_entries.setup, file_open_entries.teardown),
     "html_network_test": Fixture("html_network_test", html_network_test.setup, html_network_test.teardown),
+    "browser_limited_process": Fixture("browser_limited_process", browser_limited_process.setup, browser_limited_process.teardown),
     "browser_rejected_tls": Fixture("browser_rejected_tls", browser_rejected_tls.setup, browser_rejected_tls.teardown),
     "browser_module_grant": Fixture("browser_module_grant", browser_module_grant.setup, browser_module_grant.teardown),
     "browser_site": Fixture("browser_site", browser_site.setup, browser_site.teardown),

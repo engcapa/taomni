@@ -7,3 +7,5 @@ export const browserSettingsScope=(observed?:BrowserSettingsScope,showCompleted?
 
 export interface FailedSubject {leaseId:string; epoch:number; tabId:string; navId:number}
 export const openFailedSystem=(subject:FailedSubject)=>invoke<void>("browser_open_failed_system",{subject});
+
+export const reviewLinuxSandbox=(subject:FailedSubject,language:string)=>invoke<boolean>("browser_review_linux_sandbox",{subject,language});

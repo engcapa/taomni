@@ -78,6 +78,7 @@ pub(super) fn ensure_view_main(
 ) -> Result<(), BrowserError> {
     state::ensure_window(&inner, &app, &spec.window_label)?;
     state::ensure_context(&inner)?;
+    inner.admit_sandbox()?;
     // Re-check the gate on the main thread: a concurrent `block_network` may
     // have closed the route between the driver's entry check and this closure.
     let blocked = with_state(inner.id, |state| state.network_blocked);

@@ -1,4 +1,11 @@
 export const securityLabels = {
+  "sandboxLimited": "The runtime reported no process sandbox. No page was loaded. Review the limited protection in the regular identity’s main window, or repair the system environment.",
+  "sandboxRequired": "A verified process sandbox is required for this view. Local saved data remains available.",
+  "sandboxReview": "Review missing isolation…",
+  "sandbox-approved": "This context was approved. Retry explicitly to load the original address.",
+  "sandbox-declined": "Still blocked. No page was loaded.",
+  "sandbox-failed": "The review expired or is unavailable here. No page was loaded.",
+
   "tlsDetails": "Certificate and system trust",
   "tlsGuidance": "Taomni stopped the connection. Check the address and the system clock. If the issue persists, ask the site owner or your administrator to correct it. Retrying checks the certificate again.",
   "certificate": "The engine rejected the connection without a more specific reason.",

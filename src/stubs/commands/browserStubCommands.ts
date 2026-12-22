@@ -459,6 +459,8 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       }
       return (state.popupSites ?? []) as T;
     }
+    case "browser_review_linux_sandbox":
+       throw browserError("UNSUPPORTED",false,"sandbox-native-required");
     case "browser_open_failed_system":
        throw browserError("UNSUPPORTED",false,"preview-no-system-browser");
     case "browser_settings_scope":{

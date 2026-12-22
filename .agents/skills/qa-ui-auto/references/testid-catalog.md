@@ -228,6 +228,9 @@
 
 - `[data-search-id="browser-about"]` — display — F-BROWSER-1.browser-security-search-about
 - `[data-search-id="browser-downloads"]` — display — F-BROWSER-1.browser-security-search-downloads
+- `[data-testid="browser-sandbox-review"]` — display — F-BROWSER-1.browser-sandbox-review
+- `[data-testid="browser-sandbox-review-open"]` — interactive — F-BROWSER-1.browser-sandbox-review-open
+- `[data-testid="browser-sandbox-result"]` — display — F-BROWSER-1.browser-sandbox-result
 - `[data-testid="browser-tls-next"]` — display — F-BROWSER-1.browser-tls-next
 - `[data-testid="browser-failed-origin"]` — display — F-BROWSER-1.browser-failed-origin
 - `[data-testid="browser-tls-guidance"]` — display — F-BROWSER-1.browser-tls-guidance

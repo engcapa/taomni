@@ -58,7 +58,7 @@ fn handle_decide_policy(
     decision: &PolicyDecision,
     decision_type: PolicyDecisionType,
 ) -> bool {
-    if retired.get() {
+    if retired.get() || inner.admit_sandbox().is_err() {
         if matches!(
             decision_type,
             PolicyDecisionType::NavigationAction | PolicyDecisionType::Response

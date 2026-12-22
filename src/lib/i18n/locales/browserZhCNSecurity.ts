@@ -1,4 +1,11 @@
 export const securityLabels = {
+  "sandboxLimited": "运行环境报告没有进程沙箱，未加载网页。请在普通身份的主窗审核，或先修复系统环境。",
+  "sandboxRequired": "当前视图需要可确认的进程沙箱。已保存的本地资料仍可查看。",
+  "sandboxReview": "审核缺少的隔离防护…",
+  "sandbox-approved": "本次上下文已获准。只有手动重试才会打开原地址。",
+  "sandbox-declined": "已保持阻止，未加载网页。",
+  "sandbox-failed": "此审核已失效或当前环境不支持，未加载网页。",
+
   "tlsDetails": "证书与系统信任",
   "tlsGuidance": "Taomni 已停止连接。请检查网站地址和系统时间；如问题持续，请联系网站负责人或管理员修正。重试会重新校验证书。",
   "certificate": "引擎拒绝了连接，但未报告更具体的原因。",

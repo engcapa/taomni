@@ -56,7 +56,7 @@ interface NavOp {
   navId: number;
   requestedUrl: string;
   finalUrl: string;
-  failCode: "TLS_FAILED" | "UNAVAILABLE" | null;
+  failCode: "POLICY_DENIED" | "TLS_FAILED" | "UNAVAILABLE" | null;
   kind: "push" | "replace" | "traverse" | "reload";
   historyIndex?: number;
 }
@@ -109,6 +109,7 @@ function failReasonFor(url: string, origin: string): NavOp["failCode"] {
   } catch {
     return "UNAVAILABLE";
   }
+  if (sc.limitedProcess && parsed.origin===origin && parsed.pathname==="/qa-limited-sandbox") return "POLICY_DENIED";
   if (parsed.origin==="https://rejected.invalid" && parsed.origin===sc.rejectedTlsOrigin) return "TLS_FAILED";
   if (sc.closedPort && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") && parsed.port === String(sc.closedPort)) {
     return "UNAVAILABLE";
@@ -183,7 +184,7 @@ function commitNavigation(tabId: string, navId: number): void {
   if (op.failCode) {
     bumpRevision(state);
     tab.phase = "failed";
-    tab.error = op.failCode==="TLS_FAILED"?browserError(op.failCode,false,"cert-untrusted"):browserError(op.failCode,true,"network");
+    tab.error = op.failCode==="POLICY_DENIED"?browserError(op.failCode,true,"sandbox-consent-required"):op.failCode==="TLS_FAILED"?browserError(op.failCode,false,"cert-untrusted"):browserError(op.failCode,true,"network");
     tab.pendingUrl = op.requestedUrl;
     tab.retry = { url: op.requestedUrl, method: "GET", replayable: true };
     saveState(state);

@@ -128,6 +128,7 @@ mod privacy_ipc;
 mod project_ipc;
 mod security_ipc;
 mod recovery_ipc;
+mod sandbox_ipc;
 mod save_picker;
 
 #[tauri::command]
@@ -645,7 +646,7 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_preferences_write"
             | "browser_link_target_read"
             | "browser_project_list" | "browser_project_pick" | "browser_project_revoke"
-            | "browser_settings_scope" | "browser_open_failed_system"
+            | "browser_settings_scope" | "browser_open_failed_system" | "browser_review_linux_sandbox"
             | "browser_privacy_targets"
             | "browser_privacy_review"
             | "browser_privacy_apply"
@@ -696,6 +697,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         project_ipc::browser_project_revoke,
         security_ipc::browser_settings_scope,
         recovery_ipc::browser_open_failed_system,
+        sandbox_ipc::browser_review_linux_sandbox,
         privacy_ipc::browser_privacy_targets,
         privacy_ipc::browser_privacy_review,
         privacy_ipc::browser_privacy_apply,

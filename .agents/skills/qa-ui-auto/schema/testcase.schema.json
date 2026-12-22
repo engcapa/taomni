@@ -155,6 +155,7 @@
           "file_open_mail",
           "html_network_test",
           "browser_site",
+        "browser_limited_process",
         "browser_rejected_tls",
         "browser_module_grant",
           "file_open_entries",
@@ -850,6 +851,7 @@
           "type": "null",
           "description": "Idempotent real active Explorer toolbar action: when preview hidden click cmd-preview once then require visible; never changes product state directly."
         },
+        "native_keep_linux_sandbox_blocked": {"type":"null","description":"Linux native only: require the owned QA process and exact, cancel-focused GTK sandbox warning, then keep it blocked. Never grants exceptions."},
         "native_file_dialog": {
           "type": "object",
           "additionalProperties": false,

@@ -1,0 +1,47 @@
+id: TC-BROWSER-066
+title: A naturally limited Linux engine opens no website until reviewed by its original ordinary owner
+modes: [native]
+native_platforms: [Linux]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site, browser_limited_process]
+tags: [p0, browser, privacy, native]
+ui_standard: [UI-FBK-04, UI-DLG-07]
+timeout_sec: 140
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-066
+- click: '[data-testid="side-tab-browser"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/a'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_visible: '[data-testid="browser-sandbox-review"]'
+- assert_not_visible: '[data-testid="browser-retry"]'
+- assert_site_requests: {path: /a, count: 0, timeout_sec: 2}
+- click: '[data-testid="browser-sandbox-review-open"]'
+- native_keep_linux_sandbox_blocked: null
+- assert_visible: '[data-testid="browser-sandbox-result"]'
+- assert_not_visible: '[data-testid="browser-retry"]'
+- assert_site_requests: {path: /a, count: 0, timeout_sec: 2}
+- click: '[data-testid="browser-error-home"]'
+- assert_visible: '[data-testid="browser-home"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-13
+    requirement: Native preflight requires an already-limited GTK runtime; real production admission still must block the original navigation. Cancel must not permit a request.
+    ui_standard: [UI-FBK-04, UI-DLG-07]
+    actions: [3, 4, 5, 9, 10, 14]
+    checkpoints:
+    - {step: 6, expectation: Native load is denied before a view can navigate.}
+    - {step: 7, expectation: No direct retry or automatic continuation.}
+    - {step: 8, expectation: The controlled observer saw zero requests.}
+    - {step: 11, expectation: Owner-only GTK Cancel returned to the original tab.}
+    - {step: 12, expectation: Refusal did not enable a retry.}
+    - {step: 13, expectation: No request follows cancellation.}
+    - {step: 15, expectation: The local new tab remains available.}
+    - {step: 16, expectation: No runtime error.}
+    results: [6, 7, 8, 11, 12, 13, 15, 16]
+  visual:
+  - {check: "Check identity and origin text, safe initial focus and truncation under desktop magnification.", method: manual, reason: "GTK decorations are outside the shell window."}
+  native:
+  - {check: "On an already-limited isolated QA host, manually approve the original ordinary identity, verify the fixture count remains zero, then explicitly Retry and verify one expected GET. Lock and unlock the test vault; verify a fresh review is required. A different identity, private window and remote scope must not inherit the earlier approval.", method: manual, reason: "Consent must originate from an actual user's native confirmation. The automated helper can only cancel. Do not turn off any system protection to qualify for this case."}

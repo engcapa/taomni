@@ -118,3 +118,16 @@ it("does not republish the preceding URL after an unbound or non-GET failure, an
     expect(document.body.textContent).not.toContain("previous.example");v.unmount();
   }
 });
+
+it("a missing sandbox never silently loads, cancellation remains blocked, and only an explicit retry follows a real approval",async()=>{
+  setLocale("en");const review=vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true),retry=vi.fn();
+  const u="https://fixture.test/";
+  const tab={...failedTab({url:u,method:"GET",replayable:true},{code:"POLICY_DENIED",retryable:true,detailId:"sandbox-consent-required"}),pendingUrl:u};
+  const v=render(<BrowserErrorView tab={tab} onSandbox={review} onRetry={retry} onBack={()=>{}} onHome={()=>{}}/>);
+  expect(screen.queryByTestId("browser-retry")).toBeNull();
+  fireEvent.click(screen.getByTestId("browser-sandbox-review-open"));
+  expect(await screen.findByText("Still blocked. No page was loaded.")).toBeVisible();
+  expect(screen.queryByTestId("browser-retry")).toBeNull();
+  fireEvent.click(screen.getByTestId("browser-sandbox-review-open"));const button=await screen.findByTestId("browser-retry");
+  expect(retry).not.toHaveBeenCalled();fireEvent.click(button);expect(retry).toHaveBeenCalledOnce();v.unmount();
+});

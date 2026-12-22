@@ -698,6 +698,10 @@ impl Driver {
 
     /// Actual engine version string, e.g. `WebKitGTK 2.52.6`.
     #[allow(dead_code)]
+    #[cfg(target_os="linux")]
+    pub(crate) fn sandbox_challenge(&self)->Option<u64>{self.inner.sandbox_challenge()}
+    #[cfg(target_os="linux")]
+    pub(crate) fn accept_sandbox(&self, stamp:u64)->bool{self.inner.accept_sandbox(stamp)}
     pub(crate) fn security_observations(&self)->super::security_report::Observed{
         #[cfg(target_os="linux")]{self.inner.security_observations()}
         #[cfg(not(target_os="linux"))]{Default::default()}

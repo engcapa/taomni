@@ -75,6 +75,10 @@ pub(super) struct PlatformInner {
 }
 
 impl PlatformInner {
+    fn admit_sandbox(&self)->Result<(),BrowserError>{
+        self.security.permit(!self.paths.private_browser()&&!self.paths.remote_browser())
+    }
+
     fn emit(&self, event: DriverEvent) {
         let sink = self.sink.read().ok().and_then(|slot| slot.clone());
         if let Some(sink) = sink {
@@ -295,6 +299,8 @@ impl PlatformDriver {
 
     #[allow(dead_code)]
     pub(crate) fn security_observations(&self)->crate::browser::security_report::Observed{self.inner.security.snapshot()}
+    pub(crate) fn sandbox_challenge(&self)->Option<u64>{self.inner.security.challenge()}
+    pub(crate) fn accept_sandbox(&self, stamp:u64)->bool{self.inner.security.accept(stamp)}
     pub fn engine_version(&self) -> String {
         self.inner.engine.clone()
     }
@@ -400,6 +406,7 @@ impl PlatformDriver {
     /// only operation that clears the blocked state. Works without an attached
     /// GTK app (unit tests / never-opened browser) by swapping route state.
     pub fn block_network(&self) -> Result<(), BrowserError> {
+        self.inner.security.expire();
         let inner = self.inner.clone();
         let sink_url = {
             let mut route_state = inner
@@ -457,6 +464,7 @@ impl PlatformDriver {
     }
 
     pub fn navigate(&self, tab_id: &str, url: &str, view_epoch: u64) -> Result<(), BrowserError> {
+        self.inner.admit_sandbox()?;
         self.ensure_available()?;
         if !self.inner.route_configured() {
             return Err(proxy_failed("route-unset"));
@@ -562,6 +570,7 @@ impl PlatformDriver {
     }
 
     fn navigation_action(&self, tab_id: &str, action: &'static str) -> Result<(), BrowserError> {
+        self.inner.admit_sandbox()?;
         self.ensure_available()?;
         if !self.inner.route_configured() {
             return Err(proxy_failed("route-unset"));

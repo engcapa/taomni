@@ -226,6 +226,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_file_absent")(lambda ctx, args: _file_absent_or_not_contains(ctx, {**args, "_kind": "absent"}))
     register_verb("assert_file_not_contains")(lambda ctx, args: _file_absent_or_not_contains(ctx, {**args, "_kind": "not-contains"}))
     register_verb("click_in_frame")(_native_click_in_frame)
+    from .sandbox_cancel import keep_blocked
+    register_verb("native_keep_linux_sandbox_blocked")(keep_blocked)
     from .browser_observations import native as assert_system_open
     from .browser_observations import native_download, save_path_native
     register_verb("assert_system_open")(assert_system_open)

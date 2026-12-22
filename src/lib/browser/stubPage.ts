@@ -52,6 +52,8 @@ export interface BrowserQaScenario {
   closedPort?: number;
   /** Browser QA model only: synthetic TLS rejection, never an engine probe. */
   rejectedTlsOrigin?: string;
+  /** Preview-only model, never a native process policy. */
+  limitedProcess?: boolean;
   /** Simulated layout/visibility probe values for tests. */
   layout?: { width?: number; height?: number };
 }
