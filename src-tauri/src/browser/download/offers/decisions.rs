@@ -244,7 +244,7 @@ fn unused_sibling(
     state: &ManagerState,
     offer: &str,
     r: &ResolvedTarget,
-    ext: &crate::browser::download::destinations::View,
+    foreign: &crate::browser::download::destinations::View,
 ) -> Result<ResolvedTarget, BrowserError> {
     let (stem, ext) = r
         .file_name
@@ -268,7 +268,7 @@ fn unused_sibling(
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return Err(BrowserError::storage("target-inspect")),
         }
-        if ext.conflicts(&candidate, &r.dir_identity)
+        if foreign.conflicts(&candidate, &r.dir_identity)
             || reserved_elsewhere(state, &candidate, &r.dir_identity, offer)
         {
             continue;

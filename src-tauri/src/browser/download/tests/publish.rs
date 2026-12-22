@@ -222,3 +222,48 @@ fn dedupe_key_is_stable_and_hides_url() {
         )
     );
 }
+
+#[test]
+fn concurrent_no_replace_publishes_exactly_one_complete_file() {
+    use std::sync::{Arc, Barrier};
+    let dir = temp_dir();
+    let dest = dir.path().join("chosen");
+    let workers = Arc::new(Barrier::new(2));
+    let results: Vec<_> = std::thread::scope(|scope| {
+        let handles: Vec<_> = [b"alpha".as_slice(), b"beta".as_slice()]
+            .into_iter()
+            .enumerate()
+            .map(|(i, bytes)| {
+                let src = dir.path().join(format!("partial-{i}"));
+                let dest = dest.clone();
+                let workers = workers.clone();
+                std::fs::write(&src, bytes).unwrap();
+                scope.spawn(move || {
+                    workers.wait();
+                    let status = rename_noreplace(&src, &dest);
+                    (src, bytes, status)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    assert_eq!(
+        results
+            .iter()
+            .filter(|(_, _, status)| status.is_ok())
+            .count(),
+        1
+    );
+    for (src, bytes, status) in results {
+        match status {
+            Ok(()) => {
+                assert!(!src.exists());
+                assert_eq!(std::fs::read(&dest).unwrap(), bytes);
+            }
+            Err(e) => {
+                assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+                assert_eq!(std::fs::read(&src).unwrap(), bytes);
+            }
+        }
+    }
+}

@@ -545,63 +545,11 @@ fn sync_dir(dir: &Path) {
     }
 }
 
-/// Rename without replacing an existing destination. Linux uses
-/// `renameat2(RENAME_NOREPLACE)`; other Unix/Windows fall back to a hard link
-/// (same directory, hence same filesystem) and finally a checked rename.
+/// Native no-replace primitives are atomic on every supported desktop OS.
+/// Fail closed on an unsupported filesystem instead of checking and then
+/// renaming over a file that could have appeared in the meantime.
 fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
-    #[cfg(target_os = "linux")]
-    {
-        use std::ffi::CString;
-        use std::os::unix::ffi::OsStrExt;
-        if let (Ok(c_from), Ok(c_to)) = (
-            CString::new(from.as_os_str().as_bytes()),
-            CString::new(to.as_os_str().as_bytes()),
-        ) {
-            // SAFETY: valid NUL-terminated paths for the duration of the call.
-            let result = unsafe {
-                libc::renameat2(
-                    libc::AT_FDCWD,
-                    c_from.as_ptr(),
-                    libc::AT_FDCWD,
-                    c_to.as_ptr(),
-                    libc::RENAME_NOREPLACE,
-                )
-            };
-            if result == 0 {
-                return Ok(());
-            }
-            let error = std::io::Error::last_os_error();
-            match error.raw_os_error() {
-                Some(libc::EEXIST) => return Err(std::io::ErrorKind::AlreadyExists.into()),
-                Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP) => {
-                    return rename_noreplace_fallback(from, to);
-                }
-                _ => return Err(error),
-            }
-        }
-    }
-    rename_noreplace_fallback(from, to)
-}
-
-fn rename_noreplace_fallback(from: &Path, to: &Path) -> std::io::Result<()> {
-    match std::fs::hard_link(from, to) {
-        Ok(()) => {
-            // The verified inode is now visible at the target; the extra name
-            // is cleanup. A failure here must not turn a published file into
-            // a failure, so only try to remove it.
-            let _ = std::fs::remove_file(from);
-            Ok(())
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            Err(std::io::ErrorKind::AlreadyExists.into())
-        }
-        Err(_) => {
-            if std::fs::symlink_metadata(to).is_ok() {
-                return Err(std::io::ErrorKind::AlreadyExists.into());
-            }
-            std::fs::rename(from, to)
-        }
-    }
+    crate::filebrowser::local_ops::rename_no_replace(from, to)
 }
 
 /// Ensure a directory with owner-only permissions. Used for private journal

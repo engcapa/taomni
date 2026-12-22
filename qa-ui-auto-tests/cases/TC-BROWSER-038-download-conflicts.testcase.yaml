@@ -56,6 +56,6 @@ verification:
   - check: Use two ordinary identities and the same external save location; the second sees only that the name is reserved. Park or restart the first identity with a paused task; the reservation persists without network. Keeping both must choose a different filename and leave original bytes intact.
     method: manual
     reason: Requires actual identity namespaces, native file dialogs and a parked journal; no foreign task identifier or URL should appear in the second window.
-  - check: System overwrite prompts differ by OS; confirm replacement and race behavior on each platform.
+  - check: System overwrite prompts differ by OS; confirm replacement on each platform. Race two independent no-replace publishers with a previously empty destination; exactly one complete output may appear and the other partial must survive unchanged.
     method: manual
     reason: The native QA chooser intentionally refuses existing paths; host-file Rust tests separately inspect both saved names and contents.
