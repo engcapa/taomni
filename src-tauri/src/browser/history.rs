@@ -94,6 +94,13 @@ fn normalize_site_filter(raw: &str) -> Option<String> {
 }
 
 impl HistoryStore {
+    pub(super) fn open_for_clear(paths:&ProfilePaths)->Result<Self,BrowserError>{
+        use rusqlite::OpenFlags;
+        let conn=Connection::open_with_flags(paths::browsing_db_path(paths),OpenFlags::SQLITE_OPEN_READ_WRITE|OpenFlags::SQLITE_OPEN_NOFOLLOW).map_err(|_|storage("history-open"))?;
+        conn.execute_batch("PRAGMA trusted_schema=OFF").map_err(|_|storage("history-open"))?;
+        conn.busy_timeout(std::time::Duration::from_millis(2000)).map_err(|_|storage("history-open"))?;
+        Ok(Self{conn,paths:paths.clone(),cipher:None,last_day:None})
+    }
     pub fn open(paths: &ProfilePaths) -> Result<Self, BrowserError> {
         paths::ensure_private_dir(paths, None)?;
         let db_path = paths::browsing_db_path(paths);
@@ -487,18 +494,30 @@ impl HistoryStore {
     /// tabs, the independently stored restore list, site data and downloads are
     /// untouched (design §8.2).
     pub fn clear_history(&mut self) -> Result<u64, BrowserError> {
-        // Advance the generation before deleting so late callbacks cannot
-        // write entries from the cleared era back into the table.
-        let next = self.history_generation()?.saturating_add(1);
-        self.meta_set("history_generation", &next.to_string())?;
-        let removed = self
-            .conn
-            .execute("DELETE FROM history", [])
-            .map_err(|_| storage("history-clear"))? as u64;
-        self.conn
-            .execute("DELETE FROM recently_closed", [])
-            .map_err(|_| storage("history-clear"))?;
-        Ok(removed)
+        self.clear_history_range(0,i64::MAX as u64)
+    }
+
+    pub(super) fn clear_history_range(&mut self,since:u64,until:u64)->Result<u64,BrowserError>{
+        let next=self.history_generation()?.saturating_add(1);
+        let (a,b)=(since.min(i64::MAX as u64) as i64,until.min(i64::MAX as u64) as i64);
+        let tx=self.conn.transaction().map_err(|_|storage("history-clear"))?;
+        tx.execute("INSERT INTO browser_meta(key,value) VALUES('history_generation',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[next.to_string()]).map_err(|_|storage("history-clear"))?;
+        let n=tx.execute("DELETE FROM history WHERE visited_at BETWEEN ?1 AND ?2",params![a,b]).map_err(|_|storage("history-clear"))?;
+        tx.execute("DELETE FROM recently_closed WHERE closed_at BETWEEN ?1 AND ?2",params![a,b]).map_err(|_|storage("history-clear"))?;
+        tx.commit().map_err(|_|storage("history-clear"))?;Ok(n as u64)
+    }
+    /// Open tabs are not closed. Preserve rows owned by newer schemas.
+    pub(super) fn clear_restore_range(&mut self,since:u64,until:u64)->Result<bool,BrowserError>{
+        let (a,b)=(since.min(i64::MAX as u64)as i64,until.min(i64::MAX as u64)as i64);
+        let tx=self.conn.transaction().map_err(|_|storage("checkpoint-clear"))?;
+        let schema=super::model::CHECKPOINT_SCHEMA as i64;
+        for table in ["pending_restore","checkpoints"]{
+            let sql=format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=1 AND schema>?1 AND updated_at BETWEEN ?2 AND ?3)");
+            if tx.query_row(&sql,params![schema,a,b],|r|r.get::<_,bool>(0)).map_err(|_|storage("checkpoint-clear"))?{return Err(storage("checkpoint-newer-schema"))}
+        }
+        let pending=tx.execute("DELETE FROM pending_restore WHERE id=1 AND schema<=?1 AND updated_at BETWEEN ?2 AND ?3",params![schema,a,b]).map_err(|_|storage("checkpoint-clear"))?;
+        tx.execute("DELETE FROM checkpoints WHERE id=1 AND schema<=?1 AND updated_at BETWEEN ?2 AND ?3",params![schema,a,b]).map_err(|_|storage("checkpoint-clear"))?;
+        tx.commit().map_err(|_|storage("checkpoint-clear"))?;Ok(pending>0)
     }
 
     // ── Recently closed ────────────────────────────────────────────────────

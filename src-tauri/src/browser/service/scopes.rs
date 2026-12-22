@@ -7,6 +7,7 @@ use std::sync::RwLock;
 
 mod exit;
 mod lifecycle;
+pub(crate) mod privacy;
 pub(in crate::browser) mod module_access;
 mod private;
 #[cfg(test)]
@@ -41,6 +42,7 @@ impl BrowserService {
 
 #[derive(Default)]
 struct Registry {
+    clear:Option<privacy::Slot>,
     exit: Option<exit::Batch>,
     shutting_down: bool,
     private_id: Option<String>,
@@ -244,6 +246,7 @@ impl BrowserRuntime {
             }
             reg.generation = n.clone();
             reg.exit = None;
+            reg.clear=None;
             reg.shutting_down = false;
             reg.routing = Default::default();
             reg.module_access = Default::default();

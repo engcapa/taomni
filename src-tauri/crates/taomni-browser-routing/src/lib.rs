@@ -284,3 +284,4 @@ mod tests {
 }
 
 pub mod site_permissions;
+pub mod clear_scope;

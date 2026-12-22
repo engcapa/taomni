@@ -124,6 +124,7 @@ fn with_db<T>(
 
 mod identity_ipc;
 mod module_approval;
+mod privacy_ipc;
 mod save_picker;
 
 #[tauri::command]
@@ -646,6 +647,9 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_preferences_read"
             | "browser_preferences_write"
             | "browser_link_target_read"
+            | "browser_privacy_targets"
+            | "browser_privacy_review"
+            | "browser_privacy_apply"
             | "browser_data_clear"
     )
 }
@@ -688,6 +692,9 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_preferences_read,
         browser_preferences_write,
         browser_link_target_read,
+        privacy_ipc::browser_privacy_targets,
+        privacy_ipc::browser_privacy_review,
+        privacy_ipc::browser_privacy_apply,
         browser_data_clear,
     ];
     handler(invoke)

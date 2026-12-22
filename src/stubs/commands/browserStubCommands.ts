@@ -1,3 +1,4 @@
+import {previewPrivacy} from "./browserStubPrivacy";
 import {previewSiteChoice,previewSiteRows} from "./browserStubSites";
 import { globalProxyPreview } from "./browserStubGlobalProxy";
 import { prepareImpact } from "./browserStubIdentityImpact";
@@ -341,6 +342,7 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_privacy_targets":case "browser_privacy_review":case "browser_privacy_apply": return previewPrivacy(command,args) as T;
     case "browser_site_rule_revoke":
     case "browser_site_info": {
       const s=loadState(),l=validateLease(s,String(args.leaseId),Number(args.epoch)),f=findTab(s,String(args.tabId));

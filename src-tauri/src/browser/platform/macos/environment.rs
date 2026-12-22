@@ -394,10 +394,13 @@ pub(super) fn clear_site_data(inner: &Arc<PlatformInner>) -> Result<(), BrowserE
     let mtm = objc2_foundation::MainThreadMarker::new()
         .ok_or_else(|| BrowserError::unavailable("main-thread"))?;
     let (major, _, _) = os_version();
-    if live || existing.is_some() {
-        let Some(info) = existing.clone() else {
-            return Ok(());
-        };
+    let identified=major>=PROXY_ROUTES_MIN_MAJOR&&!inner.paths.private_browser();
+    let store=if let Some(info)=&existing{Some(info.store.clone())}else if identified{
+        let uuid=NSUUID::from_bytes(profile_identifier(inner));
+        Some(unsafe{WKWebsiteDataStore::dataStoreForIdentifier(&uuid,mtm)})
+    }else{None};
+    drop(existing);
+    if let Some(store)=store {
         let done = Arc::new(AtomicBool::new(false));
         let done_c = done.clone();
         let block = block2::RcBlock::new(move || {
@@ -405,8 +408,7 @@ pub(super) fn clear_site_data(inner: &Arc<PlatformInner>) -> Result<(), BrowserE
         });
         unsafe {
             let types = WKWebsiteDataStore::allWebsiteDataTypes(mtm);
-            info.store
-                .removeDataOfTypes_modifiedSince_completionHandler(
+            store.removeDataOfTypes_modifiedSince_completionHandler(
                     &types,
                     &NSDate::distantPast(),
                     &block,
@@ -421,7 +423,7 @@ pub(super) fn clear_site_data(inner: &Arc<PlatformInner>) -> Result<(), BrowserE
         }
         let _ = state::store_remove(inner.id);
     }
-    if major >= PROXY_ROUTES_MIN_MAJOR && !inner.paths.private_browser() && existing.is_some() {
+    if identified {
         let identifier = profile_identifier(inner);
         let uuid = NSUUID::from_bytes(identifier);
         let done = Arc::new(AtomicBool::new(false));

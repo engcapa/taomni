@@ -203,6 +203,15 @@ impl Book {
         d.clear_since(since);
         self.revision = self.revision.saturating_add(1);
     }
+    pub fn clear_category(&mut self, d: &mut Ledger, since: u64, until: u64, external: bool) {
+        let remove = |r: &Rule| {
+            (since..=until).contains(&r.since)
+                && matches!(r.key.capability, Capability::External(_)) == external
+        };
+        self.session.retain(|_, r| !remove(r));
+        d.rules.retain(|r| !remove(r));
+        self.revision = self.revision.saturating_add(1);
+    }
     pub fn list(&self, d: &Ledger, origin: &str) -> Vec<(Rule, &'static str)> {
         self.all(d)
             .into_iter()

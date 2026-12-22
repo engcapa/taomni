@@ -320,7 +320,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       for (const tab of removed) {
         cancelTabNavigation(tab.id);
         clearLocalTab(state, tab);
-        if (tab.kind === "web" && tab.committedUrl) state.closedStack.push({ url: tab.committedUrl, title: tab.title });
+        if (tab.kind === "web" && tab.committedUrl) state.closedStack.push({ url: tab.committedUrl, title: tab.title,closedAt:Date.now() });
       }
       if (state.closedStack.length > 20) state.closedStack.splice(0, state.closedStack.length - 20);
       const removedIds = new Set(removed.map((item) => item.id));

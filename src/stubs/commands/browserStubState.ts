@@ -91,7 +91,7 @@ export interface StubPendingDecision {
 const scopeFields = [
   "showCompleted", "addressDrafts", "groups", "tabHistory", "closedStack", "pendingRestore", "downloads", "offers", "decisions",
   "offerMeta", "downloadOwners", "bookmarks", "history", "preferences", "grants",
-  "pendingOpenRequests", "placeholderTabs", "routeRevision", "routeQuotes", "popupSites", "popupDenied","sitePermissionRevision", "popupRequests",
+  "pendingOpenRequests", "placeholderTabs", "routeRevision", "routeQuotes", "popupSites", "popupDenied","sitePermissionRevision","siteDecisionTimes","restoreTimestamp", "popupRequests",
 ] as const;
 type StubScope = Pick<BrowserStubState, (typeof scopeFields)[number]>;
 
@@ -109,7 +109,7 @@ export interface BrowserStubState {
   routeRevision?: number;
   routeQuotes?: Record<string,{revision:number;op:"resume"|"retry";until:number}>;
   popupSites?: string[];
-  popupDenied?:string[]; sitePermissionRevision?:number;
+  popupDenied?:string[]; sitePermissionRevision?:number;siteDecisionTimes?:Record<string,number>;restoreTimestamp?:number;
   popupRequests?: Record<string, { source: string; navId: number; origin: string }>;
   revision: number;
   epochCounter: number;
@@ -119,7 +119,7 @@ export interface BrowserStubState {
   activeWindow: string;
   leases: Record<string, StubLease>;
   tabHistory: Record<string, StubHistoryStack>;
-  closedStack: { url: string; title: string }[];
+  closedStack: { url: string; title: string;closedAt?:number }[];
   pendingRestore: BrowserPendingRestore | null;
   downloads: BrowserDownloadTask[];
   offers: BrowserDownloadOffer[];

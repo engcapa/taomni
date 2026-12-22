@@ -1,0 +1,46 @@
+id: TC-BROWSER-059
+title: Preview reports unverified engine categories and retries only the failed pairs
+modes: [browser]
+covers: [F-BROWSER-1]
+fixtures: [reset_db]
+tags: [p0, regression, privacy]
+ui_standard: [UI-DLG-07, UI-FBK-04]
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-browser-059
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="browser-privacy-open"]'
+- click: '[data-testid="browser-privacy-review"]'
+- wait_for: '[data-testid="browser-privacy-wider"]'
+- click: '[data-testid="browser-privacy-wider"]'
+- click: '[data-testid="browser-privacy-apply"]'
+- assert_attribute: {selector: '[data-testid="browser-privacy-results"]', name: data-cleared, equals: '1'}
+- assert_attribute: {selector: '[data-testid="browser-privacy-results"]', name: data-failed, equals: '2'}
+- click: '[data-testid="browser-privacy-retry"]'
+- assert_attribute: {selector: '[data-testid="browser-privacy-summary"]', name: data-count, equals: '2'}
+- wait_for: '[data-testid="browser-privacy-apply"]:disabled'
+- click: '[data-testid="browser-privacy-cancel"]'
+- assert_not_visible: '[data-testid="browser-privacy-dialog"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-10
+    requirement: Browser preview does not claim to clear native cookie/cache stores; success is retained and never repeated on retry. A broad retry again needs consent.
+    ui_standard: [UI-DLG-07, UI-FBK-04]
+    actions: [3, 4, 5, 6, 8, 9, 12, 15]
+    checkpoints:
+    - {step: 7, expectation: Separate scope approval is present.}
+    - {step: 10, expectation: Only the model-owned metadata category succeeded.}
+    - {step: 11, expectation: Both physical engine categories report unavailable.}
+    - {step: 13, expectation: The retry excludes the successful history category.}
+    - {step: 14, expectation: The fresh confirmation defaults to no wider approval.}
+    - {step: 16, expectation: The user can discard the retry.}
+    - {step: 17, expectation: No runtime errors.}
+    results: [7, 10, 11, 13, 14, 16, 17]
+  native:
+  - {check: TC-BROWSER-058 separately covers actual platform stores., method: not-applicable, reason: "The expected partial failure is specific to browser preview, not an injected production failure."}
+  visual:
+  - {check: Results distinguish successful and failed categories., method: manual, reason: Readable partial results on compact screens.}
