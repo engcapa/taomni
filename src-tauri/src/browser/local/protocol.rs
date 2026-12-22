@@ -5,7 +5,7 @@ use super::grant::{FileIdentity, is_link_like};
 use super::runtime::{LocalSession, SessionRoot};
 use super::{document, rewrite};
 use crate::viewer::loopback;
-use crate::viewer::paths::{display, io_error, safe_relative};
+use crate::viewer::paths::{io_error, safe_relative};
 use crate::viewer::{HARD_BYTES, HARD_TEXT_BYTES};
 use std::fs;
 use std::sync::Arc;
@@ -179,14 +179,16 @@ fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec
             if !crate::viewer::is_owned_temp(path) {
                 return Err("permission: Temporary preview copy is no longer owned".into());
             }
-            crate::viewer::open_regular(&display(path))?.1
+            super::grant::open_entry(path)
+                .map_err(|_| "permission: Cannot open registered file".to_string())?
         }
     };
     let metadata = file
         .metadata()
         .map_err(|error| io_error("stat resource", error))?;
     if entry {
-        let identity = FileIdentity::from_metadata(&metadata);
+        let identity = FileIdentity::from_open(&file)
+            .map_err(|_| "permission: Cannot verify document identity".to_string())?;
         if identity != session.entry_identity {
             return Err("permission: HTML source changed; reload the preview".into());
         }

@@ -8,10 +8,10 @@
 //! never use the shared temp directory as a root.
 
 use crate::browser::model::{BrowserError, ErrorCode, LOCAL_HTML_LIMIT};
+use crate::viewer::is_owned_temp;
 use crate::viewer::paths::{ScopedRoot, display, file_name};
 #[cfg(test)]
 use crate::viewer::{create_temp, release_temp};
-use crate::viewer::{is_owned_temp, open_regular};
 use serde::Serialize;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -58,60 +58,87 @@ impl LocalSource {
     }
 }
 
-/// Metadata identity of the entry document. Unix adds the inode pair so a
-/// same-size, same-mtime replacement is still detected; other platforms use
-/// size plus modification time.
+/// Bind consent to the regular OS object **actually opened**. Size and time
+/// detect edits, not ownership. Never admit a volume that supplies no file ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FileIdentity {
-    len: u64,
+    pub(super) len: u64,
     mtime_nanos: u128,
-    #[cfg(unix)]
-    dev: u64,
-    #[cfg(unix)]
-    ino: u64,
+    volume: u64,
+    object: u64,
 }
 
 impl FileIdentity {
-    pub(crate) fn from_metadata(metadata: &fs::Metadata) -> Self {
+    pub(crate) fn from_open(file: &fs::File) -> Result<Self, BrowserError> {
+        let metadata = file.metadata().map_err(|e| map_io_error(&e))?;
+        if !metadata.is_file() || is_link_like(&metadata) {
+            return Err(policy("not-regular"));
+        }
         let mtime_nanos = metadata
             .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0);
+            .map_err(|e| map_io_error(&e))?
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |t| t.as_nanos());
         #[cfg(unix)]
-        {
+        let (volume, object) = {
             use std::os::unix::fs::MetadataExt;
-            Self {
-                len: metadata.len(),
-                mtime_nanos,
-                dev: metadata.dev(),
-                ino: metadata.ino(),
+            (metadata.dev(), metadata.ino())
+        };
+        #[cfg(windows)]
+        let (volume, object) = {
+            use std::os::windows::io::AsRawHandle;
+            use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+            let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+            // SAFETY: the owned file and output storage are live for this call.
+            if unsafe { GetFileInformationByHandle(file.as_raw_handle().cast(), info.as_mut_ptr()) }
+                == 0
+            {
+                return Err(policy("file-identity-unavailable"));
             }
-        }
-        #[cfg(not(unix))]
-        {
-            Self {
-                len: metadata.len(),
-                mtime_nanos,
+            let info = unsafe { info.assume_init() };
+            if info.dwFileAttributes & 0x400 != 0 {
+                return Err(policy("symlink"));
             }
+            (
+                u64::from(info.dwVolumeSerialNumber),
+                (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+            )
+        };
+        if object == 0 {
+            return Err(policy("file-identity-unavailable"));
         }
+        Ok(Self {
+            len: metadata.len(),
+            mtime_nanos,
+            volume,
+            object,
+        })
     }
 
-    /// Non-secret stable descriptor used for reuse comparisons.
     pub(crate) fn key(&self) -> String {
-        #[cfg(unix)]
-        {
-            format!(
-                "{}:{}:{}:{}",
-                self.dev, self.ino, self.len, self.mtime_nanos
-            )
-        }
-        #[cfg(not(unix))]
-        {
-            format!("{}:{}", self.len, self.mtime_nanos)
-        }
+        format!(
+            "{}:{}:{}:{}",
+            self.volume, self.object, self.len, self.mtime_nanos
+        )
     }
+}
+
+/// Unlike a general viewer path open, preserve the leaf name until the
+/// no-follow handle exists. Never resolve a replacement reparse point first.
+pub(super) fn open_entry(path: &Path) -> Result<fs::File, BrowserError> {
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    opts.open(path).map_err(|e| map_io_error(&e))
 }
 
 /// Filesystem root captured at grant time. Local documents may read siblings
@@ -292,12 +319,11 @@ pub(crate) fn validate_entry(
     }
     // Opening verifies readability and catches FIFO/device races; the entry is
     // opened read-only and never written by preview code.
-    let (_opened, _file, metadata) =
-        open_regular(&display_path).map_err(|error| map_access_error(&error))?;
-    if metadata.len() > limit {
+    let file = open_entry(&canonical)?;
+    let identity = FileIdentity::from_open(&file)?;
+    if identity.len > limit {
         return Err(too_large("html-too-large"));
     }
-    let identity = FileIdentity::from_metadata(&metadata);
     let root = if source.is_temp() {
         if !is_owned_temp(&canonical) {
             return Err(policy("temp-not-owned"));
@@ -309,9 +335,12 @@ pub(crate) fn validate_entry(
             .ok_or_else(|| policy("no-parent"))?
             .to_path_buf();
         let scoped = ScopedRoot::new(&parent).map_err(|error| map_access_error(&error))?;
-        scoped
+        let pinned = scoped
             .open(&name)
             .map_err(|error| map_access_error(&error))?;
+        if FileIdentity::from_open(&pinned)? != identity {
+            return Err(source_changed());
+        }
         GrantRoot::Directory { parent }
     };
     Ok(ValidatedEntry {
@@ -537,12 +566,29 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("id.html");
         fs::write(&path, b"one").unwrap();
-        let first = FileIdentity::from_metadata(&fs::metadata(&path).unwrap());
-        let second = FileIdentity::from_metadata(&fs::metadata(&path).unwrap());
+        let first = FileIdentity::from_open(&open_entry(&path).unwrap()).unwrap();
+        let second = FileIdentity::from_open(&open_entry(&path).unwrap()).unwrap();
         assert_eq!(first, second);
         assert_eq!(first.key(), second.key());
         fs::write(&path, b"two-longer").unwrap();
-        let changed = FileIdentity::from_metadata(&fs::metadata(&path).unwrap());
+        let changed = FileIdentity::from_open(&open_entry(&path).unwrap()).unwrap();
         assert_ne!(first, changed);
+        let other = dir.path().join("other.html");
+        fs::write(&other, b"two-longer").unwrap();
+        let original = open_entry(&path).unwrap();
+        let other = fs::File::options()
+            .read(true)
+            .write(true)
+            .open(&other)
+            .unwrap();
+        let time = original.metadata().unwrap().modified().unwrap();
+        other.set_modified(time).unwrap();
+        let other = FileIdentity::from_open(&other).unwrap();
+        assert_eq!(changed.len, other.len);
+        assert_eq!(changed.mtime_nanos, other.mtime_nanos);
+        assert_ne!(
+            changed, other,
+            "two distinct open files need distinct authority"
+        );
     }
 }

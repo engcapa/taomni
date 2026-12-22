@@ -44,3 +44,6 @@ verification:
   - check: Install and enable the existing signed Mail fixture as in TC-BROWSER-012. Prepare two ordinary identities A/B, then open a registered HTML mail attachment. Deny and Escape return no grant. Allow once authorizes only that request. Approve existing identities and persist, then repeat after upgrading the same module; no new prompt in A/B. A new C or new capability must still request approval. Revoke A; B remains independently authorized. Revoke while a read is delayed and verify no body is delivered.
     method: manual
     reason: Real module registration, file ownership, binary upgrade, trusted OS approval and a delayed response cannot be proven by the preview model; Rust units exercise the same permission boundaries.
+  - check: On each supported OS, approve a synthetic registered attachment and leave its read paused in the fixture. Select a different ordinary fixture file with identical displayed size and modification time. A stale grant must never deliver the second file; selecting it independently gives a new review. No real mail or personal files are used.
+    method: manual
+    reason: Volume and object identity are provided by the actual filesystem, not by the browser preview stub. A local Rust unit separately verifies distinct open handles with identical size and timestamp.

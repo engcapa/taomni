@@ -144,21 +144,9 @@ pub(crate) fn verify_entry(
     name: &str,
     expected: Option<&FileIdentity>,
 ) -> Result<FileIdentity, BrowserError> {
-    let metadata = match root {
+    let file = match root {
         SessionRoot::Directory(scoped) => {
-            // Traverse the pinned root by descriptor; never re-resolve the
-            // root path, so renaming the root directory keeps the capability
-            // pinned while a swapped leaf symlink is rejected by no-follow.
-            let file = scoped
-                .open(name)
-                .map_err(|error| grant::map_access_error(&error))?;
-            let metadata = file
-                .metadata()
-                .map_err(|error| grant::map_io_error(&error))?;
-            if !metadata.is_file() {
-                return Err(grant::policy("not-regular"));
-            }
-            metadata
+            scoped.open(name).map_err(|e| grant::map_access_error(&e))?
         }
         SessionRoot::SingleFile { path, name: stored } => {
             if stored.as_str() != name {
@@ -180,17 +168,13 @@ pub(crate) fn verify_entry(
             if !crate::viewer::is_owned_temp(path) {
                 return Err(grant::policy("temp-not-owned"));
             }
-            let display = crate::viewer::paths::display(path);
-            let (_opened, file, _) = crate::viewer::open_regular(&display)
-                .map_err(|error| grant::map_access_error(&error))?;
-            file.metadata()
-                .map_err(|error| grant::map_io_error(&error))?
+            grant::open_entry(path)?
         }
     };
-    if metadata.len() > LOCAL_HTML_LIMIT {
+    let identity = FileIdentity::from_open(&file)?;
+    if identity.len > LOCAL_HTML_LIMIT {
         return Err(grant::too_large("html-too-large"));
     }
-    let identity = FileIdentity::from_metadata(&metadata);
     if let Some(expected) = expected
         && &identity != expected
     {
