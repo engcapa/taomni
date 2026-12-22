@@ -640,3 +640,7 @@ verification:
   - check: "On Windows, use the browser settings to load the controlled page first with the authenticated HTTP fixture and then with the authenticated SOCKS5 fixture. Rotate while a tab exists, reopen and explicitly retry. Check only the selected proxy's request counters, no direct origin/system-proxy fallback, and that an unrelated site sign-in remains cancellable. An engine without the required native authentication event must show the route failure before navigation."
     method: manual
     reason: "A physical WebView2 sender, its actual proxy URI and independently generated listener realm are required. Unit decisions do not prove a COM callback, browser-process argument, proxy history or OS sign-in behavior on a Windows machine."
+
+  - check: "On an approved older macOS installation, open the normal application and its local browser data/settings. Confirm unsupported native proxy operations are refused with a reason, not a launch-time loader failure. On macOS 14+ use the controlled authenticated routes from the preceding check."
+    method: manual
+    reason: "A complete function table and real per-store selectors gate optional routing. Host unit tests cannot demonstrate launch on an old dyld or the selectors of an installed WebKit."

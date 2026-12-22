@@ -24,6 +24,7 @@ mod downloads;
 mod environment;
 mod find;
 mod navigation;
+mod network_framework;
 mod security;
 mod state;
 mod view;
@@ -233,8 +234,8 @@ impl PlatformDriver {
 
     pub fn caps(&self) -> Caps {
         let inner = &self.inner;
-        let (major, _, _) = environment::os_version();
-        let routes_ok = major >= environment::routes_available_major();
+        let routes_ok = environment::routes_available();
+        let stores_ok = environment::persistent_stores_available();
         if !inner.available {
             let detail = inner.unavailable_detail.unwrap_or("engine-unavailable");
             let mut caps = Caps::limited(inner.engine.clone(), detail);
@@ -276,8 +277,10 @@ impl PlatformDriver {
             limitations.push(CapabilityLimitation {
                 capability: "proxy-routes".into(),
                 code: "UNAVAILABLE".into(),
-                detail_id: "macos14-proxy-required".into(),
+                detail_id: "macos-proxy-api-unavailable".into(),
             });
+        }
+        if !stores_ok {
             limitations.push(CapabilityLimitation {
                 capability: "persistent-sites".into(),
                 code: "UNAVAILABLE".into(),
@@ -291,7 +294,7 @@ impl PlatformDriver {
             } else {
                 Vec::new()
             },
-            persistent_sites: routes_ok,
+            persistent_sites: stores_ok,
             live_move: true,
             find: true,
             download_kinds: vec!["native-response".into()],

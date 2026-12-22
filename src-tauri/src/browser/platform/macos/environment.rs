@@ -20,12 +20,9 @@ use super::state::{self, StoreInfo};
 use super::{PlatformInner, RouteSnapshot, proxy_failed};
 use crate::browser::model::{BrowserError, ErrorCode};
 use crate::browser::network::ResolvedEgress;
-use objc2::rc::Retained;
-use objc2::runtime::NSObject;
-use objc2_foundation::{
-    NSArray, NSDate, NSDefaultRunLoopMode, NSObjectNSKeyValueCoding, NSProcessInfo, NSRunLoop,
-    NSUUID, ns_string,
-};
+use objc2::runtime::{NSObject, NSObjectProtocol};
+use objc2::{ClassType, rc::Retained};
+use objc2_foundation::{NSArray, NSDate, NSDefaultRunLoopMode, NSProcessInfo, NSRunLoop, NSUUID};
 use objc2_web_kit::WKWebsiteDataStore;
 use std::ffi::{CString, c_char, c_void};
 use std::sync::Arc;
@@ -58,22 +55,6 @@ unsafe extern "C" {
     fn CFNumberGetValue(number: *const c_void, the_type: i32, value_ptr: *mut c_void) -> u8;
 }
 
-#[link(name = "Network", kind = "framework")]
-unsafe extern "C" {
-    fn nw_endpoint_create_host(host: *const c_char, port: *const c_char) -> *mut c_void;
-    fn nw_proxy_config_create_http_connect(
-        endpoint: *mut c_void,
-        tls_options: *mut c_void,
-    ) -> *mut c_void;
-    fn nw_proxy_config_create_socksv5(endpoint: *mut c_void) -> *mut c_void;
-    fn nw_proxy_config_set_username_and_password(
-        config: *mut c_void,
-        username: *const c_char,
-        password: *const c_char,
-    );
-    fn nw_proxy_config_set_failover_allowed(config: *mut c_void, allowed: bool);
-}
-
 /// `(major, minor, patch)` of the running macOS.
 pub(super) fn os_version() -> (i64, i64, i64) {
     let info = NSProcessInfo::processInfo();
@@ -98,12 +79,26 @@ pub(super) fn engine_info() -> (String, bool, Option<&'static str>) {
 /// Per-store proxy overrides (`WKWebsiteDataStore.proxyConfigurations`) exist
 /// only on macOS 14+. Older systems keep WKWebView's system proxy settings and
 /// therefore must not advertise or accept any route.
-pub(super) fn routes_available_major() -> i64 {
-    PROXY_ROUTES_MIN_MAJOR
-}
-
 pub(super) fn routes_available() -> bool {
     os_version().0 >= PROXY_ROUTES_MIN_MAJOR
+        && super::network_framework::get().is_some()
+        && WKWebsiteDataStore::class()
+            .instance_method(objc2::sel!(proxyConfigurations))
+            .is_some()
+        && WKWebsiteDataStore::class()
+            .instance_method(objc2::sel!(setProxyConfigurations:))
+            .is_some()
+}
+
+/// Persistence is a separate WebKit API, not a side effect of a usable proxy.
+pub(super) fn persistent_stores_available() -> bool {
+    os_version().0 >= PROXY_ROUTES_MIN_MAJOR
+        && WKWebsiteDataStore::class()
+            .class_method(objc2::sel!(dataStoreForIdentifier:))
+            .is_some()
+        && WKWebsiteDataStore::class()
+            .class_method(objc2::sel!(removeDataStoreForIdentifier:completionHandler:))
+            .is_some()
 }
 
 /// Old systems and direct mode with an active system proxy are not emulated.
@@ -224,27 +219,32 @@ fn apply_proxy_to_store(
     store: &WKWebsiteDataStore,
     route: &RouteSnapshot,
 ) -> Result<(), BrowserError> {
+    if !store.respondsToSelector(objc2::sel!(proxyConfigurations))
+        || !store.respondsToSelector(objc2::sel!(setProxyConfigurations:))
+    {
+        return Err(proxy_failed("proxy-routes-unavailable"));
+    }
     let proxies: Retained<NSArray<NSObject>> = if let Some(proxy) = &route.proxy {
+        let api = super::network_framework::get()
+            .ok_or_else(|| proxy_failed("proxy-routes-unavailable"))?;
         let host = CString::new(proxy.host.as_str()).map_err(|_| proxy_failed("proxy-endpoint"))?;
         let port =
             CString::new(proxy.port.to_string()).map_err(|_| proxy_failed("proxy-endpoint"))?;
         unsafe {
             let endpoint: Retained<NSObject> =
-                Retained::from_raw(nw_endpoint_create_host(host.as_ptr(), port.as_ptr()).cast())
+                Retained::from_raw((api.endpoint)(host.as_ptr(), port.as_ptr()).cast())
                     .ok_or_else(|| proxy_failed("proxy-endpoint"))?;
             let endpoint_ptr = Retained::as_ptr(&endpoint).cast_mut().cast();
             let config: Retained<NSObject> = Retained::from_raw(
                 match proxy.kind {
-                    ProxyKind::Http => {
-                        nw_proxy_config_create_http_connect(endpoint_ptr, std::ptr::null_mut())
-                    }
-                    ProxyKind::Socks5 => nw_proxy_config_create_socksv5(endpoint_ptr),
+                    ProxyKind::Http => (api.http)(endpoint_ptr, std::ptr::null_mut()),
+                    ProxyKind::Socks5 => (api.socks)(endpoint_ptr),
                 }
                 .cast(),
             )
             .ok_or_else(|| proxy_failed("proxy-endpoint"))?;
             let ptr = Retained::as_ptr(&config).cast_mut().cast();
-            nw_proxy_config_set_failover_allowed(ptr, false);
+            (api.failover)(ptr, false);
             if let Some(token) = &route.token {
                 // Only generated ASCII relay tokens, never upstream user information.
                 let terminated = |v: &str| {
@@ -255,11 +255,7 @@ fn apply_proxy_to_store(
                 };
                 let user = terminated(&token.username);
                 let pass = terminated(&token.password);
-                nw_proxy_config_set_username_and_password(
-                    ptr,
-                    user.as_ptr().cast(),
-                    pass.as_ptr().cast(),
-                );
+                (api.credentials)(ptr, user.as_ptr().cast(), pass.as_ptr().cast());
             }
             NSArray::arrayWithObject(&config)
         }
@@ -267,7 +263,7 @@ fn apply_proxy_to_store(
         NSArray::array()
     };
     unsafe {
-        store.setValue_forKey(Some(&proxies), ns_string!("proxyConfigurations"));
+        let _: () = objc2::msg_send![store, setProxyConfigurations: &*proxies];
         let installed: Option<Retained<NSArray<NSObject>>> =
             objc2::msg_send![store, proxyConfigurations];
         if installed.as_ref().map(|array| array.count()) != Some(proxies.count()) {
@@ -293,6 +289,9 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
     let (major, _, _) = os_version();
     let identifier = profile_identifier(inner);
     let persistent = major >= PROXY_ROUTES_MIN_MAJOR && !inner.paths.private_browser();
+    if persistent && !persistent_stores_available() {
+        return Err(BrowserError::unavailable("persistent-store-unavailable"));
+    }
     let store = if persistent {
         let uuid = NSUUID::from_bytes(identifier);
         unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&uuid, mtm) }
@@ -359,6 +358,9 @@ pub(super) fn clear_site_data(inner: &Arc<PlatformInner>) -> Result<(), BrowserE
         .ok_or_else(|| BrowserError::unavailable("main-thread"))?;
     let (major, _, _) = os_version();
     let identified = major >= PROXY_ROUTES_MIN_MAJOR && !inner.paths.private_browser();
+    if identified && !persistent_stores_available() {
+        return Err(BrowserError::unavailable("persistent-store-unavailable"));
+    }
     let store = if let Some(info) = &existing {
         Some(info.store.clone())
     } else if identified {
