@@ -8,6 +8,7 @@ use std::sync::RwLock;
 mod exit;
 mod lifecycle;
 pub(crate) mod privacy;
+pub(crate) mod projects;
 pub(in crate::browser) mod module_access;
 mod private;
 #[cfg(test)]

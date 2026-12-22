@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Code2, Loader2, ShieldAlert } from "lucide-react";
+import {LocalProjectSettings} from "./LocalProjectSettings";
 import { SettingsSwitch } from "../../ui/SettingsSwitch";
 import { useT } from "../../../lib/i18n";
 import type { BrowserNetworkMode, BrowserPreferences } from "../../../lib/ipc/browser";
@@ -223,6 +224,7 @@ export function LocalHtmlSection({
         </div>
       </div>
 
+      <LocalProjectSettings/>
       {editorOpen && (
         <ProxyEditorModal
           title={t("browserSettings.localHtmlProxyTitle")}

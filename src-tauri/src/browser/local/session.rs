@@ -5,6 +5,7 @@
 //! or network toggle rotates the resource token and advances the document
 //! generation, so stale capability URLs stop working immediately. At most
 //! 256 preview tab sessions may be active per profile.
+mod projects;
 use super::grant::{
     self, GrantRecord, LocalGrant, LocalGrantSummary, LocalSource, MAX_PENDING_GRANTS,
 };
@@ -339,6 +340,18 @@ impl LocalService {
         let document_generation = next_generation(&mut inner);
         let token = new_token();
         let nonce = new_token();
+        let project = if record.source.is_temp() {
+            None
+        } else {
+            super::project::remembered_for(
+                &self.state.paths,
+                &record.canonical_path,
+                &entry_identity,
+            )?
+        };
+        let root = project
+            .map(Arc::new)
+            .unwrap_or_else(|| grant_value.root.clone());
         let session = Arc::new(LocalSession {
             token: token.clone(),
             tab_id: tab_id.to_string(),
@@ -350,7 +363,8 @@ impl LocalService {
             entry_name: record.name,
             entry_display: record.display_path,
             entry_identity,
-            root: grant_value.root,
+            base_root: grant_value.root,
+            root,
             source: record.source,
             read_only_reason: record.read_only_reason,
             allow_network,
@@ -403,6 +417,7 @@ impl LocalService {
             entry_name: existing.entry_name.clone(),
             entry_display: existing.entry_display.clone(),
             entry_identity,
+            base_root: existing.base_root.clone(),
             root: existing.root.clone(),
             source: existing.source,
             read_only_reason: existing.read_only_reason.clone(),
@@ -448,6 +463,7 @@ impl LocalService {
             entry_name: existing.entry_name.clone(),
             entry_display: existing.entry_display.clone(),
             entry_identity: existing.entry_identity.clone(),
+            base_root: existing.base_root.clone(),
             root: existing.root.clone(),
             source: existing.source,
             read_only_reason: existing.read_only_reason.clone(),

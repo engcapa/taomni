@@ -72,6 +72,18 @@ impl Network {
         })
     }
 
+    pub(super) fn renew(&self) -> Self {
+        Self {
+            client: self.client.clone(),
+            cancel: CancellationToken::new(),
+            permits: tokio::sync::Semaphore::new(MAX_CONCURRENCY),
+            bytes: AtomicU64::new(self.bytes.load(Ordering::Relaxed)),
+            requests: AtomicU64::new(self.requests.load(Ordering::Relaxed)),
+            max_resource: self.max_resource,
+            session_budget: self.session_budget,
+            request_budget: self.request_budget,
+        }
+    }
     pub(crate) fn cancel(&self) {
         self.cancel.cancel();
     }

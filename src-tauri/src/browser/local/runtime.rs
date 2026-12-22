@@ -16,6 +16,11 @@ pub(crate) enum SessionRoot {
     /// Regular local/workspace document: pinned parent directory. Siblings
     /// and subdirectories are readable through `ScopedRoot`, nothing else.
     Directory(ScopedRoot),
+    Project {
+        scope: super::project::Authority,
+        dir: ScopedRoot,
+        entry: String,
+    },
     /// Temporary copy (`remote-temp` / `mail-attachment`): only this exact
     /// owned file may be requested, never its shared temp parent.
     SingleFile { path: PathBuf, name: String },
@@ -33,6 +38,7 @@ pub(crate) struct LocalSession {
     pub entry_display: String,
     pub entry_identity: FileIdentity,
     pub root: Arc<SessionRoot>,
+    pub base_root: Arc<SessionRoot>,
     pub source: LocalSource,
     pub read_only_reason: Option<String>,
     pub allow_network: bool,
@@ -52,9 +58,18 @@ impl LocalSession {
         )
     }
 
+    pub(crate) fn relative_entry(&self) -> &str {
+        match self.root.as_ref() {
+            SessionRoot::Project { entry, .. } => entry,
+            _ => &self.entry_name,
+        }
+    }
+
     pub(crate) fn resource_path(&self, relative: &str) -> PathBuf {
         match self.root.as_ref() {
-            SessionRoot::Directory(root) => root.path.join(relative),
+            SessionRoot::Directory(root) | SessionRoot::Project { dir: root, .. } => {
+                root.path.join(relative)
+            }
             SessionRoot::SingleFile { path, .. } => path.clone(),
         }
     }
@@ -102,7 +117,16 @@ impl LocalOpened {
 
 pub(crate) fn opened_from_session(session: &LocalSession) -> LocalOpened {
     let url_root = format!("{}/{}/", origin(), session.token);
-    let url = format!("{}{}", url_root, urlencoding::encode(&session.entry_name));
+    let url = format!(
+        "{}{}",
+        url_root,
+        session
+            .relative_entry()
+            .split('/')
+            .map(|s| urlencoding::encode(s))
+            .collect::<Vec<_>>()
+            .join("/")
+    );
     LocalOpened {
         tab_id: session.tab_id.clone(),
         path: session.entry_display.clone(),
@@ -116,6 +140,10 @@ pub(crate) fn opened_from_session(session: &LocalSession) -> LocalOpened {
         preview: LocalPreview {
             url,
             token: session.token.clone(),
+            project: match session.root.as_ref() {
+                SessionRoot::Project { scope, .. } => Some(scope.row()),
+                _ => None,
+            },
             allow_network: session.allow_network,
             proxy_mode: session.proxy_mode.clone(),
         },
@@ -146,6 +174,9 @@ pub(crate) fn verify_entry(
     expected: Option<&FileIdentity>,
 ) -> Result<FileIdentity, BrowserError> {
     let file = match root {
+        SessionRoot::Project { dir, entry, .. } => {
+            dir.open(entry).map_err(|e| grant::map_access_error(&e))?
+        }
         SessionRoot::Directory(scoped) => {
             scoped.open(name).map_err(|e| grant::map_access_error(&e))?
         }

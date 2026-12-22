@@ -111,6 +111,7 @@ export interface BrowserCaps {
 }
 
 export interface BrowserLocalPreview {
+  project?: import("./browserProjects").ProjectRow;
   url: string;
   token: string;
   allowNetwork: boolean;

@@ -270,7 +270,7 @@ impl BrowserService {
                 self.clear_site_rule_category(&mut i, since, until, cat == Category::ExternalApps)?
             }
             Category::ProjectGrants => {
-                return Err(BrowserError::unavailable("project-grants-unavailable"));
+                self.clear_projects(&mut i, since, until)?;
             }
             Category::Cookies | Category::Cache => return Err(policy("clear-engine-review")),
         }

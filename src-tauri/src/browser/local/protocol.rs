@@ -156,8 +156,9 @@ fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec
         return Err("permission: Network resources require asynchronous transport".into());
     }
     let mut ctx = session.context();
-    let entry = relative == session.entry_name.as_str();
+    let entry = relative == session.relative_entry();
     let mut file = match session.root.as_ref() {
+        SessionRoot::Project { dir, .. } => dir.open(relative)?,
         SessionRoot::Directory(root) => {
             // The pinned root directory is traversed segment-by-segment with
             // no-follow opens, so a renamed root or swapped leaf symlink is

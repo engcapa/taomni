@@ -3,6 +3,7 @@ mod document;
 mod grant;
 mod loopback;
 mod network;
+mod projects;
 mod protocol;
 mod session;
 

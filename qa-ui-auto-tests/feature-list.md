@@ -22778,6 +22778,39 @@ controls:
     selector: '[data-testid="browser-tab-menu-move-right"]'
     kind: interactive
     optional: true
+  - id: browser-project-add
+    selector: '[data-testid="browser-project-add"]'
+    kind: interactive
+  - id: browser-project-list
+    selector: '[data-testid="browser-project-list"]'
+    kind: interactive
+  - id: browser-project-empty
+    selector: '[data-testid="browser-project-empty"]'
+    kind: display
+  - id: browser-project-row
+    selector: '[data-testid="browser-project-row"]'
+    kind: display
+  - id: browser-project-settings
+    selector: '[data-testid="browser-project-settings"]'
+    kind: display
+  - id: browser-project-unavailable
+    selector: '[data-testid="browser-project-unavailable"]'
+    kind: display
+  - id: browser-project-revoke
+    selector: '[data-testid="browser-project-revoke"]'
+    kind: interactive
+    optional: true
+  - id: html-read-access
+    selector: '[data-testid="html-read-access"]'
+    kind: display
+  - id: html-project-once
+    selector: '[data-testid="html-project-once"]'
+    kind: interactive
+    optional: true
+  - id: html-project-remember
+    selector: '[data-testid="html-project-remember"]'
+    kind: interactive
+    optional: true
   - id: browser-tab-menu-copy-url
     selector: '[data-testid="browser-tab-menu-copy-url"]'
     kind: interactive
@@ -22804,3 +22837,5 @@ controls:
 TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identity/` 建立 `BrowserContext`、`IdentitySummary`、`BrowserBinding`、`CapabilityState`、`AccessDecision` 契约与目录修订；`browser_identity_list`、`browser_identity_apply`、`browser_identity_activate`、`browser_decision_resolve` 及仅投递目录修订号的 `browser://identity-change` 由 Core 与 browser stub 同步实现。按身份分区的存储骨架位于 `<data>/browser/identities/`，旧 `browser/private` 与 `browser/sites/<generation>` 不迁移、不改写、不删除。P0 不提供身份管理 UI；`TC-BROWSER-023/024/025` 记录空白/旧环境默认身份与目录契约、切换延迟/失败与原窗口保持、决策解析/能力状态及跨窗租约事件边界，三端差异由 native 托管运行与人工检查补充证据，本次未执行。
 
 TC-BROWSER-008 also checks that local HTML distinguishes declared assets from a project directory and does not present the embedded WebView as verified offline.
+
+TC-BROWSER-032 covers actual native folder-picker cancellation and current-identity readback. TC-BROWSER-060 confirms browser preview never simulates folder access; TC-BROWSER-008 retains editing, console, scripts and independent network coverage.

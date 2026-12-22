@@ -42,10 +42,10 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("../../../stores/browserStore", () => ({
   applyBrowserAction: mocks.applyBrowserAction,
-  useBrowserStore: {
+  useBrowserStore: Object.assign((selector:(s:typeof mocks.browserState)=>unknown)=>selector(mocks.browserState), {
     getState: () => mocks.browserState,
     subscribe: () => () => undefined,
-  },
+  }),
 }));
 vi.mock("../../../stores/documentStore", () => {
   const useDocumentStore = Object.assign(
@@ -213,7 +213,7 @@ describe("LocalHtmlPane preview and layout", () => {
     expect(screen.getByTestId("html-network-allow")).toBeEnabled();
     expect(screen.queryByTestId("html-network-proxy")).toBeNull();
     expect(screen.getByTestId("html-network-banner")).toHaveTextContent("Network requests blocked");
-    expect(screen.getByTestId("html-network-banner")).toHaveTextContent("its declared local assets");
+    expect(screen.getByTestId("html-read-access")).toHaveTextContent("its declared local assets");
     expect(screen.getByTestId("html-network-banner")).toHaveTextContent("Complete WebView network isolation is not verified");
     expect(screen.getByTestId("html-network-banner")).toHaveTextContent("Scripts run in an isolated sandbox");
     fireEvent.load(frame);

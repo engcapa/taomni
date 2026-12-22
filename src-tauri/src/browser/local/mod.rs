@@ -11,6 +11,7 @@
 mod associated;
 pub(crate) mod document;
 pub(crate) mod grant;
+pub(crate) mod project;
 pub(crate) mod protocol;
 pub(crate) mod rewrite;
 mod runtime;

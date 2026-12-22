@@ -79,34 +79,7 @@ impl FileIdentity {
             .map_err(|e| map_io_error(&e))?
             .duration_since(UNIX_EPOCH)
             .map_or(0, |t| t.as_nanos());
-        #[cfg(unix)]
-        let (volume, object) = {
-            use std::os::unix::fs::MetadataExt;
-            (metadata.dev(), metadata.ino())
-        };
-        #[cfg(windows)]
-        let (volume, object) = {
-            use std::os::windows::io::AsRawHandle;
-            use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
-            let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
-            // SAFETY: the owned file and output storage are live for this call.
-            if unsafe { GetFileInformationByHandle(file.as_raw_handle().cast(), info.as_mut_ptr()) }
-                == 0
-            {
-                return Err(policy("file-identity-unavailable"));
-            }
-            let info = unsafe { info.assume_init() };
-            if info.dwFileAttributes & 0x400 != 0 {
-                return Err(policy("symlink"));
-            }
-            (
-                u64::from(info.dwVolumeSerialNumber),
-                (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
-            )
-        };
-        if object == 0 {
-            return Err(policy("file-identity-unavailable"));
-        }
+        let (volume, object) = object_key(file, &metadata)?;
         Ok(Self {
             len: metadata.len(),
             mtime_nanos,
@@ -121,6 +94,45 @@ impl FileIdentity {
             self.volume, self.object, self.len, self.mtime_nanos
         )
     }
+}
+
+pub(super) fn object_key(
+    file: &fs::File,
+    metadata: &fs::Metadata,
+) -> Result<(u64, u64), BrowserError> {
+    #[cfg(unix)]
+    let _ = file;
+    #[cfg(windows)]
+    let _ = metadata;
+    #[cfg(unix)]
+    let (volume, object) = {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.dev(), metadata.ino())
+    };
+    #[cfg(windows)]
+    let (volume, object) = {
+        use std::os::windows::io::AsRawHandle;
+        use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+        let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+        // SAFETY: the owned file and output storage are live for this call.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle().cast(), info.as_mut_ptr()) }
+            == 0
+        {
+            return Err(policy("file-identity-unavailable"));
+        }
+        let info = unsafe { info.assume_init() };
+        if info.dwFileAttributes & 0x400 != 0 {
+            return Err(policy("symlink"));
+        }
+        (
+            u64::from(info.dwVolumeSerialNumber),
+            (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+        )
+    };
+    if object == 0 {
+        return Err(policy("file-identity-unavailable"));
+    }
+    Ok((volume, object))
 }
 
 /// Unlike a general viewer path open, preserve the leaf name until the
