@@ -384,6 +384,7 @@ pub(super) fn ensure_view_main(
                             .is_some_and(|pending| pending.uri == url));
                 let navigate = if !url.trim().is_empty() && !same {
                     entry.runtime.document_guard.prepare_web();
+                    entry.runtime.document_guard.development_origin.issue(&url);
                     entry.runtime.pending_nav = Some(state::PendingNav {
                         uri: url.clone(),
                         method: Some("GET".to_string()),
@@ -519,6 +520,7 @@ pub(super) fn ensure_view_main(
     }
     if !url.trim().is_empty() {
         state::with_view(inner.id, &tab, |entry| {
+            entry.runtime.document_guard.development_origin.issue(&url);
             entry.runtime.pending_nav = Some(state::PendingNav {
                 uri: url.clone(),
                 method: Some("GET".to_string()),
@@ -585,6 +587,7 @@ pub(super) fn navigate_main(
         // native Navigate call; the state borrow drops before that call.
         entry.runtime.navigation.retire_active();
         entry.runtime.document_guard.prepare_web();
+        entry.runtime.document_guard.development_origin.issue(&url);
         entry.runtime.pending_nav = Some(state::PendingNav {
             uri: url.to_string(),
             method: Some("GET".to_string()),

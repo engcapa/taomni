@@ -346,6 +346,14 @@ async fn http_desktop_endpoints_enforce_screen_opt_in_and_proxy_controls() {
         "invalid_browser_url"
     );
 
+    // Paired owner input is still an explicit navigation, never permission
+    // to access one of the application's protected local endpoints.
+    let reserved=f.client.post(format!("{}/api/v1/desktop/browser",f.endpoint))
+        .header("Origin",origin).bearer_auth(&token)
+        .json(&json!({"url":"http://localhost:1980/"})).send().await.unwrap();
+    assert_eq!(reserved.status(),400);
+    assert_eq!(reserved.json::<Value>().await.unwrap()["error"],"invalid_browser_url");
+
     let opened = f
         .client
         .post(format!("{}/api/v1/desktop/browser", f.endpoint))

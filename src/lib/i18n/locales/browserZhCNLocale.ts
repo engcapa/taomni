@@ -430,6 +430,7 @@ export const browserZhCN: BrowserLocaleShape = {
       "popup-blocked": "已拦截网站弹出的新窗口。",
       "new-window-blocked": "网站尝试在无直接点击的情况下打开新窗口，已拦截。",
       "external-protocol": "网站尝试打开外部应用，Taomni 已拦截。",
+      "local-address-scope": "此次请求没有访问本机或内网地址的授权。要主动访问开发站点，请在地址栏输入其地址。",
       "permission-denied": "网站请求了默认拒绝的设备权限。",
       "file-picker-denied": "此浏览器暂不支持文件上传。",
       "download-post": "该下载来自表单提交。请回到网站通过链接重新下载。",

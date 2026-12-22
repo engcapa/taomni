@@ -57,6 +57,22 @@ pub(super) fn request_url(request: &NSURLRequest) -> String {
 
 /// Observed native request method; `None` when the engine did not expose it.
 /// Callers must never substitute `GET` for a missing method.
+/// An inherited/opaque/unknown frame is not the visible top page. Use the
+/// native security origin (not the request URL or Referer) when available.
+pub(super) fn source_origin(action:&WKNavigationAction)->Option<String>{
+    let frame=unsafe {action.sourceFrame()}?;
+    let origin=unsafe {frame.securityOrigin()};
+    let scheme=unsafe {origin.protocol()}.to_string();
+    if !matches!(scheme.as_str(),"http"|"https"){return None;}
+    let mut url=url::Url::parse(&format!("{scheme}://placeholder.invalid/")).ok()?;
+    let host=unsafe {origin.host()}.to_string();
+    if let Ok(ip)=host.trim_matches(['[',']']).parse::<std::net::IpAddr>(){url.set_ip_host(ip).ok()?;}
+    else {url.set_host(Some(&host)).ok()?;}
+    let port=u16::try_from(unsafe {origin.port()}).ok()?;
+    url.set_port((port!=0).then_some(port)).ok()?;
+    Some(url.origin().ascii_serialization())
+}
+
 pub(super) fn request_method_opt(request: &NSURLRequest) -> Option<String> {
     request
         .HTTPMethod()
@@ -414,6 +430,7 @@ define_class!(
                 };
                 entry.runtime.response_expectations.finish_navigation(id);
                 entry.retain_active_navigation(navigation);
+                entry.runtime.document_guard.development_origin.committed(&valid);
                 entry.runtime.document_guard.accept_web_document();
                 entry.runtime.uri = valid.clone();
                 entry.runtime.failed_load = false;
@@ -477,6 +494,7 @@ define_class!(
                 };
                 entry.runtime.response_expectations.finish_navigation(id);
                 entry.retain_active_navigation(navigation);
+                entry.runtime.document_guard.development_origin.committed(&valid);
                 entry.runtime.document_guard.accept_web_document();
                 FinishOutcome::Finished(epoch, valid)
             })

@@ -122,8 +122,14 @@ pub(super) fn handle_navigation_policy(
         unsafe { (*handler).call((WKNavigationActionPolicy::Cancel,)) };
         return;
     };
-    if !unsafe { frame.isMainFrame() } {
-        let verdict = decide::classify_navigation_url(&uri);
+    let main_frame=unsafe {frame.isMainFrame()};
+    let source=super::source_origin(action);
+    let verdict=state::with_view(inner.id,&tab,|entry| {
+        let explicit=main_frame && !should_download && entry.runtime.pending_nav.as_ref()
+            .is_some_and(|p|state::navigation_uri_key(&p.uri)==state::navigation_uri_key(&uri));
+        decide::scoped_navigation(&uri,Some(&entry.runtime.document_guard.development_origin),source.as_deref(),explicit)
+    }).unwrap_or_else(||decide::scoped_navigation(&uri,None,None,false));
+    if !main_frame {
         let policy = if !inner.is_blocked()
             && inner.route_configured()
             && matches!(
@@ -191,7 +197,7 @@ pub(super) fn handle_navigation_policy(
         unsafe { (*handler).call((WKNavigationActionPolicy::Cancel,)) };
         return;
     }
-    match decide::classify_navigation_url(&uri) {
+    match verdict {
         NavigationVerdict::Allow => {
             if should_download {
                 // A Download policy never starts a document. Bind the exact

@@ -128,6 +128,7 @@ pub(super) fn ensure_view_main(
                         };
                         if !same {
                             existing.runtime_mut().document_guard.prepare_web();
+                            existing.runtime_mut().document_guard.development_origin.issue(&url);
                             existing.runtime_mut().pending_nav = Some(PendingNav {
                                 uri: url.clone(),
                                 method: Some("GET".into()),
@@ -199,6 +200,7 @@ pub(super) fn ensure_view_main(
             inner.set_active_tab(&tab_id);
             if !url.trim().is_empty() {
                 if let Some(entry) = state.views.get(&tab_id) {
+                    entry.runtime_mut().document_guard.development_origin.issue(&url);
                     entry.runtime_mut().pending_nav = Some(PendingNav {
                         uri: url.clone(),
                         method: Some("GET".into()),

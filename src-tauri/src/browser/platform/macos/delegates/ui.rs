@@ -251,6 +251,14 @@ pub(super) fn route_new_window(
         );
         return;
     }
+    let source=super::source_origin(action);
+    let blocked=super::super::state::with_view(inner.id,tab,|v|
+        matches!(decide::scoped_navigation(&uri,Some(&v.runtime.document_guard.development_origin),source.as_deref(),false),
+            decide::NavigationVerdict::Blocked{kind:"local-address-scope",..})).unwrap_or(true);
+    if blocked {
+        inner.emit_view(view_epoch, DriverEvent::PermissionDenied{tab_id:tab.clone(),kind:"local-address-scope".into()});
+        return;
+    }
     let verdict = decide::classify_new_window(&NewWindowAction {
         uri,
         method,

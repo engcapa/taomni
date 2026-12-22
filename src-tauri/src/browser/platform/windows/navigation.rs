@@ -85,7 +85,13 @@ pub(super) fn handle_navigation_starting(
         }
         return;
     }
-    match decide::classify_navigation_url(&uri) {
+    let same=super::handlers::fetch_same_origin(unsafe {args.RequestHeaders()});
+    let verdict=state::with_view(inner.id,tab,|v| {
+        let current=&v.runtime;
+        let explicit=!is_redirect && current.pending_nav.as_ref().is_some_and(|p|navigation_uri_key(&p.uri)==uri_key);
+        decide::scoped_navigation(&uri,Some(&current.document_guard.development_origin),same.then_some(uri.as_str()),explicit)
+    }).unwrap_or_else(||decide::scoped_navigation(&uri,None,None,false));
+    match verdict {
         NavigationVerdict::Allow => {
             let Some(id) = navigation_id else {
                 let _ = unsafe { args.SetCancel(true) };

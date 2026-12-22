@@ -429,6 +429,7 @@ export const browserEn = {
       "popup-blocked": "A pop-up from the site was blocked.",
       "new-window-blocked": "The site tried to open a new window without a direct click.",
       "external-protocol": "The site tried to open an external application. Taomni blocked it.",
+      "local-address-scope": "This request did not have permission to use a local address. To visit a development site yourself, enter its address in the address bar.",
       "permission-denied": "The site requested a device permission that is denied by default.",
       "file-picker-denied": "File uploads are not available in this browser yet.",
       "download-post": "A download started from a form submission. Return to the site and download again from a link.",

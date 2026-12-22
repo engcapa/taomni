@@ -11,7 +11,8 @@
     "TC-BROWSER-003",
     "TC-BROWSER-018",
     "TC-BROWSER-055",
-    "TC-BROWSER-064"
+    "TC-BROWSER-064",
+    "TC-BROWSER-069"
   ],
   "V-03": [
     "TC-BROWSER-009",
@@ -30,7 +31,8 @@
     "TC-BROWSER-046",
     "TC-BROWSER-055",
     "TC-BROWSER-057",
-    "TC-BROWSER-061"
+    "TC-BROWSER-061",
+    "TC-BROWSER-069"
   ],
   "V-05": [
     "TC-BROWSER-007",
@@ -96,7 +98,8 @@
   "V-12": [
     "TC-BROWSER-033",
     "TC-MOBILE-020",
-    "TC-MOBILE-021"
+    "TC-MOBILE-021",
+    "TC-BROWSER-069"
   ],
   "V-13": [
     "TC-BROWSER-003",

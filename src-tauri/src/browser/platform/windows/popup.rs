@@ -272,7 +272,14 @@ pub(super) fn attach(
                         probe.requested(gesture);
                     }
                     let allowed = match decide::classify_navigation_url(&uri) {
-                        NavigationVerdict::Allow => decide::validate_target_url(&uri).is_ok(),
+                        NavigationVerdict::Allow => {
+                            let source=args.cast::<ICoreWebView2NewWindowRequestedEventArgs3>()
+                                .and_then(|a|a.OriginalSourceFrameInfo()).ok()
+                                .and_then(|f|origin(&take_uri(|p|f.Source(p))));
+                            state::with_view(inner.id,&tab,|v| matches!(decide::scoped_navigation(
+                                &uri,Some(&v.runtime.document_guard.development_origin),source.as_deref(),false),NavigationVerdict::Allow)
+                            ).unwrap_or(false)
+                        },
                         NavigationVerdict::AllowBlank => uri == "about:blank" && gesture,
                         NavigationVerdict::External { scheme } => {
                             let frame = args

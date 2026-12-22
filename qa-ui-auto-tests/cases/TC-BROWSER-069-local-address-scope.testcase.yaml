@@ -1,0 +1,49 @@
+id: TC-BROWSER-069
+title: Explicit development-site navigation and reserved local addresses stay distinct
+description: D1, AC-02/04/12. A user may open a controlled development page; a reserved address is refused without changing the committed page or providing an external fallback.
+modes: [browser, native]
+covers: [F-BROWSER-1]
+tags: [p0, browser, security, network]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-FRM-07, UI-FBK-03]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-069
+- click: '[data-testid="side-tab-browser"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/a'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page A}
+- fill: {selector: '[data-testid="browser-address"]', value: 'http://qa.localhost:1980/'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-address-error"]', contains: protected local service}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page A}
+- press: {selector: '[data-testid="browser-address"]', key: Escape}
+- click: '[data-testid="browser-site-info"]'
+- assert_attribute: {selector: '[data-testid="browser-site-origin"]', name: data-origin, equals: '${fixture.browser_site_origin}'}
+- click: '[data-testid="browser-site-close"]'
+- assert_not_visible: '[data-testid="browser-site-dialog"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-04
+    requirement: The original explicit local navigation commits; a refused protected draft is never attributed to that page.
+    ui_standard: [UI-FRM-07, UI-FBK-03]
+    actions: [3, 4, 5, 7, 8, 11, 12, 14]
+    checkpoints:
+    - {step: 6, expectation: The explicitly selected controlled page loaded.}
+    - {step: 9, expectation: The address bar explains the refusal.}
+    - {step: 10, expectation: The original tab still shows its committed title.}
+    - {step: 13, expectation: The genuine prior origin is still authoritative.}
+    - {step: 15, expectation: The inspector closes without changing pages.}
+    - {step: 16, expectation: No runtime errors occurred.}
+    results: [6, 9, 10, 13, 15, 16]
+  visual:
+  - check: At narrow width the rejection is readable beside the typed address and closing the site inspector returns focus to its trigger.
+    method: manual
+    reason: Visual placement, scaling and native WebView overlay clipping require the real product.
+  native:
+  - check: "On an authorized pair of disposable fixture origins, record each runtime's outcome for a developer origin reached by explicit address, a subsequent same-origin navigation, and a link to a different local origin. Verify that the latter remains blocked without OS handoff; monitor only the owned fixture. Separate main-frame, subframe, resource, WebSocket and actual exit-resolution observations. From the existing paired mobile address control retain explicit user navigation but no site permission is inherited."
+    method: manual
+    reason: Fetch metadata and original requester evidence differ by native platform. Browser preview cannot attest pre-request blocking, DNS decisions or real outbound traffic.

@@ -215,6 +215,7 @@ pub enum DriverEvent {
 #[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
 #[derive(Default)]
 pub(crate) struct DocumentGuard {
+    pub(crate) development_origin: taomni_browser_routing::address_space::DevelopmentOrigin,
     web_started: bool,
     rejected: Option<u64>,
     quarantined: bool,

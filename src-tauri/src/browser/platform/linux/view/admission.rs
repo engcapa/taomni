@@ -30,7 +30,7 @@ pub(super) fn connect_create(
     let retired = retired.clone();
     web_view.connect_create(move |_view, action| {
         if let Some(view_epoch) = live_document_epoch(&runtime, &retired) {
-            handle_create(&inner, &tab_id, action, view_epoch);
+            handle_create(&inner, &tab_id, action, view_epoch, &runtime);
         }
         None
     });
@@ -50,6 +50,7 @@ fn handle_create(
     tab_id: &str,
     action: &NavigationAction,
     view_epoch: u64,
+    runtime: &Rc<RefCell<ViewRuntime>>,
 ) {
     let request = action.request();
     let uri = request
@@ -67,6 +68,13 @@ fn handle_create(
         NavigationType::FormSubmitted | NavigationType::FormResubmitted => WindowNavType::Form,
         _ => WindowNavType::Other,
     };
+    let site=request.as_ref().and_then(|r|r.http_headers()).and_then(|h|h.one("Sec-Fetch-Site"));
+    let source=taomni_browser_routing::address_space::native_same_origin(site.as_deref(),&uri);
+    if matches!(decide::scoped_navigation(&uri,Some(&runtime.borrow().document_guard.development_origin),source,false),
+        decide::NavigationVerdict::Blocked{kind:"local-address-scope",..}) {
+        emit_view_event(inner,view_epoch,DriverEvent::PermissionDenied{tab_id:tab_id.to_string(),kind:"local-address-scope".into()});
+        return;
+    }
     let verdict = decide::classify_new_window(&NewWindowAction {
         uri,
         method,

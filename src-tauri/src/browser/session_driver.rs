@@ -5,6 +5,7 @@
 //! targeted events. `find` and `notice` carry the current session revision
 //! without bumping it; all other state changes bump it once.
 
+mod address_scope;
 use super::driver::DriverEvent;
 use super::model::*;
 use super::policy::validate_web_url;
@@ -555,6 +556,9 @@ impl BrowserService {
                     self.flush();
                     return;
                 }
+                if self.reject_local_new_window(&mut inner,&tab_id,&owner,&url) {
+                    drop(inner); self.flush(); return;
+                }
                 let safe_url = safe_notice_url(&url);
                 if !method.eq_ignore_ascii_case("GET") {
                     self.push_notice(
@@ -640,7 +644,7 @@ impl BrowserService {
                     .session
                     .tab_window(&tab_id)
                     .unwrap_or_else(|| MAIN_WINDOW.to_string());
-                let (code, detail) = if kind == "file-chooser" {
+                let (code, detail) = if kind=="local-address-scope" { ("local-address-scope",kind.clone()) } else if kind == "file-chooser" {
                     ("file-picker-denied", "file-chooser".to_string())
                 } else {
                     (

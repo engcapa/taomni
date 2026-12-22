@@ -512,6 +512,7 @@ impl PlatformDriver {
                     runtime.view_epoch = view_epoch;
                     runtime.active_epoch = None;
                     runtime.document_guard.prepare_web();
+                    runtime.document_guard.development_origin.issue(&target);
                     runtime.pending_nav = Some(PendingNav {
                         uri: target.clone(),
                         method: Some("GET".into()),

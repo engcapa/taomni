@@ -22946,3 +22946,5 @@ TC-BROWSER-032 covers actual native folder-picker cancellation and current-ident
 TC-MOBILE-020/021 cover the remote browser status contract with legacy and real peers. Separate physical partition, stale-window and no-shell-IPC assertions also have Rust component tests.
 
 TC-BROWSER-033 reuses the existing native desktop browser entry; its anonymous run-owned fixture and manual distinct-account persistence checks do not access personal credentials.
+
+TC-BROWSER-069 retains explicit development addresses while rejecting reserved drafts before navigation and preserving the actual prior origin. Native source/egress observation is separate.

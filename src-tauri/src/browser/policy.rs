@@ -68,7 +68,13 @@ pub fn is_reserved_address(url: &Url) -> bool {
         return true;
     };
     let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if host == "169.254.169.254" || host == "metadata.google.internal" {
+    let space = taomni_browser_routing::address_space::target(url);
+    if space == taomni_browser_routing::address_space::Space::Invalid
+        || url.host().is_some_and(|h| match h {
+            url::Host::Ipv4(ip) => ip.octets() == [169,254,169,254],
+            url::Host::Ipv6(ip) => ip.to_ipv4_mapped().is_some_and(|v|v.octets() == [169,254,169,254]),
+            _ => false,
+        }) || host == "metadata.google.internal" {
         return true;
     }
     let reserved_hosts = [
@@ -87,8 +93,7 @@ pub fn is_reserved_address(url: &Url) -> bool {
     if host.ends_with(".taomni.localhost") || host.ends_with(".tauri.localhost") {
         return true;
     }
-    let loopback = matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]" | "::1")
-        || host.starts_with("127.");
+    let loopback = space == taomni_browser_routing::address_space::Space::Loopback;
     if loopback {
         if let Some(port) = url.port_or_known_default() {
             if reserved_loopback_ports().contains(&port) {
@@ -97,6 +102,20 @@ pub fn is_reserved_address(url: &Url) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod local_address_tests {
+    #[test]
+    fn reserved_services_stay_closed_even_on_alternative_literal_and_development_hostnames() {
+        for raw in ["http://work.localhost:1980/", "http://[::ffff:127.0.0.1]:1980/",
+                    "http://[::ffff:169.254.169.254]/", "http://0.0.0.0/"] {
+            assert!(super::validate_web_url(raw).is_err(), "{raw}");
+        }
+        for raw in ["http://work.localhost:7131/", "http://127.example.org:1980/"] {
+            assert!(super::validate_web_url(raw).is_ok(), "{raw}");
+        }
+    }
 }
 
 fn reserved_loopback_ports() -> Vec<u16> {

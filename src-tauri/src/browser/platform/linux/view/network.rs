@@ -113,7 +113,17 @@ fn handle_decide_policy(
             if super::super::super::navigation::is_frame_srcdoc_uri(&uri) {
                 return false;
             }
-            match decide::classify_navigation_url(&uri) {
+            let verdict = {
+                let state = runtime.borrow();
+                // No frame-level initiator is exposed here. Only the exact
+                // Core-issued document may open a local target for the first time.
+                let explicit = !is_redirect && request.http_method().as_deref()==Some("GET") && (state.pending_nav.as_ref().is_some_and(|p|p.uri==uri)
+                    || state.top_start_url.as_deref()==Some(&uri));
+                let site=request.http_headers().and_then(|headers|headers.one("Sec-Fetch-Site"));
+                let source=taomni_browser_routing::address_space::native_same_origin(site.as_deref(),&uri);
+                decide::scoped_navigation(&uri,Some(&state.document_guard.development_origin),source,explicit)
+            };
+            match verdict {
                 NavigationVerdict::Allow => {
                     // Capture the navigation action for LoadStarted; WebKit's
                     // `uri()` is still the previous page at `STARTED` for link
@@ -484,6 +494,7 @@ fn handle_load_changed(
                 return;
             };
             let method = super::resource_methods::commit_method(runtime, view);
+            runtime.borrow_mut().document_guard.development_origin.committed(&url);
             runtime.borrow_mut().document_guard.accept_web_document();
             emit_view_event(
                 inner,
@@ -521,6 +532,7 @@ fn handle_load_changed(
                 let Some(epoch) = live_document_epoch(runtime, retired) else {
                     return;
                 };
+                runtime.borrow_mut().document_guard.development_origin.committed(&url);
                 runtime.borrow_mut().document_guard.accept_web_document();
                 emit_view_event(
                     inner,

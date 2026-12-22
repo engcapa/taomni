@@ -130,6 +130,24 @@ pub fn classify_navigation_url(raw: &str) -> NavigationVerdict {
     }
 }
 
+/// Preserve scheme and reserved-origin policy before consulting the physical
+/// view's explicit development-site scope. No DNS resolution runs here.
+pub(crate) fn scoped_navigation(
+    raw: &str,
+    grant: Option<&taomni_browser_routing::address_space::DevelopmentOrigin>,
+    source: Option<&str>,
+    original_document_request: bool,
+) -> NavigationVerdict {
+    let verdict=classify_navigation_url(raw);
+    if verdict != NavigationVerdict::Allow { return verdict; }
+    let Ok(url)=Url::parse(raw) else {return NavigationVerdict::Blocked{kind:"navigation-blocked",reason:"invalid-url"};};
+    if taomni_browser_routing::address_space::protected(&url)
+        && !grant.is_some_and(|g| g.admits(&url,source,original_document_request)) {
+        return NavigationVerdict::Blocked{kind:"local-address-scope",reason:"local-address-scope"};
+    }
+    verdict
+}
+
 /// Navigation type of a new-window request, collapsed from WebKit's
 /// `WebKitNavigationType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

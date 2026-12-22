@@ -63,6 +63,9 @@ pub fn normalize_browser_url(raw: &str) -> Result<url::Url, String> {
 /// Opens or navigates the managed server-side browser window so desktop screen capture
 /// (and Mobile Web / Feishu viewers when screen capture is enabled) can display it.
 pub async fn open_browser(core: &Core, raw_url: &str) -> Result<BrowserOpenResult, String> {
+    // D1/D2 retain the authenticated user's existing explicit address action
+    // (including their own development site). This is not a site permission
+    // or authorization to contact a second local origin from webpage content.
     let parsed = normalize_browser_url(raw_url)?;
     crate::browser::policy::validate_web_url(parsed.as_str())
         .map_err(|_| "invalid_browser_url".to_string())?;

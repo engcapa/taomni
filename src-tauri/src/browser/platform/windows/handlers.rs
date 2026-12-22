@@ -29,6 +29,10 @@ use webview2_com::{
 use windows::Win32::System::Com::IStream;
 use windows::core::{Interface, PWSTR, w};
 
+pub(super) fn fetch_same_origin(headers:windows::core::Result<ICoreWebView2HttpRequestHeaders>)->bool {
+    headers.ok().is_some_and(|h|take_uri(|p|unsafe {h.GetHeader(w!("Sec-Fetch-Site"),p)})=="same-origin")
+}
+
 pub(super) fn take_uri(getter: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>) -> String {
     let mut ptr = PWSTR::null();
     if getter(&mut ptr).is_ok() {
@@ -111,7 +115,11 @@ pub(super) fn attach_handlers(
                             );
                             return Ok(());
                         }
-                        match decide::classify_navigation_url(&uri) {
+                        let same=fetch_same_origin(args.RequestHeaders());
+                        let verdict=state::with_view(inner.id,&tab,|entry|decide::scoped_navigation(&uri,
+                            Some(&entry.runtime.document_guard.development_origin),same.then_some(uri.as_str()),false))
+                            .unwrap_or_else(||decide::scoped_navigation(&uri,None,None,false));
+                        match verdict {
                             NavigationVerdict::Allow | NavigationVerdict::AllowBlank => {}
                             NavigationVerdict::External { scheme } => {
                                 let _ = args.SetCancel(true);
@@ -200,6 +208,7 @@ pub(super) fn attach_handlers(
                                 return SourceOutcome::Ignore;
                             };
                             entry.runtime.popup_document = None;
+                            entry.runtime.document_guard.development_origin.committed(&url);
                             entry.runtime.document_guard.accept_web_document();
                             entry.runtime.uri = url.clone();
                             entry.runtime.failed_load = false;
@@ -364,6 +373,7 @@ pub(super) fn attach_handlers(
                         if completed_ok {
                             if let Ok(url) = decide::validate_target_url(&uri) {
                                 state::with_view(inner.id, &tab, |entry| {
+                                    entry.runtime.document_guard.development_origin.committed(&url);
                                     entry.runtime.document_guard.accept_web_document()
                                 });
                                 inner.emit_view(
@@ -567,26 +577,33 @@ pub(super) fn attach_handlers(
                         let Ok(parsed) = url::Url::parse(&uri) else {
                             return Ok(());
                         };
-                        if !matches!(parsed.scheme(), "http" | "https")
-                            || !policy::is_reserved_address(&parsed)
-                        {
-                            return Ok(());
-                        }
+                        if !matches!(parsed.scheme(),"http"|"https"){return Ok(());}
+                        let reserved=policy::is_reserved_address(&parsed);
+                        let protected=taomni_browser_routing::address_space::protected(&parsed);
+                        if !reserved && !protected {return Ok(());}
+                        let same=fetch_same_origin(request.Headers());
+                        let mut context=COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+                        let doc=args.ResourceContext(&mut context).is_ok()
+                            && context==COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
+                            && take_uri(|p|request.Method(p))=="GET";
+                        let admit=sender.as_ref().is_some_and(|sender|
+                            state::with_view(inner.id,&tab,|v|v.webview.as_raw()==sender.as_raw()
+                                && !v.runtime.crashed && !v.runtime.document_guard.quarantined()
+                                && v.runtime.document_guard.development_origin.admits(&parsed,
+                                    same.then_some(uri.as_str()),doc)).unwrap_or(false));
+                        if !reserved && admit {return Ok(());}
                         let stream: Option<IStream> = None;
-                        if let Ok(response) = env.CreateWebResourceResponse(
-                            stream.as_ref(),
-                            403,
-                            w!("Forbidden"),
-                            w!("Content-Type: text/plain\r\n"),
-                        ) {
-                            let _ = args.SetResponse(&response);
+                        if env.CreateWebResourceResponse(stream.as_ref(),403,w!("Forbidden"),
+                            w!("Content-Type: text/plain\r\n")).and_then(|r|args.SetResponse(&r)).is_err() {
+                            // No silent success if the runtime failed to install our denial.
+                            if let Some(sender)=sender.as_ref(){let _=sender.Stop();}
                         }
                         if let Some(view_epoch) = view_epoch {
                             inner.emit_view(
                                 view_epoch,
                                 DriverEvent::PermissionDenied {
                                     tab_id: tab.clone(),
-                                    kind: "reserved-address".to_string(),
+                                    kind: if reserved {"reserved-address"} else {"local-address-scope"}.to_string(),
                                 },
                             );
                         }
