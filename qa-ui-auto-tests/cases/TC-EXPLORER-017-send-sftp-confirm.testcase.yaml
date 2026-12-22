@@ -1,0 +1,82 @@
+id: TC-EXPLORER-017
+title: Explorer confirms a multi-folder SFTP destination before authentication
+covers: [F-EXPLORER-1, F7.1]
+modes: [browser, native]
+fixtures: [reset_db, explorer_files]
+tags: [explorer, sftp]
+ui_standard: [UI-LST-04, UI-MNU-09, UI-DLG-04, UI-DLG-12]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-explorer-send
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- fill: {selector: '[data-testid="session-host"]', value: 'files.invalid'}
+- fill: {selector: '[data-testid="session-port"]', value: '22'}
+- set_check: {selector: '[data-testid="session-specify-username"]', checked: true}
+- fill: {selector: '[data-testid="session-user"]', value: 'tester'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: QA folder destination}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="QA folder destination"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.explorer_operations}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="source"]'
+- click: '[data-testid="explorer-file-row"][data-name="source"]'
+- press: {selector: '[data-testid="explorer-file-list"]', key: Shift+ArrowDown}
+- right_click: '[data-testid="explorer-file-row"][data-name="source"]'
+- click: '[data-testid="explorer-context-send-sftp"]'
+- assert_focus_on: '[data-testid="explorer-sftp-search"]'
+- fill: {selector: '[data-testid="explorer-sftp-search"]', value: missing}
+- assert_count: {selector: '[data-testid="explorer-sftp-saved"]', equal: 0}
+- fill: {selector: '[data-testid="explorer-sftp-search"]', value: FILES.INVALID}
+- click: '[data-testid="explorer-sftp-saved"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: source}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: target}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: 'tester@files.invalid:22'}
+- assert_not_visible: '[data-testid="auth-prompt"]'
+- press: Escape
+- assert_not_visible: '[data-testid="confirm-dialog"]'
+- assert_visible: '[data-testid="explorer-sftp-dialog"]'
+- assert_not_visible: '[data-testid="auth-prompt"]'
+- click: '[data-testid="explorer-sftp-saved"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_visible: '[data-testid="auth-prompt"]'
+- click: '[data-testid="auth-cancel"]'
+- assert_not_visible: '[data-testid="sftp-browser"]'
+- assert_count: {selector: '[data-testid="explorer-file-row"][aria-selected="true"]', equal: 2}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: folders
+    requirement: Right clicking a selected folder preserves both folders and filters saved sessions by host.
+    ui_standard: [UI-LST-04, UI-MNU-09]
+    actions: [19, 20, 21, 22, 24, 26, 27]
+    checkpoints:
+    - {step: 23, expectation: Search has keyboard focus.}
+    - {step: 25, expectation: No unmatched destinations are shown.}
+    - {step: 28, expectation: Source is included.}
+    - {step: 29, expectation: Target is included.}
+    - {step: 30, expectation: The chosen account and port are shown.}
+    results: [23, 25, 28, 29, 30]
+  - id: consent
+    requirement: Cancelling confirmation or authentication cannot start a transfer.
+    ui_standard: [UI-DLG-04, UI-DLG-12]
+    actions: [27, 32, 36, 37, 39]
+    checkpoints:
+    - {step: 31, expectation: No early password prompt.}
+    - {step: 33, expectation: Escape dismisses the confirmation.}
+    - {step: 34, expectation: The picker stays open.}
+    - {step: 35, expectation: Cancel leaves authentication untouched.}
+    - {step: 38, expectation: Explicit consent starts authentication.}
+    - {step: 40, expectation: Cancelling authentication leaves Explorer open.}
+    - {step: 41, expectation: Both folders remain selected.}
+    results: [31, 33, 34, 35, 38, 40, 41]
+  native:
+  - {check: Session authentication., method: automated, reason: Exercise the saved native session.}
+  visual:
+  - {check: Dialog ownership., method: automated, reason: Check focus and modal visibility.}

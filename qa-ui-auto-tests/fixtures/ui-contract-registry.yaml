@@ -252,6 +252,26 @@ dialogs:
       - click: '[data-testid="side-tab-explorer"]'
       - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
       - press: {selector: '[data-testid="explorer-global-file-search"]', key: Enter}
+  - slug: explorer-sftp
+    title: The Explorer SFTP destination picker returns focus to the original file list
+    covers: [F-EXPLORER-1]
+    fixtures: [reset_db, explorer_files]
+    panel: explorer-sftp-dialog
+    heading: Send to SFTP
+    first: explorer-sftp-search
+    last: explorer-sftp-cancel
+    return_to: explorer-file-list
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-explorer-send
+      - click: '[data-testid="side-tab-explorer"]'
+      - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+      - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+      - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.explorer_operations}'}
+      - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+      - wait_for: '[data-testid="explorer-file-row"][data-name="source"]'
+      - right_click: '[data-testid="explorer-file-row"][data-name="source"]'
+      - click: '[data-testid="explorer-context-send-sftp"]'
   - slug: explorer-new-file
     title: Explorer New file keeps focus inside the form and returns to the New menu button
     covers: [F-EXPLORER-1]

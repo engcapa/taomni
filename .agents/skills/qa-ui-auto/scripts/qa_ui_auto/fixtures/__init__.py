@@ -232,6 +232,7 @@ REGISTRY: dict[str, Fixture] = {
     "workspace_file_clipboard": Fixture("workspace_file_clipboard", workspace_file_clipboard.setup, workspace_file_clipboard.teardown),
     "explorer_index_probe": Fixture("explorer_index_probe", explorer_index_probe.setup, platform_workspace_root.teardown),
     "explorer_global_search": Fixture("explorer_global_search", explorer_global_search.setup, platform_workspace_root.teardown),
+    "explorer_upload": Fixture("explorer_upload", explorer_files.setup_upload, explorer_files.teardown),
     "explorer_files": Fixture("explorer_files", explorer_files.setup, explorer_files.teardown),
     "file_open_files": Fixture("file_open_files", file_open_files.setup, file_open_files.teardown),
     "file_open_mail": Fixture("file_open_mail", file_open_files.setup_mail, mail_server.teardown),

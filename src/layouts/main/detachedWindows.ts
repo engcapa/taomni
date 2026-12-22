@@ -14,7 +14,8 @@ import type { SftpTabInfo, Tab } from "../../types";
 import { useAppStore } from "../../stores/appStore";
 import { type TerminalProfile } from "../../lib/terminalProfile";
 import { getTerminal, markTerminalDetachPending, clearTerminalDetachPending } from "../../lib/terminal/terminalRegistry";
-import { t as tr } from "../../lib/i18n";
+import { getLocale, t as tr } from "../../lib/i18n";
+import { offerSftpUpload } from "../../lib/sftpUploadHandoff";
 import { sftpWindowPaths } from "../../lib/sftpWindowState";
 
 
@@ -24,16 +25,21 @@ export interface OpenDetachedSftpContext {
 }
 
 
-export function createOpenDetachedSftp(controllerContext: OpenDetachedSftpContext): (params: SftpTabInfo, title: string) => void {
-  return (params: SftpTabInfo, title: string) => {
+export function createOpenDetachedSftp(controllerContext: OpenDetachedSftpContext): (params: SftpTabInfo, title: string, paths?: string[]) => void {
+  return (params, title, paths) => {
     // Use a DIFFERENT session id for the detached window so its backend
     // SFTP channel is independent from the sidebar's. Without this, the
     // popup and the sidebar share one `Arc<Mutex<SftpSession>>` and any
     // long transfer in one window stalls clicks/listings in the other.
     // The suffix is stable per parent so re-clicking "Detach" focuses the
     // existing popup instead of opening a second one.
-    const detachedSessionId = `${params.sessionId}__detached`;
+    const detachedSessionId = paths ? `sftp-upload-${crypto.randomUUID()}` : `${params.sessionId}__detached`;
+    const upload = paths && offerSftpUpload(paths, () => {
+      controllerContext.setStatusMessage(getLocale() === "zh-CN"
+        ? "SFTP 窗口未接收上传请求，请重新发送。" : "The SFTP window did not receive the upload. Send the folders again.");
+    });
     writeDetachedHandoff({
+      uploadChannel: upload?.name,
       ...params,
       ...sftpWindowPaths(params.sessionId),
       sessionId: detachedSessionId,
@@ -47,6 +53,7 @@ export function createOpenDetachedSftp(controllerContext: OpenDetachedSftpContex
       // wipe the handoff immediately — otherwise the credentials sit on
       // disk for the rest of the run with no one waiting to consume them.
       void openSftpWindow(detachedSessionId, title).catch((err) => {
+        upload?.close();
         clearDetachedHandoff(detachedSessionId);
         controllerContext.onFailure?.(params.sessionId);
         controllerContext.setStatusMessage(tr("status.sftpWindowError", {
@@ -62,6 +69,7 @@ export function createOpenDetachedSftp(controllerContext: OpenDetachedSftpContex
       // Pop-up blocked — clean up the credential blob right away so it
       // doesn't linger in localStorage waiting for a window that never
       // arrives.
+      upload?.close();
       clearDetachedHandoff(detachedSessionId);
       controllerContext.onFailure?.(params.sessionId);
       controllerContext.setStatusMessage(tr("status.sftpPopupBlocked"));
@@ -284,7 +292,7 @@ export interface HandleDetachActiveTabContext {
   openDetachedRdp: (tabId: string, info: NonNullable<Tab["rdp"]>, title: string) => void;
   openDetachedVnc: (tabId: string, info: NonNullable<Tab["vnc"]>, title: string) => void;
   openDetachedDatabase: (tabId: string, info: NonNullable<Tab["db"]>, title: string) => void;
-  openDetachedSftp: (params: SftpTabInfo, title: string) => void;
+  openDetachedSftp: (params: SftpTabInfo, title: string, paths?: string[]) => void;
 }
 
 

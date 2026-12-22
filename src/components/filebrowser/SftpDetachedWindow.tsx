@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PanelRightOpen } from "lucide-react";
-import { FileBrowser } from "./FileBrowser";
+import { receiveSftpUpload } from "../../lib/sftpUploadHandoff";
+import { FileBrowser, type SftpPendingUploadRequest } from "./FileBrowser";
 import { subscribeCwdHint, getLatestCwdHint } from "../../lib/sftpSync";
 import { isTauriRuntime } from "../../lib/runtime";
 import { DetachedHandoffStatus } from "../detached/DetachedHandoffStatus";
@@ -87,6 +88,14 @@ export function SftpDetachedWindow({ sessionId }: { sessionId: string }) {
   const [params, setParams] = useState<DetachedSftpParams | null>(() =>
     consumeDetachedHandoff(sessionId),
   );
+  const [upload, setUpload] = useState<SftpPendingUploadRequest | null>(null);
+  useEffect(() => {
+    if (!params?.uploadChannel) return;
+    return receiveSftpUpload(params.uploadChannel, (paths) => {
+      setUpload({ id: 1, paths, remoteDir: null });
+    });
+  }, [params?.uploadChannel]);
+
   const reattach = async () => {
     if (!params || reattachingRef.current) return;
     reattachingRef.current = true;
@@ -218,6 +227,8 @@ export function SftpDetachedWindow({ sessionId }: { sessionId: string }) {
           initialPath={params.initialPath}
           initialLocalPath={params.initialLocalPath}
           cwdHint={cwdHint}
+          pendingUploadRequest={upload}
+          onPendingUploadRequestHandled={() => setUpload(null)}
           detachable={false}
         />
       </div>

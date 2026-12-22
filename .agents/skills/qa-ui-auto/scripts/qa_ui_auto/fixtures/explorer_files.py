@@ -157,6 +157,19 @@ def setup(ctx: Any) -> None:
     (ctx.case_dir / "explorer-files-fixture.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def setup_upload(ctx: Any) -> None:
+    """Unique names keep the two uploads separate on a disposable SSH account."""
+    platform_workspace_root.setup(ctx)
+    root = Path(ctx.values["platform_workspace_root"]) / "upload"
+    token = uuid4().hex[:12]
+    for key in ("first", "second"):
+        folder = root / f"qa-{key}-{token}"
+        (folder / "nested").mkdir(parents=True)
+        (folder / "nested" / "marker.txt").write_bytes(f"{key}-{token}".encode())
+        ctx.values[f"upload_{key}"] = folder.name
+    ctx.values["upload_root"] = root.as_posix()
+
+
 def setup_large(ctx: Any) -> None:
     platform_workspace_root.setup(ctx)
     native = (ctx.cfg.get("app") or {}).get("mode") == "native"
