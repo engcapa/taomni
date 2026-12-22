@@ -7,7 +7,7 @@ import {
   STUB_STATE_KEY,
 } from "./browserStubState";
 import { listen } from "../tauri-event";
-import { BROWSER_IDENTITY_CHANGE_EVENT } from "../../lib/ipc/browserIdentity";
+import { BROWSER_IDENTITY_CHANGE_EVENT, type BrowserBinding } from "../../lib/ipc/browserIdentity";
 import type { BrowserSnapshot } from "../../lib/ipc/browser";
 
 interface MountResult {
@@ -15,15 +15,7 @@ interface MountResult {
   epoch: number;
   groupId: string;
   snapshot: BrowserSnapshot;
-  binding: {
-    mountId: string;
-    leaseId: string;
-    epoch: number;
-    windowLabel: string;
-    groupId: string;
-    generation: string;
-    context: { kind: string; contextId: string; generation: string; identityId?: string };
-  };
+  binding: BrowserBinding;
 }
 
 async function openMain(mountId = "mount-1"): Promise<MountResult> {
@@ -250,6 +242,24 @@ describe("browser identity preview IPC stub", () => {
     unlisten();
   });
 
+  it("discards a permission prompt after the original window remounts the same identity", async () => {
+    const first = await openMain("mount-A");
+    const state = loadState();
+    state.pendingDecisions = [{
+      binding: first.binding, requestId: "remount", window: "main",
+      subject: { kind: "site", id: "https://example.test" }, capability: "clipboard",
+      identityIds: [first.binding.context.identityId!], expiresAt: Date.now() + 60_000,
+    }];
+    saveState(state);
+    await invokeBrowser("browser_release", { leaseId: first.leaseId, epoch: first.epoch });
+    const second = await openMain("mount-B");
+    expect(second.binding.context).toEqual(first.binding.context);
+    expect(second.leaseId).not.toBe(first.leaseId);
+    const result = await invokeBrowser("browser_decision_resolve", { requestId: "remount", choice: "allow" });
+    expect(result).toMatchObject({ status: "discarded", reason: "decision-binding-changed", retryEntry: "new-request" });
+    expect(loadState().resolvedDecisions?.remount).toBeUndefined();
+  });
+
   it("resolves only Core pending decisions and discards duplicates and expiry", async () => {
     const mount = await openMain();
     const directory = await list();
@@ -257,6 +267,7 @@ describe("browser identity preview IPC stub", () => {
     const state = loadState();
     state.pendingDecisions = [
       {
+        binding: mount.binding,
         requestId: "dec-1",
         window: "main",
         subject: { kind: "site", id: "https://example.test" },
@@ -265,6 +276,7 @@ describe("browser identity preview IPC stub", () => {
         expiresAt: Date.now() + 60_000,
       },
       {
+        binding: mount.binding,
         requestId: "dec-expired",
         window: "main",
         subject: { kind: "site", id: "https://example.test" },

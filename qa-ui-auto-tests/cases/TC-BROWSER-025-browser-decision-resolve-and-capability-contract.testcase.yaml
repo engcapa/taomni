@@ -16,8 +16,10 @@ description: >-
   touching legacy data; Linux reports actual WebKitGTK sandbox status and
   limitation hints honestly. Browser/native steps retain the existing browser
   entry regression; decision/capability contract evidence comes from
-  Rust/Vitest suites and hosted native capability captures. Cases are created
-  for this stage and not executed yet.
+  Rust/Vitest suites and hosted native capability captures. The permission prompt must not survive a replacement mount of the same
+  identity or change subject if its native event repeats. Those boundary
+  cases are asserted by the focused Core and renderer IPC tests; navigation
+  here does not synthesize a site permission request.
 modes: [browser, native]
 covers: [F-BROWSER-1]
 fixtures: [reset_db, browser_site]

@@ -111,7 +111,8 @@ impl IdentityRuntimeState {
 
     #[allow(dead_code)] // Pending decisions are produced by permission flows in P1.
     pub fn register_pending_decision(&mut self, decision: PendingDecision) {
-        self.access.register_pending(decision);
+        let binding = self.binding_for(&decision.window).cloned();
+        self.access.register_pending(decision, binding);
     }
 
     pub fn resolved_decision(&self, request_id: &str) -> Option<AccessDecision> {

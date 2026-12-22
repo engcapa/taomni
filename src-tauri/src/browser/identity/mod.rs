@@ -26,3 +26,6 @@ pub(crate) fn new_id(prefix: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod decision_binding_tests;

@@ -316,6 +316,16 @@ export function decisionResolveCommand(
     removePending();
     return discarded(requestId, "decision-window-closed", "reopen-window");
   }
+  const issued = pending.binding;
+  if (!issued || !binding || issued.leaseId !== binding.leaseId || issued.mountId !== binding.mountId
+    || issued.groupId !== binding.groupId || issued.windowLabel !== binding.windowLabel
+    || issued.epoch !== binding.epoch || issued.generation !== binding.generation
+    || issued.context.contextId !== binding.context.contextId || issued.context.kind !== binding.context.kind
+    || issued.context.generation !== binding.context.generation
+    || issued.context.identityId !== binding.context.identityId) {
+    removePending();
+    return discarded(requestId, "decision-binding-changed", "new-request");
+  }
   const now = Date.now();
   if (pending.expiresAt <= now) {
     removePending();
@@ -327,7 +337,7 @@ export function decisionResolveCommand(
   const currentIdentity = binding?.context.identityId;
   const identitiesValid = pending.identityIds.length > 0
     && pending.identityIds.every((id) => activeIds.includes(id));
-  const activeMatches = !currentIdentity || pending.identityIds.includes(currentIdentity);
+  const activeMatches = !!currentIdentity && pending.identityIds.includes(currentIdentity);
   if (!identitiesValid || !activeMatches) {
     removePending();
     return discarded(requestId, "decision-identity-changed", "reopen-identity");

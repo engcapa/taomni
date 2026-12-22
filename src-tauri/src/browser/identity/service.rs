@@ -391,12 +391,12 @@ impl BrowserService {
         if inner.identity.resolved_decision(&request_id).is_some() {
             return Ok(already_resolved(&request_id));
         }
-        let pending = inner
+        let issued = inner
             .identity
             .access
             .pending
             .iter()
-            .find(|item| item.request_id == request_id)
+            .find(|item| item.pending.request_id == request_id)
             .cloned()
             .ok_or_else(|| {
                 attach_request(
@@ -404,6 +404,7 @@ impl BrowserService {
                     &request_id,
                 )
             })?;
+        let pending = issued.pending;
         if pending.window != caller {
             return Err(attach_request(policy("decision-window"), &request_id));
         }
@@ -423,6 +424,16 @@ impl BrowserService {
                 decision: None,
                 reason: Some("decision-window-closed".into()),
                 retry_entry: Some("reopen-window".into()),
+            });
+        }
+        if issued.binding.as_ref() != inner.identity.binding_for(caller) {
+            let _ = inner.identity.access.take_pending(&request_id);
+            return Ok(DecisionResolveResult {
+                request_id,
+                status: DecisionResolveStatus::Discarded,
+                decision: None,
+                reason: Some("decision-binding-changed".into()),
+                retry_entry: Some("new-request".into()),
             });
         }
         let current_identity = inner

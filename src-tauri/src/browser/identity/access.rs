@@ -6,30 +6,43 @@
 //! never converted into one another.
 
 use super::types::{
-    AccessDecision, AccessDecisionValue, DecisionChoice, DecisionResolveResult,
+    AccessDecision, AccessDecisionValue, BrowserBinding, DecisionChoice, DecisionResolveResult,
     DecisionResolveStatus, DecisionScope, PendingDecision,
 };
 
 pub const SESSION_DECISION_TTL_MS: u64 = 12 * 60 * 60 * 1000;
 
+/// Native-only evidence captured when Core issues the prompt. The wire payload
+/// alone cannot distinguish a new mount of the same window and identity.
+#[derive(Debug, Clone)]
+pub struct IssuedDecision {
+    pub pending: PendingDecision,
+    pub binding: Option<BrowserBinding>,
+}
+
 #[derive(Debug, Default)]
 pub struct AccessState {
-    pub pending: Vec<PendingDecision>,
+    pub pending: Vec<IssuedDecision>,
     pub resolved: Vec<AccessDecision>,
 }
 
 impl AccessState {
     #[allow(dead_code)] // Pending decisions are produced by permission flows in P1.
-    pub fn register_pending(&mut self, decision: PendingDecision) {
-        if let Some(existing) = self
+    pub fn register_pending(&mut self, decision: PendingDecision, binding: Option<BrowserBinding>) {
+        // A repeated notification cannot replace the subject, scope or owner
+        // behind a prompt the user may already be reading.
+        if self
             .pending
-            .iter_mut()
-            .find(|item| item.request_id == decision.request_id)
+            .iter()
+            .any(|item| item.pending.request_id == decision.request_id)
+            || self.resolved_decision(&decision.request_id).is_some()
         {
-            *existing = decision;
-        } else {
-            self.pending.push(decision);
+            return;
         }
+        self.pending.push(IssuedDecision {
+            pending: decision,
+            binding,
+        });
         if self.pending.len() > 256 {
             self.pending.remove(0);
         }
@@ -41,11 +54,11 @@ impl AccessState {
             .find(|decision| decision.request_id == request_id)
     }
 
-    pub fn take_pending(&mut self, request_id: &str) -> Option<PendingDecision> {
+    pub fn take_pending(&mut self, request_id: &str) -> Option<IssuedDecision> {
         let index = self
             .pending
             .iter()
-            .position(|item| item.request_id == request_id)?;
+            .position(|item| item.pending.request_id == request_id)?;
         Some(self.pending.remove(index))
     }
 
@@ -104,7 +117,7 @@ pub fn resolve_pending(
         .iter()
         .all(|id| active_identity_ids.iter().any(|active| active == id));
     let active_matches =
-        current_identity.is_none_or(|current| pending.identity_ids.iter().any(|id| id == current));
+        current_identity.is_some_and(|current| pending.identity_ids.iter().any(|id| id == current));
     if !identities_valid || !active_matches {
         return discarded(
             &pending.request_id,

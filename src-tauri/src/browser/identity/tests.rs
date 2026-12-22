@@ -634,7 +634,12 @@ fn decision_resolve_only_handles_core_pending_items() {
     assert_eq!(decision.window, "main");
     assert_eq!(decision.capability, "clipboard");
     assert_eq!(decision.identity_ids, vec![identity_id.clone()]);
-    assert_eq!(decision.expires_at, Some(now + SESSION_DECISION_TTL_MS));
+    // Resolution, not issuance, starts the TTL. The pure access tests
+    // also assert the exact expiry for an injected resolution timestamp.
+    let expires = decision.expires_at.unwrap();
+    assert!(
+        (now + SESSION_DECISION_TTL_MS..=now_ms() + SESSION_DECISION_TTL_MS).contains(&expires)
+    );
     // Duplicate submission is discarded with a retry entry, not re-applied.
     let duplicate = h
         .service

@@ -74,6 +74,8 @@ export interface StubGrant {
 }
 
 export interface StubPendingDecision {
+  /** Core-issued authorization is not transferable to a replacement lease. */
+  binding: BrowserBinding;
   requestId: string;
   window: string;
   subject: AccessSubject;
