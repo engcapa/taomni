@@ -40,7 +40,7 @@ export function DownloadsSettings({data}:{data:Data}){
 export function BrowserSecurityFacts({data}:{data:Data}){
  const t=useT(),report=data.scope?.security;
  const format=(k:string,v:unknown)=>t(`browserSettings.security.${k}${v===null||v===undefined?"Unknown":v}`);
- return <div data-testid="browser-security-report" className="space-y-2 text-ui-body">
+ return <div data-testid="browser-security-report" data-platform={report?.platform} data-reputation={report?.safeBrowsing} className="space-y-2 text-ui-body">
  <Button data-testid="browser-security-refresh" onClick={()=>void data.read()}>{t("browserSettings.security.refresh")}</Button>
  {data.error&&<p role="status">{t("browserSettings.security.unavailable")}</p>}
  {report&&<><p className="text-ui-small">{t(report.platform==="preview"?"browserSettings.security.preview":"browserSettings.security.facts")}</p>
@@ -49,7 +49,7 @@ export function BrowserSecurityFacts({data}:{data:Data}){
  [t("browserSettings.security.sandbox"),format("state",report.observations.processSandbox)],[t("browserSettings.security.tracking"),format("state",report.observations.trackingPrevention)],
  [t("browserSettings.security.cookies"),format("cookie",report.observations.thirdPartyCookies)],[t("browserSettings.security.rtc"),format("rtc",report.observations.webRtcDisabled)],
  [t("browser.site.route"),t(report.routeState==="ready"&&report.routeMode!==undefined&&report.routeMode!==null?`browser.site.${report.routeMode==="none"?"direct":report.routeMode}`:report.routeState==="blocked"?"browser.site.blocked":report.routeState==="pending"?"browser.site.routePending":"browserSettings.security.notRead")],
- [t("browserSettings.security.safeBrowsing"),t("browserSettings.security.systemUnverified")],[t("browserSettings.security.permissions"),t("browserSettings.security.systemManaged")],
+ [t("browserSettings.security.safeBrowsing"),t(report.safeBrowsing==="requested"?"browserSettings.security.reputationRequested":report.safeBrowsing==="off"?"browserSettings.security.reputationOff":"browserSettings.security.systemUnverified")],[t("browserSettings.security.permissions"),t("browserSettings.security.systemManaged")],
  [t("browserSettings.security.isolated"),format("state",report.isolated)]] as string[][]).map(([k,v])=><div className="contents" key={k}><dt>{k}</dt><dd className="break-words" data-testid="browser-security-fact">{v}</dd></div>)}
- </dl>{report.limitations.length>0&&<details><summary>{t("browserSettings.security.limits")}</summary><ul>{report.limitations.map(l=><li key={l.capability+l.detailId}>{l.capability}: {l.detailId}</li>)}</ul></details>}</>}</div>;
+ </dl><p className="text-ui-small" data-testid="browser-engine-advice">{t("browserSettings.security.versionGuidance")}</p>{report.limitations.length>0&&<details><summary>{t("browserSettings.security.limits")}</summary><ul>{report.limitations.map(l=><li key={l.capability+l.detailId}>{l.capability}: {l.detailId}</li>)}</ul></details>}</>}</div>;
 }

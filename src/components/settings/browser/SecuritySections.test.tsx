@@ -28,3 +28,11 @@ it("reset strips existing credentials through an owner-bound edit and does not c
  const d=resetBrowserPreferences(p);expect(proxyEdit(d.network.custom)).toMatchObject({editId:"native-a",usernameChange:"",passwordChange:"",sessionChange:""});expect(changedSections(d).network).toBe(false);expect(p.network.custom.hasPassword).toBe(true);
  delete p.network.custom.editId;expect(()=>resetBrowserPreferences(p)).toThrow("proxy-editor-owner");
 });
+
+it("describes a measured reputation request without claiming an online verdict; missing or off are distinct",async()=>{
+ f.mockResolvedValueOnce({...base,security:{...base.security,platform:"windows",safeBrowsing:"requested"}}).mockResolvedValueOnce({...base,security:{...base.security,platform:"windows",safeBrowsing:"off"}});
+ render(<Probe/>);expect(await screen.findByText(/engine requests its built-in warning/i)).toBeVisible();
+ expect(screen.getByTestId("browser-security-report")).toHaveAttribute("data-reputation","requested");
+ expect(screen.getByTestId("browser-engine-advice")).toHaveTextContent(/older version alone does not block/i);
+ fireEvent.click(screen.getByTestId("browser-security-refresh"));expect(await screen.findByText(/built-in warning setting is off/i)).toBeVisible();
+});

@@ -1,4 +1,8 @@
 export const securityLabels = {
+  "reputationRequested": "引擎已请求自带的安全警告服务；可用性和联网查询仍可能由系统控制。",
+  "reputationOff": "引擎报告自带的安全警告设置处于关闭状态。",
+  "versionGuidance": "请及时更新 WebView2、macOS 系统 WebKit 或发行版的 WebKitGTK。不会因为版本较旧而单独阻止浏览；设置值不能证明信誉服务已联网或操作系统进程已隔离。",
+
   "sandboxLimited": "运行环境报告没有进程沙箱，未加载网页。请在普通身份的主窗审核，或先修复系统环境。",
   "sandboxRequired": "当前视图需要可确认的进程沙箱。已保存的本地资料仍可查看。",
   "sandboxReview": "审核缺少的隔离防护…",

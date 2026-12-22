@@ -21522,6 +21522,9 @@ controls:
   - id: browser-security-search-downloads
     selector: '[data-search-id="browser-downloads"]'
     kind: display
+  - id: browser-engine-advice
+    selector: '[data-testid="browser-engine-advice"]'
+    kind: display
   - id: browser-sandbox-review
     selector: '[data-testid="browser-sandbox-review"]'
     kind: display
@@ -22925,6 +22928,7 @@ TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identit
 
 TC-BROWSER-008 also checks that local HTML distinguishes declared assets from a project directory and does not present the embedded WebView as verified offline.
 
+TC-BROWSER-067 uses the installed macOS AppKit Settings action to inspect the actual WebKit bundle/reputation boundary, independently of renderer-only choices.
 TC-BROWSER-065/066 distinguish a non-authoritative preview from a genuinely limited native Linux environment. The cancel-only oracle never switches off protection or grants consent.
 TC-BROWSER-064 covers rejecting an untrusted HTTPS fixture, a fresh GET retry and canceling the original-target system handoff; native and preview evidence are separate.
 TC-BROWSER-063 checks seven searchable settings groups, identity creation, scoped download display and capability refresh without equating preview with a native runtime.

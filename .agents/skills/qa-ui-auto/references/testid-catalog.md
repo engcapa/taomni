@@ -228,6 +228,7 @@
 
 - `[data-search-id="browser-about"]` — display — F-BROWSER-1.browser-security-search-about
 - `[data-search-id="browser-downloads"]` — display — F-BROWSER-1.browser-security-search-downloads
+- `[data-testid="browser-engine-advice"]` — display — F-BROWSER-1.browser-engine-advice
 - `[data-testid="browser-sandbox-review"]` — display — F-BROWSER-1.browser-sandbox-review
 - `[data-testid="browser-sandbox-review-open"]` — interactive — F-BROWSER-1.browser-sandbox-review-open
 - `[data-testid="browser-sandbox-result"]` — display — F-BROWSER-1.browser-sandbox-result

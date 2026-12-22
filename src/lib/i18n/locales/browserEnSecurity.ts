@@ -1,4 +1,8 @@
 export const securityLabels = {
+  "reputationRequested": "The engine requests its built-in warning service. The OS may control availability and network lookups.",
+  "reputationOff": "The engine reports that the built-in warning setting is off.",
+  "versionGuidance": "Keep WebView2, the macOS system WebKit or your distribution’s WebKitGTK up to date. An older version alone does not block browsing. These values do not prove service connectivity or process isolation.",
+
   "sandboxLimited": "The runtime reported no process sandbox. No page was loaded. Review the limited protection in the regular identity’s main window, or repair the system environment.",
   "sandboxRequired": "A verified process sandbox is required for this view. Local saved data remains available.",
   "sandboxReview": "Review missing isolation…",

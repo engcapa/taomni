@@ -25,6 +25,7 @@ mod environment;
 mod find;
 mod navigation;
 mod state;
+mod security;
 mod view;
 
 use super::decide::{WindowLayout, clamp_zoom};

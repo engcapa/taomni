@@ -170,6 +170,9 @@ fn configure_settings(webview: &ICoreWebView2) {
             let _ = settings5.SetIsPinchZoomEnabled(false);
         }
     }
+    // Keep the available built-in reputation service requested. Windows
+    // policy may still control effective availability; report it as a setting.
+    if let Ok(v)=settings.cast::<ICoreWebView2Settings8>(){let _=unsafe{v.SetIsReputationCheckingRequired(true)};}
     if let Ok(settings6) = settings.cast::<ICoreWebView2Settings6>() {
         unsafe {
             let _ = settings6.SetIsSwipeNavigationEnabled(false);

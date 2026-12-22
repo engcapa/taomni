@@ -80,7 +80,7 @@ pub(super) fn os_version() -> (i64, i64, i64) {
 pub(super) fn engine_info() -> (String, bool, Option<&'static str>) {
     let (major, minor, patch) = os_version();
     (
-        format!("WKWebView (macOS {major}.{minor}.{patch})"),
+        super::security::webkit_build().unwrap_or_else(||format!("WKWebView (macOS {major}.{minor}.{patch})")),
         true,
         None,
     )

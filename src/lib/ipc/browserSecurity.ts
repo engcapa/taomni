@@ -1,7 +1,7 @@
 import {invoke} from "@tauri-apps/api/core";
 import type {CapabilityLimitation} from "./browser";
-export interface SecurityObservations {processSandbox?:boolean|null;trackingPrevention?:boolean|null;thirdPartyCookies?:"allow"|"block-all"|"block-third-party"|null;webRtcDisabled?:boolean|null}
-export interface BrowserSecurityReport {routeState?:"ready"|"pending"|"blocked"|"unknown";routeMode?:"app"|"custom"|"none"|null;platform:string;engine:string|null;engineVersion:string|null;observations:SecurityObservations;safeBrowsing:"system-unverified";systemPermissions:"system-managed";isolated:boolean|null;routes:string[];downloadKinds:string[];limitations:CapabilityLimitation[]}
+export interface SecurityObservations {processSandbox?:boolean|null;trackingPrevention?:boolean|null;thirdPartyCookies?:"allow"|"block-all"|"block-third-party"|null;reputationRequested?:boolean|null;webRtcDisabled?:boolean|null}
+export interface BrowserSecurityReport {routeState?:"ready"|"pending"|"blocked"|"unknown";routeMode?:"app"|"custom"|"none"|null;platform:string;engine:string|null;engineVersion:string|null;observations:SecurityObservations;safeBrowsing:"system-unverified"|"requested"|"off";systemPermissions:"system-managed";isolated:boolean|null;routes:string[];downloadKinds:string[];limitations:CapabilityLimitation[]}
 export interface BrowserSettingsScope {identity:string;generation:string;showCompleted:boolean;security:BrowserSecurityReport}
 export const browserSettingsScope=(observed?:BrowserSettingsScope,showCompleted?:boolean)=>invoke<BrowserSettingsScope>("browser_settings_scope",observed&&typeof showCompleted==="boolean"?{change:{identity:observed.identity,generation:observed.generation,expected:observed.showCompleted,showCompleted}}:{});
 

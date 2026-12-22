@@ -33,17 +33,28 @@ pub async fn browser_settings_scope(
     run(app, move |_, st| {
         let rt = &st.core.browser;
         rt.sync_generation();
+        let (observed, generation) = {
+            let _guard = rt.proxy_transition();
+            (rt.service_for("main")?, rt.current_generation())
+        };
+        if observed.paths.private_browser() || observed.paths.remote_browser() {
+            return Err(policy("settings-owner"));
+        }
+        // A native UI thread may need to answer COM/WebKit accessors. Never
+        // hold the app database or the identity transition lock while waiting.
+        let report = observed.security_report();
         with_db(st, |db| {
             let _guard = rt.proxy_transition();
             let service = rt.service_for("main")?;
+            if !std::sync::Arc::ptr_eq(&observed, &service)
+                || generation != rt.current_generation()
+                || report.network_revision != service.lock().network_version
+            {
+                return Err(stale("settings-identity"));
+            }
             let id = service
                 .scoped_id()
                 .ok_or_else(|| stale("settings-identity"))?;
-            if service.paths.private_browser() || service.paths.remote_browser() {
-                return Err(policy("settings-owner"));
-            }
-            let generation = rt.current_generation();
-            let report = service.security_report();
             let show = service.settings(db, |db| {
                 use crate::browser::identity::copy::{display_completed, set_display_completed};
                 let previous = display_completed(db)?;

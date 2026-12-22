@@ -127,6 +127,9 @@ fn build_webview(
     unsafe {
         config.setWebsiteDataStore(store);
         let preferences = config.preferences();
+        if preferences.respondsToSelector(objc2::sel!(setFraudulentWebsiteWarningEnabled:)){
+            preferences.setFraudulentWebsiteWarningEnabled(true);
+        }
         preferences.setJavaScriptEnabled(true);
         // Let the UI delegate see every popup request; it always returns nil
         // and routes admitted link requests through Core as new tabs.
