@@ -43,7 +43,7 @@ impl BrowserService {
     /// leave probe result. Always returns a token when the browser follows the
     /// app proxy, even with zero affected live pages, so a page appearing
     /// between preflight and save still invalidates approval.
-    fn app_proxy_preflight_requirement(
+    pub(super) fn app_proxy_preflight_requirement(
         self: &Arc<Self>,
         inner: &Inner,
         db: &Connection,

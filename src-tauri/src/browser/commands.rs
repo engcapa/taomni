@@ -615,9 +615,14 @@ pub async fn browser_app_proxy_preflight(
 ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
     let label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
-        let service = state.core.browser.service_for(&label)?;
         with_db(state, |db| {
-            service.app_proxy_change_preflight(db, config.as_ref(), expected.as_ref())
+            state.core.browser.proxy_preflight_all(
+                &label,
+                db,
+                config.as_ref(),
+                expected.as_ref(),
+                &crate::proxy::default_app_proxy_path(),
+            )
         })
     })
     .await

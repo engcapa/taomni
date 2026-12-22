@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 
 mod lifecycle;
+mod proxy_review;
 mod routing;
 pub(crate) use lifecycle::IdentityImpact;
 pub(crate) use routing::{RouteChoice, RouteNotice};
@@ -35,6 +36,7 @@ impl BrowserService {
 struct Registry {
     routing: routing::RoutingState,
     lifecycle: lifecycle::LifecycleState,
+    proxy_reviews: taomni_browser_routing::change_review::ReviewBook,
     services: HashMap<String, Arc<BrowserService>>,
     generation: String,
     vault_locked: bool,
@@ -218,6 +220,7 @@ impl BrowserRuntime {
             reg.generation = n.clone();
             reg.routing = Default::default();
             reg.lifecycle = Default::default();
+            reg.proxy_reviews = Default::default();
             self.owners
                 .write()
                 .unwrap_or_else(|e| e.into_inner())

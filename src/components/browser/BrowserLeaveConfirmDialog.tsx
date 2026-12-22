@@ -66,7 +66,7 @@ export function BrowserLeaveConfirmDialog() {
             <p>{t("browser.closePrompt.leaveSourcesLabel")}</p>
             <ul>
               {request.leave.map((item) => (
-                <li key={item.tabId} data-testid="browser-leave-source" data-tab-id={item.tabId}>{item.source}</li>
+                <li key={item.tabId} data-testid="browser-leave-source" data-tab-id={item.tabId}>{item.source||t("browser.identityBackgroundPage")}</li>
               ))}
             </ul>
           </div>

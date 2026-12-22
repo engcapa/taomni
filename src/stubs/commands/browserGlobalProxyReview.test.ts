@@ -1,0 +1,22 @@
+import {beforeEach,expect,it} from "vitest";
+import {invoke} from "../tauri-core";
+import type {AppProxyConfig} from "../../lib/ipc/proxy";
+import type {BrowserLeaveRequirement,BrowserMount} from "../../lib/ipc/browser";
+import type {IdentityActivateResult,IdentityApplyResult} from "../../lib/ipc/browserIdentity";
+import {loadState,resetBrowserStubForTests,saveState} from "./browserStubState";
+import {resetProxyPreview} from "./browserStubGlobalProxy";
+beforeEach(()=>{resetBrowserStubForTests();resetProxyPreview()});
+it("binds the settings-shell approval to the other regular contexts as well as the edited candidate",async()=>{
+ await invoke<BrowserMount>("browser_open",{mountId:"global-main",protocol:1});
+ const initial=await invoke<AppProxyConfig>("get_app_proxy_config");const candidate={...initial,enabled:true,host:"fixture.example",port:8123};
+ const pre=()=>invoke<BrowserLeaveRequirement>("browser_app_proxy_preflight",{expected:initial,config:candidate});
+ const a=await pre();expect((await pre()).token).toBe(a.token);
+ const state=loadState();state.preferences.network.mode="app";const page=Object.values(state.groups)[0].tabs[0];page.phase="ready";page.committedUrl="https://private.fixture.example/";saveState(state);
+ const created=await invoke<IdentityApplyResult>("browser_identity_apply",{requestId:"make-scope",expectedRevision:state.identityRevision,action:{type:"create",name:"Second"}});
+ const id=created.directory.identities.find(x=>x.name==="Second")!.id;
+ await invoke<IdentityActivateResult>("browser_identity_activate",{requestId:"switch",mountId:"global-main",identityId:id});
+ await expect(invoke("save_app_proxy_config",{config:candidate,approvalToken:a.token})).rejects.toMatchObject({detailId:"proxy-preflight-stale"});expect(await invoke("get_app_proxy_config")).toEqual(initial);
+ const b=await pre();expect(b.token).not.toBe(a.token);expect(b.rebuildViews.length).toBeGreaterThan(0);expect(JSON.stringify(b)).not.toContain("private.fixture.example");
+ await invoke("save_app_proxy_config",{config:candidate,approvalToken:b.token});expect(await invoke("get_app_proxy_config")).toEqual(candidate);
+ await expect(invoke("browser_app_proxy_preflight",{config:initial,expected:initial})).rejects.toMatchObject({detailId:"proxy-preflight-stale"});
+});

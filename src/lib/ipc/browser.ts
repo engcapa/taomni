@@ -332,7 +332,7 @@ export interface BrowserLeaveItem {
 
 export interface BrowserLeaveRequirement {
   token: string;
-  state: "needs-confirm" | "unknown";
+  state: "allowed" | "needs-confirm" | "unknown";
   items: BrowserLeaveItem[];
   platformLeaveSupported: boolean;
   rebuildViews: string[];

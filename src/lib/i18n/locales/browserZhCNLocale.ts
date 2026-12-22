@@ -14,6 +14,7 @@ export const browserZhCN: BrowserLocaleShape = {
     identityCopyNotice: "不会复制登录态、授权、文件、任务或凭据引用。复制的认证代理使用前须重新配置。",
     identityShowCompleted: "显示已完成下载",
     identityDisplayUnavailable: "未能读取或保存此身份的显示设置。",
+    identityBackgroundPage: "其他浏览器身份中的受保护页面",
     identityManage: "管理身份",
     identitySelect: "选择身份",
     identityEditName: "显示名称",

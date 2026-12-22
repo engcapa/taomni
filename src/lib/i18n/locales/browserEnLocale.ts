@@ -13,6 +13,7 @@ export const browserEn = {
     identityCopyNotice: "No logins, permissions, files, tasks or credential references are copied. A copied authenticated proxy must be configured again before use.",
     identityShowCompleted: "Show completed downloads",
     identityDisplayUnavailable: "This identity’s display setting could not be saved or read.",
+    identityBackgroundPage: "Protected page in another browser identity",
     identityManage: "Manage identities",
     identitySelect: "Choose an identity",
     identityEditName: "Display name",

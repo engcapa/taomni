@@ -9,6 +9,7 @@ import { mailStubSeed, invokeMail } from "./commands/mail";
 import { type InvokeOptions } from "./commands/runtime";
 import { loadStubVault, invokeVault } from "./commands/vault";
 import { invokeApplication } from "./commands/application";
+import { globalProxyPreview } from "./commands/browserStubGlobalProxy";
 import { invokeBrowser } from "./commands/browser";
 import { invokeTerminal } from "./commands/terminal";
 import { invokeWorkspace } from "./commands/workspace";
@@ -73,6 +74,7 @@ const NOTEPAD_VIEWER_COMMANDS = new Set([
 ]);
 
 export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions): Promise<T> {
+  if(cmd==="get_app_proxy_config"||cmd==="save_app_proxy_config")return globalProxyPreview(cmd,args??{}) as T;
   if (cmd.startsWith("browser_") || cmd === "open_external_url") return await invokeBrowser<T>(cmd, (args ?? {}) as Record<string, unknown>);
   if (cmd === "backup_inspect" || cmd === "backup_stage_restore") return backupRestoreStub(cmd, args ?? {}) as T;
   if (cmd.startsWith("plugin_")) return await invokePlugin<T>(cmd, args);

@@ -1,4 +1,5 @@
 //! Pure browser identity routing policy, independent of native engines and the renderer.
+pub mod change_review;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 

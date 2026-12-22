@@ -1,3 +1,4 @@
+import { globalProxyPreview } from "./browserStubGlobalProxy";
 import { prepareImpact } from "./browserStubIdentityImpact";
 import { resolveIdentityRoute } from "../../lib/browser/identityRoutes";
 import { invokePlugin as previewPlugin } from "./plugin";
@@ -450,7 +451,7 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       return stubExitFinalizeAck(state, String(args.operationId ?? ""), currentWindowLabel()) as T;
     }
     case "browser_app_proxy_preflight":
-      return null as T;
+      return globalProxyPreview(command,args) as T;
     case "open_external_url": {
       const url = String(args.url ?? "");
       if (url) recordExternalOpen(url);

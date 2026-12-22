@@ -430,3 +430,96 @@ fn retirement_ticket_binds_resource_revision_and_keeps_user_files() {
     assert!(!p.exists());
     assert_eq!(std::fs::read(outside).unwrap(), b"finished user file");
 }
+
+#[test]
+fn global_proxy_review_changes_if_a_second_identity_opens_before_save() {
+    use crate::proxy::AppProxyConfig;
+    let h = Harness::new();
+    let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
+    let path = h.paths.data.join("proxy-settings-fixture.json");
+    let old = AppProxyConfig::default();
+    old.save(&path).unwrap();
+    let mut new = old.clone();
+    new.enabled = true;
+    new.mode = "manual".into();
+    new.host = "fixture.example".into();
+    new.port = 8844;
+    rt.open_window(
+        None,
+        &h.db,
+        &h.vault,
+        "main",
+        "global-guard",
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    let a = rt
+        .proxy_preflight_all("main", &h.db, Some(&new), Some(&old), &path)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        rt.proxy_preflight_all("main", &h.db, Some(&new), Some(&old), &path)
+            .unwrap()
+            .unwrap()
+            .token,
+        a.token
+    );
+    assert!(
+        rt.proxy_preflight_all(
+            "browser-detached-fixture",
+            &h.db,
+            Some(&new),
+            Some(&old),
+            &path
+        )
+        .is_err()
+    );
+    let directory = rt.service_for("main").unwrap().identity_list().unwrap();
+    let res = rt
+        .apply_directory(
+            None,
+            "main",
+            "new-global",
+            directory.revision,
+            IdentityAction::Create {
+                name: "Later".into(),
+                avatar_ref: None,
+                color: None,
+            },
+        )
+        .unwrap();
+    let id = &res
+        .directory
+        .identities
+        .iter()
+        .find(|x| x.name == "Later")
+        .unwrap()
+        .id;
+    rt.activate(
+        None,
+        &h.db,
+        &h.vault,
+        "main",
+        "switch-global",
+        id,
+        "global-guard",
+    )
+    .unwrap();
+    assert!(
+        rt.save_proxy_all("main", &h.db, &new, &path, Some(&a.token))
+            .is_err()
+    );
+    assert_eq!(AppProxyConfig::load_strict(&path).unwrap(), old);
+    let rechecked = rt
+        .proxy_preflight_all("main", &h.db, Some(&new), Some(&old), &path)
+        .unwrap()
+        .unwrap();
+    assert_ne!(a.token, rechecked.token);
+    assert!(
+        rt.save_proxy_all("main", &h.db, &new, &path, Some(&rechecked.token))
+            .unwrap()
+    );
+    assert_eq!(AppProxyConfig::load_strict(&path).unwrap(), new);
+}
