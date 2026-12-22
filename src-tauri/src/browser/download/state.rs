@@ -166,6 +166,8 @@ pub(crate) struct OfferEntry {
 #[derive(Clone)]
 pub(crate) struct DecisionEntry {
     pub route: Option<(String, String, u64)>,
+    /// Verified task revision and expiration; a route/offer decision cannot be reused.
+    pub publish: Option<(u64, u64)>,
     pub decision: DownloadDecision,
     pub owner_window: String,
     pub offer_id: String,

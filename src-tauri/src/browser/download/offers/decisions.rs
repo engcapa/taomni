@@ -3,25 +3,29 @@
 use super::*;
 use std::path::Path;
 
-pub(super) fn reserved_elsewhere(
+pub(in crate::browser::download) fn reserved_elsewhere(
     state: &ManagerState,
     path: &Path,
     dir: &super::publish::DirIdentity,
-    offer: &str,
+    offer: Option<&str>,
+    task: Option<&str>,
 ) -> bool {
     state.tasks.iter().any(|e| {
-        crate::browser::download::destinations::same_path(
-            &e.record.target_path,
-            e.record.dir_identity.as_ref(),
-            path,
-            dir,
-        ) && (!matches!(
-            e.record.state,
-            DownloadState::Completed | DownloadState::Cancelled
-        ) || e.record.can_cleanup
-            || e.record.publish_pending)
+        Some(e.record.id.as_str()) != task
+            && crate::browser::download::destinations::same_path(
+                &e.record.target_path,
+                e.record.dir_identity.as_ref(),
+                path,
+                dir,
+            )
+            && (!matches!(
+                e.record.state,
+                DownloadState::Completed | DownloadState::Cancelled
+            ) || e.record.can_cleanup
+                || e.record.publish_pending)
     }) || state.decisions.iter().any(|d| {
-        d.offer_id != offer
+        (offer.is_none() || Some(d.offer_id.as_str()) != offer)
+            && (task.is_none() || d.decision.task_id.as_deref() != task)
             && crate::browser::download::destinations::same_path(
                 &d.target_path,
                 Some(&d.dir_identity),
@@ -64,6 +68,7 @@ impl DownloadManager {
             offer_id: Some(offer_id.to_owned()),
             task_id: None,
             route_label: None,
+            warning_code: None,
             file_name: Some(r.file_name.clone()),
             target_path: Some(r.target.to_string_lossy().into_owned()),
             message_code: Some(reason.into()),
@@ -71,6 +76,7 @@ impl DownloadManager {
         let id = decision.decision_id.clone();
         state.decisions.push(DecisionEntry {
             route: None,
+            publish: None,
             decision: decision.clone(),
             owner_window: owner.into(),
             offer_id: offer_id.into(),
@@ -139,12 +145,18 @@ impl DownloadManager {
                 route.unwrap_or_else(|| self.inner.proxy_route()),
             );
         }
+        if d.publish.is_some() {
+            drop(state);
+            drop(_gate);
+            return self.answer_publish(id, choice);
+        }
         let kind = d.decision.kind.as_str();
         let owner = d.owner_window.as_str();
         let choice = choice.trim().to_ascii_lowercase();
         if matches!(kind, "cleanup" | "restart") {
             let task = d.decision.task_id.as_deref();
             drop(state);
+            drop(_gate);
             match (kind, choice.as_str(), task) {
                 ("cleanup", "cleanup", Some(task)) => self.cleanup(task)?,
                 ("restart", "restart", Some(task)) => {
@@ -227,7 +239,7 @@ impl DownloadManager {
                 true
             }
             ("overwrite", "keep-both") => {
-                r = unused_sibling(&state, offer, &r, &ext)?;
+                r = unused_sibling(&state, Some(offer), None, &r, &ext)?;
                 false
             }
             _ => return Err(unsupported("invalid-choice")),
@@ -240,9 +252,10 @@ impl DownloadManager {
     }
 }
 
-fn unused_sibling(
+pub(in crate::browser::download) fn unused_sibling(
     state: &ManagerState,
-    offer: &str,
+    offer: Option<&str>,
+    task: Option<&str>,
     r: &ResolvedTarget,
     foreign: &crate::browser::download::destinations::View,
 ) -> Result<ResolvedTarget, BrowserError> {
@@ -269,7 +282,7 @@ fn unused_sibling(
             Err(_) => return Err(BrowserError::storage("target-inspect")),
         }
         if foreign.conflicts(&candidate, &r.dir_identity)
-            || reserved_elsewhere(state, &candidate, &r.dir_identity, offer)
+            || reserved_elsewhere(state, &candidate, &r.dir_identity, offer, task)
         {
             continue;
         }

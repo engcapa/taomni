@@ -19,7 +19,7 @@ use crate::browser::policy;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-mod decisions;
+pub(super) mod decisions;
 
 /// Request metadata handed to `create_offer`. Mirrors the native driver's
 /// `DownloadRequested` event without coupling the download service to the
@@ -494,7 +494,8 @@ impl DownloadManager {
                 state,
                 &resolved.target,
                 &resolved.dir_identity,
-                offer_id,
+                Some(offer_id),
+                None,
             );
         let risk = policy::download_risk(
             &offer.offer.suggested_name,

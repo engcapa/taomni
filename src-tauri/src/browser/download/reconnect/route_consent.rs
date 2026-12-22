@@ -67,6 +67,7 @@ impl DownloadManager {
         let decision = DownloadDecision {
             decision_id: uuid::Uuid::new_v4().to_string(),
             kind: "route".into(),
+            warning_code: None,
             route_label: Some(route.label.clone()),
             offer_id: None,
             task_id: Some(id.into()),
@@ -82,6 +83,7 @@ impl DownloadManager {
             target_path: target,
             dir_identity: dir,
             target_identity: identity,
+            publish: None,
             route: Some((
                 operation.into(),
                 route.version.clone(),

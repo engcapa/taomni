@@ -5,7 +5,7 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
 export function DownloadRouteDecision() {
-  const decision = useBrowserStore(s => s.snapshot?.decisions.find(d => ["route", "overwrite", "risk"].includes(d.kind)));
+  const decision = useBrowserStore(s => s.snapshot?.decisions.find(d => ["route", "overwrite", "risk", "publish-target"].includes(d.kind)));
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);

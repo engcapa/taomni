@@ -1,0 +1,59 @@
+id: TC-BROWSER-052
+title: Keep an external file and publish the already verified download beside it
+description: AC-05/06. A third party creates the chosen target while a real slow download is paused. Explicit local retry and keep-both preserve both files; mounted units handle keyboard/default and fresh-path bindings.
+modes: [native]
+covers: [F-BROWSER-1]
+tags: [p0, browser, downloads]
+fixtures: [reset_db, browser_site]
+timeout_sec: 150
+ui_standard: [UI-FBK-04, UI-DLG-07]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-052
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/downloads'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- browser_site_click: {native_page: /downloads, native_target: slow}
+- save_download_path: {action: choose, path: '${fixture.browser_site_download_dir}/local.bin'}
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-download-pause"]:not([disabled])'
+- click: '[data-testid="browser-download-pause"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="paused"]'
+- host_write_file: {path: '${fixture.browser_site_download_dir}/local.bin', text: external owned file}
+- click: '[data-testid="browser-download-resume"]'
+- wait_for: {selector: '[data-testid="browser-download-task"][data-state="failed"]', timeout_sec: 60}
+- assert_file_sha256: {path: '${fixture.browser_site_download_dir}/local.bin', equals: 'c3bfc012dfdca61c48e42ad4c12dcf983832c7be526aba717eedcf55b8cd8c2f'}
+- click: '[data-testid="browser-download-retry"]'
+- wait_for: '[data-testid="browser-overwrite-dialog"]'
+- assert_text: {selector: '[data-testid="browser-overwrite-dialog"]', contains: local.bin}
+- click: '[data-testid="browser-keep-both"]'
+- assert_browser_download: {path: '${fixture.browser_site_download_dir}/local (2).bin', sha256: '${fixture.browser_site_download_slow_sha256}', size: '${fixture.browser_site_download_slow_size}'}
+- assert_file_sha256: {path: '${fixture.browser_site_download_dir}/local.bin', equals: 'c3bfc012dfdca61c48e42ad4c12dcf983832c7be526aba717eedcf55b8cd8c2f'}
+- wait_for: '[data-testid="browser-download-task"][data-state="completed"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Publishing fails without changing the incumbent, retry opens a fresh task-owned approval, and keeping both produces the original verified content under a new name.
+    ui_standard: [UI-FBK-04, UI-DLG-07]
+    actions: [7, 8, 11, 13, 14, 17, 20]
+    checkpoints:
+    - {step: 12, expectation: The download is paused before the independent writer creates the target.}
+    - {step: 15, expectation: Automatic publication refused the unapproved replacement.}
+    - {step: 16, expectation: The independent host-file digest is unchanged.}
+    - {step: 19, expectation: The owner sees the actual reviewed filename.}
+    - {step: 21, expectation: The numbered sibling has the complete fixture bytes.}
+    - {step: 22, expectation: The incumbent is unchanged after the successful local publication.}
+    - {step: 23, expectation: The task now shows completed.}
+    - {step: 24, expectation: No runtime errors occurred.}
+    results: [12, 15, 16, 19, 21, 22, 23, 24]
+  visual:
+  - check: The original filename, new target, safe cancel focus and disabled replacement for a reserved target are distinguishable without color.
+    method: manual
+    reason: The renderer and OS picker each need their own keyboard review.
+  native:
+  - check: Repeat with Choose another name in a second directory and a subsequent independent incumbent edit; the old review cannot replace it. Cancel must preserve the verified partial; the loopback request log must not grow during local retry.
+    method: manual
+    reason: Confirm the authentic system picker, file identities and network observation independently on each desktop OS.

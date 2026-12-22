@@ -170,7 +170,7 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
         </header>
       )}
       <BrowserChrome windowKind="detached" tabStripHost={null} />
-      {review && <Modal title={t("browser.privateCloseTitle")} initialFocus='[data-testid="browser-private-stay"]' onCancel={()=>setReview(null)}
+      {review && <Modal testId="browser-private-close-dialog" title={t("browser.privateCloseTitle")} initialFocus='[data-testid="browser-private-stay"]' onCancel={()=>setReview(null)}
         footer={<><Button data-testid="browser-private-stay" onClick={()=>setReview(null)}>{t("browser.cancel")}</Button><Button variant="danger" data-testid="browser-private-end" onClick={()=>void confirmPrivate()}>{t("browser.privateEnd")}</Button></>}>
         <p data-testid="browser-private-close-impact">{t("browser.privateCloseHint")} ({review.pending})</p>
       </Modal>}

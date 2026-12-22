@@ -664,6 +664,16 @@ describe("browser panels and dialogs", () => {
     fireEvent.click(screen.getByTestId("browser-download-risk-allow"));
     await waitFor(() => expect(actionsOf("download.answer")[0]).toMatchObject({decisionId:"issued",choice:"allow-once"}));
   });
+  it("distinguishes local publish consent from an incoming offer and never echoes a chosen path in an answer", async () => {
+    setStore({decisions:[{kind:"publish-target",decisionId:"local-quote",taskId:"saved-transfer",fileName:"new.html",targetPath:"/chosen/new.html",messageCode:"publish-new-target",warningCode:"download-active-content"}]});
+    render(<BrowserDialogs />);
+    expect(screen.getByTestId("browser-overwrite-dialog")).toHaveTextContent("/chosen/new.html");
+    expect(screen.getByTestId("browser-overwrite-cancel")).toHaveFocus();
+    expect(mocks.selectSaveFilePath).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("browser-overwrite-replace"));
+    await waitFor(()=>expect(actionsOf("download.answer")[0]).toEqual({type:"download.answer", decisionId:"local-quote",choice:"save-here"}));
+  });
+
   it("keeps a changed network path paused until its specific confirmation is answered", async () => {
     setStore({decisions:[{kind:"route",decisionId:"route-v2",taskId:"saved-transfer",fileName:"report.pdf",routeLabel:"custom proxy.test:8080"}]});
     render(<BrowserDialogs />);

@@ -267,3 +267,17 @@ fn concurrent_no_replace_publishes_exactly_one_complete_file() {
         }
     }
 }
+
+#[tokio::test]
+async fn opening_a_staging_path_never_truncates_a_linked_file() {
+    let dir = temp_dir();
+    let parent = dir.path().canonicalize().unwrap();
+    let regular = parent.join("owner-file");
+    std::fs::write(&regular, b"preserve").unwrap();
+    let partial = partial_path_for(&parent, "test-hardlink");
+    std::fs::hard_link(&regular, &partial).unwrap();
+    assert!(open_partial_fresh(&partial, &parent, "test-hardlink").is_err());
+    assert!(reset_partial(&partial, &parent, "test-hardlink").is_err());
+    assert!(hash_for_publish(&partial).await.is_err());
+    assert_eq!(std::fs::read(regular).unwrap(), b"preserve");
+}

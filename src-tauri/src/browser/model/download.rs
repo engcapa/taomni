@@ -194,7 +194,9 @@ pub struct DownloadDecision {
     pub decision_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_label: Option<String>,
-    /// `risk`, `overwrite`, `cleanup` or `restart`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning_code: Option<String>,
+    /// A risk, overwrite, publish-target, route, cleanup or restart decision.
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offer_id: Option<String>,

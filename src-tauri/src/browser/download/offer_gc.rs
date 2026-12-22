@@ -29,7 +29,19 @@ pub(crate) fn prune_expired(inner: &Arc<Inner>) -> Vec<String> {
             .decisions
             .iter()
             .filter(|d| {
-                d.route.as_ref().is_some_and(|(_, _, until)| {
+                d.publish.is_some_and(|(version, until)| {
+                    until <= now
+                        || !d
+                            .decision
+                            .task_id
+                            .as_deref()
+                            .and_then(|id| state.task(id))
+                            .is_some_and(|t| {
+                                t.owner_window == d.owner_window
+                                    && t.record.version == version
+                                    && t.record.publish_pending
+                            })
+                }) || d.route.as_ref().is_some_and(|(_, _, until)| {
                     *until <= now
                         || !d
                             .decision
@@ -160,6 +172,18 @@ impl DownloadManager {
                 offer.risk_consent = None;
                 moved += 1;
             }
+        }
+        let revoked: Vec<_> = state
+            .decisions
+            .iter()
+            .filter(|d| d.owner_window == from && (d.publish.is_some() || d.route.is_some()))
+            .map(|d| d.decision.decision_id.clone())
+            .collect();
+        state
+            .decisions
+            .retain(|d| !revoked.contains(&d.decision.decision_id));
+        if !revoked.is_empty() {
+            emit_removals(&self.inner, &from, None, revoked);
         }
         for decision in &mut state.decisions {
             if decision.owner_window == from {

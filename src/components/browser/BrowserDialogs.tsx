@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useMemo, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { validateWebUrl } from "../../lib/browser/url";
@@ -244,20 +245,28 @@ function OverwriteDecisionDialog() {
   const t = useT();
   const decisions = useBrowserStore((s) => s.snapshot?.decisions ?? EMPTY_DECISIONS);
   const offerList = useBrowserStore((s) => s.snapshot?.offers);
-  const decision = useMemo(() => decisions.find(item => ["route", "overwrite", "risk"].includes(item.kind)), [decisions]);
-  const [busy, setBusy] = useState<"overwrite" | "keep" | "cancel" | "keep-both" | "allow-once" | null>(null);
+  const decision = useMemo(() => decisions.find(item => ["route", "overwrite", "risk", "publish-target"].includes(item.kind)), [decisions]);
+  const [busy, setBusy] = useState<"overwrite" | "keep" | "cancel" | "keep-both" | "allow-once" | "save-here" | null>(null);
   const [error, setError] = useState("");
 
   if (!decision || decision.kind === "route") return null;
   const risk = decision.kind === "risk";
   const offer = offerList?.find((o) => o.offerId === decision.offerId);
-  const reserved = decision.messageCode === "target-reserved";
+  const publish = decision.kind === "publish-target";
+  const newTarget = publish && decision.messageCode === "publish-new-target";
+  const unavailable = decision.messageCode === "target-unavailable";
+  const reserved = unavailable || decision.messageCode === "target-reserved";
 
-  const answer = async (choice: "overwrite" | "keep" | "cancel" | "keep-both" | "allow-once") => {
+  const answer = async (choice: "overwrite" | "keep" | "cancel" | "keep-both" | "allow-once" | "save-here") => {
     if (busy) return;
     setBusy(choice);
     setError("");
     try {
+      if (publish && choice === "keep") {
+        const {leaseId,epoch} = useBrowserStore.getState();
+        await invoke("browser_download_pick_path", {decisionId:decision.decisionId,leaseId,epoch,language:document.documentElement.lang.toLowerCase().startsWith("zh")?"zh":"en"});
+        return;
+      }
       await applyBrowserAction({ type: "download.answer", decisionId: decision.decisionId, choice });
       if (choice === "keep") forgetOfferPrompt(decision.offerId);
     } catch {
@@ -281,8 +290,8 @@ function OverwriteDecisionDialog() {
             </Button>
           ) : <>
           <Button data-testid="browser-keep-both" disabled={busy !== null} onClick={() => void answer("keep-both")}>{t("browser.downloadKeepBoth")}</Button>
-          <Button data-testid="browser-overwrite-replace" variant="danger" busy={busy === "overwrite"} disabled={busy !== null || reserved} onClick={() => void answer("overwrite")}>
-            {t("browser.downloadOverwriteReplace")}
+          <Button data-testid="browser-overwrite-replace" variant={newTarget ? "default" : "danger"} busy={busy === "overwrite" || busy === "save-here"} disabled={busy !== null || reserved} onClick={() => void answer(newTarget ? "save-here" : "overwrite")}>
+            {t(newTarget ? "browser.downloadPublishSave" : "browser.downloadOverwriteReplace")}
           </Button>
           </>}
           <Button data-testid="browser-overwrite-keep" busy={busy === "keep"} disabled={busy !== null} onClick={() => void answer("keep")}>
@@ -296,9 +305,10 @@ function OverwriteDecisionDialog() {
     >
       <p className="browser-dialog-note">
         {t(risk ? (decision.messageCode === "download-low-space" ? "browser.downloadLowSpaceBody" : decision.messageCode === "download-risk-low-space" ? "browser.downloadRiskLowSpaceBody" : decision.messageCode === "download-type-mismatch" ? "browser.downloadMismatchBody" : "browser.downloadRiskBody")
-          : reserved ? "browser.downloadReservedBody" : decision.messageCode === "target-changed" ? "browser.downloadChangedBody" : "browser.downloadOverwriteBody",
+          : newTarget ? "browser.downloadPublishReview" : unavailable ? "browser.downloadUnsafeTarget" : reserved ? "browser.downloadReservedBody" : decision.messageCode === "target-changed" ? "browser.downloadChangedBody" : "browser.downloadOverwriteBody",
           { name: decision.fileName ?? decision.targetPath ?? "" })}
       </p>
+      {publish && decision.warningCode && <p role="note">{t(decision.warningCode === "download-low-space" ? "browser.downloadLowSpaceBody" : decision.warningCode === "download-risk-low-space" ? "browser.downloadRiskLowSpaceBody" : decision.warningCode === "download-type-mismatch" ? "browser.downloadMismatchBody" : "browser.downloadRiskBody",{name:decision.fileName??""})}</p>}
       {offer?.sourceOrigin && <p className="browser-dialog-note"><bdi dir="ltr">{offer.sourceOrigin}</bdi>{offer.mime ? ` · ${offer.mime}` : ""}</p>}
       {decision.targetPath && (
         <p className="browser-dialog-note"><bdi dir="ltr">{decision.targetPath}</bdi></p>

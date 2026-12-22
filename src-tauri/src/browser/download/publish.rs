@@ -284,7 +284,45 @@ fn open_no_follow(path: &Path, options: &mut OpenOptions) -> std::io::Result<Fil
         options.custom_flags(libc::O_NOFOLLOW);
         options.mode(0o600);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000);
+    }
     options.open(path)
+}
+
+/// Validate the open handle itself before reading, writing or truncating any
+/// task-owned staging file. A second link would make those writes visible as
+/// another file that this task was never authorized to modify.
+pub(super) fn owned_regular(file: &File) -> Result<(), BrowserError> {
+    let m = file.metadata().map_err(|_| storage("partial-inspect"))?;
+    if !m.is_file() || is_link_like(&m) {
+        return Err(storage("partial-invalid"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if m.nlink() != 1 {
+            return Err(storage("partial-invalid"));
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+        let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+        // SAFETY: The handle belongs to a live File; the result storage is writable.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle().cast(), info.as_mut_ptr()) }
+            == 0
+        {
+            return Err(storage("partial-inspect"));
+        }
+        if unsafe { info.assume_init() }.nNumberOfLinks != 1 {
+            return Err(storage("partial-invalid"));
+        }
+    }
+    Ok(())
 }
 
 /// Create or truncate the partial for a fresh write. Returns a Tokio file.
@@ -295,8 +333,10 @@ pub(crate) fn open_partial_fresh(
 ) -> Result<tokio::fs::File, BrowserError> {
     inspect_partial(partial, expected_parent, task_id)?;
     let mut options = OpenOptions::new();
-    options.create(true).write(true).truncate(true);
+    options.create(true).write(true).truncate(false);
     let file = open_no_follow(partial, &mut options).map_err(|_| storage("partial-create"))?;
+    owned_regular(&file)?;
+    file.set_len(0).map_err(|_| storage("partial-create"))?;
     Ok(tokio::fs::File::from_std(file))
 }
 
@@ -318,6 +358,7 @@ pub(crate) fn open_partial_append(
     let mut options = OpenOptions::new();
     options.write(true);
     let mut file = open_no_follow(partial, &mut options).map_err(|_| storage("partial-open"))?;
+    owned_regular(&file)?;
     let len = file
         .metadata()
         .map_err(|_| storage("partial-inspect"))?
@@ -362,6 +403,7 @@ pub(crate) fn reset_partial(
     let mut options = OpenOptions::new();
     options.write(true);
     let file = open_no_follow(partial, &mut options).map_err(|_| storage("partial-open"))?;
+    owned_regular(&file)?;
     file.set_len(0).map_err(|_| storage("partial-reset"))?;
     file.sync_all().map_err(|_| storage("partial-reset"))?;
     Ok(())
@@ -393,10 +435,7 @@ pub(crate) async fn hash_for_publish(path: &Path) -> Result<(String, File), Brow
         options.custom_flags(0x0020_0000);
     }
     let handle = open_no_follow(path, &mut options).map_err(|_| storage("hash-open"))?;
-    let meta = handle.metadata().map_err(|_| storage("hash-open"))?;
-    if !meta.is_file() || is_link_like(&meta) {
-        return Err(storage("partial-invalid"));
-    }
+    owned_regular(&handle)?;
     let mut file = tokio::fs::File::from_std(handle);
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 256 * 1024];
@@ -477,10 +516,7 @@ pub(crate) fn publish_partial(request: &PublishRequest<'_>) -> Result<(), Browse
     };
     match &current_target {
         None => {
-            if request.overwrite && request.recorded_target.existed {
-                // The user confirmed replacing the old file and it vanished;
-                // publishing a new file is consistent with that intent.
-            } else if !request.overwrite && request.recorded_target.existed {
+            if request.recorded_target.existed {
                 return Err(overwrite_required("target-changed"));
             }
         }

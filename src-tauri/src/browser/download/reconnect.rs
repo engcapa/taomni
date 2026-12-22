@@ -15,6 +15,9 @@ impl DownloadManager {
         route: Result<ResolvedEgress, BrowserError>,
     ) -> Result<(), BrowserError> {
         let _ = offers::prune_expired(&self.inner);
+        if self.require_publish_consent(task_id)? {
+            return Ok(());
+        }
         if self
             .require_route_consent(task_id, "resume", route.as_ref().ok())?
             .is_some()
@@ -104,6 +107,9 @@ impl DownloadManager {
         route: Result<ResolvedEgress, BrowserError>,
     ) -> Result<(), BrowserError> {
         let _ = offers::prune_expired(&self.inner);
+        if self.require_publish_consent(task_id)? {
+            return Ok(());
+        }
         if self
             .require_route_consent(task_id, "retry", route.as_ref().ok())?
             .is_some()
@@ -275,4 +281,6 @@ impl DownloadManager {
     }
 }
 
+mod publish_consent;
+mod relocate;
 mod route_consent;
