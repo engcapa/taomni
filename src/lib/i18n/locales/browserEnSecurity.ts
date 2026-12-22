@@ -1,4 +1,18 @@
 export const securityLabels = {
+  "tlsDetails": "Certificate and system trust",
+  "tlsGuidance": "Taomni stopped the connection. Check the address and the system clock. If the issue persists, ask the site owner or your administrator to correct it. Retrying checks the certificate again.",
+  "certificate": "The engine rejected the connection without a more specific reason.",
+  "cert-revoked": "The certificate was revoked.",
+  "cert-hostname": "The certificate name does not match the host.",
+  "cert-expired": "The certificate has expired.",
+  "cert-not-yet-valid": "The certificate is not valid yet.",
+  "cert-untrusted": "The system does not trust the issuing authority.",
+  "cert-insecure": "The engine rejected the security parameters.",
+  "cert-client": "The required client certificate was not accepted or is unavailable.",
+  "cert-date": "The certificate validity dates are not acceptable.",
+  "systemExplain": "Open {origin} in your system browser? The full original address, including any parameters, will leave Taomni. Cookies are not exported; identity, network route, history and system trust may differ.",
+  "externalFailed": "The original navigation changed or the system browser is unavailable. Nothing was opened by Taomni.",
+
   "general": "General",
   "identities": "Identities and rules",
   "network": "Network and proxy",

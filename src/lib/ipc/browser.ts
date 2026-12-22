@@ -47,6 +47,7 @@ export interface BrowserError {
   retryable: boolean;
   detailId?: string;
   message?: string;
+  certificate?: {subject?:string|null;issuer?:string|null};
   /** Original client request id for request-bearing identity/decision commands. */
   requestId?: string;
 }

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import {externalRecovery,failedOrigin} from "./errorRecovery";
+import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, Copy, ExternalLink, Home, RefreshCw, Settings } from "lucide-react";
 import { Button } from "../ui/Button";
 import { useT } from "../../lib/i18n";
@@ -14,7 +15,7 @@ export interface BrowserErrorViewProps {
   onRetry: () => void;
   onBack: () => void;
   onHome: () => void;
-  onOpenSystem?: () => void;
+  onOpenSystem?: () => void | Promise<void>;
 }
 
 function errorOf(tab: BrowserTab): BrowserError {
@@ -30,6 +31,8 @@ function errorOf(tab: BrowserTab): BrowserError {
 export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, onHome, onOpenSystem }: BrowserErrorViewProps) {
   const t = useT();
   const error = errorOf(tab);
+  const busyRef=useRef(false);
+  const [busy,setBusy]=useState(false), [openFailed,setOpenFailed]=useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
   const methodBlocked = !retryAllowed && tab.retry !== undefined && !tab.retry.replayable;
@@ -55,9 +58,11 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
     }
   };
 
-  const canRetry = retryAllowed && error.retryable !== false && error.code !== "UNSUPPORTED";
+  const tls=error.code==="TLS_FAILED";
+  const canRetry = retryAllowed && (error.retryable !== false || (tls&&externalRecovery(tab))) && error.code !== "UNSUPPORTED";
   const isProxy = error.code === "PROXY_FAILED";
-  const urlText = tab.committedUrl ?? tab.pendingUrl ?? "";
+  const urlText=failedOrigin(tab);
+  const open=async()=>{if(!onOpenSystem||busyRef.current)return;busyRef.current=true;setBusy(true);setOpenFailed(false);try{await onOpenSystem()}catch{setOpenFailed(true)}finally{busyRef.current=false;setBusy(false)}};
 
   return (
     <div className="browser-error" data-testid="browser-error" role="alert" aria-live="assertive">
@@ -70,7 +75,14 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
           <code>({error.code})</code>
         </div>
         <p className="browser-error-hint" data-testid="browser-error-hint">{browserErrorHint(error, t)}</p>
-        {urlText && <p className="browser-error-detail-url" dir="ltr">{urlText}</p>}
+        {urlText && <p data-testid="browser-failed-origin" data-origin={urlText} className="browser-error-detail-url" dir="ltr">{urlText}</p>}
+        {tls&&<details data-testid="browser-tls-guidance"><summary>{t("browserSettings.security.tlsDetails")}</summary>
+          <p data-testid="browser-tls-next">{t("browserSettings.security.tlsGuidance")}</p>
+          <p>{t(`browserSettings.security.${error.detailId?.startsWith("cert-")?error.detailId:"certificate"}`)}</p>
+          {error.certificate?.subject&&<p>{t("browser.site.subject")}: <bdi>{error.certificate.subject}</bdi></p>}
+          {error.certificate?.issuer&&<p>{t("browser.site.issuer")}: <bdi>{error.certificate.issuer}</bdi></p>}
+          {!error.certificate?.subject&&!error.certificate?.issuer&&<p>{t("browser.site.notExposed")}</p>}
+        </details>}
         <div className="browser-error-actions">
           {canRetry && (
             <Button variant="primary" data-testid="browser-retry" onClick={onRetry}>
@@ -94,13 +106,14 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
               {t("browser.errorProxyCheck")}
             </Button>
           )}
-          {onOpenSystem && urlText && (
-            <Button data-testid="browser-error-open-system" onClick={onOpenSystem}>
+          {onOpenSystem && externalRecovery(tab) && (
+            <Button data-testid="browser-error-open-system" disabled={busy} onClick={()=>void open()}>
               <ExternalLink className="mr-1 size-3.5" aria-hidden="true" />
               {t("browser.errorOpenSystem")}
             </Button>
           )}
         </div>
+        {openFailed&&<p role="status">{t("browserSettings.security.externalFailed")}</p>}
         {!canRetry && (
           <p className="browser-dialog-note" data-testid="browser-retry-blocked">
             {methodBlocked ? t("browser.errorMethodNotReplayable") : t("browser.errorNotRetryable")}

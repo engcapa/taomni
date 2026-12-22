@@ -95,3 +95,26 @@ describe("BrowserErrorView retry method gating", () => {
     );
   });
 });
+
+it("shows the rejected origin and presented certificate, never the preceding page or secret URL parameters; a retry still verifies TLS",()=>{
+  setLocale("en");const retry=vi.fn(),sys=vi.fn();
+  const u="https://rejected.example/hidden-path?token=sensitive#private";
+  const tab={...failedTab({url:u,method:"GET",replayable:true},{code:"TLS_FAILED",retryable:false,detailId:"cert-expired",certificate:{subject:"Fixture subject",issuer:"Fixture issuer"}}),pendingUrl:u,committedUrl:"https://previous.example/"};
+  render(<BrowserErrorView tab={tab} onRetry={retry} onHome={()=>{}} onBack={()=>{}} onOpenSystem={sys}/>);
+  expect(screen.getByTestId("browser-failed-origin")).toHaveTextContent(/^https:\/\/rejected.example$/);
+  fireEvent.click(screen.getByText("Certificate and system trust"));
+  expect(screen.getByTestId("browser-tls-guidance")).toHaveTextContent("has expired");
+  expect(screen.getByTestId("browser-tls-guidance")).toHaveTextContent("Fixture issuer");
+  expect(document.body.textContent).not.toMatch(/previous\.example|hidden-path|sensitive|#private/);
+  expect(sys).not.toHaveBeenCalled();fireEvent.click(screen.getByTestId("browser-retry"));expect(retry).toHaveBeenCalledOnce();
+  cleanup();
+});
+it("does not republish the preceding URL after an unbound or non-GET failure, and never offers external recovery for a blocked proxy",()=>{
+  setLocale("en");
+  for(const [url,method,error] of [[null,"GET","TLS_FAILED"],["https://x.test","POST","TLS_FAILED"],["http://x.test","GET","TLS_FAILED"],["https://x.test","GET","PROXY_FAILED"]] as const){
+    const tab={...failedTab({url:url??"https://previous.example",method,replayable:method==="GET"},{code:error,retryable:false}),pendingUrl:url,committedUrl:"https://previous.example"};
+    const v=render(<BrowserErrorView tab={tab} onRetry={()=>{}} onHome={()=>{}} onBack={()=>{}} onOpenSystem={()=>{}}/>);
+    expect(screen.queryByTestId("browser-error-open-system")).toBeNull();
+    expect(document.body.textContent).not.toContain("previous.example");v.unmount();
+  }
+});

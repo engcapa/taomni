@@ -260,8 +260,8 @@ pub(super) fn connect_load_handlers(
         let runtime = runtime.clone();
         let retired = retired.clone();
         web_view.connect_load_failed_with_tls_errors(
-            move |view, failing_uri, _certificate, _flags| {
-                handle_tls_failure(&inner, &tab_id, &runtime, &retired, view, failing_uri)
+            move |view, failing_uri, certificate, flags| {
+                handle_tls_failure(&inner, &tab_id, &runtime, &retired, view, failing_uri, certificate, flags)
             },
         );
     }
@@ -602,6 +602,7 @@ fn handle_tls_failure(
     retired: &Rc<Cell<bool>>,
     _view: &WebView,
     failing_uri: &str,
+    certificate:&gtk::gio::TlsCertificate, flags:gtk::gio::TlsCertificateFlags,
 ) -> bool {
     let Some(view_epoch) = live_document_epoch(runtime, retired) else {
         return false;
@@ -616,6 +617,9 @@ fn handle_tls_failure(
     } else {
         String::new()
     };
+    let names=super::super::certificate::certificate_names(certificate,"rejected");
+    let mut error=decide::map_load_failure(LoadFailureKind::Tls, inner.route_is_proxy()).detail(super::super::certificate::failure_detail(flags));
+    error.certificate=Some(crate::browser::model::FailedCertificate {subject:names.subject,issuer:names.issuer});
     // Never ignore a certificate/TLS error: no `allow_tls_certificate_for_host`
     // exception is ever registered, and no HTTP downgrade is attempted.
     emit_view_event(
@@ -625,7 +629,7 @@ fn handle_tls_failure(
             tab_id: tab_id.to_string(),
             url,
             is_main_frame: true,
-            error: decide::map_load_failure(LoadFailureKind::Tls, inner.route_is_proxy()),
+            error,
         },
     );
     // Return false so the default handler also fails the load (the follow-up

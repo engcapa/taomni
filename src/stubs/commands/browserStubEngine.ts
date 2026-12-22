@@ -56,7 +56,7 @@ interface NavOp {
   navId: number;
   requestedUrl: string;
   finalUrl: string;
-  failCode: "UNAVAILABLE" | null;
+  failCode: "TLS_FAILED" | "UNAVAILABLE" | null;
   kind: "push" | "replace" | "traverse" | "reload";
   historyIndex?: number;
 }
@@ -101,7 +101,7 @@ function navDelayMs(url: string): number {
   return DEFAULT_NAV_MS;
 }
 
-function failReasonFor(url: string, origin: string): "UNAVAILABLE" | null {
+function failReasonFor(url: string, origin: string): NavOp["failCode"] {
   const sc = scenario();
   let parsed: URL;
   try {
@@ -109,6 +109,7 @@ function failReasonFor(url: string, origin: string): "UNAVAILABLE" | null {
   } catch {
     return "UNAVAILABLE";
   }
+  if (parsed.origin==="https://rejected.invalid" && parsed.origin===sc.rejectedTlsOrigin) return "TLS_FAILED";
   if (sc.closedPort && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") && parsed.port === String(sc.closedPort)) {
     return "UNAVAILABLE";
   }
@@ -182,7 +183,7 @@ function commitNavigation(tabId: string, navId: number): void {
   if (op.failCode) {
     bumpRevision(state);
     tab.phase = "failed";
-    tab.error = browserError(op.failCode, true, "stub-network");
+    tab.error = op.failCode==="TLS_FAILED"?browserError(op.failCode,false,"cert-untrusted"):browserError(op.failCode,true,"network");
     tab.pendingUrl = op.requestedUrl;
     tab.retry = { url: op.requestedUrl, method: "GET", replayable: true };
     saveState(state);

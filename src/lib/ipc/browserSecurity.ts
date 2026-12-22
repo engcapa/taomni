@@ -4,3 +4,6 @@ export interface SecurityObservations {processSandbox?:boolean|null;trackingPrev
 export interface BrowserSecurityReport {routeState?:"ready"|"pending"|"blocked"|"unknown";routeMode?:"app"|"custom"|"none"|null;platform:string;engine:string|null;engineVersion:string|null;observations:SecurityObservations;safeBrowsing:"system-unverified";systemPermissions:"system-managed";isolated:boolean|null;routes:string[];downloadKinds:string[];limitations:CapabilityLimitation[]}
 export interface BrowserSettingsScope {identity:string;generation:string;showCompleted:boolean;security:BrowserSecurityReport}
 export const browserSettingsScope=(observed?:BrowserSettingsScope,showCompleted?:boolean)=>invoke<BrowserSettingsScope>("browser_settings_scope",observed&&typeof showCompleted==="boolean"?{change:{identity:observed.identity,generation:observed.generation,expected:observed.showCompleted,showCompleted}}:{});
+
+export interface FailedSubject {leaseId:string; epoch:number; tabId:string; navId:number}
+export const openFailedSystem=(subject:FailedSubject)=>invoke<void>("browser_open_failed_system",{subject});

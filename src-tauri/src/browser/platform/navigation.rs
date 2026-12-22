@@ -94,6 +94,19 @@ impl NavigationGate {
         self.active.as_ref()
     }
 
+    /// NavigationCompleted.Source / WKWebView.URL can still name the previous
+    /// document on failure. Use this original admitted navigation before its
+    /// identity is retired; conflicting native failure URLs are not retried.
+    pub(crate) fn failing_target(&self, epoch:u64, id:Option<u64>, reported:Option<&str>)->Option<String>{
+        let id=id?;
+        let nav=self.active.as_ref().filter(|x|x.id==Some(id)&&x.epoch==epoch&&epoch==self.epoch)?;
+        let target=super::decide::validate_target_url(nav.uri.as_deref()?).ok()?;
+        if let Some(actual)=reported {
+            if super::decide::validate_target_url(actual).ok().as_deref()!=Some(target.as_str()){return None}
+        }
+        Some(target)
+    }
+
     pub(crate) fn active_id(&self) -> Option<u64> {
         self.active.as_ref().and_then(|active| active.id)
     }
@@ -583,4 +596,21 @@ pub(crate) fn response_requires_download_attribution(
         return !can_show_mime;
     }
     !is_redirect && !can_show_mime
+}
+
+
+#[cfg(test)]
+mod failure_target_tests {
+    use super::*;
+    #[test]
+    fn original_navigation_not_the_visible_page_identifies_a_failure(){
+        let mut g=NavigationGate::new(3);
+        assert!(g.admit_start(3,7,Some("https://one.example/".into())));
+        assert!(g.admit_redirect(3,7,Some("https://two.example/next".into())));
+        assert_eq!(g.failing_target(3,Some(7),None).as_deref(),Some("https://two.example/next"));
+        assert!(g.failing_target(3,Some(7),Some("https://one.example/")).is_none());
+        assert!(g.failing_target(3,None,None).is_none());
+        assert!(g.failing_target(3,Some(8),None).is_none());
+        g.supersede(4);assert!(g.failing_target(3,Some(7),None).is_none());
+    }
 }

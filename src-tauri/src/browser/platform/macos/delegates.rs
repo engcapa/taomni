@@ -103,7 +103,7 @@ fn map_ns_error(error: &NSError, blocked: bool, route_is_proxy: bool) -> Browser
         LoadFailureKind::Cancelled
     } else if code == -1001 {
         LoadFailureKind::Timeout
-    } else if (-1206..=-1200).contains(&code) {
+    } else if error.domain().to_string()=="NSURLErrorDomain" && (-1206..=-1200).contains(&code) {
         LoadFailureKind::Tls
     } else if code == -1002 {
         LoadFailureKind::UnknownProtocol
@@ -112,7 +112,10 @@ fn map_ns_error(error: &NSError, blocked: bool, route_is_proxy: bool) -> Browser
     } else {
         LoadFailureKind::Network
     };
-    decide::map_load_failure(kind, route_is_proxy)
+    let mapped=decide::map_load_failure(kind, route_is_proxy);
+    if mapped.code!=crate::browser::model::ErrorCode::TlsFailed{return mapped}
+    match code { -1201=>mapped.detail("cert-date"), -1202|-1203=>mapped.detail("cert-untrusted"),
+        -1204=>mapped.detail("cert-not-yet-valid"),-1205|-1206=>mapped.detail("cert-client"),_=>mapped }
 }
 
 fn fail_event(
@@ -166,7 +169,15 @@ pub(super) fn fail_event_with_id(
     navigation_id: u64,
     error: &NSError,
 ) {
-    let Some((view_epoch, blocked, fallback_uri)) =
+    let reported = error
+        .userInfo()
+        .objectForKey(unsafe { objc2_foundation::NSURLErrorFailingURLStringErrorKey })
+        .and_then(|value| {
+            value
+                .downcast_ref::<NSString>()
+                .map(|text| text.to_string())
+        });
+    let Some((view_epoch, blocked, url)) =
         state::with_view(inner.id, tab, |entry| -> Option<(u64, bool, String)> {
             if !std::ptr::eq(&*entry.webview, webview)
                 || entry.runtime.crashed
@@ -175,6 +186,7 @@ pub(super) fn fail_event_with_id(
                 return None;
             }
             let current = entry.runtime.view_epoch;
+            let target=entry.runtime.navigation.failing_target(current,Some(navigation_id),reported.as_deref()).unwrap_or_default();
             entry
                 .runtime
                 .response_expectations
@@ -189,7 +201,7 @@ pub(super) fn fail_event_with_id(
             Some((
                 view_epoch,
                 std::mem::take(&mut entry.runtime.blocked_nav),
-                entry.runtime.uri.clone(),
+                target,
             ))
         })
         .flatten()
@@ -199,19 +211,6 @@ pub(super) fn fail_event_with_id(
     let mapped = map_ns_error(error, blocked, inner.route_is_proxy());
     // During provisional failures WKWebView.URL can be nil or refer to the
     // previous document. Preserve the validated failing target for Retry.
-    let mut url = error
-        .userInfo()
-        .objectForKey(unsafe { objc2_foundation::NSURLErrorFailingURLStringErrorKey })
-        .and_then(|value| {
-            value
-                .downcast_ref::<NSString>()
-                .map(|text| text.to_string())
-        })
-        .and_then(|target| decide::validate_target_url(&target).ok())
-        .unwrap_or_else(|| webview_url(webview));
-    if decide::validate_target_url(&url).is_err() {
-        url = fallback_uri;
-    }
     inner.emit_view(
         view_epoch,
         DriverEvent::LoadFailed {

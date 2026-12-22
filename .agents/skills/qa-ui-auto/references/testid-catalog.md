@@ -228,6 +228,10 @@
 
 - `[data-search-id="browser-about"]` — display — F-BROWSER-1.browser-security-search-about
 - `[data-search-id="browser-downloads"]` — display — F-BROWSER-1.browser-security-search-downloads
+- `[data-testid="browser-tls-next"]` — display — F-BROWSER-1.browser-tls-next
+- `[data-testid="browser-failed-origin"]` — display — F-BROWSER-1.browser-failed-origin
+- `[data-testid="browser-tls-guidance"]` — display — F-BROWSER-1.browser-tls-guidance
+- `[data-testid="browser-tls-guidance"] summary` — interactive — F-BROWSER-1.browser-tls-guidance-toggle
 - `[data-testid="browser-settings-category"]` — display — F-BROWSER-1.browser-settings-category
 - `[data-testid="browser-settings-identities"]` — display — F-BROWSER-1.browser-settings-identities
 - `[data-testid="browser-settings-identity-name"]` — interactive — F-BROWSER-1.browser-settings-identity-name

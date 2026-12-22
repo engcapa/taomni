@@ -1,4 +1,18 @@
 export const securityLabels = {
+  "tlsDetails": "证书与系统信任",
+  "tlsGuidance": "Taomni 已停止连接。请检查网站地址和系统时间；如问题持续，请联系网站负责人或管理员修正。重试会重新校验证书。",
+  "certificate": "引擎拒绝了连接，但未报告更具体的原因。",
+  "cert-revoked": "证书已被吊销。",
+  "cert-hostname": "证书名称与网站主机不符。",
+  "cert-expired": "证书已过期。",
+  "cert-not-yet-valid": "证书尚未生效。",
+  "cert-untrusted": "系统不信任此证书的签发机构。",
+  "cert-insecure": "引擎拒绝了证书的安全参数。",
+  "cert-client": "所需的客户端证书未获接受或不可用。",
+  "cert-date": "证书的有效日期不符合要求。",
+  "systemExplain": "在系统浏览器打开 {origin}？含参数的完整原始地址将离开 Taomni。不会导出 Cookie，身份、网络出口、历史与信任设置可能不同。",
+  "externalFailed": "原导航已变化或系统浏览器不可用。Taomni 未打开此地址。",
+
   "general": "常规",
   "identities": "身份与规则",
   "network": "网络与代理",

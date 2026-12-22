@@ -50,6 +50,8 @@ export interface BrowserQaScenario {
   faults?: { skipRevisions?: number[]; conflictClear?: boolean };
   /** Loopback port that refuses connections (simulated unavailable page). */
   closedPort?: number;
+  /** Browser QA model only: synthetic TLS rejection, never an engine probe. */
+  rejectedTlsOrigin?: string;
   /** Simulated layout/visibility probe values for tests. */
   layout?: { width?: number; height?: number };
 }

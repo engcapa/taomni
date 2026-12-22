@@ -21522,6 +21522,18 @@ controls:
   - id: browser-security-search-downloads
     selector: '[data-search-id="browser-downloads"]'
     kind: display
+  - id: browser-tls-next
+    selector: '[data-testid="browser-tls-next"]'
+    kind: display
+  - id: browser-failed-origin
+    selector: '[data-testid="browser-failed-origin"]'
+    kind: display
+  - id: browser-tls-guidance
+    selector: '[data-testid="browser-tls-guidance"]'
+    kind: display
+  - id: browser-tls-guidance-toggle
+    selector: '[data-testid="browser-tls-guidance"] summary'
+    kind: interactive
   - id: browser-settings-category
     selector: '[data-testid="browser-settings-category"]'
     kind: display
@@ -22904,6 +22916,7 @@ TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identit
 
 TC-BROWSER-008 also checks that local HTML distinguishes declared assets from a project directory and does not present the embedded WebView as verified offline.
 
+TC-BROWSER-064 covers rejecting an untrusted HTTPS fixture, a fresh GET retry and canceling the original-target system handoff; native and preview evidence are separate.
 TC-BROWSER-063 checks seven searchable settings groups, identity creation, scoped download display and capability refresh without equating preview with a native runtime.
 
 TC-BROWSER-062 checks the original WebView2 external launch, masked target and remembered deny/revoke without opening a real application. Native platform handler registration and positive, user-approved launch still require Windows evidence.

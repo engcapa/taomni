@@ -459,6 +459,8 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       }
       return (state.popupSites ?? []) as T;
     }
+    case "browser_open_failed_system":
+       throw browserError("UNSUPPORTED",false,"preview-no-system-browser");
     case "browser_settings_scope":{
        if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"settings-owner");
        const s=loadState(),identity=s.currentIdentity??s.defaultIdentityId,generation=s.generation,expected=s.showCompleted??true;

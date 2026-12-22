@@ -34,6 +34,14 @@ pub const DOWNLOAD_OFFER_TTL_MS: u64 = 120_000;
 pub const TRANSFER_TIMEOUT_MS: u64 = 10_000;
 pub const OPEN_REQUEST_TIMEOUT_MS: u64 = 10_000;
 
+/// Display names read from the certificate presented for this failed
+/// navigation. Never contains certificate DER/PEM, keys or free-form errors.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FailedCertificate {
+    pub subject: Option<String>,
+    pub issuer: Option<String>,
+}
+
 /// Unified browser error (design §5.1). `message` is optional and only carries
 /// safe, user-actionable context; URLs and native exception text never appear.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -45,6 +53,8 @@ pub struct BrowserError {
     pub detail_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<FailedCertificate>,
     /// Original client request id when the error answers a request-bearing
     /// identity/decision command (DEC-01).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -58,6 +68,7 @@ impl BrowserError {
             retryable,
             detail_id: None,
             message: None,
+            certificate: None,
             request_id: None,
         }
     }

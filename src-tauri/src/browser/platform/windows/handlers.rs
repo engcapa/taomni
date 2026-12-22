@@ -353,15 +353,12 @@ pub(super) fn attach_handlers(
                                 return None;
                             }
                             let epoch = entry.runtime.view_epoch;
-                            apply_navigation_completion(
-                                &mut entry.runtime.navigation,
-                                epoch,
-                                navigation_id,
-                                completed_ok,
-                            )
+                            let original=entry.runtime.navigation.failing_target(epoch,navigation_id,None);
+                            apply_navigation_completion(&mut entry.runtime.navigation,epoch,navigation_id,completed_ok)
+                                .map(|epoch|(epoch,original))
                         })
                         .flatten();
-                        let Some(view_epoch) = current else {
+                        let Some((view_epoch,failed_target)) = current else {
                             return Ok(());
                         };
                         if completed_ok {
@@ -392,12 +389,10 @@ pub(super) fn attach_handlers(
                                     inner.route_is_proxy(),
                                 )
                             } else {
-                                decide::map_load_failure(
-                                    admission::map_web_error_status(status),
-                                    inner.route_is_proxy(),
-                                )
+                                let error=decide::map_load_failure(admission::map_web_error_status(status),inner.route_is_proxy());
+                                match admission::certificate_detail(status) {Some(tag)=>error.detail(tag),None=>error}
                             };
-                            let url = decide::validate_target_url(&uri).unwrap_or_default();
+                            let url = failed_target.unwrap_or_default();
                             inner.emit_view(
                                 view_epoch,
                                 DriverEvent::LoadFailed {

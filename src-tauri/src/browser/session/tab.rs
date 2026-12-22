@@ -289,6 +289,7 @@ impl TabState {
         }
         let (url, method, known) = match self.pending_url.as_deref() {
             Some(pending) => (pending, self.nav_method.as_deref(), self.nav_method_known),
+            None if self.phase==TabPhase::Failed => return None,
             None => (
                 self.committed_url.as_deref()?,
                 self.committed_method.as_deref(),
