@@ -622,3 +622,6 @@ verification:
     reason: The credential+vault-lock UI sequence and driver initial refusal need dedicated fixtures/fault injection; Rust
       service tests (network/lifecycle/gate) own those semantics and the native checklist keeps them explicit rather than
       faking them.
+  - check: "On Linux use only the controlled, running fixture proxies. Complete one ordinary page on the selected route; then rotate the route and close the old view. The old route no longer authenticates and the new one succeeds. Cancel the disposable /interactions/auth site challenge; do not enter credentials. Inspect only route identity and request counts, never tokens or authentication headers."
+    method: manual
+    reason: "The matching WebKit proxy challenge, active listener, native request metadata, and non-persistence cannot be established from a renderer or by logging secrets."

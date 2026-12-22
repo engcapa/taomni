@@ -96,4 +96,4 @@ export const localScopeLabels = {
     revokeDevOrigin: "Remove local access",
     failedDevOrigin: "The origin was invalid or the current document changed. Nothing was granted.",
     readAssociated: "File access: this document and its declared local assets",
-} as const;
+};

@@ -96,4 +96,4 @@ export const localScopeLabels = {
     revokeDevOrigin: "移除本地授权",
     failedDevOrigin: "来源无效或当前文档已变化，未授予权限。",
     readAssociated: "文件范围：本文档及其声明的本地资源",
-} as const;
+};

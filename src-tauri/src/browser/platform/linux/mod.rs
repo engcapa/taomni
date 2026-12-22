@@ -11,9 +11,11 @@
 //! script, and never falls back to direct egress when an explicit proxy route
 //! cannot be established.
 
+mod authentication;
 mod certificate;
 mod cookies;
 mod leave_probe;
+mod proxy_challenge;
 mod security;
 mod site_ops;
 mod state;
@@ -46,7 +48,6 @@ struct RouteRuntime {
     /// Loopback sink kept alive while the network gate is closed.
     blocker: Option<BlockedForwarder>,
     proxy_url: Option<String>,
-    token: Option<ProxyToken>,
     configured: bool,
     blocked: bool,
     route_key: Option<String>,
@@ -141,8 +142,23 @@ impl PlatformInner {
             .and_then(|state| state.proxy_url.clone())
     }
 
-    fn proxy_token(&self) -> Option<ProxyToken> {
-        self.route.lock().ok().and_then(|state| state.token.clone())
+    fn proxy_token_for(
+        &self,
+        tab: &str,
+        owner: &str,
+        binding: &crate::browser::download::origin::NativeDownloadBinding,
+        host: Option<&str>,
+        port: u32,
+    ) -> Option<ProxyToken> {
+        let route = self.route.lock().ok()?;
+        if !route.configured
+            || route.blocked
+            || !binding.matches(self.id, tab, owner, route.route_key.as_deref()?)
+        {
+            return None;
+        }
+        let f = route.forwarder.as_ref()?;
+        proxy_challenge::matches_listener(f.addr(), host, port).then(|| f.token().clone())
     }
 
     fn set_active_tab(&self, tab_id: &str) {
@@ -337,9 +353,6 @@ impl PlatformDriver {
         // the old route is left untouched and the caller keeps the gate closed.
         let new_forwarder = LocalProxyForwarder::start(&route)?;
         let new_url = new_forwarder.as_ref().map(|forwarder| forwarder.url());
-        let new_token = new_forwarder
-            .as_ref()
-            .map(|forwarder| forwarder.token().clone());
 
         // Swap the route state first so the WebKit `authenticate` handler for a
         // new forwarder challenge already sees the new token. The old forwarder
@@ -354,7 +367,6 @@ impl PlatformDriver {
             route_state.route_key =
                 Some(crate::browser::download::origin::NativeDownloadBinding::route_key(&route));
             route_state.proxy_url = new_url.clone();
-            route_state.token = new_token;
             route_state.configured = true;
             route_state.blocked = false;
             (
@@ -392,7 +404,6 @@ impl PlatformDriver {
             // half-applied route behind.
             if let Ok(mut route_state) = inner.route.lock() {
                 route_state.proxy_url = None;
-                route_state.token = None;
                 route_state.configured = false;
                 route_state.blocked = true;
                 let forwarder = route_state.forwarder.take();
@@ -429,7 +440,6 @@ impl PlatformDriver {
                 .map(BlockedForwarder::url)
                 .unwrap_or_default();
             route_state.proxy_url = Some(url.clone());
-            route_state.token = None;
             route_state.configured = false;
             route_state.blocked = true;
             let old_forwarder = route_state.forwarder.take();

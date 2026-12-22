@@ -9,7 +9,6 @@
 //! on the GTK main thread.
 
 use super::super::decide::{self, effective_layout};
-use super::super::proxy::AUTH_REALM;
 use super::super::site::SitePaths;
 use super::PlatformInner;
 use super::cookies;
@@ -23,8 +22,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Manager};
 use webkit2gtk::{
-    AuthenticationRequestExt, NetworkProxyMode, NetworkProxySettings, TLSErrorsPolicy, WebContext,
-    WebContextExt, WebResource, WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt,
+    NetworkProxyMode, NetworkProxySettings, TLSErrorsPolicy, WebContext, WebContextExt,
+    WebResource, WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt,
     WebsiteDataManagerExtManual, glib,
 };
 
@@ -704,63 +703,6 @@ pub(super) fn emit_view_event(inner: &Arc<PlatformInner>, view_epoch: u64, event
 
 /// Authentication handler for WebKit's `authenticate` signal.
 ///
-/// The forwarder's 407 challenge uses [`AUTH_REALM`] and is answered with the
-/// in-memory loopback token so the native page never sees a credential dialog
-/// and other local processes cannot use the forwarder. All other HTTP
-/// authentication (site Basic auth, upstream proxy 407) is cancelled and
-/// reported as a denied permission; no native credential dialog is ever shown.
-pub(super) fn handle_authenticate(
-    inner: &Arc<PlatformInner>,
-    tab_id: &str,
-    view_epoch: u64,
-    request: &webkit2gtk::AuthenticationRequest,
-) -> bool {
-    if request.is_for_proxy() {
-        let realm = request
-            .realm()
-            .map(|realm| realm.to_string())
-            .unwrap_or_default();
-        if realm == AUTH_REALM {
-            if let Some(token) = inner.proxy_token() {
-                let credential = webkit2gtk::Credential::new(
-                    &token.username,
-                    &token.password,
-                    webkit2gtk::CredentialPersistence::ForSession,
-                );
-                // The safe binding lacks `authenticate`; call the C API used by
-                // the documented WebKitGTK proxy-auth flow.
-                unsafe {
-                    webkit2gtk::ffi::webkit_authentication_request_authenticate(
-                        request.as_ptr() as *mut _,
-                        credential.as_ptr(),
-                    );
-                }
-                return true;
-            }
-        }
-        request.cancel();
-        emit_view_event(
-            inner,
-            view_epoch,
-            DriverEvent::PermissionDenied {
-                tab_id: tab_id.to_string(),
-                kind: "proxy-authentication".into(),
-            },
-        );
-        return true;
-    }
-    request.cancel();
-    emit_view_event(
-        inner,
-        view_epoch,
-        DriverEvent::PermissionDenied {
-            tab_id: tab_id.to_string(),
-            kind: "authentication".into(),
-        },
-    );
-    true
-}
-
 /// The main-thread entry point for `destroy_window`: remove the overlay and
 /// restore `default_vbox` as the window's direct child. Returns removed view
 /// entries to drop after the state borrow is released.

@@ -244,7 +244,18 @@ pub(super) fn connect_authenticate(
     let retired = retired.clone();
     web_view.connect_authenticate(move |_view, request| {
         if let Some(view_epoch) = live_document_epoch(&runtime, &retired) {
-            super::super::state::handle_authenticate(&inner, &tab_id, view_epoch, request)
+            let (owner, binding) = {
+                let r = runtime.borrow();
+                (r.window_label.clone(), r.document_guard.download_binding())
+            };
+            super::super::authentication::handle_authenticate(
+                &inner,
+                &tab_id,
+                &owner,
+                binding.as_ref(),
+                view_epoch,
+                request,
+            )
         } else {
             request.cancel();
             true
