@@ -1,4 +1,5 @@
 use super::*;
+use std::convert::Infallible;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
 async fn headers(io: &mut BufReader<DuplexStream>) -> String {
@@ -98,11 +99,72 @@ async fn upstream_proxy_challenge_is_not_exposed_as_a_site_prompt() {
     let read = async move {
         let mut b = String::new();
         user.read_to_string(&mut b).await.unwrap();
-        assert!(b.contains("502 Bad Gateway"));
-        assert!(!b.contains("owned"));
+        assert!(
+            b.is_empty(),
+            "a rejected route must send zero site response bytes"
+        );
+        assert!(!b.contains("Proxy-Authenticate") && !b.contains("owned"));
     };
     let (r, (), ()) = tokio::join!(proxy, service, read);
-    r.unwrap();
+    assert!(
+        r.is_err(),
+        "native transport must fail instead of committing a fake site error"
+    );
+}
+
+#[tokio::test]
+async fn actual_upstream_http_error_is_preserved_over_the_production_tcp_adapter() {
+    use tokio::net::{TcpListener, TcpStream};
+    let local = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut client = TcpStream::connect(local.local_addr().unwrap())
+        .await
+        .unwrap();
+    let relay = local.accept().await.unwrap().0;
+    let upstream = TcpStream::connect(origin.local_addr().unwrap())
+        .await
+        .unwrap();
+    let peer = origin.accept().await.unwrap().0;
+    let spec = Admitted {
+        method: "GET".into(),
+        submitted_target: "/a".into(),
+        canonical_destination: "/a".into(),
+        canonical_authority: "example.test".into(),
+        upstream_proxy_auth: None,
+    };
+    let proxy = exchange_tcp(
+        relay,
+        upstream,
+        b"GET /a HTTP/1.1\r\nHost: example.test\r\n\r\n".to_vec(),
+        spec,
+        Arc::new(|| {}),
+    );
+    let serve = async move {
+        let mut peer = BufReader::new(peer);
+        let mut line = String::new();
+        peer.read_line(&mut line).await.unwrap();
+        assert_eq!(line, "GET /a HTTP/1.1\r\n");
+        loop {
+            line.clear();
+            assert_ne!(peer.read_line(&mut line).await.unwrap(), 0);
+            if line == "\r\n" {
+                break;
+            }
+        }
+        peer.get_mut()
+            .write_all(
+                b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 6\r\nConnection: close\r\n\r\norigin",
+            )
+            .await
+            .unwrap();
+    };
+    let read = async move {
+        let mut wire = String::new();
+        client.read_to_string(&mut wire).await.unwrap();
+        assert!(wire.starts_with("HTTP/1.1 502") && wire.ends_with("origin"));
+    };
+    let (result, _, _) = tokio::join!(proxy, serve, read);
+    result.unwrap();
 }
 
 #[tokio::test]

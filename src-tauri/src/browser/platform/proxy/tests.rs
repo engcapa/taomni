@@ -446,7 +446,7 @@ fn plain_http_via_socks5_rewrites_origin_form_and_closes_connection() {
 }
 
 #[test]
-fn socks5_auth_failure_returns_502_to_client() {
+fn socks5_auth_failure_closes_client_without_synthetic_document_or_fallback() {
     let (socks_addr, _observed) = spawn_socks5_server("su", "sp", true);
     let forwarder = LocalProxyForwarder::start(&route(
         "socks5",
@@ -463,8 +463,12 @@ fn socks5_auth_failure_returns_502_to_client() {
         token_header(&forwarder)
     );
     client.write_all(request.as_bytes()).unwrap();
-    let (response, _) = read_head_blocking(&mut client);
-    assert_eq!(status_code(&response), "502");
+    let mut wire = Vec::new();
+    client.read_to_end(&mut wire).unwrap();
+    assert!(
+        wire.is_empty(),
+        "SOCKS rejection is a transport failure, not a page or a retry"
+    );
 }
 
 #[test]

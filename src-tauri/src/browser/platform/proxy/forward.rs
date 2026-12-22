@@ -274,7 +274,7 @@ pub(super) async fn handle_client(
             UpstreamKind::Socks5 => match socks5_open_tunnel(&upstream, &host, port).await {
                 Ok(stream) => (stream, Vec::new()),
                 Err(_) => {
-                    respond(&mut client, "502 Bad Gateway", &[]).await;
+                    // Let the native engine report a transport failure, not a synthetic page.
                     return Ok(());
                 }
             },
@@ -323,8 +323,7 @@ pub(super) async fn handle_client(
     let (stream, destination, auth) = match upstream.kind {
         UpstreamKind::Http => {
             let Ok(stream) = connect_upstream(&upstream).await else {
-                respond(&mut client, "502 Bad Gateway", &[]).await;
-                return Ok(());
+                return Ok(()); // native load failure; no alternate route or host-built document
             };
             let auth = upstream
                 .has_credentials()
@@ -333,8 +332,7 @@ pub(super) async fn handle_client(
         }
         UpstreamKind::Socks5 => {
             let Ok(stream) = socks5_open_tunnel(&upstream, &target.host, target.port).await else {
-                respond(&mut client, "502 Bad Gateway", &[]).await;
-                return Ok(());
+                return Ok(()); // native load failure; no alternate route or host-built document
             };
             (stream, target.path_and_query, None)
         }
@@ -350,7 +348,7 @@ pub(super) async fn handle_client(
         canonical_authority: target.authority,
         upstream_proxy_auth: auth,
     };
-    let exchange = taomni_browser_http1::exchange(
+    let exchange = taomni_browser_http1::exchange_tcp(
         client,
         stream,
         prefix,

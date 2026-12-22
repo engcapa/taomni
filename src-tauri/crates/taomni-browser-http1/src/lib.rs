@@ -15,7 +15,6 @@ use hyper::{
 };
 use hyper_util::rt::TokioIo;
 use std::{
-    convert::Infallible,
     io as stdio,
     sync::{Arc, Mutex},
 };
@@ -114,19 +113,27 @@ struct State {
     sender: hyper::client::conn::http1::SendRequest<Body>,
     upgraded: tokio::sync::oneshot::Sender<(hyper::upgrade::OnUpgrade, hyper::upgrade::OnUpgrade)>,
 }
-async fn forward(state: Option<State>, mut request: Request<Incoming>) -> Response<Body> {
+/// A host-generated proxy failure must not masquerade as a site document.
+/// Only real upstream HTTP responses can be committed as that site's content.
+fn route_failure() -> stdio::Error {
+    stdio::Error::new(stdio::ErrorKind::ConnectionAborted, "browser-proxy-route")
+}
+async fn forward(
+    state: Option<State>,
+    mut request: Request<Incoming>,
+) -> stdio::Result<Response<Body>> {
     let Some(State {
         admitted,
         mut sender,
         upgraded,
     }) = state
     else {
-        return empty(StatusCode::BAD_REQUEST);
+        return Ok(empty(StatusCode::BAD_REQUEST));
     };
     if request.method().as_str() != admitted.method
         || request.uri().to_string() != admitted.submitted_target
     {
-        return empty(StatusCode::BAD_REQUEST);
+        return Ok(empty(StatusCode::BAD_REQUEST));
     }
     let candidate = request.headers().contains_key(header::UPGRADE);
     let ws = candidate
@@ -138,7 +145,7 @@ async fn forward(state: Option<State>, mut request: Request<Incoming>) -> Respon
             .is_some_and(|v| v == "13")
         && request.headers().contains_key("sec-websocket-key");
     if candidate && !ws {
-        return empty(StatusCode::BAD_REQUEST);
+        return Ok(empty(StatusCode::BAD_REQUEST));
     }
     let expected_accept = ws
         .then(|| {
@@ -153,7 +160,7 @@ async fn forward(state: Option<State>, mut request: Request<Incoming>) -> Respon
         admitted.canonical_destination.parse::<Uri>(),
         HeaderValue::from_str(&admitted.canonical_authority),
     ) else {
-        return empty(StatusCode::BAD_REQUEST);
+        return Ok(empty(StatusCode::BAD_REQUEST));
     };
     *request.uri_mut() = dst;
     *request.version_mut() = Version::HTTP_11;
@@ -162,7 +169,7 @@ async fn forward(state: Option<State>, mut request: Request<Incoming>) -> Respon
     request.headers_mut().insert(header::HOST, host);
     if let Some(raw) = admitted.upstream_proxy_auth {
         let Ok(mut auth) = HeaderValue::from_str(&raw) else {
-            return empty(StatusCode::BAD_GATEWAY);
+            return Err(route_failure());
         };
         auth.set_sensitive(true);
         request
@@ -170,10 +177,10 @@ async fn forward(state: Option<State>, mut request: Request<Incoming>) -> Respon
             .insert(header::PROXY_AUTHORIZATION, auth);
     }
     let Ok(mut r) = sender.send_request(request.map(body)).await else {
-        return empty(StatusCode::BAD_GATEWAY);
+        return Err(route_failure());
     };
     if r.status() == StatusCode::PROXY_AUTHENTICATION_REQUIRED {
-        return empty(StatusCode::BAD_GATEWAY);
+        return Err(route_failure());
     }
     let switching = r.status() == StatusCode::SWITCHING_PROTOCOLS;
     if switching {
@@ -185,21 +192,34 @@ async fn forward(state: Option<State>, mut request: Request<Incoming>) -> Respon
                         .is_some_and(|v| v.as_bytes() == key.as_bytes())
                 })
         }) else {
-            return empty(StatusCode::BAD_GATEWAY);
+            return Err(route_failure());
         };
         if upgraded.send((client, hyper::upgrade::on(&mut r))).is_err() {
-            return empty(StatusCode::BAD_GATEWAY);
+            return Err(route_failure());
         }
     }
     clean(r.headers_mut());
     mode(r.headers_mut(), switching);
-    r.map(body)
+    Ok(r.map(body))
+}
+
+/// The native transport is concrete: keep Hyper's large generic service
+/// instantiation in this small library, not in every host's test/application
+/// binary. Dropping the boxed operation still cancels the same owned sockets.
+pub fn exchange_tcp(
+    client: tokio::net::TcpStream,
+    upstream: tokio::net::TcpStream,
+    prefix: Vec<u8>,
+    admitted: Admitted,
+    touch: Arc<dyn Fn() + Send + Sync>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = stdio::Result<()>> + Send>> {
+    Box::pin(exchange(client, upstream, prefix, admitted, touch))
 }
 
 /// The caller retains the lifetime, idle and cancellation budgets across the
 /// entire operation, including any upgraded stream. Dropping this future
 /// closes both ends and aborts its one owned upstream HTTP driver.
-pub async fn exchange<C, U>(
+async fn exchange<C, U>(
     client: C,
     upstream: U,
     prefix: Vec<u8>,
@@ -231,7 +251,7 @@ where
     }));
     let service = service_fn(move |req| {
         let state = slot.lock().ok().and_then(|mut v| v.take());
-        async move { Ok::<_, Infallible>(forward(state, req).await) }
+        async move { forward(state, req).await }
     });
     let io = io::Replayed {
         io: client,
