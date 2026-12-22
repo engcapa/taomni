@@ -36,10 +36,10 @@ impl TabPhase {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalPreview {
-    #[serde(default,skip_serializing_if="Option::is_none")]
-    pub development_origin:Option<String>,
-    #[serde(default,skip_serializing_if="Option::is_none")]
-    pub project:Option<crate::browser::local::project::Row>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub development_origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<crate::browser::local::project::Row>,
     pub url: String,
     pub token: String,
     pub allow_network: bool,

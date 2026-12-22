@@ -138,7 +138,10 @@ pub(crate) fn opened_from_session(session: &LocalSession) -> LocalOpened {
         proxy_mode: session.proxy_mode.clone(),
         document_generation: session.document_generation,
         preview: LocalPreview {
-            development_origin: session.network.as_ref().and_then(|n|n.development_origin.clone()),
+            development_origin: session
+                .network
+                .as_ref()
+                .and_then(|n| n.development_origin.clone()),
             url,
             token: session.token.clone(),
             project: match session.root.as_ref() {

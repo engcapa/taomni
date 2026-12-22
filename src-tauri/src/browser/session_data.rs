@@ -197,12 +197,16 @@ impl BrowserService {
         Self::ensure_owner(manager.owner_for_task(task_id), &ctx.window, "task-owner")?;
         match action {
             "pause" => manager.pause(task_id)?,
-            "resume" => manager.resume_at(task_id,inner.admit_network())?,
+            "resume" => manager.resume_at(task_id, inner.admit_network())?,
             "cancel" => manager.cancel(task_id)?,
-            "retry" => manager.retry_at(task_id,inner.admit_network())?,
+            "retry" => manager.retry_at(task_id, inner.admit_network())?,
             "removeRecord" => manager.remove_record(task_id)?,
             "cleanup" => manager.cleanup(task_id)?,
-            _ => return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("download-action")),
+            _ => {
+                return Err(
+                    BrowserError::new(ErrorCode::Unsupported, false).detail("download-action")
+                );
+            }
         }
         let revision = inner.session.revision;
         Ok(BrowserApplyResult::with_result(

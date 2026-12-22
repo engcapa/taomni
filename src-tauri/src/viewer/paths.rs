@@ -95,7 +95,9 @@ impl ScopedRoot {
         Ok(Self { path, directory })
     }
 
-    pub(crate) fn directory_handle(&self) -> &File {&self.directory}
+    pub(crate) fn directory_handle(&self) -> &File {
+        &self.directory
+    }
 
     pub fn open(&self, relative: &str) -> Result<File, String> {
         let relative = safe_relative(relative)?;

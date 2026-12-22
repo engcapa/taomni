@@ -7,15 +7,15 @@ use std::sync::RwLock;
 
 mod exit;
 mod lifecycle;
-pub(crate) mod privacy;
-pub(crate) mod projects;
 pub(in crate::browser) mod module_access;
+pub(crate) mod privacy;
 mod private;
 #[cfg(test)]
 mod private_tests;
-pub(crate) mod remote;
+pub(crate) mod projects;
 mod proxy_editor;
 mod proxy_review;
+pub(crate) mod remote;
 mod routing;
 mod startup;
 pub(crate) use lifecycle::IdentityImpact;
@@ -45,7 +45,7 @@ impl BrowserService {
 
 #[derive(Default)]
 struct Registry {
-    clear:Option<privacy::Slot>,
+    clear: Option<privacy::Slot>,
     exit: Option<exit::Batch>,
     shutting_down: bool,
     private_id: Option<String>,
@@ -54,7 +54,7 @@ struct Registry {
     routing: routing::RoutingState,
     module_access: taomni_browser_routing::module_grants::Book,
     lifecycle: lifecycle::LifecycleState,
-    proxy_editor:crate::proxy::editor::Book,
+    proxy_editor: crate::proxy::editor::Book,
     proxy_reviews: taomni_browser_routing::change_review::ReviewBook,
     startup: Option<startup::Boot>,
     services: HashMap<String, Arc<BrowserService>>,
@@ -250,7 +250,7 @@ impl BrowserRuntime {
             }
             reg.generation = n.clone();
             reg.exit = None;
-            reg.clear=None;
+            reg.clear = None;
             reg.shutting_down = false;
             reg.routing = Default::default();
             reg.module_access = Default::default();
@@ -350,9 +350,19 @@ impl BrowserRuntime {
     ) -> Result<(), BrowserError> {
         let _switch = self.transition.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(service) = self.peek_for(label) {
-            let owned=label==MAIN_WINDOW && service.lock().session.leases.iter().any(|l|l.window_label==label && l.lease_id==lease && l.epoch==epoch);
+            let owned =
+                label == MAIN_WINDOW
+                    && service.lock().session.leases.iter().any(|l| {
+                        l.window_label == label && l.lease_id == lease && l.epoch == epoch
+                    });
             service.browser_release(app, label, lease, epoch)?;
-            if owned {self.registry.lock().unwrap_or_else(|e|e.into_inner()).proxy_editor.clear()}
+            if owned {
+                self.registry
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .proxy_editor
+                    .clear()
+            }
         }
         Ok(())
     }
@@ -444,7 +454,11 @@ impl BrowserRuntime {
                 BrowserError::new(ErrorCode::PolicyDenied, false).detail("identity-disabled")
             );
         }
-        self.registry.lock().unwrap_or_else(|e|e.into_inner()).proxy_editor.clear();
+        self.registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .proxy_editor
+            .clear();
         let target = self.scope(id)?;
         // Existing inactive target groups have no layout; mounting does not
         // show their physical views before ownership is committed.

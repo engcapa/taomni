@@ -18,17 +18,17 @@
 //!   route is applied (`route-unset`) or while blocked (`network-blocked`).
 
 mod admission;
+mod dispatch;
 mod downloads;
 mod environment;
 mod handlers;
 mod navigation;
 mod ops;
 mod popup;
-mod protocol;
 mod popup_probe;
-mod state;
+mod protocol;
 mod security;
-mod dispatch;
+mod state;
 use dispatch::{dispatch_app, dispatch_window, window_hwnd, window_hwnd_raw};
 mod site_permissions;
 mod view;

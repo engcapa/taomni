@@ -68,11 +68,31 @@ fn handle_create(
         NavigationType::FormSubmitted | NavigationType::FormResubmitted => WindowNavType::Form,
         _ => WindowNavType::Other,
     };
-    let site=request.as_ref().and_then(|r|r.http_headers()).and_then(|h|h.one("Sec-Fetch-Site"));
-    let source=taomni_browser_routing::address_space::native_same_origin(site.as_deref(),&uri);
-    if matches!(decide::scoped_navigation(&uri,Some(&runtime.borrow().document_guard.development_origin),source,false),
-        decide::NavigationVerdict::Blocked{kind:"local-address-scope",..}) {
-        emit_view_event(inner,view_epoch,DriverEvent::PermissionDenied{tab_id:tab_id.to_string(),kind:"local-address-scope".into()});
+    let site = request
+        .as_ref()
+        .and_then(|r| r.http_headers())
+        .and_then(|h| h.one("Sec-Fetch-Site"));
+    let source = taomni_browser_routing::address_space::native_same_origin(site.as_deref(), &uri);
+    if matches!(
+        decide::scoped_navigation(
+            &uri,
+            Some(&runtime.borrow().document_guard.development_origin),
+            source,
+            false
+        ),
+        decide::NavigationVerdict::Blocked {
+            kind: "local-address-scope",
+            ..
+        }
+    ) {
+        emit_view_event(
+            inner,
+            view_epoch,
+            DriverEvent::PermissionDenied {
+                tab_id: tab_id.to_string(),
+                kind: "local-address-scope".into(),
+            },
+        );
         return;
     }
     let verdict = decide::classify_new_window(&NewWindowAction {

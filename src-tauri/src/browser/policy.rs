@@ -71,10 +71,14 @@ pub fn is_reserved_address(url: &Url) -> bool {
     let space = taomni_browser_routing::address_space::target(url);
     if space == taomni_browser_routing::address_space::Space::Invalid
         || url.host().is_some_and(|h| match h {
-            url::Host::Ipv4(ip) => ip.octets() == [169,254,169,254],
-            url::Host::Ipv6(ip) => ip.to_ipv4_mapped().is_some_and(|v|v.octets() == [169,254,169,254]),
+            url::Host::Ipv4(ip) => ip.octets() == [169, 254, 169, 254],
+            url::Host::Ipv6(ip) => ip
+                .to_ipv4_mapped()
+                .is_some_and(|v| v.octets() == [169, 254, 169, 254]),
             _ => false,
-        }) || host == "metadata.google.internal" {
+        })
+        || host == "metadata.google.internal"
+    {
         return true;
     }
     let reserved_hosts = [
@@ -108,11 +112,18 @@ pub fn is_reserved_address(url: &Url) -> bool {
 mod local_address_tests {
     #[test]
     fn reserved_services_stay_closed_even_on_alternative_literal_and_development_hostnames() {
-        for raw in ["http://work.localhost:1980/", "http://[::ffff:127.0.0.1]:1980/",
-                    "http://[::ffff:169.254.169.254]/", "http://0.0.0.0/"] {
+        for raw in [
+            "http://work.localhost:1980/",
+            "http://[::ffff:127.0.0.1]:1980/",
+            "http://[::ffff:169.254.169.254]/",
+            "http://0.0.0.0/",
+        ] {
             assert!(super::validate_web_url(raw).is_err(), "{raw}");
         }
-        for raw in ["http://work.localhost:7131/", "http://127.example.org:1980/"] {
+        for raw in [
+            "http://work.localhost:7131/",
+            "http://127.example.org:1980/",
+        ] {
             assert!(super::validate_web_url(raw).is_ok(), "{raw}");
         }
     }
@@ -224,11 +235,7 @@ fn has_whitespace(input: &str) -> bool {
 
 fn host_from_candidate(input: &str) -> Option<String> {
     // Only inspect the authority part; path/query may contain anything.
-    let authority = input
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or(input)
-        .trim();
+    let authority = input.split(['/', '?', '#']).next().unwrap_or(input).trim();
     if authority.is_empty() {
         return None;
     }
@@ -237,7 +244,9 @@ fn host_from_candidate(input: &str) -> Option<String> {
         stripped[..end].to_string()
     } else {
         let before_port = match authority.rsplit_once(':') {
-            Some((host, port)) if !port.is_empty() && port.chars().all(|ch| ch.is_ascii_digit()) => {
+            Some((host, port))
+                if !port.is_empty() && port.chars().all(|ch| ch.is_ascii_digit()) =>
+            {
                 host
             }
             Some(_) => return None,
@@ -250,7 +259,6 @@ fn host_from_candidate(input: &str) -> Option<String> {
     }
     Some(host_part)
 }
-
 
 fn static_reason(detail: Option<&str>, fallback: &'static str) -> &'static str {
     match detail {
@@ -292,14 +300,18 @@ pub fn classify_address_input(raw: &str, search_template: &str) -> AddressDecisi
         || trimmed.starts_with(r"\\")
         || is_windows_drive_path(trimmed)
     {
-        return AddressDecision::Error { reason: "file-path" };
+        return AddressDecision::Error {
+            reason: "file-path",
+        };
     }
     // Explicit scheme (including unknown and disallowed schemes).
     let explicit_scheme = explicit_scheme_of(trimmed);
     if let Some(scheme) = explicit_scheme {
         if scheme == "http" || scheme == "https" {
             return match validate_web_url(trimmed) {
-                Ok(url) => AddressDecision::Navigate { url: url.to_string() },
+                Ok(url) => AddressDecision::Navigate {
+                    url: url.to_string(),
+                },
                 Err(error) => AddressDecision::Error {
                     reason: static_reason(error.detail_id.as_deref(), "invalid"),
                 },
@@ -332,12 +344,16 @@ pub fn classify_address_input(raw: &str, search_template: &str) -> AddressDecisi
     // Reject credential-looking inputs (user:pass@host) without sending them to search.
     let authority = trimmed.split(['/', '?', '#']).next().unwrap_or(trimmed);
     if authority.contains('@') {
-        return AddressDecision::Error { reason: "credentials" };
+        return AddressDecision::Error {
+            reason: "credentials",
+        };
     }
     let scheme = if host_is_local { "http" } else { "https" };
     let candidate = format!("{scheme}://{trimmed}");
     match validate_web_url(&candidate) {
-        Ok(url) => AddressDecision::Navigate { url: url.to_string() },
+        Ok(url) => AddressDecision::Navigate {
+            url: url.to_string(),
+        },
         Err(error) => AddressDecision::Error {
             reason: static_reason(error.detail_id.as_deref(), "invalid"),
         },
@@ -416,7 +432,10 @@ pub fn validate_search_template(template: &str) -> Result<Url, BrowserError> {
     let mut placeholders = 0usize;
     let mut found = false;
     for segment in query.split('&') {
-        let value = segment.split_once('=').map(|(_, value)| value).unwrap_or("");
+        let value = segment
+            .split_once('=')
+            .map(|(_, value)| value)
+            .unwrap_or("");
         if value == "{query}" {
             found = true;
         }
@@ -479,8 +498,8 @@ pub fn display_host(raw: &str) -> Option<String> {
 }
 
 mod filenames;
-pub(crate) use filenames::{download_risk, safe_selected_filename};
 pub use filenames::sanitize_download_filename;
+pub(crate) use filenames::{download_risk, safe_selected_filename};
 
 #[cfg(test)]
 mod tests {
@@ -550,7 +569,10 @@ mod tests {
             ("http://tauri.localhost/", "reserved-address"),
             ("https://ipc.localhost/", "reserved-address"),
             ("http://localhost:1980/", "reserved-address"),
-            ("https://169.254.169.254/latest/meta-data/", "reserved-address"),
+            (
+                "https://169.254.169.254/latest/meta-data/",
+                "reserved-address",
+            ),
         ];
         for (input, reason) in cases {
             assert_eq!(
@@ -583,7 +605,10 @@ mod tests {
     fn search_templates_are_https_single_placeholders_and_build_once() {
         assert_eq!(known_search_engine(DEFAULT_SEARCH_TEMPLATE), "bing");
         assert_eq!(known_search_engine(GOOGLE_SEARCH_TEMPLATE), "google");
-        assert_eq!(known_search_engine(DUCKDUCKGO_SEARCH_TEMPLATE), "duckduckgo");
+        assert_eq!(
+            known_search_engine(DUCKDUCKGO_SEARCH_TEMPLATE),
+            "duckduckgo"
+        );
         assert_eq!(
             known_search_engine("https://search.example.org/?q={query}"),
             "custom"
@@ -621,7 +646,10 @@ mod tests {
             normalize_url_key("http://example.org:80/").unwrap(),
             "http://example.org/"
         );
-        assert_eq!(display_host("https://Example.ORG/x").as_deref(), Some("example.org"));
+        assert_eq!(
+            display_host("https://Example.ORG/x").as_deref(),
+            Some("example.org")
+        );
     }
 
     #[test]
@@ -636,11 +664,11 @@ mod tests {
 
     #[test]
     fn download_filenames_strip_directories_and_platform_hazards() {
+        assert_eq!(sanitize_download_filename("../../etc/passwd"), "passwd");
         assert_eq!(
-            sanitize_download_filename("../../etc/passwd"),
-            "passwd"
+            sanitize_download_filename("C:\\temp\\report.pdf"),
+            "report.pdf"
         );
-        assert_eq!(sanitize_download_filename("C:\\temp\\report.pdf"), "report.pdf");
         assert_eq!(sanitize_download_filename("CON.txt"), "_CON.txt");
         assert_eq!(sanitize_download_filename("bad:name?.txt"), "badname.txt");
         assert_eq!(sanitize_download_filename(".."), "download");

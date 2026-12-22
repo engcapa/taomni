@@ -105,3 +105,7 @@ failed or unknown samples never enter paired medians/P95 (nearest rank);
 their original outcome remains visible. `--require-pairs` exits 2 for any
 missing/failed/unpaired cell; malformed or duplicated evidence exits 1.
 Even a complete comparison does not mark AC-15 or earlier gates as passed.
+
+## Local format evidence (2026-12-22)
+
+Full `cargo fmt --all -- --check` was run on the unchanged baseline and the candidate. The baseline produced differences in 48 Rust files. After formatting affected source and splitting the host admission, commit-time history and GTK error-classification responsibilities, 40 files still differ from the formatter. A per-file multiset comparison of actual added/removed formatter lines (not line numbers or absolute paths) found **no newly introduced formatting diagnostics**. The repository-wide command is still nonzero due to pre-existing differences; this is not a blanket format pass.

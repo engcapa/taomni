@@ -127,7 +127,7 @@ fn build_webview(
     unsafe {
         config.setWebsiteDataStore(store);
         let preferences = config.preferences();
-        if preferences.respondsToSelector(objc2::sel!(setFraudulentWebsiteWarningEnabled:)){
+        if preferences.respondsToSelector(objc2::sel!(setFraudulentWebsiteWarningEnabled:)) {
             preferences.setFraudulentWebsiteWarningEnabled(true);
         }
         preferences.setJavaScriptEnabled(true);

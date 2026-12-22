@@ -154,11 +154,17 @@ impl Vault {
     }
 
     pub fn put(&self, kind: &str, label: &str, plaintext: &str) -> Result<VaultPutResult, String> {
-        self.put_with_id(Uuid::new_v4(),kind,label,plaintext)
+        self.put_with_id(Uuid::new_v4(), kind, label, plaintext)
     }
 
     /// Core-only insert; the ID was generated before route approval, never supplied by IPC.
-    pub(crate) fn put_with_id(&self, id:Uuid, kind:&str, label:&str, plaintext:&str)->Result<VaultPutResult,String>{
+    pub(crate) fn put_with_id(
+        &self,
+        id: Uuid,
+        kind: &str,
+        label: &str,
+        plaintext: &str,
+    ) -> Result<VaultPutResult, String> {
         self.with_sensitive_data(OperationKind::WriteData, |inner| {
             let key = inner
                 .root_key

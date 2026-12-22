@@ -15,7 +15,7 @@ pub(super) fn handle_navigation_starting(
     tab: &str,
     sender: Option<ICoreWebView2>,
     args: Option<ICoreWebView2NavigationStartingEventArgs>,
-    protocol_guard:bool,
+    protocol_guard: bool,
 ) {
     let (Some(sender), Some(args)) = (sender, args) else {
         return;
@@ -85,12 +85,22 @@ pub(super) fn handle_navigation_starting(
         }
         return;
     }
-    let same=super::handlers::fetch_same_origin(unsafe {args.RequestHeaders()});
-    let verdict=state::with_view(inner.id,tab,|v| {
-        let current=&v.runtime;
-        let explicit=!is_redirect && current.pending_nav.as_ref().is_some_and(|p|navigation_uri_key(&p.uri)==uri_key);
-        decide::scoped_navigation(&uri,Some(&current.document_guard.development_origin),same.then_some(uri.as_str()),explicit)
-    }).unwrap_or_else(||decide::scoped_navigation(&uri,None,None,false));
+    let same = super::handlers::fetch_same_origin(unsafe { args.RequestHeaders() });
+    let verdict = state::with_view(inner.id, tab, |v| {
+        let current = &v.runtime;
+        let explicit = !is_redirect
+            && current
+                .pending_nav
+                .as_ref()
+                .is_some_and(|p| navigation_uri_key(&p.uri) == uri_key);
+        decide::scoped_navigation(
+            &uri,
+            Some(&current.document_guard.development_origin),
+            same.then_some(uri.as_str()),
+            explicit,
+        )
+    })
+    .unwrap_or_else(|| decide::scoped_navigation(&uri, None, None, false));
     match verdict {
         NavigationVerdict::Allow => {
             let Some(id) = navigation_id else {
@@ -255,11 +265,23 @@ pub(super) fn handle_navigation_starting(
             // NavigationStarting lacks the initiating document. Only hand this
             // request to a successfully installed, deny-first *original* OS
             // launch handler. Do not replace the committed web document.
-            if protocol_guard && user_initiated && !is_redirect && navigation_id.is_some()
-                && super::view_guard::live_document_epoch(inner,tab,&sender).is_some()
-                && taomni_browser_routing::protocol::inspect(&uri,false).is_some() {return}
-            let _=unsafe{args.SetCancel(true)};
-            inner.emit_view(view_epoch,DriverEvent::ExternalProtocol{tab_id:tab.into(),scheme});
+            if protocol_guard
+                && user_initiated
+                && !is_redirect
+                && navigation_id.is_some()
+                && super::view_guard::live_document_epoch(inner, tab, &sender).is_some()
+                && taomni_browser_routing::protocol::inspect(&uri, false).is_some()
+            {
+                return;
+            }
+            let _ = unsafe { args.SetCancel(true) };
+            inner.emit_view(
+                view_epoch,
+                DriverEvent::ExternalProtocol {
+                    tab_id: tab.into(),
+                    scheme,
+                },
+            );
         }
         NavigationVerdict::Blocked { reason: _, kind } => {
             let _ = unsafe { args.SetCancel(true) };

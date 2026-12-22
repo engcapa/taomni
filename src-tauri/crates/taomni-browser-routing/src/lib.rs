@@ -284,6 +284,6 @@ mod tests {
     }
 }
 
-pub mod site_permissions;
-pub mod protocol;
 pub mod clear_scope;
+pub mod protocol;
+pub mod site_permissions;

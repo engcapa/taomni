@@ -140,10 +140,25 @@ impl BrowserService {
                 Entered::Proceed(ctx) => ctx,
             };
             let result = match action {
-                BrowserAction::PermissionAnswer {tab_id,request,choice} => self.answer_site(&mut inner,&ctx,&tab_id,&request,choice),
-                BrowserAction::ProtocolDetails{tab_id,request,reveal}=>{
-                    #[cfg(windows)]{self.protocol_details(&inner,&ctx,&tab_id,&request,reveal)}
-                    #[cfg(not(windows))]{let _=(tab_id,request,reveal);Err(BrowserError::unavailable("original-protocol-request"))}
+                BrowserAction::PermissionAnswer {
+                    tab_id,
+                    request,
+                    choice,
+                } => self.answer_site(&mut inner, &ctx, &tab_id, &request, choice),
+                BrowserAction::ProtocolDetails {
+                    tab_id,
+                    request,
+                    reveal,
+                } => {
+                    #[cfg(windows)]
+                    {
+                        self.protocol_details(&inner, &ctx, &tab_id, &request, reveal)
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        let _ = (tab_id, request, reveal);
+                        Err(BrowserError::unavailable("original-protocol-request"))
+                    }
                 }
                 BrowserAction::PopupAnswer {
                     tab_id,

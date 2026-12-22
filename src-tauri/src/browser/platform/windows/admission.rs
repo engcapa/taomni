@@ -64,12 +64,27 @@ pub(super) fn map_web_error_status(status: COREWEBVIEW2_WEB_ERROR_STATUS) -> Loa
 }
 
 /// Only stable runtime status values are projected; never raw native text.
-pub(super) fn certificate_detail(status: COREWEBVIEW2_WEB_ERROR_STATUS)->Option<&'static str>{
-    [(COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT,"cert-hostname"),
-     (COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED,"cert-expired"),
-     (COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED,"cert-revoked"),
-     (COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS,"cert-client")]
-    .into_iter().find_map(|(k,v)|(status==k).then_some(v))
+pub(super) fn certificate_detail(status: COREWEBVIEW2_WEB_ERROR_STATUS) -> Option<&'static str> {
+    [
+        (
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT,
+            "cert-hostname",
+        ),
+        (
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED,
+            "cert-expired",
+        ),
+        (
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED,
+            "cert-revoked",
+        ),
+        (
+            COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS,
+            "cert-client",
+        ),
+    ]
+    .into_iter()
+    .find_map(|(k, v)| (status == k).then_some(v))
 }
 
 /// Stable permission category for `PermissionDenied` events.

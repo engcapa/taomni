@@ -187,7 +187,11 @@ pub(super) fn refresh_page(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebVi
         let epoch = entry.runtime.view_epoch;
         let epoch = entry.runtime.navigation.allow_page_uri(epoch, &uri_key)?;
         let url = decide::validate_target_url(&raw).ok()?;
-        entry.runtime.document_guard.development_origin.committed(&url);
+        entry
+            .runtime
+            .document_guard
+            .development_origin
+            .committed(&url);
         entry.runtime.document_guard.accept_web_document();
         if entry.runtime.uri == url {
             return Some((epoch, url, false));

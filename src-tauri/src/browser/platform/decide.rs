@@ -138,12 +138,23 @@ pub(crate) fn scoped_navigation(
     source: Option<&str>,
     original_document_request: bool,
 ) -> NavigationVerdict {
-    let verdict=classify_navigation_url(raw);
-    if verdict != NavigationVerdict::Allow { return verdict; }
-    let Ok(url)=Url::parse(raw) else {return NavigationVerdict::Blocked{kind:"navigation-blocked",reason:"invalid-url"};};
+    let verdict = classify_navigation_url(raw);
+    if verdict != NavigationVerdict::Allow {
+        return verdict;
+    }
+    let Ok(url) = Url::parse(raw) else {
+        return NavigationVerdict::Blocked {
+            kind: "navigation-blocked",
+            reason: "invalid-url",
+        };
+    };
     if taomni_browser_routing::address_space::protected(&url)
-        && !grant.is_some_and(|g| g.admits(&url,source,original_document_request)) {
-        return NavigationVerdict::Blocked{kind:"local-address-scope",reason:"local-address-scope"};
+        && !grant.is_some_and(|g| g.admits(&url, source, original_document_request))
+    {
+        return NavigationVerdict::Blocked {
+            kind: "local-address-scope",
+            reason: "local-address-scope",
+        };
     }
     verdict
 }

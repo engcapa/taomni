@@ -14,6 +14,8 @@ use super::super::PlatformInner;
 use super::super::state::{ViewRuntime, emit_view_event, live_document_epoch, live_epoch};
 use crate::browser::driver::DriverEvent;
 use crate::browser::policy;
+mod error_class;
+use error_class::classify_load_failure;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -117,11 +119,23 @@ fn handle_decide_policy(
                 let state = runtime.borrow();
                 // No frame-level initiator is exposed here. Only the exact
                 // Core-issued document may open a local target for the first time.
-                let explicit = !is_redirect && request.http_method().as_deref()==Some("GET") && (state.pending_nav.as_ref().is_some_and(|p|p.uri==uri)
-                    || state.top_start_url.as_deref()==Some(&uri));
-                let site=request.http_headers().and_then(|headers|headers.one("Sec-Fetch-Site"));
-                let source=taomni_browser_routing::address_space::native_same_origin(site.as_deref(),&uri);
-                decide::scoped_navigation(&uri,Some(&state.document_guard.development_origin),source,explicit)
+                let explicit = !is_redirect
+                    && request.http_method().as_deref() == Some("GET")
+                    && (state.pending_nav.as_ref().is_some_and(|p| p.uri == uri)
+                        || state.top_start_url.as_deref() == Some(&uri));
+                let site = request
+                    .http_headers()
+                    .and_then(|headers| headers.one("Sec-Fetch-Site"));
+                let source = taomni_browser_routing::address_space::native_same_origin(
+                    site.as_deref(),
+                    &uri,
+                );
+                decide::scoped_navigation(
+                    &uri,
+                    Some(&state.document_guard.development_origin),
+                    source,
+                    explicit,
+                )
             };
             match verdict {
                 NavigationVerdict::Allow => {
@@ -271,7 +285,16 @@ pub(super) fn connect_load_handlers(
         let retired = retired.clone();
         web_view.connect_load_failed_with_tls_errors(
             move |view, failing_uri, certificate, flags| {
-                handle_tls_failure(&inner, &tab_id, &runtime, &retired, view, failing_uri, certificate, flags)
+                handle_tls_failure(
+                    &inner,
+                    &tab_id,
+                    &runtime,
+                    &retired,
+                    view,
+                    failing_uri,
+                    certificate,
+                    flags,
+                )
             },
         );
     }
@@ -494,7 +517,11 @@ fn handle_load_changed(
                 return;
             };
             let method = super::resource_methods::commit_method(runtime, view);
-            runtime.borrow_mut().document_guard.development_origin.committed(&url);
+            runtime
+                .borrow_mut()
+                .document_guard
+                .development_origin
+                .committed(&url);
             runtime.borrow_mut().document_guard.accept_web_document();
             emit_view_event(
                 inner,
@@ -532,7 +559,11 @@ fn handle_load_changed(
                 let Some(epoch) = live_document_epoch(runtime, retired) else {
                     return;
                 };
-                runtime.borrow_mut().document_guard.development_origin.committed(&url);
+                runtime
+                    .borrow_mut()
+                    .document_guard
+                    .development_origin
+                    .committed(&url);
                 runtime.borrow_mut().document_guard.accept_web_document();
                 emit_view_event(
                     inner,
@@ -614,7 +645,8 @@ fn handle_tls_failure(
     retired: &Rc<Cell<bool>>,
     _view: &WebView,
     failing_uri: &str,
-    certificate:&gtk::gio::TlsCertificate, flags:gtk::gio::TlsCertificateFlags,
+    certificate: &gtk::gio::TlsCertificate,
+    flags: gtk::gio::TlsCertificateFlags,
 ) -> bool {
     let Some(view_epoch) = live_document_epoch(runtime, retired) else {
         return false;
@@ -629,9 +661,13 @@ fn handle_tls_failure(
     } else {
         String::new()
     };
-    let names=super::super::certificate::certificate_names(certificate,"rejected");
-    let mut error=decide::map_load_failure(LoadFailureKind::Tls, inner.route_is_proxy()).detail(super::super::certificate::failure_detail(flags));
-    error.certificate=Some(crate::browser::model::FailedCertificate {subject:names.subject,issuer:names.issuer});
+    let names = super::super::certificate::certificate_names(certificate, "rejected");
+    let mut error = decide::map_load_failure(LoadFailureKind::Tls, inner.route_is_proxy())
+        .detail(super::super::certificate::failure_detail(flags));
+    error.certificate = Some(crate::browser::model::FailedCertificate {
+        subject: names.subject,
+        issuer: names.issuer,
+    });
     // Never ignore a certificate/TLS error: no `allow_tls_certificate_for_host`
     // exception is ever registered, and no HTTP downgrade is attempted.
     emit_view_event(
@@ -647,36 +683,6 @@ fn handle_tls_failure(
     // Return false so the default handler also fails the load (the follow-up
     // `load-failed` is suppressed by `tls_failure_pending` above).
     false
-}
-
-fn classify_load_failure(error: &glib::Error) -> LoadFailureKind {
-    if error.matches::<NetworkError>(NetworkError::Cancelled) {
-        return LoadFailureKind::Cancelled;
-    }
-    if error.matches::<PolicyError>(PolicyError::FrameLoadInterruptedByPolicyChange) {
-        return LoadFailureKind::Policy;
-    }
-    if error.domain() == PolicyError::quark() {
-        return LoadFailureKind::Policy;
-    }
-    if error.matches::<NetworkError>(NetworkError::UnknownProtocol) {
-        return LoadFailureKind::UnknownProtocol;
-    }
-    let message = error.message().to_ascii_lowercase();
-    if message.contains("timed out") || message.contains("timeout") {
-        return LoadFailureKind::Timeout;
-    }
-    if message.contains("proxy") {
-        return LoadFailureKind::Proxy;
-    }
-    if message.contains("tls")
-        || message.contains("certificate")
-        || message.contains("ssl")
-        || message.contains("handshake")
-    {
-        return LoadFailureKind::Tls;
-    }
-    LoadFailureKind::Network
 }
 
 // ---------------------------------------------------------------------------

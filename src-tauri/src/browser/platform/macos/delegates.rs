@@ -59,17 +59,22 @@ pub(super) fn request_url(request: &NSURLRequest) -> String {
 /// Callers must never substitute `GET` for a missing method.
 /// An inherited/opaque/unknown frame is not the visible top page. Use the
 /// native security origin (not the request URL or Referer) when available.
-pub(super) fn source_origin(action:&WKNavigationAction)->Option<String>{
-    let frame=unsafe {action.sourceFrame()}?;
-    let origin=unsafe {frame.securityOrigin()};
-    let scheme=unsafe {origin.protocol()}.to_string();
-    if !matches!(scheme.as_str(),"http"|"https"){return None;}
-    let mut url=url::Url::parse(&format!("{scheme}://placeholder.invalid/")).ok()?;
-    let host=unsafe {origin.host()}.to_string();
-    if let Ok(ip)=host.trim_matches(['[',']']).parse::<std::net::IpAddr>(){url.set_ip_host(ip).ok()?;}
-    else {url.set_host(Some(&host)).ok()?;}
-    let port=u16::try_from(unsafe {origin.port()}).ok()?;
-    url.set_port((port!=0).then_some(port)).ok()?;
+pub(super) fn source_origin(action: &WKNavigationAction) -> Option<String> {
+    let frame = unsafe { action.sourceFrame() }?;
+    let origin = unsafe { frame.securityOrigin() };
+    let scheme = unsafe { origin.protocol() }.to_string();
+    if !matches!(scheme.as_str(), "http" | "https") {
+        return None;
+    }
+    let mut url = url::Url::parse(&format!("{scheme}://placeholder.invalid/")).ok()?;
+    let host = unsafe { origin.host() }.to_string();
+    if let Ok(ip) = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>() {
+        url.set_ip_host(ip).ok()?;
+    } else {
+        url.set_host(Some(&host)).ok()?;
+    }
+    let port = u16::try_from(unsafe { origin.port() }).ok()?;
+    url.set_port((port != 0).then_some(port)).ok()?;
     Some(url.origin().ascii_serialization())
 }
 
@@ -119,7 +124,7 @@ fn map_ns_error(error: &NSError, blocked: bool, route_is_proxy: bool) -> Browser
         LoadFailureKind::Cancelled
     } else if code == -1001 {
         LoadFailureKind::Timeout
-    } else if error.domain().to_string()=="NSURLErrorDomain" && (-1206..=-1200).contains(&code) {
+    } else if error.domain().to_string() == "NSURLErrorDomain" && (-1206..=-1200).contains(&code) {
         LoadFailureKind::Tls
     } else if code == -1002 {
         LoadFailureKind::UnknownProtocol
@@ -128,10 +133,17 @@ fn map_ns_error(error: &NSError, blocked: bool, route_is_proxy: bool) -> Browser
     } else {
         LoadFailureKind::Network
     };
-    let mapped=decide::map_load_failure(kind, route_is_proxy);
-    if mapped.code!=crate::browser::model::ErrorCode::TlsFailed{return mapped}
-    match code { -1201=>mapped.detail("cert-date"), -1202|-1203=>mapped.detail("cert-untrusted"),
-        -1204=>mapped.detail("cert-not-yet-valid"),-1205|-1206=>mapped.detail("cert-client"),_=>mapped }
+    let mapped = decide::map_load_failure(kind, route_is_proxy);
+    if mapped.code != crate::browser::model::ErrorCode::TlsFailed {
+        return mapped;
+    }
+    match code {
+        -1201 => mapped.detail("cert-date"),
+        -1202 | -1203 => mapped.detail("cert-untrusted"),
+        -1204 => mapped.detail("cert-not-yet-valid"),
+        -1205 | -1206 => mapped.detail("cert-client"),
+        _ => mapped,
+    }
 }
 
 fn fail_event(
@@ -202,7 +214,11 @@ pub(super) fn fail_event_with_id(
                 return None;
             }
             let current = entry.runtime.view_epoch;
-            let target=entry.runtime.navigation.failing_target(current,Some(navigation_id),reported.as_deref()).unwrap_or_default();
+            let target = entry
+                .runtime
+                .navigation
+                .failing_target(current, Some(navigation_id), reported.as_deref())
+                .unwrap_or_default();
             entry
                 .runtime
                 .response_expectations

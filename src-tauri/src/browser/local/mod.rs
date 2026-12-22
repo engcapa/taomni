@@ -11,13 +11,13 @@
 mod associated;
 pub(crate) mod document;
 pub(crate) mod grant;
+pub(crate) mod network_scope;
 pub(crate) mod project;
 pub(crate) mod protocol;
 pub(crate) mod rewrite;
 mod runtime;
 pub(crate) mod session;
 pub(crate) mod transport;
-pub(crate) mod network_scope;
 
 #[allow(unused_imports)]
 pub use grant::{LocalGrant, LocalGrantSummary};

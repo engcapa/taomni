@@ -80,7 +80,8 @@ pub(super) fn os_version() -> (i64, i64, i64) {
 pub(super) fn engine_info() -> (String, bool, Option<&'static str>) {
     let (major, minor, patch) = os_version();
     (
-        super::security::webkit_build().unwrap_or_else(||format!("WKWebView (macOS {major}.{minor}.{patch})")),
+        super::security::webkit_build()
+            .unwrap_or_else(|| format!("WKWebView (macOS {major}.{minor}.{patch})")),
         true,
         None,
     )
@@ -394,13 +395,17 @@ pub(super) fn clear_site_data(inner: &Arc<PlatformInner>) -> Result<(), BrowserE
     let mtm = objc2_foundation::MainThreadMarker::new()
         .ok_or_else(|| BrowserError::unavailable("main-thread"))?;
     let (major, _, _) = os_version();
-    let identified=major>=PROXY_ROUTES_MIN_MAJOR&&!inner.paths.private_browser();
-    let store=if let Some(info)=&existing{Some(info.store.clone())}else if identified{
-        let uuid=NSUUID::from_bytes(profile_identifier(inner));
-        Some(unsafe{WKWebsiteDataStore::dataStoreForIdentifier(&uuid,mtm)})
-    }else{None};
+    let identified = major >= PROXY_ROUTES_MIN_MAJOR && !inner.paths.private_browser();
+    let store = if let Some(info) = &existing {
+        Some(info.store.clone())
+    } else if identified {
+        let uuid = NSUUID::from_bytes(profile_identifier(inner));
+        Some(unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&uuid, mtm) })
+    } else {
+        None
+    };
     drop(existing);
-    if let Some(store)=store {
+    if let Some(store) = store {
         let done = Arc::new(AtomicBool::new(false));
         let done_c = done.clone();
         let block = block2::RcBlock::new(move || {
@@ -409,10 +414,10 @@ pub(super) fn clear_site_data(inner: &Arc<PlatformInner>) -> Result<(), BrowserE
         unsafe {
             let types = WKWebsiteDataStore::allWebsiteDataTypes(mtm);
             store.removeDataOfTypes_modifiedSince_completionHandler(
-                    &types,
-                    &NSDate::distantPast(),
-                    &block,
-                );
+                &types,
+                &NSDate::distantPast(),
+                &block,
+            );
         }
         runloop_wait(&done, CLEAR_TIMEOUT);
         if !done.load(Ordering::SeqCst) {

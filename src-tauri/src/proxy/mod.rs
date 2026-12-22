@@ -269,7 +269,9 @@ pub fn resolve_session_proxy_with_db(
 fn session_proxy_config(db: &rusqlite::Connection, id: &str) -> Result<AppProxyConfig, String> {
     let session = crate::session::db::get_session(db, id)
         .map_err(|e| format!("proxy session not found: {e}"))?;
-    if session.session_type!=crate::session::models::SessionType::Proxy { return Err("Invalid proxy session type".into()) }
+    if session.session_type != crate::session::models::SessionType::Proxy {
+        return Err("Invalid proxy session type".into());
+    }
     let opts: serde_json::Value = serde_json::from_str(&session.options_json).unwrap_or_default();
     Ok(AppProxyConfig {
         enabled: true,
@@ -349,19 +351,56 @@ pub fn resolve_strict_with_db(
 pub async fn get_app_proxy_config(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
-    state: State<'_,AppState>,
-) -> Result<editor::View,String> {
- if !crate::browser::commands::control_shell_label(window.label())||!crate::browser::commands::local_origin_allowed(&app,&window){return Err("proxy-editor-owner".into())}
- state.core.browser.sync_generation();editor::runtime::state_db(&state,|db|editor::runtime::project(&state.core.browser,db,window.label(),editor::Area::Application))
+    state: State<'_, AppState>,
+) -> Result<editor::View, String> {
+    if !crate::browser::commands::control_shell_label(window.label())
+        || !crate::browser::commands::local_origin_allowed(&app, &window)
+    {
+        return Err("proxy-editor-owner".into());
+    }
+    state.core.browser.sync_generation();
+    editor::runtime::state_db(&state, |db| {
+        editor::runtime::project(
+            &state.core.browser,
+            db,
+            window.label(),
+            editor::Area::Application,
+        )
+    })
 }
 #[tauri::command]
-pub async fn save_app_proxy_config(config:editor::Edit,approval_token:Option<String>,app:tauri::AppHandle,window:tauri::WebviewWindow,state:State<'_,AppState>)->Result<editor::View,String>{
- if !crate::browser::commands::main_shell_allowed(&app,&window){return Err("proxy-editor-owner".into())}state.core.browser.sync_generation();
- editor::runtime::state_db(&state,|db|{
- let rt=&state.core.browser;let area=editor::Area::Application;let guard=rt.proxy_transition();let p=rt.with_editor_locked("main",db,area,true,|b,o,c,_|b.plan(&o,c,&config))?;let mut writes=editor::runtime::Writes::prepare(&state.core.vault,p.secret)?;
- let changed=rt.save_proxy_locked("main",db,&p.config,&default_app_proxy_path(),approval_token.as_deref())?;writes.keep();drop(guard);if changed{rt.on_app_proxy_changed(db,&state.core.vault,&app)}
- editor::runtime::project(rt,db,"main",area)
- })
+pub async fn save_app_proxy_config(
+    config: editor::Edit,
+    approval_token: Option<String>,
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<editor::View, String> {
+    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+        return Err("proxy-editor-owner".into());
+    }
+    state.core.browser.sync_generation();
+    editor::runtime::state_db(&state, |db| {
+        let rt = &state.core.browser;
+        let area = editor::Area::Application;
+        let guard = rt.proxy_transition();
+        let p =
+            rt.with_editor_locked("main", db, area, true, |b, o, c, _| b.plan(&o, c, &config))?;
+        let mut writes = editor::runtime::Writes::prepare(&state.core.vault, p.secret)?;
+        let changed = rt.save_proxy_locked(
+            "main",
+            db,
+            &p.config,
+            &default_app_proxy_path(),
+            approval_token.as_deref(),
+        )?;
+        writes.keep();
+        drop(guard);
+        if changed {
+            rt.on_app_proxy_changed(db, &state.core.vault, &app)
+        }
+        editor::runtime::project(rt, db, "main", area)
+    })
 }
 
 /// Legacy display-only endpoint. Authentication is never sent to JS;

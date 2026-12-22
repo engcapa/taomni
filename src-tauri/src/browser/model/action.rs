@@ -190,9 +190,18 @@ pub struct LocalDocDecision {
 )]
 pub enum BrowserAction {
     #[serde(rename = "permission.answer")]
-    PermissionAnswer {tab_id:String,request:String,choice:taomni_browser_routing::site_permissions::Choice},
-    #[serde(rename="protocol.details")]
-    ProtocolDetails {tab_id:String,request:String,#[serde(default)] reveal:bool},
+    PermissionAnswer {
+        tab_id: String,
+        request: String,
+        choice: taomni_browser_routing::site_permissions::Choice,
+    },
+    #[serde(rename = "protocol.details")]
+    ProtocolDetails {
+        tab_id: String,
+        request: String,
+        #[serde(default)]
+        reveal: bool,
+    },
     #[serde(rename = "popup.answer")]
     PopupAnswer {
         tab_id: String,

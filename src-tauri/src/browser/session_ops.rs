@@ -314,7 +314,11 @@ impl BrowserService {
         transfer_id: Option<&str>,
         protocol: Option<u32>,
     ) -> Result<BrowserMount, BrowserError> {
-        if self.paths.remote_browser() != (caller==super::service::REMOTE_HOST_LABEL) || (self.paths.remote_browser()&&!self.owns_event_window(caller)){return Err(stale("remote-window"));}
+        if self.paths.remote_browser() != (caller == super::service::REMOTE_HOST_LABEL)
+            || (self.paths.remote_browser() && !self.owns_event_window(caller))
+        {
+            return Err(stale("remote-window"));
+        }
         let protocol = protocol.unwrap_or(BROWSER_PROTOCOL);
         if protocol != BROWSER_PROTOCOL {
             return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("protocol"));
@@ -344,8 +348,8 @@ impl BrowserService {
                 return Err(BrowserError::unavailable("exiting"));
             }
             let private = self.paths.private_browser();
-            let remote=self.paths.remote_browser();
-            if !private&&!remote {
+            let remote = self.paths.remote_browser();
+            if !private && !remote {
                 self.ensure_identity_directory(&mut inner)?;
             }
             let (lease, pending_target) = target_lease_or_create(
@@ -357,8 +361,20 @@ impl BrowserService {
             )?;
             let generation = inner.generation.clone();
             let context = if remote {
-                if caller!=super::service::scopes::remote::LABEL||!self.owns_event_window(caller){return Err(stale("remote-window"));}
-                BrowserContext{kind:super::identity::BrowserContextKind::Remote,context_id:self.scoped_id().ok_or_else(||policy("remote-context"))?.into(),generation:generation.clone(),identity_id:None}
+                if caller != super::service::scopes::remote::LABEL
+                    || !self.owns_event_window(caller)
+                {
+                    return Err(stale("remote-window"));
+                }
+                BrowserContext {
+                    kind: super::identity::BrowserContextKind::Remote,
+                    context_id: self
+                        .scoped_id()
+                        .ok_or_else(|| policy("remote-context"))?
+                        .into(),
+                    generation: generation.clone(),
+                    identity_id: None,
+                }
             } else if private {
                 let id = self.scoped_id().ok_or_else(|| policy("private-context"))?;
                 if caller == MAIN_WINDOW || !self.owns_event_window(caller) {

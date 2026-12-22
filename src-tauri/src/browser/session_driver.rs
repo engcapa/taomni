@@ -6,6 +6,7 @@
 //! without bumping it; all other state changes bump it once.
 
 mod address_scope;
+mod history_record;
 use super::driver::DriverEvent;
 use super::model::*;
 use super::policy::validate_web_url;
@@ -306,9 +307,15 @@ impl BrowserService {
                     tab.phase = TabPhase::Ready;
                     tab.error = None;
                     tab.nav_committed = true;
-                    if self.paths.remote_browser() && let Some(app)=self.app_handle() {
+                    if self.paths.remote_browser()
+                        && let Some(app) = self.app_handle()
+                    {
                         use tauri::Manager;
-                        app.state::<crate::AppState>().legacy.mobile.desktop.mark_browser_loaded();
+                        app.state::<crate::AppState>()
+                            .legacy
+                            .mobile
+                            .desktop
+                            .mark_browser_loaded();
                     }
                     let fallback = super::model::title_fallback(Some(&canonical));
                     if tab.title.trim().is_empty() && !fallback.is_empty() {
@@ -556,8 +563,10 @@ impl BrowserService {
                     self.flush();
                     return;
                 }
-                if self.reject_local_new_window(&mut inner,&tab_id,&owner,&url) {
-                    drop(inner); self.flush(); return;
+                if self.reject_local_new_window(&mut inner, &tab_id, &owner, &url) {
+                    drop(inner);
+                    self.flush();
+                    return;
                 }
                 let safe_url = safe_notice_url(&url);
                 if !method.eq_ignore_ascii_case("GET") {
@@ -638,13 +647,25 @@ impl BrowserService {
                     None,
                 );
             }
-            DriverEvent::SitePermission {tab_id,window,request,origin,kind}=>{self.site_requested(&mut inner,&request,&window,&tab_id,&origin,&kind,view_epoch);}
+            DriverEvent::SitePermission {
+                tab_id,
+                window,
+                request,
+                origin,
+                kind,
+            } => {
+                self.site_requested(
+                    &mut inner, &request, &window, &tab_id, &origin, &kind, view_epoch,
+                );
+            }
             DriverEvent::PermissionDenied { tab_id, kind } => {
                 let owner = inner
                     .session
                     .tab_window(&tab_id)
                     .unwrap_or_else(|| MAIN_WINDOW.to_string());
-                let (code, detail) = if kind=="local-address-scope" { ("local-address-scope",kind.clone()) } else if kind == "file-chooser" {
+                let (code, detail) = if kind == "local-address-scope" {
+                    ("local-address-scope", kind.clone())
+                } else if kind == "file-chooser" {
                     ("file-picker-denied", "file-chooser".to_string())
                 } else {
                     (
@@ -758,43 +779,5 @@ impl BrowserService {
         }
         drop(inner);
         self.flush();
-    }
-
-    fn record_visit(
-        &self,
-        inner: &mut Inner,
-        window: &str,
-        url: &str,
-        title: &str,
-    ) -> Option<String> {
-        let history = inner.history.as_mut()?;
-        let generation = history.history_generation().ok()?;
-        let recorded = match history.add_visit(url, title, now_ms(), generation) {
-            Ok(entry) => entry.map(|entry| entry.id),
-            Err(error) => {
-                let key_problem = matches!(
-                    error.detail_id.as_deref(),
-                    Some("key-unavailable") | Some("key-permissions")
-                );
-                if key_problem && !inner.key_notice_emitted {
-                    inner.key_notice_emitted = true;
-                    let detail = error
-                        .detail_id
-                        .clone()
-                        .unwrap_or_else(|| "key-unavailable".into());
-                    self.push_notice(
-                        inner,
-                        window,
-                        None,
-                        "STORAGE_FAILED",
-                        Some(&detail),
-                        Some("retry"),
-                        None,
-                    );
-                }
-                None
-            }
-        };
-        recorded
     }
 }

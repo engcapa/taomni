@@ -14,9 +14,9 @@
 mod certificate;
 mod cookies;
 mod leave_probe;
+mod security;
 mod site_ops;
 mod state;
-mod security;
 mod view;
 mod window_ops;
 
@@ -65,7 +65,7 @@ pub(super) struct PlatformInner {
     /// `Some(detail)` when persistent cookie storage could not be configured;
     /// `caps` reports `persistent_sites: false` + a limitation instead of
     /// claiming persistent logins.
-    security:Arc<security::Proofs>,
+    security: Arc<security::Proofs>,
     cookie_limitation: Mutex<Option<&'static str>>,
     pub layouts: Mutex<HashMap<String, WindowLayout>>,
     /// `WebView` raw pointer -> `tab_id`, used to attribute `download-started`
@@ -75,8 +75,9 @@ pub(super) struct PlatformInner {
 }
 
 impl PlatformInner {
-    fn admit_sandbox(&self)->Result<(),BrowserError>{
-        self.security.permit(!self.paths.private_browser()&&!self.paths.remote_browser())
+    fn admit_sandbox(&self) -> Result<(), BrowserError> {
+        self.security
+            .permit(!self.paths.private_browser() && !self.paths.remote_browser())
     }
 
     fn emit(&self, event: DriverEvent) {
@@ -245,7 +246,7 @@ impl PlatformDriver {
                 app: Mutex::new(None),
                 sink: RwLock::new(None),
                 route: Mutex::new(RouteRuntime::default()),
-                security:Default::default(),
+                security: Default::default(),
                 cookie_limitation: Mutex::new(None),
                 layouts: Mutex::new(HashMap::new()),
                 view_keys: Mutex::new(HashMap::new()),
@@ -298,9 +299,15 @@ impl PlatformDriver {
     }
 
     #[allow(dead_code)]
-    pub(crate) fn security_observations(&self)->crate::browser::security_report::Observed{self.inner.security.snapshot()}
-    pub(crate) fn sandbox_challenge(&self)->Option<u64>{self.inner.security.challenge()}
-    pub(crate) fn accept_sandbox(&self, stamp:u64)->bool{self.inner.security.accept(stamp)}
+    pub(crate) fn security_observations(&self) -> crate::browser::security_report::Observed {
+        self.inner.security.snapshot()
+    }
+    pub(crate) fn sandbox_challenge(&self) -> Option<u64> {
+        self.inner.security.challenge()
+    }
+    pub(crate) fn accept_sandbox(&self, stamp: u64) -> bool {
+        self.inner.security.accept(stamp)
+    }
     pub fn engine_version(&self) -> String {
         self.inner.engine.clone()
     }

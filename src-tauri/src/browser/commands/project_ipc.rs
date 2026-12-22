@@ -68,12 +68,20 @@ pub async fn browser_project_pick(
 /// A webpage cannot grant itself access: only a trusted host may request a
 /// native, window-parented confirmation for this exact live local document.
 #[tauri::command]
-pub async fn browser_preview_network_origin(app:AppHandle,window:WebviewWindow,subject:Subject,
-    origin:Option<String>,language:String)->Result<bool,BrowserError>{
-    static SLOT:OnceLock<Arc<tokio::sync::Semaphore>>=OnceLock::new();
-    let owner=trusted_shell(&app,&window)?;
-    let permit=SLOT.get_or_init(||Arc::new(tokio::sync::Semaphore::new(1))).clone()
-        .try_acquire_owned().map_err(|_|policy("preview-network-busy"))?;
+pub async fn browser_preview_network_origin(
+    app: AppHandle,
+    window: WebviewWindow,
+    subject: Subject,
+    origin: Option<String>,
+    language: String,
+) -> Result<bool, BrowserError> {
+    static SLOT: OnceLock<Arc<tokio::sync::Semaphore>> = OnceLock::new();
+    let owner = trusted_shell(&app, &window)?;
+    let permit = SLOT
+        .get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1)))
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| policy("preview-network-busy"))?;
     run(app,move|app,state|{
         let _permit=permit;
         let rt=&state.core.browser;rt.sync_generation();

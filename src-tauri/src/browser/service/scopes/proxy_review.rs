@@ -106,10 +106,19 @@ impl BrowserRuntime {
             return Err("proxy-settings-owner".into());
         }
         let _transition = self.transition.lock().unwrap_or_else(|p| p.into_inner());
-        self.save_proxy_locked(caller,db,config,path,token)
+        self.save_proxy_locked(caller, db, config, path, token)
     }
-    pub(crate) fn save_proxy_locked(&self,caller:&str,db:&Connection,config:&AppProxyConfig,path:&Path,token:Option<&str>)->Result<bool,String>{
-        if caller!=MAIN_WINDOW{return Err("proxy-settings-owner".into())}
+    pub(crate) fn save_proxy_locked(
+        &self,
+        caller: &str,
+        db: &Connection,
+        config: &AppProxyConfig,
+        path: &Path,
+        token: Option<&str>,
+    ) -> Result<bool, String> {
+        if caller != MAIN_WINDOW {
+            return Err("proxy-settings-owner".into());
+        }
         let active = self.service_for(caller).map_err(|_| "identity-context")?;
         let foreground = active.scoped_id().ok_or("identity-context")?;
         let mut reg = self.registry.lock().unwrap_or_else(|p| p.into_inner());

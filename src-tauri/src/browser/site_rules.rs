@@ -161,8 +161,17 @@ impl BrowserService {
             Ok(())
         })
     }
-    pub(super) fn clear_site_rule_category(&self,i:&mut Inner,since:u64,until:u64,external:bool)->Result<(),BrowserError>{
-        self.edit_site_rules(i,|b,l|{b.clear_category(l,since,until,external);Ok(())})
+    pub(super) fn clear_site_rule_category(
+        &self,
+        i: &mut Inner,
+        since: u64,
+        until: u64,
+        external: bool,
+    ) -> Result<(), BrowserError> {
+        self.edit_site_rules(i, |b, l| {
+            b.clear_category(l, since, until, external);
+            Ok(())
+        })
     }
     pub(super) fn clear_site_rules_since(
         &self,

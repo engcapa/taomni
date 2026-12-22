@@ -146,7 +146,13 @@ pub enum DriverEvent {
         tab_id: String,
         scheme: String,
     },
-    SitePermission {tab_id:String,window:String,request:String,origin:String,kind:String},
+    SitePermission {
+        tab_id: String,
+        window: String,
+        request: String,
+        origin: String,
+        kind: String,
+    },
     PermissionDenied {
         tab_id: String,
         kind: String,
@@ -426,7 +432,7 @@ impl DriverEvent {
             | DriverEvent::HistoryChanged { tab_id, .. }
             | DriverEvent::NewWindowRequest { tab_id, .. }
             | DriverEvent::ExternalProtocol { tab_id, .. }
-            | DriverEvent::SitePermission {tab_id,..}
+            | DriverEvent::SitePermission { tab_id, .. }
             | DriverEvent::PermissionDenied { tab_id, .. }
             | DriverEvent::DownloadRequested { tab_id, .. }
             | DriverEvent::DownloadRejected { tab_id, .. }
@@ -699,14 +705,34 @@ impl Driver {
 
     /// Actual engine version string, e.g. `WebKitGTK 2.52.6`.
     #[allow(dead_code)]
-    #[cfg(target_os="linux")]
-    pub(crate) fn sandbox_challenge(&self)->Option<u64>{self.inner.sandbox_challenge()}
-    #[cfg(target_os="linux")]
-    pub(crate) fn accept_sandbox(&self, stamp:u64)->bool{self.inner.accept_sandbox(stamp)}
-    pub(crate) fn security_observations(&self, subject:Option<(&str,u64)>)->super::security_report::Observed{
-        #[cfg(target_os="linux")]{let _=subject;self.inner.security_observations()}
-        #[cfg(any(windows,target_os="macos"))]{subject.map(|(tab,epoch)|self.inner.view_observations(tab,epoch)).unwrap_or_default()}
-        #[cfg(not(any(windows,target_os="linux",target_os="macos")))]{let _=subject;Default::default()}
+    #[cfg(target_os = "linux")]
+    pub(crate) fn sandbox_challenge(&self) -> Option<u64> {
+        self.inner.sandbox_challenge()
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn accept_sandbox(&self, stamp: u64) -> bool {
+        self.inner.accept_sandbox(stamp)
+    }
+    pub(crate) fn security_observations(
+        &self,
+        subject: Option<(&str, u64)>,
+    ) -> super::security_report::Observed {
+        #[cfg(target_os = "linux")]
+        {
+            let _ = subject;
+            self.inner.security_observations()
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            subject
+                .map(|(tab, epoch)| self.inner.view_observations(tab, epoch))
+                .unwrap_or_default()
+        }
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        {
+            let _ = subject;
+            Default::default()
+        }
     }
     pub fn engine_version(&self) -> String {
         self.inner.engine_version()

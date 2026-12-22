@@ -25,77 +25,9 @@ fn stale(detail: &str) -> BrowserError {
     BrowserError::stale_owner(detail)
 }
 
-/// Only the local application origin may call browser IPC. Remote pages never
-/// run in a Tauri webview; this additionally rejects remote/content origins.
-pub(crate) fn application_origin_allowed(url: &url::Url, dev: Option<&url::Url>) -> bool {
-    if !url.username().is_empty() || url.password().is_some() {
-        return false;
-    }
-    let packaged = url.port().is_none()
-        && matches!(
-            (url.scheme(), url.host_str()),
-            ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
-        );
-    packaged
-        || dev.is_some_and(|dev| {
-            matches!(dev.scheme(), "http" | "https") && url.origin() == dev.origin()
-        })
-}
-
-pub(crate) fn local_origin_allowed(app: &AppHandle, window: &WebviewWindow) -> bool {
-    let Ok(url) = window.url() else {
-        return false;
-    };
-    let dev = if cfg!(debug_assertions) {
-        app.config().build.dev_url.as_ref()
-    } else {
-        None
-    };
-    application_origin_allowed(&url, dev)
-}
-
-pub(crate) fn main_shell_allowed(app: &AppHandle, window: &WebviewWindow) -> bool {
-    window.label() == "main" && local_origin_allowed(app, window)
-}
-
-/// Trusted shell window (`main`, `plugin-*`, `browser-*`) on the local origin.
-fn link_caller(app: &AppHandle, window: &WebviewWindow) -> Result<String, BrowserError> {
-    let label = window.label().to_string();
-    if !is_trusted_shell_label(&label) {
-        return Err(policy("untrusted-window"));
-    }
-    if !local_origin_allowed(app, window) {
-        return Err(policy("untrusted-origin"));
-    }
-    if app.get_webview_window(&label).is_none() {
-        return Err(stale("window"));
-    }
-    Ok(label)
-}
-
-/// Detached plugin windows may route web links and scoped attachment grants,
-/// but not manage browser data.
-pub(crate) fn control_shell_label(label: &str) -> bool {
-    label == "main" || super::session::is_detached_label(label)
-}
-
-fn trusted_shell(app: &AppHandle, window: &WebviewWindow) -> Result<String, BrowserError> {
-    let label = link_caller(app, window)?;
-    if !control_shell_label(&label) {
-        return Err(policy("untrusted-window"));
-    }
-    Ok(label)
-}
-
-/// A window that may hold a browser mount/lease: the main window or one of the
-/// detached `browser-*` windows.
-fn browser_mount_window(app: &AppHandle, window: &WebviewWindow) -> Result<String, BrowserError> {
-    let label = trusted_shell(app, window)?;
-    if label != "main" && !label.starts_with("browser-") {
-        return Err(policy("untrusted-window"));
-    }
-    Ok(label)
-}
+mod origin;
+pub(crate) use origin::{application_origin_allowed, local_origin_allowed, main_shell_allowed};
+use origin::{browser_mount_window, link_caller, trusted_shell};
 
 async fn run<T, F>(app: AppHandle, f: F) -> Result<T, BrowserError>
 where
@@ -126,10 +58,10 @@ mod identity_ipc;
 mod module_approval;
 mod privacy_ipc;
 mod project_ipc;
-mod security_ipc;
 mod recovery_ipc;
 mod sandbox_ipc;
 mod save_picker;
+mod security_ipc;
 
 #[tauri::command]
 pub async fn browser_request_open(
@@ -229,9 +161,25 @@ pub async fn browser_site_info(
 }
 
 #[tauri::command]
-pub async fn browser_site_rule_revoke(app:AppHandle,window:WebviewWindow,lease_id:String,epoch:u64,tab_id:String,nav_id:u64,revision:u64,capability:taomni_browser_routing::site_permissions::Capability)->Result<(),BrowserError>{
-    let caller=trusted_shell(&app,&window)?;
-    run(app,move |_app,state|{let rt=&state.core.browser;rt.sync_generation();rt.service_for(&caller)?.site_revoke(&caller,&lease_id,epoch,&tab_id,nav_id,revision,capability)}).await
+pub async fn browser_site_rule_revoke(
+    app: AppHandle,
+    window: WebviewWindow,
+    lease_id: String,
+    epoch: u64,
+    tab_id: String,
+    nav_id: u64,
+    revision: u64,
+    capability: taomni_browser_routing::site_permissions::Capability,
+) -> Result<(), BrowserError> {
+    let caller = trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        let rt = &state.core.browser;
+        rt.sync_generation();
+        rt.service_for(&caller)?.site_revoke(
+            &caller, &lease_id, epoch, &tab_id, nav_id, revision, capability,
+        )
+    })
+    .await
 }
 
 /// App-exit preflight entry point (review S03). Unlike `browser_apply` this
@@ -379,17 +327,29 @@ pub async fn browser_apply(
         let service = runtime.service_for(&label)?;
         let request_id = request_id.unwrap_or_default();
         with_db(state, |db| {
-            use crate::proxy::editor::runtime::{lease_input_locked,Writes};
-            let mut pending=None;
-            let guarded=matches!(action.get("type").and_then(|v|v.as_str()),Some("network.write"|"preferences.write"));
-            let _guard=guarded.then(||runtime.proxy_transition());
-            let action:BrowserAction=if guarded{
-               if !std::sync::Arc::ptr_eq(&service,&runtime.service_for(&label)?){return Err(stale("proxy-editor-identity"))}
-               let current=service.settings(db,preferences::read_preferences)?;
-               let (a,secrets)=lease_input_locked(runtime,db,&label,action,&current)?;
-               pending=Some(Writes::prepare(&state.core.vault,secrets).map_err(BrowserError::policy_denied)?);a
-            }else{serde_json::from_value(action).map_err(|_|BrowserError::policy_denied("invalid-action"))?};
-            let out=service.apply_action(
+            use crate::proxy::editor::runtime::{Writes, lease_input_locked};
+            let mut pending = None;
+            let guarded = matches!(
+                action.get("type").and_then(|v| v.as_str()),
+                Some("network.write" | "preferences.write")
+            );
+            let _guard = guarded.then(|| runtime.proxy_transition());
+            let action: BrowserAction = if guarded {
+                if !std::sync::Arc::ptr_eq(&service, &runtime.service_for(&label)?) {
+                    return Err(stale("proxy-editor-identity"));
+                }
+                let current = service.settings(db, preferences::read_preferences)?;
+                let (a, secrets) = lease_input_locked(runtime, db, &label, action, &current)?;
+                pending = Some(
+                    Writes::prepare(&state.core.vault, secrets)
+                        .map_err(BrowserError::policy_denied)?,
+                );
+                a
+            } else {
+                serde_json::from_value(action)
+                    .map_err(|_| BrowserError::policy_denied("invalid-action"))?
+            };
+            let out = service.apply_action(
                 Some(app),
                 db,
                 &state.core.vault,
@@ -400,8 +360,17 @@ pub async fn browser_apply(
                 base_revision,
                 action,
             )?;
-            if out.accepted && out.result.as_ref().and_then(|v|v.get("accepted")).and_then(|v|v.as_bool())!=Some(false) {
-               if let Some(mut w)=pending{w.keep()}
+            if out.accepted
+                && out
+                    .result
+                    .as_ref()
+                    .and_then(|v| v.get("accepted"))
+                    .and_then(|v| v.as_bool())
+                    != Some(false)
+            {
+                if let Some(mut w) = pending {
+                    w.keep()
+                }
             }
             Ok(out)
         })
@@ -514,23 +483,80 @@ pub async fn browser_preferences_read(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Result<serde_json::Value, BrowserError> {
- let label=trusted_shell(&app,&window)?;run(app,move|_,state|{let rt=&state.core.browser;rt.sync_generation();let s=rt.service_for(&label)?;with_db(state,|db|{let p=s.settings(db,preferences::read_preferences)?;crate::proxy::editor::runtime::public_prefs(rt,db,&label,&p)})}).await
+    let label = trusted_shell(&app, &window)?;
+    run(app, move |_, state| {
+        let rt = &state.core.browser;
+        rt.sync_generation();
+        let s = rt.service_for(&label)?;
+        with_db(state, |db| {
+            let p = s.settings(db, preferences::read_preferences)?;
+            crate::proxy::editor::runtime::public_prefs(rt, db, &label, &p)
+        })
+    })
+    .await
 }
 #[tauri::command]
-pub async fn browser_preferences_write(app:AppHandle,window:WebviewWindow,expected_revision:u64,preferences:serde_json::Value,confirmed_leave:Option<Vec<String>>,leave_token:Option<String>)->Result<serde_json::Value,BrowserError>{
- use crate::proxy::editor::runtime::{private_prefs_locked,public_result,Writes};
- let label=trusted_shell(&app,&window)?;run(app,move|app,state|{let rt=&state.core.browser;rt.sync_generation();let s=rt.service_for(&label)?;with_db(state,|db|{
- let guard=rt.proxy_transition();
- if !std::sync::Arc::ptr_eq(&s,&rt.service_for(&label)?){return Err(stale("proxy-editor-identity"))}
- let before=s.settings(db,super::preferences::read_preferences)?;
- if before.revision!=expected_revision{drop(guard);return public_result(rt,db,&label,BrowserPreferencesWriteResult{accepted:false,conflict:true,revision:before.revision,preferences:Some(before),leave_required:None})}
- let (p,secrets)=private_prefs_locked(rt,db,&label,preferences,&before)?;
- if !std::sync::Arc::ptr_eq(&s,&rt.service_for(&label)?){return Err(stale("proxy-editor-identity"))}
- let mut writes=Writes::prepare(&state.core.vault,secrets).map_err(BrowserError::policy_denied)?;
- let confirmation=PreferencesConfirmation{confirmed_leave:confirmed_leave.unwrap_or_default(),leave_token};
- let out=s.write_preferences_flow_confirmed(Some(app),db,&state.core.vault,expected_revision,&p,&confirmation)?;if out.accepted {writes.keep()}
- drop(guard);public_result(rt,db,&label,out)
- })}).await
+pub async fn browser_preferences_write(
+    app: AppHandle,
+    window: WebviewWindow,
+    expected_revision: u64,
+    preferences: serde_json::Value,
+    confirmed_leave: Option<Vec<String>>,
+    leave_token: Option<String>,
+) -> Result<serde_json::Value, BrowserError> {
+    use crate::proxy::editor::runtime::{Writes, private_prefs_locked, public_result};
+    let label = trusted_shell(&app, &window)?;
+    run(app, move |app, state| {
+        let rt = &state.core.browser;
+        rt.sync_generation();
+        let s = rt.service_for(&label)?;
+        with_db(state, |db| {
+            let guard = rt.proxy_transition();
+            if !std::sync::Arc::ptr_eq(&s, &rt.service_for(&label)?) {
+                return Err(stale("proxy-editor-identity"));
+            }
+            let before = s.settings(db, super::preferences::read_preferences)?;
+            if before.revision != expected_revision {
+                drop(guard);
+                return public_result(
+                    rt,
+                    db,
+                    &label,
+                    BrowserPreferencesWriteResult {
+                        accepted: false,
+                        conflict: true,
+                        revision: before.revision,
+                        preferences: Some(before),
+                        leave_required: None,
+                    },
+                );
+            }
+            let (p, secrets) = private_prefs_locked(rt, db, &label, preferences, &before)?;
+            if !std::sync::Arc::ptr_eq(&s, &rt.service_for(&label)?) {
+                return Err(stale("proxy-editor-identity"));
+            }
+            let mut writes =
+                Writes::prepare(&state.core.vault, secrets).map_err(BrowserError::policy_denied)?;
+            let confirmation = PreferencesConfirmation {
+                confirmed_leave: confirmed_leave.unwrap_or_default(),
+                leave_token,
+            };
+            let out = s.write_preferences_flow_confirmed(
+                Some(app),
+                db,
+                &state.core.vault,
+                expected_revision,
+                &p,
+                &confirmation,
+            )?;
+            if out.accepted {
+                writes.keep()
+            }
+            drop(guard);
+            public_result(rt, db, &label, out)
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -591,9 +617,15 @@ pub async fn browser_app_proxy_preflight(
     let label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
         with_db(state, |db| {
-            use crate::proxy::editor::{runtime::planned,Area};
-            let rt=&state.core.browser;let resolve=|d:&crate::proxy::editor::Edit|planned(rt,db,&label,Area::Application,d).map(|p|p.config).map_err(BrowserError::policy_denied);
-            let config=config.as_ref().map(resolve).transpose()?;let expected=expected.as_ref().map(resolve).transpose()?;
+            use crate::proxy::editor::{Area, runtime::planned};
+            let rt = &state.core.browser;
+            let resolve = |d: &crate::proxy::editor::Edit| {
+                planned(rt, db, &label, Area::Application, d)
+                    .map(|p| p.config)
+                    .map_err(BrowserError::policy_denied)
+            };
+            let config = config.as_ref().map(resolve).transpose()?;
+            let expected = expected.as_ref().map(resolve).transpose()?;
             state.core.browser.proxy_preflight_all(
                 &label,
                 db,
@@ -645,8 +677,13 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_preferences_read"
             | "browser_preferences_write"
             | "browser_link_target_read"
-            | "browser_project_list" | "browser_project_pick" | "browser_project_revoke" | "browser_preview_network_origin"
-            | "browser_settings_scope" | "browser_open_failed_system" | "browser_review_linux_sandbox"
+            | "browser_project_list"
+            | "browser_project_pick"
+            | "browser_project_revoke"
+            | "browser_preview_network_origin"
+            | "browser_settings_scope"
+            | "browser_open_failed_system"
+            | "browser_review_linux_sandbox"
             | "browser_privacy_targets"
             | "browser_privacy_review"
             | "browser_privacy_apply"

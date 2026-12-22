@@ -66,7 +66,8 @@ fn read_key(path: &Path) -> Result<Option<[u8; KEY_LEN]>, BrowserError> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(key_unavailable()),
     }
-    let mut file = crate::plugin::data_contract::open_regular(path).map_err(|_| key_unavailable())?;
+    let mut file =
+        crate::plugin::data_contract::open_regular(path).map_err(|_| key_unavailable())?;
     let metadata = file.metadata().map_err(|_| key_unavailable())?;
     #[cfg(unix)]
     {
@@ -231,8 +232,10 @@ pub struct LocalCipher {
 
 impl LocalCipher {
     /// Observation/restore paths must never create a replacement key.
-    pub(crate) fn existing(paths:&ProfilePaths)->Result<Self,BrowserError>{
-        let key=read_existing_key(paths)?.ok_or_else(||BrowserError::storage("key-unavailable"))?;Ok(Self{key})
+    pub(crate) fn existing(paths: &ProfilePaths) -> Result<Self, BrowserError> {
+        let key =
+            read_existing_key(paths)?.ok_or_else(|| BrowserError::storage("key-unavailable"))?;
+        Ok(Self { key })
     }
 
     pub fn open(paths: &ProfilePaths) -> Result<Self, BrowserError> {
@@ -316,7 +319,8 @@ mod tests {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+                std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o644))
+                    .unwrap();
                 seal_text(&paths, "k", "secret").unwrap_err()
             }
             #[cfg(not(unix))]

@@ -38,7 +38,12 @@ pub(crate) struct Requests {
 fn denied() -> BrowserError {
     BrowserError::stale_owner("site-permission-request")
 }
-pub(super) fn live(i: &Inner, window: &str, tab: &str, origin: &str) -> Result<Binding, BrowserError> {
+pub(super) fn live(
+    i: &Inner,
+    window: &str,
+    tab: &str,
+    origin: &str,
+) -> Result<Binding, BrowserError> {
     if i.down || i.exiting || i.site_clear_pending {
         return Err(denied());
     }

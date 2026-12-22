@@ -6,13 +6,13 @@
 //! and download manager and emits directed notifications.
 
 use super::model::*;
-use crate::proxy::editor::{runtime::readonly_network,Area};
 use super::network::ResolvedEgress;
 use super::paths;
 use super::preferences::{self, ClearOptions};
 pub(crate) use super::service::PreferencesConfirmation;
 use super::service::{BrowserService, Inner, RouteState};
 use super::session::MAIN_WINDOW;
+use crate::proxy::editor::{Area, runtime::readonly_network};
 use crate::runtime::paths::ProfilePaths;
 use rusqlite::Connection;
 use std::sync::Arc;
