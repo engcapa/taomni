@@ -13,6 +13,7 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { emitBrowserLibraryChange } from "./bookmarks";
 
+import { DownloadRouteDecision } from "./DownloadRouteDecision";
 import { BrowserOfferPicker, forgetOfferPrompt } from "./BrowserOfferPicker";
 export { BrowserOfferPicker, resetBrowserOfferPromptsForTests } from "./BrowserOfferPicker";
 
@@ -243,11 +244,11 @@ function OverwriteDecisionDialog() {
   const t = useT();
   const decisions = useBrowserStore((s) => s.snapshot?.decisions ?? EMPTY_DECISIONS);
   const offerList = useBrowserStore((s) => s.snapshot?.offers);
-  const decision = useMemo(() => decisions.find((item) => item.kind === "overwrite" || item.kind === "risk"), [decisions]);
+  const decision = useMemo(() => decisions.find(item => ["route", "overwrite", "risk"].includes(item.kind)), [decisions]);
   const [busy, setBusy] = useState<"overwrite" | "keep" | "cancel" | "keep-both" | "allow-once" | null>(null);
   const [error, setError] = useState("");
 
-  if (!decision) return null;
+  if (!decision || decision.kind === "route") return null;
   const risk = decision.kind === "risk";
   const offer = offerList?.find((o) => o.offerId === decision.offerId);
   const reserved = decision.messageCode === "target-reserved";
@@ -317,6 +318,7 @@ export function BrowserDialogs() {
       {bookmarkDialog && <BookmarkEditorDialog key={`${bookmarkDialog.mode}:${bookmarkDialog.bookmarkId ?? bookmarkDialog.url}`} dialog={bookmarkDialog} />}
       {clearDialogOpen && <ClearBrowsingDataDialog />}
       <OverwriteDecisionDialog />
+      <DownloadRouteDecision />
     </>
   );
 }

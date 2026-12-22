@@ -192,6 +192,8 @@ pub struct DownloadOffer {
 #[serde(rename_all = "camelCase")]
 pub struct DownloadDecision {
     pub decision_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_label: Option<String>,
     /// `risk`, `overwrite`, `cleanup` or `restart`.
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]

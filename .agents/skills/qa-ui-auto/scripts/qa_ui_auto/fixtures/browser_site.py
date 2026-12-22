@@ -118,7 +118,7 @@ def _setup(ctx):
                 "sha256": pages.PAYLOAD_META["download"]["sha256"],
                 # Enough transfer time for the stub pause/resume/cancel steps;
                 # never used as native timing evidence.
-                "slowMs": 1500,
+                "slowMs": 12000 if ctx.case_id == "TC-BROWSER-039" else 1500,
             },
             "closedPort": closed_port,
             "pages": {path: {"title": title, "heading": heading, "testid": testid}

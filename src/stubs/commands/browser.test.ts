@@ -3,7 +3,7 @@ import { invokeBrowser, resetBrowserStubTimersForTests } from "./browser";
 import { browserQa, resetBrowserStubForTests, STUB_STATE_KEY } from "./browserStubState";
 import { setLocalPreviewAdapter } from "./browserLocalBridge";
 import { BROWSER_QA_SCENARIO_KEY } from "../../lib/browser/stubPage";
-import type { BrowserAction, BrowserSnapshot } from "../../lib/ipc/browser";
+import { defaultBrowserPreferences, type BrowserAction, type BrowserSnapshot } from "../../lib/ipc/browser";
 
 interface MountResult {
   leaseId: string;
@@ -259,6 +259,28 @@ describe("browser preview IPC stub", () => {
     snap=await snapshot(mount);
     expect(snap.downloads[0]).toMatchObject({fileName:"large.bin",totalBytes:5 * 1024 ** 3});
     expect(snap.offers).toHaveLength(9);
+  });
+
+  it("asks for the exact new route and does not reconnect after a stale answer", async () => {
+    const mount=await openMain(),tabId=mount.snapshot.group.tabs[0].id;
+    await apply(mount,{type:"navigate",tabId,url:ORIGIN+"/download"});
+    let snap=await snapshot(mount);
+    await apply(mount,{type:"download.choose",offerId:snap.offers[0].offerId,path:"/tmp/route.bin"});
+    let task=(await snapshot(mount)).downloads[0];
+    await apply(mount,{type:"download.pause",taskId:task.id});
+    await apply(mount,{type:"network.write",network:{...defaultBrowserPreferences().network,mode:"app"}});
+    await apply(mount,{type:"download.resume",taskId:task.id});
+    snap=await snapshot(mount);const first=snap.decisions[0];
+    expect(first).toMatchObject({kind:"route",routeLabel:"app",taskId:task.id});
+    await apply(mount,{type:"network.write",network:{...defaultBrowserPreferences().network,mode:"none"}});
+    await apply(mount,{type:"download.answer",decisionId:first.decisionId,choice:"use-route"});
+    snap=await snapshot(mount);expect(snap.downloads[0].state).toBe("paused");
+    expect(snap.decisions[0].decisionId).not.toBe(first.decisionId);
+    await apply(mount,{type:"download.answer",decisionId:snap.decisions[0].decisionId,choice:"cancel"});
+    await apply(mount,{type:"download.resume",taskId:task.id});
+    snap=await snapshot(mount);
+    await apply(mount,{type:"download.answer",decisionId:snap.decisions[0].decisionId,choice:"use-route"});
+    task=(await snapshot(mount)).downloads[0];expect(task.state).toBe("connecting");expect(task.route).toBe("none");
   });
 
   it("drives a download offer through save-location choose, overwrite decision and completion", async () => {

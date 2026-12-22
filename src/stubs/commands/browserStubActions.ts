@@ -1,3 +1,4 @@
+import { requestStubRoute, answerStubRoute } from "./browserStubDownloadRoute";
 import { applyStubDownloadChoice } from "./browserStubDownloadChoices";
 import { downloadActionOwner } from "./browserStubDownloadOwners";
 /**
@@ -455,6 +456,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     case "network.read":
       return ok(state.preferences.network);
     case "network.write": {
+      state.routeRevision = (state.routeRevision ?? 0) + 1;
       state.preferences = {
         ...state.preferences,
         revision: state.preferences.revision + 1,
@@ -468,7 +470,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
           task.canPause = false;
           task.canResume = true;
           task.routeChanged = true;
-          task.route = action.network.mode;
+          // Keep the transport actually used until the new egress is approved.
           task.updatedAt = Date.now();
           task.version += 1;
           paused.push(task);
@@ -494,8 +496,14 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       return ok({ ...terminal, already: true });
     }
     case "download.choose":
-    case "download.answer":
       return ok(applyStubDownloadChoice(state, label, action));
+    case "download.answer": {
+      if(state.decisions.some(d=>d.decisionId===action.decisionId&&d.kind==="route")){
+        const next=answerStubRoute(state,label,action.decisionId,action.choice);
+        return next ? applyAction(state,lease,next,requestId) : ok();
+      }
+      return ok(applyStubDownloadChoice(state,label,action));
+    }
     case "download.pause": {
       const task = state.downloads.find((item) => item.id === action.taskId);
       if (!task) throw browserError("NOT_FOUND", false);
@@ -516,6 +524,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     case "download.resume": {
       const task = state.downloads.find((item) => item.id === action.taskId);
       if (!task) throw browserError("NOT_FOUND", false);
+      if (requestStubRoute(state,label,task,"resume")) return ok();
       if (task.state === "paused") {
         task.state = "connecting";
         task.canPause = true;
@@ -553,6 +562,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     case "download.retry": {
       const task = state.downloads.find((item) => item.id === action.taskId);
       if (!task) throw browserError("NOT_FOUND", false);
+      if (requestStubRoute(state,label,task,"retry")) return ok();
       clearDownloadTimer(task.id);
       task.state = "connecting";
       task.receivedBytes = 0;

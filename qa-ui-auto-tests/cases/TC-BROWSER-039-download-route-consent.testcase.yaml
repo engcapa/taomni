@@ -1,0 +1,72 @@
+id: TC-BROWSER-039
+title: A paused managed download asks before using a changed egress
+description: AC-04 / AC-06. Start a controlled slow download from the real browser surface; change its proxy selection, decline the new route and verify no progress, then consent to the particular new route. Native managed replay requires independently proven redirect chains; no native replay is simulated.
+modes: [browser]
+covers: [F-BROWSER-1]
+tags: [p0, browser, downloads, network]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-DLG-07, UI-FBK-04]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-039
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- browser_site_click: {browser_selector: '[data-testid="browser-site-link-download"]', native_page: /, native_target: download}
+- save_download_path: {action: choose, path: '${fixture.file_open_root}/route.bin'}
+- click: '[data-testid="browser-downloads"]'
+- click: '[data-testid="browser-download-pause"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="paused"]'
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- select_option: {selector: '[data-testid="browser-proxy-mode"]', value: app}
+- wait_for: '[data-testid="browser-proxy-app-hint"]'
+- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="browser-downloads"]'
+- click: '[data-testid="browser-download-resume"]'
+- wait_for: '[data-testid="browser-download-route-dialog"]'
+- assert_text: {selector: '[data-testid="browser-download-route-dialog"]', contains: route.bin}
+- assert_focus_on: '[data-testid="browser-download-route-cancel"]'
+- click: '[data-testid="browser-download-route-cancel"]'
+- wait_for: '[data-testid="browser-download-task"][data-state="paused"]'
+- click: '[data-testid="browser-download-resume"]'
+- click: '[data-testid="browser-download-route-allow"]'
+- wait_for: {selector: '[data-testid="browser-download-task"][data-state="completed"]', timeout_sec: 35}
+- assert_browser_download: {path: '${fixture.file_open_root}/route.bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard: [UI-DLG-07, UI-FBK-04]
+    requirement: Changing the egress does not silently resume a paused download; decline and approval are separate decisions bound to the selected task.
+    actions: [7, 8, 10, 15, 19, 23, 25, 26]
+    checkpoints:
+    - step: 11
+      expectation: The original transfer is paused.
+    - step: 16
+      expectation: The app route is selected.
+    - step: 21
+      expectation: The decision identifies the exact file.
+    - step: 22
+      expectation: The non-destructive cancel action has initial focus.
+    - step: 24
+      expectation: Declining the new route leaves the original transfer paused.
+    - step: 27
+      expectation: Explicit approval permits completion.
+    - step: 28
+      expectation: The saved task matches the controlled fixture digest and size.
+    - step: 29
+      expectation: There are no runtime errors.
+    results: [11, 16, 21, 22, 24, 27, 28, 29]
+  visual:
+  - check: Filename, egress label and safe cancellation are distinguishable with keyboard focus.
+    method: manual
+    reason: Focus and labels are asserted independently in the mounted component tests.
+  native:
+  - check: Independent origin and proxy listener counts must stay unchanged until consent; a later route change invalidates an earlier answer.
+    method: manual
+    reason: Rust loopback tests currently verify real received requests. Native managed acceptance requires a proven replay-safe entry and a platform run; existing TC-BROWSER-006/013 keep that gap visible.

@@ -664,6 +664,15 @@ describe("browser panels and dialogs", () => {
     fireEvent.click(screen.getByTestId("browser-download-risk-allow"));
     await waitFor(() => expect(actionsOf("download.answer")[0]).toMatchObject({decisionId:"issued",choice:"allow-once"}));
   });
+  it("keeps a changed network path paused until its specific confirmation is answered", async () => {
+    setStore({decisions:[{kind:"route",decisionId:"route-v2",taskId:"saved-transfer",fileName:"report.pdf",routeLabel:"custom proxy.test:8080"}]});
+    render(<BrowserDialogs />);
+    expect(screen.getByTestId("browser-download-route-dialog")).toHaveTextContent("custom proxy.test:8080");
+    expect(screen.getByTestId("browser-download-route-cancel")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("browser-download-route-allow"));
+    await waitFor(()=>expect(actionsOf("download.answer")[0]).toMatchObject({decisionId:"route-v2",choice:"use-route"}));
+  });
+
   it("offer picker asks for a save path and sends choose; cancelling the dialog cancels the offer", async () => {
     setStore({ offers: [{ offerId: "offer-1", suggestedName: "browser-qa.bin", size: 4096, kind: "managed-get", createdAt: NOW, expiresAt: NOW + 1000 }] });
     mocks.selectSaveFilePath.mockResolvedValueOnce("/tmp/browser-qa.bin");

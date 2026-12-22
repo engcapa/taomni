@@ -48,6 +48,11 @@ pub(crate) fn register_engine(
 }
 
 pub(crate) fn engine_accept(id: &str) -> Result<(), crate::browser::model::BrowserError> {
+    if ENGINES.with(|r| r.borrow().get(id).is_some_and(|e| e.pending.is_none())) {
+        // The same admitted original response can be imported again locally.
+        // Never release a second deferral or request the bytes again.
+        return Ok(());
+    }
     let result = ENGINES.with(|registry| {
         registry.borrow_mut().get_mut(id).and_then(|e| {
             e.pending

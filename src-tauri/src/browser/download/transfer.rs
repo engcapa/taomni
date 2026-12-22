@@ -255,6 +255,19 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
             return;
         }
     };
+    if !initial.route_version.is_empty() && initial.route_version != route.version {
+        // Egress changed after the picker/confirmation or while waiting for a
+        // slot. Do not update the recorded route and do not make a request.
+        update_task(inner, task_id, true, |record| {
+            record.state = DownloadState::Paused;
+            record.route_changed = true;
+            record.error = Some(
+                BrowserError::new(ErrorCode::ProxyFailed, true)
+                    .detail("route-confirmation-required"),
+            );
+        });
+        return;
+    }
     // 2. Inspect the existing partial before building the request.
     let Some(parent) = partial_parent(&initial) else {
         finalize_failed(

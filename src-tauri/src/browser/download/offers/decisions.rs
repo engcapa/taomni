@@ -49,12 +49,14 @@ impl DownloadManager {
             kind: kind.into(),
             offer_id: Some(offer_id.to_owned()),
             task_id: None,
+            route_label: None,
             file_name: Some(r.file_name.clone()),
             target_path: Some(r.target.to_string_lossy().into_owned()),
             message_code: Some(reason.into()),
         };
         let id = decision.decision_id.clone();
         state.decisions.push(DecisionEntry {
+            route: None,
             decision: decision.clone(),
             owner_window: owner.into(),
             offer_id: offer_id.into(),
@@ -82,6 +84,14 @@ impl DownloadManager {
         id: &str,
         choice: &str,
     ) -> Result<ChooseOutcome, BrowserError> {
+        self.answer_at(id, choice, None)
+    }
+    pub(crate) fn answer_at(
+        &self,
+        id: &str,
+        choice: &str,
+        route: Option<Result<crate::browser::network::ResolvedEgress, BrowserError>>,
+    ) -> Result<ChooseOutcome, BrowserError> {
         prune_expired(&self.inner);
         if self.inner.shutdown.load(Ordering::Acquire) {
             return Err(shutting_down());
@@ -91,6 +101,14 @@ impl DownloadManager {
             .decision(id)
             .cloned()
             .ok_or_else(|| not_found("decision-not-found"))?;
+        if d.route.is_some() {
+            drop(state);
+            return self.answer_route(
+                id,
+                choice,
+                route.unwrap_or_else(|| self.inner.proxy_route()),
+            );
+        }
         let kind = d.decision.kind.as_str();
         let owner = d.owner_window.as_str();
         let choice = choice.trim().to_ascii_lowercase();
@@ -99,7 +117,9 @@ impl DownloadManager {
             drop(state);
             match (kind, choice.as_str(), task) {
                 ("cleanup", "cleanup", Some(task)) => self.cleanup(task)?,
-                ("restart", "restart", Some(task)) => self.retry(task)?,
+                ("restart", "restart", Some(task)) => {
+                    self.retry_at(task, route.unwrap_or_else(|| self.inner.proxy_route()))?
+                }
                 (_, "cancel" | "keep", _) => {}
                 _ => return Err(unsupported("invalid-choice")),
             }

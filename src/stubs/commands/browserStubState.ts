@@ -57,6 +57,7 @@ export interface StubLease {
 export interface StubOfferMeta {
   riskPath?: string;
   lowSpace?: boolean;
+  routeRevision?: number;
   existing: boolean;
   sha256?: string;
   fail?: "proxy" | "needsSource" | "restart";
@@ -88,6 +89,8 @@ export interface StubPendingDecision {
 }
 
 export interface BrowserStubState {
+  routeRevision?: number;
+  routeQuotes?: Record<string,{revision:number;op:"resume"|"retry";until:number}>;
   popupSites?: string[];
   popupRequests?: Record<string, { source: string; navId: number; origin: string }>;
   revision: number;

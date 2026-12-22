@@ -344,6 +344,7 @@ export function offerDownload(state: BrowserStubState, label: string, tabId: str
   state.offerMeta[offerId] = {
     existing: !!download.existing,
     lowSpace: !!download.lowSpace,
+    routeRevision: state.routeRevision ?? 0,
     sha256: download.sha256,
     fail: download.fail,
     slowMs: download.slowMs,

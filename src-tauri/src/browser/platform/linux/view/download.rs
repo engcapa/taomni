@@ -51,6 +51,7 @@ thread_local! {
 }
 
 struct EngineEntry {
+    admitted: bool,
     download: Option<Download>,
     state: EngineDownloadState,
     received_bytes: u64,
@@ -397,6 +398,7 @@ fn handle_download_started(inner: &Arc<PlatformInner>, download: &Download) {
     registry_insert(
         transfer_id.clone(),
         EngineEntry {
+            admitted: false,
             download: Some(download.clone()),
             state: EngineDownloadState::Running,
             received_bytes: 0,
@@ -663,14 +665,22 @@ impl PlatformDriver {
         let id = transfer_id.to_owned();
         run_on_main(&self.app()?, move || {
             let pending = ENGINE_DOWNLOADS.with(|cell| {
-                cell.borrow().get(&id).and_then(|e| {
-                    e.download
-                        .as_ref()
-                        .map(|d| (d.clone(), e.temp_path.clone()))
-                })
-            });
+                let mut entries = cell.borrow_mut();
+                let e = entries
+                    .get_mut(&id)
+                    .ok_or_else(|| BrowserError::unavailable("engine-transfer-missing"))?;
+                if e.admitted {
+                    return Ok(None);
+                }
+                let d = e
+                    .download
+                    .clone()
+                    .ok_or_else(|| BrowserError::unavailable("engine-transfer-missing"))?;
+                e.admitted = true;
+                Ok::<_, BrowserError>(Some((d, e.temp_path.clone())))
+            })?;
             let Some((download, path)) = pending else {
-                return Err(BrowserError::unavailable("engine-transfer-missing"));
+                return Ok(());
             };
             // No user-chosen path and no overwrite of an unexpected artifact.
             download.set_allow_overwrite(false);

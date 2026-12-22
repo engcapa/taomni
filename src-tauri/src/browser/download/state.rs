@@ -165,6 +165,7 @@ pub(crate) struct OfferEntry {
 
 #[derive(Clone)]
 pub(crate) struct DecisionEntry {
+    pub route: Option<(String, String, u64)>,
     pub decision: DownloadDecision,
     pub owner_window: String,
     pub offer_id: String,

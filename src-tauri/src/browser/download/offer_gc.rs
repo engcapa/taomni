@@ -23,6 +23,32 @@ pub(crate) fn prune_expired(inner: &Arc<Inner>) -> Vec<String> {
     let now = now_ms();
     let (ids, expired_engines) = {
         let mut state = inner.lock_state();
+        // A task-bound route challenge has an independent lifetime and cannot
+        // survive expiry, record removal or transfer to another owner.
+        let stale: Vec<_> = state
+            .decisions
+            .iter()
+            .filter(|d| {
+                d.route.as_ref().is_some_and(|(_, _, until)| {
+                    *until <= now
+                        || !d
+                            .decision
+                            .task_id
+                            .as_deref()
+                            .and_then(|id| state.task(id))
+                            .is_some_and(|t| t.owner_window == d.owner_window)
+                })
+            })
+            .map(|d| (d.decision.decision_id.clone(), d.owner_window.clone()))
+            .collect();
+        if !stale.is_empty() {
+            state
+                .decisions
+                .retain(|d| !stale.iter().any(|(id, _)| *id == d.decision.decision_id));
+            for (id, owner) in stale {
+                inner.emit(removal_delta(None, Some(id)), Some(&owner));
+            }
+        }
         let mut expired = Vec::new();
         let mut remaining = Vec::new();
         for offer in state.offers.drain(..) {

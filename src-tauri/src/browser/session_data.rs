@@ -197,9 +197,9 @@ impl BrowserService {
         Self::ensure_owner(manager.owner_for_task(task_id), &ctx.window, "task-owner")?;
         match action {
             "pause" => manager.pause(task_id)?,
-            "resume" => manager.resume(task_id)?,
+            "resume" => manager.resume_at(task_id,inner.admit_network())?,
             "cancel" => manager.cancel(task_id)?,
-            "retry" => manager.retry(task_id)?,
+            "retry" => manager.retry_at(task_id,inner.admit_network())?,
             "removeRecord" => manager.remove_record(task_id)?,
             "cleanup" => manager.cleanup(task_id)?,
             _ => return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("download-action")),
@@ -248,7 +248,7 @@ impl BrowserService {
             return Err(stale("decision-owner"));
         }
         Self::ensure_owner(owner, &ctx.window, "decision-owner")?;
-        let outcome = manager.answer_with_outcome(decision_id, choice)?;
+        let outcome = manager.answer_at(decision_id, choice, Some(inner.admit_network()))?;
         let revision = inner.session.revision;
         Ok(BrowserApplyResult::with_result(
             revision,

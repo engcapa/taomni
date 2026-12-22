@@ -644,6 +644,11 @@ pub(super) fn mark_failed(download: &WKDownload, error: &objc2_foundation::NSErr
 }
 
 pub(super) fn engine_accept(id: &str) -> Result<(), crate::browser::model::BrowserError> {
+    if CAPTURES.with(|r| r.borrow().get(id).is_some_and(|e| e.destination.is_none())) {
+        // The same admitted original response can be imported again locally.
+        // Never release a second deferral or request the bytes again.
+        return Ok(());
+    }
     let result = CAPTURES.with(|captures| {
         captures
             .borrow_mut()
