@@ -102,6 +102,7 @@ TARGET_RECTS: dict[str, dict[str, tuple[int, int]]] = {
     "/new-window": {
         "same": (16, 66), "blank": (16, 110), "post": (16, 154), "timer": (16, 198),
         "script": (16, 242), "form": (16, 286), "external": (276, 66),
+        "protocol-direct": (276, 110), "protocol-compound": (276, 154),
     },
     "/site-choice": {"notification-choice": (16,66)},
     "/credential-navigation": {"credential-link": (16, 66)},
@@ -373,6 +374,8 @@ def page(path: str, origin: str, nonce: str) -> str:
                 _anchor("same", "/same-page", "Navigate here")
                 + _anchor("blank", "new-destination?order=1&next=2#part", "New tab", blank=True)
                 + _anchor("external", "mailto:qa@example.invalid", "Email", blank=True)
+                + _anchor("protocol-direct", "mailto:qa@example.invalid", "Desktop mail")
+                + _anchor("protocol-compound", "mailto:qa@example.invalid?subject=private-fixture", "Mail with subject")
             )
             extra = (
                 '<form action="/new-post" method="post" target="_blank">'
@@ -386,6 +389,7 @@ def page(path: str, origin: str, nonce: str) -> str:
             script = (
                 "document.cookie='qa_window=shared; path=/; SameSite=Lax';"
                 # WebView2 can suspend the opener while the host is deciding.
+                "document.querySelector('[data-testid=protocol-direct]').addEventListener('click',()=>{fetch('/protocol-direct-attempt',{cache:'no-store'}).catch(()=>{});});"
                 "document.getElementById('timer').onclick=()=>setTimeout(async()=>{"
                 "await fetch('/timer-attempt',{cache:'no-store'});window.open('/new-timer','_blank');},6000);"
                 "window.addEventListener('message',e=>{if(e.origin===location.origin && e.data==='authorized')"

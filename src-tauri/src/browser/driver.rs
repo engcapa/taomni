@@ -80,7 +80,7 @@ pub enum DriverEvent {
         request: String,
         origin: String,
         gesture: bool,
-        protocol: Option<String>,
+        protocol: Option<taomni_browser_routing::protocol::Details>,
     },
     #[cfg(windows)]
     PopupClosed {

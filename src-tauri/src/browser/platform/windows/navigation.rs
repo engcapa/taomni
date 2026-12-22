@@ -15,6 +15,7 @@ pub(super) fn handle_navigation_starting(
     tab: &str,
     sender: Option<ICoreWebView2>,
     args: Option<ICoreWebView2NavigationStartingEventArgs>,
+    protocol_guard:bool,
 ) {
     let (Some(sender), Some(args)) = (sender, args) else {
         return;
@@ -245,37 +246,14 @@ pub(super) fn handle_navigation_starting(
             super::popup::invalidate(&inner, tab);
         }
         NavigationVerdict::External { scheme } => {
-            let _ = unsafe { args.SetCancel(true) };
-            let admitted = navigation_id.and_then(|id| {
-                state::with_view(inner.id, tab, |entry| {
-                    let epoch = entry.runtime.view_epoch;
-                    if entry.webview.as_raw() != sender.as_raw()
-                        || entry.runtime.crashed
-                        || entry.runtime.document_guard.quarantined()
-                        || !entry
-                            .runtime
-                            .navigation
-                            .admit_start(epoch, id, Some(uri_key.clone()))
-                    {
-                        return None;
-                    }
-                    entry.runtime.pending_nav = None;
-                    entry.runtime.blocked_nav = true;
-                    Some(entry.runtime.view_epoch)
-                })
-                .flatten()
-            });
-            if let Some(epoch) = admitted {
-                if !is_redirect && !(user_initiated && super::popup::external(&inner, tab, &uri)) {
-                    inner.emit_view(
-                        epoch,
-                        DriverEvent::ExternalProtocol {
-                            tab_id: tab.to_string(),
-                            scheme,
-                        },
-                    );
-                }
-            }
+            // NavigationStarting lacks the initiating document. Only hand this
+            // request to a successfully installed, deny-first *original* OS
+            // launch handler. Do not replace the committed web document.
+            if protocol_guard && user_initiated && !is_redirect && navigation_id.is_some()
+                && super::view_guard::live_document_epoch(inner,tab,&sender).is_some()
+                && taomni_browser_routing::protocol::inspect(&uri,false).is_some() {return}
+            let _=unsafe{args.SetCancel(true)};
+            inner.emit_view(view_epoch,DriverEvent::ExternalProtocol{tab_id:tab.into(),scheme});
         }
         NavigationVerdict::Blocked { reason: _, kind } => {
             let _ = unsafe { args.SetCancel(true) };

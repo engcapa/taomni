@@ -14,6 +14,11 @@ use taomni_browser_routing::site_permissions::{Capability, Choice, Key};
 
 pub(super) struct Ticket {
     key: Key,
+    source: String,
+    external: Option<(
+        taomni_browser_routing::protocol::Details,
+        super::site_requests::Binding,
+    )>,
     window: String,
     lease: String,
     epoch: u64,
@@ -60,14 +65,14 @@ impl BrowserService {
         request: String,
         origin: String,
         gesture: bool,
-        protocol: Option<String>,
+        protocol: Option<taomni_browser_routing::protocol::Details>,
     ) {
         let Some(ctx) = context(inner, tab) else {
             return;
         };
         let cap = protocol
             .as_ref()
-            .map(|s| Capability::External(s.clone()))
+            .map(|s| Capability::External(s.scheme.clone()))
             .unwrap_or(Capability::Popup);
         let Ok(key) = Key::at(&origin, cap) else {
             return;
@@ -77,9 +82,23 @@ impl BrowserService {
         if inner.popup_tickets.len() >= 32 {
             return;
         }
+        let external = if let Some(details) = protocol.as_ref() {
+            if !gesture {
+                return;
+            }
+            let Ok(binding) = super::site_requests::live(inner, &ctx.window, tab, &key.origin)
+            else {
+                return;
+            };
+            Some((details.clone(), binding))
+        } else {
+            None
+        };
         let default = self.site_decision(inner, &key);
         let ticket = Ticket {
             key,
+            source: tab.into(),
+            external,
             window: ctx.window.clone(),
             lease: ctx.lease_id.clone(),
             epoch: ctx.epoch,
@@ -91,14 +110,22 @@ impl BrowserService {
         inner.popup_tickets.insert(request.clone(), ticket);
         // Protocol launches require their own confirmation. Even an
         // affirmative popup rule never authorizes invoking another program.
-        if let Some(scheme) = protocol {
+        if let Some(details) = protocol {
+            if matches!(default, Ok(Some(false)) | Err(_)) {
+                let _ = self.answer_popup(inner, &ctx, tab, request, "deny");
+                return;
+            }
+            if details.can_remember && matches!(default, Ok(Some(true))) {
+                let _ = self.answer_popup(inner, &ctx, tab, request, "once");
+                return;
+            }
             self.push_notice(
                 inner,
                 &ctx.window,
                 Some(tab),
                 "external-protocol",
                 Some(&request),
-                Some(&format!("protocol:{scheme}")),
+                Some(&format!("protocol:review:{}", details.scheme)),
                 Some(&origin),
             );
             return;
@@ -135,6 +162,35 @@ impl BrowserService {
         }
     }
 
+    pub(super) fn protocol_details(
+        &self,
+        i: &Inner,
+        ctx: &ActionCtx,
+        tab: &str,
+        req: &str,
+        reveal: bool,
+    ) -> Result<BrowserApplyResult, BrowserError> {
+        let t = i
+            .popup_tickets
+            .get(req)
+            .ok_or_else(|| BrowserError::stale_owner("protocol-details"))?;
+        let (d, b) = t
+            .external
+            .as_ref()
+            .ok_or_else(|| policy("protocol-details"))?;
+        if t.source != tab
+            || t.lease != ctx.lease_id
+            || t.expires <= Instant::now()
+            || &super::site_requests::live(i, &ctx.window, tab, &t.key.origin)? != b
+        {
+            return Err(BrowserError::stale_owner("protocol-details"));
+        }
+        let mut value = serde_json::json!({"scheme":d.scheme,"application":d.application,"canRemember":d.can_remember});
+        if reveal {
+            value["target"] = serde_json::json!(d.target)
+        }
+        Ok(BrowserApplyResult::with_result(i.session.revision, value))
+    }
     pub(super) fn answer_popup(
         self: &Arc<Self>,
         inner: &mut Inner,
@@ -157,7 +213,8 @@ impl BrowserService {
             .popup_tickets
             .get(&request)
             .filter(|t| {
-                t.window == ctx.window
+                t.source == source
+                    && t.window == ctx.window
                     && t.lease == ctx.lease_id
                     && t.epoch == ctx.epoch
                     && t.generation == inner.generation
@@ -166,10 +223,17 @@ impl BrowserService {
                     && t.expires > Instant::now()
             })
             .ok_or_else(|| BrowserError::stale_owner("popup-choice"))?;
-        if ticket.key.capability != Capability::Popup
-            && !matches!(choice, Choice::AllowOnce | Choice::Deny)
-        {
-            return Err(policy("protocol-duration"));
+        if let Some((d, b)) = &ticket.external {
+            if &super::site_requests::live(inner, &ctx.window, source, &ticket.key.origin)? != b {
+                return Err(BrowserError::stale_owner("protocol-choice"));
+            }
+            if !matches!(
+                choice,
+                Choice::Deny | Choice::AllowOnce | Choice::AlwaysDeny
+            ) && !(d.can_remember && choice == Choice::AlwaysAllow)
+            {
+                return Err(policy("protocol-duration"));
+            }
         }
         let key = ticket.key.clone();
         inner.popup_tickets.remove(&request);

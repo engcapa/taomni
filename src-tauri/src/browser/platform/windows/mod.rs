@@ -24,6 +24,7 @@ mod handlers;
 mod navigation;
 mod ops;
 mod popup;
+mod protocol;
 mod popup_probe;
 mod state;
 mod site_permissions;

@@ -34,7 +34,10 @@ impl Drop for Deferred {
 
 enum Action {
     Window(Deferred),
-    External(String),
+    // Legacy NewWindowRequested can establish its original frame, but has
+    // no native external-launch deferral: never eligible for remembered allow.
+    ExternalOnce { uri: String, initiating: String },
+    Launch(super::protocol::Launch),
 }
 
 struct Pending {
@@ -45,6 +48,7 @@ struct Pending {
     epoch: u64,
     route: String,
     origin: String,
+    protocol: Option<taomni_browser_routing::protocol::Details>,
     expires: Instant,
     action: Action,
 }
@@ -119,8 +123,28 @@ fn offer(inner: &Arc<PlatformInner>, tab: &str, action: Action, gesture: bool) -
             }
             None
         }
-        Action::External(uri) => Some(uri.split_once(':').unwrap().0.to_ascii_lowercase()),
+        Action::ExternalOnce { uri, initiating } => {
+            if !gesture || initiating != &top {
+                return false;
+            }
+            match super::protocol::details(uri, false) {
+                Some(d) => Some(d),
+                None => return false,
+            }
+        }
+        Action::Launch(launch) => {
+            if !gesture || launch.initiating != top {
+                return false;
+            }
+            match super::protocol::details(&launch.uri, true) {
+                Some(d) => Some(d),
+                None => return false,
+            }
+        }
     };
+    if REQUESTS.with(|all| all.borrow().len() >= 64) {
+        return false;
+    }
     let request = crate::browser::session::new_id("popup");
     let pending = Pending {
         driver: inner.id,
@@ -130,6 +154,7 @@ fn offer(inner: &Arc<PlatformInner>, tab: &str, action: Action, gesture: bool) -
         epoch: view_epoch,
         route,
         origin: top.clone(),
+        protocol: protocol.clone(),
         expires: Instant::now() + TIMEOUT,
         action,
     };
@@ -213,22 +238,15 @@ pub(super) fn observe_first_document(
 }
 
 fn allowed_external(uri: &str) -> bool {
-    uri.len() <= 4096
-        && !uri
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '"' | '\\' | ' '))
-        && url::Url::parse(uri).is_ok_and(|url| {
-            matches!(
-                url.scheme(),
-                "mailto" | "tel" | "zoommtg" | "weixin" | "dingtalk" | "vscode"
-            )
-        })
+    taomni_browser_routing::protocol::inspect(uri, false).is_some()
 }
-
-pub(super) fn external(inner: &Arc<PlatformInner>, tab: &str, uri: &str) -> bool {
-    allowed_external(uri) && offer(inner, tab, Action::External(uri.into()), true)
+pub(super) fn launch(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    launch: super::protocol::Launch,
+) -> bool {
+    offer(inner, tab, Action::Launch(launch), true)
 }
-
 pub(super) fn attach(
     webview: &ICoreWebView2,
     inner: &Arc<PlatformInner>,
@@ -257,7 +275,25 @@ pub(super) fn attach(
                         NavigationVerdict::Allow => decide::validate_target_url(&uri).is_ok(),
                         NavigationVerdict::AllowBlank => uri == "about:blank" && gesture,
                         NavigationVerdict::External { scheme } => {
-                            if !gesture || !external(&inner, &tab, &uri) {
+                            let frame = args
+                                .cast::<ICoreWebView2NewWindowRequestedEventArgs3>()
+                                .and_then(|a| a.OriginalSourceFrameInfo())
+                                .ok()
+                                .and_then(|f| origin(&take_uri(|p| f.Source(p))));
+                            if !gesture
+                                || !allowed_external(&uri)
+                                || !frame.is_some_and(|initiating| {
+                                    offer(
+                                        &inner,
+                                        &tab,
+                                        Action::ExternalOnce {
+                                            uri: uri.clone(),
+                                            initiating,
+                                        },
+                                        true,
+                                    )
+                                })
+                            {
                                 inner.emit_view(
                                     view_epoch,
                                     DriverEvent::ExternalProtocol {
@@ -305,6 +341,7 @@ impl Pending {
             && state::with_view(inner.id, &self.source, |v| {
                 v.webview == self.webview
                     && v.window_label == label
+                    && origin(&view::current_uri(&v.webview)).as_ref() == Some(&self.origin)
                     && v.runtime.document == self.document
                     && !v.runtime.crashed
                     && !v.runtime.document_guard.quarantined()
@@ -339,8 +376,30 @@ impl PlatformDriver {
             if !allow {
                 return Ok(None);
             }
+            if let Some(known) = pending
+                .protocol
+                .as_ref()
+                .and_then(|d| d.application.as_ref())
+            {
+                let uri = match &pending.action {
+                    Action::ExternalOnce { uri, .. } => uri,
+                    Action::Launch(op) => &op.uri,
+                    _ => return Err(stale()),
+                };
+                if super::protocol::details(uri, false)
+                    .and_then(|d| d.application)
+                    .as_ref()
+                    != Some(known)
+                {
+                    return Err(stale());
+                }
+            }
             match &pending.action {
-                Action::External(uri) => {
+                Action::Launch(op) => {
+                    op.allow()?;
+                    Ok(None)
+                }
+                Action::ExternalOnce { uri, .. } => {
                     use windows::Win32::UI::{
                         Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL,
                     };

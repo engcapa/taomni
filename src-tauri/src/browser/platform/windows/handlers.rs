@@ -62,6 +62,7 @@ pub(super) fn attach_handlers(
     tab: &str,
 ) -> Result<(), BrowserError> {
     let mut token: i64 = 0;
+    let protocol_guard=super::protocol::attach(webview,inner,tab);
 
     // --- Main-frame navigation admission ---------------------------------
     {
@@ -71,7 +72,7 @@ pub(super) fn attach_handlers(
             webview
                 .add_NavigationStarting(
                     &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
-                        super::navigation::handle_navigation_starting(&inner, &tab, sender, args);
+                        super::navigation::handle_navigation_starting(&inner, &tab, sender, args,protocol_guard);
                         Ok(())
                     })),
                     &mut token,

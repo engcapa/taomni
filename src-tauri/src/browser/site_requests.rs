@@ -12,7 +12,7 @@ use std::{
 };
 use taomni_browser_routing::site_permissions::{Capability, Choice, Key};
 #[derive(Clone, Debug, PartialEq)]
-struct Binding {
+pub(super) struct Binding {
     window: String,
     tab: String,
     nav: u64,
@@ -38,7 +38,7 @@ pub(crate) struct Requests {
 fn denied() -> BrowserError {
     BrowserError::stale_owner("site-permission-request")
 }
-fn live(i: &Inner, window: &str, tab: &str, origin: &str) -> Result<Binding, BrowserError> {
+pub(super) fn live(i: &Inner, window: &str, tab: &str, origin: &str) -> Result<Binding, BrowserError> {
     if i.down || i.exiting || i.site_clear_pending {
         return Err(denied());
     }

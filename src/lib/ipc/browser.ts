@@ -452,6 +452,7 @@ export type BrowserLibraryOperation =
 
 export type BrowserAction =
   | { type: "permission.answer"; tabId:string;request:string;choice:"allow-once"|"allow-session"|"always-allow"|"deny"|"always-deny" }
+  | { type:"protocol.details";tabId:string;request:string;reveal:boolean }
   | { type: "popup.answer"; tabId: string; request: string; decision: "once" | "session" | "always" | "deny" | "always-deny" }
   | { type: "create"; url?: string; active?: boolean; pinned?: boolean; background?: boolean }
   | { type: "select"; tabId: string }

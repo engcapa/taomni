@@ -112,6 +112,8 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       if (browserQa.focus.length > 128) browserQa.focus.shift();
       return { accepted: true, revision: state.revision };
     }
+    case "protocol.details":
+      throw browserError("UNSUPPORTED",false,"original-protocol-request");
     case "permission.answer":
       // Preview cannot attest an original OS device/permission operation.
       // Do not manufacture successes for renderer-supplied tokens.

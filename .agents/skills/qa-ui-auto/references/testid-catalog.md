@@ -226,6 +226,11 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="browser-protocol-application"]` — display — F-BROWSER-1.browser-protocol-application
+- `[data-testid="browser-protocol-details"]` — interactive — F-BROWSER-1.browser-protocol-details
+- `[data-testid="browser-protocol-target"]` — display — F-BROWSER-1.browser-protocol-target
+- `[data-testid="browser-protocol-remember"]` — interactive — F-BROWSER-1.browser-protocol-remember
+- `[data-testid="browser-protocol-deny-always"]` — interactive — F-BROWSER-1.browser-protocol-deny-always
 - `[data-testid="browser-proxy-mode-manual"]` — interactive — F-BROWSER-1.browser-proxy-mode-manual
 - `[data-testid="browser-proxy-password"]` — interactive — F-BROWSER-1.browser-proxy-password
 - `[data-testid="browser-proxy-password"]:placeholder-shown` — display — F-BROWSER-1.browser-proxy-password-empty

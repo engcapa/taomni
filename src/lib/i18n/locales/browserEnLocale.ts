@@ -1,3 +1,4 @@
+import {browserLinks,protocolLabels} from "./browserEnLinks";
 /**
  * English browser, local-HTML, settings and link-menu strings.
  * Shapes must stay identical in `browserZhCNLocale.ts`.
@@ -412,6 +413,7 @@ export const browserEn = {
     popupDeny: "Block",
     protocolOpen: "Open app",
     popupAsk: "Allow a pop-up from {origin}?",
+    ...protocolLabels,
     protocolAsk: "Allow {origin} to open the external app for {scheme}?",
     popupSites: "Sites allowed to open pop-ups",
     popupDescription: "These sites can open pop-ups without a click. Removing a site restores the default block.",
@@ -684,24 +686,7 @@ export const browserEn = {
     dataClearRestoreConfirmTitle: "Clear the restore list?",
     dataClearSiteDataWarning: "This signs you out of websites and can interrupt open pages or downloads. It cannot be undone.",
   },
-  links: {
-    openInternal: "Open in built-in browser",
-    openSystem: "Open in system browser",
-    copyLink: "Copy link",
-    copied: "Link copied",
-    copyFailed: "Could not copy the link.",
-    default: "Default",
-    openFailed: "Could not open the link.",
-    retry: "Retry",
-    invalidUrl: "This link is not a valid web address.",
-    preferencesFailed: "Could not read the link opening preference.",
-    internalFailed: "Could not open the link in the built-in browser.",
-    systemFailed: "Could not open the link in the system browser.",
-    systemNetworkHint: "The system browser uses its own network and sign-in state.",
-    sourceChanged: "The link is no longer available.",
-    defaultInternal: "Built-in browser (default)",
-    defaultSystem: "System browser (default)",
-  },
+  ...browserLinks,
   html: {
     preview: "Preview",
     sourceSplit: "Source split",

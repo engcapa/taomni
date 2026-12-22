@@ -83,3 +83,22 @@ it("answers only the original capability and preference shown by the current for
 it("hides a device prompt when the initiating tab is no longer active",()=>{
  show("site-permission:notifications");expect(screen.queryByRole("status")).toBeNull();expect(apply).not.toHaveBeenCalled();
 });
+
+it("reveals only the original request's masked destination on demand and keeps protocol grants separate",async()=>{
+ const snapshot=useBrowserStore.getState().snapshot!;useBrowserStore.setState({snapshot:{...snapshot,group:{...snapshot.group,activeTabId:"source"}}});
+ apply.mockImplementation(async a=>a.type==="protocol.details"?{accepted:true,result:{scheme:"mailto",application:"QA Mail",canRemember:true,...(a.reveal?{target:"mailto:qa@example.invalid"}:{})}}:{accepted:true});
+ show("protocol:review:mailto");
+ expect(await screen.findByText(/QA Mail/)).toBeVisible();expect(screen.queryByText("mailto:qa@example.invalid")).toBeNull();
+ expect(screen.queryByTestId("browser-popup-always")).toBeNull();
+ fireEvent.click(screen.getByTestId("browser-protocol-details"));
+ expect(await screen.findByTestId("browser-protocol-target")).toHaveTextContent("mailto:qa@example.invalid");
+ fireEvent.click(screen.getByTestId("browser-protocol-remember"));await waitFor(()=>expect(screen.queryByRole("status")).toBeNull());
+ expect(apply.mock.calls.map(([a])=>a)).toEqual([{type:"protocol.details",tabId:"source",request:"request",reveal:false},{type:"protocol.details",tabId:"source",request:"request",reveal:true},{type:"popup.answer",tabId:"source",request:"request",decision:"always"}]);
+});
+it("does not offer persistent allow for an unverifiable or compound destination",async()=>{
+ const snap=useBrowserStore.getState().snapshot!;useBrowserStore.setState({snapshot:{...snap,group:{...snap.group,activeTabId:"source"}}});
+ apply.mockResolvedValue({accepted:true,result:{scheme:"vscode",application:null,canRemember:false}});show("protocol:review:vscode");
+ await waitFor(()=>expect(screen.getByTestId("browser-protocol-details")).toBeEnabled());expect(screen.queryByTestId("browser-protocol-remember")).toBeNull();
+ expect(screen.getByTestId("browser-protocol-application")).toHaveTextContent("not identified");fireEvent.click(screen.getByTestId("browser-protocol-deny-always"));
+ await waitFor(()=>expect(screen.queryByRole("status")).toBeNull());expect(apply.mock.calls.at(-1)?.[0]).toEqual({type:"popup.answer",tabId:"source",request:"request",decision:"always-deny"});
+});

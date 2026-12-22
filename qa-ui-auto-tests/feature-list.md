@@ -21516,6 +21516,21 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: browser-protocol-application
+    selector: '[data-testid="browser-protocol-application"]'
+    kind: display
+  - id: browser-protocol-details
+    selector: '[data-testid="browser-protocol-details"]'
+    kind: interactive
+  - id: browser-protocol-target
+    selector: '[data-testid="browser-protocol-target"]'
+    kind: display
+  - id: browser-protocol-remember
+    selector: '[data-testid="browser-protocol-remember"]'
+    kind: interactive
+  - id: browser-protocol-deny-always
+    selector: '[data-testid="browser-protocol-deny-always"]'
+    kind: interactive
   - id: browser-proxy-mode-manual
     selector: '[data-testid="browser-proxy-mode-manual"]'
     kind: interactive
@@ -22858,6 +22873,8 @@ controls:
 TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identity/` 建立 `BrowserContext`、`IdentitySummary`、`BrowserBinding`、`CapabilityState`、`AccessDecision` 契约与目录修订；`browser_identity_list`、`browser_identity_apply`、`browser_identity_activate`、`browser_decision_resolve` 及仅投递目录修订号的 `browser://identity-change` 由 Core 与 browser stub 同步实现。按身份分区的存储骨架位于 `<data>/browser/identities/`，旧 `browser/private` 与 `browser/sites/<generation>` 不迁移、不改写、不删除。P0 不提供身份管理 UI；`TC-BROWSER-023/024/025` 记录空白/旧环境默认身份与目录契约、切换延迟/失败与原窗口保持、决策解析/能力状态及跨窗租约事件边界，三端差异由 native 托管运行与人工检查补充证据，本次未执行。
 
 TC-BROWSER-008 also checks that local HTML distinguishes declared assets from a project directory and does not present the embedded WebView as verified offline.
+
+TC-BROWSER-062 checks the original WebView2 external launch, masked target and remembered deny/revoke without opening a real application. Native platform handler registration and positive, user-approved launch still require Windows evidence.
 
 TC-BROWSER-061 exercises the real browser proxy editor using only a synthetic username: save, reopen, check configured status without the original value, and cancel without changing the credential. Native Vault, session mapping and route evidence are separate.
 

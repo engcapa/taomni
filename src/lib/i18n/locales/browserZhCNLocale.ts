@@ -1,3 +1,4 @@
+import {browserLinks,protocolLabels} from "./browserZhCNLinks";
 /**
  * Simplified Chinese browser resources. Mirrors `browserEnLocale.ts`.
  */
@@ -413,6 +414,7 @@ export const browserZhCN: BrowserLocaleShape = {
     popupDeny: "阻止",
     protocolOpen: "打开应用",
     popupAsk: "允许 {origin} 打开弹窗吗？",
+    ...protocolLabels,
     protocolAsk: "允许 {origin} 打开处理 {scheme} 的外部应用吗？",
     popupSites: "允许弹窗的网站",
     popupDescription: "这些网站可以在没有点击时打开弹窗。移除后将恢复默认拦截。",
@@ -685,24 +687,7 @@ export const browserZhCN: BrowserLocaleShape = {
     dataClearRestoreConfirmTitle: "清除恢复列表？",
     dataClearSiteDataWarning: "此操作会退出网站登录，并可能中断已打开的页面或下载，且无法撤销。",
   },
-  links: {
-    openInternal: "在内置浏览器打开",
-    openSystem: "在系统浏览器打开",
-    copyLink: "复制链接",
-    copied: "已复制链接",
-    copyFailed: "复制链接失败。",
-    default: "默认",
-    openFailed: "无法打开链接。",
-    retry: "重试",
-    invalidUrl: "该链接不是有效的网页地址。",
-    preferencesFailed: "无法读取网页链接打开方式。",
-    internalFailed: "无法在内置浏览器中打开链接。",
-    systemFailed: "无法在系统浏览器中打开链接。",
-    systemNetworkHint: "系统浏览器使用其自身的网络与登录状态。",
-    sourceChanged: "链接已失效。",
-    defaultInternal: "内置浏览器（默认）",
-    defaultSystem: "系统浏览器（默认）",
-  },
+  ...browserLinks,
   html: {
     preview: "预览",
     sourceSplit: "源码分栏",
