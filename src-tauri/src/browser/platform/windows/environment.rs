@@ -83,7 +83,7 @@ pub(super) fn create_environment(
     expected_key: &str,
 ) -> Result<ICoreWebView2Environment, BrowserError> {
     let route = inner.route_snapshot()?;
-    if route.key != expected_key {
+    if route.installation != expected_key {
         return Err(proxy_failed("route-changed"));
     }
     let sites = SitePaths::for_profile(&inner.paths);

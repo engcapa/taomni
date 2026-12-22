@@ -67,6 +67,7 @@ struct RouteRuntime {
 
 pub(super) struct RouteSnapshot {
     pub proxy: Option<Endpoint>,
+    pub installation: String,
     pub key: String,
     token: Option<ProxyToken>,
 }
@@ -74,6 +75,7 @@ impl RouteSnapshot {
     fn for_lease(lease: &Lease) -> Self {
         Self {
             proxy: lease.endpoint.clone(),
+            installation: lease.installation_key(),
             key: lease.key.clone(),
             token: lease.local().map(|(_, t)| t.clone()),
         }

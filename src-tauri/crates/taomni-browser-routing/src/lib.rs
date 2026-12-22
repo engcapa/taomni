@@ -4,6 +4,7 @@ pub mod change_review;
 pub mod module_grants;
 pub mod portable;
 pub mod portable_mapping;
+pub mod proxy_challenge;
 pub mod proxy_endpoint;
 pub mod startup;
 use serde::{Deserialize, Serialize};

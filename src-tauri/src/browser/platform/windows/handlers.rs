@@ -70,6 +70,7 @@ pub(super) fn attach_handlers(
     tab: &str,
 ) -> Result<(), BrowserError> {
     let mut token: i64 = 0;
+    super::authentication::attach(webview, inner, tab)?;
     let protocol_guard = super::protocol::attach(webview, inner, tab);
 
     // --- Main-frame navigation admission ---------------------------------

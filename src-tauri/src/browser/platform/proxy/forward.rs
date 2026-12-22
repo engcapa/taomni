@@ -3,8 +3,8 @@
 
 use super::upstream::{connect_upstream, http_open_tunnel, socks5_open_tunnel};
 use super::{
-    AUTH_REALM, CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, ProxyToken, UpstreamKind,
-    UpstreamProxy, basic_header,
+    CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, ProxyToken, UpstreamKind, UpstreamProxy,
+    basic_header,
 };
 use crate::browser::policy;
 use std::sync::Arc;
@@ -26,14 +26,11 @@ async fn respond(stream: &mut TcpStream, status: &str, extra: &[(&str, &str)]) {
     let _ = stream.shutdown().await;
 }
 
-async fn respond_407(stream: &mut TcpStream) {
+async fn respond_407(stream: &mut TcpStream, realm: &str) {
     respond(
         stream,
         "407 Proxy Authentication Required",
-        &[(
-            "Proxy-Authenticate",
-            &format!("Basic realm=\"{AUTH_REALM}\""),
-        )],
+        &[("Proxy-Authenticate", &format!("Basic realm=\"{realm}\""))],
     )
     .await;
 }
@@ -247,7 +244,7 @@ pub(super) async fn handle_client(
         .as_deref()
         .is_some_and(|value| token.matches_basic(value));
     if !authorized {
-        respond_407(&mut client).await;
+        respond_407(&mut client, &token.realm).await;
         return Ok(());
     }
 

@@ -25,26 +25,41 @@ fn proxy_route(
 
 #[test]
 fn direct_route_builds_no_proxy_and_proxy_route_uses_upstream_endpoint() {
-    let direct = build_route(&ResolvedEgress::direct(EgressMode::None)).unwrap();
-    assert!(direct.1.is_none());
-    let built = build_route(&proxy_route("http", "127.0.0.1", 9, "", "", "v1")).unwrap();
-    assert_eq!(built.1.as_deref(), Some("http://127.0.0.1:9"));
-    let socks = build_route(&proxy_route("socks5", "127.0.0.1", 1080, "", "", "v2")).unwrap();
-    assert_eq!(socks.1.as_deref(), Some("socks5://127.0.0.1:1080"));
+    let direct = native_proxy::plan(&ResolvedEgress::direct(EgressMode::None)).unwrap();
+    assert!(direct.endpoint.is_none());
+    let built = native_proxy::plan(&proxy_route("http", "127.0.0.1", 9, "", "", "v1")).unwrap();
+    assert_eq!(built.endpoint.unwrap().url(), "http://127.0.0.1:9");
+    let socks =
+        native_proxy::plan(&proxy_route("socks5", "127.0.0.1", 1080, "", "", "v2")).unwrap();
+    assert_eq!(socks.endpoint.unwrap().url(), "socks5://127.0.0.1:1080");
 }
 
 #[test]
-fn credentialed_proxy_is_rejected_without_direct_fallback() {
-    let route = proxy_route("http", "127.0.0.1", 8080, "u", "p", "v3");
-    let error = build_route(&route).unwrap_err();
-    assert_eq!(error.code, ErrorCode::ProxyFailed);
-    assert_eq!(error.detail_id.as_deref(), Some("proxy-auth"));
+fn authenticated_upstream_never_enters_chromium_arguments_and_cannot_become_direct() {
+    let route = proxy_route(
+        "http",
+        "127.0.0.1",
+        8080,
+        "fixture-user",
+        "fixture-value",
+        "v3",
+    );
+    let lease = Lease::prepare(native_proxy::plan(&route).unwrap(), &route).unwrap();
+    let (listener, _) = lease.local().unwrap();
+    assert_eq!(
+        lease.endpoint.as_ref().unwrap().url(),
+        format!("http://{listener}")
+    );
+    let args =
+        super::super::windows_options::browser_arguments(Some(&lease.endpoint.unwrap().url()));
+    assert!(args.contains("--proxy-server=http://127.0.0.1:"));
+    assert!(!args.contains("fixture-") && !args.contains("--no-proxy-server"));
 }
 
 #[test]
 fn unknown_proxy_kind_is_rejected() {
     let route = proxy_route("ftp", "127.0.0.1", 21, "", "", "v4");
-    let error = build_route(&route).unwrap_err();
+    let error = native_proxy::plan(&route).unwrap_err();
     assert_eq!(error.code, ErrorCode::ProxyFailed);
 }
 

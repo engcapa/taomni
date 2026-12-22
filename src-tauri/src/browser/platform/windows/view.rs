@@ -449,21 +449,23 @@ pub(super) fn ensure_view_main(
 
     // Ensure the environment matches the current route and no stale views of
     // this driver survive an environment swap.
-    let route_key = inner.route_key()?;
+    let snapshot = inner.route_snapshot()?;
+    let route_key = snapshot.key;
+    let installation = snapshot.installation;
     let env = match state::env_get(inner.id) {
-        Some((env, key)) if key == route_key => env,
+        Some((env, key)) if key == installation => env,
         Some(_) => {
             if !state::view_tabs(inner.id).is_empty() {
                 return Err(proxy_failed("route-restart-required"));
             }
             state::drop_env(inner.id);
-            let env = super::environment::create_environment(inner, &route_key)?;
-            state::env_set(inner.id, env.clone(), route_key.clone());
+            let env = super::environment::create_environment(inner, &installation)?;
+            state::env_set(inner.id, env.clone(), installation.clone());
             env
         }
         None => {
-            let env = super::environment::create_environment(inner, &route_key)?;
-            state::env_set(inner.id, env.clone(), route_key.clone());
+            let env = super::environment::create_environment(inner, &installation)?;
+            state::env_set(inner.id, env.clone(), installation.clone());
             env
         }
     };

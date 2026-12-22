@@ -161,7 +161,12 @@ fn http_upstream_connect_challenges_token_then_sends_basic_auth() {
         .unwrap();
     let (challenge, _) = read_head_blocking(&mut unauthenticated);
     assert_eq!(status_code(&challenge), "407");
-    assert!(challenge.contains("Proxy-Authenticate: Basic realm=\"taomni-browser\""));
+    assert!(challenge.contains(&format!(
+        "Proxy-Authenticate: Basic realm=\"{}\"",
+        forwarder.token().realm
+    )));
+    assert!(!challenge.contains(&forwarder.token().username));
+    assert!(!challenge.contains(&forwarder.token().password));
 
     // WebKit retries with the token; the forwarder adds upstream auth.
     let mut client = connect_blocking(forwarder.addr());

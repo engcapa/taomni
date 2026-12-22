@@ -52,12 +52,6 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-/// Realm advertised by the forwarder's 407 challenge. The WebKit `authenticate`
-/// handler only supplies the forwarder token for proxy challenges that carry
-/// this realm; upstream proxy or site challenges with another realm are
-/// cancelled and reported to Core.
-pub const AUTH_REALM: &str = "taomni-browser";
-
 const MAX_HEAD_BYTES: usize = 64 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HEAD_TIMEOUT: Duration = Duration::from_secs(20);
@@ -72,6 +66,8 @@ fn proxy_failed(detail: &str) -> BrowserError {
 /// In-memory credentials WebKit presents to the forwarder. Random per route.
 #[derive(Clone, zeroize::ZeroizeOnDrop)]
 pub struct ProxyToken {
+    /// Public challenge nonce, independent from both random credentials.
+    pub realm: String,
     pub username: String,
     pub password: String,
 }
@@ -85,6 +81,11 @@ impl std::fmt::Debug for ProxyToken {
 impl ProxyToken {
     pub fn generate() -> Self {
         Self {
+            realm: format!(
+                "{}{}",
+                taomni_browser_routing::proxy_challenge::RELAY_REALM_PREFIX,
+                uuid::Uuid::new_v4().simple()
+            ),
             username: uuid::Uuid::new_v4().simple().to_string(),
             password: uuid::Uuid::new_v4().simple().to_string(),
         }

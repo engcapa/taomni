@@ -636,3 +636,7 @@ verification:
   - check: "On macOS 14 or later, select first the disposable authenticated HTTP proxy and then the SOCKS5 proxy in Browser Settings. Load the fixture, rotate the test identity's proxy and revoke the old route. Only the current proxy's anonymous request counter advances. A bad disposable password shows a trusted failure; neither the origin direct counter nor system proxy counter advances. Open the fixture's site sign-in and cancel without typing any credential. Older macOS reports routes unavailable."
     method: manual
     reason: "A loopback lease and Network.framework configuration can be unit checked without claiming a macOS store, actual proxy authentication, store reconfiguration or process egress was observed."
+
+  - check: "On Windows, use the browser settings to load the controlled page first with the authenticated HTTP fixture and then with the authenticated SOCKS5 fixture. Rotate while a tab exists, reopen and explicitly retry. Check only the selected proxy's request counters, no direct origin/system-proxy fallback, and that an unrelated site sign-in remains cancellable. An engine without the required native authentication event must show the route failure before navigation."
+    method: manual
+    reason: "A physical WebView2 sender, its actual proxy URI and independently generated listener realm are required. Unit decisions do not prove a COM callback, browser-process argument, proxy history or OS sign-in behavior on a Windows machine."

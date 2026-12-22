@@ -18,6 +18,7 @@
 //!   route is applied (`route-unset`) or while blocked (`network-blocked`).
 
 mod admission;
+mod authentication;
 mod dispatch;
 mod downloads;
 mod environment;
@@ -35,7 +36,7 @@ mod view;
 mod view_guard;
 
 use super::decide::{WindowLayout, clamp_zoom};
-use super::proxy::{UpstreamKind, UpstreamProxy};
+use super::native_proxy::{self, Lease};
 use super::site::SitePaths;
 use crate::browser::driver::{
     DriverEvent, DriverSink, LeaveProbeOutcome, LeaveProtection, ViewSpec,
@@ -70,16 +71,13 @@ fn not_found(detail: &str) -> BrowserError {
 
 #[derive(Default)]
 struct RouteRuntime {
-    configured: bool,
-    /// Chromium proxy argument value (`http://host:port` / `socks5://host:port`)
-    /// or `None` for explicit direct mode.
-    proxy_url: Option<String>,
-    key: String,
+    lease: Option<Lease>,
 }
-
 pub(super) struct RouteSnapshot {
     pub proxy_url: Option<String>,
+    pub installation: String,
     pub key: String,
+    authenticated: bool,
 }
 
 #[derive(Default)]
@@ -130,14 +128,14 @@ impl PlatformInner {
     pub(super) fn route_configured(&self) -> bool {
         self.route
             .lock()
-            .map(|route| route.configured)
+            .map(|route| route.lease.is_some())
             .unwrap_or(false)
     }
 
     pub(super) fn route_is_proxy(&self) -> bool {
         self.route
             .lock()
-            .map(|route| route.proxy_url.is_some())
+            .map(|route| route.lease.as_ref().is_some_and(|l| l.endpoint.is_some()))
             .unwrap_or(false)
     }
 
@@ -147,12 +145,15 @@ impl PlatformInner {
 
     pub(super) fn route_snapshot(&self) -> Result<RouteSnapshot, BrowserError> {
         let route = self.route.lock().map_err(|_| proxy_failed("route"))?;
-        if !route.configured {
-            return Err(proxy_failed("route-unset"));
-        }
+        let lease = route
+            .lease
+            .as_ref()
+            .ok_or_else(|| proxy_failed("route-unset"))?;
         Ok(RouteSnapshot {
-            proxy_url: route.proxy_url.clone(),
-            key: route.key.clone(),
+            proxy_url: lease.endpoint.as_ref().map(|e| e.url()),
+            key: lease.key.clone(),
+            installation: lease.installation_key(),
+            authenticated: lease.local().is_some(),
         })
     }
 
@@ -180,30 +181,6 @@ impl PlatformInner {
 #[derive(Clone)]
 pub struct PlatformDriver {
     inner: Arc<PlatformInner>,
-}
-
-fn build_route(route: &ResolvedEgress) -> Result<(String, Option<String>), BrowserError> {
-    let scope = if route.is_direct() { "direct" } else { "proxy" };
-    let key = format!("{scope}:{}", route.version);
-    if route.is_direct() {
-        return Ok((key, None));
-    }
-    let upstream =
-        UpstreamProxy::from_resolved(route)?.ok_or_else(|| proxy_failed("proxy-route"))?;
-    if !upstream.username.is_empty() || !upstream.password.is_empty() {
-        // WebView2 exposes no supported proxy-auth hook for fixed environment
-        // arguments; reject fail-closed instead of losing credentials or
-        // bypassing the proxy.
-        return Err(proxy_failed("proxy-auth"));
-    }
-    let scheme = match upstream.kind {
-        UpstreamKind::Http => "http",
-        UpstreamKind::Socks5 => "socks5",
-    };
-    Ok((
-        key,
-        Some(format!("{scheme}://{}:{}", upstream.host, upstream.port)),
-    ))
 }
 
 impl PlatformDriver {
@@ -249,11 +226,6 @@ impl PlatformDriver {
         }
         let find_supported = environment::supports_find(&inner.engine);
         let mut limitations = vec![
-            CapabilityLimitation {
-                capability: "proxy-auth".into(),
-                code: "UNSUPPORTED".into(),
-                detail_id: "windows-proxy-auth-unavailable".into(),
-            },
             CapabilityLimitation {
                 capability: "leave-probe".into(),
                 code: "UNSUPPORTED".into(),
@@ -321,11 +293,12 @@ impl PlatformDriver {
     }
 
     pub fn set_proxy(&self, route: ResolvedEgress) -> Result<(), BrowserError> {
-        let (key, proxy_url) = build_route(&route)?;
+        let plan = native_proxy::plan(&route)?;
+        let key = &plan.key;
         {
             let active = self.inner.env_key.lock().ok().and_then(|slot| slot.clone());
             if let Some(active) = active {
-                if active != key && self.inner.view_count.load(Ordering::SeqCst) > 0 {
+                if &active != key && self.inner.view_count.load(Ordering::SeqCst) > 0 {
                     // The environment's Chromium proxy flags are fixed at
                     // environment creation. Fail closed; Core blocks the old
                     // route, destroys views and retries `set_proxy`.
@@ -333,18 +306,32 @@ impl PlatformDriver {
                 }
             }
         }
-        {
-            let mut state = self.inner.route.lock().map_err(|_| proxy_failed("route"))?;
-            state.configured = true;
-            state.proxy_url = proxy_url;
-            state.key = key;
+        if !self.inner.is_blocked() && self.inner.route_key().ok().as_ref() == Some(key) {
+            return Ok(());
         }
+        let lease = Lease::prepare(plan, &route)?;
+        let old = self
+            .inner
+            .route
+            .lock()
+            .map_err(|_| proxy_failed("route"))?
+            .lease
+            .replace(lease);
+        drop(old);
         self.inner.blocked.store(false, Ordering::SeqCst);
         Ok(())
     }
 
     pub fn block_network(&self) -> Result<(), BrowserError> {
         self.inner.blocked.store(true, Ordering::SeqCst);
+        let retired = self
+            .inner
+            .route
+            .lock()
+            .map_err(|_| proxy_failed("route"))?
+            .lease
+            .take();
+        drop(retired);
         let inner = self.inner.clone();
         if inner.view_count.load(Ordering::SeqCst) == 0 {
             inner.clear_env_key();

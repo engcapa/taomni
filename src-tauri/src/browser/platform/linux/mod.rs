@@ -149,6 +149,7 @@ impl PlatformInner {
         binding: &crate::browser::download::origin::NativeDownloadBinding,
         host: Option<&str>,
         port: u32,
+        realm: &str,
     ) -> Option<ProxyToken> {
         let route = self.route.lock().ok()?;
         if !route.configured
@@ -158,7 +159,8 @@ impl PlatformInner {
             return None;
         }
         let f = route.forwarder.as_ref()?;
-        proxy_challenge::matches_listener(f.addr(), host, port).then(|| f.token().clone())
+        (f.token().realm == realm && proxy_challenge::matches_listener(f.addr(), host, port))
+            .then(|| f.token().clone())
     }
 
     fn set_active_tab(&self, tab_id: &str) {

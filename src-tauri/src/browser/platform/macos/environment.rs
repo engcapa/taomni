@@ -281,10 +281,10 @@ fn apply_proxy_to_store(
 pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, BrowserError> {
     let route = inner.route_snapshot()?;
     if let Some(info) = state::store_get(inner.id) {
-        if info.route_key != route.key {
+        if info.route_key != route.installation {
             invalidate_download_bindings(inner);
             apply_proxy_to_store(&info.store, &route)?;
-            state::store_mark_proxy(inner.id, route.key.clone());
+            state::store_mark_proxy(inner.id, route.installation.clone());
         }
         return state::store_get(inner.id).ok_or_else(|| proxy_failed("store"));
     }
@@ -306,7 +306,7 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
         store,
         persistent,
         identifier: persistent.then_some(identifier),
-        route_key: route.key,
+        route_key: route.installation,
     };
     state::store_set(inner.id, info.clone());
     Ok(info)
@@ -319,11 +319,11 @@ pub(super) fn apply_store_route(
     route: &RouteSnapshot,
 ) -> Result<(), BrowserError> {
     if let Some(info) = state::store_get(inner.id) {
-        if info.route_key != route.key {
+        if info.route_key != route.installation {
             invalidate_download_bindings(inner);
         }
         apply_proxy_to_store(&info.store, route)?;
-        state::store_mark_proxy(inner.id, route.key.clone());
+        state::store_mark_proxy(inner.id, route.installation.clone());
     }
     Ok(())
 }

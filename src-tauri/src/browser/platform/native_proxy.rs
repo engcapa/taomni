@@ -64,6 +64,14 @@ impl Lease {
             forwarder,
         })
     }
+    /// OS configuration may outlive its last view. Reusing the same logical
+    /// route after blocking must not resurrect an environment pointing to a
+    /// retired listener. The realm is public, never either half of the token.
+    pub fn installation_key(&self) -> String {
+        self.local()
+            .map(|(_, t)| format!("{}:{}", self.key, t.realm))
+            .unwrap_or_else(|| self.key.clone())
+    }
     pub fn local(&self) -> Option<(SocketAddr, &ProxyToken)> {
         self.forwarder.as_ref().map(|f| (f.addr(), f.token()))
     }
@@ -105,10 +113,15 @@ mod tests {
         assert_ne!(token.username, "fixture-user");
         assert_ne!(token.password, "fixture-value");
         assert!(!format!("{token:?}").contains(&token.password));
+        let installed = lease.installation_key();
         drop(lease);
         assert!(
             std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)).is_err()
         );
+        let successor = Lease::prepare(plan(&r).unwrap(), &r).unwrap();
+        assert_eq!(successor.key, "proxy:fixture");
+        assert_ne!(successor.installation_key(), installed);
+        drop(successor);
         let r = ResolvedEgress::direct(EgressMode::None);
         let direct = Lease::prepare(plan(&r).unwrap(), &r).unwrap();
         assert!(direct.endpoint.is_none() && direct.local().is_none());
