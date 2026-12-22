@@ -404,6 +404,7 @@ pub(crate) fn is_trusted_shell_label(label: &str) -> bool {
 }
 
 pub(crate) use scopes::PrivateReview;
+mod after_restore;
 mod checkpointing;
 mod engine;
 mod events;
@@ -413,9 +414,9 @@ mod handoff;
 mod lifecycle;
 mod proxy_switch;
 
+pub(crate) use after_restore::on_profile_restored;
 pub(crate) use gate::{
     GatePlan, all_session_windows, block_unconfirmed_error, gate_tab_error, route_changed_error,
     route_changing_error, vault_locked_error,
 };
-pub(crate) use lifecycle::on_profile_restored;
 pub(crate) use proxy_switch::PreferencesConfirmation;

@@ -535,34 +535,3 @@ impl BrowserService {
         }
     }
 }
-
-pub(crate) fn on_profile_restored(data: &std::path::Path) {
-    let base = ProfilePaths::isolated(data);
-    use crate::browser::identity::{directory::StoredDirectory, storage};
-    let Ok(Some(directory)) = storage::read_directory_file::<StoredDirectory>(&base) else {
-        return;
-    };
-    for item in directory.identities {
-        let Ok(id) = storage::safe_identity_id(&item.id) else {
-            continue;
-        };
-        let root = storage::identities_root(&base).join(id);
-        if !crate::browser::paths::ensure_beneath(data, &root.join("private"), false)
-            .unwrap_or(false)
-        {
-            continue;
-        }
-        let mut scoped = base.clone();
-        scoped.browser_partition = Some(root);
-        if !crate::browser::paths::browsing_db_path(&scoped).is_file() {
-            continue;
-        }
-        let Ok(mut history) = HistoryStore::open_existing(&scoped) else {
-            continue;
-        };
-        let _ = history.clear_working();
-        let _ = history.clear_pending();
-        let _ = history.set_site_clear_pending();
-        let _ = history.clear_recently_closed();
-    }
-}

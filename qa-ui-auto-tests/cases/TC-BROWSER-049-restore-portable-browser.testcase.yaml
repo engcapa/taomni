@@ -44,3 +44,6 @@ verification:
   - check: Using isolated profiles on each platform verify the new physical ID differs from archived-fixture-id, the bookmark is present, and prior cookies, grants, tasks and leases are absent; leave an independent user-owned output intact.
     method: manual
     reason: The renderer cannot inspect native website stores, filesystem identity or committed output ownership.
+  - check: "In a disposable native profile, stop after staging a valid restore and make the identity directory temporarily unavailable. The next startup must report pending browser privacy cleanup, retain the restore journal and expose no browser session. Repair that same directory and restart without staging a second archive. Confirm the old document cannot reopen, the cold identity loses its real site login, and the unregistered legacy storage and user-saved files remain unchanged."
+    method: manual
+    reason: "This requires an actual restart, recoverable storage fault and an independent login observation in the chosen engine. Rust units separately check the journal retry and cold marker; a marker is not a native clear receipt."
