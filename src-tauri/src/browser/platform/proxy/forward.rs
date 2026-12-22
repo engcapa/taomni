@@ -107,18 +107,22 @@ pub(super) async fn read_head(
     stream: &mut TcpStream,
     max: usize,
 ) -> std::io::Result<Option<(Vec<u8>, Vec<u8>)>> {
+    let deadline = tokio::time::Instant::now() + HEAD_TIMEOUT;
     let mut buffer = Vec::with_capacity(1024);
     let mut chunk = [0u8; 4096];
     loop {
         if let Some(end) = find_head_end(&buffer) {
+            if end > max {
+                return Ok(None);
+            }
             let head = buffer[..end].to_vec();
             let leftover = buffer[end..].to_vec();
             return Ok(Some((head, leftover)));
         }
-        if buffer.len() > max {
+        if buffer.len() >= max {
             return Ok(None);
         }
-        let read = tokio::time::timeout(HEAD_TIMEOUT, stream.read(&mut chunk))
+        let read = tokio::time::timeout_at(deadline, stream.read(&mut chunk))
             .await
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "head-timeout"))??;
         if read == 0 {
@@ -245,16 +249,13 @@ pub(super) fn parse_connect_target(target: &str) -> Option<(String, u16)> {
 }
 
 async fn relay(client: TcpStream, upstream: TcpStream, mut shutdown: watch::Receiver<bool>) {
-    let (mut client_read, mut client_write) = client.into_split();
-    let (mut upstream_read, mut upstream_write) = upstream.into_split();
-    let client_to_upstream = async {
-        let _ = tokio::io::copy(&mut client_read, &mut upstream_write).await;
-        let _ = upstream_write.shutdown().await;
-    };
-    let upstream_to_client = async {
-        let _ = tokio::io::copy(&mut upstream_read, &mut client_write).await;
-        let _ = client_write.shutdown().await;
-    };
+    let (client_read, client_write) = client.into_split();
+    let (upstream_read, upstream_write) = upstream.into_split();
+    let progress = super::limits::Activity::new();
+    let client_to_upstream = progress.pump(client_read, upstream_write);
+    let upstream_to_client = progress.pump(upstream_read, client_write);
+    let idle = progress.idle();
+    tokio::pin!(idle);
     tokio::pin!(client_to_upstream);
     tokio::pin!(upstream_to_client);
     let mut client_done = false;
@@ -265,6 +266,7 @@ async fn relay(client: TcpStream, upstream: TcpStream, mut shutdown: watch::Rece
         tokio::select! {
             biased;
             _ = shutdown.changed() => break,
+            _ = &mut idle => break,
             _ = &mut client_to_upstream, if !client_done => { client_done = true; }
             _ = &mut upstream_to_client => break,
         }
@@ -274,6 +276,7 @@ async fn relay(client: TcpStream, upstream: TcpStream, mut shutdown: watch::Rece
             tokio::select! {
                 biased;
                 _ = shutdown.changed() => break,
+                _ = &mut idle => break,
                 _ = &mut upstream_to_client => break,
                 _ = tokio::time::sleep(CLIENT_GRACE) => break,
             }

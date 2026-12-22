@@ -625,3 +625,6 @@ verification:
   - check: "On Linux use only the controlled, running fixture proxies. Complete one ordinary page on the selected route; then rotate the route and close the old view. The old route no longer authenticates and the new one succeeds. Cancel the disposable /interactions/auth site challenge; do not enter credentials. Inspect only route identity and request counts, never tokens or authentication headers."
     method: manual
     reason: "The matching WebKit proxy challenge, active listener, native request metadata, and non-persistence cannot be established from a renderer or by logging secrets."
+  - check: "Use a disposable profile and the normal controlled stream fixture. Keep one active stream, close another, change route, and retry. Confirm the surviving active transfer is not timed out merely because it is one-way; after route retirement counters settle and the normal next request can obtain capacity. Inspect only counters and timings."
+    method: manual
+    reason: "Small unit budgets confirm resource accounting, but actual WebKit socket lifetime must be observed on an isolated installation."

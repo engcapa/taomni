@@ -38,6 +38,7 @@
 //! covers the forwarder with local mock upstreams.
 
 mod forward;
+mod limits;
 mod upstream;
 
 use forward::*;
@@ -409,6 +410,8 @@ async fn accept_loop(
     token: Arc<ProxyToken>,
     mut shutdown: watch::Receiver<bool>,
 ) {
+    let slots = limits::Slots::new();
+    let mut tasks = tokio::task::JoinSet::new();
     loop {
         if *shutdown.borrow() {
             break;
@@ -416,6 +419,7 @@ async fn accept_loop(
         tokio::select! {
             biased;
             _ = shutdown.changed() => break,
+            _ = tasks.join_next(), if !tasks.is_empty() => {}
             accepted = listener.accept() => {
                 match accepted {
                     Ok((stream, peer)) => {
@@ -423,12 +427,24 @@ async fn accept_loop(
                             drop(stream);
                             continue;
                         }
+                        let Some(held)=slots.reserve() else {
+                            // No nonessential work or waiting queue when saturated.
+                            let _=stream.try_write(b"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+                            continue;
+                        };
                         let _ = stream.set_nodelay(true);
                         let upstream = upstream.clone();
                         let token = token.clone();
                         let client_shutdown = shutdown.clone();
-                        tokio::spawn(async move {
-                            let _ = handle_client(stream, upstream, token, client_shutdown).await;
+                        tasks.spawn(async move {
+                            let _held=held;
+                            let mut cancellation=client_shutdown.clone();
+                            if *cancellation.borrow() { return; }
+                            tokio::select! {
+                                biased;
+                                _=cancellation.changed()=>{},
+                                _=tokio::time::timeout(limits::TOTAL,handle_client(stream, upstream, token, client_shutdown))=>{},
+                            }
                         });
                     }
                     Err(_) => {
@@ -441,6 +457,9 @@ async fn accept_loop(
             }
         }
     }
+    // Do not report this route retired while a handler still owns its socket
+    // or either connection permit.
+    tasks.shutdown().await;
 }
 
 #[cfg(test)]
