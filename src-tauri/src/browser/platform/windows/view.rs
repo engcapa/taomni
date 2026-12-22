@@ -142,12 +142,28 @@ fn create_controller(
     }
 }
 
-fn configure_settings(webview: &ICoreWebView2) {
-    let Ok(settings) = (unsafe { webview.Settings() }) else {
-        return;
-    };
+fn configure_settings(webview: &ICoreWebView2) -> Result<(), BrowserError> {
+    use windows::core::BOOL;
+    // The app shell retains its own messaging surface. Remote views have no
+    // host objects or message channel, even when the runtime default enables
+    // them. Read both settings back before the very first remote navigation.
+    let unavailable = || BrowserError::unavailable("remote-host-boundary");
+    let settings = unsafe { webview.Settings() }.map_err(|_| unavailable())?;
+    let mut messages = BOOL::default();
+    let mut objects = BOOL::default();
     unsafe {
-        let _ = settings.SetIsStatusBarEnabled(false);
+        settings
+            .SetIsWebMessageEnabled(false)
+            .and_then(|_| settings.SetAreHostObjectsAllowed(false))
+            .and_then(|_| settings.IsWebMessageEnabled(&mut messages))
+            .and_then(|_| settings.AreHostObjectsAllowed(&mut objects))
+    }
+    .map_err(|_| unavailable())?;
+    if messages.as_bool() || objects.as_bool() {
+        return Err(unavailable());
+    }
+    unsafe {
+        let _ = settings.SetIsStatusBarEnabled(true);
         let _ = settings.SetAreDevToolsEnabled(false);
         let _ = settings.SetIsZoomControlEnabled(false);
         let _ = settings.SetAreDefaultContextMenusEnabled(true);
@@ -180,6 +196,7 @@ fn configure_settings(webview: &ICoreWebView2) {
             let _ = settings6.SetIsSwipeNavigationEnabled(false);
         }
     }
+    Ok(())
 }
 
 /// Compute physical bounds for a view from the stored layout. `None` hides
@@ -472,8 +489,9 @@ pub(super) fn ensure_view_main(
             return Err(BrowserError::unavailable("view"));
         }
     };
-    configure_settings(&webview);
-    if let Err(error) = super::handlers::attach_handlers(&env, &webview, inner, &tab) {
+    if let Err(error) = configure_settings(&webview)
+        .and_then(|_| super::handlers::attach_handlers(&env, &webview, inner, &tab))
+    {
         unsafe {
             let _ = controller.Close();
             let _ = DestroyWindow(container);

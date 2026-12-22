@@ -127,6 +127,7 @@ def click_targets() -> dict[str, dict[str, dict[str, int]]]:
 
 PAGES: dict[str, tuple[str, str, str]] = {
     "/": ("Browser QA Home", "Browser QA Home", "browser-site-home"),
+    "/interactions": ("Native Page Controls", "Native Page Controls", "browser-native-fixture"),
     "/site-choice": ("Site Choice", "Site Choice", "browser-site-choice"),
     "/new-window": ("Source Window", "Source Window", "browser-site-window"),
     "/new-timer": ("Timed Window", "Timer", "browser-site-timer"),
@@ -354,6 +355,9 @@ def simple_page(path: str, nonce: str) -> str:
 def page(path: str, origin: str, nonce: str) -> str:
     """Serve a controlled origin page; unknown paths get the generic page."""
     route = urlsplit(path).path
+    if route == "/interactions":
+        from .browser_interactions import page as interaction_page
+        return interaction_page()
     if route in ("/", "/downloads"):
         return home_page(route, origin, nonce)
     if route == "/one-time":

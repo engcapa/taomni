@@ -331,6 +331,12 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
         else:
             method_for_routes = method
 
+        if path == "/interactions/auth":
+            # Cancel-only disposable challenge: never validate or retain a
+            # credential and never redirect to another origin.
+            self._finish(base, method, 401, b"Canceled or not authenticated.", "text/plain",
+                         [("WWW-Authenticate", 'Basic realm="Taomni QA - cancel only"')])
+            return
         if path == "/ws":
             self._origin_ws(base, method)
             return

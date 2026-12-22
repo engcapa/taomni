@@ -40,6 +40,15 @@ pub fn validate_web_url(raw: &str) -> Result<Url, BrowserError> {
     Ok(parsed)
 }
 
+/// Trusted native link hints must not copy a page-provided title, path, query
+/// or fragment into the shell. The source URL is not itself a navigation grant.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn hover_origin(raw: &str) -> Option<String> {
+    validate_web_url(raw)
+        .ok()
+        .map(|u| u.origin().ascii_serialization())
+}
+
 fn validate_parsed_url(parsed: &Url) -> Result<(), BrowserError> {
     match parsed.scheme() {
         "http" | "https" => {}
@@ -110,6 +119,27 @@ pub fn is_reserved_address(url: &Url) -> bool {
 
 #[cfg(test)]
 mod local_address_tests {
+    #[test]
+    fn hover_shows_only_the_canonical_host_and_never_a_private_target_or_credential() {
+        let origin = super::hover_origin;
+        assert_eq!(
+            origin("https://EXAMPLE.TEST:8443/private-name?q=hidden#item").as_deref(),
+            Some("https://example.test:8443")
+        );
+        assert_eq!(
+            origin("https://example.test:443/path").as_deref(),
+            Some("https://example.test")
+        );
+        for value in [
+            "https://user@example.test/",
+            "tauri://localhost/home",
+            "https://tauri.localhost/",
+            "mailto:person@example.test",
+            "invalid",
+        ] {
+            assert!(origin(value).is_none());
+        }
+    }
     #[test]
     fn reserved_services_stay_closed_even_on_alternative_literal_and_development_hostnames() {
         for raw in [

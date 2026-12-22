@@ -80,7 +80,6 @@ pub(super) fn build_view(
     if let Some(settings) = webkit2gtk::WebViewExt::settings(&web_view) {
         configure_settings(&settings);
         let disabled = !settings.enables_webrtc();
-        inner.security.view_rtc(disabled);
         if !disabled {
             return Err(BrowserError::unavailable("webrtc-transport-unverified"));
         }
@@ -115,6 +114,21 @@ pub(super) fn build_view(
     super::leave_probe::connect_leave_probe(&web_view, &tab_id);
     admission::connect_destroy(&web_view, inner, &tab_id, &retired, &intentional);
 
+    // GTK owns the tooltip. Use a native hit-test, never page text or injected
+    // JS. Display an HTTP(S) origin only, not a path, query, userinfo or title.
+    let hover_runtime = runtime.clone();
+    let hover_retired = retired.clone();
+    web_view.connect_mouse_target_changed(move |view, hit, _| {
+        let origin = super::state::live_document_epoch(&hover_runtime, &hover_retired)
+            .and_then(|_| hit.link_uri())
+            .and_then(|uri| crate::browser::policy::hover_origin(&uri));
+        view.set_tooltip_text(origin.as_deref());
+    });
+    web_view.connect_load_changed(|view, event| {
+        if event == LoadEvent::Started {
+            view.set_tooltip_text(None);
+        }
+    });
     web_view.set_zoom_level(zoom);
     web_view.set_size_request(1, 1);
     web_view.set_no_show_all(true);
@@ -157,6 +171,7 @@ fn configure_settings(settings: &Settings) {
     settings.set_enable_page_cache(true);
     settings.set_enable_html5_database(true);
     settings.set_enable_html5_local_storage(true);
+    settings.set_media_playback_requires_user_gesture(true);
     settings.set_enable_mediasource(true);
     settings.set_enable_webgl(true);
     settings.set_enable_smooth_scrolling(true);

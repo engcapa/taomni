@@ -6,6 +6,7 @@ import {IdentityManagement} from "../../browser/BrowserIdentityManagement";
 import {IdentityRules} from "../../browser/BrowserIdentityRouting";
 import {StartupPreference} from "../../browser/BrowserStartup";
 import {IdentityCopyOptions,noCopy} from "../../browser/BrowserIdentityCopyOptions";
+import {NativeInteractions} from "./NativeInteractions";
 import {Button} from "../../ui/Button";
 
 export function SecurityGroup({id,children}:{id:string;children:ReactNode}){
@@ -51,5 +52,5 @@ export function BrowserSecurityFacts({data}:{data:Data}){
  [t("browser.site.route"),t(report.routeState==="ready"&&report.routeMode!==undefined&&report.routeMode!==null?`browser.site.${report.routeMode==="none"?"direct":report.routeMode}`:report.routeState==="blocked"?"browser.site.blocked":report.routeState==="pending"?"browser.site.routePending":"browserSettings.security.notRead")],
  [t("browserSettings.security.safeBrowsing"),t(report.safeBrowsing==="requested"?"browserSettings.security.reputationRequested":report.safeBrowsing==="off"?"browserSettings.security.reputationOff":"browserSettings.security.systemUnverified")],[t("browserSettings.security.permissions"),t("browserSettings.security.systemManaged")],
  [t("browserSettings.security.isolated"),format("state",report.isolated)]] as string[][]).map(([k,v])=><div className="contents" key={k}><dt>{k}</dt><dd className="break-words" data-testid="browser-security-fact">{v}</dd></div>)}
- </dl><p className="text-ui-small" data-testid="browser-engine-advice">{t("browserSettings.security.versionGuidance")}</p>{report.limitations.length>0&&<details><summary>{t("browserSettings.security.limits")}</summary><ul>{report.limitations.map(l=><li key={l.capability+l.detailId}>{l.capability}: {l.detailId}</li>)}</ul></details>}</>}</div>;
+ </dl><NativeInteractions report={report}/><p className="text-ui-small" data-testid="browser-engine-advice">{t("browserSettings.security.versionGuidance")}</p>{report.limitations.length>0&&<details><summary>{t("browserSettings.security.limits")}</summary><ul>{report.limitations.map(l=><li key={l.capability+l.detailId}>{l.capability}: {l.detailId}</li>)}</ul></details>}</>}</div>;
 }

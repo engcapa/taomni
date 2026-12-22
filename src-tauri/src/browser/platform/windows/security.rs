@@ -46,7 +46,27 @@ impl PlatformDriver {
                         _ => None,
                     }
                 })();
+                let base = unsafe { web.Settings() }.ok();
+                let read_bool = |r: &dyn Fn(&mut BOOL) -> windows::core::Result<()>| {
+                    let mut value = BOOL::default();
+                    r(&mut value).ok().map(|_| value.as_bool())
+                };
+                let status = base
+                    .as_ref()
+                    .and_then(|s| read_bool(&|b| unsafe { s.IsStatusBarEnabled(b) }));
+                let dialogs = base
+                    .as_ref()
+                    .and_then(|s| read_bool(&|b| unsafe { s.AreDefaultScriptDialogsEnabled(b) }));
+                let drop = v
+                    .controller
+                    .cast::<ICoreWebView2Controller4>()
+                    .ok()
+                    .and_then(|c| read_bool(&|b| unsafe { c.AllowExternalDrop(b) }));
                 Observed {
+                    view_adapter: Some("wv2"),
+                    native_status_bar: status,
+                    native_script_dialogs: dialogs,
+                    external_drop: drop,
                     reputation_requested: reputation,
                     tracking_prevention: tracking,
                     ..Default::default()

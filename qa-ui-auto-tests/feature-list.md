@@ -21525,6 +21525,21 @@ controls:
   - id: browser-identity-label
     selector: '[data-testid="browser-identity-label"]'
     kind: display
+  - id: browser-native-controls-toggle
+    selector: '[data-testid="browser-native-controls-toggle"]'
+    kind: interactive
+  - id: browser-native-control
+    selector: '[data-testid="browser-native-control"]'
+    kind: display
+  - id: browser-native-pageDrop
+    selector: '[data-testid="browser-native-control"][data-control="pageDrop"]'
+    kind: display
+  - id: browser-native-pageFiles
+    selector: '[data-testid="browser-native-control"][data-control="pageFiles"]'
+    kind: display
+  - id: browser-native-pageMedia
+    selector: '[data-testid="browser-native-control"][data-control="pageMedia"]'
+    kind: display
   - id: browser-engine-advice
     selector: '[data-testid="browser-engine-advice"]'
     kind: display
@@ -22968,3 +22983,5 @@ TC-BROWSER-069 retains explicit development addresses while rejecting reserved d
 TC-BROWSER-070 verifies the current local document alone can request one development origin; preview cannot confer a native grant and explicit reblocking removes the control. Native cancel/revoke and refused destinations are separate observations.
 
 TC-BROWSER-071 exercises native Core rejection through the active local document, retaining its input without creating a grant or opening a network connection.
+
+TC-BROWSER-072 opens the controlled native-page controls entry and compares its host, seven distinct policies/observations and refresh with the actual settings shown. The original AppKit settings path is covered separately by TC-BROWSER-067. Real input, modal cancellation and native media are not inferred from a rendered report.

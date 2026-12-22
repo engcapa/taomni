@@ -218,7 +218,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
       "本地 HTML", "本地文件", "沙盒", "脚本", "代理", "迁移",
     ],
   },
-  {id:"browser-about",titleKeys:["browserSettings.security.about"],terms:["browser engine","process sandbox","tracking prevention","third-party cookies","webrtc","safe browsing","浏览器引擎","网页沙箱","浏览保护","跟踪防护","第三方 Cookie","引擎版本"]},
+  {id:"browser-about",titleKeys:["browserSettings.security.about"],terms:["browser engine","process sandbox","tracking prevention","third-party cookies","webrtc","safe browsing","file chooser","autoplay","native page controls","fullscreen","script dialogs","link destination","drag and drop","站点认证","自动播放","全屏","脚本对话框","文件选择","拖入文件","链接目标","浏览器引擎","网页沙箱","浏览保护","跟踪防护","第三方 Cookie","引擎版本"]},
   {
     id: "mobile-service",
     titleKeys: ["mobileSettings.title", "mobileSettings.allowOpenSessions", "mobileSettings.allowScreenCapture", "mobileSettings.hostsTitle", "mobileSettings.allowAllHosts", "feishuSettings.title"],

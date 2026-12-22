@@ -229,6 +229,11 @@
 - `[data-search-id="browser-about"]` — display — F-BROWSER-1.browser-security-search-about
 - `[data-search-id="browser-downloads"]` — display — F-BROWSER-1.browser-security-search-downloads
 - `[data-testid="browser-identity-label"]` — display — F-BROWSER-1.browser-identity-label
+- `[data-testid="browser-native-controls-toggle"]` — interactive — F-BROWSER-1.browser-native-controls-toggle
+- `[data-testid="browser-native-control"]` — display — F-BROWSER-1.browser-native-control
+- `[data-testid="browser-native-control"][data-control="pageDrop"]` — display — F-BROWSER-1.browser-native-pageDrop
+- `[data-testid="browser-native-control"][data-control="pageFiles"]` — display — F-BROWSER-1.browser-native-pageFiles
+- `[data-testid="browser-native-control"][data-control="pageMedia"]` — display — F-BROWSER-1.browser-native-pageMedia
 - `[data-testid="browser-engine-advice"]` — display — F-BROWSER-1.browser-engine-advice
 - `[data-testid="browser-sandbox-review"]` — display — F-BROWSER-1.browser-sandbox-review
 - `[data-testid="browser-sandbox-review-open"]` — interactive — F-BROWSER-1.browser-sandbox-review-open

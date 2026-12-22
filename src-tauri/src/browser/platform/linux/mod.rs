@@ -299,9 +299,6 @@ impl PlatformDriver {
     }
 
     #[allow(dead_code)]
-    pub(crate) fn security_observations(&self) -> crate::browser::security_report::Observed {
-        self.inner.security.snapshot()
-    }
     pub(crate) fn sandbox_challenge(&self) -> Option<u64> {
         self.inner.security.challenge()
     }

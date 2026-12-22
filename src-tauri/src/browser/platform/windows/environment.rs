@@ -75,24 +75,7 @@ pub(super) fn supports_find(engine_version: &str) -> bool {
     version_at_least(version, (1, 0, 2903, 40))
 }
 
-/// Fixed browser arguments for a route. Direct mode never consults system or
-/// environment proxies; proxy routes send every target (including loopback)
-/// through the explicit proxy.
-pub(super) fn browser_arguments(proxy_url: Option<&str>) -> String {
-    let mut arguments =
-        String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
-    match proxy_url {
-        Some(proxy) => {
-            arguments.push_str(" --proxy-server=");
-            arguments.push_str(proxy);
-            // Chromium bypasses loopback by default; an explicit route must
-            // also govern loopback targets (the Linux forwarder behaves so).
-            arguments.push_str(" --proxy-bypass-list=<-loopback>");
-        }
-        None => arguments.push_str(" --no-proxy-server"),
-    }
-    arguments
-}
+use super::super::windows_options::browser_arguments;
 
 /// Create the isolated profile environment on the UI thread.
 pub(super) fn create_environment(

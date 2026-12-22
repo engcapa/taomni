@@ -114,7 +114,8 @@
     "TC-BROWSER-064",
     "TC-BROWSER-065",
     "TC-BROWSER-066",
-    "TC-BROWSER-067"
+    "TC-BROWSER-067",
+    "TC-BROWSER-072"
   ],
   "V-14": [
     "TC-BROWSER-001",
@@ -129,7 +130,8 @@
     "TC-BROWSER-064",
     "TC-BROWSER-068",
     "TC-UIC-DLG-browser-identity",
-    "TC-UIC-DLG-browser-retire-identity"
+    "TC-UIC-DLG-browser-retire-identity",
+    "TC-BROWSER-072"
   ],
   "V-15": [
     "TC-BROWSER-001",

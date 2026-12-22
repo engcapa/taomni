@@ -75,10 +75,6 @@ impl Proofs {
     pub fn snapshot(&self) -> Observed {
         self.lock().observed.clone()
     }
-    pub fn view_rtc(&self, disabled: bool) {
-        let mut s = self.lock();
-        s.observed.web_rtc_disabled = Some(disabled && s.observed.web_rtc_disabled.unwrap_or(true))
-    }
     pub fn context(self: &Arc<Self>, ctx: &WebContext, manager: &WebsiteDataManager) {
         let stamp = {
             let mut s = self.lock();
@@ -107,6 +103,40 @@ impl Proofs {
         }
     }
 }
+impl super::PlatformDriver {
+    pub(crate) fn security_observations(&self, subject: Option<(&str, u64)>) -> Observed {
+        let context = self.inner.security.snapshot();
+        let (Some((tab, epoch)), Some(app)) = (subject, self.inner.app()) else {
+            return context;
+        };
+        let sampled_context = context.clone();
+        let tab = tab.to_owned();
+        let id = self.inner.id;
+        super::run_on_main(&app, move || {
+            super::state::with_state(id, |state| {
+                use webkit2gtk::{SettingsExt, WebViewExt};
+                let Some(v) = state.views.get(&tab) else {
+                    return sampled_context;
+                };
+                if super::state::live_view_epoch(&v.runtime, &v.retired) != Some(epoch) {
+                    return sampled_context;
+                }
+                let Some(s) = WebViewExt::settings(&v.view) else {
+                    return sampled_context;
+                };
+                Observed {
+                    view_adapter: Some("gtk"),
+                    media_requires_gesture: Some(s.is_media_playback_requires_user_gesture()),
+                    element_fullscreen: Some(s.enables_fullscreen()),
+                    web_rtc_disabled: Some(!s.enables_webrtc()),
+                    ..sampled_context
+                }
+            })
+        })
+        .unwrap_or(context)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

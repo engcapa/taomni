@@ -126,6 +126,11 @@ fn build_webview(
     let config = unsafe { WKWebViewConfiguration::new(mtm) };
     unsafe {
         config.setWebsiteDataStore(store);
+        if config.respondsToSelector(objc2::sel!(setMediaTypesRequiringUserActionForPlayback:)) {
+            config.setMediaTypesRequiringUserActionForPlayback(
+                objc2_web_kit::WKAudiovisualMediaTypes::All,
+            );
+        }
         let preferences = config.preferences();
         if preferences.respondsToSelector(objc2::sel!(setFraudulentWebsiteWarningEnabled:)) {
             preferences.setFraudulentWebsiteWarningEnabled(true);

@@ -719,8 +719,7 @@ impl Driver {
     ) -> super::security_report::Observed {
         #[cfg(target_os = "linux")]
         {
-            let _ = subject;
-            self.inner.security_observations()
+            self.inner.security_observations(subject)
         }
         #[cfg(any(windows, target_os = "macos"))]
         {

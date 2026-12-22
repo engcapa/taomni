@@ -32,11 +32,26 @@ impl PlatformDriver {
                 {
                     return Observed::default();
                 }
-                let p = unsafe { v.webview.configuration().preferences() };
+                let config = unsafe { v.webview.configuration() };
+                let p = unsafe { config.preferences() };
+                let media = config
+                    .respondsToSelector(objc2::sel!(mediaTypesRequiringUserActionForPlayback))
+                    .then(|| unsafe {
+                        use objc2_web_kit::WKAudiovisualMediaTypes as M;
+                        config
+                            .mediaTypesRequiringUserActionForPlayback()
+                            .contains(M::Audio | M::Video)
+                    });
+                let fullscreen = p
+                    .respondsToSelector(objc2::sel!(isElementFullscreenEnabled))
+                    .then(|| unsafe { p.isElementFullscreenEnabled() });
                 let read = p
                     .respondsToSelector(objc2::sel!(isFraudulentWebsiteWarningEnabled))
                     .then(|| unsafe { p.isFraudulentWebsiteWarningEnabled() });
                 Observed {
+                    view_adapter: Some("wk"),
+                    media_requires_gesture: media,
+                    element_fullscreen: fullscreen,
                     reputation_requested: read,
                     ..Default::default()
                 }

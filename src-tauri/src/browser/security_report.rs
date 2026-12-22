@@ -11,6 +11,14 @@ pub(crate) struct Observed {
     pub third_party_cookies: Option<&'static str>,
     pub web_rtc_disabled: Option<bool>,
     pub reputation_requested: Option<bool>,
+    /// Only set after reaching the live, matching physical view. An adapter
+    /// policy is not evidence of a particular OS dialog or gesture outcome.
+    pub view_adapter: Option<&'static str>,
+    pub media_requires_gesture: Option<bool>,
+    pub element_fullscreen: Option<bool>,
+    pub native_status_bar: Option<bool>,
+    pub native_script_dialogs: Option<bool>,
+    pub external_drop: Option<bool>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

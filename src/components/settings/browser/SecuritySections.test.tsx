@@ -36,3 +36,28 @@ it("describes a measured reputation request without claiming an online verdict; 
  expect(screen.getByTestId("browser-engine-advice")).toHaveTextContent(/older version alone does not block/i);
  fireEvent.click(screen.getByTestId("browser-security-refresh"));expect(await screen.findByText(/built-in warning setting is off/i)).toBeVisible();
 });
+
+it("requires a matching live adapter and keeps a missing getter distinct from a disabled control",async()=>{
+ const obs={viewAdapter:"wv2",nativeStatusBar:true,nativeScriptDialogs:false,externalDrop:null};
+ const report=(platform:string,observations:object)=>({...base,security:{...base.security,platform,engine:"WebView2 110.1",observations}});
+ f.mockResolvedValueOnce(report("linux",obs)).mockResolvedValueOnce(report("windows",obs));
+ render(<Probe/>);const toggle=await screen.findByTestId("browser-native-controls-toggle");fireEvent.click(toggle);
+ const row=(name:string)=>screen.getAllByTestId("browser-native-control").find(el=>el.dataset.control===name)!;
+ expect(screen.getByTestId("browser-native-interactions")).toHaveAttribute("data-adapter","unknown");
+ expect(row("linkHint")).toHaveAttribute("data-state","nativeUnknown");
+ fireEvent.click(screen.getByTestId("browser-security-refresh"));
+ await waitFor(()=>expect(row("linkHint")).toHaveAttribute("data-state","hoverWinOn"));
+ expect(row("pageDialogs")).toHaveAttribute("data-state","scriptOff");expect(row("pageDrop")).toHaveAttribute("data-state","nativeUnknown");
+ expect(row("pageAuth")).toHaveAttribute("data-state","nativeManaged");
+});
+it("reports a host file policy separately from audio/fullscreen getters without claiming uploads or prompts",async()=>{
+ const report=(platform:string,viewAdapter:string,extra:object)=>({...base,security:{...base.security,platform,engine:"attached",observations:{viewAdapter,...extra}}});
+ f.mockResolvedValueOnce(report("linux","gtk",{mediaRequiresGesture:true,elementFullscreen:false})).mockResolvedValueOnce(report("macos","wk",{}));
+ render(<Probe/>);fireEvent.click(await screen.findByTestId("browser-native-controls-toggle"));
+ expect(screen.getByText(/host cancels webpage file-picker/i)).toBeVisible();expect(screen.getByText(/requires a user gesture/i)).toBeVisible();
+ expect(screen.getByText(/reports element fullscreen is disabled/i)).toBeVisible();expect(screen.getByText(/cancels site authentication/i)).toBeVisible();
+ fireEvent.click(screen.getByTestId("browser-security-refresh"));
+ await waitFor(()=>expect(screen.getByTestId("browser-native-interactions")).toHaveAttribute("data-adapter","wk"));
+ expect(screen.queryByText(/requires a user gesture/i)).not.toBeInTheDocument();
+ expect(screen.queryByText(/cancels site authentication/i)).not.toBeInTheDocument();expect(screen.getByText(/host cancels webpage file-picker/i)).toBeVisible();
+});

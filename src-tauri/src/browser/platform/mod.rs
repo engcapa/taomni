@@ -30,6 +30,8 @@ pub mod keymap;
 pub(crate) mod navigation;
 pub mod proxy;
 pub mod site;
+#[cfg(any(windows, test))]
+mod windows_options;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
