@@ -1,9 +1,10 @@
+import {proxyEdit} from "../../lib/ipc/proxyEditor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invokeBrowser, resetBrowserStubTimersForTests } from "./browser";
 import { browserQa, resetBrowserStubForTests, STUB_STATE_KEY } from "./browserStubState";
 import { setLocalPreviewAdapter } from "./browserLocalBridge";
 import { BROWSER_QA_SCENARIO_KEY } from "../../lib/browser/stubPage";
-import { defaultBrowserPreferences, type BrowserAction, type BrowserSnapshot } from "../../lib/ipc/browser";
+import { defaultBrowserPreferences, type BrowserAction, type BrowserPreferences, type BrowserSnapshot } from "../../lib/ipc/browser";
 
 interface MountResult {
   leaseId: string;
@@ -24,7 +25,7 @@ async function apply(mount: MountResult, action: BrowserAction, baseRevision = 0
     epoch: mount.epoch,
     baseRevision,
     requestId: `req-${Math.random().toString(36).slice(2)}`,
-    action,
+    action:action.type==="network.write"?{...action,network:{...action.network,custom:proxyEdit(action.network.custom)}}:action,
   });
 }
 
@@ -368,16 +369,17 @@ describe("browser preview IPC stub", () => {
     await invokeBrowser("open_external_url", { url: "https://example.org/docs" });
     expect(browserQa.externalOpens).toEqual(["https://example.org/docs"]);
 
-    const prefs = await invokeBrowser<{ revision: number; searchTemplate: string }>("browser_preferences_read");
+    const prefs = await invokeBrowser<BrowserPreferences>("browser_preferences_read");
+    const safe={...prefs,network:{...prefs.network,custom:proxyEdit(prefs.network.custom)},localHtml:{...prefs.localHtml,network:{...prefs.localHtml.network,custom:proxyEdit(prefs.localHtml.network.custom)}}};
     const write = await invokeBrowser<{ accepted: boolean; conflict: boolean; revision: number }>("browser_preferences_write", {
       expectedRevision: prefs.revision,
-      preferences: { ...prefs, searchTemplate: "https://duckduckgo.com/?q={query}" },
+      preferences: { ...safe, searchTemplate: "https://duckduckgo.com/?q={query}" },
     });
     expect(write.accepted).toBe(true);
     expect(write.revision).toBe(prefs.revision + 1);
     const conflict = await invokeBrowser<{ accepted: boolean; conflict: boolean }>("browser_preferences_write", {
       expectedRevision: prefs.revision,
-      preferences: { ...prefs, linkTarget: "system" },
+      preferences: { ...safe, linkTarget: "system" },
     });
     expect(conflict.accepted).toBe(false);
     expect(conflict.conflict).toBe(true);

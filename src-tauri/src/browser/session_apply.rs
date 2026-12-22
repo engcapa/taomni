@@ -314,7 +314,7 @@ impl BrowserService {
                     let prefs = self.settings(db, preferences::read_preferences)?;
                     Ok(BrowserApplyResult::with_result(
                         inner.session.revision,
-                        serde_json::json!({ "preferences": prefs }),
+                        serde_json::json!({ "preferences": crate::proxy::editor::runtime::readonly_prefs(&prefs) }),
                     ))
                 }
                 BrowserAction::PreferencesWrite {
@@ -340,7 +340,7 @@ impl BrowserService {
                     if result.accepted {
                         Ok(BrowserApplyResult::with_result(
                             inner.session.revision,
-                            serde_json::json!({ "preferences": result.preferences }),
+                            serde_json::json!({ "preferences": result.preferences.as_ref().map(crate::proxy::editor::runtime::readonly_prefs) }),
                         ))
                     } else if let Some(leave_required) = result.leave_required {
                         Ok(BrowserApplyResult {
@@ -348,14 +348,14 @@ impl BrowserService {
                             revision: inner.session.revision,
                             operation_id: None,
                             result: Some(serde_json::json!({
-                                "preferences": result.preferences,
+                                "preferences": result.preferences.as_ref().map(crate::proxy::editor::runtime::readonly_prefs),
                                 "leaveRequired": leave_required,
                             })),
                         })
                     } else {
                         let mut conflict = BrowserApplyResult::conflict(inner.session.revision);
                         conflict.result = Some(serde_json::json!({
-                            "preferences": result.preferences,
+                            "preferences": result.preferences.as_ref().map(crate::proxy::editor::runtime::readonly_prefs),
                         }));
                         Ok(conflict)
                     }

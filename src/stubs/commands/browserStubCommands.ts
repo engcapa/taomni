@@ -1,3 +1,4 @@
+import {publicPrefs,privatePrefs} from "./browserStubProxyEditor";
 import {previewPrivacy} from "./browserStubPrivacy";
 import {previewSiteChoice,previewSiteRows} from "./browserStubSites";
 import { globalProxyPreview } from "./browserStubGlobalProxy";
@@ -312,10 +313,10 @@ function preferencesWrite(args: { expectedRevision?: number; preferences?: Brows
   }
   const check = validateSearchTemplate(incoming.searchTemplate);
   if (!check.ok) throw browserError("INVALID_URL", false);
-  state.preferences = { ...incoming, revision: state.preferences.revision + 1 };
+  state.preferences = { ...privatePrefs(incoming,state.preferences), revision: state.preferences.revision + 1 };
   saveState(state);
   emitPreferencesChanged(state);
-  return { accepted: true, conflict: false, revision: state.preferences.revision, preferences: state.preferences };
+  return { accepted: true, conflict: false, revision: state.preferences.revision, preferences: publicPrefs(state.preferences) };
 }
 
 function dataClear(args: { clearHistory?: boolean; clearRestore?: boolean; clearSiteData?: boolean; clearDownloadRecords?: boolean }) {
@@ -460,7 +461,7 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
     }
     case "browser_preferences_read": {
       const state = loadState();
-      return state.preferences as T;
+      return publicPrefs(state.preferences) as T;
     }
     case "browser_preferences_write":
       return preferencesWrite(args as never) as T;

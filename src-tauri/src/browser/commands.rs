@@ -367,7 +367,7 @@ pub async fn browser_apply(
     epoch: u64,
     request_id: Option<String>,
     base_revision: u64,
-    action: BrowserAction,
+    action: serde_json::Value,
 ) -> Result<BrowserApplyResult, BrowserError> {
     let label = browser_mount_window(&app, &window)?;
     run(app, move |app, state| {
@@ -376,7 +376,17 @@ pub async fn browser_apply(
         let service = runtime.service_for(&label)?;
         let request_id = request_id.unwrap_or_default();
         with_db(state, |db| {
-            service.apply_action(
+            use crate::proxy::editor::runtime::{lease_input_locked,Writes};
+            let mut pending=None;
+            let guarded=matches!(action.get("type").and_then(|v|v.as_str()),Some("network.write"|"preferences.write"));
+            let _guard=guarded.then(||runtime.proxy_transition());
+            let action:BrowserAction=if guarded{
+               if !std::sync::Arc::ptr_eq(&service,&runtime.service_for(&label)?){return Err(stale("proxy-editor-identity"))}
+               let current=service.settings(db,preferences::read_preferences)?;
+               let (a,secrets)=lease_input_locked(runtime,db,&label,action,&current)?;
+               pending=Some(Writes::prepare(&state.core.vault,secrets).map_err(BrowserError::policy_denied)?);a
+            }else{serde_json::from_value(action).map_err(|_|BrowserError::policy_denied("invalid-action"))?};
+            let out=service.apply_action(
                 Some(app),
                 db,
                 &state.core.vault,
@@ -386,7 +396,11 @@ pub async fn browser_apply(
                 &request_id,
                 base_revision,
                 action,
-            )
+            )?;
+            if out.accepted && out.result.as_ref().and_then(|v|v.get("accepted")).and_then(|v|v.as_bool())!=Some(false) {
+               if let Some(mut w)=pending{w.keep()}
+            }
+            Ok(out)
         })
     })
     .await
@@ -496,47 +510,24 @@ pub async fn browser_popup_permissions(
 pub async fn browser_preferences_read(
     app: AppHandle,
     window: WebviewWindow,
-) -> Result<BrowserPreferences, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
-    run(app, move |_app, state| {
-        let service = state.core.browser.service_for(&label)?;
-        with_db(state, |db| {
-            service.settings(db, preferences::read_preferences)
-        })
-    })
-    .await
+) -> Result<serde_json::Value, BrowserError> {
+ let label=trusted_shell(&app,&window)?;run(app,move|_,state|{let rt=&state.core.browser;rt.sync_generation();let s=rt.service_for(&label)?;with_db(state,|db|{let p=s.settings(db,preferences::read_preferences)?;crate::proxy::editor::runtime::public_prefs(rt,db,&label,&p)})}).await
 }
-
 #[tauri::command]
-pub async fn browser_preferences_write(
-    app: AppHandle,
-    window: WebviewWindow,
-    expected_revision: u64,
-    preferences: BrowserPreferences,
-    confirmed_leave: Option<Vec<String>>,
-    leave_token: Option<String>,
-) -> Result<BrowserPreferencesWriteResult, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
-    run(app, move |app, state| {
-        let runtime = &state.core.browser;
-        runtime.sync_generation();
-        let service = runtime.service_for(&label)?;
-        with_db(state, |db| {
-            let confirmation = PreferencesConfirmation {
-                confirmed_leave: confirmed_leave.unwrap_or_default(),
-                leave_token,
-            };
-            service.write_preferences_flow_confirmed(
-                Some(app),
-                db,
-                &state.core.vault,
-                expected_revision,
-                &preferences,
-                &confirmation,
-            )
-        })
-    })
-    .await
+pub async fn browser_preferences_write(app:AppHandle,window:WebviewWindow,expected_revision:u64,preferences:serde_json::Value,confirmed_leave:Option<Vec<String>>,leave_token:Option<String>)->Result<serde_json::Value,BrowserError>{
+ use crate::proxy::editor::runtime::{private_prefs_locked,public_result,Writes};
+ let label=trusted_shell(&app,&window)?;run(app,move|app,state|{let rt=&state.core.browser;rt.sync_generation();let s=rt.service_for(&label)?;with_db(state,|db|{
+ let guard=rt.proxy_transition();
+ if !std::sync::Arc::ptr_eq(&s,&rt.service_for(&label)?){return Err(stale("proxy-editor-identity"))}
+ let before=s.settings(db,super::preferences::read_preferences)?;
+ if before.revision!=expected_revision{drop(guard);return public_result(rt,db,&label,BrowserPreferencesWriteResult{accepted:false,conflict:true,revision:before.revision,preferences:Some(before),leave_required:None})}
+ let (p,secrets)=private_prefs_locked(rt,db,&label,preferences,&before)?;
+ if !std::sync::Arc::ptr_eq(&s,&rt.service_for(&label)?){return Err(stale("proxy-editor-identity"))}
+ let mut writes=Writes::prepare(&state.core.vault,secrets).map_err(BrowserError::policy_denied)?;
+ let confirmation=PreferencesConfirmation{confirmed_leave:confirmed_leave.unwrap_or_default(),leave_token};
+ let out=s.write_preferences_flow_confirmed(Some(app),db,&state.core.vault,expected_revision,&p,&confirmation)?;if out.accepted {writes.keep()}
+ drop(guard);public_result(rt,db,&label,out)
+ })}).await
 }
 
 #[tauri::command]
@@ -591,12 +582,15 @@ pub async fn browser_data_clear(
 pub async fn browser_app_proxy_preflight(
     app: AppHandle,
     window: WebviewWindow,
-    config: Option<crate::proxy::AppProxyConfig>,
-    expected: Option<crate::proxy::AppProxyConfig>,
+    config: Option<crate::proxy::editor::Edit>,
+    expected: Option<crate::proxy::editor::Edit>,
 ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
     let label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
         with_db(state, |db| {
+            use crate::proxy::editor::{runtime::planned,Area};
+            let rt=&state.core.browser;let resolve=|d:&crate::proxy::editor::Edit|planned(rt,db,&label,Area::Application,d).map(|p|p.config).map_err(BrowserError::policy_denied);
+            let config=config.as_ref().map(resolve).transpose()?;let expected=expected.as_ref().map(resolve).transpose()?;
             state.core.browser.proxy_preflight_all(
                 &label,
                 db,

@@ -14,6 +14,7 @@ mod private;
 #[cfg(test)]
 mod private_tests;
 pub(crate) mod remote;
+mod proxy_editor;
 mod proxy_review;
 mod routing;
 mod startup;
@@ -53,6 +54,7 @@ struct Registry {
     routing: routing::RoutingState,
     module_access: taomni_browser_routing::module_grants::Book,
     lifecycle: lifecycle::LifecycleState,
+    proxy_editor:crate::proxy::editor::Book,
     proxy_reviews: taomni_browser_routing::change_review::ReviewBook,
     startup: Option<startup::Boot>,
     services: HashMap<String, Arc<BrowserService>>,
@@ -253,6 +255,7 @@ impl BrowserRuntime {
             reg.routing = Default::default();
             reg.module_access = Default::default();
             reg.lifecycle = Default::default();
+            reg.proxy_editor.clear();
             reg.proxy_reviews = Default::default();
             reg.startup = None;
             self.owners
@@ -347,7 +350,9 @@ impl BrowserRuntime {
     ) -> Result<(), BrowserError> {
         let _switch = self.transition.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(service) = self.peek_for(label) {
+            let owned=label==MAIN_WINDOW && service.lock().session.leases.iter().any(|l|l.window_label==label && l.lease_id==lease && l.epoch==epoch);
             service.browser_release(app, label, lease, epoch)?;
+            if owned {self.registry.lock().unwrap_or_else(|e|e.into_inner()).proxy_editor.clear()}
         }
         Ok(())
     }
@@ -439,6 +444,7 @@ impl BrowserRuntime {
                 BrowserError::new(ErrorCode::PolicyDenied, false).detail("identity-disabled")
             );
         }
+        self.registry.lock().unwrap_or_else(|e|e.into_inner()).proxy_editor.clear();
         let target = self.scope(id)?;
         // Existing inactive target groups have no layout; mounting does not
         // show their physical views before ownership is committed.
@@ -525,6 +531,7 @@ impl BrowserRuntime {
         let services = {
             let mut r = self.registry.lock().unwrap_or_else(|e| e.into_inner());
             r.vault_locked = true;
+            r.proxy_editor.clear();
             r.services.values().cloned().collect::<Vec<_>>()
         };
         for s in services {

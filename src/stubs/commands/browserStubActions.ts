@@ -1,3 +1,4 @@
+import {publicPrefs,privatePrefs,planned} from "./browserStubProxyEditor";
 import {previewSiteChoice} from "./browserStubSites";
 import { requestStubRoute, answerStubRoute } from "./browserStubDownloadRoute";
 import { applyStubDownloadChoice } from "./browserStubDownloadChoices";
@@ -444,26 +445,26 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       return ok({ cleared: ["siteData"], failed: [] });
     }
     case "preferences.read":
-      return ok(state.preferences);
+      return ok({preferences:publicPrefs(state.preferences,false)});
     case "preferences.write": {
       if (action.expectedRevision !== state.preferences.revision) {
         return { accepted: false, revision: state.revision, result: { accepted: false, conflict: true, revision: state.preferences.revision } };
       }
       const check = validateSearchTemplate(action.preferences.searchTemplate);
       if (!check.ok) throw browserError("INVALID_URL", false);
-      state.preferences = { ...action.preferences, revision: state.preferences.revision + 1 };
+      state.preferences = { ...privatePrefs(action.preferences,state.preferences), revision: state.preferences.revision + 1 };
       saveState(state);
       emitPreferencesChanged(state);
-      return ok(state.preferences);
+      return ok({preferences:publicPrefs(state.preferences,false)});
     }
     case "network.read":
-      return ok(state.preferences.network);
+      return ok({network:publicPrefs(state.preferences,false).network});
     case "network.write": {
       state.routeRevision = (state.routeRevision ?? 0) + 1;
       state.preferences = {
         ...state.preferences,
         revision: state.preferences.revision + 1,
-        network: action.network,
+        network: {...action.network,custom:planned("web",state.preferences.network.custom,action.network.custom,true)},
       };
       const paused: BrowserDownloadTask[] = [];
       for (const task of state.downloads) {
@@ -483,7 +484,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       saveState(state);
       for (const task of paused) emitDownloadDelta(state, { task: { ...task } });
       emitPreferencesChanged(state);
-      return ok(state.preferences.network);
+      return ok({network:publicPrefs(state.preferences,false).network});
     }
     case "transfer.prepare":
       return stubTransferPrepare(state, group, label, action, requestId);

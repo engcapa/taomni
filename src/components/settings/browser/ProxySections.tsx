@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import {discardProxyPassword} from "../../../lib/ipc/proxyEditor";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Network } from "lucide-react";
 import { Modal } from "../../ui/Modal";
 import { AppProxyPanel } from "../AppProxyPanel";
@@ -22,7 +23,7 @@ export interface BrowserProxySectionProps {
 
 /** Whether a custom proxy has enough shape to route traffic (host or session). */
 export function isProxyConfigured(config: AppProxyConfig): boolean {
-  return config.mode === "session" ? config.session_id.trim() !== "" : config.host.trim() !== "";
+  return config.mode === "session" ? Boolean(config.hasSession || config.sessionChange || config.session_id?.trim()) : config.host.trim() !== "";
 }
 
 const NETWORK_MODES: { mode: BrowserNetworkMode; labelKey: string }[] = [
@@ -183,10 +184,14 @@ export function ProxyEditorModal({
   const t = useT();
   const [draft, setDraft] = useState<AppProxyConfig>(initial);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const staged=useRef<AppProxyConfig|null>(null);
+  const release=(c:AppProxyConfig|null)=>{if(c?.projectionVersion===1 && c.passwordChange)void discardProxyPassword(c,c.passwordChange).catch(()=>undefined)};
+  useEffect(()=>()=>{release(staged.current);staged.current=null},[]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
 
   const handlePanelSave = useCallback((config: AppProxyConfig) => {
-    setDraft(config);
+    if(staged.current?.passwordChange!==config.passwordChange)release(staged.current);
+    staged.current=config;setDraft(config);
   }, []);
   const handlePanelMessage = useCallback((message: { ok: boolean; text: string } | null) => {
     setStatus(message);

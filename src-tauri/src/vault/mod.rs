@@ -154,13 +154,18 @@ impl Vault {
     }
 
     pub fn put(&self, kind: &str, label: &str, plaintext: &str) -> Result<VaultPutResult, String> {
+        self.put_with_id(Uuid::new_v4(),kind,label,plaintext)
+    }
+
+    /// Core-only insert; the ID was generated before route approval, never supplied by IPC.
+    pub(crate) fn put_with_id(&self, id:Uuid, kind:&str, label:&str, plaintext:&str)->Result<VaultPutResult,String>{
         self.with_sensitive_data(OperationKind::WriteData, |inner| {
             let key = inner
                 .root_key
                 .as_ref()
                 .ok_or_else(|| ERR_VAULT_LOCKED.to_string())?;
 
-            let id = Uuid::new_v4().to_string();
+            let id = id.to_string();
             let nonce = crypto::random_nonce();
             let ciphertext = crypto::aead_encrypt(key, &nonce, plaintext.as_bytes())
                 .map_err(|e| e.to_string())?;

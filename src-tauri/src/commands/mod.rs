@@ -644,7 +644,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         | "voice_stop_stream"
         | "voice_stop_and_transcribe" => voice::handle(invoke),
         "updater_platform" | "qa_updater_check" | "updater_check" => update::handle(invoke),
-        "get_app_proxy_config" | "save_app_proxy_config" | "get_app_proxy_url" => {
+        "get_app_proxy_config" | "save_app_proxy_config" | "get_app_proxy_url" | "proxy_editor_options" | "proxy_editor_stage" | "proxy_editor_discard" | "proxy_editor_test" | "proxy_editor_save_session" => {
             proxy::handle(invoke)
         }
         "screenshot_list_displays"

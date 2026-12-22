@@ -1,3 +1,4 @@
+import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
 import { browserAppProxyPreflight } from "../../lib/ipc/browser";
 import { requestLeaveConfirmation } from "../../lib/browser/closeCoordinator";
@@ -91,24 +92,21 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   }, [msg]);
 
   useEffect(() => {
-    if (!embedded) getAppProxyConfig()
-      .then((c) => { committedRef.current = c; setCfg(c); })
-      .catch(() => { committedRef.current = DEFAULT_CFG; setCfg(DEFAULT_CFG); });
-    listSessions()
-      .then((all) =>
-        setProxySessions(
-          all
-            .filter((s) => s.session_type === "Proxy")
-            .map((s) => ({ id: s.id, name: s.name, host: s.host, port: s.port })),
-        ),
-      )
-      .catch(() => {});
+    let live=true;
+    if(!embedded)getAppProxyConfig().then(c=>{if(live){committedRef.current=c;setCfg(c)}}).catch(()=>{if(live)setMsg({ok:false,text:zh?"无法读取代理设置":"Could not read proxy settings"})});
+    return ()=>{live=false};
   }, []);
+  useEffect(()=>{
+    let live=true;if(!cfg)return;
+    const options=cfg.projectionVersion===1?(cfg.editId?proxyChoices(cfg):Promise.resolve([])):listSessions().then(all=>all.filter(s=>s.session_type==="Proxy").map(s=>({id:s.id,name:s.name,host:s.host,port:s.port})));
+    options.then(rows=>{if(live)setProxySessions(rows)}).catch(()=>{if(live)setProxySessions([])});
+    return ()=>{live=false};
+  },[Boolean(cfg),cfg?.editId,cfg?.projectionVersion]);
 
   useEffect(() => { if (value) { committedRef.current = value; setCfg(value); } }, [value]);
 
   if (!cfg) {
-    return <div className="text-ui-body text-[var(--taomni-text-muted)]">{t("aiSettings.loading")}</div>;
+    return <div role={msg?"alert":"status"} className="text-ui-body text-[var(--taomni-text-muted)]">{msg?.text??t("aiSettings.loading")}</div>;
   }
 
   // Persist a change. Every field except the password is non-secret, so we
@@ -117,6 +115,12 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // cancelled optimistic edits can never become the baseline for a later patch.
   const persist = (patch: Partial<AppProxyConfig>): Promise<boolean> => {
     const previousUi = cfgRef.current ?? committedRef.current ?? DEFAULT_CFG;
+    if(previousUi.projectionVersion===1){
+      if(!previousUi.editId){setMsg({ok:false,text:zh?"解锁保险库并在主窗口编辑":"Unlock the vault and edit in the main window"});return Promise.resolve(false)}
+      if("username" in patch)patch={...patch,usernameChange:patch.username};
+      if("session_id" in patch)patch={...patch,sessionChange:patch.session_id};
+      if("password_ref" in patch)patch={...patch,passwordChange:patch.password_ref};
+    }
     const nextUi = { ...previousUi, ...patch };
     const seq = ++persistSeq.current;
     if (onDraft) {
@@ -143,7 +147,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       if (seq !== persistSeq.current) return false;
       const committed = committedRef.current ?? DEFAULT_CFG;
       const patch = pendingPatchRef.current;
-      const next = { ...committed, ...patch };
+      let next = { ...committed, ...patch };
       pendingPatchRef.current = {};
       const settle = () => {
         committedRef.current = next;
@@ -198,11 +202,11 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
             throw new Error(zh ? "页面已变化，请重新确认代理更改。" : "Pages changed. Retry to apply the proxy change.");
           }
         }
-        await saveAppProxyConfig(next, approvalToken);
+        const saved=await saveAppProxyConfig(next, approvalToken);if(saved)next=saved;
         window.dispatchEvent(new Event("taomni:app-proxy-saved"));
         return settle();
       } catch (error) {
-        const stale = (error as {detailId?: string})?.detailId === "proxy-preflight-stale" || String(error).includes("proxy-preflight-stale");
+        const stale = (error as {detailId?: string})?.detailId === "proxy-preflight-stale" || (String(error).includes("proxy-preflight-stale")||String(error).includes("proxy-editor-stale"));
         if (stale && !embedded) {
           committedRef.current = await getAppProxyConfig().catch(() => committed);
         }
@@ -221,6 +225,11 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // Release only an unclaimed reference created by this attempt. With an
   // ambiguous app write, read back before removing anything from the vault.
   const savePasswordRef = async (plain: string) => {
+    if(cfg.projectionVersion===1){
+      const change=await stageProxyPassword(cfg,plain);
+      if(await persist({password_ref:change}))return change;
+      await discardProxyPassword(cfg,change).catch(()=>undefined);return null;
+    }
     const res = await vaultPut(passwordKind, passwordLabel, plain);
     if (await persist({ password_ref: res.reference })) return res.reference;
     const owner = embedded ? committedRef.current : await getAppProxyConfig().catch(() => null);
@@ -299,6 +308,11 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     setTesting(true);
     setMsg(null);
     try {
+      if(cfg.projectionVersion===1){
+        let change:string|undefined;
+        try{if(password)change=await stageProxyPassword(cfg,password);const text=await testOwnedProxy(change?{...cfg,passwordChange:change}:cfg);setMsg({ok:true,text});}finally{if(change)await discardProxyPassword(cfg,change).catch(()=>undefined)}
+        return;
+      }
       const p = await resolveTestParams();
       if (!p || !p.host) {
         setMsg({ ok: false, text: t("settings.appProxyHostRequired") });
@@ -322,6 +336,25 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     setBusy(true);
     setMsg(null);
     try {
+      if(cfg.projectionVersion===1){
+        let current=cfg;
+        if(password && !(persistedPasswordInputRef.current?.kind===passwordKind && persistedPasswordInputRef.current.ref===cfg.editId)){
+          const change=await savePasswordRef(password);if(!change)return;current=cfgRef.current??cfg;
+          persistedPasswordInputRef.current={kind:passwordKind,ref:current.editId!};
+        }
+        const signature=JSON.stringify([current.editId,current.kind,current.host,current.port,current.usernameChange,current.passwordChange]);
+        let saved=createdSessionRef.current;
+        if(!saved?.saved || saved.signature!==signature){
+          const choice=await saveOwnedProxySession(current);
+          saved=createdSessionRef.current={signature,id:choice,saved:true};
+          try{setProxySessions(await proxyChoices(current))}catch{/* Main operation already persisted. */}
+        }
+        lastPersistErrorRef.current=null;
+        if(!await persist({mode:"session",session_id:saved.id})){
+          setMsg({ok:false,text:zh?"代理会话已保存，切换尚未完成。请重试。":"Proxy session saved, but switching the proxy did not complete. Retry to apply it."});return;
+        }
+        createdSessionRef.current=null;persistedPasswordInputRef.current=null;setPassword("");setMsg({ok:true,text:t("settings.appProxySessionSaved")});return;
+      }
       // Step 1: store/resolve the password reference and persist it. If this
       // step fails or is cancelled, stop before creating an orphan session.
       let passwordRef = cfg.password_ref;
@@ -469,17 +502,18 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           </div>
           {/* Session mode: pick a saved Proxy session */}
           {cfg.mode === "session" &&
-            (proxySessions.length > 0 ? (
+            (proxySessions.length > 0 || cfg.hasSession ? (
               <div>
                 <div className="text-ui-small text-[var(--taomni-text-muted)] mb-1">{t("settings.appProxySessionSelect")}</div>
                 <select
                   data-testid={testIdPrefix ? `${testIdPrefix}-session` : undefined}
                   className="taomni-input h-8 w-full text-ui-body"
-                  value={cfg.session_id}
+                  value={cfg.sessionChange??(cfg.hasSession?"__kept__":cfg.session_id)}
                   onChange={(e) => persist({ session_id: e.target.value })}
                 >
                   <option value="">{t("settings.appProxySessionPlaceholder")}</option>
-                  {proxySessions.map((s) => (
+                  {cfg.hasSession&&!cfg.sessionChange&&<option value="__kept__">{zh?"已配置的代理会话":"Current configured proxy session"}</option>}
+                {proxySessions.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name} ({s.host}:{s.port})
                     </option>
@@ -533,21 +567,21 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                 data-testid={testIdPrefix ? `${testIdPrefix}-username` : undefined}
                 className="taomni-input h-7 w-full text-ui-body"
                 aria-label={t("settings.appProxyUsername")}
-                  placeholder={t("settings.appProxyUsername")}
-                value={cfg.username}
+                placeholder={cfg.hasUsername?(zh?"已配置 · 在此输入以替换":"Configured · type to replace"):t("settings.appProxyUsername")} value={cfg.username}
                 onChange={(e) => persist({ username: e.target.value })}
               />
+              {cfg.projectionVersion===1&&(cfg.hasPassword||cfg.hasUsername)&&<p data-testid="proxy-credential-status" className="text-ui-small text-[var(--taomni-text-muted)]">{zh?"已配置凭据，不显示原值。更改地址、端口、类型或用户名不会把旧密码发送到新目标。":"Credentials are configured and hidden. Changing the endpoint or username will not send the previous password to the new destination."}</p>}
               {/* Password (vault-backed). Only a vault ref is persisted. */}
               <div className="flex gap-2">
                 <input
                   type="password"
                   data-testid={testIdPrefix ? `${testIdPrefix}-password` : undefined}
                   className="taomni-input h-7 flex-1 text-ui-body"
-                  placeholder={cfg.password_ref ? t("settings.appProxyPasswordStored") : t("settings.appProxyPassword")}
+                  placeholder={(cfg.hasPassword||cfg.password_ref) ? t("settings.appProxyPasswordStored") : t("settings.appProxyPassword")}
                   value={password}
                   disabled={busy}
                   onChange={(e) => {
-                    persistedPasswordInputRef.current = null;
+                    persistedPasswordInputRef.current = null;createdSessionRef.current=null;
                     setPassword(e.target.value);
                   }}
                 />
@@ -560,7 +594,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                 >
                   {t("settings.appProxyPasswordStore")}
                 </button>
-                {cfg.password_ref && (
+                {(cfg.hasPassword||cfg.password_ref) && (
                   <button
                     type="button"
                     data-testid={testIdPrefix ? `${testIdPrefix}-password-clear` : undefined}

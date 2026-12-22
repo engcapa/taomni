@@ -226,6 +226,12 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="browser-proxy-mode-manual"]` — interactive — F-BROWSER-1.browser-proxy-mode-manual
+- `[data-testid="browser-proxy-password"]` — interactive — F-BROWSER-1.browser-proxy-password
+- `[data-testid="browser-proxy-password"]:placeholder-shown` — display — F-BROWSER-1.browser-proxy-password-empty
+- `[data-testid="browser-proxy-username"]` — interactive — F-BROWSER-1.browser-proxy-username
+- `[data-testid="browser-proxy-username"]:placeholder-shown` — display — F-BROWSER-1.browser-proxy-username-empty
+- `[data-testid="proxy-credential-status"]` — display — F-BROWSER-1.proxy-credential-status
 - `[data-testid="browser-startup-dialog"]` — display — F-BROWSER-1.browser-startup-dialog
 - `[data-testid="browser-startup-preference"]` — interactive — F-BROWSER-1.browser-startup-preference
 - `[data-testid="browser-startup-cancel"]` — interactive — F-BROWSER-1.browser-startup-cancel

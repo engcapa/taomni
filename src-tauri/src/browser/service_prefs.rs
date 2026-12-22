@@ -6,6 +6,7 @@
 //! and download manager and emits directed notifications.
 
 use super::model::*;
+use crate::proxy::editor::{runtime::readonly_network,Area};
 use super::network::ResolvedEgress;
 use super::paths;
 use super::preferences::{self, ClearOptions};
@@ -133,7 +134,7 @@ impl BrowserService {
         let prefs = self.settings(db, preferences::read_preferences)?;
         let (route_value, route_error) = route_or_error(&inner.route);
         Ok(serde_json::json!({
-            "network": prefs.network,
+            "network": readonly_network(&prefs.network,Area::Web),
             "revision": prefs.revision,
             "route": route_value,
             "routeError": route_error,
@@ -166,7 +167,7 @@ impl BrowserService {
                 "accepted": true,
                 "unchanged": true,
                 "revision": current.revision,
-                "network": current.network,
+                "network": readonly_network(&current.network,Area::Web),
                 "route": route_value,
                 "routeError": route_error,
             }));
@@ -190,7 +191,7 @@ impl BrowserService {
                 "conflict": false,
                 "leaveRequired": leave_required,
                 "revision": current.revision,
-                "network": current.network,
+                "network": readonly_network(&current.network,Area::Web),
                 "route": route_value,
                 "routeError": route_error,
             }));
@@ -206,7 +207,7 @@ impl BrowserService {
             "unchanged": false,
             "revision": saved.revision,
             "sessionRevision": inner.session.revision,
-            "network": saved.network,
+            "network": readonly_network(&saved.network,Area::Web),
             "route": route_value,
             "routeError": route_error,
         }))

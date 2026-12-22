@@ -7,6 +7,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import {decodeProxy,proxyEdit} from "./proxyEditor";
 import type { AppProxyConfig } from "./proxy";
 import type { BrowserBinding, CapabilityState } from "./browserIdentity";
 
@@ -579,7 +580,8 @@ export async function browserApply(args: {
     epoch: args.epoch,
     requestId: args.requestId ?? nextBrowserRequestId("apply"),
     baseRevision: args.baseRevision,
-    action: args.action,
+    action:args.action.type==="network.write"?{...args.action,network:{...args.action.network,custom:proxyEdit(args.action.network.custom)}}
+     :args.action.type==="preferences.write"?{...args.action,preferences:toWire(args.action.preferences)}:args.action,
   });
 }
 
@@ -610,8 +612,10 @@ export async function browserPopupPermissions(revoke?: string): Promise<string[]
   return invoke<string[]>("browser_popup_permissions", { revoke });
 }
 
+function toWire(p:BrowserPreferences){return {...p,network:{...p.network,custom:proxyEdit(p.network.custom)},localHtml:{...p.localHtml,network:{...p.localHtml.network,custom:proxyEdit(p.localHtml.network.custom)}}};}
+function fromWire(p:BrowserPreferences):BrowserPreferences{return {...p,network:{...p.network,custom:decodeProxy(p.network.custom)},localHtml:{...p.localHtml,network:{...p.localHtml.network,custom:decodeProxy(p.localHtml.network.custom)}}};}
 export async function browserPreferencesRead(): Promise<BrowserPreferences> {
-  return invoke<BrowserPreferences>("browser_preferences_read");
+  return fromWire(await invoke<BrowserPreferences>("browser_preferences_read"));
 }
 
 export async function browserPreferencesWrite(
@@ -619,12 +623,13 @@ export async function browserPreferencesWrite(
   preferences: BrowserPreferences,
   confirmation?: { confirmedLeave?: string[]; leaveToken?: string },
 ): Promise<BrowserPreferencesWriteResult> {
-  return invoke<BrowserPreferencesWriteResult>("browser_preferences_write", {
+  const result=await invoke<BrowserPreferencesWriteResult>("browser_preferences_write", {
     expectedRevision,
-    preferences,
+    preferences:toWire(preferences),
     ...(confirmation?.confirmedLeave ? { confirmedLeave: confirmation.confirmedLeave } : {}),
     ...(confirmation?.leaveToken ? { leaveToken: confirmation.leaveToken } : {}),
   });
+  return result.preferences?{...result,preferences:fromWire(result.preferences)}:result;
 }
 
 /**
@@ -708,7 +713,7 @@ export async function browserAppProxyPreflight(
 ): Promise<BrowserAppProxyLeaveRequirement | null> {
   return invoke<BrowserAppProxyLeaveRequirement | null>(
     "browser_app_proxy_preflight",
-    config ? { config, expected } : undefined,
+    config ? { config:proxyEdit(config), expected:expected?proxyEdit(expected):undefined } : undefined,
   );
 }
 
