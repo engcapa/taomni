@@ -1,5 +1,5 @@
 import { canImport, generateMarkdown } from "../viewer/markdown/importDocuments";
-import { ClipboardPaste, Copy, ExternalLink, FilePlus, FolderPlus, Info, Link, Pencil, RefreshCw, Scissors, Terminal, Trash2 } from "lucide-react";
+import { ClipboardPaste, Copy, ExternalLink, FilePlus, FolderPlus, Info, Link, Pencil, RefreshCw, Scissors, Send, Terminal, Trash2 } from "lucide-react";
 import { effectiveFileType, type FileEntry } from "../../lib/sftp";
 import { getAppPlatform } from "../../lib/runtime";
 import type { MenuItem } from "../ContextMenu";
@@ -9,7 +9,7 @@ import { EXPLORER_TEXT_FILE_TYPES } from "./explorerFileTypes";
 
 type Label = (zh: string, en: string) => string;
 export function explorerItemMenu(entries: FileEntry[], path: string, operations: ExplorerOperations, label: Label,
-  openExplorer: (path: string, forceNew?: boolean) => void, terminal: (path: string) => void, workspaceId?: string): MenuItem[] {
+  openExplorer: (path: string, forceNew?: boolean) => void, terminal: (path: string) => void, workspaceId?: string, send?: (paths: string[]) => void): MenuItem[] {
   const first = entries[0];
   const multi = entries.length !== 1;
   const directory = !multi && effectiveFileType(first) === "dir";
@@ -25,6 +25,10 @@ export function explorerItemMenu(entries: FileEntry[], path: string, operations:
     { label: label("打开", "Open"), testId: "explorer-context-open", icon: <ExternalLink />, shortcut: "Enter", onClick: () => { for (const entry of entries) void operations.open(entry); } },
     ...(directory ? [{ label: label("在新的 Explorer 标签中打开", "Open in new Explorer tab"), testId: "explorer-context-newtab", icon: <ExternalLink />, onClick: () => openExplorer(first.path, true) }] : []),
     { label: label("在终端中打开", "Open in terminal"), testId: "explorer-context-terminal", icon: <Terminal />, onClick: () => terminal(directory ? first.path : path) },
+    ...(send && entries.length && entries.every(({ fileType }) => fileType === "dir" || fileType === "file") ? [{
+      label: label("发送到 SFTP…", "Send to SFTP…"), testId: "explorer-context-send-sftp", icon: <Send />,
+      disabled: operations.busy, onClick: () => send(entries.map((entry) => entry.path)),
+    }] : []),
     { label: "", separator: true },
     { label: label("剪切", "Cut"), testId: "explorer-context-cut", icon: <Scissors />, shortcut: `${mod}X`, disabled: operations.busy, onClick: () => void operations.copy(entries, true) },
     { label: label("复制", "Copy"), testId: "explorer-context-copy", icon: <Copy />, shortcut: `${mod}C`, onClick: () => void operations.copy(entries, false) },

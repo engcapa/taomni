@@ -1,0 +1,86 @@
+id: TC-EXPLORER-020
+title: Explorer confirms single files, multiple files and mixed SFTP selections before authentication
+covers: [F-EXPLORER-1, F7.1]
+modes: [browser, native]
+fixtures: [reset_db, explorer_files]
+tags: [explorer, sftp]
+ui_standard: [UI-LST-04, UI-MNU-09, UI-DLG-04, UI-DLG-12]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-explorer-send
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- fill: {selector: '[data-testid="session-host"]', value: 'files.invalid'}
+- fill: {selector: '[data-testid="session-port"]', value: '22'}
+- set_check: {selector: '[data-testid="session-specify-username"]', checked: true}
+- fill: {selector: '[data-testid="session-user"]', value: 'tester'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: QA destination}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="QA destination"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.explorer_source}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="alpha.txt"]'
+- right_click: '[data-testid="explorer-file-row"][data-name="alpha.txt"]'
+- click: '[data-testid="explorer-context-send-sftp"]'
+- click: '[data-testid="explorer-sftp-saved"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: 'upload 1 item?'}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: alpha.txt}
+- press: Escape
+- click: '[data-testid="explorer-sftp-cancel"]'
+- click: '[data-testid="explorer-file-row"][data-name="alpha.txt"]'
+- press: {selector: '[data-testid="explorer-file-list"]', key: Shift+ArrowDown}
+- right_click: '[data-testid="explorer-file-row"][data-name="beta.txt"]'
+- click: '[data-testid="explorer-context-send-sftp"]'
+- click: '[data-testid="explorer-sftp-saved"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: 'upload 2 items?'}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: alpha.txt}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: beta.txt}
+- press: Escape
+- click: '[data-testid="explorer-sftp-cancel"]'
+- click: '[data-testid="explorer-file-row"][data-name="folder"]'
+- press: {selector: '[data-testid="explorer-file-list"]', key: Shift+ArrowDown}
+- right_click: '[data-testid="explorer-file-row"][data-name="alpha.txt"]'
+- click: '[data-testid="explorer-context-send-sftp"]'
+- click: '[data-testid="explorer-sftp-saved"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: 'upload 2 items?'}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: alpha.txt}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: '${fixture.explorer_folder_suffix}'}
+- press: Escape
+- click: '[data-testid="explorer-sftp-cancel"]'
+- assert_not_visible: '[data-testid="auth-prompt"]'
+- assert_count: {selector: '[data-testid="explorer-file-row"][aria-selected="true"]', equal: 2}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: files
+    ui_standard: [UI-LST-04, UI-MNU-09]
+    requirement: Right-clicking a file preserves single, multiple and mixed selections through confirmation.
+    actions: [19, 20, 21, 26, 27, 28, 29, 30, 36, 37, 38, 39, 40]
+    checkpoints:
+    - {step: 22, expectation: Confirmation uses singular item wording.}
+    - {step: 23, expectation: The selected file is listed.}
+    - {step: 31, expectation: The second confirmation includes two items.}
+    - {step: 32, expectation: The first file is retained.}
+    - {step: 33, expectation: The right-clicked file is retained.}
+    - {step: 41, expectation: The mixed selection contains two items.}
+    - {step: 42, expectation: The mixed selection includes the file.}
+    - {step: 43, expectation: The mixed selection includes the folder.}
+    results: [22, 23, 31, 32, 33, 41, 42, 43]
+  - id: cancel
+    ui_standard: [UI-DLG-04, UI-DLG-12]
+    requirement: Cancellation preserves the file list without authenticating.
+    actions: [24, 25, 34, 35, 44, 45]
+    checkpoints:
+    - {step: 46, expectation: Authentication did not start.}
+    - {step: 47, expectation: The mixed selection remains active.}
+    results: [46, 47]
+  native:
+  - {check: Selection on disk., method: automated, reason: Uses a real fixture tree in the native app.}
+  visual:
+  - {check: Confirmation wording., method: automated, reason: Asserts selected paths and counts.}

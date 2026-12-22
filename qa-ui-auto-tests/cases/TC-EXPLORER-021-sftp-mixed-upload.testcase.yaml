@@ -1,0 +1,64 @@
+id: TC-EXPLORER-021
+title: A saved SSH session receives a mixed selection in a separate SFTP window
+description: Use a disposable SSH account with writable SFTP home. Each run creates uniquely named files and folders there.
+covers: [F-EXPLORER-1, F7.1, F7.4]
+modes: [native]
+fixtures: [reset_db, explorer_upload, ssh_required, sftp_required]
+tags: [explorer, sftp, native-boundary]
+ui_standard: [UI-MNU-09, UI-DLG-12]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-explorer-send
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- fill: {selector: '[data-testid="session-host"]', value: '${cfg.ssh.host}'}
+- fill: {selector: '[data-testid="session-port"]', value: '${cfg.ssh.port}'}
+- set_check: {selector: '[data-testid="session-specify-username"]', checked: true}
+- fill: {selector: '[data-testid="session-user"]', value: '${cfg.ssh.user}'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: QA folder destination}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="QA folder destination"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.upload_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="${fixture.upload_first}"]'
+- click: '[data-testid="explorer-file-row"][data-name="${fixture.upload_first}"]'
+- press: {selector: '[data-testid="explorer-file-list"]', key: Control+a, macos_key: Meta+a}
+- right_click: '[data-testid="explorer-file-row"][data-name="${fixture.upload_alpha}"]'
+- click: '[data-testid="explorer-context-send-sftp"]'
+- click: '[data-testid="explorer-sftp-saved"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: 'upload 4 items?'}
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- fill: {selector: '[data-testid="auth-password"]', value: '${env.QA_SSH_PASSWORD}'}
+- click: '[data-testid="auth-submit"]'
+- switch_window: {selector: '[data-testid="sftp-detached-window"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.upload_alpha}"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.upload_beta}"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.upload_first}"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.upload_second}"]', timeout_sec: 30}
+- assert_count: {selector: '[data-testid="sftp-transfer-queue"] [data-transfer-state="done"]', equal: 4}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: mixed
+    requirement: A mixed Explorer selection uploads both regular files and both folders once to a separate SFTP window.
+    ui_standard: [UI-MNU-09, UI-DLG-12]
+    actions: [3, 4, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 28, 29]
+    checkpoints:
+    - {step: 24, expectation: Confirmation includes all four items.}
+    - {step: 30, expectation: The first file appears remotely.}
+    - {step: 31, expectation: The second file appears remotely.}
+    - {step: 32, expectation: The first folder appears remotely.}
+    - {step: 33, expectation: The second folder appears remotely.}
+    - {step: 34, expectation: Exactly four transfers complete.}
+    results: [24, 30, 31, 32, 33, 34]
+  native:
+  - {check: Mixed transfers., method: automated, reason: Upload real local disk entries over SFTP.}
+  visual:
+  - {check: Remote rows., method: automated, reason: Check all four unique names in the remote pane.}

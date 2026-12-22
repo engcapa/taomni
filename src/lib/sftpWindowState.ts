@@ -4,6 +4,7 @@ import { useSftpStore } from "../stores/sftpStore";
 export interface DetachedSftpParams extends SftpTabInfo {
   /** The popup owns a separate SFTP channel; this identifies its source. */
   parentSessionId?: string;
+  uploadChannel?: string;
   title?: string;
 }
 

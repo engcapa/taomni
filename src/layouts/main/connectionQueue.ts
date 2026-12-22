@@ -1,4 +1,4 @@
-import { afterJump } from "./sessionCreateIntent";
+import { afterJump, opensAsSftp } from "./sessionCreateIntent";
 import { objectStorageHasVaultSecret } from "../../lib/objectStorage";
 import type { Tab } from "../../types";
 import { type SessionConfig } from "../../lib/ipc";
@@ -103,14 +103,15 @@ export function createOpenQueuedSession(controllerContext: OpenQueuedSessionCont
     localShellOverride?: LocalShellSelection,
     resume?: ResumeQueueContext,
   ): ConnectQueueOutcome => {
-    if (session.session_type === "SSH") {
+    if (session.session_type === "SSH" || session.session_type === "SFTP") {
+      const open = opensAsSftp(session) ? controllerContext.openSftpTab : controllerContext.openSshTab;
       const { method, data } = resolveSessionAuth(session);
       if (method === "Password") {
         const ref = passwordRefFromOptions(session);
         if (ref) {
           const vaultState = useVaultStore.getState().state;
           if (vaultState !== "unlocked" && vaultState !== "empty") return controllerContext.queueVaultUnlock(session, resume);
-          return controllerContext.openAfterJumpPassword(session, (effectiveSession) => controllerContext.openSshTab(effectiveSession, "Password", ref));
+          return controllerContext.openAfterJumpPassword(session, (effectiveSession) => open(effectiveSession, "Password", ref));
         } else {
           controllerContext.awaitingManualAuthRef.current = true;
           controllerContext.setPendingAuth({
@@ -122,28 +123,7 @@ export function createOpenQueuedSession(controllerContext: OpenQueuedSessionCont
           return "awaiting-auth";
         }
       } else {
-        return controllerContext.openAfterJumpPassword(session, (effectiveSession) => controllerContext.openSshTab(effectiveSession, method, data));
-      }
-    } else if (session.session_type === "SFTP") {
-      const { method, data } = resolveSessionAuth(session);
-      if (method === "Password") {
-        const ref = passwordRefFromOptions(session);
-        if (ref) {
-          const vaultState = useVaultStore.getState().state;
-          if (vaultState !== "unlocked" && vaultState !== "empty") return controllerContext.queueVaultUnlock(session, resume);
-          return controllerContext.openAfterJumpPassword(session, (effectiveSession) => controllerContext.openSftpTab(effectiveSession, "Password", ref));
-        } else {
-          controllerContext.awaitingManualAuthRef.current = true;
-          controllerContext.setPendingAuth({
-            kind: "session",
-            session,
-            resumeRequestId: resume?.requestId,
-            restoreOperationId: resume?.operationId,
-          });
-          return "awaiting-auth";
-        }
-      } else {
-        return controllerContext.openAfterJumpPassword(session, (effectiveSession) => controllerContext.openSftpTab(effectiveSession, method, data));
+        return controllerContext.openAfterJumpPassword(session, (effectiveSession) => open(effectiveSession, method, data));
       }
     } else if (session.session_type === "LocalShell") {
       controllerContext.openLocalTab(
@@ -377,7 +357,7 @@ export function createHandleAuthSubmit(controllerContext: HandleAuthSubmitContex
     }
 
     let outcome: ConnectQueueOutcome = "opened";
-    if (session.session_type === "SFTP") {
+    if (opensAsSftp(session)) {
       outcome = controllerContext.openAfterJumpPassword(session, (effectiveSession) => controllerContext.openSftpTab(effectiveSession, "Password", credential));
     } else if (session.session_type === "VNC") {
       controllerContext.openVncTab(session, credential);

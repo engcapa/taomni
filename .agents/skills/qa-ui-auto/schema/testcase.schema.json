@@ -144,6 +144,7 @@
           "workspace_explorer",
           "workspace_drop_import",
           "workspace_file_clipboard",
+          "explorer_upload",
           "explorer_files",
           "file_open_files",
           "markdown_quality",

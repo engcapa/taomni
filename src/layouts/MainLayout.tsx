@@ -1,3 +1,4 @@
+import { ExplorerSftpContext, type SendToSftp } from "../components/explorer/explorerSftp";
 import { MainLayoutView } from "./main/MainLayoutView";
 import { useMainConnectionActions } from "./main/useMainConnectionActions";
 import { useMainLayoutChrome } from "./main/useMainLayoutChrome";
@@ -53,15 +54,26 @@ export function MainLayout() {
     terminals,
   });
 
-  return <MainLayoutView
-    layout={layout}
-    chrome={chrome}
-    menuActions={menuActions}
-    sessionActions={sessionActions}
-    connections={connections}
-    terminals={terminals}
-    windowLifecycle={windowLifecycle}
-    workspaceOpening={workspaceOpening}
-    utilityTabs={utilityTabs}
-  />;
+  const sendToSftp: SendToSftp = (target, paths) => {
+    if (target.kind === "saved") {
+      connections.sendToDetachedSftp(target.session, paths);
+      return;
+    }
+    layout.setActiveTab(target.tab.id);
+    terminals.queueSidebarUpload(target.tab.id, paths, target.remoteDir);
+  };
+
+  return <ExplorerSftpContext.Provider value={sendToSftp}>
+    <MainLayoutView
+      layout={layout}
+      chrome={chrome}
+      menuActions={menuActions}
+      sessionActions={sessionActions}
+      connections={connections}
+      terminals={terminals}
+      windowLifecycle={windowLifecycle}
+      workspaceOpening={workspaceOpening}
+      utilityTabs={utilityTabs}
+    />
+  </ExplorerSftpContext.Provider>;
 }

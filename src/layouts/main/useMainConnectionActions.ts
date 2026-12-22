@@ -83,6 +83,9 @@ export function useMainConnectionActions(context: UseMainConnectionActionsContex
     setStatusMessage: layout.setStatusMessage,
   }), [workspaceOpening.openBrowserSession, workspaceOpening.openCommandTerminalTab, sessionActions.openLocalTab, sessionActions.openMailTab, sessionActions.openRdpTab, sessionActions.openSftpTab, workspaceOpening.openSshTab, sessionActions.openVncTab, workspaceOpening.openUnsupportedTab, layout.setStatusMessage]);
   return {
+    sendToDetachedSftp: (session: SessionConfig, paths: string[]) => {
+      handleCreatedSession(session, { placement: "direct", requestId: crypto.randomUUID(), sftpUploadPaths: paths });
+    },
     handleQuickConnect,
     handleConnectSession,
     handleCreatedSession,

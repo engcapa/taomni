@@ -4,7 +4,7 @@ covers: [F8.2]
 tags: [ui-contract, tunnel]
 modes: [browser, native]
 fixtures: [reset_db]
-ui_standard: [UI-INP-02, UI-DLG-12, UI-FND-03a]
+ui_standard: [UI-INP-02, UI-DLG-12, UI-FND-03a, UI-LST-08]
 timeout_sec: 120
 steps:
 - open: ${cfg.app.base_url}
@@ -23,7 +23,7 @@ steps:
 - press: {selector: '[data-testid="tunnel-editor-save"]', key: Enter}
 - assert_focus_on: 'input[placeholder="ssh.example.com"][aria-invalid="true"]'
 - assert_attribute: {selector: 'input[placeholder="e.g. postgres-replica"]', name: value, equals: qa-tunnel-validation}
-- fill: {selector: 'input[placeholder="ssh.example.com"]', value: gateway.invalid}
+- fill: {selector: 'input[placeholder="ssh.example.com"]', value: gatewayaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.invalid}
 - fill: {selector: 'input[placeholder="user"]', value: tester}
 - fill: {selector: 'input[placeholder="0"]', value: '65536'}
 - press: {selector: '[data-testid="tunnel-editor-save"]', key: Enter}
@@ -38,6 +38,16 @@ steps:
 - click: '[data-testid="tunnel-new"]'
 - click: '[data-testid="tunnel-editor-save"]'
 - assert_solid_text_contrast: {selector: '[data-testid="tunnel-editor"] [role="alert"]', minimum: 4.5}
+- press: Escape
+- wait_for: '[data-testid="tunnel-row"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.tunnel-list-viewport').scrollWidth > document.querySelector('.tunnel-list-viewport').clientWidth &&
+      ['auto','scroll'].includes(getComputedStyle(document.querySelector('.tunnel-list-viewport')).overflowX) &&
+      document.querySelector('.tunnel-list-viewport').getBoundingClientRect().right <= window.innerWidth
+    expect_truthy: true
+- click: '[data-testid="tunnel-row-edit"]'
+- assert_attribute: {selector: 'input[placeholder="e.g. postgres-replica"]', name: value, equals: qa-tunnel-validation}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -64,6 +74,14 @@ verification:
     - {step: 11, expectation: Light error feedback clears 4.5 to 1.}
     - {step: 31, expectation: Dark error feedback clears 4.5 to 1.}
     results: [11, 31]
+  - id: table-overflow
+    ui_standard: [UI-LST-08]
+    requirement: A long SSH gateway scrolls within the list and the final settings column remains usable.
+    actions: [17, 25, 32, 35]
+    checkpoints:
+    - {step: 34, expectation: The list has horizontal scroll range inside the window.}
+    - {step: 36, expectation: The settings button opens the saved tunnel.}
+    results: [34, 36]
   native:
   - {check: Persist the corrected tunnel using the packaged editor., method: automated, reason: The native tunnel store reloads the saved row.}
   visual:

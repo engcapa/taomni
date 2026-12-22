@@ -1633,6 +1633,12 @@
 
 ## files/explorer (F-EXPLORER-1)
 
+- `[data-testid="explorer-sftp-cancel"]` — interactive — F-EXPLORER-1.explorer-sftp-cancel
+- `[data-testid="explorer-sftp-open"]` — interactive — F-EXPLORER-1.explorer-sftp-open
+- `[data-testid="explorer-sftp-saved"]` — interactive — F-EXPLORER-1.explorer-sftp-saved
+- `[data-testid="explorer-sftp-search"]` — interactive — F-EXPLORER-1.explorer-sftp-search
+- `[data-testid="explorer-sftp-dialog"]` — display — F-EXPLORER-1.explorer-sftp-dialog
+- `[data-testid="explorer-context-send-sftp"]` — interactive — F-EXPLORER-1.explorer-context-send-sftp
 - `[data-testid="explorer-global-file-search"]` — interactive — F-EXPLORER-1.explorer-global-file-search
 - `[data-testid="global-search-files"]` — interactive — F-EXPLORER-1.global-search-files
 - `[data-testid="file-search-dialog"]` — display — F-EXPLORER-1.file-search-dialog
@@ -6005,6 +6011,7 @@
 
 - `[data-testid="sidebar-tool-tunneling"]` — interactive — F8.2.sidebar-entry
 - `[data-testid="tunnel-manager"]` — display — F8.2.panel-root
+- `.tunnel-list-viewport` — display — F8.2.tunnel-list-viewport
 - `[data-testid="tunnel-list"]` — display — F8.2.tunnel-list
 - `[data-testid="tunnel-new"]` — interactive — F8.2.new-tunnel
   ↳ `button:has-text("New SSH tunnel")` — alias

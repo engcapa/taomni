@@ -1,5 +1,5 @@
 import type { Tab } from "../../types";
-import { tabPlacement } from "./sessionCreateIntent";
+import { tabLaunch, tabPlacement } from "./sessionCreateIntent";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getLocale } from "../../lib/i18n";
 import { confirmAppDialog } from "../../lib/appDialogs";
@@ -80,5 +80,9 @@ function openWindow(tab: Tab, actions: HandleDetachActiveTabContext) {
   else if (tab.type === "rdp" && tab.rdp) actions.openDetachedRdp(tab.id, tab.rdp, tab.title);
   else if (tab.type === "vnc" && tab.vnc) actions.openDetachedVnc(tab.id, tab.vnc, tab.title);
   else if (tab.type === "database" && tab.db) actions.openDetachedDatabase(tab.id, tab.db, tab.title);
-  else if (tab.type === "sftp" && tab.sftp) actions.openDetachedSftp(tab.sftp, tab.title);
+  else if (tab.type === "sftp" && tab.sftp) {
+    const paths = tabLaunch(tab)?.sftpUploadPaths;
+    if (paths) actions.openDetachedSftp(tab.sftp, tab.title, paths);
+    else actions.openDetachedSftp(tab.sftp, tab.title);
+  }
 }

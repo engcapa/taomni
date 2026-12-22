@@ -3,6 +3,7 @@ import type { Tab } from "../../types";
 
 export interface CreatePlacement {
   requestId: string;
+  sftpUploadPaths?: string[];
   placement: "main" | "detached" | "direct";
 }
 
@@ -16,6 +17,10 @@ export function queuedCreation(saved: SessionConfig, placement: CreatePlacement)
   const session = { ...saved };
   requests.set(session, placement);
   return session;
+}
+
+export function opensAsSftp(session: SessionConfig) {
+  return session.session_type === "SFTP" || Boolean(requests.get(session)?.sftpUploadPaths);
 }
 
 export function afterJump(original: SessionConfig, authenticated: SessionConfig) {
@@ -34,8 +39,12 @@ export function createdTabFields(session: SessionConfig | undefined, tabId: stri
   return { [launch]: { ...request, sessionId: session.id, tabId } };
 }
 
-export function tabPlacement(tab: CreatedTab) {
+export function tabLaunch(tab: CreatedTab) {
   const intent = tab[launch];
   return intent && intent.tabId === tab.id && intent.sessionId === tab.sessionId
-    ? intent.placement : undefined;
+    ? intent : undefined;
+}
+
+export function tabPlacement(tab: CreatedTab) {
+  return tabLaunch(tab)?.placement;
 }
