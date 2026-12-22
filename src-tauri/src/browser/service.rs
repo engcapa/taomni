@@ -282,6 +282,7 @@ pub(crate) struct TestControl {
 }
 
 pub(in crate::browser) mod scopes;
+pub(crate) use scopes::remote::LABEL as REMOTE_HOST_LABEL;
 mod settings;
 pub(crate) use scopes::{BrowserRuntime, IdentityImpact, RouteChoice};
 
@@ -357,7 +358,7 @@ impl BrowserService {
         if inner.down {
             return Err(BrowserError::unavailable("shutting-down"));
         }
-        if self.paths.private_browser() {
+        if self.paths.private_browser() || self.paths.remote_browser() {
             // No encrypted private-data database, history key, recent list
             // or startup checkpoint is ever opened for this session.
             inner.started = true;

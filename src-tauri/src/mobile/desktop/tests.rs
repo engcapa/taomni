@@ -256,6 +256,7 @@ impl TestDesktopDriver for MockDesktopDriver {
         self.opened_urls.lock().unwrap().push(url.to_string());
         Ok(BrowserOpenResult {
             ok: true,
+            persistent_sites:false,
             url: url.to_string(),
             window_id: "tauri:mobile-remote-browser".into(),
             title: format!("Taomni Browser - {url}"),

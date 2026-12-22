@@ -13,6 +13,7 @@ pub(in crate::browser) mod module_access;
 mod private;
 #[cfg(test)]
 mod private_tests;
+pub(crate) mod remote;
 mod proxy_review;
 mod routing;
 mod startup;

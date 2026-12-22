@@ -305,6 +305,10 @@ impl BrowserService {
                     tab.phase = TabPhase::Ready;
                     tab.error = None;
                     tab.nav_committed = true;
+                    if self.paths.remote_browser() && let Some(app)=self.app_handle() {
+                        use tauri::Manager;
+                        app.state::<crate::AppState>().legacy.mobile.desktop.mark_browser_loaded();
+                    }
                     let fallback = super::model::title_fallback(Some(&canonical));
                     if tab.title.trim().is_empty() && !fallback.is_empty() {
                         tab.title = fallback;

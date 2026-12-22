@@ -70,6 +70,7 @@ export function isWindowInputResponse(value: unknown): value is WindowInputRespo
 export function isBrowserOpenResponse(value: unknown): value is BrowserOpenResponse {
   return record(value)
     && value.ok === true
+    && (value.persistent_sites === undefined || typeof value.persistent_sites === "boolean")
     && nonempty(value.url)
     && nonempty(value.window_id)
     && typeof value.title === "string"

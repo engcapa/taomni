@@ -598,6 +598,16 @@
 - `[data-testid="browser-tab-menu-pin"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-pin
 - `[data-testid="browser-tab-menu-move-left"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-move-left
 - `[data-testid="browser-tab-menu-move-right"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-move-right
+- `[data-testid="browser-project-add"]` — interactive — F-BROWSER-1.browser-project-add
+- `[data-testid="browser-project-list"]` — interactive — F-BROWSER-1.browser-project-list
+- `[data-testid="browser-project-empty"]` — display — F-BROWSER-1.browser-project-empty
+- `[data-testid="browser-project-row"]` — display — F-BROWSER-1.browser-project-row
+- `[data-testid="browser-project-settings"]` — display — F-BROWSER-1.browser-project-settings
+- `[data-testid="browser-project-unavailable"]` — display — F-BROWSER-1.browser-project-unavailable
+- `[data-testid="browser-project-revoke"]` — interactive [optional] — F-BROWSER-1.browser-project-revoke
+- `[data-testid="html-read-access"]` — display — F-BROWSER-1.html-read-access
+- `[data-testid="html-project-once"]` — interactive [optional] — F-BROWSER-1.html-project-once
+- `[data-testid="html-project-remember"]` — interactive [optional] — F-BROWSER-1.html-project-remember
 - `[data-testid="browser-tab-menu-copy-url"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-copy-url
 - `[data-testid="browser-tab-menu-open-system"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-open-system
 - `[data-testid="browser-tab-menu"]` — display [optional] — F-BROWSER-1.browser-tab-menu
@@ -4120,6 +4130,7 @@
 - `[data-testid="mobile-screen-meta"]` — display — F-MOBILE-1.mobile-screen-meta
 - `[data-testid="mobile-browser-url"]` — interactive — F-MOBILE-1.mobile-browser-url
 - `[data-testid="mobile-browser-open"]` — interactive — F-MOBILE-1.mobile-browser-open
+- `[data-testid="mobile-browser-storage"]` — display — F-MOBILE-1.mobile-browser-storage
 - `[data-testid="mobile-browser-status"]` — display — F-MOBILE-1.mobile-browser-status
 - `[data-testid="mobile-windows-refresh"]` — interactive — F-MOBILE-1.mobile-windows-refresh
 - `[data-testid="mobile-window-select"]` — interactive — F-MOBILE-1.mobile-window-select

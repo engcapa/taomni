@@ -286,6 +286,7 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
       </form>
       {browserResult && <p className="note" data-testid="mobile-browser-status">
         已在服务端打开：{browserResult.url}（窗口：{browserResult.title}）
+        <span data-testid="mobile-browser-storage" data-state={browserResult.persistent_sites===undefined?"unknown":browserResult.persistent_sites?"dedicated":"unavailable"}>{browserResult.persistent_sites===undefined?"。服务端未报告独立登录存储状态。":browserResult.persistent_sites?"。使用独立站点存储；是否保留登录由网站决定。":"。当前引擎不能保留远控登录。"}</span>
         {!browserResult.screen_capture_enabled ? "。注意：当前未开启屏幕查看，需在桌面设置开启后才能远程看图。" : ""}
       </p>}
       {browserError && <p className="error" role="alert" data-testid="mobile-browser-error">{browserError}</p>}

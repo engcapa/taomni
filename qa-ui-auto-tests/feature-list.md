@@ -16530,6 +16530,9 @@ controls:
   - id: mobile-browser-open
     selector: '[data-testid="mobile-browser-open"]'
     kind: interactive
+  - id: mobile-browser-storage
+    selector: '[data-testid="mobile-browser-storage"]'
+    kind: display
   - id: mobile-browser-status
     selector: '[data-testid="mobile-browser-status"]'
     kind: display
@@ -22839,3 +22842,7 @@ TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identit
 TC-BROWSER-008 also checks that local HTML distinguishes declared assets from a project directory and does not present the embedded WebView as verified offline.
 
 TC-BROWSER-032 covers actual native folder-picker cancellation and current-identity readback. TC-BROWSER-060 confirms browser preview never simulates folder access; TC-BROWSER-008 retains editing, console, scripts and independent network coverage.
+
+TC-MOBILE-020/021 cover the remote browser status contract with legacy and real peers. Separate physical partition, stale-window and no-shell-IPC assertions also have Rust component tests.
+
+TC-BROWSER-033 reuses the existing native desktop browser entry; its anonymous run-owned fixture and manual distinct-account persistence checks do not access personal credentials.

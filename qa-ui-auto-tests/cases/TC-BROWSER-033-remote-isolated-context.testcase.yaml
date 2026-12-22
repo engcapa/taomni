@@ -1,0 +1,48 @@
+id: TC-BROWSER-033
+title: Remote browser opens via its existing authenticated desktop entry and reports isolated storage
+description: AC-12 / V-12. Use the existing run-owned desktop peer and capture only its success and capability receipt. Never borrow personal credentials or an installed browser profile.
+modes: [native]
+native_platforms: [Linux, Windows]
+covers: [F-BROWSER-1, F-MOBILE-1]
+fixtures: [reset_db]
+tags: [p0, browser, native-boundary]
+ui_standard: [UI-FBK-04]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-033
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: mobile}
+- wait_for: '[data-testid="mobile-settings"]'
+- assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
+- fill: {selector: '[data-testid="mobile-settings-port"]', value: '0'}
+- click: '[data-testid="mobile-settings-toggle"]'
+- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: Running}
+- click: '[data-testid="mobile-settings-pair"]'
+- wait_for: '[data-testid="mobile-settings-code"]'
+- mobile_service_probe: desktop-remote
+- assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"browser_storage_capability_reported": true'}
+- assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"passed": true'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-12
+    requirement: The existing authenticated open returns native storage capability and loads the controlled document through a managed server browser without implicitly enabling screen access.
+    ui_standard: [UI-FBK-04]
+    actions: [3, 4, 7, 8, 10, 12]
+    checkpoints:
+    - {step: 6, expectation: Screen access starts disabled.}
+    - {step: 9, expectation: The opted-in local fixture service is running.}
+    - {step: 13, expectation: The native browser returned its storage capability.}
+    - {step: 14, expectation: The independently observed run-owned document loaded in the managed window.}
+    - {step: 15, expectation: No runtime errors.}
+    results: [6, 9, 13, 14, 15]
+  native:
+  - check: Using synthetic accounts on a run-owned site, sign in separately in ordinary and remote windows; close/reopen the remote window and restart the app. Verify distinct visitor state, persistent only when the platform reports support, and verify closing ordinary windows does not remove the remote site state.
+    method: manual
+    reason: Native persistence across app relaunch and macOS system consent require a dedicated desktop scenario. A successful open or a capability value does not establish cookie survival.
+  visual:
+  - check: Remote storage limitations and the separate screen permission are legible in the phone and OS-window views.
+    method: manual
+    reason: Platform window chrome and scaling are not proved by the HTTP receipt.

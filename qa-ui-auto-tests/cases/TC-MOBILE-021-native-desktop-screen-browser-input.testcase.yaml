@@ -44,6 +44,8 @@ steps:
       display_count: {min: 1}
       window_count: {min: 1}
       event_count: {min: 1}
+- assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"browser_storage_capability_reported": true'}
+
 verification:
   review: reviewed
   requirements:
@@ -64,6 +66,12 @@ verification:
     checkpoints:
     - {step: 22, expectation: "The native receipt has at least one real display, one host window and one independently received event, with passed true."}
     results: [22]
+  - id: V-12
+    requirement: The existing authenticated browser-open operation reports the dedicated native store capability without making a promise about a site's login policy.
+    actions: [13]
+    checkpoints:
+    - {step: 23, expectation: A successful real open returned an explicit native persistence capability.}
+    results: [23]
   visual:
   - check: Settings toggle and phone DesktopView screenshots cleanly show opt-in and captured screen at 390x844.
     method: automated

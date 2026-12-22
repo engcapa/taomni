@@ -140,6 +140,9 @@ def run(ctx, endpoint, pairing_code):
         assert status == 200 and (opened or {}).get('ok') is True, (status, opened)
         assert opened.get('window_id') == 'tauri:mobile-remote-browser', opened
         assert opened.get('screen_capture_enabled') is False, opened
+        assert isinstance(opened.get('persistent_sites'), bool), 'missing native storage capability'
+        receipt['browser_storage_capability_reported'] = True
+        receipt['persistent_sites'] = opened['persistent_sites']
         _wait_state(lock, state, lambda s: s['loaded'] >= 1, 'Remote browser did not load target URL')
 
         status, _, win_list = mobile_wire.http(endpoint, '/desktop/windows', token, None, origin=endpoint)
