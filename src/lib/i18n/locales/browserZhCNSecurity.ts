@@ -61,3 +61,14 @@ export const securityLabels = {
   "systemUnverified": "由系统或引擎决定，未测量",
   "systemManaged": "浏览器授权不会替代操作系统权限"
 };
+
+export const localScopeLabels = {
+    localGate: "原生资源加载器逐跳检查直连地址。代理无法验证实际地址时阻止域名资源，不回退直连。",
+    localGateTitle: "本地开发来源授权",
+    noDevOrigin: "未允许本地来源",
+    devOrigin: "来源（仅协议、主机和端口）",
+    reviewDevOrigin: "审核此来源",
+    revokeDevOrigin: "移除本地授权",
+    failedDevOrigin: "来源无效或当前文档已变化，未授予权限。",
+    readAssociated: "文件范围：本文档及其声明的本地资源",
+} as const;

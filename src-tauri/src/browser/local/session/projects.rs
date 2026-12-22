@@ -6,6 +6,14 @@ use crate::browser::local::{
 };
 use crate::browser::model::BrowserError;
 fn rekey(i: &mut ServiceInner, s: &LocalSession, root: Arc<SessionRoot>) -> LocalOpened {
+    replace_scope(i, s, root, s.network.as_ref().map(Network::renew))
+}
+fn replace_scope(
+    i: &mut ServiceInner,
+    s: &LocalSession,
+    root: Arc<SessionRoot>,
+    network: Option<Network>,
+) -> LocalOpened {
     let next = Arc::new(LocalSession {
         token: new_token(),
         nonce: new_token(),
@@ -25,7 +33,7 @@ fn rekey(i: &mut ServiceInner, s: &LocalSession, root: Arc<SessionRoot>) -> Loca
         allow_scripts: s.allow_scripts,
         allow_network: s.allow_network,
         proxy_mode: s.proxy_mode.clone(),
-        network: s.network.as_ref().map(Network::renew),
+        network,
     });
     if let Some(old) = install_session(i, &s.tab_id, next.clone()) {
         old.cancel_network()
@@ -33,6 +41,32 @@ fn rekey(i: &mut ServiceInner, s: &LocalSession, root: Arc<SessionRoot>) -> Loca
     opened_from_session(&next)
 }
 impl LocalService {
+    /// Never enlarge a temporary attachment grant, revive a retired token or
+    /// attach a new exception to work still using the prior subject.
+    pub(crate) fn set_development_origin(
+        &self,
+        owner: &str,
+        tab: &str,
+        token: &str,
+        raw: Option<&str>,
+    ) -> Result<LocalOpened, BrowserError> {
+        let mut i = lock_inner(&self.state);
+        let s = current_tab(&i, tab, owner)?;
+        if s.token != token || s.source.is_temp() || !s.allow_network {
+            return Err(grant::stale("preview-network-subject"));
+        }
+        let net = s
+            .network
+            .as_ref()
+            .ok_or_else(|| grant::stale("preview-network-subject"))?;
+        let origin = raw
+            .map(crate::browser::local::network_scope::development_origin)
+            .transpose()
+            .map_err(|_| grant::policy("preview-network-origin"))?;
+        let network = net.with_origin(origin);
+        Ok(replace_scope(&mut i, &s, s.root.clone(), Some(network)))
+    }
+
     pub(crate) fn project_rows(&self) -> Result<Vec<Row>, BrowserError> {
         let i = lock_inner(&self.state);
         let mut rows = project::load(&self.state.paths)?

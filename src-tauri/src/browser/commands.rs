@@ -645,7 +645,7 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_preferences_read"
             | "browser_preferences_write"
             | "browser_link_target_read"
-            | "browser_project_list" | "browser_project_pick" | "browser_project_revoke"
+            | "browser_project_list" | "browser_project_pick" | "browser_project_revoke" | "browser_preview_network_origin"
             | "browser_settings_scope" | "browser_open_failed_system" | "browser_review_linux_sandbox"
             | "browser_privacy_targets"
             | "browser_privacy_review"
@@ -693,6 +693,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_preferences_write,
         browser_link_target_read,
         project_ipc::browser_project_list,
+        project_ipc::browser_preview_network_origin,
         project_ipc::browser_project_pick,
         project_ipc::browser_project_revoke,
         security_ipc::browser_settings_scope,

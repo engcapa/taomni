@@ -1,4 +1,4 @@
-import {securityLabels} from "./browserZhCNSecurity";
+import {localScopeLabels,securityLabels} from "./browserZhCNSecurity";
 import {browserLinks,protocolLabels} from "./browserZhCNLinks";
 /**
  * Simplified Chinese browser resources. Mirrors `browserEnLocale.ts`.
@@ -726,7 +726,7 @@ export const browserZhCN: BrowserLocaleShape = {
     projectList: "查看当前目录授权",
     projectEmpty: "此身份尚未批准任何项目目录。",
     projectRevoke: "撤销目录授权",
-    readAssociated: "文件范围：本文档及其声明的本地资源",
+    ...localScopeLabels,
     readSingle: "文件范围：仅此临时副本",
     networkBlocked: "原生资源加载器已阻止网络请求。尚未验证整个 WebView 的断网效果。",
     networkAllowed: "本次已允许网络请求（仅此标签，关闭后恢复）",

@@ -113,6 +113,7 @@ export interface BrowserCaps {
 }
 
 export interface BrowserLocalPreview {
+  developmentOrigin?: string;
   project?: import("./browserProjects").ProjectRow;
   url: string;
   token: string;

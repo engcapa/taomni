@@ -22896,6 +22896,22 @@ controls:
   - id: html-read-access
     selector: '[data-testid="html-read-access"]'
     kind: display
+  - id: html-network-scope
+    selector: '[data-testid="html-network-scope"]'
+    kind: display
+  - id: html-network-origin-current
+    selector: '[data-testid="html-network-origin-current"]'
+    kind: display
+  - id: html-network-origin-input
+    selector: '[data-testid="html-network-origin-input"]'
+    kind: interactive
+  - id: html-network-origin-review
+    selector: '[data-testid="html-network-origin-review"]'
+    kind: interactive
+  - id: html-network-origin-revoke
+    selector: '[data-testid="html-network-origin-revoke"]'
+    kind: interactive
+    optional: true
   - id: html-project-once
     selector: '[data-testid="html-project-once"]'
     kind: interactive
@@ -22948,3 +22964,7 @@ TC-MOBILE-020/021 cover the remote browser status contract with legacy and real 
 TC-BROWSER-033 reuses the existing native desktop browser entry; its anonymous run-owned fixture and manual distinct-account persistence checks do not access personal credentials.
 
 TC-BROWSER-069 retains explicit development addresses while rejecting reserved drafts before navigation and preserving the actual prior origin. Native source/egress observation is separate.
+
+TC-BROWSER-070 verifies the current local document alone can request one development origin; preview cannot confer a native grant and explicit reblocking removes the control. Native cancel/revoke and refused destinations are separate observations.
+
+TC-BROWSER-071 exercises native Core rejection through the active local document, retaining its input without creating a grant or opening a network connection.

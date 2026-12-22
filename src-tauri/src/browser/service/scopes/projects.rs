@@ -134,6 +134,39 @@ impl BrowserRuntime {
         s.flush();
         Ok(())
     }
+    pub(crate) fn preview_network_origin(
+        &self,
+        owner: &str,
+        q: &Subject,
+        review: &Review,
+        origin: Option<&str>,
+    ) -> Result<(), BrowserError> {
+        let _t = self.transition.lock().unwrap_or_else(|e| e.into_inner());
+        let curr = self.project_actor(owner, Some(q))?;
+        if !Arc::ptr_eq(&curr.service, &review.service)
+            || curr.generation != review.generation
+            || curr.name != review.name
+        {
+            return Err(BrowserError::stale_owner("preview-network-subject"));
+        }
+        let s = curr.service;
+        let local = s.local_service();
+        let mut i = s.lock();
+        let lease = session_ops::validate_lease(&i.session, owner, &q.lease_id, q.epoch)?;
+        if i.session
+            .group(&lease.group_id)
+            .and_then(|g| g.active_tab_id.as_deref())
+            != Some(q.tab_id.as_str())
+        {
+            return Err(BrowserError::stale_owner("preview-network-subject"));
+        }
+        session_ops::ensure_unlocked(&i, &q.tab_id)?;
+        let updated = local.set_development_origin(owner, &q.tab_id, &q.token, origin)?;
+        s.project_snapshot(&mut i, [updated]);
+        drop(i);
+        s.flush();
+        Ok(())
+    }
     pub(crate) fn project_rows(&self, owner: &str) -> Result<Vec<Row>, BrowserError> {
         let _t = self.transition.lock().unwrap_or_else(|e| e.into_inner());
         self.project_actor(owner, None)?

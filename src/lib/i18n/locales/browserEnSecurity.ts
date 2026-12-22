@@ -61,3 +61,14 @@ export const securityLabels = {
   "systemUnverified": "System or engine policy; not measured",
   "systemManaged": "Browser consent never overrides OS permission"
 };
+
+export const localScopeLabels = {
+    localGate: "The native resource loader checks each direct address and redirect. Named resources through a proxy are blocked when its actual destination cannot be verified; there is no direct fallback.",
+    localGateTitle: "Local development access",
+    noDevOrigin: "No local origin allowed",
+    devOrigin: "Origin (scheme, host and port only)",
+    reviewDevOrigin: "Review this origin",
+    revokeDevOrigin: "Remove local access",
+    failedDevOrigin: "The origin was invalid or the current document changed. Nothing was granted.",
+    readAssociated: "File access: this document and its declared local assets",
+} as const;

@@ -64,3 +64,34 @@ pub async fn browser_project_pick(
   rt.sync_generation();rt.add_project(&owner,subject.as_ref(),&review,scope)?;Ok(true)
  }).await
 }
+
+/// A webpage cannot grant itself access: only a trusted host may request a
+/// native, window-parented confirmation for this exact live local document.
+#[tauri::command]
+pub async fn browser_preview_network_origin(app:AppHandle,window:WebviewWindow,subject:Subject,
+    origin:Option<String>,language:String)->Result<bool,BrowserError>{
+    static SLOT:OnceLock<Arc<tokio::sync::Semaphore>>=OnceLock::new();
+    let owner=trusted_shell(&app,&window)?;
+    let permit=SLOT.get_or_init(||Arc::new(tokio::sync::Semaphore::new(1))).clone()
+        .try_acquire_owned().map_err(|_|policy("preview-network-busy"))?;
+    run(app,move|app,state|{
+        let _permit=permit;
+        let rt=&state.core.browser;rt.sync_generation();
+        let review=rt.project_review(&owner,Some(&subject))?;
+        let origin=origin.as_deref().map(crate::browser::local::network_scope::development_origin)
+            .transpose().map_err(|_|policy("preview-network-origin"))?;
+        if let Some(ref site)=origin{
+            let zh=language=="zh";
+            let name=if review.private{if zh{"无痕浏览"}else{"Private browsing"}}else{&review.name};
+            let (title,message,yes,no)=if zh{("允许此预览访问一个开发来源？",
+                format!("身份：{name}\n来源：{site}\n仅允许当前本地文档使用此协议、主机和端口。不会授权其他站点，也不会更改代理、文件或系统权限。关闭文档或阻止联网即失效。"),"仅允许此来源","取消")}
+                else{("Allow one development origin for this preview?",
+                format!("Identity: {name}\nOrigin: {site}\nOnly this local document may use this scheme, host and port. No other origin, proxy, file or system permission is granted. Closing the document or blocking its network ends the grant."),"Allow this origin","Cancel")};
+            let answer=window.dialog().message(message).title(title).parent(&window)
+                .buttons(MessageDialogButtons::OkCancelCustom(yes.into(),no.into())).blocking_show_with_result();
+            if !matches!(&answer,MessageDialogResult::Ok)&&!matches!(&answer,MessageDialogResult::Custom(v) if v==yes){return Ok(false);}
+        }
+        if trusted_shell(app,&window)?!=owner{return Err(stale("preview-network-window"));}
+        rt.sync_generation();rt.preview_network_origin(&owner,&subject,&review,origin.as_deref())?;Ok(true)
+    }).await
+}

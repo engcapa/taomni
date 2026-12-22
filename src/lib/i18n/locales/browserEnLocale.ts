@@ -1,4 +1,4 @@
-import {securityLabels} from "./browserEnSecurity";
+import {localScopeLabels,securityLabels} from "./browserEnSecurity";
 import {browserLinks,protocolLabels} from "./browserEnLinks";
 /**
  * English browser, local-HTML, settings and link-menu strings.
@@ -725,7 +725,7 @@ export const browserEn = {
     projectList: "Show current folder access",
     projectEmpty: "No project folders approved for this identity.",
     projectRevoke: "Revoke folder access",
-    readAssociated: "File access: this document and its declared local assets",
+    ...localScopeLabels,
     readSingle: "File access: this temporary copy only",
     networkBlocked: "Network requests blocked by the native resource loader. Complete WebView network isolation is not verified.",
     networkAllowed: "Network access allowed for this tab only; blocking resumes when closed",

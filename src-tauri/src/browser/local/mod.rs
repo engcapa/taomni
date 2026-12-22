@@ -17,6 +17,7 @@ pub(crate) mod rewrite;
 mod runtime;
 pub(crate) mod session;
 pub(crate) mod transport;
+pub(crate) mod network_scope;
 
 #[allow(unused_imports)]
 pub use grant::{LocalGrant, LocalGrantSummary};

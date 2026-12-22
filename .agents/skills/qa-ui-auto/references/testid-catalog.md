@@ -636,6 +636,11 @@
 - `[data-testid="browser-project-unavailable"]` — display — F-BROWSER-1.browser-project-unavailable
 - `[data-testid="browser-project-revoke"]` — interactive [optional] — F-BROWSER-1.browser-project-revoke
 - `[data-testid="html-read-access"]` — display — F-BROWSER-1.html-read-access
+- `[data-testid="html-network-scope"]` — display — F-BROWSER-1.html-network-scope
+- `[data-testid="html-network-origin-current"]` — display — F-BROWSER-1.html-network-origin-current
+- `[data-testid="html-network-origin-input"]` — interactive — F-BROWSER-1.html-network-origin-input
+- `[data-testid="html-network-origin-review"]` — interactive — F-BROWSER-1.html-network-origin-review
+- `[data-testid="html-network-origin-revoke"]` — interactive [optional] — F-BROWSER-1.html-network-origin-revoke
 - `[data-testid="html-project-once"]` — interactive [optional] — F-BROWSER-1.html-project-once
 - `[data-testid="html-project-remember"]` — interactive [optional] — F-BROWSER-1.html-project-remember
 - `[data-testid="browser-tab-menu-copy-url"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-copy-url
