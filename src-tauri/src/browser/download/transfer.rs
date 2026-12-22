@@ -32,6 +32,9 @@ pub(crate) enum WorkerMode {
     /// network request (resume of a publish-pending task or retry after a
     /// publication conflict).
     LocalPublish,
+    /// Explicit resume of a previously admitted native task. Only an
+    /// authenticated journal plus a complete private body can be imported.
+    ResumeEngine,
 }
 
 pub(crate) async fn run_worker(
@@ -53,7 +56,7 @@ pub(crate) async fn run_worker(
         .unwrap_or_default();
     // Acquire the per-host slot first: six requests to one site must not
     // occupy all global slots while waiting for its own per-site limit.
-    let _admission = if mode == WorkerMode::Normal {
+    let _admission = if mode != WorkerMode::LocalPublish {
         let permit = tokio::select! {
             biased;
             _=control.cancel.cancelled()=>None,
@@ -72,8 +75,22 @@ pub(crate) async fn run_worker(
     };
     match (mode, transport) {
         (WorkerMode::LocalPublish, _) => run_local_publish(&inner, &task_id, &control).await,
-        (WorkerMode::Normal, DownloadTransport::EngineManaged) => {
-            super::engine_transfer::run_engine(&inner, &task_id, &control).await
+        (WorkerMode::Normal | WorkerMode::ResumeEngine, DownloadTransport::EngineManaged) => {
+            super::engine_transfer::run_engine(
+                &inner,
+                &task_id,
+                &control,
+                mode == WorkerMode::ResumeEngine,
+            )
+            .await
+        }
+        (WorkerMode::ResumeEngine, DownloadTransport::ManagedGet) => {
+            finalize_needs_source(
+                &inner,
+                &task_id,
+                BrowserError::policy_denied("native-transfer-required"),
+                None,
+            );
         }
         (WorkerMode::Normal, DownloadTransport::ManagedGet) => {
             run_normal(&inner, &task_id, &control).await

@@ -235,6 +235,9 @@ verification:
     method: manual
     reason: Screenshot supports review; independent artifact and request assertions own behavior.
   native:
+  - check: After terminating an isolated QA process with a complete already-admitted private capture, restart, explicitly resume, and verify the selected artifact bytes with one total origin request; a truncated capture must not be published.
+    method: manual
+    reason: The shell alone cannot prove the engine handle died, that private bytes were complete, or that no second native request occurred.
   - check: Original public, one-time, POST and authenticated responses saved on the three native engines without replay.
     method: automated
     reason: Native pointer clicks and OS chooser plus independent origin requests and host file SHA-256.

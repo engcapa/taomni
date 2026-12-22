@@ -223,7 +223,10 @@ impl PlatformDriver {
     }
 
     pub fn new(paths: ProfilePaths) -> Self {
-        let (engine, available, unavailable_detail) = engine_info();
+        Self::with_engine_info(paths, engine_info())
+    }
+    fn with_engine_info(paths: ProfilePaths, info: (String, bool, Option<&'static str>)) -> Self {
+        let (engine, available, unavailable_detail) = info;
         let id = NEXT_DRIVER_ID.fetch_add(1, Ordering::Relaxed);
         Self {
             inner: Arc::new(PlatformInner {

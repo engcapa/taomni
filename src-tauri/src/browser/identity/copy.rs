@@ -98,15 +98,17 @@ pub(crate) fn prepare_copy_and_write(
     let isolated = BrowserService::new(paths, "copy-preparation".into());
     let written = isolated
         .settings(&empty, |db| {
-            let tx = db
-                .unchecked_transaction()
-                .map_err(|_| BrowserError::storage("identity-copy"))?;
+            // write_preferences owns its CAS transaction. The fresh partition
+            // is unreachable until *all* initialization and catalog publication succeed.
             if !matches!(
-                preferences::write_preferences(&tx, 0, &new)?,
+                preferences::write_preferences(db, 0, &new)?,
                 preferences::PreferencesWriteOutcome::Accepted(_)
             ) {
                 return Err(BrowserError::storage("identity-copy-conflict"));
             }
+            let tx = db
+                .unchecked_transaction()
+                .map_err(|_| BrowserError::storage("identity-copy"))?;
             for b in bookmarks {
                 store::add_bookmark(&tx, &b.title, &b.url)?;
             }

@@ -220,8 +220,21 @@ fn user_intended_html_download_succeeds_when_identity_matches() {
             .unwrap()
             .expect("offer");
         let target = dir.path().join("browser-qa.html");
+        let picked = harness.choose(&offer.offer_id, &target, false);
+        assert!(
+            picked.task_id.is_none(),
+            "active HTML needs an explicit choice"
+        );
+        let risk = picked.decision_id.expect("HTML risk prompt");
+        assert_eq!(
+            server.request_count(),
+            0,
+            "no fetch before explicit consent"
+        );
         let task_id = harness
-            .choose(&offer.offer_id, &target, false)
+            .manager
+            .answer_with_outcome(&risk, "allow-once")
+            .unwrap()
             .task_id
             .expect("task");
         let task = harness.wait_state(&task_id, State::Completed, WAIT).await;

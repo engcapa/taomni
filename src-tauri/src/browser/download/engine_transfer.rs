@@ -316,7 +316,12 @@ async fn import_engine_temp(
     ImportOutcome::Stopped
 }
 
-pub(super) async fn run_engine(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
+pub(super) async fn run_engine(
+    inner: &Arc<Inner>,
+    task_id: &str,
+    control: &TaskControl,
+    previously_admitted: bool,
+) {
     let Some(initial) = inner
         .lock_state()
         .task(task_id)
@@ -364,10 +369,15 @@ pub(super) async fn run_engine(inner: &Arc<Inner>, task_id: &str, control: &Task
     }
     // Release only the already bound native response after an approved target
     // has been journaled and a transfer slot admitted this worker.
-    if let Err(error) = inner
-        .engine_hooks()
-        .ok_or_else(|| source_error("engine-unavailable"))
-        .and_then(|h| (h.accept)(&transfer_id))
+    let local_only = previously_admitted
+        && inner.engine_status(&transfer_id).state == EngineDownloadState::Unknown;
+    // A restarted engine cannot approve or release the expired native handle.
+    // Enter only the length/identity-checked private-file import leg in this case.
+    if !local_only
+        && let Err(error) = inner
+            .engine_hooks()
+            .ok_or_else(|| source_error("engine-unavailable"))
+            .and_then(|h| (h.accept)(&transfer_id))
     {
         inner.cancel_engine(Some(&transfer_id));
         finalize_needs_source(inner, task_id, error, None);
@@ -381,7 +391,10 @@ pub(super) async fn run_engine(inner: &Arc<Inner>, task_id: &str, control: &Task
             finalize_cancelled(inner, task_id);
             return;
         }
-        let status = inner.engine_status(&transfer_id);
+        let mut status = inner.engine_status(&transfer_id);
+        if local_only {
+            status.state = EngineDownloadState::Unknown;
+        }
         match status.state {
             EngineDownloadState::Running => {
                 if control.pause.is_cancelled() {

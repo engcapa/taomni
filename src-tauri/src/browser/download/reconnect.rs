@@ -46,6 +46,8 @@ impl DownloadManager {
                 }
                 let mode = if entry.record.publish_pending && entry.record.actual_sha256.is_some() {
                     WorkerMode::LocalPublish
+                } else if entry.record.transport == DownloadTransport::EngineManaged {
+                    WorkerMode::ResumeEngine
                 } else {
                     WorkerMode::Normal
                 };
