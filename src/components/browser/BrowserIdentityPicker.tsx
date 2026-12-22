@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, UserRound } from "lucide-react";
+import { Check, UserRound, EyeOff } from "lucide-react";
 import { isTauriRuntime } from "../../lib/runtime";
 import { useT } from "../../lib/i18n";
-import {browserIdentityReopen,browserPrivateOpen} from "../../lib/ipc/browserIdentity";
+import {browserIdentityReopen,browserPrivateOpen,browserPrivateCleanupStatus} from "../../lib/ipc/browserIdentity";
 import { selectActiveTab,useBrowserStore } from "../../stores/browserStore";
 import { Modal } from "../ui/Modal";
 import { IdentityCopyOptions, noCopy } from "./BrowserIdentityCopyOptions";
@@ -25,6 +25,8 @@ export function BrowserIdentityPicker() {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(false);
   const [preview,setPreview]=useState(false);
+  const [cleanupPending,setCleanupPending]=useState(false);
+  useEffect(()=>{let live=true;if(open && isTauriRuntime() && binding?.windowLabel==="main")void browserPrivateCleanupStatus().then(p=>{if(live)setCleanupPending(p)}).catch(()=>{});return()=>{live=false};},[open,binding?.windowLabel]);
   const button=useRef<HTMLButtonElement>(null);
   const detached=binding?.windowLabel!=="main";
   const close=()=>{setOpen(false);setName("");setCopy(noCopy);setError(false);setPreview(false);button.current?.focus()};
@@ -38,7 +40,7 @@ export function BrowserIdentityPicker() {
     }catch{setError(true)}finally{setBusy(false)}
   };
   const select=(id:string)=>void run(async()=>!!await useBrowserStore.getState().activateIdentity(id),true);
-  if(binding?.context.kind==="private")return <div className="browser-identity-chip" role="group" aria-label={t("browser.privateLabel")}><span data-testid="browser-private-badge">{t("browser.privateLabel")}</span><Button data-testid="browser-private-new" disabled={busy} onClick={()=>void run(async()=>{await browserPrivateOpen();return true})}>{t("browser.privateNew")}</Button>{error&&<span role="alert">{t("browser.identityFailed")}</span>}</div>;
+  if(binding?.context.kind==="private")return <div className="browser-identity-chip" role="group" aria-label={t("browser.privateLabel")}><span data-testid="browser-private-badge" className="browser-private-badge" title={t("browser.privateLabel")}><EyeOff size={16} aria-hidden="true"/><span>{t("browser.privateLabel")}</span></span><Button data-testid="browser-private-new" disabled={busy} onClick={()=>void run(async()=>{await browserPrivateOpen();return true})}>{t("browser.privateNew")}</Button>{error&&<span role="alert">{t("browser.identityFailed")}</span>}</div>;
   return <>
     <button type="button" ref={button} className="browser-identity-chip" data-testid="browser-identity"
       aria-haspopup="dialog" aria-expanded={open} disabled={!active||detached}
@@ -66,6 +68,7 @@ export function BrowserIdentityPicker() {
           <input data-testid="browser-identity-name" maxLength={64} value={name} onChange={e=>setName(e.target.value)}/>
         </label>
         <Button data-testid="browser-private-new" disabled={busy} onClick={()=>{if(!isTauriRuntime()){setPreview(true);return}void run(async()=>{await browserPrivateOpen();return true},true)}}>{t("browser.privateNew")}</Button>
+        {cleanupPending&&<div role="status"><p>{t("browser.privateCleanupPending")}</p><Button data-testid="browser-private-cleanup-retry" disabled={busy} onClick={()=>void run(async()=>{const remains=await browserPrivateCleanupStatus(true);setCleanupPending(remains);return !remains})}>{t("browser.panelRetry")}</Button></div>}
         {preview&&<p role="status" data-testid="browser-private-unavailable">{t("browser.privatePreview")}</p>}
         <IdentityCopyOptions value={copy} onChange={setCopy} disabled={busy}/>
         <Button data-testid="browser-identity-create" disabled={!name.trim()||busy} onClick={()=>void run(async()=>{

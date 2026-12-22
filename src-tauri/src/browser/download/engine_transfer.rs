@@ -202,7 +202,7 @@ async fn import_engine_temp(
             return ImportOutcome::Stopped;
         }
     };
-    let mut file = match publish::open_partial_fresh(&record.partial_path, &parent, task_id) {
+    let mut file = match super::private_parts::open(&inner.paths, &record, &parent, None) {
         Ok(file) => file,
         Err(error) => {
             finalize_failed(inner, task_id, error, Some(0), false, false);

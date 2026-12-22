@@ -279,7 +279,7 @@ pub async fn browser_private_open(
         let rt = &state.core.browser;
         rt.sync_generation();
         let (uuid, _) = rt.reserve_private(&label)?;
-        if let Err(e) = crate::browser::windowing::create_browser_window(app, &uuid) {
+        if let Err(e) = crate::browser::windowing::create_private_window(app, &uuid) {
             rt.forget_window(&format!("browser-{uuid}"));
             return Err(e);
         }
@@ -299,6 +299,24 @@ pub async fn browser_private_review(
         rt.sync_generation();
         rt.service_for(&label)?
             .private_review(&label, token.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_private_cleanup_status(
+    app: AppHandle,
+    window: WebviewWindow,
+    retry: bool,
+) -> Result<bool, BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    if label != crate::browser::session::MAIN_WINDOW {
+        return Err(policy("main-only"));
+    }
+    run(app, move |_, state| {
+        let rt = &state.core.browser;
+        rt.sync_generation();
+        Ok(rt.private_cleanup(retry))
     })
     .await
 }

@@ -194,7 +194,19 @@ impl DownloadManager {
         // File-system reset happens before state changes; on failure nothing
         // was mutated and the task keeps its previous terminal state.
         if matches!(plan, Plan::ResetAll | Plan::ResetKeepExpectations) {
-            publish::reset_partial(&partial, &parent, task_id)?;
+            if self.inner.paths.private_browser() {
+                let e = state.task(task_id).ok_or_else(not_found_task)?;
+                // A restart creates/recognizes its own private partial. A
+                // pre-existing unrelated same-name file is never truncated.
+                drop(super::private_parts::open(
+                    &self.inner.paths,
+                    &e.record,
+                    &parent,
+                    None,
+                )?);
+            } else {
+                publish::reset_partial(&partial, &parent, task_id)?;
+            }
         }
         let mode = if matches!(plan, Plan::LocalPublish) {
             WorkerMode::LocalPublish

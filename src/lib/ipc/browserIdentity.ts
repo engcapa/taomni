@@ -199,3 +199,5 @@ export const browserIdentityStartup=(leaseId:string,epoch:number,dismiss=false)=
 export interface PrivateCloseReview { pending: number; approved: boolean; token?: string | null }
 export const browserPrivateOpen = () => invoke<void>("browser_private_open");
 export const browserPrivateReview = (token?:string) => invoke<PrivateCloseReview>("browser_private_review",{token:token??null});
+
+export const browserPrivateCleanupStatus = (retry=false) => invoke<boolean>("browser_private_cleanup_status",{retry});

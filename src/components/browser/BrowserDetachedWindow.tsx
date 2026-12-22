@@ -57,11 +57,13 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
 
   useEffect(() => {
     const previous = document.title;
-    document.title = t("browser.detachedWindowTitle");
+    const title=isPrivate?t("browser.privateLabel"):t("browser.detachedWindowTitle");
+    document.title = title;
+    if(isPrivate && isTauriRuntime()) void getCurrentWindow().setTitle(title).catch(()=>undefined);
     return () => {
       document.title = previous;
     };
-  }, [t]);
+  }, [t,isPrivate]);
 
   // R02/R05: Core holds a system close request for a mounted browser window
   // until the shell freezes the batch and resolves dirty local documents plus

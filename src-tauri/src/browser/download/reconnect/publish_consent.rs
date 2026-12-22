@@ -298,7 +298,7 @@ impl DownloadManager {
         }
         let e = state.task_mut(&task).ok_or_else(not_found_task)?;
         let previous = e.record.clone();
-        let moved = super::relocate::stage(&previous, &r)?;
+        let moved = super::relocate::stage(&self.inner.paths, &previous, &r)?;
         let rec = &mut e.record;
         rec.file_name = r.file_name.clone();
         rec.target_path = r.target.clone();

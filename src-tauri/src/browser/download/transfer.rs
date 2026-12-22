@@ -429,7 +429,7 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
                 stop_finalize(inner, task_id, control);
                 return;
             }
-            let file = match publish::open_partial_fresh(&initial.partial_path, &parent, task_id) {
+            let file = match super::private_parts::open(&inner.paths, &initial, &parent, None) {
                 Ok(file) => file,
                 Err(error) => {
                     finalize_failed(inner, task_id, error, None, false, false);
@@ -480,11 +480,11 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
                 stop_finalize(inner, task_id, control);
                 return;
             }
-            let file = match publish::open_partial_append(
-                &initial.partial_path,
+            let file = match super::private_parts::open(
+                &inner.paths,
+                &initial,
                 &parent,
-                task_id,
-                append_offset,
+                Some(append_offset),
             ) {
                 Ok(file) => file,
                 Err(error) => {

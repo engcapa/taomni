@@ -16,6 +16,7 @@ pub(super) fn mark(
     timestamp_ms: u64,
 ) -> Result<(), BrowserError> {
     let _ = (path, source_url, digest, timestamp_ms);
+    super::private_parts::marker::ensure(file, path)?;
     #[cfg(target_os = "linux")]
     {
         let source = url::Url::parse(source_url).map_err(|_| failed())?;
@@ -72,7 +73,11 @@ pub(super) fn mark(
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn attribute(file: &File, name: &std::ffi::CStr, value: &str) -> Result<(), BrowserError> {
+pub(super) fn attribute(
+    file: &File,
+    name: &std::ffi::CStr,
+    value: &str,
+) -> Result<(), BrowserError> {
     use std::os::fd::AsRawFd;
     // SAFETY: the owned fd and both buffers remain live for the syscall.
     let result = unsafe {
@@ -179,7 +184,7 @@ pub(super) fn marked(path: &Path, source_url: &str, digest: &str) -> bool {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn read_attr(file: &File, name: &std::ffi::CStr) -> Option<Vec<u8>> {
+pub(super) fn read_attr(file: &File, name: &std::ffi::CStr) -> Option<Vec<u8>> {
     use std::os::fd::AsRawFd;
     let mut data = vec![0u8; 1024];
     // SAFETY: fd, name and mutable output stay valid for the duration.

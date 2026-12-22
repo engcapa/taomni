@@ -40,6 +40,10 @@ pub(crate) fn safe_selected_filename(name: &str) -> bool {
         && name.len() <= MAX_BYTES
         && !name.chars().any(forbidden)
         && !reserved(name)
+        && !{
+            let lower = name.to_ascii_lowercase();
+            lower.starts_with(".taomni-") && lower.ends_with(".part")
+        }
 }
 
 fn bounded(text: &str, chars: usize, bytes: usize) -> String {

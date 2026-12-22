@@ -21633,6 +21633,12 @@ controls:
   - id: browser-private-new
     selector: '[data-testid="browser-private-new"]'
     kind: interactive
+  - id: browser-private-cleanup-retry
+    selector: '[data-testid="browser-private-cleanup-retry"]'
+    kind: interactive
+  - id: browser-private-close-dialog
+    selector: '[data-testid="browser-private-close-dialog"]'
+    kind: display
   - id: browser-private-badge
     selector: '[data-testid="browser-private-badge"]'
     kind: display

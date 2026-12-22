@@ -42,6 +42,7 @@ impl Drop for Relocation {
     }
 }
 pub(super) fn stage(
+    paths: &ProfilePaths,
     rec: &TaskRecord,
     r: &ResolvedTarget,
 ) -> Result<Option<Relocation>, BrowserError> {
@@ -60,6 +61,7 @@ pub(super) fn stage(
     let source = crate::plugin::data_contract::open_regular(&rec.partial_path)
         .map_err(|_| BrowserError::storage("partial-identity"))?;
     publish::owned_regular(&source)?;
+    super::super::private_parts::attest(paths, &rec.id, original, &source)?;
     let dest_parent = publish::verify_dir_identity(&r.dir_identity)?;
     let path = publish::partial_path_for(&dest_parent, &rec.id);
     let mut options = OpenOptions::new();
@@ -74,9 +76,13 @@ pub(super) fn stage(
         use std::os::windows::fs::OpenOptionsExt;
         options.custom_flags(0x0020_0000);
     }
-    let file = options
-        .open(&path)
-        .map_err(|_| BrowserError::storage("partial-create"))?;
+    let file = if paths.private_browser() {
+        super::super::private_parts::allocate(paths, &rec.id, &r.dir_identity)?
+    } else {
+        options
+            .open(&path)
+            .map_err(|_| BrowserError::storage("partial-create"))?
+    };
     let mut guard = Relocation {
         old: Owned {
             path: rec.partial_path.clone(),

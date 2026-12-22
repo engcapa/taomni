@@ -38,6 +38,19 @@ impl BrowserService {
                 return;
             }
         }
+        if self.paths.private_browser() {
+            let i = self.lock();
+            if i.down || i.exiting || i.closing_windows.contains(label) {
+                return;
+            }
+            // Never use the ordinary merge-to-main timer for an unresponsive
+            // private renderer. A still-mounted shell gets its close request
+            // and reviews resources; a never-mounted, empty shell may close.
+            if !self.private_unmounted_empty(&i, label) {
+                api.prevent_close();
+            }
+            return;
+        }
         let (has_group, has_lease, involved) = {
             let inner = self.lock();
             if inner.down || inner.exiting || inner.closing_windows.contains(label) {

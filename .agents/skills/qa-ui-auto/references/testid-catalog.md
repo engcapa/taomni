@@ -266,6 +266,8 @@
 - `[data-testid="browser-identity-dialog"]` — display — F-BROWSER-1.browser-identity-dialog
 - `[data-testid="browser-identity-current"]` — interactive — F-BROWSER-1.browser-identity-current
 - `[data-testid="browser-private-new"]` — interactive — F-BROWSER-1.browser-private-new
+- `[data-testid="browser-private-cleanup-retry"]` — interactive — F-BROWSER-1.browser-private-cleanup-retry
+- `[data-testid="browser-private-close-dialog"]` — display — F-BROWSER-1.browser-private-close-dialog
 - `[data-testid="browser-private-badge"]` — display — F-BROWSER-1.browser-private-badge
 - `[data-testid="browser-private-end"]` — interactive — F-BROWSER-1.browser-private-end
 - `[data-testid="browser-private-stay"]` — interactive — F-BROWSER-1.browser-private-stay

@@ -42,3 +42,6 @@ verification:
   - check: Use two private windows and a local controlled site. Verify a session cookie is shared only by the two private windows; after closing one, a pending download remains. Cancel the last-window prompt to retain it, then confirm; reopening starts empty, with no history or recovery card. Independently verify previously saved output is intact.
     method: manual
     reason: Real native store, file identity, process lifetime and site observations cannot be proven by the renderer.
+  - check: Start a slow private download into a run-owned external directory and force-terminate only the isolated fixture process; after restart only the owned partial is removed. Replace another partial externally or rename a finished output first; both must survive. Disconnect the test volume, inspect the generic private cleanup status in the main identity menu, reconnect and retry. Check native private title, menu/switcher and narrow-window badge on each platform.
+    method: manual
+    reason: Crash recovery, external media, OS task-switcher titles, surviving file identities, and native ephemeral store lifetime cannot be proven by rendered preview.

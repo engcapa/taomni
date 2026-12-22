@@ -340,6 +340,7 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_private_cleanup_status": return false as T; // Preview owns no native scratch.
     case "browser_private_open":
     case "browser_private_review":
       // The browser renderer cannot provide an OS-private engine. Never present

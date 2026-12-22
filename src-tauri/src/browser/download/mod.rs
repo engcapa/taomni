@@ -28,6 +28,7 @@ mod offers;
 pub(crate) mod origin;
 mod ownership;
 mod plan;
+pub(in crate::browser) mod private_parts;
 mod provenance;
 mod publish;
 pub(crate) mod quota;
@@ -354,7 +355,7 @@ impl DownloadManager {
     /// touches the published target. Idempotent when no partial exists.
     pub fn cleanup(&self, task_id: &str) -> Result<(), BrowserError> {
         let _ = offers::prune_expired(&self.inner);
-        let (partial, parent, owner, engine_transfer) = {
+        let (partial, parent, owner, engine_transfer, dir) = {
             let state = self.inner.lock_state();
             let Some(entry) = state.task(task_id) else {
                 return Err(not_found_task());
@@ -376,12 +377,13 @@ impl DownloadManager {
                 parent,
                 entry.owner_window.clone(),
                 entry.record.engine_transfer_id.clone(),
+                entry.record.dir_identity.clone(),
             )
         };
         // Cleanup also discards an unusable private engine capture; leftover
         // partials and published targets follow the existing rules.
         self.inner.cancel_engine(engine_transfer.as_deref());
-        match publish::remove_partial(&partial, &parent, task_id) {
+        match private_parts::remove(&self.inner.paths, &partial, &parent, task_id, dir.as_ref()) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }

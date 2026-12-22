@@ -23,13 +23,21 @@ fn window_error() -> BrowserError {
 /// Build and show a detached browser window for `uuid`. Idempotent when the
 /// window already exists.
 pub(crate) fn create_browser_window(app: &AppHandle, uuid: &str) -> Result<(), BrowserError> {
+    create_with_title(app, uuid, BROWSER_WINDOW_TITLE)
+}
+pub(crate) fn create_private_window(app: &AppHandle, uuid: &str) -> Result<(), BrowserError> {
+    // Set before the renderer or any site has loaded, including the task
+    // switcher and native accessibility tree on overlay-titlebar platforms.
+    create_with_title(app, uuid, "Private browsing · 无痕浏览")
+}
+fn create_with_title(app: &AppHandle, uuid: &str, title: &str) -> Result<(), BrowserError> {
     let label = format!("browser-{uuid}");
     if app.get_webview_window(&label).is_some() {
         return Ok(());
     }
     let route = format!("{DETACHED_ROUTE}{uuid}");
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(route.into()))
-        .title(BROWSER_WINDOW_TITLE)
+        .title(title)
         .inner_size(DEFAULT_WIDTH, DEFAULT_HEIGHT)
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
         // Required on Linux/Windows for navigator.clipboard.writeText().

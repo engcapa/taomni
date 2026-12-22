@@ -68,6 +68,7 @@ export const browserEn = {
     identitySeparation: "Each identity keeps its own tabs, logins, history, bookmarks and downloads. A new identity starts with a direct connection.",
     identityDisabled: "Disabled",
     identityName: "New identity name",
+    privateCleanupPending: "Some temporary browser data could not be removed. Reconnect its storage and retry cleanup.",
     privateLabel: "Private window",
     privateNew: "New private window",
     privateCloseTitle: "End private browsing?",

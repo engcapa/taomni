@@ -93,6 +93,12 @@ pub(super) async fn verify_publish(
             return;
         }
     };
+    if let Some(dir) = &record.dir_identity {
+        if let Err(e) = super::private_parts::attest(&inner.paths, task_id, dir, &verified_file) {
+            finalize_failed(inner, task_id, e, Some(actual_len), false, true);
+            return;
+        }
+    }
     let expected = record.expected_sha256.as_deref();
     let locked = locked_digest.as_deref();
     let mismatch = match (expected, locked) {

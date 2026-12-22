@@ -96,8 +96,20 @@ fn sweeping_skips_live_sessions_preserves_user_files_and_only_removes_retired_sc
     std::fs::write(&unknown, b"preserve").unwrap();
     assert!(private::sweep_abandoned(&h.paths).is_err());
     assert!(unknown.exists());
+    let recovering = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
+    assert!(recovering.private_cleanup(false));
+    assert!(
+        recovering.private_cleanup(true),
+        "unknown top-level files are not removed"
+    );
     std::fs::remove_file(unknown).unwrap();
-    assert_eq!(private::sweep_abandoned(&h.paths).unwrap(), 1);
+    assert!(!recovering.private_cleanup(true));
+    assert!(!recovering.private_cleanup(false));
+    assert_eq!(
+        private::sweep_abandoned(&h.paths).unwrap(),
+        0,
+        "confirmed retry already removed the abandoned session"
+    );
     assert!(!root.exists());
     assert_eq!(std::fs::read(user).unwrap(), b"retained");
 }

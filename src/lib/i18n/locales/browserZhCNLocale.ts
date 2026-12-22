@@ -69,6 +69,7 @@ export const browserZhCN: BrowserLocaleShape = {
     identitySeparation: "每个身份有独立的标签、登录、历史、收藏和下载。新身份默认直连。",
     identityDisabled: "已停用",
     identityName: "新身份名称",
+    privateCleanupPending: "部分临时浏览数据未能清理。请重新连接保存它的存储设备，然后重试清理。",
     privateLabel: "无痕窗口",
     privateNew: "新建无痕窗口",
     privateCloseTitle: "结束无痕浏览？",

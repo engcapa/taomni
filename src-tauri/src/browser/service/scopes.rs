@@ -41,6 +41,7 @@ impl BrowserService {
 struct Registry {
     private_id: Option<String>,
     private_owner_guard: Option<std::fs::File>,
+    private_cleanup_pending: bool,
     routing: routing::RoutingState,
     lifecycle: lifecycle::LifecycleState,
     proxy_reviews: taomni_browser_routing::change_review::ReviewBook,
@@ -60,7 +61,8 @@ pub(crate) struct BrowserRuntime {
 
 impl BrowserRuntime {
     pub(crate) fn new(paths: ProfilePaths, generation: String) -> Self {
-        if private::sweep_abandoned(&paths).is_err() {
+        let private_cleanup_pending = private::sweep_abandoned(&paths).is_err();
+        if private_cleanup_pending {
             tracing::warn!(
                 detail = "private-cleanup-pending",
                 "Private browser cleanup could not be completed"
@@ -70,6 +72,7 @@ impl BrowserRuntime {
             paths,
             registry: Mutex::new(Registry {
                 generation,
+                private_cleanup_pending,
                 ..Default::default()
             }),
             owners: Default::default(),

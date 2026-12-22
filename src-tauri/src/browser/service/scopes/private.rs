@@ -157,6 +157,13 @@ pub(super) fn sweep_abandoned(paths: &ProfilePaths) -> Result<usize, BrowserErro
         }
         let mut entries = Vec::new();
         collect_owned(&dir, 0, &mut entries)?;
+        let mut scoped = paths.clone();
+        scoped.browser_partition = Some(dir.clone());
+        crate::browser::download::private_parts::sweep(&scoped)?;
+        // Only delete after the external witnessed partials are reconciled.
+        // The sweep may itself have removed receipt files.
+        entries.clear();
+        collect_owned(&dir, 0, &mut entries)?;
         for (p, is_dir) in entries {
             if is_dir {
                 fs::remove_dir(p)
@@ -325,6 +332,29 @@ impl BrowserService {
             approved: false,
         })
     }
+    pub(crate) fn private_unmounted_empty(&self, i: &Inner, label: &str) -> bool {
+        if !self.paths.private_browser()
+            || i.session.active_lease_for(label).is_some()
+            || i.session
+                .group_for_window(label)
+                .is_some_and(|g| !g.tabs.is_empty())
+            || i.session
+                .transfers
+                .iter()
+                .any(|t| t.target_window == label || t.source_window == label)
+        {
+            return false;
+        }
+        i.download.as_ref().is_none_or(|d| {
+            let (t, o, c) = d.snapshot();
+            o.is_empty()
+                && c.is_empty()
+                && !t.iter().any(|v| {
+                    !matches!(v.state, DownloadState::Completed | DownloadState::Cancelled)
+                        || v.can_cleanup
+                })
+        })
+    }
     pub(crate) fn commit_private_close(
         &self,
         i: &mut Inner,
@@ -349,6 +379,22 @@ impl BrowserService {
     }
 }
 impl BrowserRuntime {
+    /// Never reveal a session ID, directory, task, site, or number of files
+    /// to the ordinary shell. Live sessions are skipped by their kernel lock.
+    pub(crate) fn private_cleanup(&self, retry: bool) -> bool {
+        if retry {
+            let _guard = self.transition.lock().unwrap_or_else(|e| e.into_inner());
+            let pending = sweep_abandoned(&self.paths).is_err();
+            self.registry
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .private_cleanup_pending = pending;
+        }
+        self.registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .private_cleanup_pending
+    }
     pub(crate) fn release_private_window(&self, label: &str) -> bool {
         let _transition = self.transition.lock().unwrap_or_else(|e| e.into_inner());
         let mut reg = self.registry.lock().unwrap_or_else(|e| e.into_inner());
@@ -399,7 +445,7 @@ impl BrowserRuntime {
             }
         }
         drop(owner);
-        if sweep_abandoned(&self.paths).is_err() {
+        if self.private_cleanup(true) {
             tracing::warn!(
                 detail = "private-cleanup-pending",
                 "Private browser cleanup awaits retry"
