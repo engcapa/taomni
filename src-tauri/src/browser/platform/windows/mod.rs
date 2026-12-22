@@ -26,6 +26,7 @@ mod ops;
 mod popup;
 mod popup_probe;
 mod state;
+mod site_permissions;
 mod view;
 mod view_guard;
 

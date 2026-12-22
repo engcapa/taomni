@@ -349,7 +349,7 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       const state=tab.kind==="local"?"local":tab.error?.code==="TLS_FAILED"?"tls-rejected":tab.pendingUrl||tab.phase==="loading"?"pending":tab.phase==="ready"&&u?.protocol==="https:"?"https":tab.phase==="ready"&&u?.protocol==="http:"?"http":"unavailable";
       const origin=state==="https"||state==="http"?u?.origin:null;const rules=origin?previewSiteRows(s,origin):null;
       if(command==="browser_site_rule_revoke"){if(!origin||!rules||Number(args.revision)!==rules.revision||args.capability!=="popup")throw browserError("STALE_OWNER",true,"site-rule-changed");previewSiteChoice(s,origin,"forget");saveState(s);return undefined as T;}
-      return {tabId:tab.id,navId:tab.navId,origin,rules,state,certificate:{status:state==="https"?"not-exposed":state==="tls-rejected"?"rejected":"not-applicable",subject:null,issuer:null},routeState:"unavailable",egress:null,private:false} as T;
+      return {tabId:tab.id,navId:tab.navId,origin,rules,permissionEngine:"preview",state,certificate:{status:state==="https"?"not-exposed":state==="tls-rejected"?"rejected":"not-applicable",subject:null,issuer:null},routeState:"unavailable",egress:null,private:false} as T;
     }
     case "browser_module_grants": {
       if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"main-only");

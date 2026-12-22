@@ -48,6 +48,7 @@ pub(crate) struct SiteInfo {
     pub egress: Option<String>,
     pub private: bool,
     pub rules: Option<super::site_rules::SiteRules>,
+    pub permission_engine: &'static str,
 }
 #[derive(Clone, PartialEq, Eq)]
 struct Document {
@@ -186,7 +187,19 @@ impl BrowserService {
             .origin
             .as_deref()
             .and_then(|origin| self.site_rule_rows(&i, origin).ok());
+        let permission_engine = if i.driver.is_none() {
+            "unattached"
+        } else if cfg!(windows) {
+            "webview2"
+        } else if cfg!(target_os = "linux") {
+            "webkitgtk"
+        } else if cfg!(target_os = "macos") {
+            "wkwebview"
+        } else {
+            "unattached"
+        };
         Ok(SiteInfo {
+            permission_engine,
             rules,
             tab_id: tab.into(),
             nav_id: nav,

@@ -88,7 +88,7 @@ export function BrowserNoticeStack() {
   if (notices.length === 0) return null;
   return (
     <div className="browser-notices" data-testid="browser-notices" aria-label={t("browser.noticeLabel")} aria-live="polite">
-      {notices.map((notice) => notice.action === "popup-consent" || notice.action?.startsWith("protocol:")
+      {notices.map((notice) => notice.action === "popup-consent" || notice.action?.startsWith("protocol:") || notice.action?.startsWith("site-permission:")
         ? <PopupConsent key={notice.id} notice={notice} />
         : <NoticeRow key={notice.id} notice={notice} />)}
     </div>

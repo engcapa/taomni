@@ -78,10 +78,14 @@ pub(crate) async fn serve_async(
         && !resolve_request(&request, owner.as_deref())
             .is_ok_and(|(current, _)| Arc::ptr_eq(&current, &original))
     {
-        return error_response(
-            StatusCode::FORBIDDEN,
-            "permission: Preview authorization expired",
-        );
+        // Preserve the non-sensitive cancellation outcome for a closed
+        // in-flight request. No successful bytes or upstream error details
+        // may escape after the grant has been revoked or moved.
+        let reason = match &result {
+            Err(reason) if reason == "permission: HTML session was closed" => "permission: HTML session was closed",
+            _ => "permission: Preview authorization expired",
+        };
+        return error_response(StatusCode::FORBIDDEN, reason);
     }
     result.unwrap_or_else(|error| protocol_error(&error))
 }

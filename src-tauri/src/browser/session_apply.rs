@@ -140,6 +140,7 @@ impl BrowserService {
                 Entered::Proceed(ctx) => ctx,
             };
             let result = match action {
+                BrowserAction::PermissionAnswer {tab_id,request,choice} => self.answer_site(&mut inner,&ctx,&tab_id,&request,choice),
                 BrowserAction::PopupAnswer {
                     tab_id,
                     request,

@@ -6,7 +6,7 @@ import type {BrowserTab} from "../../lib/ipc/browser";
 import type {SiteInfo} from "../../lib/ipc/browserSite";
 const {read,revoke}=vi.hoisted(()=>({read:vi.fn(),revoke:vi.fn()}));vi.mock("../../lib/ipc/browserSite",()=>({browserSiteInfo:read,browserSiteRevoke:revoke}));
 const tab:BrowserTab={id:"tab-1",kind:"web",order:0,pinned:false,title:"A",committedUrl:"https://site.example/a?hidden=1",pendingUrl:null,navId:8,phase:"ready",canGoBack:false,canGoForward:false,zoom:1};
-const info:SiteInfo={tabId:tab.id,navId:8,origin:"https://site.example",state:"https",certificate:{status:"not-exposed",issuer:null,subject:null},routeState:"pending",egress:null,private:false,rules:{rows:[],revision:0}};
+const info:SiteInfo={tabId:tab.id,navId:8,origin:"https://site.example",state:"https",certificate:{status:"not-exposed",issuer:null,subject:null},routeState:"pending",egress:null,private:false,permissionEngine:"unattached",rules:{rows:[],revision:0}};
 beforeEach(()=>{read.mockReset();revoke.mockReset();useBrowserStore.setState({leaseId:"lease-a",epoch:3});});afterEach(cleanup);
 it("reads on user interaction, reports only the returned origin and never infers a valid certificate from https",async()=>{
  read.mockResolvedValue(info);render(<BrowserSiteInfo tab={tab}/>);expect(read).not.toHaveBeenCalled();fireEvent.click(screen.getByTestId("browser-site-info"));

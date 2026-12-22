@@ -182,6 +182,7 @@ pub(crate) struct Inner {
     pub(crate) private_end: Option<scopes::PrivateEnd>,
     #[cfg(windows)]
     pub(crate) popup_tickets:std::collections::HashMap<String,super::popup::Ticket>,
+    pub(crate) site_requests:super::site_requests::Requests,
     pub(crate) site_rules: taomni_browser_routing::site_permissions::Book,
     pub(crate) site_clear_pending: bool,
     pub(crate) key_notice_emitted: bool,
@@ -229,6 +230,7 @@ impl Inner {
             private_end: None,
             #[cfg(windows)]
             popup_tickets:Default::default(),
+            site_requests:Default::default(),
             site_rules: Default::default(),
             site_clear_pending: false,
             key_notice_emitted: false,
@@ -265,6 +267,7 @@ pub(crate) struct BrowserService {
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct TestControl {
+    pub site_replies:Vec<(String,bool)>,
     /// One-shot driver `set_proxy` failures consumed in order.
     pub proxy_apply_failures: std::collections::VecDeque<BrowserError>,
     pub block_error: Option<BrowserError>,

@@ -137,6 +137,21 @@ impl BrowserService {
             .map_err(BrowserError::policy_denied)
         })
     }
+    pub(super) fn site_decide_many(
+        &self,
+        i: &mut Inner,
+        keys: &[Key],
+        choice: Choice,
+    ) -> Result<(), BrowserError> {
+        self.edit_site_rules(i, |b, l| {
+            let now = super::store::now_ms();
+            for k in keys {
+                b.apply(l, k.clone(), choice, self.paths.private_browser(), now)
+                    .map_err(BrowserError::policy_denied)?;
+            }
+            Ok(())
+        })
+    }
     pub(super) fn site_decision(&self, i: &Inner, k: &Key) -> Result<Option<bool>, BrowserError> {
         Ok(i.site_rules.decision(&self.site_ledger()?, k))
     }

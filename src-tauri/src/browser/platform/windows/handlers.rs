@@ -468,7 +468,7 @@ pub(super) fn attach_handlers(
         }
     }
 
-    // --- Permission requests: deny every prompt and report the category ---
+    // --- Permission requests: original deferral or explicit, fail-closed denial ---
     {
         let inner = inner.clone();
         let tab = tab.to_string();
@@ -482,7 +482,11 @@ pub(super) fn attach_handlers(
                         let mut permission = COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION;
                         let _ = args.PermissionKind(&mut permission);
                         let kind = admission::permission_kind(permission);
-                        let _ = args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY);
+                        // Default to denial before any fallible work. An admitted
+                        // current original may later update this before Complete.
+                        args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                        if sender.as_ref().is_some_and(|s|super::site_permissions::request(&inner,&tab,s,&args)){return Ok(())}
+
                         if let Some(view_epoch) = sender
                             .as_ref()
                             .and_then(|sender| live_document_epoch(&inner, &tab, sender))

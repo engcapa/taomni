@@ -146,6 +146,7 @@ pub enum DriverEvent {
         tab_id: String,
         scheme: String,
     },
+    SitePermission {tab_id:String,window:String,request:String,origin:String,kind:String},
     PermissionDenied {
         tab_id: String,
         kind: String,
@@ -424,6 +425,7 @@ impl DriverEvent {
             | DriverEvent::HistoryChanged { tab_id, .. }
             | DriverEvent::NewWindowRequest { tab_id, .. }
             | DriverEvent::ExternalProtocol { tab_id, .. }
+            | DriverEvent::SitePermission {tab_id,..}
             | DriverEvent::PermissionDenied { tab_id, .. }
             | DriverEvent::DownloadRequested { tab_id, .. }
             | DriverEvent::DownloadRejected { tab_id, .. }

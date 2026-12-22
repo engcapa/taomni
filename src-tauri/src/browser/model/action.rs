@@ -189,6 +189,8 @@ pub struct LocalDocDecision {
     rename_all_fields = "camelCase"
 )]
 pub enum BrowserAction {
+    #[serde(rename = "permission.answer")]
+    PermissionAnswer {tab_id:String,request:String,choice:taomni_browser_routing::site_permissions::Choice},
     #[serde(rename = "popup.answer")]
     PopupAnswer {
         tab_id: String,

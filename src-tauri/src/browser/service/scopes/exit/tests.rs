@@ -46,7 +46,7 @@ fn second(h: &Harness, rt: &BrowserRuntime) -> Arc<BrowserService> {
         MAIN_WINDOW,
         "activate-exit-test",
         id,
-        "new-mount",
+        "exit-main", // Only the currently mounted caller can switch identities.
     )
     .unwrap();
     s

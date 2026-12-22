@@ -630,6 +630,7 @@ impl BrowserService {
                     None,
                 );
             }
+            DriverEvent::SitePermission {tab_id,window,request,origin,kind}=>{self.site_requested(&mut inner,&request,&window,&tab_id,&origin,&kind,view_epoch);}
             DriverEvent::PermissionDenied { tab_id, kind } => {
                 let owner = inner
                     .session

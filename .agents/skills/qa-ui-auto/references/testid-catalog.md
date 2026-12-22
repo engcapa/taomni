@@ -274,6 +274,8 @@
 - `[data-testid="browser-site-connection"]` — display — F-BROWSER-1.browser-site-connection
 - `[data-testid="browser-site-certificate"]` — display — F-BROWSER-1.browser-site-certificate
 - `[data-testid="browser-site-route"]` — display — F-BROWSER-1.browser-site-route
+- `[data-testid="browser-site-policy"]` — interactive — F-BROWSER-1.browser-site-policy
+- `[data-testid="browser-site-policy-detail"]` — display — F-BROWSER-1.browser-site-policy-detail
 - `[data-testid="browser-site-rules"]` — display — F-BROWSER-1.browser-site-rules
 - `[data-testid="browser-site-rule-revoke"]` — interactive — F-BROWSER-1.browser-site-rule-revoke
 - `[data-testid="browser-site-retry"]` — interactive — F-BROWSER-1.browser-site-retry

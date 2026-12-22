@@ -73,3 +73,13 @@ describe("managed browser pop-ups", () => {
     expect(apply).not.toHaveBeenCalled();
   });
 });
+
+it("answers only the original capability and preference shown by the current foreground site",async()=>{
+ const snap=useBrowserStore.getState().snapshot!;useBrowserStore.setState({snapshot:{...snap,group:{...snap.group,activeTabId:"source"}}});
+ apply.mockResolvedValue({accepted:true,revision:2});show("site-permission:notifications");
+ expect(screen.getByRole("status")).toHaveTextContent("https://example.org");fireEvent.click(screen.getByTestId("browser-popup-session"));
+ await waitFor(()=>expect(screen.queryByRole("status")).toBeNull());expect(apply).toHaveBeenCalledExactlyOnceWith({type:"permission.answer",tabId:"source",request:"request",choice:"allow-session"},undefined);
+});
+it("hides a device prompt when the initiating tab is no longer active",()=>{
+ show("site-permission:notifications");expect(screen.queryByRole("status")).toBeNull();expect(apply).not.toHaveBeenCalled();
+});

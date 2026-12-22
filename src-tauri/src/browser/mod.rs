@@ -48,6 +48,8 @@ pub mod session_transfer;
 pub mod session_window;
 pub(crate) mod site;
 pub(crate) mod site_rules;
+pub(crate) mod site_requests;
+pub(crate) mod site_pending;
 pub mod store;
 pub mod transfer_merge;
 pub mod transfer_ops;

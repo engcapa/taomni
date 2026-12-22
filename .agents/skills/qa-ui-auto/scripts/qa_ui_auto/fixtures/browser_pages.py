@@ -103,6 +103,7 @@ TARGET_RECTS: dict[str, dict[str, tuple[int, int]]] = {
         "same": (16, 66), "blank": (16, 110), "post": (16, 154), "timer": (16, 198),
         "script": (16, 242), "form": (16, 286), "external": (276, 66),
     },
+    "/site-choice": {"notification-choice": (16,66)},
     "/credential-navigation": {"credential-link": (16, 66)},
     "/one-time": {"onetime-download": (16, 66)},
     "/export": {"post-export": (16, 66)},
@@ -125,6 +126,7 @@ def click_targets() -> dict[str, dict[str, dict[str, int]]]:
 
 PAGES: dict[str, tuple[str, str, str]] = {
     "/": ("Browser QA Home", "Browser QA Home", "browser-site-home"),
+    "/site-choice": ("Site Choice", "Site Choice", "browser-site-choice"),
     "/new-window": ("Source Window", "Source Window", "browser-site-window"),
     "/new-timer": ("Timed Window", "Timer", "browser-site-timer"),
     "/credential-navigation": ("Navigation Policy Probe", "Navigation Policy Probe", "browser-site-credential-probe"),
@@ -201,7 +203,7 @@ def _page_rects(page: str) -> dict[str, tuple[int, int]]:
             },
         }[page]
         return {testid: TARGET_RECTS[page][name] for testid, name in mapping.items()}
-    if page in ("/new-window", "/credential-navigation"):
+    if page in ("/new-window", "/credential-navigation","/site-choice"):
         return TARGET_RECTS[page]
     if page == "/one-time":
         return {"browser-site-link-onetime": TARGET_RECTS["/one-time"]["onetime-download"]}
@@ -448,6 +450,9 @@ def page(path: str, origin: str, nonce: str) -> str:
                 "document.querySelector('[data-testid=browser-site-isolation-result]').textContent=JSON.stringify(checks);"
                 "try{await fetch('/isolation-report?nonce='+encodeURIComponent(" + json.dumps(nonce) + ")+'&ok='+ok)}catch(_){}})();"
             )
+        elif route == "/site-choice":
+            extra = '<button data-testid="notification-choice" data-click>Ask for notification permission</button>'
+            script = ";document.querySelector('[data-testid=notification-choice]').onclick=async()=>{try{document.title='Notification '+await Notification.requestPermission()}catch{document.title='Notification unavailable'}};"
         elif route == "/permissions":
             script = (
                 ";(async()=>{let geo='unsupported',media='unsupported';"

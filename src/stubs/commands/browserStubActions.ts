@@ -111,6 +111,10 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       if (browserQa.focus.length > 128) browserQa.focus.shift();
       return { accepted: true, revision: state.revision };
     }
+    case "permission.answer":
+      // Preview cannot attest an original OS device/permission operation.
+      // Do not manufacture successes for renderer-supplied tokens.
+      throw browserError("STALE_OWNER",true,"site-native-request");
     case "popup.answer": {
       const prompt = state.popupRequests?.[action.request];
       const source = requireTab(action.tabId);
