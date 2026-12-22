@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserPanels } from "./BrowserPanels";
 import { BrowserDialogs, resetBrowserOfferPromptsForTests } from "./BrowserDialogs";
 import { resetBrowserStoreForTests, useBrowserStore } from "../../stores/browserStore";
@@ -636,6 +636,34 @@ describe("browser panels and dialogs", () => {
     await waitFor(() => expect(actionsOf("download.answer")[0]).toMatchObject({ decisionId: "dec-1", choice: "keep" }));
   });
 
+  it("serializes native pickers and refuses a selection from the old lease", async () => {
+    const offer = (id: string) => ({offerId:id, suggestedName:id+".bin", size:8, kind:"native-response", createdAt:NOW, expiresAt:NOW+1000});
+    setStore({offers:[offer("one"),offer("two")]});
+    let finish!: (path: string) => void;
+    mocks.selectSaveFilePath.mockImplementationOnce(() => new Promise<string>((r) => {finish=r;}));
+    mocks.selectSaveFilePath.mockResolvedValueOnce(null);
+    render(<BrowserDialogs />);
+    await waitFor(() => expect(mocks.selectSaveFilePath).toHaveBeenCalledTimes(1));
+    act(() => {
+      const state=useBrowserStore.getState();
+      useBrowserStore.setState({leaseId:"new",epoch:2,snapshot:{...state.snapshot!,offers:[offer("two")]}});
+    });
+    expect(mocks.selectSaveFilePath).toHaveBeenCalledTimes(1);
+    await act(async () => { finish("/tmp/old.bin"); });
+    await waitFor(() => expect(actionsOf("download.choose")).toHaveLength(1));
+    expect(actionsOf("download.choose")[0]).toMatchObject({offerId:"two",path:null});
+  });
+
+  it("requires an explicit one-time risk answer and shows the source and MIME type", async () => {
+    setStore({offers:[{offerId:"offer",suggestedName:"notes.txt",mime:"application/pdf",sourceOrigin:"https://files.test",size:9,kind:"native-response",createdAt:NOW,expiresAt:NOW+1000}],
+      decisions:[{kind:"risk",decisionId:"issued",offerId:"offer",fileName:"notes.txt",targetPath:"/tmp/notes.txt",messageCode:"download-type-mismatch"}]});
+    render(<BrowserDialogs />);
+    expect(screen.getByTestId("browser-download-risk-dialog")).toHaveTextContent("https://files.test");
+    expect(screen.getByTestId("browser-overwrite-cancel")).toHaveFocus();
+    expect(mocks.selectSaveFilePath).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("browser-download-risk-allow"));
+    await waitFor(() => expect(actionsOf("download.answer")[0]).toMatchObject({decisionId:"issued",choice:"allow-once"}));
+  });
   it("offer picker asks for a save path and sends choose; cancelling the dialog cancels the offer", async () => {
     setStore({ offers: [{ offerId: "offer-1", suggestedName: "browser-qa.bin", size: 4096, kind: "managed-get", createdAt: NOW, expiresAt: NOW + 1000 }] });
     mocks.selectSaveFilePath.mockResolvedValueOnce("/tmp/browser-qa.bin");

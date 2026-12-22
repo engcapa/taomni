@@ -236,6 +236,7 @@ export interface BrowserDownloadTask {
 export interface BrowserDownloadOffer {
   offerId: string;
   tabId?: string;
+  sourceOrigin?: string;
   suggestedName: string;
   size: number | null;
   mime?: string;
@@ -246,7 +247,7 @@ export interface BrowserDownloadOffer {
 
 export interface BrowserDownloadDecision {
   decisionId: string;
-  kind: "overwrite" | "cleanup" | "restart" | string;
+  kind: "overwrite" | "risk" | "cleanup" | "restart" | string;
   offerId?: string;
   taskId?: string;
   fileName?: string;
@@ -497,7 +498,7 @@ export type BrowserAction =
   | { type: "download.removeRecord"; taskId: string }
   | { type: "download.cleanup"; taskId: string }
   | { type: "download.reveal"; taskId: string }
-  | { type: "download.answer"; decisionId: string; choice: "overwrite" | "cancel" | "restart" | "cleanup" | "keep" };
+  | { type: "download.answer"; decisionId: string; choice: "overwrite" | "cancel" | "restart" | "cleanup" | "keep" | "keep-both" | "allow-once" };
 
 export interface LocalDocSnapshot {
   tabId: string;

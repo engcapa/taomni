@@ -459,47 +459,9 @@ pub fn display_host(raw: &str) -> Option<String> {
         .and_then(|parsed| parsed.host_str().map(|host| host.to_ascii_lowercase()))
 }
 
-/// Safe suggested filename: strip directories, controls, reserved device names
-/// and platform-forbidden characters; keep a bounded length.
-pub fn sanitize_download_filename(raw: &str) -> String {
-    let without_dirs = raw
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(raw)
-        .trim();
-    let mut cleaned: String = without_dirs
-        .chars()
-        .filter(|ch| {
-            !ch.is_control() && !matches!(ch, '<' | '>' | ':' | '"' | '|' | '?' | '*')
-        })
-        .collect();
-    cleaned = cleaned.trim_matches(|ch: char| ch == '.' || ch == ' ').to_string();
-    if cleaned.is_empty() {
-        cleaned = "download".into();
-    }
-    let stem_upper = cleaned
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_uppercase();
-    let reserved = [
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
-        "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    ];
-    if reserved.contains(&stem_upper.as_str()) {
-        cleaned = format!("_{cleaned}");
-    }
-    if cleaned.chars().count() > 160 {
-        let extension = cleaned.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
-        let base: String = cleaned.chars().take(150).collect();
-        cleaned = if extension.is_empty() {
-            base
-        } else {
-            format!("{base}.{}", extension.chars().take(16).collect::<String>())
-        };
-    }
-    cleaned
-}
+mod filenames;
+pub(crate) use filenames::{download_risk, safe_selected_filename};
+pub use filenames::sanitize_download_filename;
 
 #[cfg(test)]
 mod tests {

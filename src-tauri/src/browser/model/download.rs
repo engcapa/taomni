@@ -177,6 +177,8 @@ pub struct DownloadOffer {
     pub offer_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tab_id: Option<String>,
+    /// Origin only: no credentials, resource, query, fragment or local path.
+    pub source_origin: String,
     pub suggested_name: String,
     pub size: Option<u64>,
     pub mime: Option<String>,
@@ -190,7 +192,7 @@ pub struct DownloadOffer {
 #[serde(rename_all = "camelCase")]
 pub struct DownloadDecision {
     pub decision_id: String,
-    /// `overwrite`, `cleanup` or `restart`.
+    /// `risk`, `overwrite`, `cleanup` or `restart`.
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offer_id: Option<String>,

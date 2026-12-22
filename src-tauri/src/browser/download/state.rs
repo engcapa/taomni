@@ -159,6 +159,7 @@ pub(crate) struct OfferEntry {
     pub offer: DownloadOffer,
     pub owner_window: String,
     pub prepared: PreparedOffer,
+    pub risk_consent: Option<(PathBuf, DirIdentity, TargetIdentity)>,
 }
 
 #[derive(Clone)]
@@ -167,7 +168,8 @@ pub(crate) struct DecisionEntry {
     pub owner_window: String,
     pub offer_id: String,
     pub target_path: PathBuf,
-    pub overwrite: bool,
+    pub dir_identity: DirIdentity,
+    pub target_identity: TargetIdentity,
 }
 
 #[derive(Default)]

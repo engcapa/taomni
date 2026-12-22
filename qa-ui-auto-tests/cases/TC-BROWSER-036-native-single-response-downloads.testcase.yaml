@@ -69,6 +69,7 @@ steps:
 - assert_browser_download:
     path: ${fixture.browser_site_download_dir}/onetime.bin
     sha256: ${fixture.browser_site_download_onetime_sha256}
+    origin_marker: ${fixture.browser_site_origin}
     size: ${fixture.browser_site_download_onetime_size}
     timeout_sec: 45
 - assert_site_quiescent:
@@ -98,6 +99,7 @@ steps:
 - assert_browser_download:
     path: ${fixture.browser_site_download_dir}/post-export.bin
     sha256: ${fixture.browser_site_download_post_sha256}
+    origin_marker: ${fixture.browser_site_origin}
     size: ${fixture.browser_site_download_post_size}
     timeout_sec: 45
 - assert_site_quiescent:
@@ -133,6 +135,7 @@ steps:
 - assert_browser_download:
     path: ${fixture.browser_site_download_dir}/auth-download.bin
     sha256: ${fixture.browser_site_download_auth_sha256}
+    origin_marker: ${fixture.browser_site_origin}
     size: ${fixture.browser_site_download_auth_size}
     timeout_sec: 45
 - assert_site_quiescent:

@@ -24,6 +24,7 @@ export interface BrowserQaDownload {
   name: string;
   size: number;
   sha256?: string;
+  mime?: string;
   /** Simulate an existing file so choosing it requires overwrite confirmation. */
   existing?: boolean;
   fail?: "proxy" | "needsSource" | "restart";

@@ -279,6 +279,13 @@
 - `[data-testid="browser-download-task"]` — display — F-BROWSER-1.browser-download-task
 - `[data-testid="browser-downloads"]` — interactive — F-BROWSER-1.browser-downloads
 - `[data-testid="browser-downloads-clear"]` — display — F-BROWSER-1.browser-downloads-clear
+- `[data-testid="browser-download-risk-dialog"]` — display — F-BROWSER-1.browser-download-risk-dialog
+- `[data-testid="browser-download-risk-allow"]` — interactive — F-BROWSER-1.browser-download-risk-allow
+- `[data-testid="browser-keep-both"]` — interactive — F-BROWSER-1.browser-keep-both
+- `[data-testid="browser-overwrite-dialog"]` — display — F-BROWSER-1.browser-overwrite-dialog
+- `[data-testid="browser-overwrite-cancel"]` — interactive — F-BROWSER-1.browser-overwrite-cancel
+- `[data-testid="browser-overwrite-replace"]` — interactive — F-BROWSER-1.browser-overwrite-replace
+- `[data-testid="browser-overwrite-keep"]` — interactive — F-BROWSER-1.browser-overwrite-keep
 - `[data-testid="browser-downloads-empty"]` — display — F-BROWSER-1.browser-downloads-empty
 - `[data-testid="browser-error"]` — display — F-BROWSER-1.browser-error
 - `[data-testid="browser-error-ignore"]` — display — F-BROWSER-1.browser-error-ignore

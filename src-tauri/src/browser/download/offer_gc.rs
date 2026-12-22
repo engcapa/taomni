@@ -131,6 +131,7 @@ impl DownloadManager {
         for offer in &mut state.offers {
             if offer.owner_window == from {
                 offer.owner_window = to.clone();
+                offer.risk_consent = None;
                 moved += 1;
             }
         }

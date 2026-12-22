@@ -328,9 +328,10 @@ export function offerDownload(state: BrowserStubState, label: string, tabId: str
   state.offers.push({
     offerId,
     tabId,
-    suggestedName: download.name,
+    sourceOrigin: new URL(url).origin,
+    suggestedName: download.name.replace(/[\p{Cf}\p{Cc}]/gu, ""),
     size: download.size ?? null,
-    mime: "application/octet-stream",
+    mime: download.mime ?? "application/octet-stream",
     kind: "managed-get",
     createdAt: Date.now(),
     expiresAt: Date.now() + 120_000,

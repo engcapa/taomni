@@ -1,4 +1,5 @@
-import { downloadActionOwner, setDownloadOwner } from "./browserStubDownloadOwners";
+import { applyStubDownloadChoice } from "./browserStubDownloadChoices";
+import { downloadActionOwner } from "./browserStubDownloadOwners";
 /**
  * Browser-mode stub action handlers (`browser_apply` switch). Browser preview
  * only; see `browserStubEngine.ts` for navigation/download simulation.
@@ -26,7 +27,6 @@ import {
   findTab,
   loadState,
   makeLocalTabLocal,
-  nextId,
   normalizeOrders,
   pickActiveAfterRemoval,
   removeBlankTabs,
@@ -52,9 +52,7 @@ import {
   clearLocalTab,
   mapLocalError,
   offerDownload,
-  pruneOffers,
   scheduleDownloadProgress,
-  startDownloadTask,
   startNavigation,
   stopTab,
 } from "./browserStubEngine";
@@ -495,74 +493,9 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       }
       return ok({ ...terminal, already: true });
     }
-    case "download.choose": {
-      pruneOffers(state);
-      const offer = state.offers.find((item) => item.offerId === action.offerId);
-      if (!offer) throw browserError("NOT_FOUND", false, "offer-expired");
-      if (!action.path) {
-        state.offers = state.offers.filter((item) => item.offerId !== offer.offerId);
-        state.decisions = state.decisions.filter((item) => item.offerId !== offer.offerId);
-        delete state.offerMeta[offer.offerId];
-        saveState(state);
-        emitDownloadDelta(state, { removedOfferId: offer.offerId });
-        browserQa.downloads.push({ event: "choose-cancelled", offerId: offer.offerId, ts: Date.now() });
-        return ok({ cancelled: true });
-      }
-      const meta = state.offerMeta[offer.offerId] ?? { existing: false };
-      if (meta.existing && !action.overwrite) {
-        const decision = {
-          decisionId: nextId(state, "dec"),
-          kind: "overwrite",
-          offerId: offer.offerId,
-          fileName: action.path.split(/[\\/]/).pop() || offer.suggestedName,
-          targetPath: action.path,
-        };
-        setDownloadOwner(state, decision.decisionId, label);
-        state.decisions.push(decision);
-        saveState(state);
-        emitDownloadDelta(state, { decision: { ...decision } });
-        browserQa.downloads.push({ event: "overwrite-decision", offerId: offer.offerId, taskId: decision.decisionId, ts: Date.now() });
-        return ok({ decision });
-      }
-      const task = startDownloadTask(state, offer.offerId, action.path);
-      return ok({ taskId: task?.id });
-    }
-    case "download.answer": {
-      const decision = state.decisions.find((item) => item.decisionId === action.decisionId);
-      if (!decision) throw browserError("NOT_FOUND", false);
-      state.decisions = state.decisions.filter((item) => item.decisionId !== action.decisionId);
-      saveState(state);
-      emitDownloadDelta(state, { removedDecisionId: decision.decisionId });
-      if (action.choice === "overwrite" && decision.offerId) {
-        const offer = state.offers.find((item) => item.offerId === decision.offerId);
-        if (!offer || !decision.targetPath) throw browserError("NOT_FOUND", false, "offer-expired");
-        const task = startDownloadTask(state, offer.offerId, decision.targetPath);
-        return ok({ taskId: task?.id });
-      }
-      if (action.choice === "restart" && decision.taskId) {
-        state.downloads = state.downloads.filter((item) => item.id !== decision.taskId);
-        saveState(state);
-        return ok();
-      }
-      if (action.choice === "cleanup" && decision.taskId) {
-        const task = state.downloads.find((item) => item.id === decision.taskId);
-        if (task) {
-          task.canCleanup = false;
-          task.updatedAt = Date.now();
-          task.version += 1;
-          saveState(state);
-          emitDownloadDelta(state, { task: { ...task } });
-        }
-        return ok();
-      }
-      if (action.choice === "cancel" && decision.offerId) {
-        state.offers = state.offers.filter((item) => item.offerId !== decision.offerId);
-        delete state.offerMeta[decision.offerId];
-        saveState(state);
-        emitDownloadDelta(state, { removedOfferId: decision.offerId });
-      }
-      return ok();
-    }
+    case "download.choose":
+    case "download.answer":
+      return ok(applyStubDownloadChoice(state, label, action));
     case "download.pause": {
       const task = state.downloads.find((item) => item.id === action.taskId);
       if (!task) throw browserError("NOT_FOUND", false);
