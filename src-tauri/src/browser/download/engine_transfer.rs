@@ -337,18 +337,41 @@ pub(super) async fn run_engine(inner: &Arc<Inner>, task_id: &str, control: &Task
         );
         return;
     };
-    // Route bookkeeping only: importing already-captured bytes needs no
-    // egress. Old-route network is stopped by cancelling the engine itself.
-    if let Ok(route) = inner.proxy_route() {
+    // The native operation belongs to its original effective route. Never
+    // relabel that operation with the current route or release it after a
+    // route/vault failure; it cannot be replayed as a new request.
+    let route = match inner.proxy_route() {
+        Ok(route) if initial.route_version.is_empty() || initial.route_version == route.version => {
+            route
+        }
+        Ok(_) => {
+            inner.cancel_engine(Some(&transfer_id));
+            finalize_needs_source(inner, task_id, source_error("route-changed"), None);
+            return;
+        }
+        Err(error) => {
+            inner.cancel_engine(Some(&transfer_id));
+            finalize_needs_source(inner, task_id, error, None);
+            return;
+        }
+    };
+    {
         let mut state = inner.lock_state();
         if let Some(entry) = state.task_mut(task_id) {
-            let record = &mut entry.record;
-            if !record.route_version.is_empty() && record.route_version != route.version {
-                record.route_changed = true;
-            }
-            record.route = route.label.clone();
-            record.route_version = route.version.clone();
+            entry.record.route = route.label;
+            entry.record.route_version = route.version;
         }
+    }
+    // Release only the already bound native response after an approved target
+    // has been journaled and a transfer slot admitted this worker.
+    if let Err(error) = inner
+        .engine_hooks()
+        .ok_or_else(|| source_error("engine-unavailable"))
+        .and_then(|h| (h.accept)(&transfer_id))
+    {
+        inner.cancel_engine(Some(&transfer_id));
+        finalize_needs_source(inner, task_id, error, None);
+        return;
     }
     let offer_total = initial.offer_total;
     let expected_total = initial.expected_total;

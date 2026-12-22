@@ -243,6 +243,24 @@ describe("browser preview IPC stub", () => {
     expect(browserQa.navigations).toHaveLength(1);
   });
 
+  it("limits pending saves to ten and requires low-space consent without imposing a file size cap", async () => {
+    seedScenario({ download: {name: "large.bin", size: 5 * 1024 ** 3, lowSpace: true} });
+    const mount = await openMain();
+    const tabId = mount.snapshot.group.tabs[0].id;
+    for (let i = 0; i < 11; ++i) await apply(mount, {type:"navigate",tabId,url:ORIGIN+"/download"});
+    let snap=await snapshot(mount);
+    expect(snap.offers).toHaveLength(10);
+    const offer=snap.offers[0];
+    await apply(mount,{type:"download.choose",offerId:offer.offerId,path:"/tmp/large.bin"});
+    snap=await snapshot(mount);
+    expect(snap.downloads).toHaveLength(0);
+    expect(snap.decisions[0]).toMatchObject({kind:"risk",messageCode:"download-low-space"});
+    await apply(mount,{type:"download.answer",decisionId:snap.decisions[0].decisionId,choice:"allow-once"});
+    snap=await snapshot(mount);
+    expect(snap.downloads[0]).toMatchObject({fileName:"large.bin",totalBytes:5 * 1024 ** 3});
+    expect(snap.offers).toHaveLength(9);
+  });
+
   it("drives a download offer through save-location choose, overwrite decision and completion", async () => {
     seedScenario({ download: { name: "browser-qa.bin", size: 4096, sha256: "sha-1", existing: true } });
     const mount = await openMain();

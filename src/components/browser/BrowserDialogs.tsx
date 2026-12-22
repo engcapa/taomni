@@ -294,7 +294,7 @@ function OverwriteDecisionDialog() {
       )}
     >
       <p className="browser-dialog-note">
-        {t(risk ? (decision.messageCode === "download-type-mismatch" ? "browser.downloadMismatchBody" : "browser.downloadRiskBody")
+        {t(risk ? (decision.messageCode === "download-low-space" ? "browser.downloadLowSpaceBody" : decision.messageCode === "download-risk-low-space" ? "browser.downloadRiskLowSpaceBody" : decision.messageCode === "download-type-mismatch" ? "browser.downloadMismatchBody" : "browser.downloadRiskBody")
           : reserved ? "browser.downloadReservedBody" : decision.messageCode === "target-changed" ? "browser.downloadChangedBody" : "browser.downloadOverwriteBody",
           { name: decision.fileName ?? decision.targetPath ?? "" })}
       </p>

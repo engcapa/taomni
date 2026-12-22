@@ -69,4 +69,7 @@ verification:
   native:
   - check: The real OS chooser selects a fresh filename and the published artifact independently matches the controlled fixture.
     method: automated
-    reason: save_download_path operates the system chooser; assert_browser_download checks host disk size and SHA-256. The extension is never executed.
+    reason: save_download_path operates the serialized host chooser; assert_browser_download checks host disk size and SHA-256. The extension is never executed.
+  - check: With several large original native responses awaiting consent, no app-owned pending body is written; actual saves remain bounded to five total, three per site. Closing one OS chooser allows the next window's chooser.
+    method: manual
+    reason: The existing test driver opens a single modal at a time and cannot prove independent simultaneous cross-window OS prompts or native pre-consent disk traffic. Inspect the isolated profile and origin request logs on each OS; quota and accept/cancel transitions also have local Rust units.

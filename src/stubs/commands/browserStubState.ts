@@ -56,6 +56,7 @@ export interface StubLease {
 
 export interface StubOfferMeta {
   riskPath?: string;
+  lowSpace?: boolean;
   existing: boolean;
   sha256?: string;
   fail?: "proxy" | "needsSource" | "restart";

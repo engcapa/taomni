@@ -60,7 +60,8 @@ for (const v of s.decisions.filter(v => v.offerId === id)) {
   }
   const name = path.split(/[\\/]/).pop() || "";
   if (!name || /[\p{Cf}\p{Cc}<>:"|?*]/u.test(name) || /[ .]$/.test(name)) throw browserError("POLICY_DENIED", false, "target-invalid");
-  const reason = risk(offer, name);
+  const typeRisk = risk(offer, name);
+  const reason = meta.lowSpace ? (typeRisk ? "download-risk-low-space" : "download-low-space") : typeRisk;
   if (reason && meta.riskPath !== path) return present("risk", reason, path);
   if (busy(path)) return present("overwrite", "target-reserved", path);
   const occupied = meta.existing || s.downloads.some(v => v.state === "completed" && v.targetPath === path);

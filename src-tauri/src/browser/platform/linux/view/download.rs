@@ -136,7 +136,7 @@ fn classify_engine_failure(error: &glib::Error) -> &'static str {
     }
 }
 
-fn connect_engine_signals(download: &Download, transfer_id: &str, temp_text: &str) {
+fn connect_engine_signals(download: &Download, transfer_id: &str) {
     let id = transfer_id.to_string();
     download.connect_received_data(move |download, _length| {
         let received = download.received_data_length();
@@ -164,11 +164,9 @@ fn connect_engine_signals(download: &Download, transfer_id: &str, temp_text: &st
             entry.download = None;
         });
     });
-    let dest = temp_text.to_string();
-    download.connect_decide_destination(move |download, _suggested| {
-        download.set_destination(&dest);
-        true
-    });
+    // WebKitGTK 2.40+: a handled decision without a destination suspends
+    // this native response until accept or cancel. Never use Downloads.
+    download.connect_decide_destination(|_, _| true);
 }
 
 // ---------------------------------------------------------------------------
@@ -358,8 +356,23 @@ fn handle_download_started(inner: &Arc<PlatformInner>, download: &Download) {
         }));
         return;
     }
-    // Never let the engine write into its default Downloads directory: point
-    // it at an app-private temp file before any decision is made.
+    // Older WebKitGTK cannot defer a destination. Never start an unbounded
+    // temporary capture or silently write to the platform's Downloads folder.
+    let version = unsafe {
+        (
+            webkit2gtk::ffi::webkit_get_major_version(),
+            webkit2gtk::ffi::webkit_get_minor_version(),
+        )
+    };
+    if version < (2, 40) {
+        download.cancel();
+        inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
+            tab_id,
+            url: String::new(),
+            reason: "engine-consent-unsupported".into(),
+        }));
+        return;
+    }
     let transfer_id = uuid::Uuid::new_v4().to_string();
     let temp_path = match engine::prepare_engine_temp(&inner.paths, &transfer_id) {
         Ok(path) => path,
@@ -381,7 +394,6 @@ fn handle_download_started(inner: &Arc<PlatformInner>, download: &Download) {
             return;
         }
     };
-    let temp_text = temp_path.to_string_lossy().into_owned();
     registry_insert(
         transfer_id.clone(),
         EngineEntry {
@@ -393,9 +405,7 @@ fn handle_download_started(inner: &Arc<PlatformInner>, download: &Download) {
             temp_path: temp_path.clone(),
         },
     );
-    connect_engine_signals(download, &transfer_id, &temp_text);
-    download.set_allow_overwrite(true);
-    download.set_destination(&temp_text);
+    connect_engine_signals(download, &transfer_id);
 
     let request = download.request();
     let raw_uri = request
@@ -649,6 +659,26 @@ pub(crate) fn cancel_pending_downloads() {
 // ---------------------------------------------------------------------------
 
 impl PlatformDriver {
+    pub fn accept_engine_download(&self, transfer_id: &str) -> Result<(), BrowserError> {
+        let id = transfer_id.to_owned();
+        run_on_main(&self.app()?, move || {
+            let pending = ENGINE_DOWNLOADS.with(|cell| {
+                cell.borrow().get(&id).and_then(|e| {
+                    e.download
+                        .as_ref()
+                        .map(|d| (d.clone(), e.temp_path.clone()))
+                })
+            });
+            let Some((download, path)) = pending else {
+                return Err(BrowserError::unavailable("engine-transfer-missing"));
+            };
+            // No user-chosen path and no overwrite of an unexpected artifact.
+            download.set_allow_overwrite(false);
+            download.set_destination(&path.to_string_lossy());
+            Ok(())
+        })?
+    }
+
     /// Snapshot one engine-managed capture. Unknown ids report `Unknown`.
     pub fn engine_download_status(
         &self,

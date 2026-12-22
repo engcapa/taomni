@@ -105,19 +105,22 @@ pub(super) fn handle_download_starting(
         let _ = std::fs::remove_file(&temp);
         return;
     }
+    // Set the private path even while held and cancelled: the host's default
+    // destination must never be presented to an unconfirmed transfer.
     let path = HSTRING::from(temp.to_string_lossy().to_string());
     if unsafe { args.SetResultFilePath(&path) }.is_err() {
-        let _ = std::fs::remove_file(&temp);
-        reject("engine-unavailable");
-        return;
-    }
-    if unsafe { args.SetCancel(false) }.is_err() {
         let _ = unsafe { operation.Cancel() };
-        let _ = std::fs::remove_file(&temp);
         reject("engine-unavailable");
         return;
     }
-    engine_ops::register_engine(id.clone(), operation, temp);
+    // Never allow WebView2's default destination. Defer this exact native
+    // operation, initially cancelled, until the owner answers its save UI.
+    let Ok(deferral) = (unsafe { args.GetDeferral() }) else {
+        let _ = unsafe { operation.Cancel() };
+        reject("engine-unavailable");
+        return;
+    };
+    engine_ops::register_engine(id.clone(), operation, temp, args.clone(), deferral);
     inner.emit(origin.wrap_download(DriverEvent::DownloadRequested {
         tab_id: tab.to_string(),
         method: facts.method,
@@ -136,6 +139,21 @@ pub(super) fn handle_download_starting(
 }
 
 pub(super) use engine_ops::{engine_cancel, engine_status};
+
+impl super::PlatformDriver {
+    pub fn accept_engine_download(
+        &self,
+        transfer_id: &str,
+    ) -> Result<(), crate::browser::model::BrowserError> {
+        let app = self.inner.app().ok_or_else(|| {
+            crate::browser::model::BrowserError::unavailable("engine-unavailable")
+        })?;
+        let id = transfer_id.to_owned();
+        super::dispatch_app(&app, self.inner.clone(), move || {
+            engine_ops::engine_accept(&id)
+        })
+    }
+}
 
 pub(super) fn engine_cancel_all() {
     for id in engine_ops::engine_ids() {

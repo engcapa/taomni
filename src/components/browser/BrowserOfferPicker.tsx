@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { selectSaveFilePath } from "../../lib/ipc/files";
+import { invoke } from "@tauri-apps/api/core";
+import { isTauriRuntime } from "../../lib/runtime";
 import { useT } from "../../lib/i18n";
 import { applyBrowserAction, useBrowserStore, type BrowserStoreState } from "../../stores/browserStore";
 
@@ -37,7 +39,14 @@ export function BrowserOfferPicker() {
     void (async () => {
       try {
         const title = offer.sourceOrigin ? t("browser.downloadSaveFrom", { origin: offer.sourceOrigin, type: offer.mime || t("browser.downloadUnknownType") }) : undefined;
-        const path = await selectSaveFilePath(offer.suggestedName, undefined, title);
+        const state = useBrowserStore.getState();
+        const previewPicker = () => owns() ? selectSaveFilePath(offer.suggestedName, undefined, title) : Promise.resolve(null);
+        const path = isTauriRuntime()
+          ? await invoke<string | null>("browser_download_pick_path", {
+            offerId: offer.offerId, leaseId: state.leaseId, epoch: state.epoch,
+            language: document.documentElement.lang?.toLowerCase().startsWith("zh") ? "zh" : "en",
+          })
+          : navigator.locks ? await navigator.locks.request("taomni-browser-save-picker", previewPicker) : await previewPicker();
         if (owns()) await applyBrowserAction({ type: "download.choose", offerId: offer.offerId, path: path ?? null });
       } catch {
         if (owns()) await applyBrowserAction({ type: "download.choose", offerId: offer.offerId, path: null }).catch(() => undefined);

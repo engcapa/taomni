@@ -501,6 +501,10 @@ impl Driver {
         self.inner.block_network()
     }
 
+    pub fn accept_engine_download(&self, transfer_id: &str) -> Result<(), BrowserError> {
+        self.inner.accept_engine_download(transfer_id)
+    }
+
     /// Current state/bytes of an engine-managed download transfer (R08).
     /// Unknown ids report `EngineDownloadState::Unknown`.
     pub fn engine_download_status(

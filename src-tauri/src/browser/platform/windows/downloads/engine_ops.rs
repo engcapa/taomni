@@ -11,6 +11,10 @@ thread_local! {
 }
 
 struct WinEngine {
+    pending: Option<(
+        ICoreWebView2DownloadStartingEventArgs,
+        ICoreWebView2Deferral,
+    )>,
     operation: ICoreWebView2DownloadOperation,
     temp_path: std::path::PathBuf,
 }
@@ -28,16 +32,51 @@ pub(crate) fn register_engine(
     transfer_id: String,
     operation: ICoreWebView2DownloadOperation,
     temp_path: std::path::PathBuf,
+    args: ICoreWebView2DownloadStartingEventArgs,
+    deferral: ICoreWebView2Deferral,
 ) {
     ENGINES.with(|engines| {
         engines.borrow_mut().insert(
             transfer_id,
             WinEngine {
+                pending: Some((args, deferral)),
                 operation,
                 temp_path,
             },
         );
     });
+}
+
+pub(crate) fn engine_accept(id: &str) -> Result<(), crate::browser::model::BrowserError> {
+    let result = ENGINES.with(|registry| {
+        registry.borrow_mut().get_mut(id).and_then(|e| {
+            e.pending
+                .take()
+                .map(|p| (p, e.temp_path.clone(), e.operation.clone()))
+        })
+    });
+    let Some(((args, deferral), path, operation)) = result else {
+        return Err(crate::browser::model::BrowserError::unavailable(
+            "engine-transfer-missing",
+        ));
+    };
+    let path = windows::core::HSTRING::from(path.to_string_lossy().to_string());
+    let enabled = unsafe {
+        args.SetResultFilePath(&path)
+            .and_then(|_| args.SetCancel(false))
+    };
+    if enabled.is_err() {
+        let _ = unsafe { args.SetCancel(true) };
+        let _ = unsafe { operation.Cancel() };
+    }
+    let completed = unsafe { deferral.Complete() };
+    if enabled.is_err() || completed.is_err() {
+        let _ = unsafe { operation.Cancel() };
+        return Err(crate::browser::model::BrowserError::unavailable(
+            "engine-unavailable",
+        ));
+    }
+    Ok(())
 }
 
 fn interrupt_failure(reason: COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON) -> Option<&'static str> {
@@ -114,6 +153,10 @@ pub(crate) fn engine_ids() -> Vec<String> {
 pub(crate) fn engine_cancel(transfer_id: &str) {
     let removed = ENGINES.with(|engines| engines.borrow_mut().remove(transfer_id));
     if let Some(entry) = removed {
+        if let Some((args, deferral)) = entry.pending {
+            let _ = unsafe { args.SetCancel(true) };
+            let _ = unsafe { deferral.Complete() };
+        }
         let _ = unsafe { entry.operation.Cancel() };
         let _ = std::fs::remove_file(&entry.temp_path);
     }

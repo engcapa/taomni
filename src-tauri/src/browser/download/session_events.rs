@@ -178,7 +178,9 @@ impl BrowserService {
                     // captures: expose status/cancel to the download manager.
                     if let Some(driver) = inner.driver.clone() {
                         let status_driver = Arc::clone(&driver);
+                        let accept_driver = Arc::clone(&driver);
                         manager.attach_engine(EngineHooks {
+                            accept: Arc::new(move |id| accept_driver.accept_engine_download(id)),
                             status: Arc::new(move |id| status_driver.engine_download_status(id)),
                             cancel: Arc::new(move |id| driver.cancel_engine_download(id)),
                         });
@@ -219,6 +221,7 @@ impl BrowserService {
                             }
                         }
                         let code = match error.detail_id.as_deref() {
+                            Some("download-pending-limit") => "download-pending-limit",
                             Some("auth-required")
                                 if transport == DownloadTransport::EngineManaged =>
                             {
@@ -259,6 +262,7 @@ impl BrowserService {
                 };
                 let safe_url = safe_download_notice_url(&url);
                 let code = match reason.as_str() {
+                    "engine-consent-unsupported" => "engine-consent-unsupported",
                     "auth-required" => "download-auth-required",
                     "login-page" => "download-login-page",
                     "post" | "non-get" => "download-post",

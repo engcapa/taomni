@@ -40,11 +40,36 @@ pub(crate) async fn run_worker(
     control: Arc<TaskControl>,
     mode: WorkerMode,
 ) {
-    let transport = inner
+    let (transport, host, engine_id) = inner
         .lock_state()
         .task(&task_id)
-        .map(|entry| entry.record.transport)
+        .map(|v| {
+            (
+                v.record.transport,
+                v.record.display_host.clone().unwrap_or_default(),
+                v.record.engine_transfer_id.clone(),
+            )
+        })
         .unwrap_or_default();
+    // Acquire the per-host slot first: six requests to one site must not
+    // occupy all global slots while waiting for its own per-site limit.
+    let _admission = if mode == WorkerMode::Normal {
+        let permit = tokio::select! {
+            biased;
+            _=control.cancel.cancelled()=>None,
+            _=control.pause.cancelled()=>None,
+            permits=inner.budget.admit(&host)=>Some(permits),
+        };
+        if permit.is_none() {
+            inner.cancel_engine(engine_id.as_deref());
+            stop_finalize(&inner, &task_id, &control);
+            finish_worker(&inner, &task_id, &control);
+            return;
+        }
+        permit
+    } else {
+        None
+    };
     match (mode, transport) {
         (WorkerMode::LocalPublish, _) => run_local_publish(&inner, &task_id, &control).await,
         (WorkerMode::Normal, DownloadTransport::EngineManaged) => {

@@ -159,7 +159,8 @@ pub(crate) struct OfferEntry {
     pub offer: DownloadOffer,
     pub owner_window: String,
     pub prepared: PreparedOffer,
-    pub risk_consent: Option<(PathBuf, DirIdentity, TargetIdentity)>,
+    pub risk_consent: Option<(PathBuf, DirIdentity, TargetIdentity, String)>,
+    pub _pending_slot: tokio::sync::OwnedSemaphorePermit,
 }
 
 #[derive(Clone)]
@@ -235,6 +236,7 @@ impl ManagerState {
 
 /// Shared service state behind `DownloadManager` and its background workers.
 pub(crate) struct Inner {
+    pub budget: Arc<super::quota::Budget>,
     pub paths: ProfilePaths,
     pub state: Mutex<ManagerState>,
     pub cv: Condvar,
@@ -253,6 +255,7 @@ impl Inner {
     pub(crate) fn new(paths: ProfilePaths, offer_ttl_ms: u64) -> Arc<Self> {
         let journal = Journal::new(&paths);
         Arc::new(Self {
+            budget: super::quota::Budget::for_profile(&paths.config),
             paths,
             state: Mutex::new(ManagerState::default()),
             cv: Condvar::new(),

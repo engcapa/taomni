@@ -272,6 +272,7 @@ impl DownloadManager {
         let entry = OfferEntry {
             offer: offer.clone(),
             owner_window: owner.clone(),
+            _pending_slot: self.inner.budget.offer_slot()?,
             risk_consent: None,
             prepared: PreparedOffer {
                 transport,
@@ -459,10 +460,15 @@ impl DownloadManager {
             &resolved.file_name,
             offer.prepared.expected_mime.as_deref(),
         );
+        let risk = super::quota::warning(
+            risk,
+            super::quota::low_space(&resolved.canonical_parent, &self.inner.paths.data),
+        );
         let consent = (
             resolved.target.clone(),
             resolved.dir_identity.clone(),
             resolved.target_identity.clone(),
+            risk.unwrap_or_default().to_owned(),
         );
         if let Some(reason) = risk.filter(|_| offer.risk_consent.as_ref() != Some(&consent)) {
             return Ok(self.present_decision(state, offer_id, &owner, &resolved, "risk", reason));

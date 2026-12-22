@@ -70,6 +70,10 @@ impl PlatformDriver {
         Ok(())
     }
 
+    pub fn accept_engine_download(&self, _transfer_id: &str) -> Result<(), BrowserError> {
+        Err(BrowserError::unavailable("engine-unavailable"))
+    }
+
     pub fn engine_download_status(
         &self,
         _transfer_id: &str,

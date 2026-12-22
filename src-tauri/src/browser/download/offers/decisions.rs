@@ -156,6 +156,7 @@ impl DownloadManager {
                     r.target.clone(),
                     r.dir_identity.clone(),
                     r.target_identity.clone(),
+                    d.decision.message_code.clone().unwrap_or_default(),
                 ));
                 false
             }

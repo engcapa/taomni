@@ -322,6 +322,11 @@ export function pruneOffers(state: BrowserStubState): boolean {
 export function offerDownload(state: BrowserStubState, label: string, tabId: string | undefined, url: string): void {
   const sc = scenario();
   const download = sc.download ?? { name: "browser-qa.bin", size: 8192 };
+  pruneOffers(state);
+  if (state.offers.length >= 10) {
+    emitNoticeDelta(state, label, { tabId, code: "download-pending-limit" });
+    return;
+  }
   pruneDownloadOwners(state);
   const offerId = nextId(state, "offer");
   setDownloadOwner(state, offerId, label);
@@ -338,6 +343,7 @@ export function offerDownload(state: BrowserStubState, label: string, tabId: str
   });
   state.offerMeta[offerId] = {
     existing: !!download.existing,
+    lowSpace: !!download.lowSpace,
     sha256: download.sha256,
     fail: download.fail,
     slowMs: download.slowMs,
@@ -360,7 +366,7 @@ export function startDownloadTask(state: BrowserStubState, offerId: string, path
     fileName,
     targetPath: path,
     tabId: offer.tabId,
-    displayHost: offer.tabId ? (() => { const found = findTab(state, offer.tabId!); return found?.tab.committedUrl ? new URL(found.tab.committedUrl).hostname : undefined; })() : undefined,
+    displayHost: offer.sourceOrigin ? new URL(offer.sourceOrigin).hostname : undefined,
     state: "connecting",
     receivedBytes: 0,
     totalBytes: offer.size ?? null,
@@ -411,6 +417,12 @@ export function scheduleDownloadProgress(taskId: string): void {
     if (!current || (current.state !== "connecting" && current.state !== "downloading" && current.state !== "verifying")) {
       clearDownloadTimer(taskId);
       return;
+    }
+    if (current.state === "connecting") {
+      const active = next.downloads.filter(d => d.id !== current.id && (d.state === "downloading" || d.state === "verifying"));
+      if (active.length >= 5 || active.filter(d => d.displayHost === current.displayHost).length >= 3) {
+        downloadTimers.set(taskId, setTimeout(tick, Math.max(20, slow / steps))); return;
+      }
     }
     step += 1;
     const now = Date.now();

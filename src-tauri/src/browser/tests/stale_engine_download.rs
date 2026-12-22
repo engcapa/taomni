@@ -30,6 +30,7 @@ fn engine_event(tab_id: &str, transfer_id: &str) -> DriverEvent {
 fn manager_with_fake_engine(paths: crate::runtime::paths::ProfilePaths) -> Arc<DownloadManager> {
     let manager = Arc::new(DownloadManager::new(paths));
     manager.attach_engine(EngineHooks {
+            accept: Arc::new(|_| Ok(())),
         status: Arc::new(|_| {
             Ok(EngineDownloadStatus {
                 state: EngineDownloadState::Unknown,

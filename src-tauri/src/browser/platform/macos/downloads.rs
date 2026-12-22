@@ -343,6 +343,7 @@ pub(super) fn origin_valid(inner: &Arc<PlatformInner>, tab: &str, origin: &ViewO
 struct EngineCapture {
     download: Retained<WKDownload>,
     download_key: usize,
+    destination: Option<RcBlock<dyn Fn(*mut NSURL)>>,
     temp_path: PathBuf,
     state: EngineDownloadState,
     total: Option<u64>,
@@ -496,6 +497,7 @@ fn apply_plan(
                 captures.borrow_mut().insert(
                     transfer_id.clone(),
                     EngineCapture {
+                        destination: Some(completion),
                         download: retained,
                         download_key: key,
                         temp_path: temp_path.clone(),
@@ -508,11 +510,8 @@ fn apply_plan(
             CAPTURE_BY_DOWNLOAD.with(|map| {
                 map.borrow_mut().insert(key, transfer_id.clone());
             });
-            // Let WebKit write only into the app-private engine temp; Core
-            // imports and publishes the file after verification.
-            let file_url =
-                NSURL::fileURLWithPath(&NSString::from_str(&temp_path.to_string_lossy()));
-            completion.call((Retained::as_ptr(&file_url) as *mut NSURL,));
+            // The destination callback remains unanswered until the real user
+            // confirms. A cancelled/expired offer completes it with nil.
             inner.emit(origin.wrap_download(DriverEvent::DownloadRequested {
                 tab_id: tab.to_string(),
                 method: facts.method,
@@ -644,6 +643,23 @@ pub(super) fn mark_failed(download: &WKDownload, error: &objc2_foundation::NSErr
     });
 }
 
+pub(super) fn engine_accept(id: &str) -> Result<(), crate::browser::model::BrowserError> {
+    let result = CAPTURES.with(|captures| {
+        captures
+            .borrow_mut()
+            .get_mut(id)
+            .and_then(|e| e.destination.take().map(|d| (d, e.temp_path.clone())))
+    });
+    let Some((complete, path)) = result else {
+        return Err(crate::browser::model::BrowserError::unavailable(
+            "engine-transfer-missing",
+        ));
+    };
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    complete.call((Retained::as_ptr(&url) as *mut NSURL,));
+    Ok(())
+}
+
 /// Snapshot one engine-managed capture on the main thread.
 pub(super) fn engine_status(transfer_id: &str) -> EngineDownloadStatus {
     CAPTURES.with(|captures| {
@@ -674,6 +690,9 @@ pub(super) fn engine_cancel(transfer_id: &str) {
         INTAKE_ORIGINS.with(|origins| {
             origins.borrow_mut().remove(&capture.download_key);
         });
+        if let Some(destination) = capture.destination {
+            cancel_completion(&destination);
+        }
         unsafe { capture.download.cancel(None) };
         let _ = std::fs::remove_file(&capture.temp_path);
     }

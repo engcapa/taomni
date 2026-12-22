@@ -413,6 +413,38 @@ pub async fn browser_snapshot(
     .await
 }
 
+/// Serialize real OS chooser lifetimes across every shell webview. A queued
+/// offer is checked after acquiring the app-wide slot and again on return:
+/// closing the window or replacing its lease cannot apply a stale path.
+#[tauri::command]
+pub async fn browser_download_pick_path(
+    app: AppHandle, window: WebviewWindow, lease_id: String, epoch: u64,
+    offer_id: String, language: String,
+) -> Result<Option<String>, BrowserError> {
+    use std::sync::{Arc, OnceLock};
+    use tauri_plugin_dialog::DialogExt;
+    static PICKER: OnceLock<Arc<tokio::sync::Mutex<()>>> = OnceLock::new();
+    let label=browser_mount_window(&app,&window)?;
+    let permit=PICKER.get_or_init(Default::default).clone().lock_owned().await;
+    run(app, move |app,state| {
+        let _permit=permit;
+        browser_mount_window(app,&window)?;
+        let runtime=&state.core.browser;runtime.sync_generation();
+        let service=runtime.service();
+        let owned=|| service.browser_snapshot(&label,&lease_id,epoch)?.offers.into_iter()
+            .find(|o|o.offer_id==offer_id).ok_or_else(||stale("offer-expired"));
+        let offer=owned()?;
+        let zh=language=="zh";
+        let mime=offer.mime.as_deref().unwrap_or(if zh{"未知文件类型"}else{"Unknown file type"});
+        let title=if zh{format!("从 {} 保存 · {mime}",offer.source_origin)}else{format!("Save from {} · {mime}",offer.source_origin)};
+        let selected=window.dialog().file().set_parent(&window).set_title(title)
+            .set_file_name(offer.suggested_name).blocking_save_file();
+        let _=owned()?;
+        selected.map(|file|file.into_path().ok().and_then(|p|p.into_os_string().into_string().ok())
+            .ok_or_else(||policy("target-invalid"))).transpose()
+    }).await
+}
+
 #[tauri::command]
 pub async fn browser_release(
     app: AppHandle,
@@ -611,6 +643,7 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_transfer_take"
             | "browser_exit_finalize_ack"
             | "browser_app_proxy_preflight"
+            | "browser_download_pick_path"
             | "browser_snapshot"
             | "browser_release"
             | "browser_local_grant"
@@ -638,6 +671,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_transfer_take,
         browser_exit_finalize_ack,
         browser_app_proxy_preflight,
+        browser_download_pick_path,
         browser_snapshot,
         browser_release,
         browser_local_grant,

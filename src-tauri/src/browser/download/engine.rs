@@ -35,6 +35,8 @@ pub type EngineCancelFn = Arc<dyn Fn(&str) -> Result<(), BrowserError> + Send + 
 /// Native engine capabilities installed on a [`super::DownloadManager`].
 #[derive(Clone)]
 pub struct EngineHooks {
+    /// Release exactly the already admitted native response; never issue a GET.
+    pub accept: Arc<dyn Fn(&str) -> Result<(), BrowserError> + Send + Sync>,
     pub status: EngineStatusFn,
     pub cancel: EngineCancelFn,
 }

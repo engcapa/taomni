@@ -28,6 +28,7 @@ mod offers;
 pub(crate) mod origin;
 mod plan;
 mod provenance;
+pub(crate) mod quota;
 mod publish;
 mod restore;
 mod session_events;
