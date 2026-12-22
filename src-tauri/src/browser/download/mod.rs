@@ -27,6 +27,7 @@ mod ownership;
 mod offers;
 pub(crate) mod origin;
 mod plan;
+mod provenance;
 mod publish;
 mod restore;
 mod session_events;
@@ -515,8 +516,10 @@ impl DownloadManager {
                 Plan::ResetAll => {
                     record.expected_total = None;
                     record.offer_total = None;
-                    record.expected_sha256 = None;
-                    record.digest_source = None;
+                    if record.digest_source.as_deref() == Some("response") {
+                        record.expected_sha256 = None;
+                        record.digest_source = None;
+                    }
                     record.actual_sha256 = None;
                     record.checksum_kind = None;
                     // An explicit restart re-records the representation's

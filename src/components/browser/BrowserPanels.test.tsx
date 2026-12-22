@@ -177,6 +177,16 @@ describe("browser panels and dialogs", () => {
     resetBrowserOfferPromptsForTests();
   });
 
+  it("explains an unmarked file is unpublished and offers a local retry", async () => {
+    setStore({ downloads: [task({ id: "mark-failed", fileName: "safe.bin", state: "failed", canRetry: true,
+      error: { code: "STORAGE_FAILED", retryable: true, detailId: "download-origin-mark-failed" } })] });
+    render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    const row = downloadRow("safe.bin");
+    expect(within(row).getByRole("alert")).toHaveTextContent("has not been published");
+    fireEvent.click(within(row).getByTestId("browser-download-retry"));
+    await waitFor(() => expect(actionsOf("download.retry")[0]).toMatchObject({ taskId: "mark-failed" }));
+  });
+
   it("downloads: shows progress/bytes/rate/ETA and drives pause, cancel-with-cleanup, retry, reveal and remove", async () => {
     setStore({
       downloads: [

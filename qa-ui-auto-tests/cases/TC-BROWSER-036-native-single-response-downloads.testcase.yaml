@@ -44,6 +44,7 @@ steps:
 - assert_browser_download:
     path: ${fixture.browser_site_download_dir}/public.bin
     sha256: ${fixture.browser_site_download_sha256}
+    origin_marker: ${fixture.browser_site_origin}
     size: ${fixture.browser_site_download_size}
     timeout_sec: 45
 - assert_site_quiescent:

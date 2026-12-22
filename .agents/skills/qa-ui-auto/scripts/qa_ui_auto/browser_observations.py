@@ -113,6 +113,8 @@ def browser_download(ctx: Any, args: Any) -> str:
 
     if not isinstance(args, dict) or not isinstance(args.get("path"), str):
         raise StepError("assert_browser_download: expected {path, sha256?|absent, size?}")
+    if args.get("origin_marker"):
+        raise StepError("assert_browser_download: origin metadata requires native mode")
     path = args["path"]
     absent = bool(args.get("absent", False))
     expected_sha = args.get("sha256")
@@ -145,6 +147,25 @@ def browser_download(ctx: Any, args: Any) -> str:
         time.sleep(0.2)
 
 
+def download_marker(target: Path, origin: str, digest: str) -> bool:
+    """Read public OS metadata only; never inspect a private browser profile."""
+    import os
+    import sys
+
+    try:
+        if sys.platform == "win32":
+            with open(str(target) + ":Zone.Identifier", "rb") as stream:
+                return b"ZoneId=3" in stream.read(1024).splitlines()
+        if sys.platform == "darwin":
+            return os.getxattr(target, "com.apple.quarantine").startswith(b"0081;")
+        if sys.platform.startswith("linux"):
+            return (os.getxattr(target, "user.xdg.origin.url").decode() == origin
+                    and os.getxattr(target, "user.taomni.sha256").decode() == digest)
+    except (OSError, UnicodeError):
+        return False
+    return False
+
+
 def native_download(ctx: Any, args: Any) -> str:
     from .steps import StepError
 
@@ -170,6 +191,8 @@ def native_download(ctx: Any, args: Any) -> str:
             body = target.read_bytes()
             digest = hashlib.sha256(body).hexdigest()
             if digest == expected_sha and (expected_size is None or len(body) == expected_size):
+                if args.get("origin_marker") and not download_marker(target, args["origin_marker"], digest):
+                    raise StepError("published download is missing its required OS origin marker")
                 return f"disk verified {target} ({len(body)} bytes, sha256 {digest[:12]})"
             state = f"exists size={len(body)} sha256={digest}"
         else:

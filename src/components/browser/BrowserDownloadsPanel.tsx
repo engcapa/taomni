@@ -156,7 +156,8 @@ export function BrowserDownloadsPanel() {
             {task.error && (
               <div className="browser-download-error" role="alert" data-testid="browser-download-error">
                 <AlertCircle size={14} aria-hidden="true" />
-                <span>{browserErrorText(task.error, t)}</span>
+                <span>{task.error.detailId === "download-origin-mark-failed"
+                  ? t("browser.downloadOriginMarkFailed") : browserErrorText(task.error, t)}</span>
               </div>
             )}
             <div className="browser-download-actions">

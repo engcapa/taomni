@@ -326,7 +326,10 @@ operates the real OS save chooser through the same file-dialog helper.
 `assert_browser_download: {path, sha256, size?, timeout_sec?}` or
 `{path, absent: true}` checks the browser-mode download projection (stub task
 state, received/total bytes and actual SHA-256) or, natively, the real host
-file bytes at `path`. Browser mode never writes the host file.
+file bytes at `path`. Browser mode never writes the host file. Native-only `origin_marker:
+${fixture.browser_site_origin}` also requires Windows Zone.Identifier (Internet),
+macOS quarantine, or Linux origin and digest xattrs on the published artifact.
+Requesting this assertion in browser mode fails; a simulated task cannot prove OS metadata.
 
 `browser_site_click: {browser_selector} | {native_page, native_target}`
 clicks a controlled `browser_site` target. Browser mode clicks the simulated

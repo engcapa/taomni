@@ -240,6 +240,7 @@ export const browserZhCN: BrowserLocaleShape = {
     downloadChoosing: "请选择“{name}”的保存位置。",
     downloadChooseFailed: "无法打开保存对话框，下载已取消。",
     downloadExpired: "此下载请求已过期，请回到页面重新发起下载。",
+    downloadOriginMarkFailed: "文件尚未发布：无法写入来源标记。请确认目标磁盘支持文件元数据且可写，然后重试。已校验的临时文件仍然保留。",
     downloadAnswerFailed: "无法应用你的选择，请重试。",
     downloadPauseFailed: "暂停下载失败。",
     downloadResumeFailed: "继续下载失败。",

@@ -366,11 +366,18 @@ pub(crate) fn hash_file_sync(path: &Path) -> Result<String, BrowserError> {
 }
 
 /// Hash a file asynchronously (worker verification paths).
-pub(crate) async fn hash_file_async(path: &Path) -> Result<String, BrowserError> {
+pub(crate) async fn hash_for_publish(path: &Path) -> Result<(String, File), BrowserError> {
     use tokio::io::AsyncReadExt;
-    let mut file = tokio::fs::File::open(path)
-        .await
-        .map_err(|_| storage("hash-open"))?;
+    let mut options = OpenOptions::new();
+    options.read(true).write(true);
+    #[cfg(windows)] {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000);
+    }
+    let handle = open_no_follow(path, &mut options).map_err(|_| storage("hash-open"))?;
+    let meta = handle.metadata().map_err(|_| storage("hash-open"))?;
+    if !meta.is_file() || is_link_like(&meta) { return Err(storage("partial-invalid")); }
+    let mut file = tokio::fs::File::from_std(handle);
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 256 * 1024];
     loop {
@@ -383,7 +390,7 @@ pub(crate) async fn hash_file_async(path: &Path) -> Result<String, BrowserError>
         }
         hasher.update(&buffer[..read]);
     }
-    Ok(hex::encode(hasher.finalize()))
+    Ok((hex::encode(hasher.finalize()), file.into_std().await))
 }
 
 /// Whether the target file currently hashes to `expected` (missing target is
@@ -503,57 +510,6 @@ pub(crate) fn publish_partial(request: &PublishRequest<'_>) -> Result<(), Browse
     }
     sync_dir(&canonical_parent);
     Ok(())
-}
-
-/// Best-effort provenance markers without any URL/query text. The encrypted
-/// task journal remains the authoritative source record; Linux gets xattrs,
-/// other platforms keep the journal record only.
-pub(crate) fn write_provenance(
-    target: &Path,
-    host: Option<&str>,
-    sha256: &str,
-    downloaded_at: u64,
-) {
-    #[cfg(target_os = "linux")]
-    {
-        use std::ffi::CString;
-        use std::os::unix::ffi::OsStrExt;
-        let Ok(path) = CString::new(target.as_os_str().as_bytes()) else {
-            return;
-        };
-        let set = |name: &str, value: &str| {
-            let Ok(cname) = CString::new(name) else {
-                return;
-            };
-            let bytes = value.as_bytes();
-            // SAFETY: all pointers are valid for the duration of the call.
-            unsafe {
-                libc::setxattr(
-                    path.as_ptr(),
-                    cname.as_ptr(),
-                    bytes.as_ptr().cast(),
-                    bytes.len(),
-                    0,
-                );
-            }
-        };
-        set("user.taomni.sha256", sha256);
-        set("user.taomni.downloaded_at", &downloaded_at.to_string());
-        if let Some(host) = host {
-            let safe: String = host
-                .chars()
-                .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
-                .take(255)
-                .collect();
-            if !safe.is_empty() {
-                set("user.taomni.origin.host", &safe);
-            }
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (target, host, sha256, downloaded_at);
-    }
 }
 
 fn sync_dir(dir: &Path) {

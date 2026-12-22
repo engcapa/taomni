@@ -86,7 +86,7 @@ pub(super) async fn verify_publish(
             return;
         }
     }
-    let digest = match publish::hash_file_async(&record.partial_path).await {
+    let (digest, verified_file) = match publish::hash_for_publish(&record.partial_path).await {
         Ok(digest) => digest,
         Err(error) => {
             finalize_failed(inner, task_id, error, Some(actual_len), false, false);
@@ -151,26 +151,36 @@ pub(super) async fn verify_publish(
         return;
     };
     let recorded_target = marked_record.target_identity.clone().unwrap_or_default();
-    let publish_result = publish::publish_partial(&PublishRequest {
-        partial: &marked_record.partial_path,
-        target: &marked_record.target_path,
-        file_name: &marked_record.file_name,
-        task_id,
-        overwrite: marked_record.overwrite,
-        dir_identity: &dir_identity,
-        recorded_target: &recorded_target,
+    let completed_at = now_ms();
+    let source = marked_record
+        .expected_final_url
+        .as_deref()
+        .unwrap_or(&marked_record.url);
+    let publish_result = super::provenance::mark(
+        &verified_file,
+        &marked_record.partial_path,
+        source,
+        &digest,
+        completed_at,
+    )
+    .and_then(|()| {
+        if !super::provenance::same_file(&verified_file, &marked_record.partial_path) {
+            return Err(BrowserError::storage("partial-identity"));
+        }
+        publish::publish_partial(&PublishRequest {
+            partial: &marked_record.partial_path,
+            target: &marked_record.target_path,
+            file_name: &marked_record.file_name,
+            task_id,
+            overwrite: marked_record.overwrite,
+            dir_identity: &dir_identity,
+            recorded_target: &recorded_target,
+        })
     });
     if let Err(error) = publish_result {
         finalize_failed(inner, task_id, error, Some(actual_len), false, true);
         return;
     }
-    let completed_at = now_ms();
-    publish::write_provenance(
-        &marked_record.target_path,
-        marked_record.display_host.as_deref(),
-        &digest,
-        completed_at,
-    );
     update_task(inner, task_id, true, |record| {
         record.state = DownloadState::Completed;
         record.completed_at = Some(completed_at);
@@ -238,7 +248,13 @@ pub(super) async fn run_local_publish(inner: &Arc<Inner>, task_id: &str, control
     if !inspection.exists {
         // The rename already happened before a crash: the target is the result.
         if let Some(actual) = &record.actual_sha256 {
-            if publish::target_matches_digest(&record.target_path, actual) {
+            if publish::target_matches_digest(&record.target_path, actual)
+                && super::provenance::marked(
+                    &record.target_path,
+                    record.expected_final_url.as_deref().unwrap_or(&record.url),
+                    actual,
+                )
+            {
                 let completed_at = now_ms();
                 update_task(inner, task_id, true, |record| {
                     record.state = DownloadState::Completed;

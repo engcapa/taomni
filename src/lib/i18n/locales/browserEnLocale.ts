@@ -239,6 +239,7 @@ export const browserEn = {
     downloadChoosing: "Choose where to save “{name}”.",
     downloadChooseFailed: "Could not start the save dialog. The download was cancelled.",
     downloadExpired: "This download request expired. Start the download again from the page.",
+    downloadOriginMarkFailed: "The file has not been published: its origin could not be marked. Check that the destination supports file metadata and is writable, then retry. Your verified partial is kept.",
     downloadAnswerFailed: "Could not apply your choice. Try again.",
     downloadPauseFailed: "Could not pause the download.",
     downloadResumeFailed: "Could not resume the download.",
