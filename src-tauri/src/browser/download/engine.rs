@@ -54,12 +54,7 @@ pub fn valid_transfer_id(id: &str) -> bool {
 
 /// Directory that holds only engine-capture temp files for this profile.
 pub(crate) fn engine_dir(paths: &ProfilePaths) -> PathBuf {
-    paths
-        .data
-        .join("browser")
-        .join("private")
-        .join("downloads")
-        .join(ENGINE_DIR)
+    crate::browser::paths::downloads_dir(paths).join(ENGINE_DIR)
 }
 
 /// Deterministic private temp path for a transfer id. `None` when the id is
@@ -77,6 +72,7 @@ pub fn prepare_engine_temp(
     let path = engine_temp_file(paths, transfer_id).ok_or_else(|| {
         BrowserError::new(ErrorCode::StorageFailed, false).detail("engine-transfer-id")
     })?;
+    crate::browser::paths::ensure_private_dir(paths, Some("downloads"))?;
     publish::ensure_private_dir(&engine_dir(paths))?;
     Ok(path)
 }

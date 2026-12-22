@@ -29,3 +29,6 @@ mod tests;
 
 #[cfg(test)]
 mod decision_binding_tests;
+
+#[cfg(test)]
+mod partition_tests;

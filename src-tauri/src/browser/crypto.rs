@@ -47,6 +47,9 @@ pub fn load_or_create_key(paths: &ProfilePaths) -> Result<[u8; KEY_LEN], Browser
 /// Read the existing key without creating one. Missing or invalid keys yield
 /// `None`; unsafe permissions are reported so callers can explain the failure.
 pub fn read_existing_key(paths: &ProfilePaths) -> Result<Option<[u8; KEY_LEN]>, BrowserError> {
+    if !paths::ensure_beneath(&paths.data, &paths::private_dir(paths), false)? {
+        return Ok(None);
+    }
     read_key(&paths::key_path(paths))
 }
 

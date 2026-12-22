@@ -53,7 +53,7 @@ pub(crate) struct Journal {
 impl Journal {
     pub(crate) fn new(paths: &ProfilePaths) -> Self {
         Self {
-            root: paths.data.join("browser").join("private").join("downloads"),
+            root: crate::browser::paths::downloads_dir(paths),
         }
     }
 
@@ -66,10 +66,15 @@ impl Journal {
     }
 
     pub(crate) fn load(&self, paths: &ProfilePaths) -> LoadOutcome {
+        match crate::browser::paths::ensure_beneath(&paths.data, &self.root, false) {
+            Ok(false) => return LoadOutcome::Missing,
+            Err(_) => return LoadOutcome::Unsupported(storage("journal-invalid")),
+            Ok(true) => {}
+        }
         let path = self.file();
         match std::fs::symlink_metadata(&path) {
             Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.is_file() {
+                if crate::plugin::data_contract::is_link(&meta) || !meta.is_file() {
                     return LoadOutcome::Unsupported(storage("journal-invalid"));
                 }
                 if meta.len() > MAX_JOURNAL_BYTES {
@@ -142,6 +147,7 @@ impl Journal {
             ciphertext,
         };
         let bytes = serde_json::to_vec(&envelope).map_err(|_| storage("journal-serialize"))?;
+        crate::browser::paths::ensure_private_dir(paths, Some("downloads"))?;
         ensure_private_dir(&self.root)?;
         write_private_atomic(&self.root, JOURNAL_FILE, &bytes)
     }
@@ -172,12 +178,7 @@ impl Journal {
 
 /// Path used by tests and diagnostics; never contains task data.
 pub(crate) fn journal_file(paths: &ProfilePaths) -> PathBuf {
-    paths
-        .data
-        .join("browser")
-        .join("private")
-        .join("downloads")
-        .join(JOURNAL_FILE)
+    crate::browser::paths::downloads_dir(paths).join(JOURNAL_FILE)
 }
 
 /// Persisted task record. Serialized JSON is encrypted as one payload by

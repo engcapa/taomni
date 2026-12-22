@@ -47,6 +47,11 @@ pub struct ClosedEntry {
     pub zoom: f64,
 }
 
+fn open_private_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
+    use rusqlite::OpenFlags;
+    Connection::open_with_flags(path, OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW)
+}
+
 fn storage(detail: &str) -> BrowserError {
     BrowserError::storage(detail)
 }
@@ -95,7 +100,7 @@ impl HistoryStore {
         paths::ensure_private_dir(paths, None)?;
         let db_path = paths::browsing_db_path(paths);
         let existed = db_path.exists();
-        let conn = Connection::open(&db_path).map_err(|_| storage("history-open"))?;
+        let conn = open_private_db(&db_path).map_err(|_| storage("history-open"))?;
         #[cfg(unix)]
         if !existed {
             use std::os::unix::fs::PermissionsExt;
@@ -116,7 +121,7 @@ impl HistoryStore {
     pub fn open_existing(paths: &ProfilePaths) -> Result<Self, BrowserError> {
         paths::ensure_private_dir(paths, None)?;
         let conn =
-            Connection::open(paths::browsing_db_path(paths)).map_err(|_| storage("history-open"))?;
+            open_private_db(&paths::browsing_db_path(paths)).map_err(|_| storage("history-open"))?;
         let _ = conn.busy_timeout(std::time::Duration::from_millis(2000));
         init_schema(&conn)?;
         let cipher = match read_existing_key(paths) {

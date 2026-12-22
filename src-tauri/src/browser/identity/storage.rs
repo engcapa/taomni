@@ -55,6 +55,17 @@ pub fn ensure_identity_partition(
     Ok(partition)
 }
 
+/// Project only browser-owned resources into the selected identity. The
+/// application profile itself remains unchanged and is never copied.
+pub(crate) fn scoped_paths(
+    paths: &ProfilePaths,
+    identity_id: &str,
+) -> Result<ProfilePaths, BrowserError> {
+    let mut scoped = paths.clone();
+    scoped.browser_partition = Some(ensure_identity_partition(paths, identity_id)?);
+    Ok(scoped)
+}
+
 fn ensure_identities_dir(paths: &ProfilePaths) -> Result<PathBuf, BrowserError> {
     if !paths.data.is_dir() {
         fs::create_dir_all(&paths.data).map_err(|_| BrowserError::storage("identity-storage"))?;
@@ -120,14 +131,29 @@ fn ensure_component(dir: &Path, chmod_existing: bool) -> Result<(), BrowserError
 pub fn read_directory_file<T: DeserializeOwned>(
     paths: &ProfilePaths,
 ) -> Result<Option<T>, BrowserError> {
-    let file = directory_path(paths);
-    match fs::read(&file) {
-        Ok(raw) => serde_json::from_slice::<T>(&raw)
-            .map(Some)
-            .map_err(|_| BrowserError::storage("identity-directory")),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(BrowserError::storage("identity-directory")),
+    use std::io::Read;
+    const MAX_BYTES: u64 = 4 * 1024 * 1024;
+    if !crate::browser::paths::ensure_beneath(&paths.data, &identities_root(paths), false)? {
+        return Ok(None);
     }
+    let invalid = || BrowserError::storage("identity-directory");
+    let path = directory_path(paths);
+    match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Ok(m) if !is_link(&m) && m.is_file() && m.len() <= MAX_BYTES => {}
+        _ => return Err(invalid()),
+    }
+    let mut raw = Vec::new();
+    let file = crate::plugin::data_contract::open_regular(&path).map_err(|_| invalid())?;
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut raw)
+        .map_err(|_| invalid())?;
+    if raw.len() as u64 > MAX_BYTES {
+        return Err(invalid());
+    }
+    serde_json::from_slice(&raw)
+        .map(Some)
+        .map_err(|_| invalid())
 }
 
 /// Persist the directory with an atomic temp-file rename. A symlinked
@@ -146,11 +172,23 @@ pub fn write_directory_file<T: Serialize>(
     let raw = serde_json::to_vec_pretty(value)
         .map_err(|_| BrowserError::storage("identity-directory"))?;
     let temp = root.join(format!("directory.{}.tmp", uuid::Uuid::new_v4().simple()));
-    fs::write(&temp, raw).map_err(|_| BrowserError::storage("identity-directory"))?;
-    #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
+        use std::io::Write;
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temp)
+            .map_err(|_| BrowserError::storage("identity-directory"))?;
+        if file.write_all(&raw).and_then(|_| file.sync_all()).is_err() {
+            drop(file);
+            let _ = fs::remove_file(&temp);
+            return Err(BrowserError::storage("identity-directory"));
+        }
     }
     if fs::rename(&temp, &target).is_err() {
         let _ = fs::remove_file(&temp);

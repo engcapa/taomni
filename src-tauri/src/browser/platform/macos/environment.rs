@@ -218,7 +218,7 @@ unsafe fn cf_flag(dict: *const c_void, key: &str) -> bool {
 /// (the 16-hex-character root directory id, repeated). Never derived from a
 /// URL or user input.
 pub(super) fn profile_identifier(inner: &PlatformInner) -> [u8; 16] {
-    identifier_from_profile_id(&profile_id(&inner.paths.data))
+    identifier_from_profile_id(&profile_id(inner.paths.browser_partition.as_deref().unwrap_or(&inner.paths.data)))
 }
 
 pub(super) fn identifier_from_profile_id(id: &str) -> [u8; 16] {
