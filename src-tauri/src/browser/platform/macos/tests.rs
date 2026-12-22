@@ -20,7 +20,7 @@ fn invalid_hex_profile_id_is_zero_padded_not_panicking() {
 }
 
 #[test]
-fn proxy_route_spec_rejects_credentials_and_unknown_kinds() {
+fn proxy_route_leases_credentials_only_on_supported_systems_and_rejects_unknown_kinds() {
     let route = |kind: &str, user: &str, pass: &str| ResolvedEgress {
         mode: EgressMode::Custom,
         proxy: Some(crate::proxy::ResolvedProxy {
@@ -34,9 +34,16 @@ fn proxy_route_spec_rejects_credentials_and_unknown_kinds() {
         version: "v1".into(),
     };
     let auth = environment::build_route(&route("http", "u", "p"));
-    // On macOS <14 build_route fails earlier with routes unavailable; on 14+
-    // the credentialed route is rejected. Both are fail-closed errors.
-    assert!(auth.is_err());
+    if environment::routes_available() {
+        let plan = auth.unwrap();
+        assert!(plan.authenticated);
+        assert_eq!(plan.endpoint.unwrap().url(), "http://127.0.0.1:8080");
+    } else {
+        assert_eq!(
+            auth.unwrap_err().detail_id.as_deref(),
+            Some("proxy-routes-unavailable")
+        );
+    }
     let kind = environment::build_route(&route("ftp", "", ""));
     assert!(kind.is_err());
     let direct = ResolvedEgress::direct(EgressMode::None);

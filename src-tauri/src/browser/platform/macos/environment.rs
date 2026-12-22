@@ -11,15 +11,15 @@
 //! routes are applied to the store via Network.framework HTTP CONNECT/SOCKSv5
 //! configurations; explicit direct mode is accepted only when the current
 //! system proxy settings have no enabled HTTP/HTTPS/SOCKS/PAC proxy (the store
-//! otherwise follows system settings). Credentialed upstream proxies are
-//! rejected fail-closed because the per-store API has no authentication hook.
+//! otherwise follows system settings). Credentialed upstreams stay inside the
+//! leased local relay; only its disposable token enters Network.framework.
 
+use super::super::native_proxy::{self, Plan};
 use super::super::site::{SitePaths, profile_id};
 use super::state::{self, StoreInfo};
-use super::{PlatformInner, proxy_failed};
+use super::{PlatformInner, RouteSnapshot, proxy_failed};
 use crate::browser::model::{BrowserError, ErrorCode};
 use crate::browser::network::ResolvedEgress;
-use crate::proxy::ResolvedProxy;
 use objc2::rc::Retained;
 use objc2::runtime::NSObject;
 use objc2_foundation::{
@@ -31,6 +31,8 @@ use std::ffi::{CString, c_char, c_void};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use taomni_browser_routing::proxy_endpoint::ProxyKind;
+use zeroize::Zeroizing;
 
 const CLEAR_TIMEOUT: Duration = Duration::from_secs(10);
 const PROXY_ROUTES_MIN_MAJOR: i64 = 14;
@@ -64,6 +66,12 @@ unsafe extern "C" {
         tls_options: *mut c_void,
     ) -> *mut c_void;
     fn nw_proxy_config_create_socksv5(endpoint: *mut c_void) -> *mut c_void;
+    fn nw_proxy_config_set_username_and_password(
+        config: *mut c_void,
+        username: *const c_char,
+        password: *const c_char,
+    );
+    fn nw_proxy_config_set_failover_allowed(config: *mut c_void, allowed: bool);
 }
 
 /// `(major, minor, patch)` of the running macOS.
@@ -98,62 +106,15 @@ pub(super) fn routes_available() -> bool {
     os_version().0 >= PROXY_ROUTES_MIN_MAJOR
 }
 
-/// A validated route for the macOS engine.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct RouteSpec {
-    pub key: String,
-    pub proxy_url: Option<String>,
-}
-
-impl RouteSpec {
-    pub fn is_proxy(&self) -> bool {
-        self.proxy_url.is_some()
-    }
-}
-
-/// Build and validate a route. Fails closed on old macOS, credentialed
-/// proxies and direct mode while a system proxy is active.
-pub(super) fn build_route(route: &ResolvedEgress) -> Result<RouteSpec, BrowserError> {
+/// Old systems and direct mode with an active system proxy are not emulated.
+pub(super) fn build_route(route: &ResolvedEgress) -> Result<Plan, BrowserError> {
     if !routes_available() {
         return Err(proxy_failed("proxy-routes-unavailable"));
     }
-    let scope = if route.is_direct() { "direct" } else { "proxy" };
-    let key = format!("{scope}:{}", route.version);
-    if route.is_direct() {
-        if system_proxy_enabled() {
-            return Err(proxy_failed("system-proxy-present"));
-        }
-        return Ok(RouteSpec {
-            key,
-            proxy_url: None,
-        });
+    if route.is_direct() && system_proxy_enabled() {
+        return Err(proxy_failed("system-proxy-present"));
     }
-    let proxy = route
-        .proxy
-        .as_ref()
-        .ok_or_else(|| proxy_failed("proxy-route"))?;
-    if !proxy.username.is_empty() || !proxy.password.is_empty() {
-        return Err(proxy_failed("proxy-auth"));
-    }
-    let host = proxy.host.trim().to_string();
-    let port = proxy.port;
-    if host.is_empty()
-        || port == 0
-        || host
-            .chars()
-            .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '/' || ch == '@')
-    {
-        return Err(proxy_failed("proxy-endpoint"));
-    }
-    let scheme = match proxy.kind.as_str() {
-        "http" => "http",
-        "socks5" => "socks5",
-        _ => return Err(proxy_failed("proxy-kind")),
-    };
-    Ok(RouteSpec {
-        key,
-        proxy_url: Some(format!("{scheme}://{host}:{port}")),
-    })
+    native_proxy::plan(route)
 }
 
 /// True when macOS system proxy settings enable HTTP, HTTPS, SOCKS or PAC.
@@ -257,56 +218,60 @@ fn hex_nibble(byte: u8) -> Option<u8> {
     }
 }
 
-fn parse_proxy_url(proxy_url: &str) -> Result<(String, String, String), BrowserError> {
-    let parsed = url::Url::parse(proxy_url).map_err(|_| proxy_failed("proxy-endpoint"))?;
-    let scheme = match parsed.scheme() {
-        "http" => "http",
-        "socks5" => "socks5",
-        _ => return Err(proxy_failed("proxy-kind")),
-    };
-    let host = parsed
-        .host_str()
-        .ok_or_else(|| proxy_failed("proxy-endpoint"))?
-        .to_string();
-    let port = parsed
-        .port()
-        .ok_or_else(|| proxy_failed("proxy-endpoint"))?
-        .to_string();
-    Ok((scheme.to_string(), host, port))
-}
-
-/// Apply the explicit route to a store's `proxyConfigurations` (macOS 14+).
-/// `None` sets the empty override array, which is only accepted after the
-/// caller verified no system proxy is enabled.
-pub(super) fn apply_proxy_to_store(
+/// Configure the profile store before admitting a page. Network.framework objects
+/// returned by the create rules have +1 ownership and are released on every exit.
+fn apply_proxy_to_store(
     store: &WKWebsiteDataStore,
-    proxy_url: Option<&str>,
+    route: &RouteSnapshot,
 ) -> Result<(), BrowserError> {
-    if let Some(proxy_url) = proxy_url {
-        let (scheme, host, port) = parse_proxy_url(proxy_url)?;
-        let host_c = CString::new(host).map_err(|_| proxy_failed("proxy-endpoint"))?;
-        let port_c = CString::new(port).map_err(|_| proxy_failed("proxy-endpoint"))?;
+    let proxies: Retained<NSArray<NSObject>> = if let Some(proxy) = &route.proxy {
+        let host = CString::new(proxy.host.as_str()).map_err(|_| proxy_failed("proxy-endpoint"))?;
+        let port =
+            CString::new(proxy.port.to_string()).map_err(|_| proxy_failed("proxy-endpoint"))?;
         unsafe {
-            let endpoint = nw_endpoint_create_host(host_c.as_ptr(), port_c.as_ptr());
-            if endpoint.is_null() {
-                return Err(proxy_failed("proxy-endpoint"));
+            let endpoint: Retained<NSObject> =
+                Retained::from_raw(nw_endpoint_create_host(host.as_ptr(), port.as_ptr()).cast())
+                    .ok_or_else(|| proxy_failed("proxy-endpoint"))?;
+            let endpoint_ptr = Retained::as_ptr(&endpoint).cast_mut().cast();
+            let config: Retained<NSObject> = Retained::from_raw(
+                match proxy.kind {
+                    ProxyKind::Http => {
+                        nw_proxy_config_create_http_connect(endpoint_ptr, std::ptr::null_mut())
+                    }
+                    ProxyKind::Socks5 => nw_proxy_config_create_socksv5(endpoint_ptr),
+                }
+                .cast(),
+            )
+            .ok_or_else(|| proxy_failed("proxy-endpoint"))?;
+            let ptr = Retained::as_ptr(&config).cast_mut().cast();
+            nw_proxy_config_set_failover_allowed(ptr, false);
+            if let Some(token) = &route.token {
+                // Only generated ASCII relay tokens, never upstream user information.
+                let terminated = |v: &str| {
+                    let mut b = Zeroizing::new(Vec::with_capacity(v.len() + 1));
+                    b.extend_from_slice(v.as_bytes());
+                    b.push(0);
+                    b
+                };
+                let user = terminated(&token.username);
+                let pass = terminated(&token.password);
+                nw_proxy_config_set_username_and_password(
+                    ptr,
+                    user.as_ptr().cast(),
+                    pass.as_ptr().cast(),
+                );
             }
-            let config = if scheme == "socks5" {
-                nw_proxy_config_create_socksv5(endpoint)
-            } else {
-                nw_proxy_config_create_http_connect(endpoint, std::ptr::null_mut())
-            };
-            if config.is_null() {
-                return Err(proxy_failed("proxy-endpoint"));
-            }
-            let object: &NSObject = &*(config as *const NSObject);
-            let proxies: Retained<NSArray<NSObject>> = NSArray::arrayWithObject(object);
-            store.setValue_forKey(Some(&proxies), ns_string!("proxyConfigurations"));
+            NSArray::arrayWithObject(&config)
         }
     } else {
-        let empty: Retained<NSArray<NSObject>> = NSArray::array();
-        unsafe {
-            store.setValue_forKey(Some(&empty), ns_string!("proxyConfigurations"));
+        NSArray::array()
+    };
+    unsafe {
+        store.setValue_forKey(Some(&proxies), ns_string!("proxyConfigurations"));
+        let installed: Option<Retained<NSArray<NSObject>>> =
+            objc2::msg_send![store, proxyConfigurations];
+        if installed.as_ref().map(|array| array.count()) != Some(proxies.count()) {
+            return Err(proxy_failed("proxy-configuration"));
         }
     }
     Ok(())
@@ -318,8 +283,8 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
     if let Some(info) = state::store_get(inner.id) {
         if info.route_key != route.key {
             invalidate_download_bindings(inner);
-            apply_proxy_to_store(&info.store, route.proxy_url.as_deref())?;
-            state::store_mark_proxy(inner.id, route.proxy_url.clone(), route.key.clone());
+            apply_proxy_to_store(&info.store, &route)?;
+            state::store_mark_proxy(inner.id, route.key.clone());
         }
         return state::store_get(inner.id).ok_or_else(|| proxy_failed("store"));
     }
@@ -336,12 +301,11 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
         // completeness/clear-site-data bookkeeping.
         unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) }
     };
-    apply_proxy_to_store(&store, route.proxy_url.as_deref())?;
+    apply_proxy_to_store(&store, &route)?;
     let info = StoreInfo {
         store,
         persistent,
         identifier: persistent.then_some(identifier),
-        proxy_applied: route.proxy_url,
         route_key: route.key,
     };
     state::store_set(inner.id, info.clone());
@@ -352,15 +316,14 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
 /// `set_proxy` when a store already exists).
 pub(super) fn apply_store_route(
     inner: &Arc<PlatformInner>,
-    proxy_url: Option<&str>,
-    route_key: String,
+    route: &RouteSnapshot,
 ) -> Result<(), BrowserError> {
     if let Some(info) = state::store_get(inner.id) {
-        if info.route_key != route_key {
+        if info.route_key != route.key {
             invalidate_download_bindings(inner);
         }
-        apply_proxy_to_store(&info.store, proxy_url)?;
-        state::store_mark_proxy(inner.id, proxy_url.map(str::to_string), route_key);
+        apply_proxy_to_store(&info.store, route)?;
+        state::store_mark_proxy(inner.id, route.key.clone());
     }
     Ok(())
 }

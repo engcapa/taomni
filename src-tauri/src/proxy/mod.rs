@@ -116,7 +116,7 @@ pub fn default_app_proxy_path() -> PathBuf {
 /// already-decrypted credentials. This is the shape every consuming module
 /// works with, so none of them need to know about config files, sessions, or
 /// the vault.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct ResolvedProxy {
     /// "http" | "socks5".
     pub kind: String,
@@ -125,6 +125,12 @@ pub struct ResolvedProxy {
     pub username: String,
     /// Plaintext password (already resolved from the vault); empty = no auth.
     pub password: String,
+}
+
+impl std::fmt::Debug for ResolvedProxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ResolvedProxy([redacted])")
+    }
 }
 
 impl ResolvedProxy {

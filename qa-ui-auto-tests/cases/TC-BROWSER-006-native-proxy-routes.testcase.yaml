@@ -632,3 +632,7 @@ verification:
   - check: "Using only this run's selected proxy and fixtures, submit a normal form twice as two independent actions, load another allowed page, and use the normal WebSocket stream. Compare method, normalized target, body length and response attribution for each action; a retired route does not supply credentials or replay the previous request. Do not collect header values or form contents."
     method: manual
     reason: "Framing units cover controlled streams; native engine connection caching and route attribution must be observed separately."
+
+  - check: "On macOS 14 or later, select first the disposable authenticated HTTP proxy and then the SOCKS5 proxy in Browser Settings. Load the fixture, rotate the test identity's proxy and revoke the old route. Only the current proxy's anonymous request counter advances. A bad disposable password shows a trusted failure; neither the origin direct counter nor system proxy counter advances. Open the fixture's site sign-in and cancel without typing any credential. Older macOS reports routes unavailable."
+    method: manual
+    reason: "A loopback lease and Network.framework configuration can be unit checked without claiming a macOS store, actual proxy authentication, store reconfiguration or process egress was observed."

@@ -373,7 +373,6 @@ pub(super) struct StoreInfo {
     pub store: Retained<WKWebsiteDataStore>,
     pub persistent: bool,
     pub identifier: Option<[u8; 16]>,
-    pub proxy_applied: Option<String>,
     pub route_key: String,
 }
 
@@ -392,10 +391,9 @@ pub(super) fn store_set(driver_id: u64, info: StoreInfo) {
     });
 }
 
-pub(super) fn store_mark_proxy(driver_id: u64, proxy_applied: Option<String>, route_key: String) {
+pub(super) fn store_mark_proxy(driver_id: u64, route_key: String) {
     STORES.with(|stores| {
         if let Some(info) = stores.borrow_mut().get_mut(&driver_id) {
-            info.proxy_applied = proxy_applied;
             info.route_key = route_key;
         }
     });

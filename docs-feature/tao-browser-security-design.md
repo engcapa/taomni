@@ -509,3 +509,5 @@ WebKitGTK 只会给当前视图绑定、路由修订、实际回环监听地址�
 “关于浏览器 → 网络和进程防护覆盖”分别说明各引擎的子资源地址回调、WebSocket、原生 DNS 实际对端、跨站进程隔离与 WebRTC 例外。无原生视图或过期视图均不推断。Windows/macOS 锁定的公共 SDK 没有本实现可回读的独立 WebRTC 通道总开关；拒绝设备、设置代理、可用的 WebView2 地址过滤均不能证明数据通道关闭。WebKitGTK 可回读视图禁用状态，但没有可同时满足原始发起站点和实际强制出口的按站点放行，因此不签发此类许可。D6 的完整三端保障仍不可声称。普通原生引擎没有独立对端 DNS 或完整 WebSocket 观测，不与直接本地 HTML 加载器的逐跳校验混为一谈。
 
 核对依据：[Apple WKPreferences 公共接口](https://developer.apple.com/documentation/webkit/wkpreferences)；[Microsoft WebRtcLocalhostIpHandling](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/webrtclocalhostiphandling) 中限制非代理 UDP 的设置仍可使用 TCP，不能当作通道已整体禁用。此背景说明不代替任何平台实测。
+
+macOS 14+ 的独立 WebKit 存储对已认证 HTTP/SOCKS5 出口使用有界的本机转发租约。上游用户信息只在宿主网络层；系统配置收到一次性本机凭据，显式禁止直连故障转移并回读配置数量。地址与端口分开，包括 IPv6 和 HTTP 80。换路回收旧租约；系统旧版本仍拒绝而不直连。原生 API：[配置认证](https://developer.apple.com/documentation/network/nw_proxy_config_set_username_and_password%28_%3A_%3A_%3A%29)、[禁止故障转移](https://developer.apple.com/documentation/network/nw_proxy_config_set_failover_allowed%28_%3A_%3A%29)。数量回读不是实际出口证明；TC-BROWSER-006 的 macOS 双代理、失败和撤销观察未执行。

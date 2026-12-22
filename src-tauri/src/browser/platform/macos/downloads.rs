@@ -74,7 +74,7 @@ pub(super) fn current_origin(
         return None;
     }
     let snapshot = inner.route_snapshot().ok()?;
-    if snapshot.proxy_url.is_none() && super::environment::system_proxy_enabled() {
+    if snapshot.proxy.is_none() && super::environment::system_proxy_enabled() {
         return None;
     }
     let route = snapshot.key;
@@ -187,7 +187,7 @@ fn origin_valid_on(
     let Ok(snapshot) = inner.route_snapshot() else {
         return false;
     };
-    if snapshot.proxy_url.is_none() && super::environment::system_proxy_enabled() {
+    if snapshot.proxy.is_none() && super::environment::system_proxy_enabled() {
         return false;
     }
     let route = snapshot.key;

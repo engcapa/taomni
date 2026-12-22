@@ -27,6 +27,8 @@
 
 pub mod decide;
 pub mod keymap;
+#[cfg(any(windows, target_os = "macos", test))]
+mod native_proxy;
 pub(crate) mod navigation;
 pub mod proxy;
 pub mod site;

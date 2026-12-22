@@ -29,6 +29,8 @@ mod state;
 mod view;
 
 use super::decide::{WindowLayout, clamp_zoom};
+use super::native_proxy::Lease;
+use super::proxy::ProxyToken;
 use crate::browser::driver::{
     DriverEvent, DriverSink, LeaveProbeOutcome, LeaveProtection, ViewSpec,
 };
@@ -43,6 +45,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock, mpsc};
 use std::time::Duration;
+use taomni_browser_routing::proxy_endpoint::Endpoint;
 use tauri::{AppHandle, Manager};
 
 static NEXT_DRIVER_ID: AtomicU64 = AtomicU64::new(1);
@@ -59,15 +62,22 @@ fn not_found(detail: &str) -> BrowserError {
 
 #[derive(Default)]
 struct RouteRuntime {
-    configured: bool,
-    proxy_url: Option<String>,
-    key: String,
+    lease: Option<Lease>,
 }
 
 pub(super) struct RouteSnapshot {
-    pub proxy_url: Option<String>,
-    #[allow(dead_code)]
+    pub proxy: Option<Endpoint>,
     pub key: String,
+    token: Option<ProxyToken>,
+}
+impl RouteSnapshot {
+    fn for_lease(lease: &Lease) -> Self {
+        Self {
+            proxy: lease.endpoint.clone(),
+            key: lease.key.clone(),
+            token: lease.local().map(|(_, t)| t.clone()),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -123,7 +133,7 @@ impl PlatformInner {
     pub(super) fn route_is_proxy(&self) -> bool {
         self.route
             .lock()
-            .map(|route| route.proxy_url.is_some())
+            .map(|route| route.lease.as_ref().is_some_and(|l| l.endpoint.is_some()))
             .unwrap_or(false)
     }
 
@@ -133,13 +143,11 @@ impl PlatformInner {
 
     pub(super) fn route_snapshot(&self) -> Result<RouteSnapshot, BrowserError> {
         let route = self.route.lock().map_err(|_| proxy_failed("route"))?;
-        if !route.configured {
-            return Err(proxy_failed("route-unset"));
-        }
-        Ok(RouteSnapshot {
-            proxy_url: route.proxy_url.clone(),
-            key: route.key.clone(),
-        })
+        route
+            .lease
+            .as_ref()
+            .map(RouteSnapshot::for_lease)
+            .ok_or_else(|| proxy_failed("route-unset"))
     }
 
     pub(super) fn route_key(&self) -> Result<String, BrowserError> {
@@ -237,11 +245,6 @@ impl PlatformDriver {
         }
         let mut limitations = vec![
             CapabilityLimitation {
-                capability: "proxy-auth".into(),
-                code: "UNSUPPORTED".into(),
-                detail_id: "macos-proxy-auth-unavailable".into(),
-            },
-            CapabilityLimitation {
                 capability: "leave-probe".into(),
                 code: "UNSUPPORTED".into(),
                 detail_id: "leave-probe-unsupported".into(),
@@ -326,7 +329,7 @@ impl PlatformDriver {
             return Err(proxy_failed("network-blocked"));
         }
         let route = self.inner.route_snapshot()?;
-        if route.proxy_url.is_none() && environment::system_proxy_enabled() {
+        if route.proxy.is_none() && environment::system_proxy_enabled() {
             // A system proxy appeared after direct mode was accepted; fail
             // closed rather than silently following it.
             return Err(proxy_failed("system-proxy-present"));
@@ -336,6 +339,10 @@ impl PlatformDriver {
 
     pub fn set_proxy(&self, route: ResolvedEgress) -> Result<(), BrowserError> {
         let spec = environment::build_route(&route)?;
+        if !self.inner.is_blocked() && self.inner.route_key().ok().as_ref() == Some(&spec.key) {
+            return Ok(());
+        }
+        let lease = Lease::prepare(spec, &route)?;
         let app = self.inner.app();
         let has_store = self
             .inner
@@ -348,25 +355,34 @@ impl PlatformDriver {
                 return Err(BrowserError::unavailable("not-attached"));
             };
             let inner = self.inner.clone();
-            let proxy_url = spec.proxy_url.clone();
-            let route_key = spec.key.clone();
+            let snapshot = RouteSnapshot::for_lease(&lease);
             dispatch_main(&app, move || {
-                environment::apply_store_route(&inner, proxy_url.as_deref(), route_key)
+                environment::apply_store_route(&inner, &snapshot)
             })?;
-            self.inner.set_store_key(spec.key.clone());
+            self.inner.set_store_key(lease.key.clone());
         }
-        {
-            let mut state = self.inner.route.lock().map_err(|_| proxy_failed("route"))?;
-            state.configured = true;
-            state.proxy_url = spec.proxy_url;
-            state.key = spec.key;
-        }
+        let old = self
+            .inner
+            .route
+            .lock()
+            .map_err(|_| proxy_failed("route"))?
+            .lease
+            .replace(lease);
+        drop(old); // joins the retired listener outside the route mutex
         self.inner.blocked.store(false, Ordering::SeqCst);
         Ok(())
     }
 
     pub fn block_network(&self) -> Result<(), BrowserError> {
         self.inner.blocked.store(true, Ordering::SeqCst);
+        let retired = self
+            .inner
+            .route
+            .lock()
+            .map_err(|_| proxy_failed("route"))?
+            .lease
+            .take();
+        drop(retired);
         let inner = self.inner.clone();
         if inner.view_count.load(Ordering::SeqCst) == 0 {
             inner.clear_store_key();

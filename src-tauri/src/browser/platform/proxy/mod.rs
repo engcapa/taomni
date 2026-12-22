@@ -70,10 +70,16 @@ fn proxy_failed(detail: &str) -> BrowserError {
 }
 
 /// In-memory credentials WebKit presents to the forwarder. Random per route.
-#[derive(Debug, Clone)]
+#[derive(Clone, zeroize::ZeroizeOnDrop)]
 pub struct ProxyToken {
     pub username: String,
     pub password: String,
+}
+
+impl std::fmt::Debug for ProxyToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProxyToken([redacted])")
+    }
 }
 
 impl ProxyToken {
@@ -109,13 +115,20 @@ pub enum UpstreamKind {
 }
 
 /// Resolved upstream proxy endpoint (credentials stay in memory only).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, zeroize::ZeroizeOnDrop)]
 pub struct UpstreamProxy {
+    #[zeroize(skip)]
     pub kind: UpstreamKind,
     pub host: String,
     pub port: u16,
     pub username: String,
     pub password: String,
+}
+
+impl std::fmt::Debug for UpstreamProxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("UpstreamProxy([redacted])")
+    }
 }
 
 impl UpstreamProxy {
@@ -126,24 +139,19 @@ impl UpstreamProxy {
         let Some(proxy) = &route.proxy else {
             return Ok(None);
         };
-        let kind = match proxy.kind.as_str() {
-            "http" => UpstreamKind::Http,
-            "socks5" => UpstreamKind::Socks5,
-            _ => return Err(proxy_failed("proxy-kind")),
-        };
-        let host = proxy.host.trim();
-        if host.is_empty()
-            || proxy.port == 0
-            || host
-                .chars()
-                .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '/' || ch == '@')
-        {
-            return Err(proxy_failed("proxy-endpoint"));
-        }
+        use taomni_browser_routing::proxy_endpoint::{Endpoint, ProxyKind};
+        let endpoint =
+            Endpoint::parse(&proxy.kind, &proxy.host, proxy.port).map_err(proxy_failed)?;
+        endpoint
+            .authenticated(&proxy.username, &proxy.password)
+            .map_err(proxy_failed)?;
         Ok(Some(Self {
-            kind,
-            host: host.to_string(),
-            port: proxy.port,
+            kind: match endpoint.kind {
+                ProxyKind::Http => UpstreamKind::Http,
+                ProxyKind::Socks5 => UpstreamKind::Socks5,
+            },
+            host: endpoint.host,
+            port: endpoint.port,
             username: proxy.username.clone(),
             password: proxy.password.clone(),
         }))
