@@ -9,6 +9,7 @@ description: 'Smoke test for the SSH tunnel manager UI. Does not actually start 
   fields when "New SSH tunnel" is clicked.
 
   '
+ui_standard: [UI-LST-08]
 covers:
 - F8.2
 tags:
@@ -38,6 +39,10 @@ steps:
 - assert_visible: input[placeholder="user"]
 - press: Escape
 - assert_not_visible: '[data-testid="tunnel-editor"]'
+- set_viewport: {width: 720, height: 640}
+- eval_readonly:
+    expression: document.querySelector(".tunnel-list-viewport").scrollWidth > document.querySelector(".tunnel-list-viewport").clientWidth
+    expect_truthy: true
 - screenshot: 032-tunnel-manager.png
 verification:
   review: reviewed
@@ -76,6 +81,13 @@ verification:
       expectation: '{"assert_not_visible": "[data-testid=\"tunnel-editor\"]"}'
     results:
     - 17
+  - id: narrow
+    ui_standard: [UI-LST-08]
+    requirement: Shrinking the main window exposes horizontal scrolling in the tunnel list.
+    actions: [18]
+    checkpoints:
+    - {step: 19, expectation: The list viewport has scrollable horizontal overflow.}
+    results: [19]
   visual:
   - check: 检查截图中关键控件、状态反馈、文本和布局无截断或遮挡；截图需要人工评审。
     method: manual

@@ -4294,6 +4294,9 @@ controls:
   - id: panel-root
     selector: '[data-testid="tunnel-manager"]'
     kind: display
+  - id: tunnel-list-viewport
+    selector: .tunnel-list-viewport
+    kind: display
   - id: tunnel-list
     selector: '[data-testid="tunnel-list"]'
     kind: display
