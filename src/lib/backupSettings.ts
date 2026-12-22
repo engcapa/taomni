@@ -42,7 +42,7 @@ export function rangeOptions(range: BackupRange): Required<BackupCustomOptions> 
     ? { ...Object.fromEntries(Object.keys(core).map((k) => [k, false])), ...range.customOptions } as typeof core
     : { ...core, includeMail: range.customOptions?.includeMail ?? range.scope === "full" };
   if (options.includeMfa || options.includePlugins) options.includeVault = true;
-  options.includeBrowserHistory=!!range.customOptions?.includeBrowserHistory&&options.includeConfigs;
+  options.includeBrowserHistory = !!range.customOptions?.includeBrowserHistory && options.includeConfigs;
   options.includeServerCertificates = range.customOptions?.includeServerCertificates ?? range.scope !== "custom";
   options.includeMailOriginals = options.includeMail && (range.customOptions?.includeMailOriginals ?? true);
   options.includeMailAttachments = options.includeMail && (range.customOptions?.includeMailAttachments ?? true);

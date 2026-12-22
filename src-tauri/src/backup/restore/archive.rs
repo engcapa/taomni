@@ -14,14 +14,14 @@ fn archive_file(
     path: &Path,
     password: Option<&str>,
     context: &super::super::snapshot_context::SnapshotContext,
-) -> Result<File, String> {
+) -> Result<(File, bool), String> {
     context.check()?;
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let mut magic = [0u8; 13];
     let n = file.read(&mut magic).map_err(|e| e.to_string())?;
     file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
     if !is_encrypted_bytes(&magic[..n]) {
-        return Ok(file);
+        return Ok((file, false));
     }
     let password = password.unwrap_or_default().trim();
     if password.is_empty() {
@@ -42,7 +42,7 @@ fn archive_file(
     decoded
         .seek(SeekFrom::Start(0))
         .map_err(|e| e.to_string())?;
-    Ok(decoded)
+    Ok((decoded, true))
 }
 
 const MAX_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024 * 1024;
@@ -56,10 +56,8 @@ pub(super) fn verified_archive_with_context(
     if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > MAX_ARCHIVE_BYTES {
         return Err("Archive exceeds the supported 1 TiB limit".into());
     }
-    let encrypted =
-        super::super::crypto::is_encrypted_stream(File::open(path).map_err(|e| e.to_string())?);
-    let mut archive = ZipArchive::new(archive_file(path, password, context)?)
-        .map_err(|e| format!("Invalid archive: {e}"))?;
+    let (opened, encrypted) = archive_file(path, password, context)?;
+    let mut archive = ZipArchive::new(opened).map_err(|e| format!("Invalid archive: {e}"))?;
     if archive.len() > 1_000_000 {
         return Err("Too many archive entries".into());
     }

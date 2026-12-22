@@ -1,6 +1,7 @@
 //! Pure browser identity routing policy, independent of native engines and the renderer.
 pub mod change_review;
 pub mod portable;
+pub mod portable_mapping;
 pub mod startup;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};

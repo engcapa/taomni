@@ -192,6 +192,43 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<p::Profile, String> {
     p::decode(bytes).map_err(str::to_owned)
 }
 
+/// Called only on the acquired hot-backup copy, never on the live app DB.
+/// Legacy browser singleton rows must not travel around the typed export.
+pub(crate) fn omit_legacy_snapshot_rows(snapshot: &Connection) -> Result<(), String> {
+    let mut changed = false;
+    snapshot
+        .execute_batch("PRAGMA secure_delete=ON;")
+        .map_err(|_| "browser-backup-snapshot")?;
+    let tx = snapshot
+        .unchecked_transaction()
+        .map_err(|_| "browser-backup-snapshot")?;
+    for table in [
+        "browser_preferences",
+        "browser_bookmarks",
+        "browser_download_display",
+    ] {
+        let exists: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+                [table],
+                |r| r.get(0),
+            )
+            .map_err(|_| "browser-backup-snapshot")?;
+        if exists {
+            changed |= tx
+                .execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|_| "browser-backup-snapshot")?
+                > 0;
+        }
+    }
+    tx.commit().map_err(|_| "browser-backup-snapshot")?;
+    if changed {
+        snapshot
+            .execute_batch("VACUUM;")
+            .map_err(|_| "browser-backup-snapshot")?;
+    }
+    Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::*;

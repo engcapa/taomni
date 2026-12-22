@@ -1,0 +1,46 @@
+id: TC-BROWSER-049
+title: Restore portable ordinary identities without borrowing a previous website session
+description: Select a fixture archive through Settings, make the real restore confirmation and reattach after the application's own relaunch.
+covers: [F-BACKUP-1, F-BROWSER-1]
+tags: [p1, browser, backup, native]
+modes: [native]
+fixtures: [reset_db, backup_cloud]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-049
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-backup"]'
+- click: '[data-testid="backup-history-row"][data-file-name="portable-browser.taobak"] [data-testid="backup-history-restore"]'
+- assert_text: {selector: '[data-testid="backup-restore-files"]', contains: browser/portable-v1.json}
+- fill: {selector: '[data-testid="backup-restore-name"]', value: portable-browser.taobak}
+- fill: {selector: '[data-testid="backup-restore-vault-password"]', value: qa-browser-049}
+- native_confirm_restore_relaunch: null
+- click: '[data-testid="side-tab-browser"]'
+- assert_text: {selector: '[data-testid="browser-identity"]', contains: QA Restored Identity}
+- click: '[data-testid="browser-identity"]'
+- assert_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Restored Identity"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The relaunch selects the restored ordinary identity and does not present prior file grants or website sessions as portable data.
+    actions: [2, 3, 5, 6, 7, 9, 10, 11, 12, 14]
+    checkpoints:
+    - {step: 4, expectation: An isolated ordinary browser workspace is initially available.}
+    - {step: 8, expectation: Inspection identifies the exact schema-scoped browser member.}
+    - {step: 13, expectation: The imported default identity is selected on the relaunched app.}
+    - {step: 15, expectation: The imported ordinary identity exists in the directory.}
+    - {step: 16, expectation: No renderer errors occur.}
+    results: [4, 8, 13, 15, 16]
+  visual:
+  - check: Verify the full restored identity name is readable and distinguishable in both normal and narrow layouts.
+    method: manual
+    reason: Real text, focus and viewport behavior need platform evidence.
+  native:
+  - check: Using isolated profiles on each platform verify the new physical ID differs from archived-fixture-id, the bookmark is present, and prior cookies, grants, tasks and leases are absent; leave an independent user-owned output intact.
+    method: manual
+    reason: The renderer cannot inspect native website stores, filesystem identity or committed output ownership.

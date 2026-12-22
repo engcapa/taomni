@@ -294,6 +294,7 @@ fn create_backup_locked(
         drop(conn);
         let snapshot = rusqlite::Connection::open(&snap_dest).map_err(|e| e.to_string())?;
         portable_mail_paths(&snapshot)?;
+        crate::browser::portable_backup::omit_legacy_snapshot_rows(&snapshot)?;
         super::server_configs::omit_rollback_rows(&snapshot, module_owned_rows)?;
         let profile = state
             .plugins

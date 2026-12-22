@@ -19,6 +19,8 @@ pub const DEFAULT_IDENTITY_NAME: &str = "Default";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredDirectory {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_import: Option<String>,
     #[serde(default)]
     pub startup: taomni_browser_routing::startup::StartupMode,
     pub format_version: u32,
@@ -153,6 +155,7 @@ fn normalization_ok(name: &str) -> Result<(), BrowserError> {
 }
 
 pub fn load_or_create(paths: &ProfilePaths) -> Result<StoredDirectory, BrowserError> {
+    super::super::portable_restore::apply_pending(paths)?;
     if let Some(directory) = read_directory_file::<StoredDirectory>(paths)? {
         validate_directory(&directory)?;
         return Ok(directory);
@@ -169,6 +172,7 @@ pub fn load_or_create(paths: &ProfilePaths) -> Result<StoredDirectory, BrowserEr
         revision: 1,
     };
     let directory = StoredDirectory {
+        last_import: None,
         startup: Default::default(),
         format_version: IDENTITY_SCHEMA,
         revision: 1,
