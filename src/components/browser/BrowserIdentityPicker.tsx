@@ -5,6 +5,7 @@ import {browserIdentityReopen} from "../../lib/ipc/browserIdentity";
 import { selectActiveTab,useBrowserStore } from "../../stores/browserStore";
 import { Modal } from "../ui/Modal";
 import { IdentityCopyOptions, noCopy } from "./BrowserIdentityCopyOptions";
+import { StartupPreference } from "./BrowserStartup";
 import { IdentityManagement } from "./BrowserIdentityManagement";
 import { IdentityRules } from "./BrowserIdentityRouting";
 import { Button } from "../ui/Button";
@@ -67,6 +68,7 @@ export function BrowserIdentityPicker() {
           if(result.accepted)setCopy(noCopy);
           return result.accepted;
         })}>{t("browser.identityCreate")}</Button>
+        <StartupPreference directory={directory} />
         <IdentityManagement directory={directory} />
         <IdentityRules />
         {error&&<p role="alert" data-testid="browser-identity-error">{t("browser.identityFailed")}</p>}

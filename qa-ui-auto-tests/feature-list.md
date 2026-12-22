@@ -21510,6 +21510,24 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: browser-startup-dialog
+    selector: '[data-testid="browser-startup-dialog"]'
+    kind: display
+  - id: browser-startup-preference
+    selector: '[data-testid="browser-startup-preference"]'
+    kind: interactive
+  - id: browser-startup-cancel
+    selector: '[data-testid="browser-startup-cancel"]'
+    kind: interactive
+  - id: browser-startup-option
+    selector: '[data-testid="browser-startup-option"]'
+    kind: interactive
+  - id: browser-startup-blocked
+    selector: '[data-testid="browser-startup-blocked"]'
+    kind: display
+  - id: browser-startup-retry
+    selector: '[data-testid="browser-startup-retry"]'
+    kind: interactive
   - id: browser-copy-options
     selector: '[data-testid="browser-copy-options"]'
     kind: display

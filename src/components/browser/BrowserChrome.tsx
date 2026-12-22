@@ -18,6 +18,7 @@ import { Button } from "../ui/Button";
 import { BrowserIdentityRouting } from "./BrowserIdentityRouting";
 import { BrowserToolbar } from "./BrowserToolbar";
 import { BrowserSurface } from "./BrowserSurface";
+import { BrowserStartup } from "./BrowserStartup";
 import { BrowserPanels } from "./BrowserPanels";
 import { BrowserFindBar } from "./BrowserFindBar";
 import { BrowserCloseDialog } from "./BrowserCloseDialog";
@@ -282,9 +283,10 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
         </div>
       )}
       <BrowserToolbar tab={tab} />
+      {windowKind!=="detached"&&<BrowserStartup />}
       <div className="browser-content-row" ref={rowRef}>
         <BrowserSurface key={contextKey} narrow={narrow} panelOpen={panel !== null} />
-        {panel && <BrowserPanels panel={panel} narrow={narrow} onClose={() => { useBrowserStore.getState().setPanel(null); focusActivePage(); }} />}
+        {panel && <BrowserPanels key={contextKey} panel={panel} narrow={narrow} onClose={() => { useBrowserStore.getState().setPanel(null); focusActivePage(); }} />}
         {find && tab?.kind === "web" && (
           <BrowserFindBar key={`${tab.id}:${tab.navId}`} tab={tab} onClose={closeFind} />
         )}

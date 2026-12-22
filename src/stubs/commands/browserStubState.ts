@@ -96,6 +96,7 @@ const scopeFields = [
 type StubScope = Pick<BrowserStubState, (typeof scopeFields)[number]>;
 
 export interface BrowserStubState {
+  startupMode?:import("../../lib/ipc/browserIdentity").BrowserStartupMode;
   showCompleted?:boolean;
   addressDrafts?:Record<string,boolean>;
   impactTickets?:import("./browserStubIdentityImpact").StubImpactTicket[];

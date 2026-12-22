@@ -15,6 +15,7 @@ vi.mock("../../lib/ipc/browserIdentity", async (importOriginal) => {
   const call=async(name:string,args:Record<string,unknown>={})=>(await import("../../stubs/commands/browser")).invokeBrowser(name,args);
   return {...actual,
     listenBrowserIdentityChanges:async(handler:(event:{revision:number})=>void)=>(await import("../../stubs/tauri-event")).listen<{revision:number}>(actual.BROWSER_IDENTITY_CHANGE_EVENT,event=>handler(event.payload)),
+    browserIdentityStartup:(leaseId:string,epoch:number,dismiss=false)=>call("browser_identity_startup",{leaseId,epoch,dismiss}),
     browserDownloadDisplay:(leaseId:string,epoch:number,showCompleted?:boolean)=>call("browser_identity_download_display",{leaseId,epoch,showCompleted}),
     browserIdentityImpact:(identityId:string,operation:string)=>call("browser_identity_impact",{identityId,operation}),browserIdentityDraft:(leaseId:string,epoch:number,tabId:string,present:boolean)=>call("browser_identity_draft",{leaseId,epoch,tabId,present}),
     browserIdentityList:()=>call("browser_identity_list"),browserIdentityApply:(a:Record<string,unknown>)=>call("browser_identity_apply",{requestId:crypto.randomUUID(),...a}),browserIdentityActivate:(a:Record<string,unknown>)=>call("browser_identity_activate",a)};
@@ -124,6 +125,12 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     document.body.innerHTML = "";
   });
 
+  it("starts a fresh workspace with a Core-provided ordinary identity chooser and safe cancel",async()=>{
+    const {loadState,saveState}=await import("../../stubs/commands/browserStubState");const saved=loadState();saved.startupMode="chooseIdentity";saveState(saved);
+    const {host}=renderWorkspace();await ready(host);await screen.findByTestId("browser-startup-dialog");expect(screen.getByTestId("browser-startup-option")).toHaveTextContent("Default");
+    fireEvent.click(screen.getByTestId("browser-startup-cancel"));await waitFor(()=>expect(screen.queryByTestId("browser-startup-dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default");expect(browserQa.navigations).toHaveLength(0);
+  });
   it("copies a selected display setting using the real downloads panel and toolbar create button",async()=>{
     const {host}=renderWorkspace();await ready(host);
     await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));

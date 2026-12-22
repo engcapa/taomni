@@ -39,7 +39,9 @@ export type RouteSelector = {kind:"exactHost";authority:string} | {kind:"subdoma
 export interface RouteRule {id:string; selector:RouteSelector; identityId:string}
 export interface RouteChoice {token:string;host:string}
 export interface RouteNotice {previousLeaseId:string;activation:IdentityActivateResult}
+export type BrowserStartupMode="ask"|"newTab"|"autoRestore"|"chooseIdentity";
 export interface IdentityDirectorySnapshot {
+  startup?:BrowserStartupMode;
   rules?:RouteRule[];
   cleanupPending?:string[];
   identities: IdentitySummary[];
@@ -49,6 +51,7 @@ export interface IdentityDirectorySnapshot {
 
 export interface IdentityCopySelection { search:boolean;proxy:boolean;bookmarks:boolean;downloads:boolean;html:boolean }
 export type IdentityAction =
+  | {type:"setStartup";mode:BrowserStartupMode}
   | {type:"createFromCurrent";name:string;copy:IdentityCopySelection}
   | {type:"putRule";ruleId?:string;selector:RouteSelector;identityId:string}
   | {type:"removeRule";ruleId:string}
@@ -190,3 +193,5 @@ export const browserIdentityCleanup=(identityId:string)=>invoke<IdentityDirector
 export const browserIdentityDraft=(leaseId:string,epoch:number,tabId:string,present:boolean)=>invoke<void>("browser_identity_draft",{leaseId,epoch,tabId,present});
 
 export const browserDownloadDisplay=(leaseId:string,epoch:number,showCompleted?:boolean)=>invoke<boolean>("browser_identity_download_display",{leaseId,epoch,showCompleted});
+
+export const browserIdentityStartup=(leaseId:string,epoch:number,dismiss=false)=>invoke<"none"|"choose"|"blocked">("browser_identity_startup",{leaseId,epoch,dismiss});

@@ -217,8 +217,10 @@ function openBrowser(args: { mountId?: string; groupId?: string; transferId?: st
 } {
   const state = loadState();
   const label = currentWindowLabel();
+  const mountId=String(args.mountId??`mount-${label}`);
+  const prior=state.identityBindings?.[label];
   let lease = Object.values(state.leases).find((item) => item.label === label);
-  if (!lease) {
+  if (!lease||prior&&prior.mountId!==mountId) {
     state.epochCounter += 1;
     lease = {
       leaseId: nextId(state, "lease"),
@@ -232,7 +234,6 @@ function openBrowser(args: { mountId?: string; groupId?: string; transferId?: st
   lease.groupId = group.id;
   state.activeWindow = label;
   ensureStubIdentityState(state);
-  const mountId = String(args.mountId ?? `mount-${label}`);
   const previous = state.identityBindings?.[label];
   const previousIdentity = previous?.context.identityId;
   const reusable = previous
@@ -242,7 +243,8 @@ function openBrowser(args: { mountId?: string; groupId?: string; transferId?: st
     && previous.context.kind === "regular"
     && !!previousIdentity
     && state.identities?.some((item) => item.id === previousIdentity && item.state === "active");
-  const identityId = reusable ? previousIdentity! : (state.defaultIdentityId ?? "");
+  const selected=state.windowIdentities?.[label]??state.currentIdentity;
+  const identityId = reusable ? previousIdentity! : (state.identities?.find(i=>i.id===selected&&i.state==="active")?.id??state.defaultIdentityId??"");
   if (!identityId) throw browserError("UNAVAILABLE", true, "identity-directory");
   const generation = state.generation ?? "stub-generation";
   const binding = {
@@ -322,6 +324,8 @@ function dataClear(args: { clearHistory?: boolean; clearRestore?: boolean; clear
   return result;
 }
 
+let boot:{id:string;mode:import("../../lib/ipc/browserIdentity").BrowserStartupMode;done:boolean}|undefined;
+export function resetStartupForNextLaunch(){boot=undefined}
 function applyCommand(state: BrowserStubState, args: Record<string, unknown>): Promise<BrowserApplyResult> | BrowserApplyResult {
   const lease = validateLease(state, String(args.leaseId ?? ""), Number(args.epoch ?? -1));
   return applyAction(state, lease, args.action as BrowserAction, args.requestId as string | undefined);
@@ -336,6 +340,17 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_identity_startup":{
+      if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"startup-main-only");
+      const s=loadState(),l=validateLease(s,String(args.leaseId),Number(args.epoch));if(l.label!=="main")throw browserError("STALE_OWNER",true,"lease");
+      const id=s.currentIdentity??s.defaultIdentityId!;const b=boot??={id,mode:s.startupMode??"ask",done:false};
+      if(b.done||args.dismiss===true||b.id!==id||s.groups.main?.tabs.some(t=>t.kind!=="web"||t.phase!=="blank")){b.done=true;return "none" as T}
+      if(b.mode==="chooseIdentity")return "choose" as T;
+      if(b.mode==="newTab"&&s.pendingRestore?.totalRestorable)await applyAction(s,l,{type:"session.defer"});
+      // A preview does not establish a real unlocked vault, OS store or network route.
+      if(b.mode==="autoRestore"&&s.pendingRestore?.totalRestorable)return "blocked" as T;
+      b.done=true;return "none" as T;
+    }
     case "browser_identity_download_display":{
       const s=loadState(),l=validateLease(s,String(args.leaseId),Number(args.epoch));if(l.label!==currentWindowLabel())throw browserError("STALE_OWNER",true,"lease");
       if(typeof args.showCompleted==="boolean"){s.showCompleted=args.showCompleted;saveState(s)}return (s.showCompleted!==false) as T;
@@ -392,8 +407,11 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
     }
     case "browser_request_open":
       return await requestOpen(args as never) as T;
-    case "browser_open":
-      return openBrowser(args as never) as T;
+    case "browser_open":{
+      const result=openBrowser(args as never);
+      if(currentWindowLabel()==="main"&&!args.transferId&&!boot){const s=loadState();boot={id:s.currentIdentity??s.defaultIdentityId!,mode:s.startupMode??"ask",done:false}}
+      return result as T;
+    }
     case "browser_apply": {
       const state = loadState();
       return await applyCommand(state, args) as T;
@@ -464,6 +482,7 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
 
 /** Test helper: mark a tab as deleted for cleanup in fake-timer tests. */
 export function resetBrowserStubTimersForTests(): void {
+  resetStartupForNextLaunch();
   resetBrowserStubEngineForTests();
   resetBrowserStubActionsForTests();
 }

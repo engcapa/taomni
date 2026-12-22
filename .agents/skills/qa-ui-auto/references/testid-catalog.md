@@ -226,6 +226,12 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="browser-startup-dialog"]` — display — F-BROWSER-1.browser-startup-dialog
+- `[data-testid="browser-startup-preference"]` — interactive — F-BROWSER-1.browser-startup-preference
+- `[data-testid="browser-startup-cancel"]` — interactive — F-BROWSER-1.browser-startup-cancel
+- `[data-testid="browser-startup-option"]` — interactive — F-BROWSER-1.browser-startup-option
+- `[data-testid="browser-startup-blocked"]` — display — F-BROWSER-1.browser-startup-blocked
+- `[data-testid="browser-startup-retry"]` — interactive — F-BROWSER-1.browser-startup-retry
 - `[data-testid="browser-copy-options"]` — display — F-BROWSER-1.browser-copy-options
 - `[data-testid="browser-copy-category"]` — interactive — F-BROWSER-1.browser-copy-category
 - `[data-testid="browser-download-show-completed"]` — interactive — F-BROWSER-1.browser-download-show-completed

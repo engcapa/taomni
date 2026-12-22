@@ -91,6 +91,8 @@ pub struct IdentitySummary {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct IdentityDirectorySnapshot {
+    #[serde(default)]
+    pub startup: taomni_browser_routing::startup::StartupMode,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cleanup_pending: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -117,6 +119,9 @@ pub struct IdentityCopySelection {
     rename_all_fields = "camelCase"
 )]
 pub enum IdentityAction {
+    SetStartup {
+        mode: taomni_browser_routing::startup::StartupMode,
+    },
     CreateFromCurrent {
         name: String,
         copy: IdentityCopySelection,

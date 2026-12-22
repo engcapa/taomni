@@ -241,3 +241,30 @@ pub async fn browser_identity_download_display(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn browser_identity_startup(
+    app: AppHandle,
+    window: WebviewWindow,
+    lease_id: String,
+    epoch: u64,
+    dismiss: Option<bool>,
+) -> Result<String, BrowserError> {
+    if !main_shell_allowed(&app, &window) {
+        return Err(policy("startup-main-only"));
+    }
+    run(app, move |app, s| {
+        s.core.browser.sync_generation();
+        with_db(s, |db| {
+            s.core.browser.run_startup(
+                Some(app),
+                db,
+                &s.core.vault,
+                &lease_id,
+                epoch,
+                dismiss.unwrap_or(false),
+            )
+        })
+    })
+    .await
+}

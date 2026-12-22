@@ -8,6 +8,7 @@ use std::sync::RwLock;
 mod lifecycle;
 mod proxy_review;
 mod routing;
+mod startup;
 pub(crate) use lifecycle::IdentityImpact;
 pub(crate) use routing::{RouteChoice, RouteNotice};
 type Owners = Arc<RwLock<HashMap<String, String>>>;
@@ -37,6 +38,7 @@ struct Registry {
     routing: routing::RoutingState,
     lifecycle: lifecycle::LifecycleState,
     proxy_reviews: taomni_browser_routing::change_review::ReviewBook,
+    startup: Option<startup::Boot>,
     services: HashMap<String, Arc<BrowserService>>,
     generation: String,
     vault_locked: bool,
@@ -221,6 +223,7 @@ impl BrowserRuntime {
             reg.routing = Default::default();
             reg.lifecycle = Default::default();
             reg.proxy_reviews = Default::default();
+            reg.startup = None;
             self.owners
                 .write()
                 .unwrap_or_else(|e| e.into_inner())
@@ -244,8 +247,25 @@ impl BrowserRuntime {
         protocol: Option<u32>,
     ) -> Result<BrowserMount, BrowserError> {
         let _switch = self.transition.lock().unwrap_or_else(|e| e.into_inner());
-        self.service_for(label)?
-            .browser_open(app, db, vault, label, mount, group, transfer, protocol)
+        let service = self.service_for(label)?;
+        let mounted =
+            service.browser_open(app, db, vault, label, mount, group, transfer, protocol)?;
+        if label == MAIN_WINDOW && transfer.is_none() {
+            let id = service
+                .scoped_id()
+                .ok_or_else(|| BrowserError::unavailable("identity-context"))?;
+            let mode = service.identity_list()?.startup;
+            self.registry
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .startup
+                .get_or_insert_with(|| startup::Boot {
+                    id: id.into(),
+                    mode,
+                    done: false,
+                });
+        }
+        Ok(mounted)
     }
     pub(crate) fn apply_directory(
         &self,

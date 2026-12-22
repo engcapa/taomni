@@ -19,6 +19,8 @@ pub const DEFAULT_IDENTITY_NAME: &str = "Default";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredDirectory {
+    #[serde(default)]
+    pub startup: taomni_browser_routing::startup::StartupMode,
     pub format_version: u32,
     pub revision: u64,
     pub default_id: String,
@@ -37,6 +39,7 @@ pub struct StoredDirectory {
 impl StoredDirectory {
     pub fn snapshot(&self) -> IdentityDirectorySnapshot {
         IdentityDirectorySnapshot {
+            startup: self.startup,
             rules: self.rules.clone(),
             cleanup_pending: self.cleanup_pending.clone(),
             identities: self.identities.clone(),
@@ -166,6 +169,7 @@ pub fn load_or_create(paths: &ProfilePaths) -> Result<StoredDirectory, BrowserEr
         revision: 1,
     };
     let directory = StoredDirectory {
+        startup: Default::default(),
         format_version: IDENTITY_SCHEMA,
         revision: 1,
         default_id: id,
@@ -202,6 +206,11 @@ pub fn apply_action(
 ) -> Result<(StoredDirectory, Option<String>), BrowserError> {
     let mut directory = current.clone();
     match action {
+        IdentityAction::SetStartup { mode } => {
+            directory.startup = *mode;
+            directory.revision = directory.revision.saturating_add(1);
+            Ok((directory, None))
+        }
         IdentityAction::CreateFromCurrent { name, .. } => apply_action(
             &directory,
             &IdentityAction::Create {

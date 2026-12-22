@@ -66,6 +66,7 @@ impl BrowserService {
             .as_ref()
             .map(|directory| directory.snapshot())
             .unwrap_or(IdentityDirectorySnapshot {
+                startup: Default::default(),
                 cleanup_pending: Vec::new(),
                 rules: Vec::new(),
                 identities: Vec::new(),

@@ -67,6 +67,7 @@ function normalizeOptional(raw: unknown, detail: string, max: number): string | 
 function directoryOf(state: BrowserStubState): IdentityDirectorySnapshot {
   ensureStubIdentityState(state);
   return {
+    ...(state.startupMode?{startup:state.startupMode}:{}),
     ...(state.routeRules?.length ? {rules:clone(state.routeRules)} : {}),
     identities: clone(state.identities ?? []),
     defaultId: state.defaultIdentityId ?? "",
@@ -90,6 +91,7 @@ function findIdentity(state: BrowserStubState, identityId: string): IdentitySumm
 function applyIdentityAction(state: BrowserStubState, action: IdentityAction): void {
   const identities = state.identities ?? [];
   switch (action.type) {
+    case "setStartup":{if(!["ask","newTab","autoRestore","chooseIdentity"].includes(action.mode))throw browserError("POLICY_DENIED",false,"startup-mode");state.startupMode=action.mode;break;}
     case "putRule": {
       const list=state.routeRules??=[];
       if(findIdentity(state,action.identityId).state!=="active")throw browserError("POLICY_DENIED",false,"identity-disabled");
