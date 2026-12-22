@@ -1,3 +1,4 @@
+import { useDownloadDisplay } from "./useDownloadDisplay";
 import { useMemo, useState } from "react";
 import { AlertCircle, Download, FolderOpen, Pause, Play, RefreshCw, Trash2, X } from "lucide-react";
 import { useT } from "../../lib/i18n";
@@ -30,7 +31,9 @@ export function BrowserDownloadsPanel() {
   const [confirm, setConfirm] = useState<{ kind: "cancel" | "cleanup"; task: BrowserDownloadTask } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const sorted = useMemo(() => [...tasks].sort((a, b) => b.updatedAt - a.updatedAt), [tasks]);
+  const display=useDownloadDisplay();
+  const toggle=<><label><input type="checkbox" data-testid="browser-download-show-completed" checked={display.show} disabled={!display.enabled} onChange={e=>void display.change(e.target.checked)}/>{t("browser.identityShowCompleted")}</label>{display.error&&<p role="status">{t("browser.identityDisplayUnavailable")}</p>}</>;
+  const sorted = useMemo(() => tasks.filter(task=>display.show||task.state!=="completed").sort((a,b)=>b.updatedAt-a.updatedAt), [tasks,display.show]);
 
   const act = async (key: string, run: () => Promise<unknown>) => {
     if (busy) return;
@@ -71,6 +74,7 @@ export function BrowserDownloadsPanel() {
   if (sorted.length === 0) {
     return (
       <div className="browser-panel-empty" data-testid="browser-downloads-empty">
+        {toggle}
         <Download size={26} aria-hidden="true" />
         <strong>{t("browser.downloadsEmpty")}</strong>
         <span>{t("browser.downloadsEmptyHint")}</span>
@@ -80,6 +84,7 @@ export function BrowserDownloadsPanel() {
 
   return (
     <>
+      {toggle}
       {sorted.map((task) => {
         const progress = taskProgress(task);
         const terminal = TERMINAL_STATES.has(task.state);

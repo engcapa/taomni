@@ -226,6 +226,9 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="browser-copy-options"]` — display — F-BROWSER-1.browser-copy-options
+- `[data-testid="browser-copy-category"]` — interactive — F-BROWSER-1.browser-copy-category
+- `[data-testid="browser-download-show-completed"]` — interactive — F-BROWSER-1.browser-download-show-completed
 - `[data-testid="browser-identity-management"]` — interactive — F-BROWSER-1.browser-identity-management
 - `[data-testid="browser-manage-target"]` — interactive — F-BROWSER-1.browser-manage-target
 - `[data-testid="browser-manage-name"]` — interactive — F-BROWSER-1.browser-manage-name

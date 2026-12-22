@@ -21510,6 +21510,15 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: browser-copy-options
+    selector: '[data-testid="browser-copy-options"]'
+    kind: display
+  - id: browser-copy-category
+    selector: '[data-testid="browser-copy-category"]'
+    kind: interactive
+  - id: browser-download-show-completed
+    selector: '[data-testid="browser-download-show-completed"]'
+    kind: interactive
   - id: browser-identity-management
     selector: '[data-testid="browser-identity-management"]'
     kind: interactive

@@ -89,13 +89,14 @@ export interface StubPendingDecision {
 }
 
 const scopeFields = [
-  "addressDrafts", "groups", "tabHistory", "closedStack", "pendingRestore", "downloads", "offers", "decisions",
+  "showCompleted", "addressDrafts", "groups", "tabHistory", "closedStack", "pendingRestore", "downloads", "offers", "decisions",
   "offerMeta", "downloadOwners", "bookmarks", "history", "preferences", "grants",
   "pendingOpenRequests", "placeholderTabs", "routeRevision", "routeQuotes", "popupSites", "popupRequests",
 ] as const;
 type StubScope = Pick<BrowserStubState, (typeof scopeFields)[number]>;
 
 export interface BrowserStubState {
+  showCompleted?:boolean;
   addressDrafts?:Record<string,boolean>;
   impactTickets?:import("./browserStubIdentityImpact").StubImpactTicket[];
   routeRules?:import("../../lib/ipc/browserIdentity").RouteRule[];
@@ -320,14 +321,13 @@ export function ensureStubIdentityState(state: BrowserStubState): void {
 /** Preview each native service with its own data projection; metadata and
  * host-issued IDs stay at the application scope. No real cookies or grants
  * are handed to another identity. */
+export function keepStubScope(input:BrowserStubState):StubScope{return Object.fromEntries(scopeFields.map(k=>[k,input[k]])) as StubScope}
 export function selectStubScope(state: BrowserStubState, id: string): void {
   const old = state.currentIdentity ?? state.defaultIdentityId!;
   if (old !== id) {
     const storage = state.storedIdentities ??= {};
-    const keep = (input: BrowserStubState): StubScope =>
-      Object.fromEntries(scopeFields.map(k => [k, input[k]])) as StubScope;
-    storage[old] = keep(state);
-    const next = storage[id] ?? keep(freshState({}));
+    storage[old] = keepStubScope(state);
+    const next = storage[id] ?? keepStubScope(freshState({}));
     Object.assign(state, Object.fromEntries(scopeFields.map(k => [k, next[k]])));
     delete storage[id];
   }

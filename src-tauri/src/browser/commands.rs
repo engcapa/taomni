@@ -627,6 +627,7 @@ pub(crate) fn handles(command: &str) -> bool {
     matches!(
         command,
         "browser_request_open"
+            | "browser_identity_download_display"
             | "browser_identity_impact"
             | "browser_identity_cleanup"
             | "browser_identity_draft"
@@ -665,6 +666,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         identity_ipc::browser_route_choices,
         identity_ipc::browser_route_answer,
         identity_ipc::browser_identity_reopen,
+        identity_ipc::browser_identity_download_display,
         identity_ipc::browser_identity_impact,
         identity_ipc::browser_identity_cleanup,
         identity_ipc::browser_identity_draft,

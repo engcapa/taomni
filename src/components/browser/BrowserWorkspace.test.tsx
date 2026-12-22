@@ -15,6 +15,7 @@ vi.mock("../../lib/ipc/browserIdentity", async (importOriginal) => {
   const call=async(name:string,args:Record<string,unknown>={})=>(await import("../../stubs/commands/browser")).invokeBrowser(name,args);
   return {...actual,
     listenBrowserIdentityChanges:async(handler:(event:{revision:number})=>void)=>(await import("../../stubs/tauri-event")).listen<{revision:number}>(actual.BROWSER_IDENTITY_CHANGE_EVENT,event=>handler(event.payload)),
+    browserDownloadDisplay:(leaseId:string,epoch:number,showCompleted?:boolean)=>call("browser_identity_download_display",{leaseId,epoch,showCompleted}),
     browserIdentityImpact:(identityId:string,operation:string)=>call("browser_identity_impact",{identityId,operation}),browserIdentityDraft:(leaseId:string,epoch:number,tabId:string,present:boolean)=>call("browser_identity_draft",{leaseId,epoch,tabId,present}),
     browserIdentityList:()=>call("browser_identity_list"),browserIdentityApply:(a:Record<string,unknown>)=>call("browser_identity_apply",{requestId:crypto.randomUUID(),...a}),browserIdentityActivate:(a:Record<string,unknown>)=>call("browser_identity_activate",a)};
 });
@@ -121,6 +122,18 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     resetBrowserStubForTests();
     resetBrowserOfferPromptsForTests();
     document.body.innerHTML = "";
+  });
+
+  it("copies a selected display setting using the real downloads panel and toolbar create button",async()=>{
+    const {host}=renderWorkspace();await ready(host);
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));
+    fireEvent.click(screen.getByTestId("browser-downloads"));const show=await screen.findByTestId("browser-download-show-completed");expect(show).toBeChecked();
+    fireEvent.click(show);await waitFor(()=>expect(show).not.toBeChecked());fireEvent.click(screen.getByTestId("browser-panel-close"));
+    fireEvent.click(screen.getByTestId("browser-identity"));fireEvent.change(screen.getByTestId("browser-identity-name"),{target:{value:"Copy UI"}});
+    const option=screen.getAllByTestId("browser-copy-category").find(el=>el.getAttribute("data-category")==="downloads")!;expect(option).not.toBeChecked();fireEvent.click(option);expect(option).toBeChecked();
+    fireEvent.click(screen.getByTestId("browser-identity-create"));fireEvent.click(await screen.findByTestId("browser-identity-option"));
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Copy UI"));fireEvent.click(screen.getByTestId("browser-downloads"));
+    await waitFor(()=>expect(screen.getByTestId("browser-download-show-completed")).not.toBeChecked());
   });
 
   it("reviews, cancels, disables, re-enables and deletes an unused identity from the same toolbar", async()=>{

@@ -211,3 +211,33 @@ pub async fn browser_route_answer(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn browser_identity_download_display(
+    app: AppHandle,
+    window: WebviewWindow,
+    lease_id: String,
+    epoch: u64,
+    show_completed: Option<bool>,
+) -> Result<bool, BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    run(app, move |_, s| {
+        s.core.browser.sync_generation();
+        let svc = s.core.browser.service_for(&label)?;
+        with_db(s, |db| {
+            let i = svc.lock();
+            if !i.session.active_lease_for(&label).is_some_and(|l| {
+                l.lease_id == lease_id && l.epoch == epoch && i.session.epoch == epoch
+            }) {
+                return Err(stale("lease"));
+            }
+            svc.settings(db, |conn| {
+                if let Some(v) = show_completed {
+                    crate::browser::identity::copy::set_display_completed(conn, v)?;
+                }
+                crate::browser::identity::copy::display_completed(conn)
+            })
+        })
+    })
+    .await
+}

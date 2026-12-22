@@ -124,8 +124,14 @@ impl BrowserService {
             }
             let (next, created) = apply_action(&current, &action)
                 .map_err(|error| attach_request(error, &request_id))?;
-            prepare_and_write(&self.paths, &next, created.as_deref())
-                .map_err(|error| attach_request(error, &request_id))?;
+            if let (IdentityAction::CreateFromCurrent { copy, .. }, Some(id)) =
+                (&action, created.as_deref())
+            {
+                super::copy::prepare_copy_and_write(self, id, &next, copy)
+            } else {
+                prepare_and_write(&self.paths, &next, created.as_deref())
+            }
+            .map_err(|error| attach_request(error, &request_id))?;
             inner.identity.directory = Some(next.clone());
             let result = IdentityApplyResult {
                 accepted: true,

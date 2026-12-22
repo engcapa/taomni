@@ -21,7 +21,7 @@ import {
   browserError,
   bumpRevision,
   ensureStubIdentityState,
-  ensureGroup, ensureBlankTab, selectStubScope,
+  ensureGroup, ensureBlankTab, selectStubScope, keepStubScope, freshState,
   nextId,
   snapshotFor,
   type BrowserStubState,
@@ -105,6 +105,18 @@ function applyIdentityAction(state: BrowserStubState, action: IdentityAction): v
       const list=state.routeRules??=[];const i=list.findIndex(r=>r.id===action.ruleId);
       if(i<0)throw browserError("NOT_FOUND",false,"identity-rule");
       list.splice(i,1);break;
+    }
+    case "createFromCurrent":{
+      const target=freshState({}), o=action.copy, prev=state.preferences;
+      const network=(v:typeof prev.network)=>{const n=clone(v);if(n.mode!=="custom"){n.custom=clone(target.preferences.network.custom);return n}
+        if(n.custom.username||n.custom.password_ref||n.custom.mode==="session"){n.custom={...clone(target.preferences.network.custom),mode:"session",session_id:""}}return n};
+      if(o.search)target.preferences.searchTemplate=prev.searchTemplate;
+      if(o.proxy)target.preferences.network=network(prev.network);
+      if(o.html)target.preferences.localHtml={...clone(prev.localHtml),network:network(prev.localHtml.network)};
+      if(o.bookmarks)target.bookmarks=state.bookmarks.map(b=>({...clone(b),id:nextId(state,"bmk")}));
+      if(o.downloads)target.showCompleted=state.showCompleted!==false;
+      const id=nextId(state,"idn");identities.push({id,name:normalizeName(action.name),state:"active",isDefault:false,revision:1});
+      (state.storedIdentities??={})[id]=keepStubScope(target);break;
     }
     case "create": {
       const created: IdentitySummary = {

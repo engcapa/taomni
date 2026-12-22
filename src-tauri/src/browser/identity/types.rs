@@ -100,6 +100,16 @@ pub struct IdentityDirectorySnapshot {
     pub revision: u64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct IdentityCopySelection {
+    pub search: bool,
+    pub proxy: bool,
+    pub bookmarks: bool,
+    pub downloads: bool,
+    pub html: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(
     tag = "type",
@@ -107,6 +117,10 @@ pub struct IdentityDirectorySnapshot {
     rename_all_fields = "camelCase"
 )]
 pub enum IdentityAction {
+    CreateFromCurrent {
+        name: String,
+        copy: IdentityCopySelection,
+    },
     PutRule {
         #[serde(default)]
         rule_id: Option<String>,

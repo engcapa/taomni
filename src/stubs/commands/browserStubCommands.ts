@@ -335,6 +335,10 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_identity_download_display":{
+      const s=loadState(),l=validateLease(s,String(args.leaseId),Number(args.epoch));if(l.label!==currentWindowLabel())throw browserError("STALE_OWNER",true,"lease");
+      if(typeof args.showCompleted==="boolean"){s.showCompleted=args.showCompleted;saveState(s)}return (s.showCompleted!==false) as T;
+    }
     case "browser_identity_impact": {
       const s=loadState();const res=prepareImpact(s,currentWindowLabel(),String(args.identityId),String(args.operation));saveState(s);return res as T;
     }

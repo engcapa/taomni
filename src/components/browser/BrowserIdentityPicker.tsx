@@ -4,6 +4,7 @@ import { useT } from "../../lib/i18n";
 import {browserIdentityReopen} from "../../lib/ipc/browserIdentity";
 import { selectActiveTab,useBrowserStore } from "../../stores/browserStore";
 import { Modal } from "../ui/Modal";
+import { IdentityCopyOptions, noCopy } from "./BrowserIdentityCopyOptions";
 import { IdentityManagement } from "./BrowserIdentityManagement";
 import { IdentityRules } from "./BrowserIdentityRouting";
 import { Button } from "../ui/Button";
@@ -18,11 +19,12 @@ export function BrowserIdentityPicker() {
   const active=directory?.identities.find(i=>i.id===binding?.context.identityId);
   const [open,setOpen]=useState(false);
   const [name,setName]=useState("");
+  const [copy,setCopy]=useState(noCopy);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(false);
   const button=useRef<HTMLButtonElement>(null);
   const detached=binding?.windowLabel!=="main";
-  const close=()=>{setOpen(false);setName("");setError(false);button.current?.focus()};
+  const close=()=>{setOpen(false);setName("");setCopy(noCopy);setError(false);button.current?.focus()};
   useEffect(()=>{if(!binding)setOpen(false)},[binding]);
   const run=async(fn:()=>Promise<boolean>,dismiss=false)=>{
     if(busy||pending)return;
@@ -59,8 +61,10 @@ export function BrowserIdentityPicker() {
         <label className="browser-dialog-field"><span>{t("browser.identityName")}</span>
           <input data-testid="browser-identity-name" maxLength={64} value={name} onChange={e=>setName(e.target.value)}/>
         </label>
+        <IdentityCopyOptions value={copy} onChange={setCopy} disabled={busy}/>
         <Button data-testid="browser-identity-create" disabled={!name.trim()||busy} onClick={()=>void run(async()=>{
-          const result=await useBrowserStore.getState().applyIdentityAction({type:"create",name:name.trim()});
+          const result=await useBrowserStore.getState().applyIdentityAction(Object.values(copy).some(Boolean)?{type:"createFromCurrent",name:name.trim(),copy}:{type:"create",name:name.trim()});
+          if(result.accepted)setCopy(noCopy);
           return result.accepted;
         })}>{t("browser.identityCreate")}</Button>
         <IdentityManagement directory={directory} />

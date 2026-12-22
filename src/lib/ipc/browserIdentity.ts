@@ -47,7 +47,9 @@ export interface IdentityDirectorySnapshot {
   revision: number;
 }
 
+export interface IdentityCopySelection { search:boolean;proxy:boolean;bookmarks:boolean;downloads:boolean;html:boolean }
 export type IdentityAction =
+  | {type:"createFromCurrent";name:string;copy:IdentityCopySelection}
   | {type:"putRule";ruleId?:string;selector:RouteSelector;identityId:string}
   | {type:"removeRule";ruleId:string}
   | { type: "create"; name: string; avatarRef?: string; color?: string }
@@ -186,3 +188,5 @@ export interface IdentityImpact {token:string;windows:number;tabs:number;address
 export const browserIdentityImpact=(identityId:string,operation:"disable"|"delete")=>invoke<IdentityImpact>("browser_identity_impact",{identityId,operation});
 export const browserIdentityCleanup=(identityId:string)=>invoke<IdentityDirectorySnapshot>("browser_identity_cleanup",{identityId});
 export const browserIdentityDraft=(leaseId:string,epoch:number,tabId:string,present:boolean)=>invoke<void>("browser_identity_draft",{leaseId,epoch,tabId,present});
+
+export const browserDownloadDisplay=(leaseId:string,epoch:number,showCompleted?:boolean)=>invoke<boolean>("browser_identity_download_display",{leaseId,epoch,showCompleted});

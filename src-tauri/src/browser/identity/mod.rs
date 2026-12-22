@@ -10,6 +10,7 @@
 
 mod access;
 mod capability;
+pub(crate) mod copy;
 pub(crate) mod directory;
 pub(crate) mod routes;
 mod service;
@@ -33,3 +34,6 @@ mod decision_binding_tests;
 
 #[cfg(test)]
 mod partition_tests;
+
+#[cfg(test)]
+mod copy_tests;

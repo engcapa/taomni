@@ -50,6 +50,8 @@ pub fn init_tables(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_browser_bookmarks_created
             ON browser_bookmarks(created_at DESC);
 
+        CREATE TABLE IF NOT EXISTS browser_download_display (id INTEGER PRIMARY KEY CHECK(id=1),show_completed INTEGER NOT NULL DEFAULT 1 CHECK(show_completed IN(0,1)));
+        INSERT OR IGNORE INTO browser_download_display(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS browser_preferences (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             schema_version INTEGER NOT NULL DEFAULT {schema},
@@ -144,8 +146,9 @@ pub fn update_preferences_row(
         }
         Some((schema_version, revision)) => {
             if schema_version as u32 > PREFERENCES_SCHEMA {
-                return Err(BrowserError::new(ErrorCode::Unsupported, false)
-                    .detail("preferences-schema"));
+                return Err(
+                    BrowserError::new(ErrorCode::Unsupported, false).detail("preferences-schema")
+                );
             }
             if revision as u64 != expected_revision {
                 return Ok(false);
@@ -245,7 +248,10 @@ fn find_bookmark_by_url(
     .map_err(|_| BrowserError::storage("bookmarks-read"))
 }
 
-fn find_bookmark_by_id(conn: &Connection, id: &str) -> Result<Option<BrowserBookmark>, BrowserError> {
+fn find_bookmark_by_id(
+    conn: &Connection,
+    id: &str,
+) -> Result<Option<BrowserBookmark>, BrowserError> {
     conn.query_row(
         "SELECT id, title, url, created_at FROM browser_bookmarks WHERE id = ?1",
         params![id],
@@ -297,7 +303,13 @@ impl BookmarkMutation {
     /// Structured `browser_apply` result payload used by the library panel for
     /// rendering and undo (the removed bookmark is returned for re-adding).
     pub fn to_result(&self) -> serde_json::Value {
-        let duplicate = matches!(self, Self::Added { duplicate: true, .. });
+        let duplicate = matches!(
+            self,
+            Self::Added {
+                duplicate: true,
+                ..
+            }
+        );
         serde_json::json!({
             "operation": self.operation(),
             "bookmark": self.bookmark(),
@@ -377,9 +389,7 @@ pub fn remove_bookmark(conn: &Connection, id: &str) -> Result<BookmarkMutation, 
     };
     conn.execute("DELETE FROM browser_bookmarks WHERE id = ?1", params![id])
         .map_err(|_| BrowserError::storage("bookmarks-write"))?;
-    Ok(BookmarkMutation::Removed {
-        bookmark: existing,
-    })
+    Ok(BookmarkMutation::Removed { bookmark: existing })
 }
 
 #[cfg(test)]
@@ -396,10 +406,8 @@ mod tests {
     #[test]
     fn init_is_idempotent_and_old_database_upgrades_in_place() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE sessions (id TEXT PRIMARY KEY, name TEXT NOT NULL);",
-        )
-        .unwrap();
+        conn.execute_batch("CREATE TABLE sessions (id TEXT PRIMARY KEY, name TEXT NOT NULL);")
+            .unwrap();
         init_tables(&conn).unwrap();
         init_tables(&conn).unwrap();
         let bookmarks = list_bookmarks(&conn).unwrap();
@@ -450,8 +458,17 @@ mod tests {
     #[test]
     fn bookmarks_validate_dedupe_edit_and_remove_for_undo() {
         let conn = db();
-        let added = add_bookmark(&conn, "  Example\u{202e}  ", "https://Example.ORG:443/a#frag").unwrap();
-        let BookmarkMutation::Added { bookmark, duplicate } = added.clone() else {
+        let added = add_bookmark(
+            &conn,
+            "  Example\u{202e}  ",
+            "https://Example.ORG:443/a#frag",
+        )
+        .unwrap();
+        let BookmarkMutation::Added {
+            bookmark,
+            duplicate,
+        } = added.clone()
+        else {
             panic!("expected add");
         };
         assert!(!duplicate);
@@ -459,14 +476,19 @@ mod tests {
         assert_eq!(bookmark.title, "Example");
         // Duplicate canonical URL returns the existing bookmark, no new row.
         let again = add_bookmark(&conn, "Other", "https://example.org/a#frag").unwrap();
-        let BookmarkMutation::Added { bookmark: b2, duplicate } = again else {
+        let BookmarkMutation::Added {
+            bookmark: b2,
+            duplicate,
+        } = again
+        else {
             panic!("expected add");
         };
         assert!(duplicate);
         assert_eq!(b2.id, bookmark.id);
         assert_eq!(list_bookmarks(&conn).unwrap().len(), 1);
         // Edit title and URL.
-        let updated = update_bookmark(&conn, &bookmark.id, "Docs", "https://example.org/docs").unwrap();
+        let updated =
+            update_bookmark(&conn, &bookmark.id, "Docs", "https://example.org/docs").unwrap();
         assert_eq!(updated.bookmark().title, "Docs");
         assert_eq!(updated.bookmark().url, "https://example.org/docs");
         // Credentials are rejected for add and update.
@@ -482,7 +504,8 @@ mod tests {
         assert_eq!(removed.operation(), "remove");
         assert_eq!(removed.bookmark().title, "Docs");
         assert!(list_bookmarks(&conn).unwrap().is_empty());
-        let restored = add_bookmark(&conn, &removed.bookmark().title, &removed.bookmark().url).unwrap();
+        let restored =
+            add_bookmark(&conn, &removed.bookmark().title, &removed.bookmark().url).unwrap();
         assert_eq!(restored.bookmark().url, "https://example.org/docs");
         assert!(remove_bookmark(&conn, &bookmark.id).is_err());
     }
@@ -492,8 +515,13 @@ mod tests {
         let conn = db();
         let a = add_bookmark(&conn, "A", "https://example.org/a").unwrap();
         let _b = add_bookmark(&conn, "B", "https://example.org/b").unwrap();
-        let error = update_bookmark(&conn, a.bookmark().id.as_str(), "A", "https://example.org/b")
-            .unwrap_err();
+        let error = update_bookmark(
+            &conn,
+            a.bookmark().id.as_str(),
+            "A",
+            "https://example.org/b",
+        )
+        .unwrap_err();
         assert_eq!(error.code, ErrorCode::Exists);
     }
 
@@ -511,15 +539,24 @@ mod tests {
         let mut stale = prefs.clone();
         stale.link_target = "internal".into();
         assert!(!update_preferences_row(&conn, 0, &stale).unwrap());
-        assert_eq!(load_preferences_row(&conn).unwrap().unwrap().link_target, "system");
+        assert_eq!(
+            load_preferences_row(&conn).unwrap().unwrap().link_target,
+            "system"
+        );
         // A newer schema version is never overwritten.
-        conn.execute("UPDATE browser_preferences SET schema_version = 9 WHERE id = 1", [])
-            .unwrap();
+        conn.execute(
+            "UPDATE browser_preferences SET schema_version = 9 WHERE id = 1",
+            [],
+        )
+        .unwrap();
         assert_eq!(
             update_preferences_row(&conn, 1, &prefs).unwrap_err().code,
             ErrorCode::Unsupported
         );
-        assert_eq!(load_preferences_row(&conn).unwrap().unwrap().schema_version, 9);
+        assert_eq!(
+            load_preferences_row(&conn).unwrap().unwrap().schema_version,
+            9
+        );
     }
 
     #[test]

@@ -202,6 +202,14 @@ pub fn apply_action(
 ) -> Result<(StoredDirectory, Option<String>), BrowserError> {
     let mut directory = current.clone();
     match action {
+        IdentityAction::CreateFromCurrent { name, .. } => apply_action(
+            &directory,
+            &IdentityAction::Create {
+                name: name.clone(),
+                avatar_ref: None,
+                color: None,
+            },
+        ),
         IdentityAction::PutRule {
             rule_id,
             selector,

@@ -4,6 +4,15 @@
  */
 export const browserEn = {
   browser: {
+    identityCopyTitle: "Copy from the current identity (optional)",
+    identityCopy_search: "Search settings",
+    identityCopy_proxy: "Proxy settings",
+    identityCopy_bookmarks: "Bookmarks",
+    identityCopy_downloads: "Download display settings",
+    identityCopy_html: "Local HTML preferences",
+    identityCopyNotice: "No logins, permissions, files, tasks or credential references are copied. A copied authenticated proxy must be configured again before use.",
+    identityShowCompleted: "Show completed downloads",
+    identityDisplayUnavailable: "This identity’s display setting could not be saved or read.",
     identityManage: "Manage identities",
     identitySelect: "Choose an identity",
     identityEditName: "Display name",

@@ -5,6 +5,15 @@ import type { BrowserLocaleShape } from "./browserEnLocale";
 
 export const browserZhCN: BrowserLocaleShape = {
   browser: {
+    identityCopyTitle: "从当前身份复制（可选）",
+    identityCopy_search: "搜索设置",
+    identityCopy_proxy: "代理配置",
+    identityCopy_bookmarks: "收藏",
+    identityCopy_downloads: "下载显示设置",
+    identityCopy_html: "本地 HTML 偏好",
+    identityCopyNotice: "不会复制登录态、授权、文件、任务或凭据引用。复制的认证代理使用前须重新配置。",
+    identityShowCompleted: "显示已完成下载",
+    identityDisplayUnavailable: "未能读取或保存此身份的显示设置。",
     identityManage: "管理身份",
     identitySelect: "选择身份",
     identityEditName: "显示名称",
