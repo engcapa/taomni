@@ -52,6 +52,7 @@ pub(crate) async fn serve_async(
         return error_response(StatusCode::METHOD_NOT_ALLOWED, "permission: GET only");
     }
     let resolved = resolve_request(&request, owner.as_deref());
+    let previous = resolved.as_ref().ok().map(|(s, _)| s.clone());
     let result = match resolved {
         Ok((session, relative)) if relative.starts_with("_net/") => {
             if let Some(network) = &session.network {
@@ -71,6 +72,17 @@ pub(crate) async fn serve_async(
         }
         Err(error) => Err(error),
     };
+    // Recheck after disk/network completion. A revoked or moved token may
+    // not deliver even success bytes that were already in flight.
+    if let Some(original) = previous
+        && !resolve_request(&request, owner.as_deref())
+            .is_ok_and(|(current, _)| Arc::ptr_eq(&current, &original))
+    {
+        return error_response(
+            StatusCode::FORBIDDEN,
+            "permission: Preview authorization expired",
+        );
+    }
     result.unwrap_or_else(|error| protocol_error(&error))
 }
 

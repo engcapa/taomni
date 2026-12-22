@@ -155,6 +155,7 @@
           "file_open_mail",
           "html_network_test",
           "browser_site",
+        "browser_module_grant",
           "file_open_entries",
           "markdown_native",
           "file_open_raster",

@@ -21482,7 +21482,7 @@ TC-TAOFFICE-114 通过 WordCraft 命令检索应用标题 1 和标题 2，核对
 
 三端原生下载的单次响应保存与非重放回归由 `TC-BROWSER-036` 覆盖：独立测试站计数验证公开 GET、一次性 GET、POST 和认证下载，真实保存路径校验文件大小、SHA-256 以及操作系统来源标记（Windows ZoneId、macOS quarantine、Linux 来源 origin）；普通浏览器模拟不代替该验证。原有下载选择保持，下载任务明确说明原生响应不支持暂停/续传。保留 TC-BROWSER-007、013 的原有断言；TC-BROWSER-013 的 managed GET/续传部分暂待完整重定向链证据恢复，TC-BROWSER-036 尚待托管原生执行。
 
-TC-BROWSER-052 checks a late target conflict and local publication of a verified download without replacing the incumbent; native execution is pending. TC-BROWSER-039 checks explicit egress approval before reconnecting a managed download; native wire evidence remains pending. TC-BROWSER-037 checks risk consent from the real save entry; TC-BROWSER-038 checks keeping both names in preview. Cross-platform acceptance is pending.
+TC-BROWSER-054 revokes a previously seeded permission through a browser-only model fixture. TC-BROWSER-053 inspects scoped module permissions; signed Mail flow and three-platform native evidence remain pending. TC-BROWSER-052 checks a late target conflict and local publication of a verified download without replacing the incumbent; native execution is pending. TC-BROWSER-039 checks explicit egress approval before reconnecting a managed download; native wire evidence remains pending. TC-BROWSER-037 checks risk consent from the real save entry; TC-BROWSER-038 checks keeping both names in preview. Cross-platform acceptance is pending.
 
 TC-BROWSER-007 also checks that a second window receives no download tasks from the first; the owner can still see its saved file. Runtime browser/native evidence is pending.
 
@@ -21639,6 +21639,18 @@ controls:
   - id: browser-private-close-dialog
     selector: '[data-testid="browser-private-close-dialog"]'
     kind: display
+  - id: browser-module-permissions
+    selector: '[data-testid="browser-module-permissions"]'
+    kind: interactive
+  - id: browser-module-grant-list
+    selector: '[data-testid="browser-module-grant-list"]'
+    kind: display
+  - id: browser-module-grant-row
+    selector: '[data-testid="browser-module-grant-row"]'
+    kind: display
+  - id: browser-module-grant-revoke
+    selector: '[data-testid="browser-module-grant-revoke"]'
+    kind: interactive
   - id: browser-private-badge
     selector: '[data-testid="browser-private-badge"]'
     kind: display

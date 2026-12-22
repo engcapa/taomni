@@ -340,6 +340,14 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_module_grants": {
+      if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"main-only");
+      const slot="taomni.browser.preview.module-grants.v1";
+      let rows=JSON.parse(localStorage.getItem(slot)??"[]") as import("../../lib/ipc/browserIdentity").ModuleAccessRow[];
+      if(args.revoke){const k=args.revoke as import("../../lib/ipc/browserIdentity").ModuleAccessKey;
+        rows=rows.filter(r=>!(r.grant.key.module===k.module&&r.grant.key.capability===k.capability&&r.grant.key.identity===k.identity));localStorage.setItem(slot,JSON.stringify(rows));}
+      return rows as T;
+    }
     case "browser_private_cleanup_status": return false as T; // Preview owns no native scratch.
     case "browser_private_open":
     case "browser_private_review":

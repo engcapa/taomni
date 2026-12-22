@@ -598,6 +598,7 @@ export async function browserLocalGrant(args: {
   return invoke<BrowserLocalGrant>("browser_local_grant", {
     path: args.path,
     source: args.source,
+    ...(args.source === "mail-attachment" ? {language:document.documentElement.lang.toLowerCase().startsWith("zh")?"zh":"en"} : {}),
     ...(args.readOnlyReason ? { readOnlyReason: args.readOnlyReason } : {}),
     ...(args.requestId ? { requestId: args.requestId } : {}),
   });

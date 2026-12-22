@@ -299,6 +299,7 @@ impl BrowserRuntime {
         {
             let mut reg = self.registry.lock().unwrap_or_else(|e| e.into_inner());
             reg.services.remove(&id);
+            reg.module_access.invalidate_identity(&id);
             reg.lifecycle.tickets.retain(|t| t.id != id);
         }
         self.owners

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 
 mod lifecycle;
+pub(in crate::browser) mod module_access;
 mod private;
 #[cfg(test)]
 mod private_tests;
@@ -43,6 +44,7 @@ struct Registry {
     private_owner_guard: Option<std::fs::File>,
     private_cleanup_pending: bool,
     routing: routing::RoutingState,
+    module_access: taomni_browser_routing::module_grants::Book,
     lifecycle: lifecycle::LifecycleState,
     proxy_reviews: taomni_browser_routing::change_review::ReviewBook,
     startup: Option<startup::Boot>,
@@ -236,6 +238,7 @@ impl BrowserRuntime {
             }
             reg.generation = n.clone();
             reg.routing = Default::default();
+            reg.module_access = Default::default();
             reg.lifecycle = Default::default();
             reg.proxy_reviews = Default::default();
             reg.startup = None;

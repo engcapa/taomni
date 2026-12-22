@@ -31,6 +31,7 @@ mod plan;
 pub(in crate::browser) mod private_parts;
 mod provenance;
 mod publish;
+pub(in crate::browser) use publish::write_private_atomic;
 pub(crate) mod quota;
 mod reconnect;
 mod restore;

@@ -123,6 +123,7 @@ fn with_db<T>(
 }
 
 mod identity_ipc;
+mod module_approval;
 mod save_picker;
 
 #[tauri::command]
@@ -398,6 +399,7 @@ pub async fn browser_local_grant(
     source: String,
     read_only_reason: Option<String>,
     request_id: Option<String>,
+    language: Option<String>,
 ) -> Result<BrowserLocalGrant, BrowserError> {
     let label = link_caller(&app, &window)?;
     // The grant service enforces registered mail-only, read-only, request-bound
@@ -407,9 +409,20 @@ pub async fn browser_local_grant(
     {
         return Err(policy("untrusted-window"));
     }
-    run(app, move |_app, state| {
+    run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
+        if source == "mail-attachment" {
+            return module_approval::approved_mail(
+                app,
+                &window,
+                state,
+                &label,
+                &path,
+                request_id.as_deref(),
+                language.as_deref(),
+            );
+        }
         let service = runtime.service_for(&label)?;
         service.local_grant(
             &label,
@@ -568,6 +581,7 @@ pub(crate) fn handles(command: &str) -> bool {
         "browser_request_open"
             | "browser_private_open"
             | "browser_private_cleanup_status"
+            | "browser_module_grants"
             | "browser_private_review"
             | "browser_identity_startup"
             | "browser_identity_download_display"
@@ -611,6 +625,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         identity_ipc::browser_identity_reopen,
         identity_ipc::browser_private_open,
         identity_ipc::browser_private_review,
+        module_approval::browser_module_grants,
         identity_ipc::browser_private_cleanup_status,
         identity_ipc::browser_identity_startup,
         identity_ipc::browser_identity_download_display,

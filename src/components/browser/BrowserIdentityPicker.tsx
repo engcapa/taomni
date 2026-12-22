@@ -6,6 +6,7 @@ import {browserIdentityReopen,browserPrivateOpen,browserPrivateCleanupStatus} fr
 import { selectActiveTab,useBrowserStore } from "../../stores/browserStore";
 import { Modal } from "../ui/Modal";
 import { IdentityCopyOptions, noCopy } from "./BrowserIdentityCopyOptions";
+import { BrowserModulePermissions } from "./BrowserModulePermissions";
 import { StartupPreference } from "./BrowserStartup";
 import { IdentityManagement } from "./BrowserIdentityManagement";
 import { IdentityRules } from "./BrowserIdentityRouting";
@@ -70,6 +71,7 @@ export function BrowserIdentityPicker() {
         <Button data-testid="browser-private-new" disabled={busy} onClick={()=>{if(!isTauriRuntime()){setPreview(true);return}void run(async()=>{await browserPrivateOpen();return true},true)}}>{t("browser.privateNew")}</Button>
         {cleanupPending&&<div role="status"><p>{t("browser.privateCleanupPending")}</p><Button data-testid="browser-private-cleanup-retry" disabled={busy} onClick={()=>void run(async()=>{const remains=await browserPrivateCleanupStatus(true);setCleanupPending(remains);return !remains})}>{t("browser.panelRetry")}</Button></div>}
         {preview&&<p role="status" data-testid="browser-private-unavailable">{t("browser.privatePreview")}</p>}
+        <BrowserModulePermissions directory={directory}/>
         <IdentityCopyOptions value={copy} onChange={setCopy} disabled={busy}/>
         <Button data-testid="browser-identity-create" disabled={!name.trim()||busy} onClick={()=>void run(async()=>{
           const result=await useBrowserStore.getState().applyIdentityAction(Object.values(copy).some(Boolean)?{type:"createFromCurrent",name:name.trim(),copy}:{type:"create",name:name.trim()});

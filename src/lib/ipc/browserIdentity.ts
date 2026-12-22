@@ -201,3 +201,7 @@ export const browserPrivateOpen = () => invoke<void>("browser_private_open");
 export const browserPrivateReview = (token?:string) => invoke<PrivateCloseReview>("browser_private_review",{token:token??null});
 
 export const browserPrivateCleanupStatus = (retry=false) => invoke<boolean>("browser_private_cleanup_status",{retry});
+
+export interface ModuleAccessKey {module:string;capability:string;identity:string}
+export interface ModuleAccessRow {grant:{key:ModuleAccessKey;versionAtGrant:string;grantedAt:number};scope:"session"|"persistent"}
+export const browserModuleGrants = (revoke?:ModuleAccessKey) => invoke<ModuleAccessRow[]>("browser_module_grants",{revoke:revoke??null});

@@ -231,6 +231,15 @@ pub(crate) struct ValidatedEntry {
     pub root: GrantRoot,
 }
 
+impl ValidatedEntry {
+    /// Memory-only binding for a reviewed registered attachment, never its contents.
+    pub(crate) fn module_fingerprint(&self) -> String {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(
+            format!("{:?}\0{:?}", self.canonical_path, self.identity).as_bytes(),
+        ))
+    }
+}
 pub(crate) fn validate_entry(
     path: &str,
     source: LocalSource,

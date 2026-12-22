@@ -123,6 +123,26 @@ impl LocalService {
         profile_generation: &str,
         request_id: Option<&str>,
     ) -> Result<BrowserLocalGrant, BrowserError> {
+        self.grant_if(
+            path,
+            source,
+            read_only_reason,
+            owner_window,
+            profile_generation,
+            request_id,
+            None,
+        )
+    }
+    pub(crate) fn grant_if(
+        &self,
+        path: &str,
+        source: &str,
+        read_only_reason: Option<&str>,
+        owner_window: &str,
+        profile_generation: &str,
+        request_id: Option<&str>,
+        expected_file: Option<&str>,
+    ) -> Result<BrowserLocalGrant, BrowserError> {
         grant::validate_owner_window(owner_window)?;
         grant::validate_generation(profile_generation)?;
         let source = LocalSource::parse(source)?;
@@ -137,6 +157,9 @@ impl LocalService {
             read_only_reason.get_or_insert_with(|| "mail-attachment".into());
         }
         let entry = grant::validate_entry(path, source)?;
+        if expected_file.is_some_and(|expected| entry.module_fingerprint() != expected) {
+            return Err(grant::stale("module-file-changed"));
+        }
         let grant_id = new_token();
         let ttl = self.state.grant_ttl;
         let expires_at = now_ms().saturating_add(ttl.as_millis() as u64);
@@ -456,6 +479,31 @@ impl LocalService {
         drop(inner);
         existing.cancel_network();
         Ok(())
+    }
+
+    /// Remove every outstanding Mail-owned handoff and live read-only token
+    /// in this physical identity. Other modules, identities, and ordinary
+    /// local documents are unaffected.
+    pub(crate) fn revoke_mail(&self) {
+        let mut i = lock_inner(&self.state);
+        i.grants
+            .retain(|_, g| g.source != LocalSource::MailAttachment);
+        let removed = i
+            .tabs
+            .values()
+            .filter(|v| v.source == LocalSource::MailAttachment)
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut reg = registry();
+        for s in &removed {
+            i.tabs.remove(&s.tab_id);
+            reg.tokens.remove(&s.token);
+        }
+        drop(reg);
+        drop(i);
+        for s in removed {
+            s.cancel_network();
+        }
     }
 
     /// Window destroyed: drop every session and pending grant owned by it.

@@ -210,6 +210,7 @@ export async function reopenLocalHtmlTab(args: {
     const grant = await browserLocalGrant({
       path: args.path,
       source: args.source,
+      ...(args.source === "mail-attachment" ? {requestId:nextBrowserRequestId("reopen")} : {}),
       ...(args.readOnlyReason ? { readOnlyReason: args.readOnlyReason } : {}),
     });
     if (!grant?.grantId) {

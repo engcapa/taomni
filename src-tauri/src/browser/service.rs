@@ -272,7 +272,7 @@ pub(crate) struct TestControl {
     pub identity_prepare: Option<Arc<dyn Fn(&str) -> Result<(), BrowserError> + Send + Sync>>,
 }
 
-mod scopes;
+pub(in crate::browser) mod scopes;
 mod settings;
 pub(crate) use scopes::{BrowserRuntime, IdentityImpact, RouteChoice};
 
