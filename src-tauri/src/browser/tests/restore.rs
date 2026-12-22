@@ -572,6 +572,9 @@ fn key_unavailable_blocks_sensitive_save_and_reports_unrecoverable() {
 #[test]
 fn backup_restore_clears_old_restore_state_and_marks_site_clear() {
     let mut h = Harness::new();
+    let identity=h.service.identity_list().unwrap().default_id;
+    h.paths=crate::browser::identity::storage::scoped_paths(&h.paths,&identity).unwrap();
+    h.restart();
     let mount = h.open_main();
     let lease = LeaseRef::from_mount(&mount);
     h.open_url(&lease, "https://example.org/one", "One");
@@ -592,7 +595,7 @@ fn backup_restore_clears_old_restore_state_and_marks_site_clear() {
     // Generation sync detects a rotated `.profile-state.json` and invalidates
     // leases/pending for the old generation.
     let runtime = crate::browser::BrowserRuntime::new(h.paths.clone(), h.generation.clone());
-    let service = runtime.service();
+    let service = runtime.service_for("main").unwrap();
     let mount = service
         .browser_open(None, &h.db, &h.vault, "main", "m1", None, None, Some(1))
         .unwrap();

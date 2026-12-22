@@ -231,6 +231,15 @@ impl BrowserService {
                 std::mem::take(&mut inner.outbox)
             };
             for job in jobs {
+                let recipient = match &job {
+                    EmitJob::Snapshot{window} | EmitJob::Change{window,..}
+                    |EmitJob::OpenRequest{window,..}|EmitJob::Command{window,..}
+                    |EmitJob::FocusWindow{window}|EmitJob::CloseWindow{window}
+                    |EmitJob::IdentityChange{window,..}|EmitJob::ExitRequest{window,..}
+                    |EmitJob::ExitStatus{window,..} => Some(window),
+                    EmitJob::Preferences{..}=>None,
+                };
+                if recipient.is_some_and(|w|!self.owns_event_window(w)) { continue; }
                 match job {
                     EmitJob::Snapshot { window } => {
                         if let Some(change) = self.build_snapshot_event(&window) {
@@ -389,7 +398,7 @@ impl BrowserService {
     fn emit_preferences(&self, app: &AppHandle, revision: u64) {
         let payload = PreferencesEvent { revision };
         for (label, _window) in app.webview_windows() {
-            if is_trusted_shell_label(&label) {
+            if is_trusted_shell_label(&label) && self.owns_event_window(&label) {
                 let _ = app.emit_to(
                     tauri::EventTarget::labeled(label),
                     "browser://preferences",
@@ -423,6 +432,7 @@ impl BrowserService {
         let Some(app) = self.app.get().cloned() else {
             return;
         };
+        if !self.owns_event_window(owner) { return; }
         let change = {
             let inner = self.lock();
             if inner.down || !inner.download.as_ref().is_some_and(|manager| manager.delta_belongs_to(owner, &delta)) {

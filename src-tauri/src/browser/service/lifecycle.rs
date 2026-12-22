@@ -105,7 +105,7 @@ impl BrowserService {
             inner.network_version = inner.network_version.wrapping_add(1).max(1);
             (inner.driver.clone(), Self::app_proxy_path(&inner))
         };
-        let resolution = match preferences::read_preferences(db) {
+        let resolution = match self.settings(db, preferences::read_preferences) {
             Ok(prefs) => Self::resolve_route_for_prefs(&app_proxy_path, &prefs, db, vault),
             Err(error) => Err(error),
         };
@@ -168,7 +168,7 @@ impl BrowserService {
         if let Some(app) = app {
             self.attach_app(app);
         }
-        let prefs_result = preferences::read_preferences(db);
+        let prefs_result = self.settings(db, preferences::read_preferences);
         let (driver, app_proxy_path, down) = {
             let inner = self.lock();
             (
@@ -565,15 +565,20 @@ impl BrowserService {
 }
 
 pub(crate) fn on_profile_restored(data: &std::path::Path) {
-    if !data.join("browser").join("private").is_dir() {
-        return;
+    let base=ProfilePaths::isolated(data);
+    use crate::browser::identity::{directory::StoredDirectory,storage};
+    let Ok(Some(directory))=storage::read_directory_file::<StoredDirectory>(&base) else {return};
+    for item in directory.identities {
+        let Ok(id)=storage::safe_identity_id(&item.id) else {continue};
+        let root=storage::identities_root(&base).join(id);
+        if !crate::browser::paths::ensure_beneath(data, &root.join("private"),false).unwrap_or(false) {continue}
+        let mut scoped=base.clone();
+        scoped.browser_partition=Some(root);
+        if !crate::browser::paths::browsing_db_path(&scoped).is_file(){continue}
+        let Ok(mut history)=HistoryStore::open_existing(&scoped) else {continue};
+        let _=history.clear_working();
+        let _=history.clear_pending();
+        let _=history.set_site_clear_pending();
+        let _=history.clear_recently_closed();
     }
-    let paths = ProfilePaths::isolated(data);
-    let Ok(mut history) = HistoryStore::open(&paths) else {
-        return;
-    };
-    let _ = history.clear_working();
-    let _ = history.clear_pending();
-    let _ = history.set_site_clear_pending();
-    let _ = history.clear_recently_closed();
 }

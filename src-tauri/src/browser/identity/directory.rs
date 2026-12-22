@@ -22,6 +22,9 @@ pub struct StoredDirectory {
     pub format_version: u32,
     pub revision: u64,
     pub default_id: String,
+    /// Ordinary main-window selection only; not a URL, lease or session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_regular_id: Option<String>,
     pub identities: Vec<IdentitySummary>,
 }
 
@@ -138,6 +141,7 @@ pub fn load_or_create(paths: &ProfilePaths) -> Result<StoredDirectory, BrowserEr
         format_version: IDENTITY_SCHEMA,
         revision: 1,
         default_id: id,
+        last_regular_id: None,
         identities: vec![identity],
     };
     validate_directory(&directory)?;

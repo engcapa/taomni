@@ -65,14 +65,15 @@ pub(crate) fn handle_window_event(app: &AppHandle, label: &str, event: &tauri::W
     let runtime = &state.core.browser;
     match event {
         tauri::WindowEvent::CloseRequested { api, .. } => {
-            if let Some(service) = runtime.peek_service() {
+            if let Some(service) = runtime.peek_for(label) {
                 service.on_close_requested(app, label, api);
             }
         }
         tauri::WindowEvent::Destroyed => {
-            if let Some(service) = runtime.peek_service() {
+            if let Some(service) = runtime.peek_for(label) {
                 service.on_window_destroyed(app, label);
             }
+            runtime.forget_window(label);
         }
         _ => {}
     }

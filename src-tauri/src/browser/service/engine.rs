@@ -44,7 +44,7 @@ impl BrowserService {
             let inner = self.lock();
             Self::app_proxy_path(&inner)
         };
-        let resolution = match preferences::read_preferences(db) {
+        let resolution = match self.settings(db, preferences::read_preferences) {
             Ok(prefs) => Self::resolve_route_for_prefs(&app_proxy_path, &prefs, db, vault),
             Err(error) => Err(error),
         };

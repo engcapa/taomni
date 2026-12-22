@@ -21510,6 +21510,30 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: browser-identity
+    selector: '[data-testid="browser-identity"]'
+    kind: interactive
+  - id: browser-identity-dialog
+    selector: '[data-testid="browser-identity-dialog"]'
+    kind: display
+  - id: browser-identity-current
+    selector: '[data-testid="browser-identity-current"]'
+    kind: interactive
+  - id: browser-identity-option
+    selector: '[data-testid="browser-identity-option"]'
+    kind: interactive
+  - id: browser-identity-name
+    selector: '[data-testid="browser-identity-name"]'
+    kind: interactive
+  - id: browser-identity-create
+    selector: '[data-testid="browser-identity-create"]'
+    kind: interactive
+  - id: browser-identity-close
+    selector: '[data-testid="browser-identity-close"]'
+    kind: interactive
+  - id: browser-identity-error
+    selector: '[data-testid="browser-identity-error"]'
+    kind: display
   - id: html-external-dialog
     selector: '[data-testid="html-external-dialog"]'
     kind: display

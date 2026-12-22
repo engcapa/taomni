@@ -49,6 +49,7 @@ function focusDom(selector: string): HTMLElement | null {
 export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) {
   const t = useT();
   const status = useBrowserStore((s) => s.status);
+  const contextKey = useBrowserStore(s=>s.identityBinding?.context.contextId);
   const loadError = useBrowserStore((s) => s.loadError);
   const tab = useBrowserStore(selectActiveTab);
   const panel = useBrowserStore((s) => s.panel);
@@ -281,14 +282,14 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
       )}
       <BrowserToolbar tab={tab} />
       <div className="browser-content-row" ref={rowRef}>
-        <BrowserSurface narrow={narrow} panelOpen={panel !== null} />
+        <BrowserSurface key={contextKey} narrow={narrow} panelOpen={panel !== null} />
         {panel && <BrowserPanels panel={panel} narrow={narrow} onClose={() => { useBrowserStore.getState().setPanel(null); focusActivePage(); }} />}
         {find && tab?.kind === "web" && (
           <BrowserFindBar key={`${tab.id}:${tab.navId}`} tab={tab} onClose={closeFind} />
         )}
       </div>
       <BrowserNoticeStack />
-      <BrowserDialogs />
+      <BrowserDialogs key={contextKey} />
       {windowKind === "detached" && (
         <>
           <BrowserCloseDialog />

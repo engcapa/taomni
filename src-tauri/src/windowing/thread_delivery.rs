@@ -208,7 +208,7 @@ fn forget_window_routes(app: &tauri::AppHandle, label: &str, title: &str) {
     let state = app.state::<crate::state::AppState>();
     // Narrow browser cache cleanup for any caller window (including detached
     // plugin windows whose deterministic label may be recreated later).
-    if let Some(service) = state.core.browser.peek_service() {
+    for service in state.core.browser.all_services() {
         service.invalidate_open_request_caller(label);
     }
     state.core.agent.pending_approvals.window_closed(

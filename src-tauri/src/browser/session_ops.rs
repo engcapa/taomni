@@ -356,7 +356,13 @@ impl BrowserService {
                     .directory
                     .as_ref()
                     .ok_or_else(|| BrowserError::storage("identity-directory"))?;
-                inner
+                if let Some(id) = self.scoped_id() {
+                    if !directory.identities.iter().any(|i| i.id == id && i.state == super::identity::IdentityState::Active) {
+                        return Err(policy("identity-disabled"));
+                    }
+                    id.to_owned()
+                } else {
+                    inner
                     .identity
                     .binding_for(caller)
                     .filter(|existing| {
@@ -373,6 +379,7 @@ impl BrowserService {
                     })
                     .and_then(|existing| existing.context.identity_id.clone())
                     .unwrap_or_else(|| directory.default_id.clone())
+                }
             };
             let generation = inner.generation.clone();
             let binding = BrowserBinding {

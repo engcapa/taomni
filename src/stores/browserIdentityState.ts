@@ -59,6 +59,10 @@ export interface BrowserIdentityHostState extends BrowserIdentityFields {
   snapshot: BrowserSnapshot | null;
   find: BrowserFindDelta | null;
   pendingRestoreDismissed: boolean;
+  panel?: import("./browserStore").BrowserPanel;
+  notices?: import("./browserStore").BrowserNoticeItem[];
+  bookmarkDialog?: import("./browserStore").BrowserBookmarkDialogState | null;
+  clearDialogOpen?: boolean;
 }
 
 interface IdentityBridge {
@@ -125,7 +129,7 @@ export function createBrowserIdentityActions({ get, set }: IdentityBridge): Brow
 
     async activateIdentity(identityId, options = {}) {
       const state = get();
-      if (state.status !== "ready" || !state.leaseId || !state.snapshot) return null;
+      if (state.status !== "ready" || !state.leaseId || !state.snapshot || state.identitySwitch) return null;
       const mountId = state.mountId ?? state.identityBinding?.mountId;
       if (!mountId) return null;
       const requestId = options.requestId ?? nextBrowserRequestId("activate");
@@ -157,8 +161,11 @@ export function createBrowserIdentityActions({ get, set }: IdentityBridge): Brow
           snapshot: result.snapshot,
           revision: result.snapshot.revision,
           find: null,
-          pendingRestoreDismissed:
-            result.snapshot.pendingRestore?.promptDismissed ?? latest.pendingRestoreDismissed,
+          panel: null,
+          notices: [],
+          bookmarkDialog: null,
+          clearDialogOpen: false,
+          pendingRestoreDismissed: result.snapshot.pendingRestore?.promptDismissed ?? false,
           identitySwitch: null,
           identityError: null,
         });

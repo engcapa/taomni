@@ -652,3 +652,5 @@
 }
 .browser-state-title { font-weight: 600; color: var(--taomni-text); font-size: 14px; }
 .browser-state-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+.browser-identity-chip{display:inline-flex;align-items:center;gap:.3rem;max-width:9rem;min-height:28px;flex-shrink:0;border-radius:.35rem;padding:0 .35rem;background:var(--bg-secondary);color:inherit}.browser-identity-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.browser-identity-chip:focus-visible{outline:2px solid currentColor}@media(max-width:660px){.browser-identity-chip{max-width:4rem}}

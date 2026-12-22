@@ -375,7 +375,7 @@ pub async fn save_app_proxy_config(
         return Err("Proxy password must be a vault reference".into());
     }
     let path = default_app_proxy_path();
-    let service = state.core.browser.service();
+    let service = state.core.browser.service_for("main").map_err(|_| "Browser profile unavailable".to_owned())?;
     let db = state
         .core
         .db

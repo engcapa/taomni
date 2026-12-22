@@ -10,7 +10,7 @@
 
 mod access;
 mod capability;
-mod directory;
+pub(crate) mod directory;
 mod service;
 mod state;
 pub(crate) mod storage;

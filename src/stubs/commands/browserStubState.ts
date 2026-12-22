@@ -88,7 +88,17 @@ export interface StubPendingDecision {
   expiresAt: number;
 }
 
+const scopeFields = [
+  "groups", "tabHistory", "closedStack", "pendingRestore", "downloads", "offers", "decisions",
+  "offerMeta", "downloadOwners", "bookmarks", "history", "preferences", "grants",
+  "pendingOpenRequests", "placeholderTabs", "routeRevision", "routeQuotes", "popupSites", "popupRequests",
+] as const;
+type StubScope = Pick<BrowserStubState, (typeof scopeFields)[number]>;
+
 export interface BrowserStubState {
+  currentIdentity?: string;
+  windowIdentities?: Record<string, string>;
+  storedIdentities?: Record<string, StubScope>;
   routeRevision?: number;
   routeQuotes?: Record<string,{revision:number;op:"resume"|"retry";until:number}>;
   popupSites?: string[];
@@ -302,6 +312,31 @@ export function ensureStubIdentityState(state: BrowserStubState): void {
   state.generation ??= "stub-generation";
 }
 
+/** Preview each native service with its own data projection; metadata and
+ * host-issued IDs stay at the application scope. No real cookies or grants
+ * are handed to another identity. */
+export function selectStubScope(state: BrowserStubState, id: string): void {
+  const old = state.currentIdentity ?? state.defaultIdentityId!;
+  if (old !== id) {
+    const storage = state.storedIdentities ??= {};
+    const keep = (input: BrowserStubState): StubScope =>
+      Object.fromEntries(scopeFields.map(k => [k, input[k]])) as StubScope;
+    storage[old] = keep(state);
+    const next = storage[id] ?? keep(freshState({}));
+    Object.assign(state, Object.fromEntries(scopeFields.map(k => [k, next[k]])));
+    delete storage[id];
+  }
+  state.currentIdentity = id;
+}
+function forPreviewWindow(state: BrowserStubState): BrowserStubState {
+  const label = currentWindowLabel();
+  const chosen = state.windowIdentities?.[label] ?? state.identityBindings?.[label]?.context.identityId
+    ?? (label === "main" ? state.defaultIdentityId : state.currentIdentity) ?? state.defaultIdentityId!;
+  selectStubScope(state, chosen);
+  (state.windowIdentities ??= {})[label] = chosen;
+  return state;
+}
+
 export function loadState(): BrowserStubState {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STUB_STATE_KEY) : null;
@@ -309,13 +344,13 @@ export function loadState(): BrowserStubState {
       const parsed = JSON.parse(raw) as BrowserStubState;
       if (parsed && typeof parsed.revision === "number" && parsed.groups) {
         ensureStubIdentityState(parsed);
-        return parsed;
+        return forPreviewWindow(parsed);
       }
     }
   } catch {
     /* ignore corrupt preview state */
   }
-  if (memoryState) return memoryState;
+  if (memoryState) return forPreviewWindow(memoryState);
   memoryState = freshState();
   saveState(memoryState);
   return memoryState;
@@ -370,7 +405,9 @@ export function groupOf(state: BrowserStubState, label: string): BrowserGroup | 
 export function ensureGroup(state: BrowserStubState, label: string): BrowserGroup {
   const existing = state.groups[label];
   if (existing) return existing;
-  const id = label === "main" ? "group-main" : `group-${label.slice(BROWSER_WINDOW_PREFIX.length) || label}`;
+  const id = state.currentIdentity && state.currentIdentity !== state.defaultIdentityId
+    ? nextId(state, "group")
+    : label === "main" ? "group-main" : `group-${label.slice(BROWSER_WINDOW_PREFIX.length) || label}`;
   const group: BrowserGroup = { id, windowLabel: label, activeTabId: null, tabs: [] };
   state.groups[label] = group;
   return group;

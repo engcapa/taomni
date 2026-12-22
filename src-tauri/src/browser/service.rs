@@ -242,6 +242,8 @@ impl Inner {
 
 pub(crate) struct BrowserService {
     pub(crate) paths: ProfilePaths,
+    scope: Option<scopes::Scope>,
+    pub(crate) directory_gate: Arc<Mutex<()>>,
     pub(crate) app: OnceLock<AppHandle>,
     pub(crate) inner: Mutex<Inner>,
     #[cfg(test)]
@@ -265,116 +267,9 @@ pub(crate) struct TestControl {
     pub identity_prepare: Option<Arc<dyn Fn(&str) -> Result<(), BrowserError> + Send + Sync>>,
 }
 
-/// Owns the lazily created service for one profile.
-pub(crate) struct BrowserRuntime {
-    pub(crate) paths: ProfilePaths,
-    generation: Mutex<String>,
-    service: Mutex<Option<Arc<BrowserService>>>,
-}
-
-impl BrowserRuntime {
-    pub(crate) fn new(paths: ProfilePaths, generation: String) -> Self {
-        Self {
-            paths,
-            generation: Mutex::new(generation),
-            service: Mutex::new(None),
-        }
-    }
-
-    /// Lazily create the service handle (no disk, DB or engine work).
-    pub(crate) fn service(&self) -> Arc<BrowserService> {
-        let mut guard = self.service.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(service) = guard.as_ref() {
-            return Arc::clone(service);
-        }
-        let generation = self
-            .generation
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        let service = Arc::new(BrowserService::new(self.paths.clone(), generation));
-        *guard = Some(Arc::clone(&service));
-        service
-    }
-
-    /// Access the service only if it was already created; never initializes.
-    pub(crate) fn peek_service(&self) -> Option<Arc<BrowserService>> {
-        self.service
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(Arc::clone)
-    }
-
-    pub(crate) fn current_generation(&self) -> String {
-        self.generation
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-
-    /// Re-read `.profile-state.json`. A generation rotation (backup restore)
-    /// invalidates leases, local grants and pending restore data for the old
-    /// generation before the next command runs.
-    pub(crate) fn sync_generation(&self) -> String {
-        let on_disk = read_profile_generation(&self.paths.data);
-        let mut generation = self.generation.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(new_generation) = on_disk {
-            if *generation != new_generation {
-                *generation = new_generation.clone();
-                if let Some(service) = self.peek_service() {
-                    service.invalidate_generation(&new_generation);
-                }
-            }
-        }
-        generation.clone()
-    }
-
-    pub(crate) fn prepare_for_exit(
-        &self,
-        app: &AppHandle,
-        operation: Option<&str>,
-    ) -> Result<(), String> {
-        let Some(service) = self.peek_service() else {
-            return Ok(());
-        };
-        service.prepare_for_exit(app, operation)
-    }
-
-    pub(crate) fn shutdown(&self, app: &AppHandle) {
-        if let Some(service) = self.peek_service() {
-            service.shutdown(app);
-        }
-    }
-
-    pub(crate) fn on_vault_locked(&self) {
-        // Lazily create the in-memory service so a vault lock before the first
-        // browser use is remembered; creation does no disk/engine work.
-        self.service().on_vault_locked();
-    }
-
-    pub(crate) fn on_vault_unlocked(
-        &self,
-        db: &Connection,
-        vault: &crate::vault::Vault,
-        app: &AppHandle,
-    ) {
-        if let Some(service) = self.peek_service() {
-            service.on_vault_unlocked(db, vault, app);
-        }
-    }
-
-    pub(crate) fn on_app_proxy_changed(
-        &self,
-        db: &Connection,
-        vault: &crate::vault::Vault,
-        app: &AppHandle,
-    ) {
-        if let Some(service) = self.peek_service() {
-            service.on_app_proxy_changed(db, vault, app);
-        }
-    }
-}
+mod scopes;
+mod settings;
+pub(crate) use scopes::BrowserRuntime;
 
 /// Read the current profile generation from `.profile-state.json` without
 /// taking the profile-state lock. A missing/malformed file leaves the startup
@@ -396,6 +291,8 @@ impl BrowserService {
     pub(crate) fn new(paths: ProfilePaths, generation: String) -> Self {
         Self {
             paths,
+            scope: None,
+            directory_gate: Arc::new(Mutex::new(())),
             app: OnceLock::new(),
             inner: Mutex::new(Inner::new(generation)),
             #[cfg(test)]

@@ -127,11 +127,11 @@ pub async fn browser_identity_list(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Result<IdentityDirectorySnapshot, BrowserError> {
-    let _label = trusted_shell(&app, &window)?;
+    let label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        runtime.service().identity_list()
+        runtime.service_for(&label)?.identity_list()
     })
     .await
 }
@@ -148,8 +148,7 @@ pub async fn browser_identity_apply(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
-        service.identity_apply(Some(app), &label, &request_id, expected_revision, action)
+        runtime.apply_directory(Some(app),&label,&request_id,expected_revision,action)
     })
     .await
 }
@@ -166,8 +165,7 @@ pub async fn browser_identity_activate(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
-        service.identity_activate(Some(app), &label, &request_id, &identity_id, &mount_id)
+        with_db(state, |db| runtime.activate(Some(app),db,&state.core.vault,&label,&request_id,&identity_id,&mount_id))
     })
     .await
 }
@@ -184,7 +182,7 @@ pub async fn browser_decision_resolve(
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         service.decision_resolve(&label, &request_id, choice, scope)
     })
     .await
@@ -203,7 +201,7 @@ pub async fn browser_request_open(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         with_db(state, |db| {
             service.request_open(Some(app), db, &state.core.vault, &label, request)
         })
@@ -224,9 +222,8 @@ pub async fn browser_open(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
         with_db(state, |db| {
-            service.browser_open(
+            runtime.open_window(
                 Some(app),
                 db,
                 &state.core.vault,
@@ -257,7 +254,7 @@ pub async fn browser_exit_prepare(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         // Exit can be the first browser command in a workspace-only session.
         // Bind the event transport before sending any directed approval checks.
         service.attach_app(app);
@@ -281,7 +278,7 @@ pub async fn browser_exit_commit(
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         service.exit_commit(&operation_id, &decisions, &confirmed_leave)
     })
     .await
@@ -297,7 +294,7 @@ pub async fn browser_exit_cancel(
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         if label != "main" && !service.participates_in_exit(&label, &operation_id) {
             return Err(policy("exit-owner"));
         }
@@ -320,7 +317,7 @@ pub async fn browser_transfer_ack(
         .state::<AppState>()
         .core
         .browser
-        .peek_service()
+        .peek_for(&label)
         .is_some_and(|service| {
             service.acknowledge_transfer(&label, &transfer_id, &lease_id, epoch, drafts)
         }))
@@ -339,7 +336,7 @@ pub async fn browser_transfer_take(
         .state::<AppState>()
         .core
         .browser
-        .peek_service()
+        .peek_for(&label)
         .and_then(|service| service.take_transfer_drafts(&label, &lease_id, epoch, &transfer_id)))
 }
 
@@ -355,7 +352,7 @@ pub async fn browser_exit_finalize_ack(
         .state::<AppState>()
         .core
         .browser
-        .peek_service()
+        .peek_for(&label)
         .is_some_and(|service| {
             service.ack_exit_finalize(&label, &operation_id, receipt_id.as_deref())
         });
@@ -377,7 +374,7 @@ pub async fn browser_apply(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         let request_id = request_id.unwrap_or_default();
         with_db(state, |db| {
             service.apply_action(
@@ -407,7 +404,7 @@ pub async fn browser_snapshot(
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         service.browser_snapshot(&label, &lease_id, epoch)
     })
     .await
@@ -430,7 +427,7 @@ pub async fn browser_download_pick_path(
         let _permit=permit;
         browser_mount_window(app,&window)?;
         let runtime=&state.core.browser;runtime.sync_generation();
-        let service=runtime.service();
+        let service=runtime.service_for(&label)?;
         let owned=|| service.browser_snapshot(&label,&lease_id,epoch)?.offers.into_iter()
             .find(|o|o.offer_id==offer_id).ok_or_else(||stale("offer-expired"));
         let offer=owned()?;
@@ -456,10 +453,7 @@ pub async fn browser_release(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let Some(service) = runtime.peek_service() else {
-            return Ok(());
-        };
-        service.browser_release(Some(app), &label, &lease_id, epoch)
+        runtime.release_window(Some(app), &label, &lease_id, epoch)
     })
     .await
 }
@@ -484,7 +478,7 @@ pub async fn browser_local_grant(
     run(app, move |_app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         service.local_grant(
             &label,
             &path,
@@ -502,17 +496,17 @@ pub async fn browser_popup_permissions(
     window: WebviewWindow,
     revoke: Option<String>,
 ) -> Result<Vec<String>, BrowserError> {
-    trusted_shell(&app, &window)?;
+    let label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
         #[cfg(windows)]
         {
             let runtime = &state.core.browser;
             runtime.sync_generation();
-            runtime.service().popup_permissions(revoke)
+            runtime.service_for(&label)?.popup_permissions(revoke)
         }
         #[cfg(not(windows))]
         {
-            let _ = (state, revoke);
+            let _ = (label, state, revoke);
             Ok(Vec::new())
         }
     })
@@ -524,9 +518,10 @@ pub async fn browser_preferences_read(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Result<BrowserPreferences, BrowserError> {
-    let _label = trusted_shell(&app, &window)?;
+    let label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
-        with_db(state, preferences::read_preferences)
+        let service = state.core.browser.service_for(&label)?;
+        with_db(state, |db| service.settings(db, preferences::read_preferences))
     })
     .await
 }
@@ -541,11 +536,10 @@ pub async fn browser_preferences_write(
     leave_token: Option<String>,
 ) -> Result<BrowserPreferencesWriteResult, BrowserError> {
     let label = trusted_shell(&app, &window)?;
-    let _ = label;
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         with_db(state, |db| {
             let confirmation = PreferencesConfirmation {
                 confirmed_leave: confirmed_leave.unwrap_or_default(),
@@ -569,9 +563,10 @@ pub async fn browser_link_target_read(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Result<BrowserLinkTarget, BrowserError> {
-    let _label = link_caller(&app, &window)?;
+    let label = link_caller(&app, &window)?;
     run(app, move |_app, state| {
-        with_db(state, preferences::read_link_target)
+        let service = state.core.browser.service_for(&label)?;
+        with_db(state, |db| service.settings(db, preferences::read_link_target))
     })
     .await
 }
@@ -601,7 +596,7 @@ pub async fn browser_data_clear(
     run(app, move |app, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        let service = runtime.service();
+        let service = runtime.service_for(&label)?;
         with_db(state, |db| {
             service.clear_data_flow(Some(app), db, &state.core.vault, options, &label)
         })
@@ -616,9 +611,9 @@ pub async fn browser_app_proxy_preflight(
     config: Option<crate::proxy::AppProxyConfig>,
     expected: Option<crate::proxy::AppProxyConfig>,
 ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
-    let _label = trusted_shell(&app, &window)?;
+    let label = trusted_shell(&app, &window)?;
     run(app, move |_app, state| {
-        let service = state.core.browser.service();
+        let service = state.core.browser.service_for(&label)?;
         with_db(state, |db| {
             service.app_proxy_change_preflight(db, config.as_ref(), expected.as_ref())
         })

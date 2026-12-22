@@ -113,7 +113,7 @@ impl BrowserService {
         db: &Connection,
         _ctx: &ActionCtx,
     ) -> Result<BrowserApplyResult, BrowserError> {
-        let bookmarks = store::list_bookmarks(db)?;
+        let bookmarks = self.settings(db, store::list_bookmarks)?;
         let revision = inner.session.revision;
         Ok(BrowserApplyResult::with_result(
             revision,
@@ -128,13 +128,13 @@ impl BrowserService {
         ctx: &ActionCtx,
         operation: &LibraryOperation,
     ) -> Result<BrowserApplyResult, BrowserError> {
-        let mutation = match operation {
-            LibraryOperation::Add { title, url } => store::add_bookmark(db, title, url)?,
+        let mutation = self.settings(db, |db| match operation {
+            LibraryOperation::Add { title, url } => store::add_bookmark(db, title, url),
             LibraryOperation::Update { id, title, url } => {
-                store::update_bookmark(db, id, title, url)?
+                store::update_bookmark(db, id, title, url)
             }
-            LibraryOperation::Remove { id } => store::remove_bookmark(db, id)?,
-        };
+            LibraryOperation::Remove { id } => store::remove_bookmark(db, id),
+        })?;
         inner.session.bump();
         self.push_snapshots_for_leases(inner);
         let revision = inner.session.revision;

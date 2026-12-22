@@ -226,6 +226,14 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="browser-identity"]` — interactive — F-BROWSER-1.browser-identity
+- `[data-testid="browser-identity-dialog"]` — display — F-BROWSER-1.browser-identity-dialog
+- `[data-testid="browser-identity-current"]` — interactive — F-BROWSER-1.browser-identity-current
+- `[data-testid="browser-identity-option"]` — interactive — F-BROWSER-1.browser-identity-option
+- `[data-testid="browser-identity-name"]` — interactive — F-BROWSER-1.browser-identity-name
+- `[data-testid="browser-identity-create"]` — interactive — F-BROWSER-1.browser-identity-create
+- `[data-testid="browser-identity-close"]` — interactive — F-BROWSER-1.browser-identity-close
+- `[data-testid="browser-identity-error"]` — display — F-BROWSER-1.browser-identity-error
 - `[data-testid="html-external-dialog"]` — display — F-BROWSER-1.html-external-dialog
 - `[data-testid="html-external-origin"]` — display — F-BROWSER-1.html-external-origin
 - `[data-testid="html-external-url"]` — display — F-BROWSER-1.html-external-url

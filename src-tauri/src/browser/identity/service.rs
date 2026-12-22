@@ -43,7 +43,8 @@ enum ActivationPlan {
 
 impl BrowserService {
     pub(crate) fn ensure_identity_directory(&self, inner: &mut Inner) -> Result<(), BrowserError> {
-        if inner.identity.directory.is_none() {
+        {
+            let _guard = self.directory_gate.lock().unwrap_or_else(|e| e.into_inner());
             let directory = load_or_create(&self.paths)?;
             inner.identity.directory = Some(directory);
         }
@@ -95,8 +96,9 @@ impl BrowserService {
                     &request_id,
                 ));
             }
-            self.ensure_identity_directory(&mut inner)
-                .map_err(|error| attach_request(error, &request_id))?;
+            let _directory_guard = self.directory_gate.lock().unwrap_or_else(|e| e.into_inner());
+            inner.identity.directory = Some(load_or_create(&self.paths)
+                .map_err(|error| attach_request(error, &request_id))?);
             if let Some(cached) = inner.identity.cached_apply(caller, &request_id) {
                 return Ok(cached);
             }
@@ -189,6 +191,9 @@ impl BrowserService {
         let request_id =
             validate_request_id(request_id).map_err(|error| attach_request(error, request_id))?;
         let identity_id = identity_id.trim();
+        if self.scoped_id().is_some_and(|id| id != identity_id) {
+            return Err(attach_request(policy("identity-window-switch-required"), &request_id));
+        }
         let mount_id = mount_id.trim();
         if mount_id.is_empty() || mount_id.len() > 128 || mount_id.chars().any(char::is_control) {
             return Err(attach_request(policy("mount-id"), &request_id));

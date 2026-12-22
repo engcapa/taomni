@@ -10,6 +10,14 @@ import { resetBrowserStubTimersForTests } from "../../stubs/commands/browser";
 import { browserQa } from "../../stubs/commands/browserStubState";
 import { BROWSER_QA_SCENARIO_KEY } from "../../lib/browser/stubPage";
 
+vi.mock("../../lib/ipc/browserIdentity", async (importOriginal) => {
+  const actual=await importOriginal<typeof import("../../lib/ipc/browserIdentity")>();
+  const call=async(name:string,args:Record<string,unknown>={})=>(await import("../../stubs/commands/browser")).invokeBrowser(name,args);
+  return {...actual,
+    listenBrowserIdentityChanges:async(handler:(event:{revision:number})=>void)=>(await import("../../stubs/tauri-event")).listen<{revision:number}>(actual.BROWSER_IDENTITY_CHANGE_EVENT,event=>handler(event.payload)),
+    browserIdentityList:()=>call("browser_identity_list"),browserIdentityApply:(a:Record<string,unknown>)=>call("browser_identity_apply",{requestId:crypto.randomUUID(),...a}),browserIdentityActivate:(a:Record<string,unknown>)=>call("browser_identity_activate",a)};
+});
+
 const dialogMock = vi.hoisted(() => ({ selectSaveFilePath: vi.fn() }));
 
 vi.mock("../../lib/ipc/files", () => ({
@@ -112,6 +120,26 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     resetBrowserStubForTests();
     resetBrowserOfferPromptsForTests();
     document.body.innerHTML = "";
+  });
+
+  it("creates an identity from the toolbar and switches back to the same original tab group", async () => {
+    const {host}=renderWorkspace();
+    await ready(host);
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));
+    const first=useBrowserStore.getState().snapshot!.group;
+    const oldLease=useBrowserStore.getState().leaseId;
+    fireEvent.click(screen.getByTestId("browser-identity"));
+    fireEvent.change(screen.getByTestId("browser-identity-name"),{target:{value:"Work QA"}});
+    fireEvent.click(screen.getByTestId("browser-identity-create"));
+    const option=await screen.findByTestId("browser-identity-option");
+    fireEvent.click(option);
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Work QA"));
+    expect(useBrowserStore.getState().leaseId).not.toBe(oldLease);
+    expect(useBrowserStore.getState().snapshot!.group.id).not.toBe(first.id);
+    fireEvent.click(screen.getByTestId("browser-identity"));
+    fireEvent.click(await screen.findByTestId("browser-identity-option"));
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));
+    expect(useBrowserStore.getState().snapshot!.group).toEqual(first);
   });
 
   it("portals exactly one tab strip into the ControlBar host, auto-focuses the address bar and marks tabs", async () => {
@@ -328,7 +356,7 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId("browser-site-link-download"));
     });
-    await waitFor(() => expect(dialogMock.selectSaveFilePath).toHaveBeenCalledWith("browser-qa.bin"));
+    await waitFor(() => expect(dialogMock.selectSaveFilePath).toHaveBeenCalledWith("browser-qa.bin", undefined, "Save from http://127.0.0.1:41234 · application/octet-stream"));
     fireEvent.click(screen.getByTestId("browser-downloads"));
     await waitFor(() => expect(screen.getByTestId("browser-panel-downloads")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId("browser-download-task")).toBeInTheDocument());

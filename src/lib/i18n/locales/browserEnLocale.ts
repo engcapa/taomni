@@ -4,6 +4,14 @@
  */
 export const browserEn = {
   browser: {
+    identities: "Browser identity",
+    identityUnavailable: "Identity unavailable",
+    identityFixed: "This window stays in its original identity.",
+    identitySeparation: "Each identity keeps its own tabs, logins, history, bookmarks and downloads. A new identity starts with a direct connection.",
+    identityDisabled: "Disabled",
+    identityName: "New identity name",
+    identityCreate: "Create identity",
+    identityFailed: "Could not complete the change. Your current identity is unchanged.",
     exitCheckTitle: "Could not confirm browser exit",
     exitCheckMessage: "Taomni stayed open because a window did not confirm its current browser state. Check your open windows and retry.",
     retryExit: "Retry exit",

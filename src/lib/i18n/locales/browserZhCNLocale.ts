@@ -5,6 +5,14 @@ import type { BrowserLocaleShape } from "./browserEnLocale";
 
 export const browserZhCN: BrowserLocaleShape = {
   browser: {
+    identities: "浏览器身份",
+    identityUnavailable: "身份不可用",
+    identityFixed: "独立窗口固定使用其原身份。",
+    identitySeparation: "每个身份有独立的标签、登录、历史、收藏和下载。新身份默认直连。",
+    identityDisabled: "已停用",
+    identityName: "新身份名称",
+    identityCreate: "创建身份",
+    identityFailed: "未能完成更改，当前身份未改变。",
     exitCheckTitle: "未能确认浏览器退出状态",
     exitCheckMessage: "有窗口未确认当前浏览器状态，Taomni 已取消退出。请检查打开的窗口后重试。",
     retryExit: "重试退出",

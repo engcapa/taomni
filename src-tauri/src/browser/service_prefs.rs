@@ -126,10 +126,11 @@ impl BrowserService {
 
     /// `browser_apply network.read` result while holding the state lock.
     pub(crate) fn network_read_locked(
+        &self,
         inner: &Inner,
         db: &Connection,
     ) -> Result<serde_json::Value, BrowserError> {
-        let prefs = preferences::read_preferences(db)?;
+        let prefs = self.settings(db, preferences::read_preferences)?;
         let (route_value, route_error) = route_or_error(&inner.route);
         Ok(serde_json::json!({
             "network": prefs.network,
@@ -145,7 +146,7 @@ impl BrowserService {
         db: &Connection,
     ) -> Result<serde_json::Value, BrowserError> {
         let inner = self.lock();
-        Self::network_read_locked(&inner, db)
+        self.network_read_locked(&inner, db)
     }
 
     /// Locked core of `network.write`.
@@ -158,7 +159,7 @@ impl BrowserService {
         network: BrowserNetworkPreferences,
         confirmation: &PreferencesConfirmation,
     ) -> Result<serde_json::Value, BrowserError> {
-        let current = preferences::read_preferences(db)?;
+        let current = self.settings(db, preferences::read_preferences)?;
         if current.network == network {
             let (route_value, route_error) = route_or_error(&inner.route);
             return Ok(serde_json::json!({

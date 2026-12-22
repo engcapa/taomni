@@ -28,6 +28,7 @@ import { AnchoredMenu } from "../ui/AnchoredMenu";
 import { IconButton } from "../ui/IconButton";
 import type { MenuItem } from "../ContextMenu";
 import { executeBrowserCommand } from "./browserCommands";
+import { BrowserIdentityPicker } from "./BrowserIdentityPicker";
 import { BrowserAddressBar } from "./BrowserAddressBar";
 import { isBookmarkedUrl, onBrowserLibraryChange, openBookmarkEditorForTab } from "./bookmarks";
 
@@ -43,6 +44,7 @@ export function BrowserToolbar({ tab }: BrowserToolbarProps) {
   const [width, setWidth] = useState(0);
   const [openMenu, setOpenMenu] = useState<"more" | "overflow" | null>(null);
   const [bookmarks, setBookmarks] = useState<BrowserBookmark[]>([]);
+  const identityLease = useBrowserStore(s=>s.leaseId);
   const panel = useBrowserStore((s) => s.panel);
   const pendingRestore = useBrowserStore((s) => s.snapshot?.pendingRestore ?? null);
   const transfer = useBrowserStore((s) => s.transfer);
@@ -77,9 +79,11 @@ export function BrowserToolbar({ tab }: BrowserToolbarProps) {
       const items = await readBrowserBookmarks().catch(() => []);
       if (!cancelled) setBookmarks(items);
     };
+    setBookmarks([]);
     void load();
-    return onBrowserLibraryChange(() => void load());
-  }, []);
+    const off = onBrowserLibraryChange(() => void load());
+    return () => {cancelled = true; off();};
+  }, [identityLease]);
 
   const bookmarked = isBookmarkedUrl(bookmarks, committedUrl);
 
@@ -288,6 +292,7 @@ export function BrowserToolbar({ tab }: BrowserToolbarProps) {
 
   return (
     <div className="browser-toolbar" data-testid="browser-toolbar" ref={toolbarRef}>
+      <BrowserIdentityPicker />
       {isWeb && (
         <div className="browser-toolbar-group">
           <IconButton

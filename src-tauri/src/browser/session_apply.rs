@@ -94,7 +94,7 @@ impl BrowserService {
             None
         };
         let prefs = if needs_prefs {
-            preferences::read_preferences(db).ok()
+            self.settings(db, preferences::read_preferences).ok()
         } else {
             None
         };
@@ -310,7 +310,7 @@ impl BrowserService {
                     self.act_site_data_clear(&mut inner, app, db, vault, &ctx)
                 }
                 BrowserAction::PreferencesRead => {
-                    let prefs = preferences::read_preferences(db)?;
+                    let prefs = self.settings(db, preferences::read_preferences)?;
                     Ok(BrowserApplyResult::with_result(
                         inner.session.revision,
                         serde_json::json!({ "preferences": prefs }),
@@ -360,7 +360,7 @@ impl BrowserService {
                     }
                 }
                 BrowserAction::NetworkRead => {
-                    let value = Self::network_read_locked(&inner, db)?;
+                    let value = self.network_read_locked(&inner, db)?;
                     Ok(BrowserApplyResult::with_result(
                         inner.session.revision,
                         value,

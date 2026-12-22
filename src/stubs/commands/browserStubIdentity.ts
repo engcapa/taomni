@@ -19,6 +19,7 @@ import {
   browserError,
   bumpRevision,
   ensureStubIdentityState,
+  ensureGroup, ensureBlankTab, selectStubScope,
   nextId,
   snapshotFor,
   type BrowserStubState,
@@ -231,13 +232,13 @@ export function identityActivateCommand(
   ensureStubIdentityState(state);
   const key = `${windowLabel}:${requestId}`;
   const cached = state.identityActivations?.[key];
-  if (cached) return clone(cached);
   const lease = state.leases[windowLabel];
   if (!lease) throw withRequest(browserError("STALE_OWNER", true, "lease"), requestId);
   const binding = state.identityBindings?.[windowLabel];
   if (!binding || binding.leaseId !== lease.leaseId || binding.mountId !== mountId) {
     throw withRequest(browserError("STALE_OWNER", true, "binding"), requestId);
   }
+  if (cached && cached.binding.leaseId === lease.leaseId && cached.binding.context.identityId === identityId) return clone(cached);
   let target: IdentitySummary;
   try {
     target = findIdentity(state, identityId);
@@ -250,15 +251,20 @@ export function identityActivateCommand(
   const same = binding.context.kind === "regular" && binding.context.identityId === identityId;
   let nextBinding = binding;
   if (!same) {
+    if (windowLabel !== "main") throw withRequest(browserError("POLICY_DENIED", false, "detached-identity-fixed"), requestId);
+    selectStubScope(state, identityId);
+    (state.windowIdentities ??= {})[windowLabel] = identityId;
+    const group = ensureGroup(state, windowLabel);
+    ensureBlankTab(state, windowLabel);
     const nextLeaseId = nextId(state, "lease");
-    state.leases[windowLabel] = { ...lease, leaseId: nextLeaseId };
+    state.leases[windowLabel] = { ...lease, groupId: group.id, leaseId: nextLeaseId };
     const generation = state.generation ?? "stub-generation";
     nextBinding = {
       mountId,
       leaseId: nextLeaseId,
       epoch: lease.epoch,
       windowLabel,
-      groupId: lease.groupId,
+      groupId: group.id,
       generation,
       context: {
         kind: "regular",

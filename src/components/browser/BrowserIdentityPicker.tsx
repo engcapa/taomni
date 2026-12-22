@@ -1,0 +1,63 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, UserRound } from "lucide-react";
+import { useT } from "../../lib/i18n";
+import { useBrowserStore } from "../../stores/browserStore";
+import { Modal } from "../ui/Modal";
+import { Button } from "../ui/Button";
+
+/** Ids come from the Core directory, never from an address or typed path. */
+export function BrowserIdentityPicker() {
+  const t=useT();
+  const directory=useBrowserStore(s=>s.identityDirectory);
+  const binding=useBrowserStore(s=>s.identityBinding);
+  const pending=useBrowserStore(s=>s.identitySwitch);
+  const active=directory?.identities.find(i=>i.id===binding?.context.identityId);
+  const [open,setOpen]=useState(false);
+  const [name,setName]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(false);
+  const button=useRef<HTMLButtonElement>(null);
+  const detached=binding?.windowLabel!=="main";
+  const close=()=>{setOpen(false);setName("");setError(false);button.current?.focus()};
+  useEffect(()=>{if(!binding)setOpen(false)},[binding]);
+  const run=async(fn:()=>Promise<boolean>,dismiss=false)=>{
+    if(busy||pending)return;
+    setError(false);setBusy(true);
+    try{
+      if(!await fn()){setError(true);return}
+      if(dismiss)close();else setName("");
+    }catch{setError(true)}finally{setBusy(false)}
+  };
+  const select=(id:string)=>void run(async()=>!!await useBrowserStore.getState().activateIdentity(id),true);
+  return <>
+    <button type="button" ref={button} className="browser-identity-chip" data-testid="browser-identity"
+      aria-haspopup="dialog" aria-expanded={open} disabled={!active||detached}
+      title={detached?t("browser.identityFixed"):t("browser.identities")}
+      aria-label={`${t("browser.identities")}: ${active?.name??t("browser.identityUnavailable")}`}
+      onClick={()=>{setOpen(true);setError(false)}}>
+      <UserRound size={16} aria-hidden="true"/><span>{active?.name??t("browser.identityUnavailable")}</span>
+    </button>
+    {open&&directory&&<Modal title={t("browser.identities")} testId="browser-identity-dialog"
+      initialFocus='[data-testid="browser-identity-current"]' onCancel={()=>{if(!busy)close()}}
+      footer={<Button data-testid="browser-identity-close" disabled={busy} onClick={close}>{t("browser.cancel")}</Button>}>
+      <div className="browser-dialog-form">
+        <p>{t("browser.identitySeparation")}</p>
+        {directory.identities.map(i=><Button key={i.id}
+          data-testid={i.id===active?.id?"browser-identity-current":"browser-identity-option"}
+          data-identity-name={i.name} aria-pressed={i.id===active?.id}
+          disabled={busy||i.state!=="active"} onClick={()=>select(i.id)}>
+          {i.id===active?.id&&<Check size={15} aria-hidden="true"/>}{i.name}
+          {i.state!=="active"&&` (${t("browser.identityDisabled")})`}
+        </Button>)}
+        <label className="browser-dialog-field"><span>{t("browser.identityName")}</span>
+          <input data-testid="browser-identity-name" maxLength={64} value={name} onChange={e=>setName(e.target.value)}/>
+        </label>
+        <Button data-testid="browser-identity-create" disabled={!name.trim()||busy} onClick={()=>void run(async()=>{
+          const result=await useBrowserStore.getState().applyIdentityAction({type:"create",name:name.trim()});
+          return result.accepted;
+        })}>{t("browser.identityCreate")}</Button>
+        {error&&<p role="alert" data-testid="browser-identity-error">{t("browser.identityFailed")}</p>}
+      </div>
+    </Modal>}
+  </>;
+}

@@ -198,7 +198,9 @@ describe("browser identity preview IPC stub", () => {
     });
     expect(activated.binding.context.identityId).toBe(work.id);
     expect(activated.binding.leaseId).not.toBe(mount.leaseId);
-    expect(activated.snapshot.group.id).toBe(mount.snapshot.group.id);
+    // P0 only rotated a lease around the same group. P3 must bind a different physical group.
+    expect(activated.snapshot.group.id).not.toBe(mount.snapshot.group.id);
+    expect(activated.snapshot.group.tabs.map(t=>t.id)).not.toEqual(mount.snapshot.group.tabs.map(t=>t.id));
     await expect(
       invokeBrowser("browser_snapshot", { leaseId: mount.leaseId, epoch: mount.epoch }),
     ).rejects.toMatchObject({ code: "STALE_OWNER" });
@@ -217,6 +219,12 @@ describe("browser identity preview IPC stub", () => {
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(loadState().leases.main.leaseId).toBe(activated.binding.leaseId);
+    const back = await invokeBrowser<typeof activated>("browser_identity_activate", {
+      requestId: "req-back", identityId: directory.defaultId, mountId: mount.binding.mountId,
+    });
+    expect(back.snapshot.group).toEqual(mount.snapshot.group);
+    expect(back.binding.leaseId).not.toBe(mount.leaseId);
+    expect(back.binding.leaseId).not.toBe(activated.binding.leaseId);
   });
 
   it("delivers identity-change revision only to bound windows", async () => {
