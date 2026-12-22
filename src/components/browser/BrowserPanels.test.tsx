@@ -259,6 +259,8 @@ describe("browser panels and dialogs", () => {
       task({ id: "public", fileName: "public.bin", transport: "managed-get" }),
     ] });
     render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(downloadRow("native.bin")).toHaveAttribute("data-transport", "engine-managed");
+    expect(downloadRow("public.bin")).toHaveAttribute("data-transport", "managed-get");
     expect(within(downloadRow("native.bin")).getByText(/Pause and resume are unavailable/)).toBeInTheDocument();
     expect(within(downloadRow("native.bin")).queryByTestId("browser-download-pause")).not.toBeInTheDocument();
     expect(within(downloadRow("public.bin")).queryByText(/Pause and resume are unavailable/)).not.toBeInTheDocument();

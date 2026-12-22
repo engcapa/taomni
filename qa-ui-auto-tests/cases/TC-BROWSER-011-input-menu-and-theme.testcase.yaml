@@ -262,7 +262,7 @@ steps:
 - screenshot: browser-r02-r07.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard:
@@ -336,8 +336,8 @@ verification:
     ui_standard:
     - UI-ZOOM-02
     - UI-I18N-04
-    requirement: The application theme cycles Light -> Dark -> Follow system with the root theme attributes following, so browser chrome stays
-      legible in both themes.
+    requirement: The application theme cycles Light -> Dark -> Follow system with the root theme attributes following, so the selected themes reach the browser shell.
+      Actual legibility remains in the independent visual checklist.
     actions:
     - 48
     - 49

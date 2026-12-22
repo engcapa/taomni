@@ -1,13 +1,13 @@
 id: TC-BROWSER-013
 title: Native browser downloads preserve backend identity, unknown-length/POST/one-time semantics, pause/resume ranges and
   login-page non-overwrite
-description: AC-R08 (native-only, Linux WebKitGTK). Runs anonymous public managed GET flows first (changing validator, slow
+description: AC-R08 conditional managed-intake contract (native-only, Linux WebKitGTK). Runs anonymous public managed GET flows first (changing validator, slow
   pause/resume, changed-validator full 200 restart, unknown-length indeterminate progress, user-requested HTML,
   cancel-at-choice), then an explicit whole-file retry of the retained changed-validator task, rejects login-redirect before
   offers, proves one-time URL and POST export use one engine-managed request, then logs in, downloads an authenticated
   artifact with one request and exact bytes/SHA-256, and expires the session so a redirect to the 200 login page is rejected
   without a task or overwrite. All assertions read the independent browser_site origin log and host disk; OS clicks and Save
-  dialogs are real. Browser stub evidence is never substituted and the native case is Linux WebKitGTK only.
+  dialogs are real. Browser stub evidence is never substituted and the native case is Linux WebKitGTK only. Current native callbacks cannot supply the required complete causal redirect facts, so the managed GET portion is a retained capability sentinel, not a presently supported positive run. Never issue a second GET to make it pass; TC-BROWSER-036 covers the actual conservative native path.
 modes:
 - native
 native_platforms:
@@ -48,6 +48,9 @@ steps:
     action: choose
     path: ${fixture.browser_site_download_dir}/changed.bin
 - click: '[data-testid="browser-downloads"]'
+- wait_for:
+    selector: '[data-testid="browser-download-task"][data-file-name="changed.bin"][data-transport="managed-get"]'
+    timeout_sec: 15
 - wait_for:
     selector: '[data-testid="browser-download-task"][data-state="restartRequired"]'
     timeout_sec: 30
@@ -229,6 +232,11 @@ steps:
 - save_download_path:
     action: choose
     path: ${fixture.browser_site_download_dir}/download.html
+- wait_for: '[data-testid="browser-download-risk-dialog"]'
+- assert_text:
+    selector: '[data-testid="browser-download-risk-dialog"]'
+    contains: download.html
+- click: '[data-testid="browser-download-risk-allow"]'
 - assert_browser_download:
     path: ${fixture.browser_site_download_dir}/download.html
     sha256: ${fixture.browser_site_download_html_sha256}
@@ -479,8 +487,38 @@ steps:
 - screenshot: browser-native-downloads.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
+  - id: V-06-qualified-transport
+    requirement: The changing-validator assertions are conditional on admission as a managed GET. A native-only response is not evidence
+      of range support and must not be promoted to make this case pass.
+    actions:
+    - 8
+    - 9
+    - 10
+    checkpoints:
+    - step: 11
+      expectation: The actual download row identifies this changed.bin task as managed GET, before inferring any resumability.
+    - step: 15
+      expectation: The independent origin independently observed the two requests expected only for the eligible path.
+    results:
+    - 11
+    - 15
+  - id: V-05-active-name
+    requirement: The chosen HTML filename goes through the named risk review before the original artifact and independent origin
+      assertions.
+    actions:
+    - 82
+    - 83
+    - 86
+    checkpoints:
+    - step: 85
+      expectation: The decision names download.html.
+    - step: 87
+      expectation: After explicit consent the saved bytes and size match the independent fixture.
+    results:
+    - 85
+    - 87
   - id: R1
     ui_standard:
     - UI-FBK-04
@@ -491,55 +529,55 @@ verification:
     actions:
     - 8
     - 9
-    - 17
-    - 20
+    - 18
     - 21
-    - 24
-    - 26
-    - 71
+    - 22
+    - 25
+    - 27
     - 72
-    - 81
+    - 73
     - 82
-    - 87
-    - 88
+    - 83
+    - 91
+    - 92
     checkpoints:
-    - step: 27
+    - step: 28
       expectation: The paused slow download resumes and completes with the fixture bytes and SHA-256.
-    - step: 32
-      expectation: Resume sends a Range request that the independent origin answers with 206.
     - step: 33
+      expectation: Resume sends a Range request that the independent origin answers with 206.
+    - step: 34
       expectation: The origin serves a 206 range response for the resumed transfer.
-    - step: 74
-      expectation: While the unknown-length transfer runs its progress indicator is indeterminate.
     - step: 75
-      expectation: An unknown-length running task renders no percent label.
+      expectation: While the unknown-length transfer runs its progress indicator is indeterminate.
     - step: 76
-      expectation: The unknown-length download completes with the exact fixture bytes and SHA-256.
+      expectation: An unknown-length running task renders no percent label.
     - step: 77
+      expectation: The unknown-length download completes with the exact fixture bytes and SHA-256.
+    - step: 78
       expectation: The unknown-length public download performs the native probe and managed replay requests.
-    - step: 83
+    - step: 87
       expectation: A user-requested HTML download completes with the exact HTML fixture bytes and SHA-256.
-    - step: 84
+    - step: 88
       expectation: The HTML public download performs the native probe and managed replay requests.
-    - step: 89
+    - step: 93
       expectation: Cancelling the save prompt writes no artifact at the would-be path.
-    - step: 90
+    - step: 94
       expectation: Cancelling the save prompt for a public path leaves only the native probe request and no managed replay.
-    - step: 91
+    - step: 95
       expectation: No further download request arrives after the cancelled offer.
     results:
-    - 27
-    - 32
+    - 28
     - 33
-    - 74
+    - 34
     - 75
     - 76
     - 77
-    - 83
-    - 84
-    - 89
-    - 90
-    - 91
+    - 78
+    - 87
+    - 88
+    - 93
+    - 94
+    - 95
   - id: R2
     ui_standard:
     - UI-FBK-04
@@ -551,89 +589,89 @@ verification:
     actions:
     - 8
     - 9
-    - 24
-    - 26
-    - 37
+    - 25
+    - 27
     - 38
-    - 41
-    - 43
-    - 52
-    - 56
-    - 62
+    - 39
+    - 42
+    - 44
+    - 53
+    - 57
     - 63
+    - 64
     checkpoints:
-    - step: 11
-      expectation: The changing-validator download reaches restartRequired instead of completing.
     - step: 12
-      expectation: The restart-required state explains that the download must restart.
+      expectation: The changing-validator download reaches restartRequired instead of completing.
     - step: 13
-      expectation: No artifact is written at the chosen target for the changed-validator download.
+      expectation: The restart-required state explains that the download must restart.
     - step: 14
-      expectation: The changing-validator public download performs exactly two origin requests (probe v1 then replay v2).
+      expectation: No artifact is written at the chosen target for the changed-validator download.
     - step: 15
-      expectation: The origin observes the validator change on the second request.
+      expectation: The changing-validator public download performs exactly two origin requests (probe v1 then replay v2).
     - step: 16
+      expectation: The origin observes the validator change on the second request.
+    - step: 17
       expectation: The task state label reads Restart.
-    - step: 30
+    - step: 31
       expectation: The normally resumed 206 row shows no restart hint.
-    - step: 32
+    - step: 33
       expectation: The normal slow resume sends a Range request answered with 206.
-    - step: 34
+    - step: 35
       expectation: The origin observed no validator change for the normal slow endpoint.
-    - step: 44
+    - step: 45
       expectation: The changed-validator slow resume completes with the v2 fixture bytes and SHA-256 after a full 200.
-    - step: 46
+    - step: 47
       expectation: The changed slow row shows the per-task restart hint after the full 200 re-download.
-    - step: 48
-      expectation: The resume sent the old v1 If-Range with a Range request and the origin answered with a full 200.
     - step: 49
-      expectation: The origin observed the validator change on the changed slow endpoint.
+      expectation: The resume sent the old v1 If-Range with a Range request and the origin answered with a full 200.
     - step: 50
-      expectation: The changed slow endpoint never served a 206 range response.
+      expectation: The origin observed the validator change on the changed slow endpoint.
     - step: 51
+      expectation: The changed slow endpoint never served a 206 range response.
+    - step: 52
       expectation: The changed slow endpoint used independent counters starting from v1 (probe v1, refresh v1, resume v2).
-    - step: 54
-      expectation: Before Retry the retained changed-validator row shows no restart hint.
     - step: 55
+      expectation: Before Retry the retained changed-validator row shows no restart hint.
+    - step: 56
       expectation: The old target remains absent before the explicit Retry.
-    - step: 58
-      expectation: The retried changed.bin row shows the per-task restart hint.
     - step: 59
-      expectation: The explicit whole-file retry completes with the v2 fixture bytes and SHA-256.
+      expectation: The retried changed.bin row shows the per-task restart hint.
     - step: 60
-      expectation: The changed-validator endpoint received the probe/replay and the explicit retry request (three total).
+      expectation: The explicit whole-file retry completes with the v2 fixture bytes and SHA-256.
     - step: 61
+      expectation: The changed-validator endpoint received the probe/replay and the explicit retry request (three total).
+    - step: 62
       expectation: The origin observed the validator change on the replay and on the explicit retry.
-    - step: 65
-      expectation: The restart hint on changed.bin remains after closing and reopening the downloads panel.
     - step: 66
-      expectation: The slow-changed row keeps its restart hint after reopening the panel.
+      expectation: The restart hint on changed.bin remains after closing and reopening the downloads panel.
     - step: 67
+      expectation: The slow-changed row keeps its restart hint after reopening the panel.
+    - step: 68
       expectation: The normal slow row still shows no restart hint after reopening the panel.
     results:
-    - 11
     - 12
     - 13
     - 14
     - 15
     - 16
-    - 30
-    - 32
-    - 34
-    - 44
-    - 46
-    - 48
+    - 17
+    - 31
+    - 33
+    - 35
+    - 45
+    - 47
     - 49
     - 50
     - 51
-    - 55
-    - 58
+    - 52
+    - 56
     - 59
     - 60
     - 61
-    - 65
+    - 62
     - 66
     - 67
+    - 68
   - id: R3
     ui_standard:
     - UI-FBK-03
@@ -642,119 +680,119 @@ verification:
     requirement: Login-redirect and expired-session downloads are rejected as login pages without a task or artifact overwrite,
       while valid authenticated downloads and one-time/POST sources use exactly one engine-managed request.
     actions:
-    - 95
-    - 97
+    - 99
+    - 101
+    - 114
+    - 115
+    - 122
+    - 123
+    - 129
+    - 130
+    - 131
+    - 132
+    - 146
+    - 148
+    checkpoints:
+    - step: 100
+      expectation: A login-redirect download surfaces the download-login-page notice.
+    - step: 104
+      expectation: The login-redirect rejection created no additional completed task (count stays five).
+    - step: 105
+      expectation: The login-redirect rejection created no restart-required task at all.
+    - step: 107
+      expectation: No artifact was written for the rejected login-redirect download.
+    - step: 108
+      expectation: The login-redirect source received exactly one request.
+    - step: 109
+      expectation: The rejected login-redirect target requested the login page once.
+    - step: 110
+      expectation: The origin observed the login redirect once.
+    - step: 111
+      expectation: No managed replay request followed the rejected login-redirect offer.
+    - step: 116
+      expectation: The one-time download completed with the fixture bytes and SHA-256.
+    - step: 117
+      expectation: The one-time download performed exactly one origin GET.
+    - step: 118
+      expectation: The origin consumed the one-time token once.
+    - step: 119
+      expectation: No second request followed the completed one-time download.
+    - step: 124
+      expectation: The POST export download completed with the fixture bytes and SHA-256.
+    - step: 125
+      expectation: The POST export performed exactly one POST request.
+    - step: 126
+      expectation: The POST export performed no GET replay request.
+    - step: 127
+      expectation: The origin served the POST export once.
+    - step: 128
+      expectation: No further export request arrived after completion.
+    - step: 133
+      expectation: The authenticated download completed with the authorized fixture bytes and SHA-256.
+    - step: 136
+      expectation: The authenticated download added one completed task (count becomes eight).
+    - step: 137
+      expectation: The completed row for auth-download.bin is present.
+    - step: 139
+      expectation: The origin saw exactly one authenticated request with a valid session cookie.
+    - step: 140
+      expectation: The origin served the authenticated download once.
+    - step: 141
+      expectation: No managed replay request followed the authenticated download.
+    - step: 147
+      expectation: The expired-session download surfaces the download-login-page notice.
+    - step: 151
+      expectation: The expired-session rejection created no additional completed task (count stays eight).
+    - step: 152
+      expectation: The expired-session rejection created no restart-required task at all.
+    - step: 154
+      expectation: The existing auth artifact remained intact after the login-page rejection.
+    - step: 155
+      expectation: No login page or replacement artifact was written for the expired session.
+    - step: 156
+      expectation: The authenticated request count stayed at one.
+    - step: 157
+      expectation: The expired-session request sent the stale cookie but was not authenticated.
+    - step: 158
+      expectation: The expired-session redirect requested the login page once.
+    - step: 159
+      expectation: The origin observed the auth-required redirect once.
+    - step: 160
+      expectation: No further auth download request followed the rejected expired-session offer.
+    results:
+    - 100
+    - 104
+    - 105
+    - 107
+    - 108
+    - 109
     - 110
     - 111
+    - 116
+    - 117
     - 118
     - 119
+    - 124
     - 125
     - 126
     - 127
     - 128
-    - 142
-    - 144
-    checkpoints:
-    - step: 96
-      expectation: A login-redirect download surfaces the download-login-page notice.
-    - step: 100
-      expectation: The login-redirect rejection created no additional completed task (count stays five).
-    - step: 101
-      expectation: The login-redirect rejection created no restart-required task at all.
-    - step: 103
-      expectation: No artifact was written for the rejected login-redirect download.
-    - step: 104
-      expectation: The login-redirect source received exactly one request.
-    - step: 105
-      expectation: The rejected login-redirect target requested the login page once.
-    - step: 106
-      expectation: The origin observed the login redirect once.
-    - step: 107
-      expectation: No managed replay request followed the rejected login-redirect offer.
-    - step: 112
-      expectation: The one-time download completed with the fixture bytes and SHA-256.
-    - step: 113
-      expectation: The one-time download performed exactly one origin GET.
-    - step: 114
-      expectation: The origin consumed the one-time token once.
-    - step: 115
-      expectation: No second request followed the completed one-time download.
-    - step: 120
-      expectation: The POST export download completed with the fixture bytes and SHA-256.
-    - step: 121
-      expectation: The POST export performed exactly one POST request.
-    - step: 122
-      expectation: The POST export performed no GET replay request.
-    - step: 123
-      expectation: The origin served the POST export once.
-    - step: 124
-      expectation: No further export request arrived after completion.
-    - step: 129
-      expectation: The authenticated download completed with the authorized fixture bytes and SHA-256.
-    - step: 132
-      expectation: The authenticated download added one completed task (count becomes eight).
-    - step: 133
-      expectation: The completed row for auth-download.bin is present.
-    - step: 135
-      expectation: The origin saw exactly one authenticated request with a valid session cookie.
-    - step: 136
-      expectation: The origin served the authenticated download once.
-    - step: 137
-      expectation: No managed replay request followed the authenticated download.
-    - step: 143
-      expectation: The expired-session download surfaces the download-login-page notice.
-    - step: 147
-      expectation: The expired-session rejection created no additional completed task (count stays eight).
-    - step: 148
-      expectation: The expired-session rejection created no restart-required task at all.
-    - step: 150
-      expectation: The existing auth artifact remained intact after the login-page rejection.
-    - step: 151
-      expectation: No login page or replacement artifact was written for the expired session.
-    - step: 152
-      expectation: The authenticated request count stayed at one.
-    - step: 153
-      expectation: The expired-session request sent the stale cookie but was not authenticated.
-    - step: 154
-      expectation: The expired-session redirect requested the login page once.
-    - step: 155
-      expectation: The origin observed the auth-required redirect once.
-    - step: 156
-      expectation: No further auth download request followed the rejected expired-session offer.
-    results:
-    - 96
-    - 100
-    - 101
-    - 103
-    - 104
-    - 105
-    - 106
-    - 107
-    - 112
-    - 113
-    - 114
-    - 115
-    - 120
-    - 121
-    - 122
-    - 123
-    - 124
-    - 129
-    - 132
     - 133
-    - 135
     - 136
     - 137
-    - 143
+    - 139
+    - 140
+    - 141
     - 147
-    - 148
-    - 150
     - 151
     - 152
-    - 153
     - 154
     - 155
     - 156
+    - 157
+    - 158
+    - 159
+    - 160
   visual:
   - check: Native download panel, notices and failure hints remain legible in both themes.
     method: manual

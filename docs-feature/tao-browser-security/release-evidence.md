@@ -9,6 +9,8 @@ Pin the actual final candidate SHA separately; never use a moving branch name.
 
 ## Traceability and acceptance
 
+See the [semantic review of the 18 pre-existing case contracts](qa-contract-review.md) for their decisive evidence, the deliberately conditional managed-download case, and the limits of browser-mode results. Static review is not execution.
+
 [cases.json](cases.json) lists **actual registered** cases by V-01–15, superseding
 the proposed numbers in the original plan. A case is a place to look, not proof
 of every observation. The offline index joins these cases to each of the

@@ -97,6 +97,7 @@ export function BrowserDownloadsPanel() {
             data-testid="browser-download-task"
             data-task-id={task.id}
             data-file-name={task.fileName}
+            data-transport={task.transport}
             data-state={task.state}
           >
             <div className="browser-download-head">

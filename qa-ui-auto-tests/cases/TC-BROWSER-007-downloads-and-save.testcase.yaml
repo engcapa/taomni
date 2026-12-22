@@ -1,6 +1,6 @@
 id: TC-BROWSER-007
 title: 'Browser downloads: offer, save prompt cancel, completed task state and artifact integrity'
-description: 'AC-07. Triggers the browser_site /download link from the controlled origin: cancelling the Save-as prompt creates no task and writes nothing; choosing a path creates a managed task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, stays visible after switching to Explorer and back, and is present as the only task. Browser mode asserts the task-state projection and the stub''s recorded SHA-256; native mode uses the same steps, the real OS save chooser and host-byte SHA-256 via assert_browser_download. Pause/resume, transfer cancellation, Range/416 and restart recovery remain unverified in this pass.'
+description: 'AC-07. Triggers the browser_site /download link from the controlled origin: cancelling the Save-as prompt creates no task and writes nothing; choosing a path creates a tracked task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, stays visible after switching to Explorer and back, and is present as the only task. Browser mode asserts the task-state projection and the stub''s recorded SHA-256; native mode uses the same steps, the real OS save chooser and host-byte SHA-256 via assert_browser_download. Pause/resume, transfer cancellation, Range/416 and restart recovery remain unverified in this pass.'
 modes:
 - browser
 - native
@@ -107,9 +107,79 @@ steps:
 - click: '[data-testid="browser-downloads"]'
 - assert_text: {selector: '[data-testid="browser-download-task"][data-state="completed"]', contains: download-qa.bin}
 - assert_no_runtime_errors: null
+- click: '[data-testid="browser-panel-close"]'
+- browser_site_click:
+    browser_selector: '[data-testid="browser-site-link-download"]'
+    native_page: /
+    native_target: download
+- save_download_path:
+    action: choose
+    path: ${fixture.file_open_root}/pending-owner-007.html
+- wait_for: '[data-testid="browser-download-risk-dialog"]'
+- assert_text:
+    selector: '[data-testid="browser-download-risk-dialog"]'
+    contains: pending-owner-007.html
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 40
+- assert_not_visible: '[data-testid="browser-download-risk-dialog"]'
+- assert_not_visible: '[data-testid="browser-overwrite-dialog"]'
+- wait_for: '[data-testid="browser-downloads-empty"]'
+- assert_browser_download:
+    path: ${fixture.file_open_root}/pending-owner-007.html
+    absent: true
+    timeout_sec: 4
+- switch_window:
+    selector: '[data-testid="browser-workspace"]'
+    timeout_sec: 40
+- assert_text:
+    selector: '[data-testid="browser-download-risk-dialog"]'
+    contains: pending-owner-007.html
+- click: '[data-testid="browser-overwrite-cancel"]'
+- assert_not_visible: '[data-testid="browser-download-risk-dialog"]'
+- assert_browser_download:
+    path: ${fixture.file_open_root}/pending-owner-007.html
+    absent: true
+    timeout_sec: 4
 verification:
-  review: pending
+  review: reviewed
   requirements:
+  - id: V-03-pending-owner
+    requirement: A real pending risk decision remains exclusively in its owner while another mounted window has neither the task
+      nor either decision; cancellation publishes no target.
+    actions:
+    - 49
+    - 50
+    - 51
+    - 54
+    - 59
+    - 61
+    checkpoints:
+    - step: 53
+      expectation: The owner is asked specifically about the new HTML target.
+    - step: 55
+      expectation: The second window has no risk decision.
+    - step: 56
+      expectation: The second window does not open an overwrite decision instead.
+    - step: 57
+      expectation: The second window still has no tasks.
+    - step: 58
+      expectation: No file exists before owner consent.
+    - step: 60
+      expectation: The same named decision is still present on returning to its owner.
+    - step: 62
+      expectation: Cancelling closes the owner decision.
+    - step: 63
+      expectation: The cancelled file is never published.
+    results:
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 62
+    - 63
   - id: V-03-owner-snapshot
     requirement: A separate mounted browser window sees no task filename, save path or pending prompt owned by the main window. The owner retains its completed task.
     ui_standard: [UI-FBK-04, UI-DLG-07]
@@ -145,7 +215,7 @@ verification:
     - UI-FBK-04
     - UI-PAT-09
     - UI-OTH-03
-    requirement: Choosing a save path creates one managed download task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, and stays visible after switching surfaces.
+    requirement: Choosing a save path creates one tracked download task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, and stays visible after switching surfaces.
     actions:
     - 16
     - 18

@@ -144,7 +144,7 @@ steps:
 - assert_not_visible: '[data-testid="browser-notices"]'
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard: [UI-PNL-03, UI-TIP-02]

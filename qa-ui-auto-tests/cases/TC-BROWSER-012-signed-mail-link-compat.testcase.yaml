@@ -75,7 +75,7 @@ steps:
 - screenshot: browser-signed-mail-link-routing.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard: [UI-MNU-01, UI-FOC-02]

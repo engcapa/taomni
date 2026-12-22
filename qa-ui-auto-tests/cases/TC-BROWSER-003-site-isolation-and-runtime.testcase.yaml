@@ -117,7 +117,7 @@ steps:
 - assert_site_requests: {path: /frame-report, count: 1, timeout_sec: 10}
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard: [UI-PAT-14]

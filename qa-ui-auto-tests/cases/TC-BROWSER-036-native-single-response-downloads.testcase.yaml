@@ -161,11 +161,40 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-download-task"]'
     equal: 4
+- assert_count:
+    selector: '[data-testid="browser-download-task"][data-state="completed"][data-transport="engine-managed"]'
+    equal: 4
 - screenshot: browser-single-response-downloads.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
+  - id: V-06-native-transport
+    requirement: The four unchanged single-response artifacts are classified as native captures, not host replay. A row label alone
+      is insufficient.
+    actions:
+    - 7
+    - 14
+    - 22
+    - 31
+    - 37
+    checkpoints:
+    - step: 11
+      expectation: The original public URL was requested only once.
+    - step: 19
+      expectation: The independent one-time log was consumed exactly once.
+    - step: 27
+      expectation: The POST source had zero GET replays.
+    - step: 35
+      expectation: The single authenticated request retained the fixture session.
+    - step: 41
+      expectation: All four completed rows record engine-managed original-response transport.
+    results:
+    - 11
+    - 19
+    - 27
+    - 35
+    - 41
   - id: R1
     ui_standard:
     - UI-DLG-07
@@ -227,9 +256,9 @@ verification:
       expectation: Four distinct completed tasks are visible.
     - step: 40
       expectation: No additional offer-created task exists.
-    - step: 42
+    - step: 43
       expectation: No runtime errors.
-    results: [33, 35, 36, 39, 40, 42]
+    results: [33, 35, 36, 39, 40, 43]
   visual:
   - check: Completed tasks are readable and the original save workflow remains clear.
     method: manual
