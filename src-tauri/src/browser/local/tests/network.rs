@@ -1,24 +1,12 @@
 //! Migrated strict-proxy network behavior and transport quota/redirect tests.
 use super::{Fixture, OWNER, TestServer, body_text, http_ok, net_url, raw_response};
+use crate::browser::local::protocol;
 use crate::browser::local::transport::{MAX_RESOURCE, Network};
-use crate::browser::local::{LocalOpened, protocol};
 use crate::proxy::ResolvedProxy;
 use base64::Engine;
 use std::net::TcpListener;
 use std::time::Duration;
 use tauri::http::{Request, StatusCode};
-
-/// Exercise the same one-document grant and token rotation as desktop consent;
-/// tests have no general allow-private policy flag or special network client.
-fn grant_local(f: &Fixture, s: &LocalOpened, target: &str) -> LocalOpened {
-    let origin = url::Url::parse(target)
-        .unwrap()
-        .origin()
-        .ascii_serialization();
-    f.service
-        .set_development_origin(OWNER, &s.tab_id, &s.preview.token, Some(&origin))
-        .unwrap()
-}
 
 async fn get_net(url: &str, owner: &str) -> tauri::http::Response<Vec<u8>> {
     protocol::serve_async(
@@ -56,7 +44,7 @@ async fn proxy_transport_rewrites_html_and_remote_relative_css_without_browser_c
         ),
     );
     let session = fixture.open("network-rewrite", &path, true, true, "none", None);
-    let session = grant_local(&fixture, &session, &endpoint);
+    let session = fixture.grant_local(&session, &endpoint);
     let local = super::get(&session.preview.url, OWNER);
     assert_eq!(local.status(), StatusCode::OK);
     let body = body_text(&local);
@@ -167,7 +155,7 @@ async fn configured_proxy_failure_does_not_fall_back_to_reachable_direct_server(
     let fixture = Fixture::new();
     let path = fixture.html("index.html", "<p>hello</p>");
     let session = fixture.open("proxy-failure", &path, true, true, "custom", Some(proxy));
-    let session = grant_local(&fixture, &session, &target);
+    let session = fixture.grant_local(&session, &target);
     let response = get_net(&net_url(&session, &target), OWNER).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert!(body_text(&response).contains("selected proxy"));
@@ -234,7 +222,7 @@ async fn closing_token_cancels_inflight_network_read() {
     let fixture = Fixture::new();
     let path = fixture.html("index.html", "<p>hello</p>");
     let session = fixture.open("network-cancel", &path, true, true, "none", None);
-    let session = grant_local(&fixture, &session, &endpoint);
+    let session = fixture.grant_local(&session, &endpoint);
     let url = net_url(&session, &endpoint);
     let tab_id = session.tab_id.clone();
     let request = tokio::spawn(async move { get_net(&url, OWNER).await });
@@ -265,7 +253,7 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
         )
         .into_bytes()
     });
-    session = grant_local(&fixture, &session, &oversized.endpoint);
+    session = fixture.grant_local(&session, &oversized.endpoint);
     let response = get_net(
         &net_url(&session, &format!("{}/huge", oversized.endpoint)),
         OWNER,
@@ -289,7 +277,7 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
                 b"",
             )
         });
-        session = grant_local(&fixture, &session, &redirector.endpoint);
+        session = fixture.grant_local(&session, &redirector.endpoint);
         let request_url = format!("{}/start", redirector.endpoint);
         let response = get_net(&net_url(&session, &request_url), OWNER).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{label}");
@@ -304,7 +292,7 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
             http_ok("text/plain", b"redirected")
         }
     });
-    session = grant_local(&fixture, &session, &redirector.endpoint);
+    session = fixture.grant_local(&session, &redirector.endpoint);
     let response = get_net(
         &net_url(&session, &format!("{}/start", redirector.endpoint)),
         OWNER,
@@ -320,7 +308,7 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
     let loop_server = TestServer::spawn(6, |_, _| {
         raw_response("302 Found", &[("Location", "/loop")], b"")
     });
-    session = grant_local(&fixture, &session, &loop_server.endpoint);
+    session = fixture.grant_local(&session, &loop_server.endpoint);
     let response = get_net(
         &net_url(&session, &format!("{}/loop", loop_server.endpoint)),
         OWNER,
@@ -410,7 +398,7 @@ fn no_proxy_client_explicitly_disables_implicit_environment_routing() {
             let fixture = Fixture::new();
             let path = fixture.html("child.html", "<p>child</p>");
             let session = fixture.open("proxy-env-child", &path, true, true, "none", None);
-            let session = grant_local(&fixture, &session, &target);
+            let session = fixture.grant_local(&session, &target);
             let response = get_net(&net_url(&session, &target), OWNER).await;
             assert_eq!(response.status(), StatusCode::OK);
             assert_eq!(
@@ -471,13 +459,13 @@ fn no_proxy_client_explicitly_disables_implicit_environment_routing() {
 #[tokio::test]
 async fn local_scope_is_exact_revocable_and_never_needed_for_site_file_access() {
     let f = Fixture::new();
-    let path = f.html("grant.html", "<p>untouched</p>");
+    let path = f.write("grant.html", b"<p>untouched</p>");
     let s = f.open("dev-scope", &path, true, true, "none", None);
     let dest = "http://127.0.0.1:7141/";
     let denied = get_net(&net_url(&s, dest), OWNER).await;
     assert_eq!(denied.status(), StatusCode::FORBIDDEN);
     assert!(body_text(&denied).contains("no grant"));
-    let approved = grant_local(&f, &s, dest);
+    let approved = f.grant_local(&s, dest);
     assert_ne!(s.preview.token, approved.preview.token);
     assert_eq!(
         approved.preview.development_origin.as_deref(),
