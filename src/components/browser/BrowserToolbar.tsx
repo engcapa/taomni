@@ -292,7 +292,7 @@ export function BrowserToolbar({ tab }: BrowserToolbarProps) {
 
   return (
     <div className="browser-toolbar" data-testid="browser-toolbar" ref={toolbarRef}>
-      <BrowserIdentityPicker />
+      <BrowserIdentityPicker width={width} />
       {isWeb && (
         <div className="browser-toolbar-group">
           <IconButton

@@ -1,5 +1,43 @@
 # Each entry reaches a private desktop control through its product UI.
 dialogs:
+  - slug: browser-identity
+    title: The browser identity chooser returns keyboard focus to the original avatar
+    covers: [F-BROWSER-1]
+    fixtures: [reset_db]
+    modes: [browser, native]
+    tags: [browser, identity]
+    panel: browser-identity-dialog
+    heading: Browser identity
+    first: browser-identity-current
+    last: browser-identity-close
+    return_to: browser-identity
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-identity-contract
+      - click: '[data-testid="side-tab-browser"]'
+      - click: '[data-testid="browser-identity"]'
+  - slug: browser-retire-identity
+    title: A destructive identity impact review cancels before its parent chooser
+    covers: [F-BROWSER-1]
+    fixtures: [reset_db]
+    modes: [browser, native]
+    tags: [browser, identity]
+    role: alertdialog
+    panel: browser-manage-review
+    heading: "Disable identity: QA review"
+    first: browser-manage-cancel
+    last: browser-manage-confirm
+    return_to: browser-manage-disable
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-retire-contract
+      - click: '[data-testid="side-tab-browser"]'
+      - click: '[data-testid="browser-identity"]'
+      - fill: {selector: '[data-testid="browser-identity-name"]', value: QA review}
+      - click: '[data-testid="browser-identity-create"]'
+      - click: '[data-testid="browser-identity-management"] summary'
+      - select_option: {selector: '[data-testid="browser-manage-target"]', label: QA review}
+      - click: '[data-testid="browser-manage-disable"]'
   - slug: terminal-links
     title: Terminal links dialog keeps keyboard focus and returns to the original PTY
     covers: [F1.2]

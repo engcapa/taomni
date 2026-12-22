@@ -81,7 +81,14 @@ describe("BrowserDetachedWindow", () => {
     expect(screen.getByTestId("window-controls")).toBeInTheDocument();
     expect(screen.getByTestId("browser-reattach")).toBeInTheDocument();
     expect(screen.queryByTestId("browser-move-group")).toBeNull();
-    expect(document.title).toBe("Taomni / Browser");
+    await waitFor(()=>expect(document.title).toBe("Taomni / Browser · Default"));
+    expect(screen.getByTestId("browser-detached-title")).toHaveTextContent("Taomni / Browser · Default");
+    fireEvent.click(screen.getByTestId("browser-identity"));await screen.findByTestId("browser-identity-dialog");
+    expect(screen.getByTestId("browser-identity-current")).toHaveTextContent("Default");
+    expect(screen.queryByTestId("browser-identity-create")).toBeNull();
+    expect(screen.queryByTestId("browser-identity-option")).toBeNull();
+    fireEvent.click(screen.getByTestId("browser-identity-close"));
+
     // The strip lives inside the detached window itself (not portaled out).
     expect(within(screen.getByTestId("browser-window")).getByTestId("browser-tab-strip")).toBeInTheDocument();
     expect(storedGroups()["browser-win-1"]?.tabs).toHaveLength(1);

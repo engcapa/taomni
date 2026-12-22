@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserWorkspace } from "./BrowserWorkspace";
@@ -164,6 +165,22 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     await waitFor(()=>expect(option).toBeDisabled());fireEvent.click(screen.getByTestId("browser-manage-enable"));await waitFor(()=>expect(option).toBeEnabled());
     fireEvent.click(screen.getByTestId("browser-manage-delete"));fireEvent.click(await screen.findByTestId("browser-manage-confirm"));
     await waitFor(()=>expect(screen.queryByTestId("browser-identity-option")).not.toBeInTheDocument());expect(screen.getByTestId("browser-identity-current")).toHaveTextContent("Default");
+  });
+
+  it("uses the avatar keyboard entry, ignores composition, switches a focused option and cancels only the inner review",async()=>{
+    const {host}=renderWorkspace();await ready(host);const u=userEvent.setup();
+    const trigger=screen.getByTestId("browser-identity");await waitFor(()=>expect(trigger).toBeEnabled());
+    trigger.focus();await u.keyboard(" ");const current=await screen.findByTestId("browser-identity-current");expect(current).toHaveFocus();
+    await u.type(screen.getByTestId("browser-identity-name"),"Keyboard Work");await u.click(screen.getByTestId("browser-identity-create"));
+    const opt=await screen.findByTestId("browser-identity-option");current.focus();await u.keyboard("{ArrowDown}");expect(opt).toHaveFocus();
+    const ignored=new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true,isComposing:true});expect(opt.dispatchEvent(ignored)).toBe(false);expect(screen.getByTestId("browser-identity-dialog")).toBeVisible();
+    await u.keyboard("{Escape}");expect(trigger).toHaveFocus();
+    await u.keyboard("{Enter}");await u.keyboard("{ArrowDown}{Enter}");await waitFor(()=>expect(trigger).toHaveAccessibleName(/Keyboard Work/));
+    await u.click(trigger);await u.click(screen.getByTestId("browser-identity-management").querySelector("summary")!);
+    const id=useBrowserStore.getState().identityDirectory!.identities.find(x=>x.name==="Keyboard Work")!.id;
+    await u.selectOptions(screen.getByTestId("browser-manage-target"),id);const disable=screen.getByTestId("browser-manage-disable");await u.click(disable);
+    await screen.findByTestId("browser-manage-review");expect(screen.getByTestId("browser-manage-cancel")).toHaveFocus();
+    await u.keyboard("{Escape}");expect(screen.queryByTestId("browser-manage-review")).toBeNull();expect(screen.getByTestId("browser-identity-dialog")).toBeVisible();expect(disable).toHaveFocus();
   });
 
   it("creates an identity from the toolbar and switches back to the same original tab group", async () => {

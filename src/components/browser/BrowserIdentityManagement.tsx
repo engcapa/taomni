@@ -1,3 +1,4 @@
+import {Modal} from "../ui/Modal";
 import { useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { browserIdentityCleanup, browserIdentityImpact, type IdentityAction, type IdentityDirectorySnapshot, type IdentityImpact } from "../../lib/ipc/browserIdentity";
@@ -14,7 +15,7 @@ export function IdentityManagement({ directory }: { directory: IdentityDirectory
   const [name,setName]=useState(""), [color,setColor]=useState(""), [avatar,setAvatar]=useState("");
   const [review,setReview]=useState<{impact:IdentityImpact;op:Operation;revision:number;id:string}|null>(null);
   const [busy,setBusy]=useState(false), [error,setError]=useState(false);
-  const cancel=useRef<HTMLButtonElement>(null), first=useRef<HTMLSelectElement>(null);
+  const opener=useRef<HTMLElement|null>(null), first=useRef<HTMLSelectElement>(null);
   const run=async(fn:()=>Promise<void>)=>{
     if(busy)return;
     setBusy(true);setError(false);
@@ -25,28 +26,29 @@ export function IdentityManagement({ directory }: { directory: IdentityDirectory
     if(!res.accepted)throw Error("conflict");
   };
   const choose=(value:string)=>{setId(value);setReview(null);setError(false);const e=directory.identities.find(x=>x.id===value);setName(e?.name??"");setColor(e?.color??"");setAvatar(e?.avatarRef??"")};
-  const prepare=(op:Operation)=>void run(async()=>{const impact=await browserIdentityImpact(id,op);setReview({impact,op,revision:directory.revision,id});requestAnimationFrame(()=>cancel.current?.focus())});
-  const quit=()=>{setReview(null);first.current?.focus()};
+  const prepare=(op:Operation,source:HTMLElement)=>{opener.current=source;void run(async()=>{const impact=await browserIdentityImpact(id,op);setReview({impact,op,revision:directory.revision,id});});};
+  const quit=()=>{setReview(null);requestAnimationFrame(()=>{if(!opener.current?.isConnected)first.current?.focus()})};
   return <details data-testid="browser-identity-management"><summary>{t("browser.identityManage")}</summary>
     <label className="browser-dialog-field"><span>{t("browser.identitySelect")}</span><select ref={first} disabled={busy||!!review} data-testid="browser-manage-target" value={id} onChange={e=>choose(e.target.value)}>
       <option value="">{t("browser.identitySelect")}</option>{directory.identities.map(e=><option value={e.id} key={e.id}>{e.name}</option>)}</select></label>
-    {entry&&!review&&<>
+    {entry&&<div hidden={!!review}>
       <label className="browser-dialog-field"><span>{t("browser.identityEditName")}</span><input data-testid="browser-manage-name" value={name} maxLength={64} onChange={e=>setName(e.target.value)}/></label>
       <label className="browser-dialog-field"><span>{t("browser.identityColor")}</span><select data-testid="browser-manage-color" value={color} onChange={e=>setColor(e.target.value)}><option value="">{t("browser.identityNone")}</option>{["blue","green","purple","orange"].map(x=><option key={x} value={x}>{t(`browser.identityColor_${x}` as "browser.identityColor_blue")}</option>)}</select></label>
       <label className="browser-dialog-field"><span>{t("browser.identityAvatar")}</span><select data-testid="browser-manage-avatar" value={avatar} onChange={e=>setAvatar(e.target.value)}><option value="">{t("browser.identityNone")}</option>{["person","work","home"].map(x=><option key={x} value={x}>{t(`browser.identityAvatar_${x}` as "browser.identityAvatar_person")}</option>)}</select></label>
       <Button disabled={busy||!name.trim()} data-testid="browser-manage-save" onClick={()=>void run(()=>apply({type:"edit",identityId:id,name:name.trim(),avatarRef:avatar,color}))}>{t("browser.identitySave")}</Button>
       <Button disabled={busy||entry.isDefault||entry.state!=="active"} data-testid="browser-manage-default" onClick={()=>void run(()=>apply({type:"setDefault",identityId:id}))}>{t("browser.identityMakeDefault")}</Button>
-      {entry.state==="active"?<Button disabled={busy} data-testid="browser-manage-disable" onClick={()=>prepare("disable")}>{t("browser.identityDisable")}</Button>:<Button disabled={busy} data-testid="browser-manage-enable" onClick={()=>void run(()=>apply({type:"enable",identityId:id}))}>{t("browser.identityEnable")}</Button>}
-      <Button disabled={busy} data-testid="browser-manage-delete" onClick={()=>prepare("delete")}>{t("browser.identityDelete")}</Button>
-    </>}
-    {review&&<section role="alertdialog" aria-labelledby="browser-impact-title" data-testid="browser-manage-review">
-      <h3 id="browser-impact-title">{t(review.op==="delete"?"browser.identityDelete":"browser.identityDisable")}: {entry?.name}</h3>
+      {entry.state==="active"?<Button disabled={busy} data-testid="browser-manage-disable" onClick={e=>prepare("disable",e.currentTarget)}>{t("browser.identityDisable")}</Button>:<Button disabled={busy} data-testid="browser-manage-enable" onClick={()=>void run(()=>apply({type:"enable",identityId:id}))}>{t("browser.identityEnable")}</Button>}
+      <Button disabled={busy} data-testid="browser-manage-delete" onClick={e=>prepare("delete",e.currentTarget)}>{t("browser.identityDelete")}</Button>
+    </div>}
+    {review&&<Modal role="alertdialog" testId="browser-manage-review" title={t(review.op==="delete"?"browser.identityDelete":"browser.identityDisable")+": "+entry?.name}
+        initialFocus='[data-testid="browser-manage-cancel"]' returnFocus={opener.current} onCancel={()=>{if(!busy)quit()}} footer={<>
+      <button type="button" data-testid="browser-manage-cancel" disabled={busy} onClick={quit}>{t("browser.cancel")}</button>
+      <Button data-testid="browser-manage-confirm" disabled={busy||!review.impact.canCommit||directory.revision!==review.revision} onClick={()=>void run(async()=>{try{await apply({type:review.op,identityId:review.id},review.impact.token,review.revision)}finally{quit()}})}>{t("browser.identityConfirm")}</Button>
+      </>}>
       <p>{t("browser.identityImpactSummary",{windows:review.impact.windows,tabs:review.impact.tabs,drafts:review.impact.addressDrafts,local:review.impact.localDocuments,downloads:review.impact.unfinishedDownloads,guarded:review.impact.guardedPages,rules:review.impact.rules})}</p>
       <p>{t(review.op==="delete"?"browser.identityDeleteEffect":"browser.identityDisableEffect")}</p>
       {(!review.impact.canCommit||review.revision!==directory.revision)&&<p role="status">{t("browser.identityResolveFirst")}</p>}
-      <button ref={cancel} type="button" data-testid="browser-manage-cancel" disabled={busy} onClick={quit}>{t("browser.cancel")}</button>
-      <Button data-testid="browser-manage-confirm" disabled={busy||!review.impact.canCommit||directory.revision!==review.revision} onClick={()=>void run(async()=>{try{await apply({type:review.op,identityId:review.id},review.impact.token,review.revision)}finally{quit()}})}>{t("browser.identityConfirm")}</Button>
-    </section>}
+    </Modal>}
     {directory.cleanupPending?.map(key=><Button key={key} data-testid="browser-manage-cleanup" disabled={busy} onClick={()=>void run(async()=>{await browserIdentityCleanup(key);await useBrowserStore.getState().refreshIdentityList()})}>{t("browser.identityRetryCleanup")}</Button>)}
     {error&&<p role="alert" data-testid="browser-manage-error">{t("browser.identityImpactError")}</p>}
   </details>

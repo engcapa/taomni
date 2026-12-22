@@ -36,6 +36,8 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
   const isMac = platform === "macos";
   const route = detectBrowserRoute();
   const isPrivate=useBrowserStore(s=>s.identityBinding?.context.kind==="private");
+  const identityName=useBrowserStore(s=>s.identityDirectory?.identities.find(x=>s.identityBinding?.context.kind==="regular"&&x.id===s.identityBinding.context.identityId)?.name);
+  const title=isPrivate?t("browser.privateLabel"):identityName?t("browser.detachedWindowTitle")+" · "+identityName:t("browser.detachedWindowTitle");
   const [review,setReview]=useState<PrivateCloseReview|null>(null);
   const [privateError,setPrivateError]=useState(false);
   const requestClose=async()=>{
@@ -57,13 +59,12 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
 
   useEffect(() => {
     const previous = document.title;
-    const title=isPrivate?t("browser.privateLabel"):t("browser.detachedWindowTitle");
     document.title = title;
-    if(isPrivate && isTauriRuntime()) void getCurrentWindow().setTitle(title).catch(()=>undefined);
+    if(isTauriRuntime()) void getCurrentWindow().setTitle(title).catch(()=>undefined);
     return () => {
       document.title = previous;
     };
-  }, [t,isPrivate]);
+  }, [title]);
 
   // R02/R05: Core holds a system close request for a mounted browser window
   // until the shell freezes the batch and resolves dirty local documents plus
@@ -165,7 +166,7 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
           onMouseDown={startWindowDrag}
         >
           <span className="browser-detached-title" data-testid="browser-detached-title">
-            {t(isPrivate ? "browser.privateLabel" : "browser.detachedWindowTitle")}
+            {title}
           </span>
           <span className="browser-detached-titlebar-spacer" />
           <WindowControls onClose={closeWindow} />
