@@ -119,7 +119,10 @@
 }
 .browser-address-shell[data-invalid="true"] { border-color: var(--taomni-danger-border); }
 
-.browser-address-icon { color: var(--taomni-text-muted); flex: 0 0 auto; display: inline-flex; }
+.browser-site-button { flex: 0 0 auto; padding-inline: 4px; min-width: 28px; }
+.browser-site-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; }
+.browser-site-details dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 420px) { .browser-site-details { grid-template-columns: minmax(0, 1fr); } }
 .browser-address-input {
   flex: 1 1 auto;
   min-width: 0;

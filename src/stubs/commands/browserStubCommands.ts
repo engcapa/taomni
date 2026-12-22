@@ -340,6 +340,13 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_site_info": {
+      const s=loadState(),l=validateLease(s,String(args.leaseId),Number(args.epoch)),f=findTab(s,String(args.tabId));
+      if(!f||f.label!==l.label||f.group.activeTabId!==f.tab.id||f.tab.navId!==Number(args.navId)) throw browserError("STALE_OWNER",true,"site-navigation");
+      const tab=f.tab; const u=tab.committedUrl?new URL(tab.committedUrl):null;
+      const state=tab.kind==="local"?"local":tab.error?.code==="TLS_FAILED"?"tls-rejected":tab.pendingUrl||tab.phase==="loading"?"pending":tab.phase==="ready"&&u?.protocol==="https:"?"https":tab.phase==="ready"&&u?.protocol==="http:"?"http":"unavailable";
+      return {tabId:tab.id,navId:tab.navId,origin:state==="https"||state==="http"?u?.origin:null,state,certificate:{status:state==="https"?"not-exposed":state==="tls-rejected"?"rejected":"not-applicable",subject:null,issuer:null},routeState:"unavailable",egress:null,private:false} as T;
+    }
     case "browser_module_grants": {
       if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"main-only");
       const slot="taomni.browser.preview.module-grants.v1";

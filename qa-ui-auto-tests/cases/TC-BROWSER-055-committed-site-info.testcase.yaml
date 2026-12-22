@@ -1,0 +1,51 @@
+id: TC-BROWSER-055
+title: Inspect the committed origin without disclosing path or query
+description: AC-02/04/13/14. Open the site's actual host information from the address bar, distinguish native facts from unavailable data, and return focus to the same window.
+modes: [browser, native]
+covers: [F-BROWSER-1]
+tags: [p0, browser, privacy]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-DLG-07, UI-FBK-04]
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-055
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/a?site-fixture=55'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: 'Page A'}
+- click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-site-origin"]', name: data-origin, equals: '${fixture.browser_site_origin}'}
+- wait_for: '[data-testid="browser-site-connection"]'
+- wait_for: '[data-testid="browser-site-certificate"]'
+- wait_for: '[data-testid="browser-site-route"]'
+- click: '[data-testid="browser-site-close"]'
+- assert_not_visible: '[data-testid="browser-site-dialog"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The active tab reports its origin only, never its full path, query or a typed destination. Closing the read-only surface leaves the original tab intact.
+    ui_standard: [UI-DLG-07, UI-FBK-04]
+    actions: [3, 5, 6, 8, 14]
+    checkpoints:
+    - {step: 7, expectation: The controlled page is committed before inspection.}
+    - {step: 9, expectation: The inspector opened in the original window.}
+    - {step: 10, expectation: The rendered string is exactly the fixture origin and contains neither path nor query.}
+    - {step: 11, expectation: Connection state has an independent field.}
+    - {step: 12, expectation: Certificate evidence has an independent field.}
+    - {step: 13, expectation: Effective route is distinct from certificate or address.}
+    - {step: 15, expectation: Closing returns to the browser.}
+    - {step: 16, expectation: No runtime errors occurred.}
+    results: [7, 9, 10, 11, 12, 13, 15, 16]
+  visual:
+  - check: At compact width long internationalized hosts wrap, the site button remains keyboard reachable, and Escape returns focus without exposing a stale site panel.
+    method: manual
+    reason: Native overlay ordering and keyboard focus need real platforms.
+  native:
+  - check: Using only controlled local fixtures, compare cleartext HTTP, a valid test HTTPS chain and a rejected certificate. On GTK and WK compare the issuer with the runtime chain when provided; unsupported runtimes must say unavailable. Type another address without committing it and observe that the panel does not attribute the old page to the typed destination. Switch identities while a query is in flight and verify that the stale result cannot appear in the new window. No certificate exception, host bridge or new network connection is added by inspection.
+    method: manual
+    reason: Real native trust objects, certificate rejection and the actual route cannot be attested by the renderer preview. The fixture must use a run-owned trust environment; do not alter system-wide trust.

@@ -46,6 +46,7 @@ pub mod session_tab_support;
 pub mod session_tabs;
 pub mod session_transfer;
 pub mod session_window;
+pub(crate) mod site;
 pub mod store;
 pub mod transfer_merge;
 pub mod transfer_ops;

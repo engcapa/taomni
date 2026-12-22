@@ -18,6 +18,7 @@
 //!   (macOS 14+ per-store proxy configuration), otherwise the adapter fails
 //!   closed and reports an explicit limitation.
 
+mod certificate;
 mod delegates;
 mod downloads;
 mod environment;
@@ -380,8 +381,12 @@ impl PlatformDriver {
     }
 
     pub fn accept_engine_download(&self, transfer_id: &str) -> Result<(), BrowserError> {
-        let app=self.inner.app().ok_or_else(||BrowserError::unavailable("engine-unavailable"))?;
-        let id=transfer_id.to_owned(); dispatch_main(&app, move || downloads::engine_accept(&id))
+        let app = self
+            .inner
+            .app()
+            .ok_or_else(|| BrowserError::unavailable("engine-unavailable"))?;
+        let id = transfer_id.to_owned();
+        dispatch_main(&app, move || downloads::engine_accept(&id))
     }
 
     pub fn engine_download_status(

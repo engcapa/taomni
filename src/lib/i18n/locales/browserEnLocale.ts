@@ -4,6 +4,7 @@
  */
 export const browserEn = {
   browser: {
+    site: {"title": "Site information", "close": "Close", "source": "Committed origin", "connection": "Connection", "certificate": "Certificate", "subject": "Issued to", "issuer": "Issuer", "route": "Effective route", "local": "Local document, not a website", "pending": "Navigating; no committed source to display", "https": "HTTPS document", "http": "HTTP, not encrypted", "rejected": "The engine rejected the TLS connection", "unavailable": "Unavailable for this document", "verified": "Verified by the native engine", "mixed": "Contains insecure content", "notExposed": "Certificate details are not exposed by this engine", "notApplicable": "Not applicable", "direct": "Direct connection", "app": "Application proxy", "custom": "Identity proxy", "blocked": "Blocked", "routePending": "Route change pending", "retry": "Retry", "reading": "Reading the active document…"},
     identityCopyTitle: "Copy from the current identity (optional)",
     identityCopy_search: "Search settings",
     identityCopy_proxy: "Proxy settings",

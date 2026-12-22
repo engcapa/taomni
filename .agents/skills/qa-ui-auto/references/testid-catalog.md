@@ -268,6 +268,14 @@
 - `[data-testid="browser-private-new"]` — interactive — F-BROWSER-1.browser-private-new
 - `[data-testid="browser-private-cleanup-retry"]` — interactive — F-BROWSER-1.browser-private-cleanup-retry
 - `[data-testid="browser-private-close-dialog"]` — display — F-BROWSER-1.browser-private-close-dialog
+- `[data-testid="browser-site-info"]` — interactive — F-BROWSER-1.browser-site-info
+- `[data-testid="browser-site-dialog"]` — display — F-BROWSER-1.browser-site-dialog
+- `[data-testid="browser-site-origin"]` — display — F-BROWSER-1.browser-site-origin
+- `[data-testid="browser-site-connection"]` — display — F-BROWSER-1.browser-site-connection
+- `[data-testid="browser-site-certificate"]` — display — F-BROWSER-1.browser-site-certificate
+- `[data-testid="browser-site-route"]` — display — F-BROWSER-1.browser-site-route
+- `[data-testid="browser-site-retry"]` — interactive — F-BROWSER-1.browser-site-retry
+- `[data-testid="browser-site-close"]` — interactive — F-BROWSER-1.browser-site-close
 - `[data-testid="browser-module-permissions"]` — interactive — F-BROWSER-1.browser-module-permissions
 - `[data-testid="browser-module-grant-list"]` — display — F-BROWSER-1.browser-module-grant-list
 - `[data-testid="browser-module-grant-row"]` — display — F-BROWSER-1.browser-module-grant-row

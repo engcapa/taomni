@@ -5,6 +5,7 @@ import type { BrowserLocaleShape } from "./browserEnLocale";
 
 export const browserZhCN: BrowserLocaleShape = {
   browser: {
+    site: {"title": "站点信息", "close": "关闭", "source": "已提交的来源", "connection": "连接", "certificate": "证书", "subject": "颁发给", "issuer": "颁发者", "route": "实际出口", "local": "本地文档，不是网站", "pending": "正在导航，尚无可展示的已提交来源", "https": "HTTPS 页面", "http": "HTTP，未加密", "rejected": "引擎已拒绝 TLS 连接", "unavailable": "此文档的信息不可用", "verified": "已由原生引擎验证", "mixed": "含未加密内容", "notExposed": "此引擎未提供证书详情", "notApplicable": "不适用", "direct": "直连", "app": "应用代理", "custom": "身份代理", "blocked": "已阻止", "routePending": "正在切换出口", "retry": "重试", "reading": "正在读取当前文档…"},
     identityCopyTitle: "从当前身份复制（可选）",
     identityCopy_search: "搜索设置",
     identityCopy_proxy: "代理配置",

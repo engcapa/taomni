@@ -11,6 +11,7 @@
 //! script, and never falls back to direct egress when an explicit proxy route
 //! cannot be established.
 
+mod certificate;
 mod cookies;
 mod leave_probe;
 mod site_ops;

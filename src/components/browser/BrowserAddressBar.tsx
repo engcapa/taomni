@@ -1,5 +1,6 @@
+import { BrowserSiteInfo } from "./BrowserSiteInfo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark as BookmarkIcon, Globe, History as HistoryIcon, Search, ShieldAlert } from "lucide-react";
+import { Bookmark as BookmarkIcon, History as HistoryIcon, Search, ShieldAlert } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import {
   classifyAddressInput,
@@ -311,9 +312,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
 
   return (
     <div className="browser-address-shell" data-invalid={showError || undefined}>
-      <span className="browser-address-icon" aria-hidden="true">
-        {isInsecureHttp(displayValue) && !focused ? <ShieldAlert size={15} /> : <Globe size={15} />}
-      </span>
+      <BrowserSiteInfo tab={tab}/>
       <input
         ref={inputRef}
         className="browser-address-input"

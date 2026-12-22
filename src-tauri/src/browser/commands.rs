@@ -203,6 +203,26 @@ pub async fn browser_open(
     .await
 }
 
+/// Inspect only the foreground tab held by the real shell, on the live lease.
+#[tauri::command]
+pub async fn browser_site_info(
+    app: AppHandle,
+    window: WebviewWindow,
+    lease_id: String,
+    epoch: u64,
+    tab_id: String,
+    nav_id: u64,
+) -> Result<super::site::SiteInfo, BrowserError> {
+    let caller = trusted_shell(&app, &window)?;
+    run(app, move |_app, state| {
+        let rt = &state.core.browser;
+        rt.sync_generation();
+        rt.service_for(&caller)?
+            .site_info(&caller, &lease_id, epoch, &tab_id, nav_id)
+    })
+    .await
+}
+
 /// App-exit preflight entry point (review S03). Unlike `browser_apply` this
 /// does not require a browser lease: the main window may be on Explorer while
 /// hidden browser groups and detached windows still hold edits/pages.
@@ -603,6 +623,7 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_decision_resolve"
             | "browser_open"
             | "browser_apply"
+            | "browser_site_info"
             | "browser_exit_prepare"
             | "browser_exit_commit"
             | "browser_exit_cancel"
@@ -643,6 +664,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         identity_ipc::browser_decision_resolve,
         browser_open,
         browser_apply,
+        browser_site_info,
         browser_exit_prepare,
         browser_exit_commit,
         browser_exit_cancel,

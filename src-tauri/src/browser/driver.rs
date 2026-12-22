@@ -467,6 +467,22 @@ impl Driver {
         }
     }
 
+    pub(crate) fn certificate_facts(
+        &self,
+        tab: &str,
+        epoch: u64,
+        url: &str,
+    ) -> Option<crate::browser::site::CertificateFacts> {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            self.inner.certificate_facts(tab, epoch, url)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            let _ = (tab, epoch, url);
+            None
+        }
+    }
     pub(crate) fn download_driver_id(&self) -> u64 {
         self.inner.download_driver_id()
     }
