@@ -8,6 +8,7 @@
 //! transport; scripts are sandboxed with CSP and a nonce bridge. The bridge
 //! message protocol (`taomni-html-preview`) and the `html-*` semantics are
 //! unchanged from the previous viewer implementation.
+mod associated;
 pub(crate) mod document;
 pub(crate) mod grant;
 pub(crate) mod protocol;
@@ -33,6 +34,7 @@ pub(crate) struct PreviewContext {
     pub nonce: String,
     pub allow_network: bool,
     pub allow_scripts: bool,
+    pub(super) associated: Option<(std::sync::Arc<associated::Associated>, String)>,
     url_root: String,
 }
 
@@ -44,6 +46,7 @@ impl PreviewContext {
             nonce: nonce.to_string(),
             allow_network,
             allow_scripts,
+            associated: None,
             url_root,
         }
     }

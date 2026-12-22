@@ -84,6 +84,12 @@ steps:
     contains: Network requests blocked
 - assert_text:
     selector: '[data-testid="html-network-banner"]'
+    contains: this document and its declared local assets
+- assert_text:
+    selector: '[data-testid="html-network-banner"]'
+    contains: Complete WebView network isolation is not verified
+- assert_text:
+    selector: '[data-testid="html-network-banner"]'
     contains: Page scripts are disabled
 - click: '[data-testid="html-console-toggle"]'
 - assert_text:

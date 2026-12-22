@@ -213,6 +213,8 @@ describe("LocalHtmlPane preview and layout", () => {
     expect(screen.getByTestId("html-network-allow")).toBeEnabled();
     expect(screen.queryByTestId("html-network-proxy")).toBeNull();
     expect(screen.getByTestId("html-network-banner")).toHaveTextContent("Network requests blocked");
+    expect(screen.getByTestId("html-network-banner")).toHaveTextContent("its declared local assets");
+    expect(screen.getByTestId("html-network-banner")).toHaveTextContent("Complete WebView network isolation is not verified");
     expect(screen.getByTestId("html-network-banner")).toHaveTextContent("Scripts run in an isolated sandbox");
     fireEvent.load(frame);
     await waitFor(() => expect(screen.getByTestId("html-preview")).toHaveAttribute("data-loaded", "true"));

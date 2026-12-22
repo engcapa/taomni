@@ -29,6 +29,7 @@ pub(crate) struct LocalSession {
     pub document_generation: u64,
     pub entry_path: PathBuf,
     pub entry_name: String,
+    pub associated: Arc<super::associated::Associated>,
     pub entry_display: String,
     pub entry_identity: FileIdentity,
     pub root: Arc<SessionRoot>,

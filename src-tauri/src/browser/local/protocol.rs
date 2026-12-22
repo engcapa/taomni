@@ -82,7 +82,9 @@ pub(crate) async fn serve_async(
         // in-flight request. No successful bytes or upstream error details
         // may escape after the grant has been revoked or moved.
         let reason = match &result {
-            Err(reason) if reason == "permission: HTML session was closed" => "permission: HTML session was closed",
+            Err(reason) if reason == "permission: HTML session was closed" => {
+                "permission: HTML session was closed"
+            }
             _ => "permission: Preview authorization expired",
         };
         return error_response(StatusCode::FORBIDDEN, reason);
@@ -153,13 +155,17 @@ fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec
     if relative.starts_with("_net/") {
         return Err("permission: Network resources require asynchronous transport".into());
     }
-    let ctx = session.context();
+    let mut ctx = session.context();
     let entry = relative == session.entry_name.as_str();
     let mut file = match session.root.as_ref() {
         SessionRoot::Directory(root) => {
             // The pinned root directory is traversed segment-by-segment with
             // no-follow opens, so a renamed root or swapped leaf symlink is
             // still resolved against the pinned inode, never a new path.
+            if !entry && !session.associated.allows(relative) {
+                return Err("permission: This file is not a declared preview asset".into());
+            }
+            ctx.associated = Some((session.associated.clone(), relative.to_owned()));
             root.open(relative)?
         }
         SessionRoot::SingleFile { path, name } => {
@@ -216,6 +222,9 @@ fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec
     } else {
         bytes
     };
+    if super::session::lookup_token(&session.token).is_none() {
+        return Err("permission: Expired preview token".into());
+    }
     Ok(success_response(
         body,
         if html {

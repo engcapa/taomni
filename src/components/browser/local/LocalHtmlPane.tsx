@@ -538,6 +538,7 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
           {allowNetwork && (
             <span data-testid="html-network-proxy" data-proxy-mode={proxyMode}> · {proxyLabel}</span>
           )}
+          <span> · {t(temporary ? "html.readSingle" : "html.readAssociated")}</span>
           <span className="html-script-policy"> · {allowScripts ? t("html.scriptsOn") : t("html.scriptsOff")}</span>
         </span>
         <span className="fv-spacer" />
