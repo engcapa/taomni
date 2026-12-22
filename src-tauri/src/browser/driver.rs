@@ -698,6 +698,10 @@ impl Driver {
 
     /// Actual engine version string, e.g. `WebKitGTK 2.52.6`.
     #[allow(dead_code)]
+    pub(crate) fn security_observations(&self)->super::security_report::Observed{
+        #[cfg(target_os="linux")]{self.inner.security_observations()}
+        #[cfg(not(target_os="linux"))]{Default::default()}
+    }
     pub fn engine_version(&self) -> String {
         self.inner.engine_version()
     }

@@ -79,7 +79,9 @@ pub(super) fn build_view(
         .build();
     if let Some(settings) = webkit2gtk::WebViewExt::settings(&web_view) {
         configure_settings(&settings);
-    }
+        let disabled=!settings.enables_webrtc();inner.security.view_rtc(disabled);
+        if !disabled{return Err(BrowserError::unavailable("webrtc-transport-unverified"))}
+    }else{return Err(BrowserError::unavailable("view-settings-unverified"))}
 
     let zoom = decide::clamp_zoom(spec.zoom)?;
     let mut initial_runtime = ViewRuntime::new(&spec.window_label, zoom, spec.view_epoch);

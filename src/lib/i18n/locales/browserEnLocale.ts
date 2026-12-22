@@ -1,3 +1,4 @@
+import {securityLabels} from "./browserEnSecurity";
 import {browserLinks,protocolLabels} from "./browserEnLinks";
 /**
  * English browser, local-HTML, settings and link-menu strings.
@@ -572,7 +573,7 @@ export const browserEn = {
     loading: "Loading…",
     working: "Working…",
   },
-  browserSettings: {
+  browserSettings: {security:securityLabels,
     intro: "Choose how web links open, the search engine, the browser network route and local HTML behaviour.",
     linkTargetTitle: "Open web links in",
     linkTargetHint: "Applies to ordinary http(s) links in the workspace, documents, terminal, notes and settings. Explicit “open in system browser” actions and external authorizations keep their own path.",

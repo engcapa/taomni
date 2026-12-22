@@ -1,0 +1,97 @@
+//! Runtime observations for the current physical browser context. Unknown
+//! means no evidence: merely being linked to a web engine, blocking device
+//! capture, or selecting a proxy never proves a process or transport policy.
+use super::service::BrowserService;
+use serde::Serialize;
+#[derive(Default, Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Observed {
+    pub process_sandbox: Option<bool>,
+    pub tracking_prevention: Option<bool>,
+    pub third_party_cookies: Option<&'static str>,
+    pub web_rtc_disabled: Option<bool>,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Report {
+    pub platform: &'static str,
+    pub engine: Option<String>,
+    pub engine_version: Option<String>,
+    pub observations: Observed,
+    pub safe_browsing: &'static str,
+    pub system_permissions: &'static str,
+    pub isolated: Option<bool>,
+    pub route_state: &'static str,
+    pub route_mode: Option<&'static str>,
+    pub routes: Vec<String>,
+    pub download_kinds: Vec<String>,
+    pub limitations: Vec<super::model::CapabilityLimitation>,
+}
+fn version(s: &str) -> Option<String> {
+    for prefix in ["WebView2 ", "WebKitGTK "] {
+        if let Some(v) = s.strip_prefix(prefix) {
+            let n = v.trim();
+            if n.len() <= 64
+                && n.split('.').count() >= 2
+                && n.split('.')
+                    .all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()))
+            {
+                return Some(n.into());
+            }
+        }
+    }
+    None
+}
+impl BrowserService {
+    pub(crate) fn security_report(&self) -> Report {
+        let i = self.lock();
+        let driver = i.driver.as_ref();
+        let caps = driver.map(|d| d.caps());
+        let engine = caps.as_ref().and_then(|c| {
+            (!c.engine.is_empty() && c.engine != "unattached").then(|| c.engine.clone())
+        });
+        let (route_state, route_mode) = match &i.route {
+            super::service::RouteState::Ready(r) => ("ready", Some(r.mode.as_str())),
+            super::service::RouteState::Pending => ("pending", None),
+            super::service::RouteState::Failed(_) => ("blocked", None),
+            _ => ("unknown", None),
+        };
+        Report {
+            route_state,
+            route_mode,
+            platform: std::env::consts::OS,
+            engine_version: engine.as_deref().and_then(version),
+            engine,
+            observations: driver
+                .map(|d| d.security_observations())
+                .unwrap_or_default(),
+            safe_browsing: "system-unverified",
+            system_permissions: "system-managed",
+            isolated: caps.as_ref().map(|c| c.isolated),
+            routes: caps.as_ref().map(|c| c.routes.clone()).unwrap_or_default(),
+            download_kinds: caps
+                .as_ref()
+                .map(|c| c.download_kinds.clone())
+                .unwrap_or_default(),
+            limitations: caps.map(|c| c.limitations).unwrap_or_default(),
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_measured_runtime_versions_are_named() {
+        assert_eq!(version("WebKitGTK 2.52.1").as_deref(), Some("2.52.1"));
+        assert_eq!(version("WebView2 131.0.2.3").as_deref(), Some("131.0.2.3"));
+        for s in [
+            "unattached",
+            "WKWebView (macOS 14.2)",
+            "WebKitGTK unknown",
+            "WebView2 1..2",
+        ] {
+            assert!(version(s).is_none())
+        }
+        assert!(Observed::default().web_rtc_disabled.is_none())
+    }
+}

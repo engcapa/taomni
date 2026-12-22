@@ -7,11 +7,11 @@
  * overwrite a newer edit, and a revision conflict re-reads the server value
  * and re-applies only the requested change once before reporting failure.
  */
+import {resetBrowserPreferences,changedSections} from "./defaults";
 import { create } from "zustand";
 import {
   browserPreferencesRead,
   browserPreferencesWrite,
-  defaultBrowserPreferences,
   type BrowserPreferences,
 } from "../../../lib/ipc/browser";
 import { requestLeaveConfirmation } from "../../../lib/browser/closeCoordinator";
@@ -233,7 +233,7 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
   },
 
   resetDefaults: () => get().save(
-    (preferences) => ({ ...defaultBrowserPreferences(), revision: preferences.revision }),
+    resetBrowserPreferences,
     { label: "reset" },
   ),
 
@@ -242,5 +242,5 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
 
 /** Compare two fresh browser preferences for reset-default checks. */
 export function isDefaultPreferences(preferences: BrowserPreferences): boolean {
-  return samePreferences(preferences, { ...defaultBrowserPreferences(), revision: preferences.revision });
+  return changedSections(preferences).sections===0;
 }

@@ -226,6 +226,16 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-search-id="browser-about"]` — display — F-BROWSER-1.browser-security-search-about
+- `[data-search-id="browser-downloads"]` — display — F-BROWSER-1.browser-security-search-downloads
+- `[data-testid="browser-settings-category"]` — display — F-BROWSER-1.browser-settings-category
+- `[data-testid="browser-settings-identities"]` — display — F-BROWSER-1.browser-settings-identities
+- `[data-testid="browser-settings-identity-name"]` — interactive — F-BROWSER-1.browser-settings-identity-name
+- `[data-testid="browser-settings-identity-create"]` — interactive — F-BROWSER-1.browser-settings-identity-create
+- `[data-testid="browser-settings-show-completed"]` — interactive — F-BROWSER-1.browser-settings-show-completed
+- `[data-testid="browser-security-report"]` — display — F-BROWSER-1.browser-security-report
+- `[data-testid="browser-security-refresh"]` — interactive — F-BROWSER-1.browser-security-refresh
+- `[data-testid="browser-security-fact"]` — display — F-BROWSER-1.browser-security-fact
 - `[data-testid="browser-protocol-application"]` — display — F-BROWSER-1.browser-protocol-application
 - `[data-testid="browser-protocol-details"]` — interactive — F-BROWSER-1.browser-protocol-details
 - `[data-testid="browser-protocol-target"]` — display — F-BROWSER-1.browser-protocol-target

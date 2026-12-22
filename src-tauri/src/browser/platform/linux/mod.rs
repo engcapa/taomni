@@ -16,6 +16,7 @@ mod cookies;
 mod leave_probe;
 mod site_ops;
 mod state;
+mod security;
 mod view;
 mod window_ops;
 
@@ -64,6 +65,7 @@ pub(super) struct PlatformInner {
     /// `Some(detail)` when persistent cookie storage could not be configured;
     /// `caps` reports `persistent_sites: false` + a limitation instead of
     /// claiming persistent logins.
+    security:Arc<security::Proofs>,
     cookie_limitation: Mutex<Option<&'static str>>,
     pub layouts: Mutex<HashMap<String, WindowLayout>>,
     /// `WebView` raw pointer -> `tab_id`, used to attribute `download-started`
@@ -239,6 +241,7 @@ impl PlatformDriver {
                 app: Mutex::new(None),
                 sink: RwLock::new(None),
                 route: Mutex::new(RouteRuntime::default()),
+                security:Default::default(),
                 cookie_limitation: Mutex::new(None),
                 layouts: Mutex::new(HashMap::new()),
                 view_keys: Mutex::new(HashMap::new()),
@@ -291,6 +294,7 @@ impl PlatformDriver {
     }
 
     #[allow(dead_code)]
+    pub(crate) fn security_observations(&self)->crate::browser::security_report::Observed{self.inner.security.snapshot()}
     pub fn engine_version(&self) -> String {
         self.inner.engine.clone()
     }

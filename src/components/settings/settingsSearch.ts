@@ -192,6 +192,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
       "搜索引擎", "搜索", "搜索模板", "自定义搜索",
     ],
   },
+  {id:"browser-identities",titleKeys:["browserSettings.security.identities"],terms:["identity","identity rules","domain rules","startup","身份","路由规则","域名规则","恢复启动"]},
   {
     id: "browser-network",
     titleKeys: ["browserSettings.networkTitle"],
@@ -208,6 +209,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
       "浏览数据", "历史", "清空数据", "清除历史", "网站数据", "缓存", "下载记录", "恢复列表",
     ],
   },
+  {id:"browser-downloads",titleKeys:["browserSettings.security.downloads"],terms:["show completed downloads","finished downloads","已完成下载","下载记录"]},
   {
     id: "browser-local-html",
     titleKeys: ["browserSettings.localHtmlTitle"],
@@ -216,6 +218,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
       "本地 HTML", "本地文件", "沙盒", "脚本", "代理", "迁移",
     ],
   },
+  {id:"browser-about",titleKeys:["browserSettings.security.about"],terms:["browser engine","process sandbox","tracking prevention","third-party cookies","webrtc","safe browsing","浏览器引擎","网页沙箱","浏览保护","跟踪防护","第三方 Cookie","引擎版本"]},
   {
     id: "mobile-service",
     titleKeys: ["mobileSettings.title", "mobileSettings.allowOpenSessions", "mobileSettings.allowScreenCapture", "mobileSettings.hostsTitle", "mobileSettings.allowAllHosts", "feishuSettings.title"],
@@ -347,7 +350,7 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   {
     id: "browser",
     titleKey: "settings.groupBrowser",
-    entryIds: ["browser-links", "browser-search", "browser-network", "browser-data", "browser-local-html"],
+    entryIds: ["browser-links", "browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"],
   },
   {
     id: "ai",

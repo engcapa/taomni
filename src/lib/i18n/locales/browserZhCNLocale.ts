@@ -1,3 +1,4 @@
+import {securityLabels} from "./browserZhCNSecurity";
 import {browserLinks,protocolLabels} from "./browserZhCNLinks";
 /**
  * Simplified Chinese browser resources. Mirrors `browserEnLocale.ts`.
@@ -573,7 +574,7 @@ export const browserZhCN: BrowserLocaleShape = {
     loading: "加载中…",
     working: "处理中…",
   },
-  browserSettings: {
+  browserSettings: {security:securityLabels,
     intro: "选择网页链接打开方式、搜索引擎、浏览器网络路由与本地 HTML 行为。",
     linkTargetTitle: "网页链接打开方式",
     linkTargetHint: "适用于工作区、文档、终端、便笺和设置中的普通 http(s) 链接。显式「在系统浏览器打开」和外部授权流程保持各自路径。",

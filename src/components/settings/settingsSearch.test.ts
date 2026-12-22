@@ -33,11 +33,11 @@ describe("settingsSearch groups", () => {
   });
 
   it("maps every Browser settings entry into the browser group in render order", () => {
-    for (const id of ["browser-links", "browser-search", "browser-network", "browser-data", "browser-local-html"]) {
+    for (const id of ["browser-links", "browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"]) {
       expect(groupIdForEntry(id)).toBe("browser");
     }
     const group = SETTINGS_GROUPS.find((candidate) => candidate.id === "browser");
-    expect(group?.entryIds).toEqual(["browser-links", "browser-search", "browser-network", "browser-data", "browser-local-html"]);
+    expect(group?.entryIds).toEqual(["browser-links", "browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"]);
     expect(SETTINGS_GROUPS.map((candidate) => candidate.id)).toEqual([
       "general", "code", "database", "terminal", "security", "backup", "network", "browser", "ai",
     ]);

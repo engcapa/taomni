@@ -459,6 +459,13 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       }
       return (state.popupSites ?? []) as T;
     }
+    case "browser_settings_scope":{
+       if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"settings-owner");
+       const s=loadState(),identity=s.currentIdentity??s.defaultIdentityId,generation=s.generation,expected=s.showCompleted??true;
+       const c=args.change as {identity:string;generation:string;expected:boolean;showCompleted:boolean}|undefined;
+       if(c){if(c.identity!==identity||c.generation!==generation||c.expected!==expected||typeof c.showCompleted!=="boolean")throw browserError("STALE_OWNER",true,"settings-identity");s.showCompleted=c.showCompleted;saveState(s)}
+       return {identity,generation,showCompleted:s.showCompleted??true,security:{routeState:"unknown",routeMode:null,platform:"preview",engine:null,engineVersion:null,observations:{},safeBrowsing:"system-unverified",systemPermissions:"system-managed",isolated:null,routes:[],downloadKinds:[],limitations:[]}} as T;
+    }
     case "browser_preferences_read": {
       const state = loadState();
       return publicPrefs(state.preferences) as T;

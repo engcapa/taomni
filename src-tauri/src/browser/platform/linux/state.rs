@@ -589,6 +589,8 @@ pub(super) fn ensure_context(inner: &Arc<PlatformInner>) -> Result<(), BrowserEr
         apply_proxy_to_manager(&manager, proxy_url.as_deref());
         manager.set_tls_errors_policy(TLSErrorsPolicy::Fail);
         let context = WebContext::with_website_data_manager(&manager);
+        context.set_sandbox_enabled(true);
+        inner.security.context(&context,&manager);
         context.set_automation_allowed(false);
         context.set_spell_checking_enabled(false);
         super::view::connect_download_handler(&context, inner);
@@ -681,7 +683,7 @@ pub(super) fn start_site_clear_on_main(
 pub(super) fn drop_context_if_idle(inner: &Arc<PlatformInner>) -> bool {
     with_state(inner.id, |state| {
         if state.views.is_empty() {
-            state.context = None;
+            state.context = None;inner.security.clear();
             true
         } else {
             false
