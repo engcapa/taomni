@@ -11,6 +11,9 @@ impl BrowserService {
         inner: &mut Inner,
         clean_exit: bool,
     ) -> Result<SaveWorkingOutcome, BrowserError> {
+        if self.paths.private_browser() {
+            return Ok(SaveWorkingOutcome::Saved);
+        }
         let Some(history) = inner.history.as_mut() else {
             return Err(BrowserError::storage("history-unavailable"));
         };

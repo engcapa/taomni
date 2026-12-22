@@ -89,6 +89,7 @@ export function createBrowserIdentityActions({ get, set }: IdentityBridge): Brow
       set({leaseId:b.leaseId,epoch:b.epoch,groupId:b.groupId,identityBinding:b,snapshot:activation.snapshot,revision:activation.snapshot.revision,find:null,panel:null,notices:[],bookmarkDialog:null,clearDialogOpen:false,pendingRestoreDismissed:activation.snapshot.pendingRestore?.promptDismissed??false,identitySwitch:null,identityError:null});
     },
     async refreshIdentityList() {
+      if(get().identityBinding?.context.kind==="private")return null;
       const directory = await browserIdentityList();
       const latest = get();
       if (directory.revision < latest.identityRevision) return latest.identityDirectory;

@@ -147,6 +147,9 @@ impl DownloadManager {
     /// blocks task persistence; a corrupt log is quarantined and reported via
     /// tracing while the service starts empty.
     pub fn restore(&self) -> Result<(), BrowserError> {
+        if self.inner.paths.private_browser() {
+            return Ok(());
+        }
         restore::restore(&self.inner)
     }
 

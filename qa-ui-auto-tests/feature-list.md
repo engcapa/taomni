@@ -21630,6 +21630,24 @@ controls:
   - id: browser-identity-current
     selector: '[data-testid="browser-identity-current"]'
     kind: interactive
+  - id: browser-private-new
+    selector: '[data-testid="browser-private-new"]'
+    kind: interactive
+  - id: browser-private-badge
+    selector: '[data-testid="browser-private-badge"]'
+    kind: display
+  - id: browser-private-end
+    selector: '[data-testid="browser-private-end"]'
+    kind: interactive
+  - id: browser-private-stay
+    selector: '[data-testid="browser-private-stay"]'
+    kind: interactive
+  - id: browser-private-close-impact
+    selector: '[data-testid="browser-private-close-impact"]'
+    kind: display
+  - id: browser-private-unavailable
+    selector: '[data-testid="browser-private-unavailable"]'
+    kind: display
   - id: browser-identity-option
     selector: '[data-testid="browser-identity-option"]'
     kind: interactive

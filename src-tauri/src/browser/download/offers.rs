@@ -359,6 +359,19 @@ impl DownloadManager {
             });
         };
         let resolved = publish::resolve_target(path)?;
+        // App-private scratch is disposable. Never place a user-selected
+        // completed artifact under it, including from an ordinary identity.
+        let scratch = self
+            .inner
+            .paths
+            .data
+            .join("browser")
+            .join("private-sessions");
+        if resolved.target.starts_with(&scratch)
+            || std::fs::canonicalize(&scratch).is_ok_and(|root| resolved.target.starts_with(root))
+        {
+            return Err(BrowserError::policy_denied("temporary-output-directory"));
+        }
         let managed = self.inner.paths.data.join("browser");
         let managed = managed.canonicalize().unwrap_or(managed);
         if resolved.canonical_parent.starts_with(managed) {

@@ -11,6 +11,16 @@ import { resetBrowserStubTimersForTests } from "../../stubs/commands/browser";
 import { BROWSER_QA_SCENARIO_KEY } from "../../lib/browser/stubPage";
 import { resetBrowserOfferPromptsForTests } from "./BrowserDialogs";
 
+
+vi.mock("../../lib/ipc/browserIdentity", async (original) => {
+  const actual = await original<typeof import("../../lib/ipc/browserIdentity")>();
+  return {...actual,
+    browserIdentityList: async () => (await import("../../stubs/commands/browser")).invokeBrowser("browser_identity_list", {}),
+    listenBrowserIdentityChanges: async (fn:(e:{revision:number})=>void) =>
+      (await import("../../stubs/tauri-event")).listen<{revision:number}>(actual.BROWSER_IDENTITY_CHANGE_EVENT,e=>fn(e.payload)),
+  };
+});
+
 vi.mock("../../lib/ipc/files", () => ({ selectSaveFilePath: vi.fn(async () => null) }));
 
 vi.mock("./local/LocalHtmlPane", () => ({

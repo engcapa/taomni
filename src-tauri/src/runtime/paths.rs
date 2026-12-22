@@ -16,6 +16,13 @@ pub struct ProfilePaths {
 }
 
 impl ProfilePaths {
+    /// Core-only physical namespace. Arbitrary IDs, URLs and webview labels
+    /// cannot turn an ordinary identity into a private or remote principal.
+    pub(crate) fn private_browser(&self) -> bool {
+        self.browser_partition.as_ref().is_some_and(|p| {
+            p.parent() == Some(self.data.join("browser").join("private-sessions").as_path())
+        })
+    }
     pub(crate) fn desktop(app: &tauri::AppHandle) -> Result<Self, String> {
         let data = crate::resolved_app_data_dir(app)?;
         Ok(Self::new(

@@ -342,7 +342,10 @@ impl BrowserService {
             if inner.exiting {
                 return Err(BrowserError::unavailable("exiting"));
             }
-            self.ensure_identity_directory(&mut inner)?;
+            let private = self.paths.private_browser();
+            if !private {
+                self.ensure_identity_directory(&mut inner)?;
+            }
             let (lease, pending_target) = target_lease_or_create(
                 &mut inner,
                 caller,
@@ -350,38 +353,55 @@ impl BrowserService {
                 group_id_clean,
                 transfer_id_clean,
             )?;
-            let identity_id = {
-                let directory = inner
-                    .identity
-                    .directory
-                    .as_ref()
-                    .ok_or_else(|| BrowserError::storage("identity-directory"))?;
-                if let Some(id) = self.scoped_id() {
-                    if !directory.identities.iter().any(|i| i.id == id && i.state == super::identity::IdentityState::Active) {
-                        return Err(policy("identity-disabled"));
-                    }
-                    id.to_owned()
-                } else {
-                    inner
-                    .identity
-                    .binding_for(caller)
-                    .filter(|existing| {
-                        existing.lease_id == lease.lease_id
-                            && existing.group_id == lease.group_id
-                            && existing.mount_id == lease.mount_id
-                            && existing.context.kind == BrowserContextKind::Regular
-                            && existing.context.identity_id.as_ref().is_some_and(|id| {
-                                directory.identities.iter().any(|identity| {
-                                    identity.id == *id
-                                        && identity.state == super::identity::IdentityState::Active
-                                })
-                            })
-                    })
-                    .and_then(|existing| existing.context.identity_id.clone())
-                    .unwrap_or_else(|| directory.default_id.clone())
-                }
-            };
             let generation = inner.generation.clone();
+            let context = if private {
+                let id = self.scoped_id().ok_or_else(|| policy("private-context"))?;
+                if caller == MAIN_WINDOW || !self.owns_event_window(caller) {
+                    return Err(stale("private-window"));
+                }
+                BrowserContext {
+                    kind: super::identity::BrowserContextKind::Private,
+                    context_id: id.into(),
+                    generation: generation.clone(),
+                    identity_id: None,
+                }
+            } else {
+                let identity_id = {
+                    let directory = inner
+                        .identity
+                        .directory
+                        .as_ref()
+                        .ok_or_else(|| BrowserError::storage("identity-directory"))?;
+                    if let Some(id) = self.scoped_id() {
+                        if !directory.identities.iter().any(|i| {
+                            i.id == id && i.state == super::identity::IdentityState::Active
+                        }) {
+                            return Err(policy("identity-disabled"));
+                        }
+                        id.to_owned()
+                    } else {
+                        inner
+                            .identity
+                            .binding_for(caller)
+                            .filter(|existing| {
+                                existing.lease_id == lease.lease_id
+                                    && existing.group_id == lease.group_id
+                                    && existing.mount_id == lease.mount_id
+                                    && existing.context.kind == BrowserContextKind::Regular
+                                    && existing.context.identity_id.as_ref().is_some_and(|id| {
+                                        directory.identities.iter().any(|identity| {
+                                            identity.id == *id
+                                                && identity.state
+                                                    == super::identity::IdentityState::Active
+                                        })
+                                    })
+                            })
+                            .and_then(|existing| existing.context.identity_id.clone())
+                            .unwrap_or_else(|| directory.default_id.clone())
+                    }
+                };
+                BrowserContext::regular(identity_id, generation.clone())
+            };
             let binding = BrowserBinding {
                 mount_id: lease.mount_id.clone(),
                 lease_id: lease.lease_id.clone(),
@@ -389,7 +409,7 @@ impl BrowserService {
                 window_label: caller.to_string(),
                 group_id: lease.group_id.clone(),
                 generation: generation.clone(),
-                context: BrowserContext::regular(identity_id, generation),
+                context,
             };
             inner.identity.set_binding(binding.clone());
             if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {

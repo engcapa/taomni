@@ -361,6 +361,9 @@ impl Inner {
 
     /// Persist all tasks atomically under the caller's state lock.
     pub(crate) fn persist(&self, state: &ManagerState) -> Result<(), BrowserError> {
+        if self.paths.private_browser() {
+            return Ok(());
+        }
         if let Some(blocked) = self.journal_block_error() {
             return Err(blocked);
         }

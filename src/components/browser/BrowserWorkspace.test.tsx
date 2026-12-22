@@ -125,6 +125,14 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     document.body.innerHTML = "";
   });
 
+  it("explains that a preview cannot provide a private engine without opening a regular substitute",async()=>{
+    const {host}=renderWorkspace();await ready(host);
+    fireEvent.click(screen.getByTestId("browser-identity"));
+    fireEvent.click(await screen.findByTestId("browser-private-new"));
+    expect(await screen.findByTestId("browser-private-unavailable")).toHaveTextContent(/isolated desktop browser engine/i);
+    expect(useBrowserStore.getState().identityBinding?.context.kind).toBe("regular");
+    expect(screen.queryByTestId("browser-private-badge")).toBeNull();
+  });
   it("starts a fresh workspace with a Core-provided ordinary identity chooser and safe cancel",async()=>{
     const {loadState,saveState}=await import("../../stubs/commands/browserStubState");const saved=loadState();saved.startupMode="chooseIdentity";saveState(saved);
     const {host}=renderWorkspace();await ready(host);await screen.findByTestId("browser-startup-dialog");expect(screen.getByTestId("browser-startup-option")).toHaveTextContent("Default");

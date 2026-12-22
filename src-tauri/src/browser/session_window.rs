@@ -276,7 +276,15 @@ impl BrowserService {
                     None,
                 );
             }
-            if exiting || closing {
+            if exiting || closing || self.paths.private_browser() {
+                if self.paths.private_browser() {
+                    if let Some(local) = local.as_ref() {
+                        let _ = local.close_window(label);
+                    }
+                    if let Some(driver) = driver.as_ref() {
+                        driver.destroy_window(label);
+                    }
+                }
                 inner.session.transfers.retain(|transfer| {
                     transfer.source_window != label && transfer.target_window != label
                 });
@@ -321,7 +329,7 @@ impl BrowserService {
             if let Some(driver) = driver.as_ref() {
                 driver.destroy_window(label);
             }
-            if label != MAIN_WINDOW && !exiting {
+            if label != MAIN_WINDOW && !exiting && !self.paths.private_browser() {
                 if let Some(download) = download.as_ref() {
                     let _ = download.transfer_owner(label, MAIN_WINDOW);
                 }

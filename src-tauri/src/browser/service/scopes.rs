@@ -6,10 +6,14 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 
 mod lifecycle;
+mod private;
+#[cfg(test)]
+mod private_tests;
 mod proxy_review;
 mod routing;
 mod startup;
 pub(crate) use lifecycle::IdentityImpact;
+pub(crate) use private::{PrivateEnd, PrivateReview};
 pub(crate) use routing::{RouteChoice, RouteNotice};
 type Owners = Arc<RwLock<HashMap<String, String>>>;
 pub(super) struct Scope {
@@ -35,6 +39,8 @@ impl BrowserService {
 
 #[derive(Default)]
 struct Registry {
+    private_id: Option<String>,
+    private_owner_guard: Option<std::fs::File>,
     routing: routing::RoutingState,
     lifecycle: lifecycle::LifecycleState,
     proxy_reviews: taomni_browser_routing::change_review::ReviewBook,
@@ -54,6 +60,12 @@ pub(crate) struct BrowserRuntime {
 
 impl BrowserRuntime {
     pub(crate) fn new(paths: ProfilePaths, generation: String) -> Self {
+        if private::sweep_abandoned(&paths).is_err() {
+            tracing::warn!(
+                detail = "private-cleanup-pending",
+                "Private browser cleanup could not be completed"
+            );
+        }
         Self {
             paths,
             registry: Mutex::new(Registry {
@@ -135,7 +147,7 @@ impl BrowserRuntime {
         })
     }
     pub(crate) fn forget_window(&self, label: &str) {
-        if is_detached_label(label) {
+        if is_detached_label(label) && !self.release_private_window(label) {
             self.owners
                 .write()
                 .unwrap_or_else(|e| e.into_inner())
@@ -228,6 +240,8 @@ impl BrowserRuntime {
                 .write()
                 .unwrap_or_else(|e| e.into_inner())
                 .clear();
+            reg.private_id = None;
+            reg.private_owner_guard = None;
             std::mem::take(&mut reg.services)
         };
         for service in old.into_values() {

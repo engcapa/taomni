@@ -1,0 +1,40 @@
+id: TC-BROWSER-051
+title: Browser preview does not mislabel an ordinary window as private
+description: AC-09/13. Explain the desktop-only privacy boundary while retaining the ordinary identity.
+covers: [F-BROWSER-1]
+tags: [p1, browser, private]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-private-new"]'
+- assert_visible: '[data-testid="browser-private-unavailable"]'
+- assert_not_visible: '[data-testid="browser-private-badge"]'
+- click: '[data-testid="browser-identity-close"]'
+- assert_visible: '[data-testid="browser-identity"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: No native storage guarantee or ordinary substitute appears in browser preview.
+    actions: [2, 4, 5, 8]
+    checkpoints:
+    - {step: 3, expectation: The ordinary preview opens.}
+    - {step: 6, expectation: The native engine requirement is explained.}
+    - {step: 7, expectation: No private-session badge is displayed.}
+    - {step: 9, expectation: The ordinary identity remains available.}
+    - {step: 10, expectation: No runtime errors.}
+    results: [3, 6, 7, 9, 10]
+  visual:
+  - check: The explanation remains visible at narrow width without clipping the close action.
+    method: manual
+    reason: Requires actual viewport review.
+  native:
+  - check: Use the separate TC-BROWSER-050 native case to compare the real desktop private environment with this preview-only explanation.
+    method: manual
+    reason: A renderer-only run cannot establish that a native website store is ephemeral.

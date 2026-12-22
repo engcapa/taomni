@@ -218,7 +218,13 @@ unsafe fn cf_flag(dict: *const c_void, key: &str) -> bool {
 /// (the 16-hex-character root directory id, repeated). Never derived from a
 /// URL or user input.
 pub(super) fn profile_identifier(inner: &PlatformInner) -> [u8; 16] {
-    identifier_from_profile_id(&profile_id(inner.paths.browser_partition.as_deref().unwrap_or(&inner.paths.data)))
+    identifier_from_profile_id(&profile_id(
+        inner
+            .paths
+            .browser_partition
+            .as_deref()
+            .unwrap_or(&inner.paths.data),
+    ))
 }
 
 pub(super) fn identifier_from_profile_id(id: &str) -> [u8; 16] {
@@ -320,7 +326,8 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
         .ok_or_else(|| BrowserError::unavailable("main-thread"))?;
     let (major, _, _) = os_version();
     let identifier = profile_identifier(inner);
-    let store = if major >= PROXY_ROUTES_MIN_MAJOR {
+    let persistent = major >= PROXY_ROUTES_MIN_MAJOR && !inner.paths.private_browser();
+    let store = if persistent {
         let uuid = NSUUID::from_bytes(identifier);
         unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&uuid, mtm) }
     } else {
@@ -331,8 +338,8 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
     apply_proxy_to_store(&store, route.proxy_url.as_deref())?;
     let info = StoreInfo {
         store,
-        persistent: major >= PROXY_ROUTES_MIN_MAJOR,
-        identifier: (major >= PROXY_ROUTES_MIN_MAJOR).then_some(identifier),
+        persistent,
+        identifier: persistent.then_some(identifier),
         proxy_applied: route.proxy_url,
         route_key: route.key,
     };
@@ -414,7 +421,7 @@ pub(super) fn clear_site_data(inner: &Arc<PlatformInner>) -> Result<(), BrowserE
         }
         let _ = state::store_remove(inner.id);
     }
-    if major >= PROXY_ROUTES_MIN_MAJOR && existing.is_some() {
+    if major >= PROXY_ROUTES_MIN_MAJOR && !inner.paths.private_browser() && existing.is_some() {
         let identifier = profile_identifier(inner);
         let uuid = NSUUID::from_bytes(identifier);
         let done = Arc::new(AtomicBool::new(false));

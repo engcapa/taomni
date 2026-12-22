@@ -195,3 +195,7 @@ export const browserIdentityDraft=(leaseId:string,epoch:number,tabId:string,pres
 export const browserDownloadDisplay=(leaseId:string,epoch:number,showCompleted?:boolean)=>invoke<boolean>("browser_identity_download_display",{leaseId,epoch,showCompleted});
 
 export const browserIdentityStartup=(leaseId:string,epoch:number,dismiss=false)=>invoke<"none"|"choose"|"blocked">("browser_identity_startup",{leaseId,epoch,dismiss});
+
+export interface PrivateCloseReview { pending: number; approved: boolean; token?: string | null }
+export const browserPrivateOpen = () => invoke<void>("browser_private_open");
+export const browserPrivateReview = (token?:string) => invoke<PrivateCloseReview>("browser_private_review",{token:token??null});

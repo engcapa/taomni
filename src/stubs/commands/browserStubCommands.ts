@@ -340,6 +340,11 @@ function snapshotCommand(args: Record<string, unknown>) {
 /** Entry point used by `stubs/tauri-core.ts` for `browser_*` and external opens. */
 export async function invokeBrowser<T = unknown>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   switch (command) {
+    case "browser_private_open":
+    case "browser_private_review":
+      // The browser renderer cannot provide an OS-private engine. Never present
+      // an ordinary same-origin preview as a private desktop browsing context.
+      throw browserError("UNSUPPORTED",false,"private-store-preview");
     case "browser_identity_startup":{
       if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"startup-main-only");
       const s=loadState(),l=validateLease(s,String(args.leaseId),Number(args.epoch));if(l.label!=="main")throw browserError("STALE_OWNER",true,"lease");

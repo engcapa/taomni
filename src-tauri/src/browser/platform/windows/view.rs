@@ -101,6 +101,7 @@ fn create_container(parent: HWND) -> Result<HWND, BrowserError> {
 fn create_controller(
     env: &ICoreWebView2Environment,
     container: HWND,
+    private: bool,
 ) -> Result<ICoreWebView2Controller, BrowserError> {
     // WebView2 requires COM apartment initialization on the UI thread.
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
@@ -116,8 +117,24 @@ fn create_controller(
         },
     ));
     unsafe {
-        env.CreateCoreWebView2Controller(container, &handler)
-            .map_err(|_| BrowserError::unavailable("view"))?;
+        if private {
+            use windows::core::Interface;
+            let env10: ICoreWebView2Environment10 = env
+                .cast()
+                .map_err(|_| BrowserError::unavailable("private-store"))?;
+            let opts = env10
+                .CreateCoreWebView2ControllerOptions()
+                .map_err(|_| BrowserError::unavailable("private-store"))?;
+            opts.SetProfileName(windows::core::w!("TaomniPrivate"))
+                .and_then(|_| opts.SetIsInPrivateModeEnabled(true))
+                .map_err(|_| BrowserError::unavailable("private-store"))?;
+            env10
+                .CreateCoreWebView2ControllerWithOptions(container, &opts, &handler)
+                .map_err(|_| BrowserError::unavailable("private-store"))?;
+        } else {
+            env.CreateCoreWebView2Controller(container, &handler)
+                .map_err(|_| BrowserError::unavailable("view"))?;
+        }
     }
     match webview2_com::wait_with_pump(rx) {
         Ok(Ok(controller)) => Ok(controller),
@@ -430,7 +447,7 @@ pub(super) fn ensure_view_main(
     inner.set_env_key(route_key.clone());
 
     let container = create_container(parent)?;
-    let controller = match create_controller(&env, container) {
+    let controller = match create_controller(&env, container, inner.paths.private_browser()) {
         Ok(controller) => controller,
         Err(error) => {
             unsafe {

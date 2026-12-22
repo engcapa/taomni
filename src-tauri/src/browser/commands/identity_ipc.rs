@@ -268,3 +268,37 @@ pub async fn browser_identity_startup(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn browser_private_open(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<(), BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    run(app, move |app, state| {
+        let rt = &state.core.browser;
+        rt.sync_generation();
+        let (uuid, _) = rt.reserve_private(&label)?;
+        if let Err(e) = crate::browser::windowing::create_browser_window(app, &uuid) {
+            rt.forget_window(&format!("browser-{uuid}"));
+            return Err(e);
+        }
+        Ok(())
+    })
+    .await
+}
+#[tauri::command]
+pub async fn browser_private_review(
+    app: AppHandle,
+    window: WebviewWindow,
+    token: Option<String>,
+) -> Result<crate::browser::service::PrivateReview, BrowserError> {
+    let label = browser_mount_window(&app, &window)?;
+    run(app, move |_, state| {
+        let rt = &state.core.browser;
+        rt.sync_generation();
+        rt.service_for(&label)?
+            .private_review(&label, token.as_deref())
+    })
+    .await
+}

@@ -43,6 +43,9 @@ enum ActivationPlan {
 
 impl BrowserService {
     pub(crate) fn ensure_identity_directory(&self, inner: &mut Inner) -> Result<(), BrowserError> {
+        if self.paths.private_browser() {
+            return Err(BrowserError::policy_denied("regular-identity-only"));
+        }
         {
             let _guard = self
                 .directory_gate

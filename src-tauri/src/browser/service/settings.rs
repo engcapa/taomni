@@ -8,6 +8,22 @@ impl BrowserService {
         app_db: &Connection,
         run: impl FnOnce(&Connection) -> Result<T, BrowserError>,
     ) -> Result<T, BrowserError> {
+        if self.paths.private_browser() {
+            let mut slot = self
+                .private_settings
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if slot.is_none() {
+                let db = Connection::open_in_memory()
+                    .map_err(|_| BrowserError::storage("private-settings"))?;
+                crate::browser::store::init_tables(&db)
+                    .map_err(|_| BrowserError::storage("private-settings"))?;
+                *slot = Some(db);
+            }
+            return run(slot
+                .as_ref()
+                .ok_or_else(|| BrowserError::storage("private-settings"))?);
+        }
         let Some(root) = self.paths.browser_partition.as_deref() else {
             return run(app_db);
         };

@@ -179,6 +179,7 @@ pub(crate) struct Inner {
     pub(crate) notices_to_main: Vec<NoticeDelta>,
     handoffs: Vec<handoff::Handoff>,
     pub(crate) closing_windows: HashSet<String>,
+    pub(crate) private_end: Option<scopes::PrivateEnd>,
     pub(crate) site_clear_pending: bool,
     pub(crate) key_notice_emitted: bool,
     pub(crate) exit_finalize: Option<ExitFinalizeState>,
@@ -222,6 +223,7 @@ impl Inner {
             notices_to_main: Vec::new(),
             handoffs: Vec::new(),
             closing_windows: HashSet::new(),
+            private_end: None,
             site_clear_pending: false,
             key_notice_emitted: false,
             exit_finalize: None,
@@ -245,6 +247,7 @@ impl Inner {
 pub(crate) struct BrowserService {
     pub(crate) paths: ProfilePaths,
     scope: Option<scopes::Scope>,
+    private_settings: Mutex<Option<Connection>>,
     pub(crate) directory_gate: Arc<Mutex<()>>,
     pub(crate) app: OnceLock<AppHandle>,
     pub(crate) inner: Mutex<Inner>,
@@ -294,6 +297,7 @@ impl BrowserService {
         Self {
             paths,
             scope: None,
+            private_settings: Mutex::new(None),
             directory_gate: Arc::new(Mutex::new(())),
             app: OnceLock::new(),
             inner: Mutex::new(Inner::new(generation)),
@@ -319,6 +323,9 @@ impl BrowserService {
             Some(driver) => driver.caps(),
             None => Caps::limited("unattached", "engine-not-initialized"),
         };
+        if self.paths.private_browser() {
+            caps.persistent_sites = false;
+        }
         if caps.capabilities.is_empty() {
             caps.capabilities = derive_capability_states(&caps);
         }
@@ -340,6 +347,12 @@ impl BrowserService {
         }
         if inner.down {
             return Err(BrowserError::unavailable("shutting-down"));
+        }
+        if self.paths.private_browser() {
+            // No encrypted private-data database, history key, recent list
+            // or startup checkpoint is ever opened for this session.
+            inner.started = true;
+            return Ok(());
         }
         let mut history = HistoryStore::open(&self.paths)?;
         let startup = history.load_startup(now_ms())?;
@@ -380,6 +393,7 @@ pub(crate) fn is_trusted_shell_label(label: &str) -> bool {
     label == MAIN_WINDOW || label.starts_with("plugin-") || label.starts_with(DETACHED_PREFIX)
 }
 
+pub(crate) use scopes::PrivateReview;
 mod checkpointing;
 mod engine;
 mod events;

@@ -265,6 +265,12 @@
 - `[data-testid="browser-identity"]` — interactive — F-BROWSER-1.browser-identity
 - `[data-testid="browser-identity-dialog"]` — display — F-BROWSER-1.browser-identity-dialog
 - `[data-testid="browser-identity-current"]` — interactive — F-BROWSER-1.browser-identity-current
+- `[data-testid="browser-private-new"]` — interactive — F-BROWSER-1.browser-private-new
+- `[data-testid="browser-private-badge"]` — display — F-BROWSER-1.browser-private-badge
+- `[data-testid="browser-private-end"]` — interactive — F-BROWSER-1.browser-private-end
+- `[data-testid="browser-private-stay"]` — interactive — F-BROWSER-1.browser-private-stay
+- `[data-testid="browser-private-close-impact"]` — display — F-BROWSER-1.browser-private-close-impact
+- `[data-testid="browser-private-unavailable"]` — display — F-BROWSER-1.browser-private-unavailable
 - `[data-testid="browser-identity-option"]` — interactive — F-BROWSER-1.browser-identity-option
 - `[data-testid="browser-identity-name"]` — interactive — F-BROWSER-1.browser-identity-name
 - `[data-testid="browser-identity-create"]` — interactive — F-BROWSER-1.browser-identity-create

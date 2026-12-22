@@ -342,6 +342,16 @@ impl BrowserService {
                 ));
             }
         }
+        if guard.kind == CloseKind::Window && self.paths.private_browser() {
+            self.commit_private_close(inner, &ctx.window)?;
+            drop_guard(self, &guard.operation_id, &guard.owner, true);
+            return Ok(BrowserApplyResult::with_result(
+                inner.session.revision,
+                serde_json::json!({
+                    "operationId":guard.operation_id,"cancelled":false,"blocked":false,"mode":"closed","closedTabs":guard.tabs.iter().map(|t|t.tab_id.clone()).collect::<Vec<_>>(),"merged":false,"closing":true
+                }),
+            ));
+        }
         if guard.kind == CloseKind::Window {
             drop_guard(self, &guard.operation_id, &guard.owner, true);
             if ctx.window == MAIN_WINDOW {

@@ -544,25 +544,36 @@ pub(super) fn ensure_context(inner: &Arc<PlatformInner>) -> Result<(), BrowserEr
         if state.context.is_some() {
             return Ok(());
         }
-        sites.ensure()?;
-        let manager = WebsiteDataManager::builder()
-            .is_ephemeral(false)
-            .base_data_directory(sites.data.to_string_lossy().to_string())
-            .base_cache_directory(sites.cache.to_string_lossy().to_string())
-            .build();
+        let ephemeral = inner.paths.private_browser();
+        let manager = if ephemeral {
+            let m = WebsiteDataManager::new_ephemeral();
+            if !m.is_ephemeral() {
+                return Err(BrowserError::unavailable("private-store"));
+            }
+            m
+        } else {
+            sites.ensure()?;
+            WebsiteDataManager::builder()
+                .is_ephemeral(false)
+                .base_data_directory(sites.data.to_string_lossy().to_string())
+                .base_cache_directory(sites.cache.to_string_lossy().to_string())
+                .build()
+        };
         // WebKitGTK does not persist cookies unless the WebsiteDataManager's
         // CookieManager is given explicit persistent storage. Point it at a
         // private profile-scoped SQLite file under the isolated site dir
         // before the first request. A failure is reported through caps
         // (`persistent_sites: false` + limitation), never faked as success.
-        match cookies::configure_cookie_persistence(&manager, &sites) {
-            Ok(_) => inner.set_cookie_limitation(None),
-            Err(_) => {
-                inner.set_cookie_limitation(Some("cookie-storage"));
-                tracing::warn!(
-                    detail = "cookie-storage",
-                    "Browser persistent cookie storage could not be configured; persistent login disabled"
-                );
+        if !ephemeral {
+            match cookies::configure_cookie_persistence(&manager, &sites) {
+                Ok(_) => inner.set_cookie_limitation(None),
+                Err(_) => {
+                    inner.set_cookie_limitation(Some("cookie-storage"));
+                    tracing::warn!(
+                        detail = "cookie-storage",
+                        "Browser persistent cookie storage could not be configured; persistent login disabled"
+                    );
+                }
             }
         }
         // Disable WebKit's libsecret/org.freedesktop.secrets lookup: non-forwarder
