@@ -8,11 +8,11 @@ import type { FolderNode } from "../sidebar/sessionTree/model";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useExplorerLabels } from "./explorerLabels";
-import { endpoint, sftpTargets, type SendFolders, type SftpTarget } from "./explorerSftp";
+import { endpoint, sftpTargets, type SendToSftp, type SftpTarget } from "./explorerSftp";
 
 interface Props {
   paths: string[];
-  send: SendFolders;
+  send: SendToSftp;
   onClose: () => void;
   opener?: HTMLElement | null;
 }
@@ -90,7 +90,7 @@ export function ExplorerSftpDialog({ paths, send, onClose, opener }: Props) {
       const ok = await confirmAppDialog({
         title,
         message: [
-          label(`${action} ${paths.length} 个文件夹？`, `${action} ${paths.length} ${paths.length === 1 ? "folder" : "folders"}?`),
+          label(`${action} ${paths.length} 项？`, `${action} ${paths.length} ${paths.length === 1 ? "item" : "items"}?`),
           `${name} · ${address}`, remote, ...paths,
           label("目标目录中的同名文件可能被覆盖。", "Files with matching names may be overwritten."),
         ].join("\n"),
@@ -119,7 +119,7 @@ export function ExplorerSftpDialog({ paths, send, onClose, opener }: Props) {
     </Button>}>
     <div className="flex flex-col gap-2 text-ui-body">
       <p className="truncate" title={paths.join("\n")}>
-        {label(`已选 ${paths.length} 个文件夹`, `${paths.length} selected`)} · {paths.join(", ")}
+        {label(`已选 ${paths.length} 项`, `${paths.length} selected`)} · {paths.join(", ")}
       </p>
       {error && <p role="alert" className="text-ui-danger">{error}</p>}
       <h3 className="font-semibold">{label("已打开的 SSH 会话", "Open SSH sessions")}</h3>

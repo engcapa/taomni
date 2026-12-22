@@ -1,4 +1,4 @@
-import { ExplorerSftpContext, type SendFolders } from "../components/explorer/explorerSftp";
+import { ExplorerSftpContext, type SendToSftp } from "../components/explorer/explorerSftp";
 import { MainLayoutView } from "./main/MainLayoutView";
 import { useMainConnectionActions } from "./main/useMainConnectionActions";
 import { useMainLayoutChrome } from "./main/useMainLayoutChrome";
@@ -54,7 +54,7 @@ export function MainLayout() {
     terminals,
   });
 
-  const sendFolders: SendFolders = (target, paths) => {
+  const sendToSftp: SendToSftp = (target, paths) => {
     if (target.kind === "saved") {
       connections.sendToDetachedSftp(target.session, paths);
       return;
@@ -63,7 +63,7 @@ export function MainLayout() {
     terminals.queueSidebarUpload(target.tab.id, paths, target.remoteDir);
   };
 
-  return <ExplorerSftpContext.Provider value={sendFolders}>
+  return <ExplorerSftpContext.Provider value={sendToSftp}>
     <MainLayoutView
       layout={layout}
       chrome={chrome}

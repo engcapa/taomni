@@ -50,7 +50,7 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
   const t = useT();
   const preferences = useExplorerPreferences();
   const send = useContext(ExplorerSftpContext);
-  const [folders, setFolders] = useState<string[] | null>(null);
+  const [uploadPaths, setUploadPaths] = useState<string[] | null>(null);
   const operations = useExplorerOperations(tabId, workspaceId);
   const pane = useExplorerDirectory(tabId, initialPath, operations.notify);
   const search = useExplorerSearch(pane?.path ?? initialPath, preferences.showHidden, pane?.entries);
@@ -108,7 +108,7 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
     }
   }, [onOpenTerminal, pane?.path, initialPath, operations.notify]);
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || folders || operations.deletePrompt || operations.properties || operations.newFile) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || uploadPaths || operations.deletePrompt || operations.properties || operations.newFile) return;
     const target = event.target as HTMLElement;
     const editable = !!target.closest("input,textarea,select,[contenteditable=true]");
     const mac = getAppPlatform() === "macos";
@@ -175,7 +175,7 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
             entriesOverride: search.active ? search.results : undefined,
             filterText: search.active ? "" : search.query, onFilterTextChange: search.setQuery,
             onItemDoubleClick: (entry) => void operations.open(entry),
-            onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId, send ? setFolders : undefined),
+            onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId, send ? setUploadPaths : undefined),
             onEmptyContext: () => explorerEmptyMenu(pane?.path ?? initialPath, operations, label, () => void useSftpStore.getState().refreshPane(tabId, "local")),
           }} />
           {previewVisible && !narrow && preferences.previewPosition === "right" && <div className="ex-split" role="separator" aria-orientation="vertical" aria-label={label("调整预览宽度", "Resize preview")} onPointerDown={(event) => resize(event, "preview")} />}
@@ -195,7 +195,7 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
         returnFocus={() => root.current?.querySelector<HTMLElement>('[data-testid="explorer-file-list"]')?.focus()}
         errorAction={(message) => <CopyErrorDetails message={message} />} testId="explorer-toast" />
       <ExplorerDialogs operations={operations} />
-      {folders && send && <ExplorerSftpDialog paths={folders} send={send} onClose={() => setFolders(null)}
+      {uploadPaths && send && <ExplorerSftpDialog paths={uploadPaths} send={send} onClose={() => setUploadPaths(null)}
         opener={root.current?.querySelector<HTMLElement>('[data-testid="explorer-file-list"]')} />}
     </div>
   </ExplorerContext.Provider>;

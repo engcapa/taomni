@@ -140,6 +140,7 @@ def setup(ctx: Any) -> None:
         "explorer_source_match": path_attribute_match(operations + "/source"),
         "explorer_previews_match": path_attribute_match(preview),
         "explorer_previews_folder_match": path_attribute_match(preview + "/folder"),
+        "explorer_folder_suffix": str(Path("source") / "folder") if native else "source/folder",
         "explorer_source_folder_match": path_attribute_match(operations + "/source/folder"),
         "explorer_trash": operations + "/trash", "explorer_previews": preview,
         "explorer_workspace": workspace_input(base, preview),
@@ -158,7 +159,7 @@ def setup(ctx: Any) -> None:
 
 
 def setup_upload(ctx: Any) -> None:
-    """Unique names keep the two uploads separate on a disposable SSH account."""
+    """Unique names keep uploads separate on a disposable SSH account."""
     platform_workspace_root.setup(ctx)
     root = Path(ctx.values["platform_workspace_root"]) / "upload"
     token = uuid4().hex[:12]
@@ -167,6 +168,10 @@ def setup_upload(ctx: Any) -> None:
         (folder / "nested").mkdir(parents=True)
         (folder / "nested" / "marker.txt").write_bytes(f"{key}-{token}".encode())
         ctx.values[f"upload_{key}"] = folder.name
+    for key in ("alpha", "beta"):
+        file = root / f"qa-upload-{key}-{token}.txt"
+        file.write_bytes(f"{key}-{token}".encode())
+        ctx.values[f"upload_{key}"] = file.name
     ctx.values["upload_root"] = root.as_posix()
 
 

@@ -10,8 +10,8 @@ export type SftpTarget =
   | { kind: "open"; tab: SshTab; remoteDir: string | null }
   | { kind: "saved"; session: SessionConfig };
 
-export type SendFolders = (target: SftpTarget, paths: string[]) => void;
-export const ExplorerSftpContext = createContext<SendFolders | null>(null);
+export type SendToSftp = (target: SftpTarget, paths: string[]) => void;
+export const ExplorerSftpContext = createContext<SendToSftp | null>(null);
 
 export function sftpTargets(tabs: Tab[], sessions: SessionConfig[], query: string) {
   const open = tabs.filter((tab): tab is SshTab => tab.type === "terminal" && !!tab.ssh);

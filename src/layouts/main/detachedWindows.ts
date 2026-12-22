@@ -36,7 +36,7 @@ export function createOpenDetachedSftp(controllerContext: OpenDetachedSftpContex
     const detachedSessionId = paths ? `sftp-upload-${crypto.randomUUID()}` : `${params.sessionId}__detached`;
     const upload = paths && offerSftpUpload(paths, () => {
       controllerContext.setStatusMessage(getLocale() === "zh-CN"
-        ? "SFTP 窗口未接收上传请求，请重新发送。" : "The SFTP window did not receive the upload. Send the folders again.");
+        ? "SFTP 窗口未接收上传请求，请重新发送。" : "The SFTP window did not receive the upload. Try sending the selection again.");
     });
     writeDetachedHandoff({
       uploadChannel: upload?.name,

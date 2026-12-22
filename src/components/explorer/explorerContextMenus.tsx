@@ -25,7 +25,7 @@ export function explorerItemMenu(entries: FileEntry[], path: string, operations:
     { label: label("打开", "Open"), testId: "explorer-context-open", icon: <ExternalLink />, shortcut: "Enter", onClick: () => { for (const entry of entries) void operations.open(entry); } },
     ...(directory ? [{ label: label("在新的 Explorer 标签中打开", "Open in new Explorer tab"), testId: "explorer-context-newtab", icon: <ExternalLink />, onClick: () => openExplorer(first.path, true) }] : []),
     { label: label("在终端中打开", "Open in terminal"), testId: "explorer-context-terminal", icon: <Terminal />, onClick: () => terminal(directory ? first.path : path) },
-    ...(send && entries.length && entries.every((entry) => entry.fileType === "dir") ? [{
+    ...(send && entries.length && entries.every(({ fileType }) => fileType === "dir" || fileType === "file") ? [{
       label: label("发送到 SFTP…", "Send to SFTP…"), testId: "explorer-context-send-sftp", icon: <Send />,
       disabled: operations.busy, onClick: () => send(entries.map((entry) => entry.path)),
     }] : []),
