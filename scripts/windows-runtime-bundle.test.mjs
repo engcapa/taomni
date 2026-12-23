@@ -27,6 +27,7 @@ OutFile "${installer}"
 InstallDir "${destination}"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
+!define PRODUCTNAME "Taomni runtime hook test"
 Var UpdateMode
 !include "${hooks}"
 Section
