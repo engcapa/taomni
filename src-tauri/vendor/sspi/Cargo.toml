@@ -181,7 +181,7 @@ optional = true
 default-features = false
 
 [dependencies.rsa]
-version = "=0.10.0-rc.18"
+version = "0.10"
 default-features = false
 
 [dependencies.rustls]
@@ -268,10 +268,10 @@ version = "2.1"
 version = "0.5"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.curve25519-dalek]
-version = "=5.0.0-rc.0"
+version = "5.0"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.ed25519-dalek]
-version = "=3.0.0-rc.0"
+version = "3.0"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.ff]
 version = "0.14"
@@ -284,34 +284,19 @@ version = "0.3"
 version = "0.14"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.p256]
-version = "=0.14.0-rc.10"
+version = "0.14"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.p384]
-version = "=0.14.0-rc.10"
+version = "0.14"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.p521]
-version = "=0.14.0-rc.10"
+version = "0.14"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.pkcs1]
-version = "=0.8.0-rc.4"
+version = "0.8"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.pkcs8]
 version = "0.11"
-
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.primefield]
-version = "=0.14.0-rc.10"
-
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.primeorder]
-version = "=0.14.0-rc.10"
-
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.rustcrypto-ff]
-version = "=0.14.0-rc.1"
-
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.rustcrypto-ff_derive]
-version = "=0.14.0-rc.0"
-
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.rustcrypto-group]
-version = "=0.14.0-rc.1"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.signature]
 version = "3"
