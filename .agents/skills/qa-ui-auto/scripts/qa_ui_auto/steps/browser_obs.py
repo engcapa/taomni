@@ -87,6 +87,9 @@ def step_confirm_generic_leave(ctx: StepContext, args: Any) -> None:
         raise StepError("The probing browser stub unexpectedly required a generic leave warning")
 
 
+verb("assert_regular_store_continuity")(_native_only("assert_regular_store_continuity"))
+
+
 @verb("browser_site_type")
 def step_browser_site_type(ctx: StepContext, args: Any) -> None:
     _native_only("browser_site_type")(ctx, args)

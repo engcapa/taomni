@@ -123,9 +123,9 @@ pub(super) fn env_set(driver_id: u64, env: ICoreWebView2Environment, key: String
 }
 
 pub(super) fn drop_env(driver_id: u64) {
-    ENVS.with(|envs| {
-        envs.borrow_mut().remove(&driver_id);
-    });
+    // Release COM after the registry borrow is over; release can re-enter the UI.
+    let environment = ENVS.with(|envs| envs.borrow_mut().remove(&driver_id));
+    drop(environment);
 }
 
 pub(super) fn insert_view(driver_id: u64, entry: ViewEntry) {
@@ -208,9 +208,10 @@ pub(super) fn take_window_views(driver_id: u64, window_label: &str) -> Vec<ViewE
     })
 }
 
-/// Reap and drop every view/environment of a driver on the UI thread.
-pub(super) fn drain_driver(driver_id: u64) -> Vec<ViewEntry> {
-    let removed = VIEWS.with(|views| {
+/// Remove current view identities before any Stop/Close callback can re-enter.
+/// The caller releases this driver's separate environment after all controllers.
+pub(super) fn drain_views(driver_id: u64) -> Vec<ViewEntry> {
+    VIEWS.with(|views| {
         let mut map = views.borrow_mut();
         let keys: Vec<(u64, String)> = map
             .keys()
@@ -220,9 +221,5 @@ pub(super) fn drain_driver(driver_id: u64) -> Vec<ViewEntry> {
         keys.into_iter()
             .filter_map(|key| map.remove(&key))
             .collect()
-    });
-    ENVS.with(|envs| {
-        envs.borrow_mut().remove(&driver_id);
-    });
-    removed
+    })
 }

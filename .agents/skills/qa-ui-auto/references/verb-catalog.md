@@ -316,6 +316,13 @@ host cannot read an opaque frame. On macOS use `macos_point` when supplied for W
 its sandbox, geometry and hit target before dispatching one CoreGraphics
 click in the QA application's WebArea. Other native targets use W3C input.
 
+`assert_regular_store_continuity: record|compare` (TC-BROWSER-010, native) samples
+only the application's one reset regular identity directory before and after normal
+restart. Linux and Windows also compare the physical engine data directory. On macOS
+only the application partition is measured, not a WK website store. The independent
+origin must still verify the expected session/persistent-cookie pair. No cookie data
+or engine files are read; reports contain no paths or IDs.
+
 `assert_html_system_handoff: cancelled|confirmed` is restricted to TC-BROWSER-008 with
 `html_system_handoff`. Browser preview requires an actual zero/one original URL projection.
 Native requires a live isolated app trace, zero attempts on Cancel and exactly one successful

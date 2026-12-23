@@ -188,6 +188,7 @@ steps:
     name: data-private-mode
     equals: 'false'
 - click: '[data-testid="browser-site-close"]'
+- assert_regular_store_continuity: record
 - native_restart_app:
     expect_generic_browser_leave: true
     macos_browser_exit_count: 1
@@ -230,6 +231,7 @@ steps:
     selector: '[data-testid="browser-site-origin"]'
     name: data-private-mode
     equals: 'false'
+- assert_regular_store_continuity: compare
 - click: '[data-testid="browser-site-close"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
@@ -499,31 +501,31 @@ verification:
     - 74
     - 77
     - 78
-    - 91
-    - 98
-    - 100
+    - 92
+    - 99
     - 101
-    - 111
-    - 112
+    - 102
+    - 113
     - 114
-    - 118
-    - 121
-    - 124
-    - 128
-    - 131
-    - 132
-    - 136
+    - 116
+    - 120
+    - 123
+    - 126
+    - 130
+    - 133
+    - 134
     - 138
-    - 142
+    - 140
     - 144
-    - 147
-    - 150
+    - 146
+    - 149
     - 152
-    - 153
-    - 156
-    - 162
+    - 154
+    - 155
+    - 158
     - 164
-    - 165
+    - 166
+    - 167
     checkpoints:
     - step: 79
       expectation: Setting cookies shows the Cookies Set page.
@@ -531,88 +533,88 @@ verification:
       expectation: The first check page shows Cookie Identity Present.
     - step: 84
       expectation: The origin observed the first check with both persistent and session cookies.
-    - step: 95
-      expectation: After a clean restart the restore card is shown before any old site is contacted.
     - step: 96
-      expectation: No cookie-check request reached the origin before the restore decision.
+      expectation: After a clean restart the restore card is shown before any old site is contacted.
     - step: 97
+      expectation: No cookie-check request reached the origin before the restore decision.
+    - step: 98
       expectation: No additional cookie-set request reached the origin during restart.
-    - step: 109
+    - step: 111
       expectation: The post-restart check is observed by the origin with the persistent cookie and no session cookie.
-    - step: 110
+    - step: 112
       expectation: Exactly two check requests existed after the post-restart manual visit.
-    - step: 119
+    - step: 121
       expectation: The history-clear dialog opens.
-    - step: 120
-      expectation: The history-clear dialog focuses Cancel initially.
     - step: 122
+      expectation: The history-clear dialog focuses Cancel initially.
+    - step: 124
       expectation: Confirming the settings history clear returns a data result.
-    - step: 123
+    - step: 125
       expectation: Clearing history reports that browsing data was cleared.
-    - step: 129
+    - step: 131
       expectation: The history panel is empty after history clear.
-    - step: 133
-      expectation: The check page still reports the signed-in identity after history clear.
-    - step: 134
-      expectation: The origin observes the persistent cookie on the check after history clear.
     - step: 135
+      expectation: The check page still reports the signed-in identity after history clear.
+    - step: 136
+      expectation: The origin observes the persistent cookie on the check after history clear.
+    - step: 137
       expectation: Three check requests existed after the history-clear login check.
-    - step: 140
+    - step: 142
       expectation: The saved bookmark remains after history clear.
-    - step: 145
+    - step: 147
       expectation: The site-data confirmation dialog opens.
-    - step: 146
-      expectation: The site-data confirmation focuses Cancel initially.
     - step: 148
+      expectation: The site-data confirmation focuses Cancel initially.
+    - step: 150
       expectation: Confirming the site-data clear returns a data result.
-    - step: 149
+    - step: 151
       expectation: Clearing site data reports that browsing data was cleared.
-    - step: 154
+    - step: 156
       expectation: The page after site-data clear shows Login Required.
-    - step: 155
+    - step: 157
       expectation: The origin observes the post-clear check with no cookie and anonymous identity.
-    - step: 160
+    - step: 162
       expectation: After another restart the restore card appears before any old site request.
-    - step: 161
+    - step: 163
       expectation: No cookie-check request reaches the origin before the second restore decision.
-    - step: 166
-      expectation: The page still shows Login Required after restart, so the cleared login state was not revived.
-    - step: 167
-      expectation: The origin observes the post-restart check with no cookie.
     - step: 168
-      expectation: The total check count confirms only the five explicit checks were made.
+      expectation: The page still shows Login Required after restart, so the cleared login state was not revived.
     - step: 169
+      expectation: The origin observes the post-restart check with no cookie.
+    - step: 170
+      expectation: The total check count confirms only the five explicit checks were made.
+    - step: 171
       expectation: Cookie, history and site-data clear flows leave runtime errors empty.
     results:
     - 79
     - 83
     - 84
-    - 95
     - 96
     - 97
-    - 109
-    - 110
-    - 119
-    - 120
+    - 98
+    - 111
+    - 112
+    - 121
     - 122
-    - 123
-    - 129
-    - 133
-    - 134
+    - 124
+    - 125
+    - 131
     - 135
-    - 140
-    - 145
-    - 146
+    - 136
+    - 137
+    - 142
+    - 147
     - 148
-    - 149
-    - 154
-    - 155
-    - 160
-    - 161
-    - 166
-    - 167
+    - 150
+    - 151
+    - 156
+    - 157
+    - 162
+    - 163
     - 168
     - 169
+    - 170
+    - 171
   - id: R-SITE-CONTEXT
     requirement: The ordinary current-document information names the same controlled origin and declares non-private
       intent before and after the clean restart. These UI observations cannot substitute for the independent origin
@@ -622,30 +624,58 @@ verification:
     actions:
     - 86
     - 90
-    - 91
-    - 100
+    - 92
     - 101
-    - 103
-    - 107
+    - 102
+    - 104
+    - 109
     checkpoints:
     - step: 88
       expectation: The original authenticated page belongs to the controlled cookie origin.
     - step: 89
       expectation: Core reports non-private browsing for that committed page.
-    - step: 105
-      expectation: Only the manually reopened controlled origin is being compared after restart.
     - step: 106
+      expectation: Only the manually reopened controlled origin is being compared after restart.
+    - step: 107
       expectation: Core still reports non-private browsing; subsequent server receipts must independently prove persistence
         and session expiry.
-    - step: 109
+    - step: 111
       expectation: After closing site information, the real origin independently reports a valid persistent cookie
         and no session cookie.
     results:
     - 88
     - 89
-    - 105
     - 106
-    - 109
+    - 107
+    - 111
+  - id: R-STORE-CONTINUITY
+    requirement: The same reset regular application identity directory survives a clean confirmed restart. On Linux
+      and Windows the native engine data directory is also unchanged. This independent metadata must accompany real
+      before/after origin cookie and session evidence; it never reads a cookie store.
+    ui_standard:
+    - UI-FBK-04
+    actions:
+    - 78
+    - 86
+    - 92
+    - 102
+    - 104
+    checkpoints:
+    - step: 84
+      expectation: The controlled origin first saw both test cookie classes.
+    - step: 91
+      expectation: The original ordinary application site owner and, when addressable, its actual engine directory
+        are observed.
+    - step: 108
+      expectation: The restarted process uses the same physical ordinary directories; missing, replaced or ambiguous
+        folders cannot pass.
+    - step: 111
+      expectation: Independently, the real origin must now see the persistent cookie only.
+    results:
+    - 84
+    - 91
+    - 108
+    - 111
   visual:
   - check: History rows, search, clear dialog and delete/result controls remain legible in both themes.
     method: manual

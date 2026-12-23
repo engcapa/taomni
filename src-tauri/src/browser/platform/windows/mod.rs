@@ -29,6 +29,7 @@ mod ops;
 mod popup;
 mod popup_probe;
 mod protocol;
+mod retire_handles;
 mod security;
 mod state;
 use dispatch::{dispatch_app, dispatch_window, window_hwnd, window_hwnd_raw};
@@ -335,9 +336,13 @@ impl PlatformDriver {
             .take();
         drop(retired);
         let inner = self.inner.clone();
-        if inner.view_count.load(Ordering::SeqCst) == 0 {
-            inner.clear_env_key();
-            return Ok(());
+        let cached = inner.env_key.lock().ok().map(|key| key.is_some());
+        if !super::windows_retirement::needs_ui_drain(
+            inner.view_count.load(Ordering::SeqCst),
+            inner.ui_thread.load(Ordering::SeqCst),
+            cached,
+        ) {
+            return Ok(()); // No UI thread, controller or cached environment was ever observed.
         }
         let Some(app) = inner.app() else {
             return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("network-block"));
@@ -346,7 +351,10 @@ impl PlatformDriver {
         let result = dispatch_app(&app, inner.clone(), move || {
             ops::block_network_main(&run_inner)
         });
-        inner.clear_env_key();
+        // An unavailable UI thread is not proof the cached environment was retired.
+        if result.is_ok() {
+            inner.clear_env_key();
+        }
         result
     }
 

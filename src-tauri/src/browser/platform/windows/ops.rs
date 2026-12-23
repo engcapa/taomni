@@ -487,17 +487,19 @@ pub(super) fn destroy_window_main(inner: &Arc<PlatformInner>, label: &str) {
 /// possible. The driver remains blocked until a successful `set_proxy`.
 pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), BrowserError> {
     super::downloads::engine_cancel_all();
-    let mut failed = false;
-    for mut entry in state::drain_driver(inner.id) {
-        entry.runtime.document_guard.invalidate_download();
-        super::popup::invalidate(inner, &entry.tab_id);
-        let close_ok = unsafe { entry.controller.Close().is_ok() };
-        failed |= !close_ok;
-        unsafe {
-            let _ = entry.webview.Stop();
-            let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(entry.container);
-        }
-    }
+    let complete = super::super::windows_retirement::drain_in_order(
+        state::drain_views(inner.id),
+        |mut entry| {
+            entry.runtime.document_guard.invalidate_download();
+            super::popup::invalidate(inner, &entry.tab_id);
+            let closed = super::retire_handles::stop_and_close(&entry.webview, &entry.controller);
+            unsafe {
+                let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(entry.container);
+            }
+            closed
+        },
+        || state::drop_env(inner.id),
+    );
     inner
         .view_count
         .store(0, std::sync::atomic::Ordering::SeqCst);
@@ -510,7 +512,7 @@ pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), Brows
     if let Ok(mut map) = inner.tab_windows.lock() {
         map.clear();
     }
-    if failed {
+    if !complete {
         Err(BrowserError::new(ErrorCode::Unavailable, true).detail("network-block"))
     } else {
         Ok(())

@@ -346,9 +346,8 @@ pub(super) fn apply_window_visibility(inner: &PlatformInner, label: &str) {
 /// Destroy a view's COM objects and child window. Idempotent-safe.
 pub(super) fn close_entry(mut entry: ViewEntry) {
     entry.runtime.document_guard.invalidate_download();
+    super::retire_handles::stop_and_close(&entry.webview, &entry.controller);
     unsafe {
-        let _ = entry.webview.Stop();
-        let _ = entry.controller.Close();
         let _ = DestroyWindow(entry.container);
     }
     drop(entry);
