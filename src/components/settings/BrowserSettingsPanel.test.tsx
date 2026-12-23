@@ -11,6 +11,9 @@ import {
 } from "../../lib/ipc/browser";
 import { LOCAL_HTML_MIGRATION_EVENT, resetLegacyHtmlMigrationForTests } from "../../lib/browser/localHtmlPreferences";
 import { BrowserSettingsPanel } from "./BrowserSettingsPanel";
+import { BrowserLeaveConfirmDialog } from "../browser/BrowserLeaveConfirmDialog";
+import { requestLeaveConfirmation, submitBrowserLeaveDecision, useBrowserLeavePromptStore } from "../../lib/browser/closePromptStore";
+import wkRouteObserver from "../../../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/wk_route_observe.js?raw";
 import { useBrowserPreferencesStore } from "./browser/browserPreferencesStore";
 import { useBrowserStore } from "../../stores/browserStore";
 import type { BrowserBinding } from "../../lib/ipc/browserIdentity";
@@ -103,6 +106,76 @@ async function openPanel() {
 }
 
 describe("BrowserSettingsPanel", () => {
+  it.each(["app", "custom", "none"] as const)("shows the requested %s connection in its original review before any confirmed write", async (mode) => {
+    const old = mode === "none" ? "app" : "none";
+    const base = preferences();
+    base.network = { ...base.network, mode: old };
+    browserIpc.read.mockResolvedValue(base);
+    browserIpc.write.mockResolvedValue({
+      accepted: false, conflict: false, revision: base.revision, preferences: base,
+      leaveRequired: { token: "original-review", state: "unknown", platformLeaveSupported: false,
+        items: [{ tabId: "owned-page", source: "example.test" }], rebuildViews: ["owned-page"] },
+    });
+    render(<AppDialogProvider><BrowserSettingsPanel /><BrowserLeaveConfirmDialog /></AppDialogProvider>);
+    const select = await screen.findByTestId("browser-proxy-mode");
+    expect(select).toHaveValue(old);
+    const expectedLabel = (select.querySelector(`option[value="${mode}"]`) as HTMLOptionElement).textContent!;
+    fireEvent.change(select, { target: { value: mode } });
+    const review = await screen.findByTestId("browser-leave-dialog");
+    try {
+      const label = within(review).getByTestId("browser-leave-route-mode");
+      expect(label).toBeVisible();
+      expect(label).toHaveAttribute("data-mode", mode);
+      expect(label).toHaveTextContent(expectedLabel);
+      expect(label).toHaveTextContent(/requested/i);
+      if (mode === "app") {
+        // Layout is not implemented by jsdom. Only mark these actual mounted
+        // original elements visible, then execute the hosted read-only oracle.
+        for (const element of [review, label, within(review).getByTestId("browser-leave-source"),
+          within(review).getByTestId("browser-leave-cancel"), within(review).getByTestId("browser-leave-confirm"),
+          within(review).getByTestId("browser-leave-reload-count")]) {
+          vi.spyOn(element, "getClientRects").mockReturnValue([{ width: 24, height: 24 }] as unknown as DOMRectList);
+        }
+        const read = (origin: string) => new Function(wkRouteObserver.replace("__ROUTE_MODE__", JSON.stringify(mode))
+          .replace("__ROUTE_ORIGIN__", JSON.stringify(origin)).replace("__ROUTE_CLOSED_PORT__", "0"))();
+        const found = read("example.test");
+        expect(found).toMatchObject({ state: "shown", isolated: true, originalSource: true,
+          oneView: true, visibleDestination: true, ownerMatches: true, enabled: true });
+        expect(found.presentation).toMatch(/^[1-9][0-9]*$/);
+        expect(JSON.stringify(found)).not.toContain("original-review");
+        expect(JSON.stringify(found)).not.toContain("example.test");
+        expect(read("different.test").originalSource).toBe(false);
+      }
+      expect(within(review).getByTestId("browser-leave-source")).toHaveTextContent("example.test");
+      expect(within(review).getByTestId("browser-leave-meta")).toHaveAttribute("data-reload-count", "1");
+      expect(browserIpc.write).toHaveBeenCalledTimes(1);
+    } finally {
+      fireEvent.click(within(review).getByTestId("browser-leave-cancel"));
+      await waitFor(() => expect(screen.queryByTestId("browser-leave-dialog")).not.toBeInTheDocument());
+    }
+    expect(browserIpc.write).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTestId("browser-proxy-mode")).toHaveValue(old));
+  });
+
+  it("never transfers a prior confirmation to a replacement review with identical impacts", async () => {
+    const a = { intent: "switch", generic: true, destinationMode: "app", leave: [],
+      platformLeaveSupported: false, reloadCount: 1 } as const;
+    const original = { ...a, leave: [] }, replacement = { ...a, leave: [] };
+    const first = requestLeaveConfirmation(original);
+    const id = useBrowserLeavePromptStore.getState().presentation;
+    submitBrowserLeaveDecision(false, original);
+    await expect(first).resolves.toBe(false);
+    const next = requestLeaveConfirmation(replacement);
+    try {
+      expect(useBrowserLeavePromptStore.getState().presentation).toBeGreaterThan(id);
+      submitBrowserLeaveDecision(true, original);
+      expect(useBrowserLeavePromptStore.getState().request).toBe(replacement);
+    } finally {
+      submitBrowserLeaveDecision(false, replacement);
+      await expect(next).resolves.toBe(false);
+    }
+  });
+
   it("drops the previous identity's proxy setting immediately and reloads the actual new owner", async () => {
     bindOrdinary("background");
     const direct = preferences();

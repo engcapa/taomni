@@ -22,6 +22,9 @@ export function BrowserLeaveConfirmDialog() {
   if (!prompt.active || !request) return null;
   const transfer = request.intent === "transfer";
   const switching = request.intent === "switch";
+  const mode = switching ? request.destinationMode : undefined;
+  const label = mode === "app" ? t("browserSettings.networkApp") : mode === "custom"
+    ? t("browserSettings.networkCustom") : mode === "none" ? t("browserSettings.networkNone") : null;
   const generic = request.generic || (!request.platformLeaveSupported && request.leave.length === 0);
   const title = transfer
     ? t("browser.closePrompt.leaveTransferTitle")
@@ -35,16 +38,16 @@ export function BrowserLeaveConfirmDialog() {
       : t("browser.closePrompt.leaveBody");
   return (
     <Modal
-      key={`${request.intent}:${request.leave.map((item) => item.tabId).join(",")}:${request.reloadCount}:${generic}`}
+      key={`${prompt.presentation}:${request.intent}:${request.leave.map((item) => item.tabId).join(",")}:${request.reloadCount}:${generic}`}
       title={title}
       testId="browser-leave-dialog"
       initialFocus='[data-testid="browser-leave-cancel"]'
-      onCancel={() => submitBrowserLeaveDecision(false)}
+      onCancel={() => submitBrowserLeaveDecision(false, request)}
       footer={<>
-        <Button data-testid="browser-leave-cancel" onClick={() => submitBrowserLeaveDecision(false)}>
+        <Button data-testid="browser-leave-cancel" onClick={() => submitBrowserLeaveDecision(false, request)}>
           {transfer ? t("browser.transferStay") : switching ? t("browser.closePrompt.cancel") : t("browser.closePrompt.cancel")}
         </Button>
-        <Button variant="primary" data-testid="browser-leave-confirm" onClick={() => submitBrowserLeaveDecision(true)}>
+        <Button variant="primary" data-testid="browser-leave-confirm" data-presentation={prompt.presentation || undefined} onClick={() => submitBrowserLeaveDecision(true, request)}>
           {transfer
             ? t("browser.transferReload")
             : switching
@@ -56,10 +59,14 @@ export function BrowserLeaveConfirmDialog() {
       <div
         data-testid="browser-leave-meta"
         data-intent={request.intent}
+        data-presentation={prompt.presentation || undefined}
         data-generic={generic || undefined}
         data-reload-count={request.reloadCount || undefined}
       >
         <p>{body}</p>
+        {label && <p data-testid="browser-leave-route-mode" data-mode={mode}>
+          {t("browser.closePrompt.leaveSwitchDestination", { mode: label })}
+        </p>}
         {generic && <p data-testid="browser-leave-generic">{t("browser.closePrompt.leaveGeneric")}</p>}
         {request.leave.length > 0 && (
           <div data-testid="browser-leave-sources">

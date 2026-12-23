@@ -527,3 +527,7 @@ TC-BROWSER-002 的 Back/Forward 只在原平台客户端受理后回报“已请
 ### QA49：路由规则披露快捷键的验收方式
 
 TC-BROWSER-042 的隔离 macOS WKWebView 用例区分“摘要收到键”与“原规则控件确实收起或展开”，同时核对原规则数量和焦点。它不能代替 macOS 硬件按键验证，也不改变规则或身份安全策略。详见[托管验收记录](tao-browser-security/hosted-qa-closure.md)。
+
+### QA50：换路影响确认绑定原请求
+
+TASK-P2/P3 的连接方式审阅只显示本次请求的有限模式及原有影响，不显示认证信息。已安装 WK 视图的真实出口更换须走原重建确认；GTK 的完整实时更新仍不得伪造警告。固定 QA39 的实际证据、确认与流量的区别见[托管验收记录](tao-browser-security/hosted-qa-closure.md)，不提升未经实跑的 AC。

@@ -79,7 +79,10 @@ class CompleteRouteTests(unittest.TestCase):
         complete_route(self.ctx, "custom")
         confirm.assert_called_once_with(self.ctx, "switch")
 
-    @patch("qa_ui_auto.browser_leave.platform.system", return_value="Darwin")
+    # GTK is the live route adapter. All prior strict no-warning, readiness
+    # and no-click assertions remain; changed WK installations have a separate
+    # mandatory source-qualified review regression.
+    @patch("qa_ui_auto.browser_leave.platform.system", return_value="Linux")
     @patch("qa_ui_auto.browser_leave.controlled_origin")
     @patch("qa_ui_auto.browser_leave.time.sleep")
     def test_live_store_switch_waits_for_the_expected_mode_and_rejects_warnings(self, _, origin, __):

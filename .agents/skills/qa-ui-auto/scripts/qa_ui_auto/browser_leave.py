@@ -79,13 +79,17 @@ return {
 
 
 def complete_route(ctx, expected):
-    """A fully configured route can be applied to a live WebKit store.
-
-    WebView2 instead has to rebuild its environment. The earlier switch to
-    an incomplete custom route still requires the normal destructive guard.
+    """GTK can apply a complete live route. Existing WK views require exact
+    review and reinstallation for a changed route; WebView2 rebuilds its
+    environment. Never accept a warning in the live-only GTK path.
     """
     if expected not in ("custom", "app"):
         raise StepError("Expected a configured custom or app route")
+    if platform.system() == "Darwin":
+        # An installed WK view retains its original route proof. Both authored
+        # 006 transitions replace that route while one original page exists.
+        from .browser_wk_route_review import complete_wk_route
+        return complete_wk_route(ctx, expected, ROUTE_STATUS)
     if platform.system() == "Windows":
         confirm_leave(ctx, "switch")
     else:

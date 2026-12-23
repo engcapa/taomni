@@ -22840,6 +22840,10 @@ controls:
     selector: '[data-testid="browser-leave-generic"]'
     kind: display
     optional: true
+  - id: browser-leave-route-mode
+    selector: '[data-testid="browser-leave-route-mode"]'
+    kind: display
+    optional: true
   - id: browser-leave-reload-count
     selector: '[data-testid="browser-leave-reload-count"]'
     kind: display

@@ -113,6 +113,7 @@ async function writeWithConflictRetry(
         const requirement = result.leaveRequired;
         const confirmed = await requestLeaveConfirmation({
           intent: "switch",
+          destinationMode: next.network.mode,
           leave: requirement.items,
           platformLeaveSupported: requirement.platformLeaveSupported,
           generic: requirement.state === "unknown",

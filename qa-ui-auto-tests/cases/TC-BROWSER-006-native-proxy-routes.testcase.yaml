@@ -306,6 +306,22 @@ steps:
 - click: '[data-testid="browser-proxy-save"]'
 - browser_complete_route: custom
 - assert_not_visible: '[data-testid="browser-proxy-modal"]'
+- click: '[data-testid="browser-proxy-custom"]'
+- wait_for: '[data-testid="browser-proxy-modal"]'
+- assert_attribute:
+    selector: '[data-testid="browser-proxy-host"]'
+    name: value
+    equals: 127.0.0.1
+- assert_attribute:
+    selector: '[data-testid="browser-proxy-port"]'
+    name: value
+    equals: ${fixture.browser_site_closed_port}
+- click: '[data-testid="browser-proxy-cancel"]'
+- assert_not_visible: '[data-testid="browser-proxy-modal"]'
+- assert_attribute:
+    selector: '[data-testid="browser-proxy-mode"]'
+    name: value
+    equals: custom
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - fill:
@@ -380,6 +396,10 @@ steps:
     value: app
 - browser_complete_route: app
 - assert_visible: '[data-testid="browser-proxy-app-hint"]'
+- assert_attribute:
+    selector: '[data-testid="browser-proxy-mode"]'
+    name: value
+    equals: app
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - fill:
@@ -544,12 +564,12 @@ verification:
     - 90
     - 106
     - 112
-    - 115
     - 122
-    - 130
-    - 132
-    - 143
-    - 146
+    - 129
+    - 137
+    - 139
+    - 150
+    - 154
     checkpoints:
     - step: 94
       expectation: The probe page with tag beta reaches ready state through the custom proxy.
@@ -563,37 +583,37 @@ verification:
       expectation: The app proxy A receives no tag beta request while custom mode is selected.
     - step: 99
       expectation: The system proxy C receives no tag beta request.
-    - step: 119
+    - step: 126
       expectation: A closed custom proxy shows the trusted retryable error for /b.
-    - step: 120
+    - step: 127
       expectation: The closed-proxy error offers Retry.
-    - step: 121
+    - step: 128
       expectation: No certificate-bypass action is offered.
-    - step: 123
+    - step: 130
       expectation: Retrying against the closed proxy still errors.
-    - step: 124
-      expectation: The controlled origin never receives /b while the custom proxy is unreachable.
-    - step: 125
-      expectation: The system proxy C never receives /b during the closed-proxy failure.
     - step: 131
-      expectation: Switching to direct mode applies the none proxy mode.
-    - step: 136
-      expectation: Direct mode loads Page B from the controlled origin.
-    - step: 137
-      expectation: The origin receives exactly one direct /b request.
+      expectation: The controlled origin never receives /b while the custom proxy is unreachable.
+    - step: 132
+      expectation: The system proxy C never receives /b during the closed-proxy failure.
     - step: 138
-      expectation: Direct mode bypasses the environment/system proxy C.
+      expectation: Switching to direct mode applies the none proxy mode.
+    - step: 143
+      expectation: Direct mode loads Page B from the controlled origin.
+    - step: 144
+      expectation: The origin receives exactly one direct /b request.
     - step: 145
-      expectation: Switching back to app proxy mode shows the app proxy hint.
-    - step: 150
-      expectation: App proxy mode loads Docs.
-    - step: 151
-      expectation: The origin receives exactly one /docs request attributed to the app route.
+      expectation: Direct mode bypasses the environment/system proxy C.
     - step: 152
+      expectation: Switching back to app proxy mode shows the app proxy hint.
+    - step: 158
+      expectation: App proxy mode loads Docs.
+    - step: 159
+      expectation: The origin receives exactly one /docs request attributed to the app route.
+    - step: 160
       expectation: The app proxy listener A observes the /docs request.
-    - step: 153
+    - step: 161
       expectation: App proxy mode bypasses the system proxy C.
-    - step: 154
+    - step: 162
       expectation: The system proxy C remains quiescent for the app route.
     results:
     - 94
@@ -602,22 +622,22 @@ verification:
     - 97
     - 98
     - 99
-    - 119
-    - 120
-    - 121
-    - 123
-    - 124
-    - 125
+    - 126
+    - 127
+    - 128
+    - 130
     - 131
-    - 136
-    - 137
+    - 132
     - 138
+    - 143
+    - 144
     - 145
-    - 150
-    - 151
     - 152
-    - 153
-    - 154
+    - 158
+    - 159
+    - 160
+    - 161
+    - 162
   - id: R-CANCEL-REVIEW
     requirement: Cancelling visibly restores the original disabled application route; trying again still requires
       and displays a fresh impact review.
@@ -648,6 +668,44 @@ verification:
     - 31
     - 34
     - 35
+  - id: R-REVIEWED-ROUTE
+    requirement: Changing the route of the existing page retains its required platform-specific impact review. The
+      reopened original custom editor shows the selected local fixture host and port, and later the real setting reads
+      app. None of these settings checks replaces independent egress evidence.
+    ui_standard:
+    - UI-DLG-04
+    - UI-FRM-04
+    - UI-FBK-04
+    actions:
+    - 112
+    - 113
+    - 115
+    - 119
+    - 150
+    - 151
+    checkpoints:
+    - step: 114
+      expectation: The reviewed custom editor dismissed.
+    - step: 117
+      expectation: The reopened editor shows the same controlled loopback host.
+    - step: 118
+      expectation: The reopened editor contains the exact closed fixture port, not the old listener.
+    - step: 120
+      expectation: Cancelling this readback dismissed the editor.
+    - step: 121
+      expectation: The selected custom mode remains confirmed.
+    - step: 152
+      expectation: The application route hint is visible.
+    - step: 153
+      expectation: The original selector reads the application route after the second review.
+    results:
+    - 114
+    - 117
+    - 118
+    - 120
+    - 121
+    - 152
+    - 153
   visual:
   - check: Proxy settings, modal, error view, notices and retry controls remain legible in both themes.
     method: manual

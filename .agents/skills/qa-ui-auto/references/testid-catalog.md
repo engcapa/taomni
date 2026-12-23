@@ -618,6 +618,7 @@
 - `[data-testid="browser-leave-sources"]` — display [optional] — F-BROWSER-1.browser-leave-sources
 - `[data-testid="browser-leave-source"]` — display [optional] — F-BROWSER-1.browser-leave-source
 - `[data-testid="browser-leave-generic"]` — display [optional] — F-BROWSER-1.browser-leave-generic
+- `[data-testid="browser-leave-route-mode"]` — display [optional] — F-BROWSER-1.browser-leave-route-mode
 - `[data-testid="browser-leave-reload-count"]` — display [optional] — F-BROWSER-1.browser-leave-reload-count
 - `[data-testid="browser-leave-cancel"]` — interactive [optional] — F-BROWSER-1.browser-leave-cancel
 - `[data-testid="browser-leave-confirm"]` — interactive [optional] — F-BROWSER-1.browser-leave-confirm

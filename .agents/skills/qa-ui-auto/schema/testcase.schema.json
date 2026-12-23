@@ -5743,7 +5743,7 @@
         },
         "browser_complete_route": {
           "enum": ["custom", "app"],
-          "description": "Check a complete browser route change, requiring controlled consent on WebView2 and live application on WebKit."
+          "description": "Verify the registered browser fixture route change: original review on WebView2 and on changed installed WKWebView routes, or warning-free live application on WebKitGTK. Settled settings alone are not network evidence."
         },
         "browser_confirm_generic_leave": {
           "enum": ["switch", "close"],
