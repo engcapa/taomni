@@ -57,3 +57,16 @@ GitHub 的实际 selection 产物与本地规划逐项一致：15 个分片，32
 - **签名 Mail：**复核失败 DOM 和产品设置，Home 侧栏已打开，隔离资料默认关闭可选 Quick Connect 工具栏。原用例未执行“视图 → Quick Connect 工具栏”这个动作。新用例先验证初始隐藏，再用现有菜单动词执行一次：Linux/Windows 走可见渲染器菜单，macOS 通过真正的 AppKit NSMenu。随后真正输入本轮服务资料，原来的安装、启用、连接、收信、选中邮件、不自动打开链接等步骤均保留；不通过写 localStorage 或直接调用连接处理器构造结果。
 - **移动远控：**两条真实回执均完成授权配对、能力查询和屏幕捕获默认拒绝；随后未收到认证的“打开受控浏览器”结果，进程仍在且诊断 UI 也未及时响应。没有放开权限、改为系统浏览器、降低断言或延长网络超时。QA 专用应用记录固定阶段名，不记录网址、设备、配对数据或凭据；受控请求只提交一次，超时绝不重开。这是为后续实跑定位的诊断，不是已修复或已通过的声明。
 - [QA04 出口定向](https://github.com/engcapa/taomni/actions/runs/51213810007/attempts/1) 在三平台均为 6/6、合计 18/18；[QA05 macOS 布局定向](https://github.com/engcapa/taomni/actions/runs/51214352875/attempts/1) 为 1/1。均核对正式摘要、固定版本及完整行为步骤。[QA05 全量候选](https://github.com/engcapa/taomni/actions/runs/51215661703/attempts/1) 的正式 selection 与 85 个登记 ID、329 个适用条目、181 个声明不适用逐项一致；实际进行中的分片不算通过。
+
+### QA05 全量终态与 Intel OCR 前置
+
+[51215661703/1](https://github.com/engcapa/taomni/actions/runs/51215661703/attempts/1) 是固定 `6362568f8ca0bd5e7cc4f03f9e62d279c47379ad` 的失败运行。官方汇总与分片区分如下；不把 fixture 跳过或没有 runner 回执计成通过。
+
+|模式|Linux|Windows|macOS Intel|
+|---|---|---|---|
+|browser|51 过 / 51 计划|51 过 / 51 计划|51 过 / 51 计划|
+|native|22 过、38 败、1 跳 / 61 计划|34 过、28 败 / 62 计划|0 执行 / 53 计划|
+
+另有 181 个由登记声明排除的组合。Linux TC-BROWSER-066 在既有环境中无法确认其所需的已受限沙箱，未执行；不能人为降低主机隔离条件。Ubuntu 24.04 WebKitGTK 的多个失败在 tauri-driver 标准错误中明确记录了 bwrap 的 UID 映射遭拒，随即未能启动 dbus-proxy，WebDriver 的会话终止只是后果。这里不禁用沙箱或改写主机安全策略，也不声称所有原生失败同源。
+
+四个 macOS 原生执行 job 的 OCR 前置停在相同的 SHA-256 校验；签名 Mail 和原生应用构建成功不等于任何用例运行。固定的 micromamba 2.10.0-0 macOS Intel 可执行文件与仓库旧摘要不符。经[上游固定发布](https://github.com/mamba-org/micromamba-releases/releases/tag/2.10.0-0)资产元数据、随附摘要及下载字节三方一致核验，修正该二进制的固定摘要。仍使用原 Intel OCR 包、英语与简体中文模型和执行验证；失败时不执行下载内容、不导出路径。下一次真实 macOS 回执产生之前仍计 0。
