@@ -24,3 +24,18 @@ class SignedMailEntry(unittest.TestCase):
         self.assertTrue(any('mail_server_deliver' in x for x in steps[i:]))
         self.assertFalse(any('set_localstorage' in x or 'eval' in x for x in steps))
         self.assertIn('native', case['verification'])
+
+    def test_multipart_reader_remains_passive_in_both_real_modes(self):
+        case = yaml.safe_load(next(CASES.glob('TC-BROWSER-012-*.testcase.yaml')).read_text(encoding='utf-8'))
+        steps = case['steps']
+        i = steps.index({'wait_for': '[data-testid="mail-reader-html"]'})
+        no_tabs = {'assert_count': {'selector': '[data-testid="browser-tab"]', 'equal': 0}}
+        no_workspace = {'assert_not_visible': '[data-testid="browser-workspace"]'}
+        self.assertIn('mail-message-row', steps[i - 1]['click'])
+        self.assertEqual(steps[i + 1:i + 5], [
+            no_tabs, no_workspace, {'click': '[data-testid="mail-body-mode-plain"]'},
+            {'wait_for': '[data-testid="mail-reader-text"]'},
+        ])
+        self.assertEqual(steps[i + 5]['assert_text']['contains'], 'example.test/mail-link')
+        self.assertEqual(steps[i + 6:i + 8], [no_tabs, no_workspace])
+        self.assertEqual(validate_contract(case), [])

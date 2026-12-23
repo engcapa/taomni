@@ -8800,6 +8800,14 @@ files:
   - src-tauri/plugins/mail/src/archive.rs
   - src-tauri/plugins/mail/src/mbox_export.rs
 controls:
+  - id: html-reader
+    selector: '[data-testid="mail-reader-html"]'
+    kind: display
+    optional: true       # the message must have an HTML part
+  - id: select-plain-reader
+    selector: '[data-testid="mail-body-mode-plain"]'
+    kind: interactive
+    optional: true       # only multipart messages offer both views
   - id: unsubscribe
     selector: '[data-testid="mail-unsubscribe"]'
     kind: interactive
