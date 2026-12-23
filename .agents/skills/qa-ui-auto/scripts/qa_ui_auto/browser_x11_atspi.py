@@ -1,0 +1,118 @@
+"""Read only the original fixture link's geometry in one owned active X11 window.
+
+Runs in the system GI interpreter. No accessibility actions, names of page
+nodes, attributes containing page content, key input or pointer dispatch.
+"""
+from __future__ import annotations
+
+from collections import deque
+import json
+import re
+import sys
+
+
+def rect(obj, a):
+    r = a.Component.get_extents(obj, a.CoordType.SCREEN)
+    return r.x, r.y, r.width, r.height
+
+
+def contains(r, x, y):
+    return r[2] > 0 and r[3] > 0 and r[0] <= x < r[0] + r[2] and r[1] <= y < r[1] + r[3]
+
+
+def observe(a, pid, title, bounds, anchor):
+    if type(pid) is not int or pid <= 0 or not isinstance(title, str) or not title or len(title) > 512:
+        return {"state": "unusable"}
+    if not isinstance(bounds, list) or len(bounds) != 4 or not all(type(n) is int for n in bounds):
+        return {"state": "unusable"}
+    if not isinstance(anchor, str) or not re.fullmatch(r"qa-fixture-link-browser-site-[a-z0-9-]{1,80}", anchor):
+        return {"state": "unusable"}
+
+    def children(node, limit=512):
+        count = node.get_child_count()
+        if count < 0 or count > limit:
+            raise ValueError("unverified tree")
+        return [child for i in range(count) if (child := node.get_child_at_index(i)) is not None]
+
+    apps = [n for n in children(a.get_desktop(0)) if n.get_process_id() == pid]
+    if not apps:
+        return {"state": "no-provider"}
+    if len(apps) != 1:
+        return {"state": "ambiguous"}
+    windows = [n for n in children(apps[0]) if n.get_role() in (a.Role.FRAME, a.Role.WINDOW)
+               and n.get_state_set().contains(a.StateType.ACTIVE)
+               and n.get_state_set().contains(a.StateType.SHOWING) and n.get_name() == title]
+    if not windows:
+        return {"state": "not-exposed"}
+    if len(windows) != 1:
+        return {"state": "ambiguous"}
+    window = windows[0]
+    # A WebKit document may be an embedded accessibility provider; only follow
+    # descendants of this owned active window. Never search another application.
+    queue = deque([(window, False, 0)])
+    found = []
+    remaining = 2048
+    while queue:
+        node, in_document, depth = queue.popleft()
+        remaining -= 1
+        if remaining < 0 or depth > 32:
+            return {"state": "unusable"}
+        role = node.get_role()
+        in_document = in_document or role == a.Role.DOCUMENT_WEB
+        if in_document and role == a.Role.LINK:
+            getter = getattr(node, "get_accessible_id", None)
+            if callable(getter) and getter() == anchor:
+                found.append(node)
+            # A link's content can never be a distinct original HTML anchor.
+            continue
+        queue.extend((child, in_document, depth+1) for child in children(node))
+    if not found:
+        return {"state": "not-exposed"}
+    if len(found) != 1:
+        return {"state": "ambiguous"}
+    node = found[0]
+    if not node.get_state_set().contains(a.StateType.SHOWING):
+        return {"state": "unusable"}
+    r = rect(node, a)
+    x, y = r[0]+r[2]//2, r[1]+r[3]//2
+    if not contains(r, x, y) or not contains(bounds, x, y) or not contains(rect(window, a), x, y):
+        return {"state": "unusable"}
+    hit = window
+    for _ in range(32):
+        if hit == node:
+            return {"state": "exact", "x": x, "y": y}
+        below = a.Component.get_accessible_at_point(hit, x, y, a.CoordType.SCREEN)
+        if below is None or below == hit:
+            break
+        # Some providers return the deepest text child, others only a panel.
+        ancestor = below
+        for _ in range(32):
+            if ancestor == node:
+                return {"state": "exact", "x": x, "y": y}
+            if ancestor is None or ancestor == window:
+                break
+            ancestor = ancestor.get_parent()
+        hit = below
+    return {"state": "occluded"}
+
+
+def main():
+    try:
+        import gi
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+    except (ImportError, ValueError):
+        print(json.dumps({"state": "no-provider"}))
+        return
+    # Unknown provider errors never return an element name, PID, title, URL
+    # or exception string, and cannot authorize a click on estimated geometry.
+    try:
+        data = json.load(sys.stdin)
+        result = observe(Atspi, data["pid"], data["title"], data["bounds"], data["anchor"])
+    except Exception:
+        result = {"state": "unusable"}
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

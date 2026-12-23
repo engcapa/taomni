@@ -1,6 +1,8 @@
 id: TC-BROWSER-036
 title: Native browser downloads save the original response without replay
-description: AC-DL1/DL4. Public GET, one-time GET, POST export and authenticated GET each open one native save chooser, save fixture bytes and leave exactly one original origin request per operation. Independent origin and host-disk assertions; not browser stub evidence.
+description: AC-DL1/DL4. Public GET, one-time GET, POST export and authenticated GET each open one native save chooser,
+  save fixture bytes and leave exactly one original origin request per operation. Independent origin and host-disk assertions;
+  not browser stub evidence.
 modes:
 - native
 native_platforms:
@@ -38,6 +40,12 @@ steps:
 - browser_site_click:
     native_page: /
     native_target: download
+- assert_site_requests:
+    path: /download
+    method: GET
+    role: origin
+    count: 1
+    timeout_sec: 10
 - save_download_path:
     action: choose
     path: ${fixture.browser_site_download_dir}/public.bin
@@ -170,103 +178,134 @@ verification:
   review: reviewed
   requirements:
   - id: V-06-native-transport
-    requirement: The four unchanged single-response artifacts are classified as native captures, not host replay. A row label alone
-      is insufficient.
+    requirement: The four unchanged single-response artifacts are classified as native captures, not host replay. A row
+      label alone is insufficient.
     actions:
     - 7
-    - 14
-    - 22
-    - 31
-    - 37
+    - 15
+    - 23
+    - 32
+    - 38
     checkpoints:
-    - step: 11
+    - step: 8
+      expectation: The original controlled server receives the single native GET before any system save chooser interaction;
+        host pointer submission is not a substitute.
+    - step: 12
       expectation: The original public URL was requested only once.
-    - step: 19
+    - step: 20
       expectation: The independent one-time log was consumed exactly once.
-    - step: 27
+    - step: 28
       expectation: The POST source had zero GET replays.
-    - step: 35
+    - step: 36
       expectation: The single authenticated request retained the fixture session.
-    - step: 41
+    - step: 42
       expectation: All four completed rows record engine-managed original-response transport.
     results:
-    - 11
-    - 19
-    - 27
-    - 35
-    - 41
+    - 8
+    - 12
+    - 20
+    - 28
+    - 36
+    - 42
   - id: R1
     ui_standard:
     - UI-DLG-07
     - UI-OTH-03
     requirement: A normal public GET is saved with exact bytes and no repeated request.
-    actions: [7, 8]
+    actions:
+    - 7
+    - 9
     checkpoints:
-    - step: 9
+    - step: 10
       expectation: The host artifact has exact size and SHA-256.
-    - step: 11
+    - step: 12
       expectation: Only the original native GET reached the independent origin.
-    results: [9, 11]
+    results:
+    - 10
+    - 12
   - id: R2
     ui_standard:
     - UI-DLG-07
     - UI-OTH-03
     requirement: One-time GET is saved once and the original token is consumed only once.
-    actions: [14, 15]
+    actions:
+    - 15
+    - 16
     checkpoints:
-    - step: 16
+    - step: 17
       expectation: The original artifact is saved.
-    - step: 18
-      expectation: The download endpoint received exactly one request.
     - step: 19
+      expectation: The download endpoint received exactly one request.
+    - step: 20
       expectation: The origin served exactly one one-time response.
-    results: [16, 18, 19]
+    results:
+    - 17
+    - 19
+    - 20
   - id: R3
     ui_standard:
     - UI-FBK-04
     - UI-PAT-09
     - UI-OTH-03
     requirement: POST export retains its method and is never replayed as GET.
-    actions: [22, 23]
+    actions:
+    - 23
+    - 24
     checkpoints:
-    - step: 24
+    - step: 25
       expectation: The original POST response bytes are saved.
-    - step: 26
-      expectation: Exactly one POST reached the origin.
     - step: 27
-      expectation: No GET reached the export endpoint.
+      expectation: Exactly one POST reached the origin.
     - step: 28
+      expectation: No GET reached the export endpoint.
+    - step: 29
       expectation: Exactly one POST export was served.
-    results: [24, 26, 27, 28]
+    results:
+    - 25
+    - 27
+    - 28
+    - 29
   - id: R4
     ui_standard:
     - UI-FBK-04
     - UI-PAT-09
     - UI-OTH-03
-    requirement: Authenticated GET preserves the browser profile cookie, saves the response without replay, and the four completed tasks remain visible.
-    actions: [31, 32, 37]
+    requirement: Authenticated GET preserves the browser profile cookie, saves the response without replay, and the four
+      completed tasks remain visible.
+    actions:
+    - 32
+    - 33
+    - 38
     checkpoints:
-    - step: 33
+    - step: 34
       expectation: The authenticated artifact matches the fixture bytes.
-    - step: 35
-      expectation: Exactly one authenticated request used the valid profile cookie.
     - step: 36
+      expectation: Exactly one authenticated request used the valid profile cookie.
+    - step: 37
       expectation: The origin served the authenticated download once.
-    - step: 39
-      expectation: Four distinct completed tasks are visible.
     - step: 40
+      expectation: Four distinct completed tasks are visible.
+    - step: 41
       expectation: No additional offer-created task exists.
-    - step: 43
+    - step: 44
       expectation: No runtime errors.
-    results: [33, 35, 36, 39, 40, 43]
+    results:
+    - 34
+    - 36
+    - 37
+    - 40
+    - 41
+    - 44
   visual:
   - check: Completed tasks are readable and the original save workflow remains clear.
     method: manual
     reason: Screenshot supports review; independent artifact and request assertions own behavior.
   native:
-  - check: After terminating an isolated QA process with a complete already-admitted private capture, restart, explicitly resume, and verify the selected artifact bytes with one total origin request; a truncated capture must not be published.
+  - check: After terminating an isolated QA process with a complete already-admitted private capture, restart, explicitly
+      resume, and verify the selected artifact bytes with one total origin request; a truncated capture must not be published.
     method: manual
-    reason: The shell alone cannot prove the engine handle died, that private bytes were complete, or that no second native request occurred.
+    reason: The shell alone cannot prove the engine handle died, that private bytes were complete, or that no second
+      native request occurred.
   - check: Original public, one-time, POST and authenticated responses saved on the three native engines without replay.
     method: automated
     reason: Native pointer clicks and OS chooser plus independent origin requests and host file SHA-256.

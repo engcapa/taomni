@@ -554,6 +554,14 @@ def _native_click(ctx: Any, args: dict) -> str:
         active = _xdotool("getactivewindow")
         if active.returncode or _wid_number(active.stdout) != _wid_number(window_id):
             raise StepError(f"browser_site_click: owned window did not become active (observed {active.stdout.strip()!r}, expected {window_id!r})")
+        from .browser_x11_target import confirm, lookup
+        from .fixtures.browser_pages import native_anchor_id
+        anchor = native_anchor_id(page, target_name)
+        observed = lookup(pid, title, geometry, anchor)
+        receipt["native_anchor_observation"] = observed[0]
+        if observed[1] is not None:
+            root_x, root_y = observed[1]
+            receipt["root_point"] = {"x": root_x, "y": root_y}
         # `xdotool mousemove --sync` can block forever on Xvfb when pointer
         # motion events are coalesced; issue the move and verify the resulting
         # location explicitly below instead.
@@ -572,6 +580,17 @@ def _native_click(ctx: Any, args: dict) -> str:
         if abs(actual[0] - root_x) > 1 or abs(actual[1] - root_y) > 1:
             raise StepError(f"browser_site_click: physical pointer at {actual}, expected {(root_x, root_y)}")
         receipt["pointer_location"] = {"x": actual[0], "y": actual[1]}
+        if observed[0] == "exact":
+            confirm(observed, lookup(pid, title, geometry, anchor))
+        current = ctx.session.execute("return (" + NATIVE_PAGE_STATE_JS.strip() + ");")
+        if not isinstance(current, dict):
+            raise StepError("browser_site_click: original X11 document observations unavailable")
+        address = urlsplit(str(current.get("address") or ""))
+        active = _xdotool("getactivewindow")
+        if (active.returncode or _wid_number(active.stdout) != _wid_number(window_id)
+                or address.path != page or f"{address.scheme}://{address.netloc}" != origin
+                or current.get("phase") != "ready" or current.get("status") not in (None, "ready")):
+            raise StepError("browser_site_click: original X11 window or controlled document changed")
         clicked = _xdotool("click", "1")
         if clicked.returncode:
             raise StepError(f"browser_site_click: OS pointer click failed: {clicked.stderr.strip()}")

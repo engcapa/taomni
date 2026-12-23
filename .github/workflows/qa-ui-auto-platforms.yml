@@ -407,7 +407,7 @@ jobs:
       - name: Mandatory crash regression selection and result contracts
         run: python -m unittest test_crash_regressions test_ui_contract_gen test_ui_contrast
       - name: Hosted platform selection and dependency recovery contracts
-        run: python -m unittest test_ci_selection.MacosRunnerSelectionTests test_ci_linux_apt test_browser_windows_target test_browser_windows_input
+        run: python -m unittest test_ci_selection.MacosRunnerSelectionTests test_ci_linux_apt test_browser_windows_target test_browser_windows_input test_browser_x11_target
       - name: Source paste and restore observation contracts
         run: python -m unittest test_fill_paste test_keyboard_steps test_native_contenteditable test_native_webdriver_transport test_native_restore_relaunch test_module_restore_observation test_module_restore_retained_observation
       - name: Official module artifact, trust boundary and lifecycle case contracts
