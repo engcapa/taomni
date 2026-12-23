@@ -39,6 +39,9 @@ export const mobileSettingsEn = {
   operationFailed: "Operation failed: {detail}",
   errors: {
     listener_status_unconfirmed: "The listener did not return a confirmed status.",
+    listener_start_not_confirmed: "Start was requested, but the service reports that it is not listening.",
+    listener_stop_not_confirmed: "Stop was requested, but the service still reports a running listener.",
+    listener_binding_changed: "The listener changed before the code could be confirmed. No code is shown.",
     service_disabled: "Enable the mobile service first.",
     auth_unavailable: "Device authorization is unavailable. Retry or restart the instance.",
     invalid_mobile_host: "Enter a valid domain or domain:port, without a URL scheme, path, credentials or wildcard. Ports must be between 0 and 65535.",
@@ -114,6 +117,9 @@ export const mobileSettingsZh: typeof mobileSettingsEn = {
   operationFailed: "操作失败：{detail}",
   errors: {
     listener_status_unconfirmed: "监听服务未返回可确认的状态。",
+    listener_start_not_confirmed: "已请求启动，但服务报告当前没有监听。",
+    listener_stop_not_confirmed: "已请求停止，但服务报告监听仍在运行。",
+    listener_binding_changed: "确认配对码前监听已变更，未显示配对码。",
     service_disabled: "请先开启移动服务。",
     auth_unavailable: "设备授权暂不可用，请重试或重启实例。",
     invalid_mobile_host: "请输入有效域名或域名:端口，不含协议、路径、凭据或通配符。端口须在 0–65535 之间。",

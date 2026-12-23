@@ -20,6 +20,8 @@ export function MobileServiceSettings() {
   const [statusRead, setStatusRead] = useState<"checking" | "confirmed" | "unconfirmed">("checking");
   const sequence = useRef(0);
   const changing = useRef(false);
+  const confirmedAddress = useRef<string | null>(null);
+  const [listenerChange, setListenerChange] = useState<"none" | "starting" | "stopping" | "start-confirmed" | "stop-confirmed" | "start-not-confirmed" | "stop-not-confirmed">("none");
   const [endpoint, setEndpoint] = useState("");
   const [code, setCode] = useState("");
   const [expires, setExpires] = useState(0);
@@ -28,16 +30,29 @@ export function MobileServiceSettings() {
   const [error, setError] = useState("");
   const [readError, setReadError] = useState("");
 
+  const clearPresentation = useCallback(() => {
+    setCode(""); setQr(null); setExpires(0);
+  }, []);
+  const invalidate = useCallback(() => {
+    confirmedAddress.current = null;
+    clearPresentation(); setEndpoint(""); setStatusRead("unconfirmed");
+  }, [clearPresentation]);
   const confirmStatus = useCallback((value: Status) => {
     if (!value || typeof value.enabled !== "boolean" || !Array.isArray(value.devices)
         || !Number.isInteger(value.failed_attempts) || value.failed_attempts < 0
-        || (value.enabled && (typeof value.address !== "string" || !value.address.trim()))) {
+        || (value.enabled ? (typeof value.address !== "string" || !value.address.trim()) : value.address !== null)) {
+      invalidate();
       throw new Error("listener_status_unconfirmed");
     }
+    if (confirmedAddress.current !== value.address || !value.enabled) {
+      clearPresentation();
+      setEndpoint(value.address || "");
+    }
+    confirmedAddress.current = value.address;
     setStatus(value);
     setStatusRead("confirmed");
     setReadError("");
-  }, []);
+  }, [clearPresentation, invalidate]);
   useEffect(() => {
     let disposed = false;
     const refresh = () => {
@@ -47,13 +62,13 @@ export function MobileServiceSettings() {
       void invoke<Status>("mobile_status").then(value => {
         if (current()) confirmStatus(value);
       }).catch(e => {
-        if (current()) { setStatusRead("unconfirmed"); setReadError(String(e)); }
+        if (current()) { invalidate(); setReadError(String(e)); }
       });
     };
     refresh();
     const timer = setInterval(refresh, 3000);
     return () => { disposed = true; ++sequence.current; clearInterval(timer); };
-  }, [confirmStatus]);
+  }, [confirmStatus, invalidate]);
   useEffect(() => {
     let disposed = false;
     if (!code || !endpoint) { setQr(null); return; }
@@ -77,7 +92,7 @@ export function MobileServiceSettings() {
     setBusy(true);
     setError("");
     try { await fn(); } catch (error) {
-      if (readsServiceState) setStatusRead("unconfirmed");
+      if (readsServiceState) invalidate();
       setError(String(error));
     } finally { changing.current = false; setBusy(false); }
   }
@@ -96,9 +111,22 @@ export function MobileServiceSettings() {
       </label>
       <button type="button" data-testid="mobile-settings-toggle" className="border rounded px-3 py-1.5" disabled={busy || (!status.enabled && (statusRead !== "confirmed" || !validPort))} onClick={() => void act(async () => {
         if (!status.enabled && (statusRead !== "confirmed" || !validPort)) return;
-        const next = await invoke<Status>(status.enabled ? "mobile_stop" : "mobile_start", status.enabled ? {} : { lan, port: portNumber });
-        confirmStatus(next); setCode(""); setQr(null);
-        if (next.address) setEndpoint(next.address);
+        const stopping = status.enabled;
+        clearPresentation();
+        setListenerChange(stopping ? "stopping" : "starting");
+        try {
+          const next = await invoke<Status>(stopping ? "mobile_stop" : "mobile_start", stopping ? {} : { lan, port: portNumber });
+          confirmStatus(next);
+          if (next.enabled === !stopping) {
+            setListenerChange(stopping ? "stop-confirmed" : "start-confirmed");
+          } else {
+            setListenerChange(stopping ? "stop-not-confirmed" : "start-not-confirmed");
+            setError(stopping ? "listener_stop_not_confirmed" : "listener_start_not_confirmed");
+          }
+        } catch (e) {
+          setListenerChange(stopping ? "stop-not-confirmed" : "start-not-confirmed");
+          throw e;
+        }
       }, true)}>{t(status.enabled ? "mobileSettings.disable" : "mobileSettings.enable")}</button>
     </div>
     <MobileHostSettings />
@@ -108,7 +136,7 @@ export function MobileServiceSettings() {
         void act(async () => {
           await invoke("mobile_set_open_sessions", { enabled });
           confirmStatus(await invoke<Status>("mobile_status"));
-        });
+        }, true);
       }} />
       {" "}{t("mobileSettings.allowOpenSessions")}
     </label>
@@ -119,27 +147,35 @@ export function MobileServiceSettings() {
         void act(async () => {
           await invoke("mobile_set_screen_capture", { enabled });
           confirmStatus(await invoke<Status>("mobile_status"));
-        });
+        }, true);
       }} />
       {" "}{t("mobileSettings.allowScreenCapture")}
     </label>
     <p className="mt-1 text-[var(--taomni-text-muted)]">{t("mobileSettings.screenCaptureHint")}</p>
-    <p className="mt-3" data-testid="mobile-settings-status" role="status"
+    <p className="mt-3" data-testid="mobile-settings-status" role="status" data-listener-change={listenerChange}
       data-state={statusRead === "confirmed" ? (status.enabled ? "running" : "disabled") : statusRead}
       aria-busy={statusRead === "checking" || busy}>{statusRead !== "confirmed"
         ? t(statusRead === "checking" ? "mobileSettings.checkingStatus" : "mobileSettings.unconfirmedStatus")
         : status.enabled ? t("mobileSettings.running", { address: status.address ?? "" }) : t("mobileSettings.stopped")}</p>
-    {status.enabled && <div className="mt-3 space-y-3">
+    {status.enabled && statusRead === "confirmed" && <div className="mt-3 space-y-3">
       <p className="text-[var(--taomni-text-muted)]">{t("mobileSettings.networkWarning")}</p>
       <label className="block">
         {t("mobileSettings.endpoint")}
-        <input data-testid="mobile-settings-endpoint" className="mt-1 block w-full border rounded px-2 py-1" value={endpoint} onChange={e => setEndpoint(e.target.value)} placeholder="https://pc.example.com" />
+        <input data-testid="mobile-settings-endpoint" className="mt-1 block w-full border rounded px-2 py-1" value={endpoint} onChange={e => { clearPresentation(); setEndpoint(e.target.value); }} placeholder="https://pc.example.com" />
       </label>
       <button type="button" data-testid="mobile-settings-pair" className="border rounded px-3 py-1.5" disabled={busy} onClick={() => void act(async () => {
-        setCode(await invoke<string>("mobile_pairing_code"));
-        setExpires(Date.now() + 300000);
-        confirmStatus(await invoke<Status>("mobile_status"));
-      })}>{t("mobileSettings.generateCode")}</button>
+        const expected = confirmedAddress.current;
+        if (expected === null) return;
+        clearPresentation();
+        const issued = await invoke<string>("mobile_pairing_code");
+        const next = await invoke<Status>("mobile_status");
+        confirmStatus(next);
+        if (!next.enabled || next.address !== expected) {
+          setError("listener_binding_changed");
+          return;
+        }
+        setCode(issued); setExpires(Date.now() + 300000);
+      }, true)}>{t("mobileSettings.generateCode")}</button>
       {code && <div>
         <p>{t("mobileSettings.codeExpiry")}</p>
         <code data-testid="mobile-settings-code" className="select-all break-all">{code}</code>
