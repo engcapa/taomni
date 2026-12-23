@@ -24,3 +24,13 @@ it("revokes only the displayed capability using the unchanged live lease, naviga
  render(<BrowserSiteInfo tab={tab}/>);fireEvent.click(screen.getByTestId("browser-site-info"));fireEvent.click(await screen.findByTestId("browser-site-rule-revoke"));
  await waitFor(()=>expect(screen.getByTestId("browser-site-rules")).toHaveAttribute("data-rule-count","0"));expect(revoke).toHaveBeenCalledExactlyOnceWith("lease-a",3,"tab-1",8,17,"popup");
 });
+
+it("reports the applied route of this active tab before its first destination, not the settings form",async()=>{
+ read.mockResolvedValue({...info,state:"unavailable",origin:null,routeState:"applied",egress:"custom",certificate:{status:"not-applicable"}});
+ render(<BrowserSiteInfo tab={{...tab,committedUrl:null,phase:"blank"}}/>);
+ fireEvent.click(screen.getByTestId("browser-site-info"));
+ const route=await screen.findByTestId("browser-site-route");
+ expect(route).toHaveAttribute("data-route-state","applied");
+ expect(route).toHaveAttribute("data-egress","custom");
+ expect(read).toHaveBeenCalledWith("lease-a",3,"tab-1",8);
+});

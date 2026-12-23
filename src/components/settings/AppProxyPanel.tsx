@@ -62,18 +62,24 @@ interface Props {
   /** Optional test id prefix for the embedded fields (UI contract cases). */
   testIdPrefix?: string;
   /** Reports the latest test/save feedback so host surfaces can show it in their own layer. */
+  /** Report only the presence of local, unstored input. Never propagate its contents. */
+  onPendingPassword?: (pending: boolean) => void;
   onMessage?: (message: { ok: boolean; text: string } | null) => void;
 }
 export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.com",
   passwordKind = "app_proxy_password", passwordLabel = "Application Proxy Password",
-  testButtonTestId, testLabel, testIdPrefix, onMessage }: Props = {}) {
+  testButtonTestId, testLabel, testIdPrefix, onMessage, onPendingPassword }: Props = {}) {
   const fieldGroup = useId();
   const embedded = !!(onDraft || onSave);
   const t = useT();
   const zh = getLocale() === "zh-CN";
   const [cfg, setCfg] = useState<AppProxyConfig | null>(value ?? null);
   const [proxySessions, setProxySessions] = useState<ProxySessionOption[]>([]);
-  const [password, setPassword] = useState("");
+  const [password, setPasswordValue] = useState("");
+  const setPassword = (text: string) => {
+    setPasswordValue(text);
+    onPendingPassword?.(text.length > 0);
+  };
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -136,6 +142,9 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       onDraft(nextUi);
       return Promise.resolve(true);
     }
+    // Clear the previous observation at edit time. A save resolving after a
+    // later explicit Test must not erase the newer result for these same fields.
+    setMsg(null);
     pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
     cfgRef.current = nextUi;
     setCfg(nextUi);
@@ -158,7 +167,6 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
         if (seq === persistSeq.current) {
           cfgRef.current = next;
           setCfg(next);
-          setMsg(null);
         }
         return true;
       };
@@ -571,7 +579,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                 placeholder={cfg.hasUsername?(zh?"已配置 · 在此输入以替换":"Configured · type to replace"):t("settings.appProxyUsername")} value={cfg.username}
                 onChange={(e) => persist({ username: e.target.value })}
               />
-              {cfg.projectionVersion===1&&(cfg.hasPassword||cfg.hasUsername)&&<p data-testid="proxy-credential-status" className="text-ui-small text-[var(--taomni-text-muted)]">{zh?"已配置凭据，不显示原值。更改地址、端口、类型或用户名不会把旧密码发送到新目标。":"Credentials are configured and hidden. Changing the endpoint or username will not send the previous password to the new destination."}</p>}
+              {cfg.projectionVersion===1&&(cfg.hasPassword||cfg.hasUsername)&&<p data-testid="proxy-credential-status" data-has-password={Boolean(cfg.hasPassword)} data-has-username={Boolean(cfg.hasUsername)} className="text-ui-small text-[var(--taomni-text-muted)]">{zh?"已配置凭据，不显示原值。更改地址、端口、类型或用户名不会把旧密码发送到新目标。":"Credentials are configured and hidden. Changing the endpoint or username will not send the previous password to the new destination."}</p>}
               {/* Password (vault-backed). Only a vault ref is persisted. */}
               <div className="flex gap-2">
                 <input

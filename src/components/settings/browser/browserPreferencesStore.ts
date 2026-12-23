@@ -42,7 +42,7 @@ export interface BrowserPreferencesStoreState {
   errorKind: "load" | "save" | null;
   justSaved: boolean;
   lastFailed: FailedWrite | null;
-  load: () => Promise<void>;
+  load: (revalidate?: boolean) => Promise<void>;
   refresh: () => Promise<void>;
   save: (
     mutate: (preferences: BrowserPreferences) => BrowserPreferences,
@@ -74,6 +74,7 @@ type ConfirmationOutcome = WriteOutcome | { ok: false; cancelled: true };
 // there is only one in flight at a time).
 let writeQueue: Promise<unknown> = Promise.resolve();
 let loadPromise: Promise<void> | null = null;
+let refreshSequence = 0;
 
 function samePreferences(a: BrowserPreferences, b: BrowserPreferences): boolean {
   try {
@@ -155,11 +156,15 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
   justSaved: false,
   lastFailed: null,
 
-  load: () => {
-    if (get().confirmed) return Promise.resolve();
+  load: (revalidate = false) => {
     if (loadPromise) return loadPromise;
-    const owner = get().ownerVersion;
-    set({ loading: true, error: null, errorKind: null });
+    const { confirmed, ownerVersion: owner, saving } = get();
+    if (confirmed && !revalidate) return Promise.resolve();
+    if (saving) return writeQueue.then(() => {
+      if (get().ownerVersion === owner) return get().load(revalidate);
+    });
+    ++refreshSequence;
+    set({ confirmed: null, loading: true, error: null, errorKind: null });
     loadPromise = browserPreferencesRead().then((preferences) => {
       if (owner !== get().ownerVersion) return;
       set({ confirmed: preferences, loading: false, error: null, errorKind: null });
@@ -173,11 +178,14 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
   },
 
   refresh: async () => {
-    if (get().saving) return;
+    if (get().saving || get().loading) return;
+    const read = ++refreshSequence;
     const owner = get().ownerVersion;
     try {
       const preferences = await browserPreferencesRead();
-      if (get().saving || get().ownerVersion !== owner) return;
+      const current = get();
+      if (read !== refreshSequence || current.saving || current.ownerVersion !== owner
+          || (current.confirmed && current.confirmed.revision > preferences.revision)) return;
       set((state) => ({
         confirmed: preferences,
         loading: false,
@@ -204,6 +212,8 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
         });
         return false;
       }
+      // An older same-owner read can resolve after the write already settled.
+      ++refreshSequence;
       set({ saving: true, error: null, errorKind: null, justSaved: false, lastFailed: null });
       const outcome = await writeWithConflictRetry(current, mutate, stillOwned);
       if (!stillOwned()) return false;

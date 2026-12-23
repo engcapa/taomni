@@ -187,7 +187,13 @@ export function ProxyEditorModal({
   const staged=useRef<AppProxyConfig|null>(null);
   const release=(c:AppProxyConfig|null)=>{if(c?.projectionVersion===1 && c.passwordChange)void discardProxyPassword(c,c.passwordChange).catch(()=>undefined)};
   useEffect(()=>()=>{release(staged.current);staged.current=null},[]);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const [pendingPassword, setPendingPassword] = useState(false);
+  const pendingPasswordRef = useRef(false);
+  const markPendingPassword = useCallback((pending: boolean) => {
+    pendingPasswordRef.current = pending;
+    setPendingPassword(pending);
+  }, []);
+  const dirty = pendingPassword || JSON.stringify(draft) !== JSON.stringify(initial);
 
   const handlePanelSave = useCallback((config: AppProxyConfig) => {
     if(staged.current?.passwordChange!==config.passwordChange)release(staged.current);
@@ -214,7 +220,7 @@ export function ProxyEditorModal({
   };
 
   const submit = async () => {
-    if (saving) return;
+    if (saving || pendingPasswordRef.current) return;
     await onSave(draft);
   };
 
@@ -240,7 +246,8 @@ export function ProxyEditorModal({
             className="taomni-btn"
             data-primary="true"
             data-testid={`${testIdPrefix}-save`}
-            disabled={saving}
+            aria-describedby={pendingPassword ? `${testIdPrefix}-password-pending` : undefined}
+            disabled={saving || pendingPassword}
             onClick={() => { void submit(); }}
           >
             {saving ? t("browserSettings.saving") : t("browserSettings.save")}
@@ -259,7 +266,13 @@ export function ProxyEditorModal({
         testButtonTestId={`${testIdPrefix}-test`}
         testLabel={t("browserShellSettings.proxyTest")}
         onMessage={handlePanelMessage}
+        onPendingPassword={markPendingPassword}
       />
+      {pendingPassword && (
+        <p id={`${testIdPrefix}-password-pending`} data-testid={`${testIdPrefix}-password-pending`} role="status" className="text-ui-small text-[var(--taomni-text-muted)]">
+          {t("browserSettings.proxyPasswordPending")}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-ui-small">
         <span className="text-[var(--taomni-text-muted)]">{t("browserShellSettings.proxyStatusLabel")}</span>
         <span
@@ -277,7 +290,7 @@ export function ProxyEditorModal({
             type="button"
             data-testid={`${testIdPrefix}-retry`}
             className="taomni-btn h-7 px-2 text-ui-small"
-            disabled={saving}
+            disabled={saving || pendingPassword}
             onClick={() => { void submit(); }}
           >
             {t("browserSettings.dataClearRetry")}

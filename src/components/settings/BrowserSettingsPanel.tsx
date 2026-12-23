@@ -41,7 +41,8 @@ export function BrowserSettingsPanel() {
   const clearError = useBrowserPreferencesStore((s) => s.clearError);
 
   useEffect(() => {
-    void load();
+    // Re-entering Settings must read the active identity, not reuse a last-visit cache.
+    void load(true);
   }, [load, ownerVersion]);
 
   // Another window (or the migration helper) changed browser preferences.

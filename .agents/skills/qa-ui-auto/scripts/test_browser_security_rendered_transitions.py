@@ -11,6 +11,29 @@ def case(number):
 
 
 class RenderedTransitions(unittest.TestCase):
+    def test_authenticated_routes_verify_stored_credentials_and_current_owner_before_original_url(self):
+        for number in ("073", "074", "075", "076"):
+            with self.subTest(case=number):
+                data = case(number)
+                steps = data["steps"]
+                checks = {row["step"] for row in data["verification"]["requirements"][0]["checkpoints"]}
+                def find(key, marker):
+                    return next(i for i, step in enumerate(steps, 1) if key in step and marker in str(step[key]))
+                order = [find("fill", "browser-proxy-password"), find("assert_disabled", "browser-proxy-save"),
+                         find("click", "browser-proxy-password-store"), find("wait_for", "browser-proxy-save"),
+                         find("click", "browser-proxy-save"), find("assert_not_visible", "browser-proxy-modal"),
+                         find("assert_attribute", "browser-proxy-host"), find("assert_attribute", "browser-proxy-port"),
+                         find("wait_for", 'data-has-password="true"'), find("assert_visible", ":placeholder-shown"),
+                         find("wait_for", 'data-route-state="applied"'), find("fill", "/probe-page"),
+                         find("assert_site_events", "proxy-auth-")]
+                self.assertEqual(order, sorted(set(order)))
+                self.assertTrue({order[i] for i in (1, 3, 5, 6, 7, 8, 9, 10, 12)} <= checks)
+                for route in ("direct", "system"):
+                    self.assertTrue(any(v.get("route")==route and v.get("count")==0
+                                        for row in steps if (v:=row.get("assert_site_requests"))))
+                # Never read back protected field contents to test whether a credential exists.
+                self.assertFalse(any("password" in str(row.get("assert_attribute",{}).get("selector","")) for row in steps))
+
     def test_each_persisted_count_wait_is_followed_by_its_exact_assertion(self):
         expected = {
             "056": [("data-rule-count", "1"), ("data-rule-count", "0")],

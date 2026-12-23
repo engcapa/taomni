@@ -1,3 +1,4 @@
+import { browserProxyZhCN } from "./browserProxyEditing";
 import {localScopeLabels,securityLabels} from "./browserZhCNSecurity";
 import {browserLinks,protocolLabels} from "./browserZhCNLinks";
 /**
@@ -662,19 +663,7 @@ export const browserZhCN: BrowserLocaleShape = {
     saved: "已保存",
     saving: "保存中…",
     migrationNote: "浏览器设置保存在 Taomni profile 中；登录状态、历史与下载保留在本机，不进入备份。",
-    networkCustomEdit: "编辑自定义代理…",
-    networkCustomConfigured: "已配置自定义代理",
-    networkCustomUnset: "尚未配置自定义代理",
-    networkAppEnabled: "应用代理已启用。",
-    networkAppDisabled: "应用代理未启用。",
-    networkAppIncomplete: "应用代理配置不完整。",
-    networkAppUnknown: "无法读取应用代理配置。",
-    networkAppTestHint: "可在「网络」设置中检查应用代理。",
-    proxyStatusIdle: "尚未检查。",
-    proxyDirtyDiscardTitle: "放弃代理修改？",
-    proxyDirtyDiscardBody: "代理修改尚未保存，确定不保存并关闭？",
-    proxyDirtyDiscard: "放弃修改",
-    proxyDirtyKeepEditing: "继续编辑",
+    ...browserProxyZhCN,
     localHtmlMigrationReason: "原因：{reason}",
     localHtmlMigrationCorrupt: "部分旧版 HTML 选项无效，已恢复安全默认值。",
     localHtmlMigrationProxyMissing: "旧版 HTML 代理配置不完整；在完成配置前，联网访问将保持阻止。",

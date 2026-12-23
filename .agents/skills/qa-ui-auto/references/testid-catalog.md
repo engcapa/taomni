@@ -261,6 +261,12 @@
 - `[data-testid="browser-protocol-deny-always"]` — interactive — F-BROWSER-1.browser-protocol-deny-always
 - `[data-testid="browser-proxy-mode-manual"]` — interactive — F-BROWSER-1.browser-proxy-mode-manual
 - `[data-testid="browser-proxy-password"]` — interactive — F-BROWSER-1.browser-proxy-password
+- `[data-testid="browser-proxy-mode"]:has(option[value="custom"]:checked)` — display — F-BROWSER-1.browser-confirmed-custom-mode
+- `[data-testid="browser-site-route"][data-route-state="applied"][data-egress="custom"]` — display — F-BROWSER-1.browser-applied-custom-route
+- `[data-testid="proxy-credential-status"][data-has-password="true"][data-has-username="true"]` — display — F-BROWSER-1.browser-proxy-credential-ack
+- `[data-testid="browser-proxy-save"]:enabled` — display — F-BROWSER-1.browser-proxy-save-enabled
+- `[data-testid="browser-proxy-password-pending"]` — display — F-BROWSER-1.browser-proxy-password-pending
+- `[data-testid="browser-proxy-password-store"]` — interactive — F-BROWSER-1.browser-proxy-password-store
 - `[data-testid="browser-proxy-password"]:placeholder-shown` — display — F-BROWSER-1.browser-proxy-password-empty
 - `[data-testid="browser-proxy-username"]` — interactive — F-BROWSER-1.browser-proxy-username
 - `[data-testid="browser-proxy-username"]:placeholder-shown` — display — F-BROWSER-1.browser-proxy-username-empty

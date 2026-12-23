@@ -21638,6 +21638,24 @@ controls:
   - id: browser-proxy-password
     selector: '[data-testid="browser-proxy-password"]'
     kind: interactive
+  - id: browser-confirmed-custom-mode
+    selector: '[data-testid="browser-proxy-mode"]:has(option[value="custom"]:checked)'
+    kind: display
+  - id: browser-applied-custom-route
+    selector: '[data-testid="browser-site-route"][data-route-state="applied"][data-egress="custom"]'
+    kind: display
+  - id: browser-proxy-credential-ack
+    selector: '[data-testid="proxy-credential-status"][data-has-password="true"][data-has-username="true"]'
+    kind: display
+  - id: browser-proxy-save-enabled
+    selector: '[data-testid="browser-proxy-save"]:enabled'
+    kind: display
+  - id: browser-proxy-password-pending
+    selector: '[data-testid="browser-proxy-password-pending"]'
+    kind: display
+  - id: browser-proxy-password-store
+    selector: '[data-testid="browser-proxy-password-store"]'
+    kind: interactive
   - id: browser-proxy-password-empty
     selector: '[data-testid="browser-proxy-password"]:placeholder-shown'
     kind: display

@@ -278,6 +278,60 @@ describe("BrowserSettingsPanel", () => {
     expect(screen.getByTestId("browser-search-template-current")).toHaveTextContent("https://search.example/?q={query}");
   });
 
+  it("never submits or silently dismisses a manually entered but unstored proxy password", async () => {
+    await openPanel();
+    fireEvent.change(screen.getByTestId("browser-proxy-mode"), { target: { value: "custom" } });
+    fireEvent.click(await screen.findByTestId("browser-proxy-custom"));
+    fireEvent.click(await screen.findByTestId("browser-proxy-mode-manual"));
+    const password = await screen.findByTestId("browser-proxy-password");
+    const save = screen.getByTestId("browser-proxy-save");
+    fireEvent.change(password, { target: { value: "unit-fixture-only" } });
+    expect(save).toBeDisabled();
+    expect(screen.getByTestId("browser-proxy-password-pending")).toHaveTextContent(/store or clear/i);
+    fireEvent.click(save);
+    expect(screen.getByTestId("browser-proxy-modal")).toBeVisible();
+    expect(browserIpc.write).toHaveBeenCalledTimes(1); // only the mode change
+    fireEvent.click(screen.getByTestId("browser-proxy-cancel"));
+    fireEvent.click(within(await screen.findByTestId("confirm-dialog")).getByTestId("confirm-dialog-cancel"));
+    expect(password).toHaveValue("unit-fixture-only");
+    fireEvent.click(screen.getByTestId("browser-proxy-password-store"));
+    await waitFor(() => expect(password).toHaveValue(""));
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByTestId("browser-proxy-modal")).toBeNull());
+    const persisted = browserIpc.write.mock.calls.at(-1)?.[1];
+    expect(persisted.network.custom.password_ref).toBe("vault:browser");
+    expect(JSON.stringify(persisted)).not.toContain("unit-fixture-only");
+  });
+
+  it("reads the identity's stored route again when Settings is reopened, never showing old credentials while it reads", async () => {
+    const view = renderPanel();
+    await waitFor(() => expect(screen.getByTestId("browser-proxy-mode")).toHaveValue("none"));
+    view.unmount();
+    const fresh = held<BrowserPreferences>();
+    browserIpc.read.mockReturnValueOnce(fresh.promise);
+    renderPanel();
+    expect(screen.queryByTestId("browser-proxy-mode")).toBeNull();
+    expect(screen.getByTestId("browser-settings-loading")).toBeVisible();
+    const returned = preferences({}, 5);
+    returned.network.mode = "custom";
+    await act(async () => fresh.release(returned));
+    expect(await screen.findByTestId("browser-proxy-mode")).toHaveValue("custom");
+  });
+
+  it("does not replace an accepted custom route with a stale same-owner direct read", async () => {
+    await openPanel();
+    const old = held<BrowserPreferences>();
+    browserIpc.read.mockReturnValueOnce(old.promise);
+    let refresh!: Promise<void>;
+    act(() => { refresh = useBrowserPreferencesStore.getState().refresh(); });
+    fireEvent.change(screen.getByTestId("browser-proxy-mode"), { target: { value: "custom" } });
+    await waitFor(() => expect(screen.getByTestId("browser-proxy-mode")).toHaveValue("custom"));
+    await act(async () => { old.release(preferences()); await refresh; });
+    expect(screen.getByTestId("browser-proxy-mode")).toHaveValue("custom");
+    expect(useBrowserPreferencesStore.getState().confirmed?.revision).toBe(5);
+  });
+
   it("edits a custom browser proxy in a separate layer and tests the proxy connection", async () => {
     await openPanel();
     fireEvent.change(screen.getByTestId("browser-proxy-mode"), { target: { value: "custom" } });

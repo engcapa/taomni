@@ -1,3 +1,4 @@
+import { browserProxyEn } from "./browserProxyEditing";
 import {localScopeLabels,securityLabels} from "./browserEnSecurity";
 import {browserLinks,protocolLabels} from "./browserEnLinks";
 /**
@@ -661,19 +662,7 @@ export const browserEn = {
     saved: "Saved",
     saving: "Saving…",
     migrationNote: "Browser settings are stored in your Taomni profile. Browser login state, history and downloads stay on this device and are excluded from backups.",
-    networkCustomEdit: "Edit custom proxy…",
-    networkCustomConfigured: "Custom proxy configured",
-    networkCustomUnset: "No custom proxy configured yet",
-    networkAppEnabled: "Application proxy enabled.",
-    networkAppDisabled: "Application proxy disabled.",
-    networkAppIncomplete: "Application proxy configuration incomplete.",
-    networkAppUnknown: "Could not read the application proxy.",
-    networkAppTestHint: "Test the application proxy from Network settings.",
-    proxyStatusIdle: "Not tested yet.",
-    proxyDirtyDiscardTitle: "Discard proxy changes?",
-    proxyDirtyDiscardBody: "Your proxy edits have not been saved. Close without saving?",
-    proxyDirtyDiscard: "Discard changes",
-    proxyDirtyKeepEditing: "Keep editing",
+    ...browserProxyEn,
     localHtmlMigrationReason: "Reason: {reason}",
     localHtmlMigrationCorrupt: "Some old HTML options were invalid and were reset to safe defaults.",
     localHtmlMigrationProxyMissing: "The saved HTML proxy is incomplete. Network access stays blocked until it is configured.",
