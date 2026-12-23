@@ -301,7 +301,7 @@ default-features = false
 
 [dependencies.rsa]
 version = "0.10"
-features = ["std"]
+features = ["std", "pkcs1v15"]
 
 [dependencies.serde]
 version = "1"
