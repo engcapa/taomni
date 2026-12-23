@@ -32,6 +32,7 @@ from native_doubleclick import double_click
 from native_paced_input import type_paced_text
 from native_window_focus import NativeWindowFocus
 from native_driver_lifecycle import driver_start_environment, windows_webview_options
+from native_windows_open_files import prepare_open_files_launcher
 
 
 ROOT = Path.cwd()
@@ -370,17 +371,38 @@ class NativeSession(WebDriverTransport):
         super().__init__(driver_url, application, on_close)
         self.transport = "macOS WKWebView bridge" if platform.system() == "Darwin" else "tauri-driver"
         self._window_focus = NativeWindowFocus(self, os.environ)
+        self._open_files_launcher: Any | None = None
 
     @property
     def uses_bridge(self) -> bool:
         return self.transport in {"macOS WKWebView bridge", "Taomni QA WebView bridge"}
 
+    def close(self) -> None:
+        try:
+            super().close()
+        finally:
+            launcher, self._open_files_launcher = self._open_files_launcher, None
+            if launcher is not None:
+                launcher.cleanup()
+
     def start(self, *, open_files: list[str] | None = None) -> None:
-        options = {"application": str(self.application.resolve())}
+        if self._open_files_launcher is not None:
+            self._open_files_launcher.cleanup()
+            self._open_files_launcher = None
+        options: dict[str, Any] = {"application": str(self.application.resolve())}
         if open_files:
             if self.uses_bridge or not all(Path(path).is_absolute() for path in open_files):
                 raise WebDriverError("File launches require absolute paths and tauri-driver")
-            options["args"] = open_files
+            if platform.system() == "Windows":
+                # MSEdgeDriver rewrites bare args as lowercased Chromium switches
+                # and drops names containing spaces. Forward real positional args
+                # through a disposable Windows launcher instead.
+                launcher = prepare_open_files_launcher(self.application, open_files)
+                self._open_files_launcher = launcher
+                options["application"] = str(launcher.executable)
+                options["args"] = [launcher.switch_arg]
+            else:
+                options["args"] = open_files
         payload = {"capabilities": {"alwaysMatch": {"tauri:options": options}}}
         if platform.system() == "Windows" and not self.uses_bridge:
             payload["capabilities"]["alwaysMatch"]["tauri:options"]["webviewOptions"] = windows_webview_options(os.environ, QA_APP_ID)
