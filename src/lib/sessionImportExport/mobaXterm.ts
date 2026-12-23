@@ -230,7 +230,7 @@ export function mobaBasicToOptions(
 
   if (sessionType === "SSH") {
     options.x11 = basic[5] !== "0";
-    options.compression = basic[6] !== "0";
+    options.compression = basic[6] === "-1";
     const startupCmd = cleanText(mobaUnescape(basic[7] ?? ""), MAX_OPTION_LENGTH);
     if (startupCmd) options.startupCmd = startupCmd;
     if (basic[11] === "-1" || basic[11] === "0") options.doNotExit = basic[11] === "-1";

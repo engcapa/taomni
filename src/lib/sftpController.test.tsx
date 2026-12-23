@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../stores/appStore";
 import { useSftpStore } from "../stores/sftpStore";
-import { listenSftpComplete, listenSftpProgress, sftpCancelTransfer, sftpDownload, sftpChmod, sftpStat, type FileEntry } from "./sftp";
+import { listenSftpComplete, listenSftpProgress, listenSftpPaused, sftpUpload, sftpCancelTransfer, sftpDownload, sftpChmod, sftpStat, type FileEntry } from "./sftp";
 import { useTransferStore } from "../stores/transferStore";
 import { useSftpController } from "./sftpController";
 
@@ -10,6 +10,7 @@ vi.mock("./sftp", async (importOriginal) => ({
   ...await importOriginal<typeof import("./sftp")>(),
   sftpChmod: vi.fn(async () => undefined),
   sftpStat: vi.fn(),
+  sftpUpload: vi.fn(async () => undefined),
   sftpDownload: vi.fn(async () => undefined),
   sftpCancelTransfer: vi.fn(async () => undefined),
   listenSftpProgress: vi.fn(async () => vi.fn()),
@@ -98,5 +99,42 @@ describe("transfer retry ownership", () => {
     // Double clicks on the old Retry control cannot create another worker.
     await act(async () => result.current.retryTransfer(oldId));
     expect(sftpDownload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("upload failure cleanup", () => {
+  const file = { name: "cancel.bin", path: "/local/cancel.bin", size: 128, fileType: "file" } as FileEntry;
+
+  it("finishes rejected IPC even without an event and ignores stale progress", async () => {
+    const { result } = renderHook(() => useSftpController("first"));
+    vi.mocked(sftpUpload).mockRejectedValueOnce("session closed");
+    await act(async () => result.current.upload(file, "/remote"));
+    const [row] = useTransferStore.getState().items;
+    expect(row).toMatchObject({ state: "error", error: "session closed" });
+    for (const listen of [listenSftpComplete, listenSftpPaused, listenSftpProgress]) {
+      const dispose = await vi.mocked(listen).mock.results[0].value;
+      expect(dispose).toHaveBeenCalledOnce();
+    }
+    act(() => {
+      vi.mocked(listenSftpProgress).mock.calls[0][1]({ bytes: 30, total: 128, rate: 10, eta: 10 });
+      vi.mocked(listenSftpComplete).mock.calls[0][1]({ success: true });
+    });
+    expect(useTransferStore.getState().byId(row.id)?.state).toBe("error");
+    await act(async () => result.current.retryTransfer(row.id));
+    act(() => vi.mocked(listenSftpComplete).mock.calls[1][1]({ success: false, error: "SFTP write /cancel.bin: Timeout" }));
+    expect(useTransferStore.getState().items[0].state).toBe("error");
+  });
+
+  it("clears failed and cancelled rows in the visible session while keeping active transfers", async () => {
+    const { result } = renderHook(() => useSftpController("first"));
+    await act(async () => result.current.upload(file, "/remote"));
+    const [row] = useTransferStore.getState().items;
+    const store = useTransferStore.getState();
+    store.add({ ...row, sessionId: "second", id: "other", state: "error" });
+    for (const state of ["paused", "running", "cancelled", "done", "error"] as const) {
+      store.add({ ...row, id: state, state });
+    }
+    store.clearCompleted("first");
+    expect(useTransferStore.getState().items.map((it) => it.id)).toEqual([row.id, "other", "paused", "running"]);
   });
 });

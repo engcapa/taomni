@@ -119,6 +119,7 @@ pub(super) fn build_client_config(
     cfg.preferred = russh::Preferred {
         kex: Cow::Borrowed(COMPAT_KEX_ORDER),
         key: Cow::Borrowed(COMPAT_HOST_KEY_ORDER),
+        host_key_certificates: preferred.host_key_certificates,
         cipher: preferred.cipher,
         mac: Cow::Borrowed(COMPAT_MAC_ORDER),
         compression: if network.is_some_and(|n| n.compression) {

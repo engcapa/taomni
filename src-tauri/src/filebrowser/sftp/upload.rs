@@ -1,8 +1,8 @@
 use super::connection::ActiveSftp;
 use super::metadata::join_remote;
-use super::progress::CHUNK_SIZE;
 use super::progress::emit_paused;
 use super::progress::emit_progress;
+use super::progress::{CHUNK_SIZE, Progress};
 use crate::filebrowser::local;
 use crate::filebrowser::transfer::TransferHandle;
 use russh_sftp::protocol::OpenFlags;
@@ -24,80 +24,24 @@ impl ActiveSftp {
         handle: Arc<TransferHandle>,
         app: AppHandle,
     ) -> Result<(), String> {
-        if self.is_scp() {
-            let completed = AtomicU64::new(0);
-            let total = tokio::fs::metadata(local)
-                .await
-                .map_err(|e| e.to_string())?
-                .len();
-            return self
-                .scp_upload(
-                    local,
-                    remote,
-                    super::scp::Progress {
-                        app: &app,
-                        id: &transfer_id,
-                        handle: &handle,
-                        total,
-                        completed: &completed,
-                        started: Instant::now(),
-                    },
-                )
-                .await;
-        }
-
-        use tokio::io::AsyncReadExt as _;
-
-        let mut file = tokio::fs::File::open(local)
+        let total = tokio::fs::metadata(local)
             .await
-            .map_err(|e| format!("open {}: {}", local.display(), e))?;
-        let total = file.metadata().await.map(|m| m.len()).unwrap_or(0);
-
-        // Open the remote file under the session lock, then release the lock
-        // so other ops (list, stat) can interleave with the chunked transfer.
-        let mut remote_file = {
-            let sftp = self.sftp_session().await?;
-            sftp.open_with_flags(
-                remote.to_string(),
-                OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::TRUNCATE,
-            )
-            .await
-            .map_err(|e| format!("open remote {} for write: {}", remote, e))?
-        };
-
-        let mut buf = vec![0u8; CHUNK_SIZE];
-        let mut written: u64 = 0;
-        let started = Instant::now();
-        loop {
-            if handle.is_cancelled() {
-                return Err("transfer cancelled".to_string());
-            }
-            if handle.is_paused() {
-                emit_paused(&app, &transfer_id, written, total);
-                handle.wait_while_paused().await;
-                if handle.is_cancelled() {
-                    return Err("transfer cancelled".to_string());
-                }
-            }
-            let n = file
-                .read(&mut buf)
-                .await
-                .map_err(|e| format!("read {}: {}", local.display(), e))?;
-            if n == 0 {
-                break;
-            }
-            remote_file
-                .write_all(&buf[..n])
-                .await
-                .map_err(|e| format!("write {}: {}", remote, e))?;
-            written += n as u64;
-            emit_progress(&app, &transfer_id, written, total, started);
-        }
-        remote_file
-            .shutdown()
-            .await
-            .map_err(|e| format!("close {}: {}", remote, e))?;
-        Ok(())
+            .map_err(|e| format!("stat {}: {e}", local.display()))?
+            .len();
+        let completed = AtomicU64::new(0);
+        self.upload_file_aggregated(
+            local,
+            remote,
+            Progress {
+                app: &app,
+                id: &transfer_id,
+                handle: &handle,
+                total,
+                completed: &completed,
+                started: Instant::now(),
+            },
+        )
+        .await
     }
 
     /// Recursively sum the byte size of every regular file under `path`.
@@ -226,12 +170,14 @@ impl ActiveSftp {
                 self.upload_file_aggregated(
                     &child_local,
                     &child_remote,
-                    transfer_id,
-                    handle,
-                    app,
-                    total,
-                    completed,
-                    started,
+                    Progress {
+                        app,
+                        id: transfer_id,
+                        handle,
+                        total,
+                        completed,
+                        started,
+                    },
                 )
                 .await?;
             }
@@ -241,77 +187,80 @@ impl ActiveSftp {
         Ok(())
     }
 
-    pub(super) async fn upload_file_aggregated(
+    async fn upload_file_aggregated(
         &self,
         local: &Path,
         remote: &str,
-        transfer_id: &str,
-        handle: &Arc<TransferHandle>,
-        app: &AppHandle,
-        total: u64,
-        completed: &Arc<AtomicU64>,
-        started: Instant,
+        progress: Progress<'_>,
     ) -> Result<(), String> {
         if self.is_scp() {
-            return self
-                .scp_upload(
-                    local,
-                    remote,
-                    super::scp::Progress {
-                        app,
-                        id: transfer_id,
-                        handle,
-                        total,
-                        completed,
-                        started,
-                    },
-                )
-                .await;
+            return self.scp_upload(local, remote, progress).await;
         }
 
-        let mut file = tokio::fs::File::open(local)
+        let file = tokio::fs::File::open(local)
             .await
-            .map_err(|e| format!("open {}: {}", local.display(), e))?;
-        let mut remote_file = {
+            .map_err(|e| format!("open {}: {e}", local.display()))?;
+        progress.ready().await?;
+        let remote_file = {
             let sftp = self.sftp_session().await?;
+            if progress.handle.is_cancelled() {
+                return Err("transfer cancelled".into());
+            }
             sftp.open_with_flags(
                 remote.to_string(),
                 OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::TRUNCATE,
             )
             .await
-            .map_err(|e| format!("open remote {} for write: {}", remote, e))?
+            .map_err(|e| format!("open {remote} for write: {e}"))?
         };
 
-        let mut buf = vec![0u8; CHUNK_SIZE];
-        loop {
-            if handle.is_cancelled() {
-                return Err("transfer cancelled".to_string());
-            }
-            if handle.is_paused() {
-                emit_paused(app, transfer_id, completed.load(Ordering::SeqCst), total);
-                handle.wait_while_paused().await;
-                if handle.is_cancelled() {
-                    return Err("transfer cancelled".to_string());
-                }
-            }
-            let n = file
-                .read(&mut buf)
-                .await
-                .map_err(|e| format!("read {}: {}", local.display(), e))?;
-            if n == 0 {
-                break;
-            }
-            remote_file
-                .write_all(&buf[..n])
-                .await
-                .map_err(|e| format!("write {}: {}", remote, e))?;
-            let now = completed.fetch_add(n as u64, Ordering::SeqCst) + n as u64;
-            emit_progress(app, transfer_id, now, total, started);
-        }
-        remote_file
-            .shutdown()
+        // Release the session lock before copying. russh-sftp bounds each
+        // request, including pipelined WRITE acknowledgements and CLOSE.
+        // Dropping an unfinished File queues CLOSE without waiting for ACKs.
+        progress
+            .handle
+            .run_controlled(
+                copy_upload(file, remote_file, local, remote, |n| progress.advance(n)),
+                || {
+                    emit_paused(
+                        progress.app,
+                        progress.id,
+                        progress.completed.load(Ordering::SeqCst),
+                        progress.total,
+                    )
+                },
+            )
             .await
-            .map_err(|e| format!("close {}: {}", remote, e))?;
-        Ok(())
     }
 }
+
+async fn copy_upload(
+    mut file: impl tokio::io::AsyncRead + Unpin,
+    mut remote_file: impl tokio::io::AsyncWrite + Unpin,
+    local: &Path,
+    remote: &str,
+    mut advance: impl FnMut(usize),
+) -> Result<(), String> {
+    let mut buf = vec![0u8; CHUNK_SIZE];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .await
+            .map_err(|e| format!("read {}: {e}", local.display()))?;
+        if n == 0 {
+            break;
+        }
+        remote_file
+            .write_all(&buf[..n])
+            .await
+            .map_err(|e| format!("SFTP write {remote}: {e}"))?;
+        advance(n);
+    }
+    remote_file
+        .shutdown()
+        .await
+        .map_err(|e| format!("SFTP finish {remote} (write acknowledgement or close): {e}"))
+}
+
+#[cfg(test)]
+mod tests;

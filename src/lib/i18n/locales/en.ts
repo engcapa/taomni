@@ -1599,7 +1599,7 @@ const dict = {
     chmodEntriesLabel: "{count} items",
     transferTitle: "Transfers",
     transferClear: "Clear",
-    transferClearTitle: "Clear completed",
+    transferClearTitle: "Clear completed, cancelled and failed transfers",
     transferEmptyText: "No active or recent transfers.",
     transferPause: "Pause",
     transferConnecting: "Connecting",

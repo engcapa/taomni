@@ -13,7 +13,7 @@ use russh::ChannelReadHalf;
 use russh::ChannelWriteHalf;
 use russh::client;
 use russh::client::Msg;
-use russh::keys::PublicKey;
+use russh::keys::PublicKeyOrCertificate;
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -35,7 +35,7 @@ impl client::Handler for SshHandler {
 
     fn check_server_key(
         &mut self,
-        _server_public_key: &PublicKey,
+        _server_public_key: &PublicKeyOrCertificate,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send {
         async {
             // TODO: proper host key verification
@@ -81,10 +81,12 @@ impl client::Handler for SshHandler {
         channel: russh::Channel<client::Msg>,
         _originator_address: &str,
         _originator_port: u32,
+        reply: client::ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send {
         async move {
             if let Some(forward) = self.x11.clone() {
+                reply.accept().await;
                 tokio::spawn(async move {
                     let stream = channel.into_stream();
                     if let Err(e) = x11_forward::bridge(forward, stream).await {
@@ -92,7 +94,7 @@ impl client::Handler for SshHandler {
                     }
                 });
             }
-            // If X11 wasn't enabled for this session, dropping `channel` closes it.
+            // Dropping the reply rejects X11 channels when forwarding is disabled.
             Ok(())
         }
     }

@@ -2,7 +2,8 @@
 //! prerequisite also supplies SCP suffix framing when the stock scp command
 //! cannot seek. No SFTP subsystem is involved in either path.
 use super::connection::ActiveSftp;
-use super::scp::{Progress, ack, line, parse_file_header, quote};
+use super::progress::Progress;
+use super::scp::{ack, line, parse_file_header, quote};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};

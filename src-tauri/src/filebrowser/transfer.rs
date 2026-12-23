@@ -1,53 +1,85 @@
 use crate::state::AppState;
 use serde::Serialize;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::State;
-use tokio::sync::Notify;
+use tokio::sync::watch;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TransferState {
+    Running,
+    Paused,
+    Cancelled,
+}
 
 pub struct TransferHandle {
-    cancelled: AtomicBool,
-    paused: AtomicBool,
-    resume: Notify,
+    state: watch::Sender<TransferState>,
 }
 
 impl TransferHandle {
     pub fn new() -> Self {
         Self {
-            cancelled: AtomicBool::new(false),
-            paused: AtomicBool::new(false),
-            resume: Notify::new(),
+            state: watch::Sender::new(TransferState::Running),
         }
     }
 
+    fn transition(&self, next: TransferState) {
+        self.state.send_if_modified(|state| {
+            if *state == TransferState::Cancelled || *state == next {
+                return false;
+            }
+            *state = next;
+            true
+        });
+    }
+
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::SeqCst);
-        // wake any waiter so it can observe the cancel.
-        self.resume.notify_waiters();
+        self.transition(TransferState::Cancelled);
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::SeqCst)
+        *self.state.borrow() == TransferState::Cancelled
     }
 
     pub fn pause(&self) {
-        self.paused.store(true, Ordering::SeqCst);
+        self.transition(TransferState::Paused);
     }
 
     pub fn resume(&self) {
-        self.paused.store(false, Ordering::SeqCst);
-        self.resume.notify_waiters();
+        self.transition(TransferState::Running);
     }
 
     pub fn is_paused(&self) -> bool {
-        self.paused.load(Ordering::SeqCst)
+        *self.state.borrow() == TransferState::Paused
     }
 
-    /// Suspends the calling task while the transfer is paused. Returns
-    /// immediately if the transfer is cancelled or not paused.
     pub async fn wait_while_paused(&self) {
-        while self.is_paused() && !self.is_cancelled() {
-            self.resume.notified().await;
+        let mut state = self.state.subscribe();
+        let _ = state.wait_for(|s| *s != TransferState::Paused).await;
+    }
+
+    /// Keep the same future across pauses. Restarting a partially completed
+    /// write_all would resend the beginning of the chunk at the wrong offset.
+    pub(super) async fn run_controlled<T>(
+        &self,
+        operation: impl Future<Output = Result<T, String>>,
+        mut on_pause: impl FnMut(),
+    ) -> Result<T, String> {
+        let mut state = self.state.subscribe();
+        tokio::pin!(operation);
+        loop {
+            let current = *state.borrow_and_update();
+            match current {
+                TransferState::Cancelled => return Err("transfer cancelled".into()),
+                TransferState::Paused => {
+                    on_pause();
+                    let _ = state.changed().await;
+                }
+                TransferState::Running => tokio::select! {
+                    biased;
+                    _ = state.changed() => continue,
+                    result = &mut operation => return result,
+                },
+            }
         }
     }
 }

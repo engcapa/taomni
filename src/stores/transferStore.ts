@@ -6,7 +6,7 @@ interface TransferStoreState {
   add: (item: TransferItem) => void;
   patch: (id: string, patch: Partial<TransferItem>) => void;
   remove: (id: string) => void;
-  clearCompleted: () => void;
+  clearCompleted: (sessionId?: string) => void;
   setState: (id: string, state: TransferState, error?: string) => void;
   byId: (id: string) => TransferItem | undefined;
   bySession: (sessionId: string) => TransferItem[];
@@ -26,10 +26,11 @@ export const useTransferStore = create<TransferStoreState>((set, get) => ({
   remove: (id) =>
     set((state) => ({ items: state.items.filter((it) => it.id !== id) })),
 
-  clearCompleted: () =>
+  clearCompleted: (sessionId) =>
     set((state) => ({
       items: state.items.filter(
-        (it) => it.state !== "done" && it.state !== "cancelled",
+        (it) => (sessionId && it.sessionId !== sessionId) ||
+          (it.state !== "done" && it.state !== "cancelled" && it.state !== "error"),
       ),
     })),
 
