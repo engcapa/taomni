@@ -179,6 +179,7 @@ export const browserEn = {
     addressSuggestionBookmark: "Bookmark",
     addressSuggestionHistory: "History",
     addressNoSuggestions: "No bookmark or history matches",
+    navigationUnconfirmed: "Navigation wasn't confirmed. Check the page before pressing Enter again.",
     addressErrorLabel: "Address error",
     addressError: {
       "empty": "Enter an address or a search term.",

@@ -262,7 +262,7 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     expect(screen.queryByTestId("browser-module-install-prompt")).toBeNull();
   });
 
-  it.each(["same", "changed", "unknown"] as const)("handles a blank tab revision conflict with %s ownership", async (scenario) => {
+  it.each(["same", "changed", "unknown", "revision-only"] as const)("handles a blank tab revision conflict with %s ownership", async (scenario) => {
     const { host } = renderWorkspace();
     await ready(host);
     const original = useBrowserStore.getState().applyBrowserAction;
@@ -274,7 +274,12 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
         if (scenario === "unknown") throw new Error("lost reply");
         const state = useBrowserStore.getState();
         const revision = state.revision + 1;
-        useBrowserStore.setState({ revision, epoch: state.epoch + Number(scenario === "changed") });
+        // The real store refreshes the *snapshot* on a conflict. Updating only
+        // its revision counter cannot prove the blank document is unchanged.
+        useBrowserStore.setState({
+          revision, epoch: state.epoch + Number(scenario === "changed"),
+          snapshot: scenario === "revision-only" || !state.snapshot ? state.snapshot : { ...state.snapshot, revision },
+        });
         return { accepted: false, revision };
       },
     });

@@ -372,6 +372,7 @@
 - `[data-testid="html-local-badge"]` — display — F-BROWSER-1.html-local-badge
 - `[data-testid="browser-address"]` — interactive — F-BROWSER-1.browser-address
 - `[data-testid="browser-address-error"]` — display — F-BROWSER-1.browser-address-error
+- `[data-testid="browser-address-submit-status"]` — display — F-BROWSER-1.browser-address-submit-status
 - `[data-testid="browser-address-search-hint"]` — display — F-BROWSER-1.browser-address-search-hint
 - `[data-testid="browser-back"]` — interactive — F-BROWSER-1.browser-back
 - `[data-testid="browser-bookmark"]` — interactive — F-BROWSER-1.browser-bookmark
