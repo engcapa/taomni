@@ -20,6 +20,7 @@ steps:
 - assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page A}
 - press: {selector: '[data-testid="browser-address"]', key: Escape}
 - click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-origin"][data-origin="${fixture.browser_site_origin}"]'
 - assert_attribute: {selector: '[data-testid="browser-site-origin"]', name: data-origin, equals: '${fixture.browser_site_origin}'}
 - click: '[data-testid="browser-site-close"]'
 - assert_not_visible: '[data-testid="browser-site-dialog"]'
@@ -30,15 +31,15 @@ verification:
   - id: V-04
     requirement: The original explicit local navigation commits; a refused protected draft is never attributed to that page.
     ui_standard: [UI-FRM-07, UI-FBK-03]
-    actions: [3, 4, 5, 7, 8, 11, 12, 14]
+    actions: [3, 4, 5, 7, 8, 11, 12, 15]
     checkpoints:
     - {step: 6, expectation: The explicitly selected controlled page loaded.}
     - {step: 9, expectation: The address bar explains the refusal.}
     - {step: 10, expectation: The original tab still shows its committed title.}
-    - {step: 13, expectation: The genuine prior origin is still authoritative.}
-    - {step: 15, expectation: The inspector closes without changing pages.}
-    - {step: 16, expectation: No runtime errors occurred.}
-    results: [6, 9, 10, 13, 15, 16]
+    - {step: 14, expectation: The genuine prior origin is still authoritative.}
+    - {step: 16, expectation: The inspector closes without changing pages.}
+    - {step: 17, expectation: No runtime errors occurred.}
+    results: [6, 9, 10, 14, 16, 17]
   visual:
   - check: At narrow width the rejection is readable beside the typed address and closing the site inspector returns focus to its trigger.
     method: manual

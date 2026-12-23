@@ -109,6 +109,8 @@ pub(super) struct ViewRuntime {
     /// A main-frame load failed and the following `load-changed(FINISHED)`
     /// must not be reported as a successful `LoadFinished`.
     pub failed_load: bool,
+    /// Bounded enum-only QA observations; never authorizes a document.
+    pub qa_failure_count: u8,
     /// `load-failed-with-tls-errors` already reported the failure; the
     /// subsequent generic `load-failed` is suppressed once.
     pub tls_failure_pending: bool,
@@ -143,6 +145,7 @@ impl ViewRuntime {
             crashed: false,
             document_guard: Default::default(),
             failed_load: false,
+            qa_failure_count: 0,
             tls_failure_pending: false,
             pending_nav: None,
             resource_methods: HashMap::new(),

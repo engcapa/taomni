@@ -15,7 +15,9 @@ use super::super::state::{ViewRuntime, emit_view_event, live_document_epoch, liv
 use crate::browser::driver::DriverEvent;
 use crate::browser::policy;
 mod error_class;
+mod failure_signals;
 use error_class::classify_load_failure;
+use failure_signals::{handle_load_failed, handle_tls_failure};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -588,101 +590,6 @@ fn handle_load_changed(
         }
         _ => {}
     }
-}
-
-fn handle_load_failed(
-    inner: &Arc<PlatformInner>,
-    tab_id: &str,
-    runtime: &Rc<RefCell<ViewRuntime>>,
-    retired: &Rc<Cell<bool>>,
-    view: &WebView,
-    failing_uri: &str,
-    error: &glib::Error,
-) -> bool {
-    let Some(view_epoch) = live_document_epoch(runtime, retired) else {
-        return false;
-    };
-    let tls_already_reported = {
-        let mut state = runtime.borrow_mut();
-        let pending = state.tls_failure_pending;
-        state.tls_failure_pending = false;
-        state.failed_load = true;
-        state.top_method = None;
-        state.top_method_known = false;
-        state.top_start_url = None;
-        state.resource_methods.clear();
-        pending
-    };
-    if tls_already_reported {
-        return false;
-    }
-    let kind = classify_load_failure(error);
-    let mapped = decide::map_load_failure(kind, inner.route_is_proxy());
-    let url = if decide::validate_target_url(failing_uri).is_ok() {
-        failing_uri.to_string()
-    } else {
-        view.uri()
-            .map(|value| value.to_string())
-            .unwrap_or_default()
-    };
-    emit_view_event(
-        inner,
-        view_epoch,
-        DriverEvent::LoadFailed {
-            tab_id: tab_id.to_string(),
-            url,
-            is_main_frame: true,
-            error: mapped,
-        },
-    );
-    false
-}
-
-fn handle_tls_failure(
-    inner: &Arc<PlatformInner>,
-    tab_id: &str,
-    runtime: &Rc<RefCell<ViewRuntime>>,
-    retired: &Rc<Cell<bool>>,
-    _view: &WebView,
-    failing_uri: &str,
-    certificate: &gtk::gio::TlsCertificate,
-    flags: gtk::gio::TlsCertificateFlags,
-) -> bool {
-    let Some(view_epoch) = live_document_epoch(runtime, retired) else {
-        return false;
-    };
-    {
-        let mut state = runtime.borrow_mut();
-        state.failed_load = true;
-        state.tls_failure_pending = true;
-    }
-    let url = if decide::validate_target_url(failing_uri).is_ok() {
-        failing_uri.to_string()
-    } else {
-        String::new()
-    };
-    let names = super::super::certificate::certificate_names(certificate, "rejected");
-    let mut error = decide::map_load_failure(LoadFailureKind::Tls, inner.route_is_proxy())
-        .detail(super::super::certificate::failure_detail(flags));
-    error.certificate = Some(crate::browser::model::FailedCertificate {
-        subject: names.subject,
-        issuer: names.issuer,
-    });
-    // Never ignore a certificate/TLS error: no `allow_tls_certificate_for_host`
-    // exception is ever registered, and no HTTP downgrade is attempted.
-    emit_view_event(
-        inner,
-        view_epoch,
-        DriverEvent::LoadFailed {
-            tab_id: tab_id.to_string(),
-            url,
-            is_main_frame: true,
-            error,
-        },
-    );
-    // Return false so the default handler also fails the load (the follow-up
-    // `load-failed` is suppressed by `tls_failure_pending` above).
-    false
 }
 
 // ---------------------------------------------------------------------------

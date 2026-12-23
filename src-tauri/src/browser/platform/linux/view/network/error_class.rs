@@ -1,5 +1,8 @@
 //! Classify actual GTK network failures without changing native trust policy.
 use super::*;
+use gtk::gio;
+mod transport;
+
 pub(super) fn classify_load_failure(error: &glib::Error) -> LoadFailureKind {
     if error.matches::<NetworkError>(NetworkError::Cancelled) {
         return LoadFailureKind::Cancelled;
@@ -13,19 +16,5 @@ pub(super) fn classify_load_failure(error: &glib::Error) -> LoadFailureKind {
     if error.matches::<NetworkError>(NetworkError::UnknownProtocol) {
         return LoadFailureKind::UnknownProtocol;
     }
-    let message = error.message().to_ascii_lowercase();
-    if message.contains("timed out") || message.contains("timeout") {
-        return LoadFailureKind::Timeout;
-    }
-    if message.contains("proxy") {
-        return LoadFailureKind::Proxy;
-    }
-    if message.contains("tls")
-        || message.contains("certificate")
-        || message.contains("ssl")
-        || message.contains("handshake")
-    {
-        return LoadFailureKind::Tls;
-    }
-    LoadFailureKind::Network
+    transport::classify(error)
 }

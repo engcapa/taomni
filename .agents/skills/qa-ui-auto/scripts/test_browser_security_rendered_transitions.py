@@ -146,7 +146,7 @@ class RenderedTransitions(unittest.TestCase):
             self.assertEqual(steps[i + 1], {"wait_for": '[data-testid="html-external-dialog"]'})
 
     def test_site_info_waits_for_the_original_committed_origin_before_asserting_it(self):
-        for number in ("056", "072"):
+        for number in ("056", "069", "072"):
             z = case(number)
             source = '[data-testid="browser-site-origin"]'
             expected = "${fixture.browser_site_origin}"
