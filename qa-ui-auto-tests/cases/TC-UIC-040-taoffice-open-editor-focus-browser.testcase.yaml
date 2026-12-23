@@ -1,0 +1,43 @@
+id: TC-UIC-040-taoffice-open-editor-focus-browser
+title: Opening a TaOffice document defaults focus to the editor surface (browser)
+description: Opening an Excel document in TaOffice focuses the ready Craft editor iframe instead of leaving focus on the tab header.
+covers: [F-FILEOPEN-1, F-EXPLORER-1]
+modes: [browser]
+fixtures: [reset_db, file_open_files]
+tags: [ui-contract, file-open, taoffice, taoffice-excel]
+ui_standard: [UI-FOC-02, UI-TAB-03]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-taoffice-focus
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 100}
+- assert_focus_within: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-tab-title="quarterly.xlsx"]'
+- assert_focus_within: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: taoffice-open-focus
+    ui_standard: [UI-FOC-02, UI-TAB-03]
+    requirement: Opening a TaOffice workbook and reactivating its tab by pointer focus the ready Craft editor iframe instead of the tab header.
+    actions: [10, 14]
+    checkpoints:
+    - {step: 11, expectation: The TaOffice Craft editor finishes loading in the active tab.}
+    - {step: 12, expectation: Focus moves inside the ready TaOffice Craft editor surface.}
+    - {step: 15, expectation: Clicking the workbook tab restores focus inside the ready TaOffice Craft editor surface.}
+    - {step: 16, expectation: No runtime errors occur.}
+    results: [11, 12, 15, 16]
+  visual:
+  - {check: Ready TaOffice iframe focus ownership, method: automated, reason: Focus assertion verifies activeElement enters the ready Craft editor container.}
+  native:
+  - {check: Signed native TaOffice module focus, method: external, reason: Browser preview tests the renderer focus handoff; native signed module cases cover packaged WebView behavior.}
