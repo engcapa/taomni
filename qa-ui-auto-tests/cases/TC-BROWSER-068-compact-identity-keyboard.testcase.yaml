@@ -17,6 +17,7 @@ steps:
 - wait_for: '[data-testid="browser-identity-option"][data-identity-name="Keyboard QA"]'
 - click: '[data-testid="browser-identity-close"]'
 - set_viewport: {width: 640, height: 360}
+- wait_for: '[data-testid="browser-identity"][data-compact="true"]'
 - assert_attribute: {selector: '[data-testid="browser-identity"]', name: data-compact, equals: 'true'}
 - assert_not_visible: '[data-testid="browser-identity-label"]'
 - assert_element_geometry: {selector: '[data-testid="browser-identity"]', min_width: 32, min_height: 32, viewport_margin: 0}
@@ -32,6 +33,7 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="browser-identity"]'
 - set_viewport: {width: 1540, height: 880}
+- wait_for: '[data-testid="browser-identity"][data-compact="false"]'
 - assert_text: {selector: '[data-testid="browser-identity-label"]', contains: Keyboard QA}
 - assert_no_runtime_errors: null
 verification:
@@ -40,21 +42,21 @@ verification:
   - id: V-14
     requirement: Avatars have a stable target and full accessible name when the actual toolbar is narrow. The menu exposes names and can switch or cancel using one keyboard action.
     ui_standard: [UI-MNU-01, UI-DLG-07, UI-SRF-04]
-    actions: [3, 4, 5, 6, 7, 9, 10, 14, 16, 18, 21, 23, 25]
+    actions: [3, 4, 5, 6, 7, 9, 10, 15, 17, 19, 22, 24, 26]
     checkpoints:
     - {step: 8, expectation: The new identity is present.}
-    - {step: 11, expectation: Only the avatar variant is active.}
-    - {step: 12, expectation: No partial name is displayed.}
-    - {step: 13, expectation: The avatar retains its hit area.}
-    - {step: 15, expectation: The current identity initially has focus.}
-    - {step: 17, expectation: Down focuses the next enabled identity.}
-    - {step: 19, expectation: The accessible name identifies the selected environment.}
-    - {step: 20, expectation: Switching closes the chooser.}
-    - {step: 22, expectation: The full name is visible inside the narrow chooser.}
-    - {step: 24, expectation: Escape restores the avatar focus.}
-    - {step: 26, expectation: With sufficient width the entire label reappears.}
-    - {step: 27, expectation: No renderer errors.}
-    results: [8, 11, 12, 13, 15, 17, 19, 20, 22, 24, 26, 27]
+    - {step: 12, expectation: Only the avatar variant is active.}
+    - {step: 13, expectation: No partial name is displayed.}
+    - {step: 14, expectation: The avatar retains its hit area.}
+    - {step: 16, expectation: The current identity initially has focus.}
+    - {step: 18, expectation: Down focuses the next enabled identity.}
+    - {step: 20, expectation: The accessible name identifies the selected environment.}
+    - {step: 21, expectation: Switching closes the chooser.}
+    - {step: 23, expectation: The full name is visible inside the narrow chooser.}
+    - {step: 25, expectation: Escape restores the avatar focus.}
+    - {step: 28, expectation: With sufficient width the entire label reappears.}
+    - {step: 29, expectation: No renderer errors.}
+    results: [8, 12, 13, 14, 16, 18, 20, 21, 23, 25, 28, 29]
   visual:
   - {check: "Use 1280×800, 800×600 and 640×360, long names, both themes and 10/18 fonts. Compare avatar position, wrapping and scroll.", method: manual, reason: "Two deterministic viewport assertions do not cover all fonts and themes."}
   native:
