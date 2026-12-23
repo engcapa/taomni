@@ -63,6 +63,7 @@ import {
 import { actionRequestId, noticeFromFailure, shouldNotifyFailure } from "./browserStoreNotices";
 import { confirmsHistoryRequest, isHistoryAction, ownsHistoryNotice } from "./browserHistoryReceipt";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import {deliverNotice} from "./browserNoticeDelivery";
 import type {
   BrowserBookmarkDialogState,
   BrowserLocalNavState,
@@ -622,14 +623,10 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       action: notice.action,
       createdAt: notice.createdAt ?? now(),
     };
-    const existing = get().notices;
-    // Collapse repeated popup/permission notices for the same page within 2s.
-    const duplicate = existing.find((item) =>
-      item.code === entry.code && item.tabId === entry.tabId && item.detailId === entry.detailId && entry.createdAt - item.createdAt < 2000,
-    );
-    if (duplicate) return duplicate.id;
-    set({ notices: [...existing.slice(-7), entry] });
-    return entry.id;
+    const state = get();
+    const result = deliverNotice(state.notices, entry, state.snapshot, state.epoch);
+    if (result.notices !== state.notices) set({notices:result.notices});
+    return result.id;
   },
 
   dismissNotice(id) {

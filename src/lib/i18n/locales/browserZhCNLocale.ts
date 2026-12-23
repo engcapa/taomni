@@ -387,6 +387,8 @@ export const browserZhCN: BrowserLocaleShape = {
     historyLoading: "正在加载历史记录…",
     historyDeleteWorking: "正在移除…",
     noticeLabel: "浏览器通知",
+    localRequestsBlockedCount: "本页已拦截 {count} 次请求。",
+    localRequestsBlockedMany: "本页已拦截至少 999 次请求。",
     noticeDismiss: "忽略",
     popupOnce: "允许一次",
     popupSession: "本次会话允许",

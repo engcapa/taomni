@@ -27,7 +27,7 @@ function NoticeRow({ notice }: { notice: BrowserNoticeItem }) {
     if (action) return undefined;
     const timer = window.setTimeout(() => dismissNotice(notice.id), AUTO_DISMISS_MS);
     return () => window.clearTimeout(timer);
-  }, [action, dismissNotice, notice.id]);
+  }, [action, dismissNotice, notice.id, notice.createdAt]);
 
   const runAction = () => {
     if (action === "open-system") {
@@ -53,7 +53,8 @@ function NoticeRow({ notice }: { notice: BrowserNoticeItem }) {
   return (
     <div className="browser-notice" data-testid="browser-notice" data-notice-code={notice.code} role="status">
       <AlertCircle className="browser-notice-icon" size={15} aria-hidden="true" />
-      <span className="browser-notice-text">{label}</span>
+      <span className="browser-notice-text">{label}{notice.occurrences !== undefined && notice.occurrences > 1 &&
+        <> {t(notice.occurrences === 999 ? "browser.localRequestsBlockedMany" : "browser.localRequestsBlockedCount", {count:notice.occurrences})}</>}</span>
       <div className="browser-notice-actions">
         {action && (
           <button

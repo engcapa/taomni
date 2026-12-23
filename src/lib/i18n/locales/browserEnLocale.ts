@@ -386,6 +386,8 @@ export const browserEn = {
     historyLoading: "Loading history…",
     historyDeleteWorking: "Removing…",
     noticeLabel: "Browser notification",
+    localRequestsBlockedCount: "{count} requests blocked on this page.",
+    localRequestsBlockedMany: "999 or more requests blocked on this page.",
     noticeDismiss: "Dismiss",
     popupOnce: "Allow once",
     popupSession: "Allow this session",
