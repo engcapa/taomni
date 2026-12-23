@@ -96,7 +96,8 @@ def select_driver_processes(rows: list[tuple[int, int, str]], root_pid: int,
     return [(pid, name) for pid, _, name in rows if pid in born]
 
 
-def owned_driver_processes(root_pid: int) -> list[tuple[int, str]]:
+def process_table() -> list[tuple[int, int, str]]:
+    """Snapshot process ancestry; do not read command lines, tokens or user data."""
     class Entry(ctypes.Structure):
         _fields_ = [("size", wintypes.DWORD), ("usage", wintypes.DWORD),
                     ("pid", wintypes.DWORD), ("heap", ctypes.c_size_t),
@@ -122,7 +123,11 @@ def owned_driver_processes(root_pid: int) -> list[tuple[int, str]]:
             present = kernel.Process32NextW(snapshot, ctypes.byref(entry))
     finally:
         kernel.CloseHandle(snapshot)
-    return select_driver_processes(rows, root_pid)
+    return rows
+
+
+def owned_driver_processes(root_pid: int) -> list[tuple[int, str]]:
+    return select_driver_processes(process_table(), root_pid)
 
 
 def ensure_medium_driver_tree(root_pid: int) -> list[dict]:

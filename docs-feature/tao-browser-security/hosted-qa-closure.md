@@ -92,3 +92,9 @@ QA05 Ubuntu 24.04 的独立应用标准错误明确记录 WebKit 启动 D-Bus �
 [51266392765/1](https://github.com/engcapa/taomni/actions/runs/51266392765/attempts/1) 固定在 `ad2532d42e62265a1e7b50b617a63871b325b9e1`。Linux/native 四项均启动，共 112 步：TC-MOBILE-004 通过；TC-BROWSER-012、033、TC-MOBILE-021 失败。签名安装、启用、从实际菜单打开 Quick Connect、连接、接收和选中消息均已到达。第 24 步失败现场显示 HTML 阅读器与真实的纯文本切换按钮；可控服务器确实同时提供 HTML、纯文本两个 MIME 部分，产品默认 HTML。TC-BROWSER-012 现在先在默认阅读器独立验证无浏览器标签和无浏览器工作区，然后用真实按钮切换并保留原有的正文、无标签及无导航断言。不点击消息链接，不把安装、收信或构建结果当成整个用例通过。
 
 两项远控在已鉴权、不同隔离窗口 actor 建立并设置好布局后，均记录到提交受控导航，但没有收到 Core 已接受导航的固定阶段回执。没有放宽目标范围或改用外部浏览器；需要新版本实际回执才能判断进一步原因。独立的 TC-MOBILE-004 通过不能替代它们。
+
+### Windows 的正常重启与持久数据证据
+
+QA05 的 TC-BROWSER-010 确实访问了测试服务；首次检查记录持久与会话标记均存在。用户确认退出后，第二次检查两者均不存在。附件中的 `native-application-restarts.jsonl` 同时记录：Windows 所等候的进程列表为空、用时 0 秒。驱动在 UI 消失后会强制释放自己的进程树，因此旧回执不能证明 WebView2 已正常关闭，也不能区分存储错误和未完成的写回。
+
+正常站点重启测试在用户关闭窗口之前只读取自有驱动树下、可执行路径精确匹配的 QA 应用及其直属 WebView2 引擎进程，持有只读同步句柄。真实 UI 的确认后必须收到全部正常退出回执，才能释放旧驱动、在相同隔离资料中重新启动。复用 PID、非预期程序、未知退出状态、崩溃或超时均失败。没有读取、复制、注入或延长任何 Cookie；仍须通过原始服务端“持久保留、会话消失”的精确断言。此项是测试前置修复，是否还有产品持久化缺陷需实跑确定。[微软的 WebView2 生命周期](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-related-events)和 [Windows 进程退出语义](https://learn.microsoft.com/en-us/windows/win32/procthread/terminating-a-process)描述了窗口关闭和原生资源退出的区别。

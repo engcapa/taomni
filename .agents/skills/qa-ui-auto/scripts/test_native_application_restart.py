@@ -24,8 +24,26 @@ class NativeApplicationRestartTest(unittest.TestCase):
         # These fake drivers never bind a socket. Darwin rejects connect to port 0.
         self.ports = patch("native_application_restart.wait_for_driver_ports", return_value=None).start()
         self.shutdown = patch("native_application_restart.wait_for_application_shutdown", return_value={"process_ids": []}).start()
+        # Unit sessions are synthetic even when this Python suite runs on Windows.
+        self.windows_capture = patch("native_application_restart.capture_windows_shutdown").start()
         self.x11 = patch("native_application_restart.uses_x11_window_close", return_value=False).start()
         self.addCleanup(patch.stopall)
+
+    def test_windows_site_restart_waits_on_normal_owned_exits_before_driver_teardown(self):
+        session, driver, events = self.scenario()
+        cohort = self.windows_capture.return_value
+        cohort.wait.side_effect = lambda _: events.append("normal-WebView2-exit") or {
+            "application_count": 1, "browser_root_count": 2, "normal_exit": True}
+        cohort.close.side_effect = lambda: events.append("release-observer")
+        with patch("native_application_restart.platform.system", return_value="Windows"), \
+                patch("native_application_restart.close_application_window",
+                      side_effect=lambda *args, **kwargs: events.append("user-close")):
+            result = restart_owned_application(driver, session, browser_origin="http://example.test")
+        self.windows_capture.assert_called_once_with(driver, session.application.resolve())
+        self.assertTrue(result["native_shutdown"]["normal_exit"])
+        self.assertEqual(events[:4], ["user-close", "normal-WebView2-exit", "release-observer", "close"])
+        self.assertLess(events.index("normal-WebView2-exit"), events.index("stop-owner"))
+        self.shutdown.assert_not_called()
 
     def scenario(self):
         events = []
