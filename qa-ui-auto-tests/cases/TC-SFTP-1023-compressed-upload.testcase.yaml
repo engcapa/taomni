@@ -53,10 +53,12 @@ steps:
 - fill: {selector: '[data-testid="sftp-local-path"]', value: '${fixture.download_target}'}
 - press: Enter
 - assert_not_visible: '[data-testid="sftp-local-list"] tr[title$="${fixture.binary_name}"]'
-- click: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.binary_name}"]'
+- fill: {selector: '[data-testid="sftp-remote-filter"]', value: '${fixture.binary_name}'}
+- click: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.binary_name}"] td:first-child span'
 - click: '[data-testid="sftp-remote-download-selected"]'
 - assert_file_sha256: {path: '${fixture.download_target}/${fixture.binary_name}', equals: '${fixture.binary_sha256}', timeout_sec: 120}
-- click: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.text_name}"]'
+- fill: {selector: '[data-testid="sftp-remote-filter"]', value: '${fixture.text_name}'}
+- click: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.text_name}"] td:first-child span'
 - click: '[data-testid="sftp-remote-download-selected"]'
 - assert_file_sha256: {path: '${fixture.download_target}/${fixture.text_name}', equals: '${fixture.text_sha256}', timeout_sec: 45}
 - click: '[data-testid="sftp-local-path-edit"]'
@@ -86,7 +88,7 @@ verification:
   - id: transfer
     requirement: Cancel a paused binary upload, retry it and verify both uploaded files in a fresh download directory.
     ui_standard: [UI-FBK-04]
-    actions: [21, 22, 24, 25, 26, 27, 28, 30, 32, 34, 37, 38, 40, 42, 43, 44, 46, 47, 49, 50]
+    actions: [21, 22, 24, 25, 26, 27, 28, 30, 32, 34, 37, 38, 40, 42, 43, 44, 46, 47, 48, 50, 51, 52]
     checkpoints:
     - {step: 29, expectation: The queue reports nonzero bytes and a transfer rate.}
     - {step: 31, expectation: The running transfer pauses.}
@@ -96,21 +98,21 @@ verification:
     - {step: 39, expectation: The text file appears in the remote directory.}
     - {step: 41, expectation: Manual clear removes finished rows.}
     - {step: 45, expectation: The local destination is distinct from the upload source.}
-    - {step: 48, expectation: Downloaded random bytes match the original SHA-256.}
-    - {step: 51, expectation: Downloaded text matches the original SHA-256.}
-    results: [29, 31, 33, 35, 36, 39, 41, 45, 48, 51]
+    - {step: 49, expectation: Downloaded random bytes match the original SHA-256.}
+    - {step: 53, expectation: Downloaded text matches the original SHA-256.}
+    results: [29, 31, 33, 35, 36, 39, 41, 45, 49, 53]
   - id: failure
     requirement: A directory collision leaves a retryable error that can be cleared.
     ui_standard: [UI-FBK-04]
-    actions: [52, 53, 54, 57, 58, 61]
+    actions: [54, 55, 56, 59, 60, 63]
     checkpoints:
-    - {step: 55, expectation: The conflicting directory is listed.}
-    - {step: 56, expectation: The download directory has been left.}
-    - {step: 59, expectation: The failed mkdir operation is identified.}
-    - {step: 60, expectation: The failed row offers retry.}
-    - {step: 62, expectation: The failed record can be cleared.}
-    - {step: 63, expectation: No runtime errors occurred.}
-    results: [55, 56, 59, 60, 62, 63]
+    - {step: 57, expectation: The conflicting directory is listed.}
+    - {step: 58, expectation: The download directory has been left.}
+    - {step: 61, expectation: The failed mkdir operation is identified.}
+    - {step: 62, expectation: The failed row offers retry.}
+    - {step: 64, expectation: The failed record can be cleared.}
+    - {step: 65, expectation: No runtime errors occurred.}
+    results: [57, 58, 61, 62, 64, 65]
   native:
   - {check: SFTP round trip, method: automated, reason: Use the real SSH transport and compare files on disk.}
   visual:
