@@ -341,9 +341,15 @@ to be ready on the native view slot and dispatches one OS pointer click
 at the fixture-known CSS target center mapped
 through the shell `browser-native-view-slot` rectangle and window geometry
 (`browser-site-clicks.jsonl`); it never reads or queries remote WebView DOM.
-Linux X11 uses `xdotool`. macOS uses CoreGraphics after checking the QA WebArea. Windows checks the foreground QA process, window
-title and hit-tested `TaomniBrowserHost` child before clicking. Other platforms
-fail explicitly.
+Linux X11 uses `xdotool`. macOS uses CoreGraphics after checking the QA WebArea. Windows checks the foreground QA process and hit-tested `TaomniBrowserHost`
+child. For owned fixture links it looks up the original anchor's public fixture
+ID in that child's read-only OS accessibility tree. It uses a unique, visible,
+hit-tested native center when available; the original controlled CSS point is
+explicitly marked unconfirmed when the provider exposes no such element.
+Ambiguous, stale, or occluded identified anchors abort; UIA never invokes them.
+One Win32 input pair must actually be accepted. This is a submission receipt,
+not a navigation, permission, download, or application assertion. Other
+platforms fail explicitly.
 
 `browser_site_type: {native_page, native_target?, keys, click?, settle_ms?,
 timeout_sec?}` is native Linux/X11 only. It optionally clicks a

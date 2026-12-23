@@ -225,8 +225,19 @@ def _attr(name: str, value: str) -> str:
     return f'{name}="{value}"'
 
 
+def native_anchor_id(page: str, target: str) -> str | None:
+    """Only static links owned by this fixture expose an OS accessibility ID."""
+    if page not in ("/", "/downloads", "/one-time") and not (
+        page == "/new-window" and target in {"same", "blank", "external", "protocol-direct", "protocol-compound"}
+    ):
+        return None
+    position = TARGET_RECTS.get(page, {}).get(target)
+    matches = [key for key, rect in _page_rects(page).items() if rect == position]
+    return "qa-fixture-link-" + matches[0] if len(matches) == 1 else None
+
+
 def _anchor(testid: str, href: str, label: str, *, download: bool = False, blank: bool = False) -> str:
-    attrs = [f'data-testid="{testid}"', f'href="{href}"', "data-click"]
+    attrs = [f'id="qa-fixture-link-{testid}"', f'data-testid="{testid}"', f'href="{href}"', "data-click"]
     if download:
         attrs.append("download")
     if blank:

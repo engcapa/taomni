@@ -9,6 +9,8 @@ from pathlib import Path
 import time
 
 from .steps import StepError
+from .browser_windows_target import observe_fixture_anchor, send_pointer_pair
+from .fixtures.browser_pages import native_anchor_id
 
 
 def _point(slot, viewport, target, width, height):
@@ -115,7 +117,7 @@ def _verify_hit(user, hwnd, point):
     while hit and hit != hwnd and user.IsChild(hwnd, hit):
         user.GetClassNameW(hit, name, len(name))
         if name.value == "TaomniBrowserHost":
-            return
+            return hit
         hit = user.GetParent(hit)
     raise StepError("browser_site_click: target is not inside the owned browser child")
 
@@ -151,22 +153,33 @@ def click_site(ctx, title, state, page, target_name, target):
         raise StepError("browser_site_click: cannot read Windows screen coordinates")
     receipt = dict(mode="native", transport="Windows OS pointer", window_id=hwnd, pid=pid,
                    page=page, target=target_name, slot=state["slot"], viewport=state["viewport"],
+                   evidence_kind="original-os-input-submission", destination_verified_by_this_step=False,
                    root_point={"x": point.x, "y": point.y}, dispatched=False, passed=False)
     try:
-        _verify_hit(user, hwnd, point)
+        child = _verify_hit(user, hwnd, point)
+        # Only the current owned child and the original fixture link are inspected.
+        # UIA never invokes a link, mutates the page or substitutes a navigation.
+        observed, coords = observe_fixture_anchor(child, native_anchor_id(page, target_name))
+        receipt["native_anchor_observation"] = observed
+        if coords is not None:
+            point = wt.POINT(*coords)
+            if _verify_hit(user, hwnd, point) != child:
+                raise StepError("browser_site_click: native anchor is outside the original child")
+            receipt["root_point"] = {"x": point.x, "y": point.y}
         if not user.SetCursorPos(point.x, point.y):
             raise StepError("browser_site_click: Windows pointer move failed")
         time.sleep(0.08)
         actual = wt.POINT()
         if not user.GetCursorPos(ct.byref(actual)) or (actual.x, actual.y) != (point.x, point.y):
             raise StepError("browser_site_click: pointer moved before input")
-        _verify_hit(user, hwnd, point)
+        if _verify_hit(user, hwnd, point) != child:
+            raise StepError("browser_site_click: original native browser child changed")
         if any(user.GetAsyncKeyState(key) & 0x8000 for key in (1, 2, 4, 16, 17, 18, 91, 92)):
             raise StepError("browser_site_click: mouse button or modifier held")
-        user.mouse_event(0x0002, 0, 0, 0, 0)
-        user.mouse_event(0x0004, 0, 0, 0, 0)
+        send_pointer_pair(user, lambda: _verify_hit(user, hwnd, point) == child, receipt)
+        # This is an OS submission receipt, not proof of the destination/operation.
         receipt.update(dispatched=True, passed=True)
-        return f"Windows pointer clicked controlled page {page} target {target_name}"
+        return f"Windows submitted one pointer click for controlled page {page} target {target_name}"
     finally:
         current = wt.POINT()
         if user.GetCursorPos(ct.byref(current)) and (current.x, current.y) == (point.x, point.y):
