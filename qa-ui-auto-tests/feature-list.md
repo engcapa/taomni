@@ -17037,6 +17037,7 @@ controls:
   - id: explorer-search-status
     selector: '[data-testid="explorer-search-status"]'
     kind: display
+    description: Current request status; data-query and data-recursive identify the visible scope. Only a completed current request publishes data-result-count.
   - id: explorer-search-result-path
     selector: '[data-testid="explorer-search-result-path"]'
     kind: display

@@ -41,6 +41,12 @@ export function useExplorerSearch(path: string, showHidden: boolean, revision: u
   const recursive = preferences.searchRecursive;
   const active = !!query.trim() && (recursive || hasExplorerGlob(query));
 
+  // Branch identity, not just the text: a refresh or round trip to the same
+  // folder/glob must not expose the previous completion for even one render.
+  const request = useMemo(() => ({ active, path, query, recursive, showHidden, revision, retryVersion }),
+    [active, path, query, recursive, showHidden, revision, retryVersion]);
+  const [owner, setOwner] = useState<typeof request | null>(null);
+
   const setRecursive = useCallback((value: boolean) => setExplorerPreferences({ searchRecursive: value }), []);
   const cancel = useCallback(() => {
     if (!operation.current) {
@@ -55,7 +61,9 @@ export function useExplorerSearch(path: string, showHidden: boolean, revision: u
   }, []);
 
   useEffect(() => {
+    const { active, path, query, recursive, showHidden } = request;
     const current = ++sequence.current;
+    setOwner(request);
     const previousOperation = operation.current;
     operation.current = null;
     if (previousOperation) void explorerCancelOperation(previousOperation).catch(() => undefined);
@@ -106,7 +114,7 @@ export function useExplorerSearch(path: string, showHidden: boolean, revision: u
         operation.current = null;
       }
     };
-  }, [active, path, query, recursive, showHidden, revision, retryVersion]);
+  }, [request]);
 
   useEffect(() => () => {
     sequence.current++;
@@ -115,8 +123,12 @@ export function useExplorerSearch(path: string, showHidden: boolean, revision: u
   }, []);
 
   const relativePaths = useMemo(() => Object.fromEntries(results.map((entry) => [entry.path, entry.relativePath])), [results]);
+  const stale = owner !== request;
   return {
-    query, setQuery, recursive, setRecursive, active, results, relativePaths, searching, cancelling,
-    scanned, truncated, cancelled, error, cancel, retry: () => setRetryVersion((value) => value + 1),
+    query, setQuery, recursive, setRecursive, active,
+    results: stale ? [] : results, relativePaths: stale ? {} : relativePaths,
+    searching: stale ? active && !!path : searching, cancelling: !stale && cancelling,
+    scanned: stale ? 0 : scanned, truncated: !stale && truncated, cancelled: !stale && cancelled,
+    error: stale ? null : error, cancel, retry: () => setRetryVersion((value) => value + 1),
   };
 }

@@ -228,3 +228,9 @@ Linux 的 `cargo check --locked --offline --lib --tests`、4 个生产目录/模
 QA19/macOS 036 的第一份原始响应已到保存后的字节/摘要分支，随后判定来源标记时抛出 `AttributeError`：托管机的 Python 没有 `os.getxattr`。[Python 文档](https://docs.python.org/3/library/os.html#linux-extended-attributes)明确这一 API 属于 Linux；不能因此跳过隔离标记。现在调用 Darwin 公开的 [fgetxattr(2)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/getxattr.2.html)，以同一已打开的普通文件描述符读取有限大小的 `com.apple.quarantine`。缺失、不可读、值在读取间改变、标志不符都不接受，不设置/清除标记，不读取浏览器资料。字节数、SHA-256 与独立服务端原始 GET/POST 次数仍各自验收；Windows 仍检查 Internet Zone，Linux 从原始 fd 检查来源和摘要。
 
 同轮 007 第 47 步期望主窗展示刚保存的 `download-qa.bin`，失败现场的工作区却明确为 **detached**，其任务为空恰是上一项独立断言的预期。两个原先会匹配主/分离任一窗口的返回目标均改为精确主窗口，四次切换后分别核实 UI 的窗口类型。原有“主窗有原文件、分离窗为空、待确认只属于原窗、未批准文件不存在”断言均保留。052 同版失败快照中的任务已经完成，不得将“完成”当成“已验证暂停/恢复”，或临时让原生捕获对外宣称可暂停。本批未关闭其验收。
+
+### 资源管理器打开本地网页后，完成状态必须属于当前搜索
+
+QA19/macOS 的 TC-EXPLORER-009 在 Explorer 中真实创建并打开 Markdown 和本地网页后，浅层 TXT 搜索第 35 步已看见“完成”，第 36 步却得到 0 行而非 4 行。失败时实际输入是 `*.txt`，真实界面已重新显示正在搜索、扫描 0 项。挂载回归在修补前确认，输入新模式的一次可见提交仍会携带旧的完成、上次结果路径、扫描数和截断信息。履行从请求开始即失效的契约，不增加睡眠或掩盖后台刷新：新目录、文本、递归、隐藏项、源列表修订或 Retry 的首个渲染一律不可宣称上次完成。来自旧请求的异步结果仍会丢弃，待完成的原生取消以及真实扫描、截断、错误和相对路径照常保留。
+
+用例等待与实际查询、范围和结果数三者匹配的完成状态，仍独立核对显示的四个真实浅层结果、没有嵌套文件、两个路径分隔符、10000 文件中确实为零或到达 1000 上限。原生既有现场未变为通过；本轮新 SHA 尚待托管回执。
