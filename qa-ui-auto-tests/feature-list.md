@@ -16811,6 +16811,8 @@ files:
   - src/components/explorer/ExplorerTabsFilter.tsx
   - src/components/explorer/ExplorerSftpDialog.tsx
   - src/components/explorer/explorerSftp.ts
+  - src/components/explorer/explorerSftpMenu.ts
+  - src/components/filebrowser/browser/ExplorerUploadPanel.tsx
   - src/lib/sftpUploadHandoff.ts
   - src/components/explorer/ExplorerShell.tsx
   - src/components/explorer/ExplorerNewFileDialog.tsx
@@ -16838,6 +16840,42 @@ files:
   - src-tauri/src/filebrowser/local_ops/mod.rs
   - src-tauri/src/filebrowser/local_ops/search.rs
 controls:
+  - id: explorer-sftp-session
+    selector: '[data-testid="explorer-sftp-session"]'
+    kind: interactive
+  - id: explorer-sftp-home
+    selector: '[data-testid="explorer-sftp-home"]'
+    kind: interactive
+  - id: explorer-sftp-terminal
+    selector: '[data-testid="explorer-sftp-terminal"]'
+    kind: interactive
+  - id: explorer-sftp-tmp
+    selector: '[data-testid="explorer-sftp-tmp"]'
+    kind: interactive
+  - id: explorer-sftp-other
+    selector: '[data-testid="explorer-sftp-other"]'
+    kind: interactive
+  - id: explorer-sftp-selection
+    selector: '[data-testid="explorer-sftp-selection"]'
+    kind: display
+  - id: explorer-sftp-paths
+    selector: '[data-testid="explorer-sftp-paths"]'
+    kind: display
+  - id: sftp-explorer-item
+    selector: '[data-testid="sftp-explorer-item"]'
+    kind: interactive
+  - id: sftp-explorer-prompt
+    selector: '[data-testid="sftp-explorer-prompt"]'
+    kind: display
+  - id: sftp-explorer-destination
+    selector: '[data-testid="sftp-explorer-destination"]'
+    kind: display
+  - id: sftp-explorer-upload
+    selector: '[data-testid="sftp-explorer-upload"]'
+    kind: interactive
+  - id: sftp-explorer-cancel
+    selector: '[data-testid="sftp-explorer-cancel"]'
+    kind: interactive
   - id: explorer-sftp-cancel
     selector: '[data-testid="explorer-sftp-cancel"]'
     kind: interactive
@@ -17433,7 +17471,7 @@ controls:
 
 File Explorer 是 Sessions 下方的独立工作区，Tools 面板不再提供入口；主菜单、工作区导航、项目树、本地终端、Home 与历史恢复统一跳转到这里。目录与支持内部查看的文件共用独立标签，只有显式选择 Code Workspace 或系统应用才离开。新建支持 TXT、MD、HTML、CSS、JS、TS、JSON；搜索支持普通文本、递归、`*`/`?`/`**`/字符类、两种路径分隔符、相对路径、错误重试、进度与取消。Explorer 激活后是 rail-only 表面：左侧重复的 Explorer 边栏与 `toggle-left-sidebar` 不再渲染，切回 Sessions/Workspaces 后各模式的侧栏控件恢复；标签使用 Sessions 同款 `.taomni-tab` 样式、类型图标与共享顺序右键菜单，空白处按下即关闭菜单。TC-EXPLORER-001..011 覆盖导航、预览、选择、文件操作、恢复、多类型新建、真实磁盘搜索、标签溢出分页/过滤、Overview 纳入与删除方式选择、rail-only 侧栏与 Sessions 对齐标签/菜单空白关闭；当前执行证据见 `docs-feature/file-explorer/implementation.md`，不以静态清单宣称原生通过。
 
-TC-EXPLORER-017 覆盖多选文件夹发送到 SFTP、搜索未打开的 SSH 会话和取消。TC-EXPLORER-018 和 TC-EXPLORER-019 分别验证独立窗口与已打开的 SSH 侧栏递归上传。TC-EXPLORER-020 验证单个文件、多个文件和文件夹混选的发送确认与取消，TC-EXPLORER-021 验证独立窗口将混选的文件和文件夹上传到服务器。TC-UIC-DLG-explorer-sftp 验证选择窗口的焦点循环与回焦。
+TC-EXPLORER-017 覆盖多选文件夹发送到 SFTP、搜索未打开的 SSH 会话和取消。TC-EXPLORER-018 和 TC-EXPLORER-019 分别验证独立窗口与已打开的 SSH 侧栏预选本地项目、等待确认目标目录并递归上传。TC-EXPLORER-020 验证单个文件、多个文件和文件夹混选的预览与取消，TC-EXPLORER-021 验证独立窗口将混选的文件和文件夹上传到服务器。TC-EXPLORER-022 验证已打开会话的默认目录确认、其他目录的勾选与取消。TC-EXPLORER-023 验证 POSIX 终端所在目录和 /tmp 快捷发送。TC-UIC-DLG-explorer-sftp 验证选择窗口的焦点循环与回焦。
 TC-EXPLORER-015 覆盖两个本机文件名搜索入口、显式提交、目录导航与通过模糊名称打开文件。TC-EXPLORER-016 核对独立系统索引探针与检索结果。TC-UIC-DLG-explorer-global-search 验证键盘焦点循环和返回。
 
 ## 全局文件打开 / 预览 / 编辑

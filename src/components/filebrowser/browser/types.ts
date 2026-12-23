@@ -37,6 +37,6 @@ export interface FileBrowserProps {
 export interface SftpPendingUploadRequest {
   id: number;
   paths: string[];
-  /** null targets the remote home resolved during attachment. */
-  remoteDir: string | null;
+  /** null stages Explorer paths until the user explicitly chooses a folder. */
+  remoteDir: string | { kind: "home" } | { kind: "terminal"; cwd: string } | null;
 }

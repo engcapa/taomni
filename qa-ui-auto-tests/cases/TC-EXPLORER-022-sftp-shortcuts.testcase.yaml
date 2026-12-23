@@ -1,0 +1,87 @@
+id: TC-EXPLORER-022
+title: Open SSH session shortcuts confirm the default folder and stage Other without uploading
+covers: [F-EXPLORER-1, F7.1, F7.4]
+modes: [browser, native]
+fixtures: [reset_db, explorer_files, ssh_required, sftp_required]
+tags: [explorer, sftp]
+ui_standard: [UI-MNU-09, UI-DLG-04, UI-DLG-12, UI-CHK-01, UI-BTN-03]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-explorer-send
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- fill: {selector: '[data-testid="session-host"]', value: '${cfg.ssh.host}'}
+- fill: {selector: '[data-testid="session-port"]', value: '${cfg.ssh.port}'}
+- set_check: {selector: '[data-testid="session-specify-username"]', checked: true}
+- fill: {selector: '[data-testid="session-user"]', value: '${cfg.ssh.user}'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: QA folder destination}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="QA folder destination"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="QA folder destination"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- fill: {selector: '[data-testid="auth-password"]', value: '${env.QA_SSH_PASSWORD}'}
+- click: '[data-testid="auth-submit"]'
+- wait_for: {selector: '[data-testid="terminal-pane"][data-terminal-active="true"][data-terminal-ready="true"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.explorer_source}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="alpha.txt"]'
+- right_click: '[data-testid="explorer-file-row"][data-name="alpha.txt"]'
+- click: '[data-testid="explorer-sftp-session"]'
+- assert_visible: '[data-testid="explorer-sftp-terminal"]'
+- click: '[data-testid="explorer-sftp-home"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: SFTP default folder}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: alpha.txt}
+- press: Escape
+- assert_not_visible: '[data-testid="confirm-dialog"]'
+- assert_visible: '[data-testid="explorer-file-row"][data-name="alpha.txt"]'
+- right_click: '[data-testid="explorer-file-row"][data-name="alpha.txt"]'
+- click: '[data-testid="explorer-sftp-session"]'
+- click: '[data-testid="explorer-sftp-other"]'
+- wait_for: '[data-testid="sftp-explorer-upload"]:enabled'
+- assert_text: {selector: '[data-testid="sftp-local-list"]', contains: alpha.txt}
+- assert_count: {selector: '[data-testid="sftp-explorer-item"]:checked', equal: 1}
+- click: '[data-testid="sftp-explorer-item"]'
+- assert_disabled: '[data-testid="sftp-explorer-upload"]'
+- click: '[data-testid="sftp-explorer-item"]'
+- assert_enabled: '[data-testid="sftp-explorer-upload"]'
+- click: '[data-testid="sftp-explorer-cancel"]'
+- assert_not_visible: '[data-testid="sftp-explorer-prompt"]'
+- assert_visible: '[data-testid="sftp-local-pane"]'
+- assert_count: {selector: '[data-testid="sftp-transfer-queue"] [data-transfer-state]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: shortcuts
+    requirement: A session submenu confirms the exact selection and target before a direct upload.
+    ui_standard: [UI-MNU-09, UI-DLG-04, UI-DLG-12]
+    actions: [13, 16, 18, 20, 22, 24, 25, 27, 30]
+    checkpoints:
+    - {step: 26, expectation: Terminal folder appears in the session submenu.}
+    - {step: 28, expectation: Confirmation identifies the SFTP default folder.}
+    - {step: 29, expectation: Confirmation identifies the selected file.}
+    - {step: 31, expectation: Escape cancels the direct send.}
+    - {step: 32, expectation: Explorer remains active.}
+    results: [26, 28, 29, 31, 32]
+  - id: other
+    requirement: Other opens the existing SSH sidebar with a checked selection that can be edited or cancelled.
+    ui_standard: [UI-CHK-01, UI-BTN-03]
+    actions: [33, 34, 35, 39, 41, 43]
+    checkpoints:
+    - {step: 37, expectation: The original file appears in the local pane.}
+    - {step: 38, expectation: The file is preselected.}
+    - {step: 40, expectation: An empty selection disables upload.}
+    - {step: 42, expectation: Reselecting the file enables upload.}
+    - {step: 44, expectation: Cancel removes the pending selection.}
+    - {step: 45, expectation: The normal local pane remains available.}
+    - {step: 46, expectation: Neither action started any transfer.}
+    results: [37, 38, 40, 42, 44, 45, 46]
+  native:
+  - {check: Live SSH sidebar., method: automated, reason: Exercise the native SSH and SFTP sessions.}
+  visual:
+  - {check: Selection state., method: automated, reason: Check the displayed file and the upload button state.}

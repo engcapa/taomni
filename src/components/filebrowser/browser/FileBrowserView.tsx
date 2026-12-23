@@ -1,3 +1,4 @@
+import { useExplorerUploadPanel } from "./ExplorerUploadPanel";
 import { PanelControls } from "../../ui/PanelControls";
 import { IconButton } from "../../ui/IconButton";
 import { Link2, Map, ExternalLink } from "lucide-react";
@@ -109,6 +110,12 @@ export function FileBrowserView(inputs: FileBrowserViewProps) {
     textInputDialogRender,
   } = inputs;
   const mfaPrompt = connection.mfaPrompt;
+  const explorerUpload = useExplorerUploadPanel({
+    sessionId: props.sessionId,
+    request: props.pendingUploadRequest,
+    upload: controller.upload,
+    onHandled: props.onPendingUploadRequestHandled,
+  });
 
   return ((
     <div data-testid="sftp-browser" data-expandable-pane="" className="w-full h-full flex flex-col" style={{ background: "var(--taomni-bg)" }}>
@@ -344,7 +351,7 @@ export function FileBrowserView(inputs: FileBrowserViewProps) {
             }
           />
           <Panel id="local" defaultSize="50%" minSize="15%" className="flex flex-col min-h-0 min-w-0" style={{ overflow: "hidden" }}>
-            <FilePanel
+            {explorerUpload ?? <FilePanel
               sessionId={props.sessionId}
               side="local"
               detachable={props.detachable}
@@ -401,7 +408,7 @@ export function FileBrowserView(inputs: FileBrowserViewProps) {
               }}
               onNewFolder={() => void createFolder("local")}
               onNewFile={() => void createFile("local")}
-            />
+            />}
           </Panel>
         </PanelGroup>
       </div>

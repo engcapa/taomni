@@ -1,3 +1,4 @@
+import type { SftpPendingUploadRequest } from "../filebrowser/browser/types";
 import { createContext } from "react";
 import type { SessionConfig } from "../../lib/ipc";
 import { sshBrowserMode } from "../../lib/sshSessionOptions";
@@ -7,7 +8,7 @@ import { buildSessionTree, filterSessions } from "../sidebar/sessionTree/model";
 
 type SshTab = Tab & { ssh: NonNullable<Tab["ssh"]> };
 export type SftpTarget =
-  | { kind: "open"; tab: SshTab; remoteDir: string | null }
+  | { kind: "open"; tab: SshTab; remoteDir: SftpPendingUploadRequest["remoteDir"] }
   | { kind: "saved"; session: SessionConfig };
 
 export type SendToSftp = (target: SftpTarget, paths: string[]) => void;

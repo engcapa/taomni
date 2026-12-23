@@ -1,3 +1,4 @@
+import { remotePathForTerminalCwd } from "./preferences";
 import { useCallback, useEffect, useRef } from "react";
 import { useT } from "../../../lib/i18n";
 import { parentPath, sftpStat, type FileEntry } from "../../../lib/sftp";
@@ -55,7 +56,7 @@ export function useFileBrowserTransfers(context: UseFileBrowserTransfersContext)
 
   useEffect(() => {
     const request = props.pendingUploadRequest;
-    if (!request) return;
+    if (!request || request.remoteDir === null) return;
     if (handledUploadRequestRef.current === request.id) return;
     if (!session?.attached) return;
 
@@ -79,7 +80,10 @@ export function useFileBrowserTransfers(context: UseFileBrowserTransfersContext)
         return;
       }
       const currentRemotePath = attached.remote.path;
-      const remoteDir = request.remoteDir ?? attached.homeDir;
+      const target = request.remoteDir;
+      const remoteDir = typeof target === "string" ? target
+        : target?.kind === "terminal" ? remotePathForTerminalCwd(target.cwd, attached.homeDir)
+        : attached.homeDir;
       if (!remoteDir) {
         setStatus(t("fileBrowser.statusUploadFailed", { error: t("status.terminalCwdUnknown") }));
         finishRequest();
@@ -91,6 +95,16 @@ export function useFileBrowserTransfers(context: UseFileBrowserTransfersContext)
         }
       } catch (err) {
         setStatus(t("fileBrowser.statusNavigateFailed", { error: String(err) }));
+        finishRequest();
+        return;
+      }
+      if (cancelled) return;
+      // Navigation errors are normally recorded on the pane, not thrown.
+      const remote = useSftpStore.getState().sessions[props.sessionId]?.remote;
+      if (!remote || remote.loading || remote.error || remote.path !== remoteDir) {
+        setStatus(t("fileBrowser.statusNavigateFailed", { error: remote?.error || remoteDir }));
+        finishRequest();
+        return;
       }
 
       let localDir: string | null = null;
