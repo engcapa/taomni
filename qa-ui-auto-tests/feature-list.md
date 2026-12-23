@@ -16196,6 +16196,9 @@ controls:
   - id: mobile-settings-status
     selector: '[data-testid="mobile-settings-status"]'
     kind: display
+  - id: mobile-settings-lan
+    selector: '[data-testid="mobile-settings-lan"]'
+    kind: interactive
   - id: mobile-settings-port
     selector: '[data-testid="mobile-settings-port"]'
     kind: interactive
@@ -23093,3 +23096,5 @@ TC-BROWSER-002 preserves the current address draft until Core acknowledges its o
 TC-BROWSER-011 checks that Escape and the visible Cancel release each ordinary dirty-tab close and restore the source editor before the next independent keyboard close. A missing Core acknowledgement is not success or a discard.
 
 TC-BROWSER-007/013/036/037/052 的原生保存/取消复用原生选择器所有者验证。19 个原操作以本次 browser_site 真实源站和媒体类型组成预期标题；无跨用例依赖。平台选择和原文件/源站独立结果不变，不能把通用 Save as 标题或请求选择器的事件当作下载证明。
+
+TC-MOBILE-022 separately proves the normal desktop settings prerequisite for V-12: confirmed status, invalid/empty versus explicitly zero port, and unchanged disabled listener and opt-ins after Refresh. It has no case dependency and never starts, pairs or sends input to another device.

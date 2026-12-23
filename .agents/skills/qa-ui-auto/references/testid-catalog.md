@@ -4079,6 +4079,7 @@
 - `[data-testid="mobile-settings-hosts-warning"]` — display — F-MOBILE-1.mobile-settings-hosts-warning
 - `[data-testid="mobile-settings-hosts-saved"]` — display — F-MOBILE-1.mobile-settings-hosts-saved
 - `[data-testid="mobile-settings-status"]` — display — F-MOBILE-1.mobile-settings-status
+- `[data-testid="mobile-settings-lan"]` — interactive — F-MOBILE-1.mobile-settings-lan
 - `[data-testid="mobile-settings-port"]` — interactive — F-MOBILE-1.mobile-settings-port
 - `[data-testid="mobile-settings-toggle"]` — interactive — F-MOBILE-1.mobile-settings-toggle
 - `[data-testid="mobile-settings-open-sessions"]` — interactive — F-MOBILE-1.mobile-settings-open-sessions
