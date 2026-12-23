@@ -463,22 +463,24 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       </div>}
 
       {/* Enable toggle */}
-      {!embedded && <div
-        className={`flex items-center gap-3 rounded border p-3 cursor-pointer transition-colors ${
+      {!embedded && <button
+        type="button" role="switch" data-testid="app-proxy-enabled"
+        aria-checked={cfg.enabled} aria-label={t("settings.appProxyEnable")}
+        className={`flex w-full items-center gap-3 rounded border p-3 text-left cursor-pointer transition-colors ${
           cfg.enabled
             ? "border-[var(--taomni-accent)]/40 bg-[var(--taomni-accent)]/5"
             : "border-[var(--taomni-divider)] bg-[var(--taomni-bg)]"
         }`}
         onClick={() => persist({ enabled: !cfg.enabled })}
       >
-        <div className="flex-1">
-          <div className="text-ui-body font-semibold">{t("settings.appProxyEnable")}</div>
-          <div className="text-ui-small text-[var(--taomni-text-muted)]">{t("settings.appProxyEnableDesc")}</div>
-        </div>
-        <div className={`w-9 h-5 rounded-full transition-colors relative ${cfg.enabled ? "bg-[var(--taomni-accent)]" : "bg-[var(--taomni-divider)]"}`}>
-          <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${cfg.enabled ? "translate-x-4" : "translate-x-0.5"}`} />
-        </div>
-      </div>}
+        <span className="flex-1">
+          <span className="block text-ui-body font-semibold">{t("settings.appProxyEnable")}</span>
+          <span className="block text-ui-small text-[var(--taomni-text-muted)]">{t("settings.appProxyEnableDesc")}</span>
+        </span>
+        <span aria-hidden="true" className={`w-9 h-5 rounded-full transition-colors relative ${cfg.enabled ? "bg-[var(--taomni-accent)]" : "bg-[var(--taomni-divider)]"}`}>
+          <span aria-hidden="true" className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${cfg.enabled ? "translate-x-4" : "translate-x-0.5"}`} />
+        </span>
+      </button>}
 
       {(embedded || cfg.enabled) && (
         <>

@@ -13,7 +13,7 @@ steps:
 - wait_for: '[data-testid="settings-panel"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
 - assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
-- click: '[data-search-id="app-proxy"] section > div > div:nth-child(2)'
+- click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
 - fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_app_port}'}
 - wait: 0.5

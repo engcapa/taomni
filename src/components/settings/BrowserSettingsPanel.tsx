@@ -33,6 +33,7 @@ export function BrowserSettingsPanel() {
   const justSaved = useBrowserPreferencesStore((s) => s.justSaved);
   const lastFailed = useBrowserPreferencesStore((s) => s.lastFailed);
   const load = useBrowserPreferencesStore((s) => s.load);
+  const ownerVersion = useBrowserPreferencesStore((s) => s.ownerVersion);
   const refresh = useBrowserPreferencesStore((s) => s.refresh);
   const save = useBrowserPreferencesStore((s) => s.save);
   const retry = useBrowserPreferencesStore((s) => s.retry);
@@ -41,7 +42,7 @@ export function BrowserSettingsPanel() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, ownerVersion]);
 
   // Another window (or the migration helper) changed browser preferences.
   useEffect(() => {

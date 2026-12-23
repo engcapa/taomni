@@ -22986,7 +22986,7 @@ controls:
     kind: display
     optional: true
   - id: browser-app-proxy-enable-row
-    selector: '[data-search-id="app-proxy"] section > div > div:nth-child(2)'
+    selector: '[data-testid="app-proxy-enabled"]'
     kind: interactive
   - id: browser-app-proxy-host
     selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'

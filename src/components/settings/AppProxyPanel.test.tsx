@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppProxyPanel } from "./AppProxyPanel";
@@ -97,4 +98,26 @@ it("renders only credential presence and uses no general vault/session lookup wh
  expect(await screen.findByTestId("proxy-credential-status")).toBeVisible();
  expect(screen.getByTestId("protected-username")).toHaveValue("");expect(screen.getByTestId("protected-password")).toHaveValue("");
  expect(ipc.mock.calls.map(([c])=>c)).not.toContain("list_sessions");expect(ipc.mock.calls.map(([c])=>c)).not.toContain("vault_get");
+});
+
+it("allows keyboard users to enable and disable the real application proxy through its named switch", async () => {
+  ipc.mockClear();
+  ipc.mockImplementation(async command => {
+    if (command === "get_app_proxy_config") return { projectionVersion:1,area:"application",editId:"editor",enabled:false,mode:"manual",kind:"http",host:"127.0.0.1",port:3128,username:"",password_ref:"",session_id:"" };
+    if (command === "proxy_editor_options") return [];
+    return null;
+  });
+  const user = userEvent.setup();
+  render(<AppProxyPanel/>);
+  const toggle = await screen.findByRole("switch", { name: "Enable application proxy" });
+  expect(toggle).not.toBeChecked();
+  expect(screen.queryByPlaceholderText("Proxy host")).not.toBeInTheDocument();
+  toggle.focus(); await user.keyboard("[Space]");
+  expect(toggle).toBeChecked();
+  expect(await screen.findByPlaceholderText("Proxy host")).toBeVisible();
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith("save_app_proxy_config", expect.objectContaining({config:expect.objectContaining({enabled:true})})));
+  await user.keyboard("[Enter]");
+  expect(toggle).not.toBeChecked();
+  expect(screen.queryByPlaceholderText("Proxy host")).not.toBeInTheDocument();
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith("save_app_proxy_config", expect.objectContaining({config:expect.objectContaining({enabled:false})})));
 });

@@ -35,7 +35,9 @@ steps:
 - click: '[data-testid="side-tab-browser"]'
 - assert_text: {selector: '[data-testid="browser-identity"]', contains: QA Restored Identity}
 - click: '[data-testid="browser-identity"]'
-- assert_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Restored Identity"]'
+- assert_visible: '[data-testid="browser-identity-current"][data-identity-name="QA Restored Identity"]'
+- assert_attribute: {selector: '[data-testid="browser-identity-current"][data-identity-name="QA Restored Identity"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-identity-dialog"] [data-identity-select][data-identity-name="QA Restored Identity"]', equal: 1}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -55,8 +57,10 @@ verification:
     - {step: 25, expectation: The real Vault unlock dialog closes only after submitting the existing fixture master password.}
     - {step: 27, expectation: The imported default identity is selected on the relaunched app.}
     - {step: 29, expectation: The imported ordinary identity exists in the directory.}
-    - {step: 30, expectation: No renderer errors occur.}
-    results: [3, 6, 8, 10, 13, 17, 18, 22, 25, 27, 29, 30]
+    - {step: 32, expectation: No renderer errors occur.}
+    - {step: 30, expectation: The restored choice is the pressed current ordinary identity.}
+    - {step: 31, expectation: The named restored choice appears exactly once in this directory.}
+    results: [3, 6, 8, 10, 13, 17, 18, 22, 25, 27, 29, 30, 31, 32]
   visual:
   - check: Verify the full restored identity name is readable and distinguishable in both normal and narrow layouts.
     method: manual

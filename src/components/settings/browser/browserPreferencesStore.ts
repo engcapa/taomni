@@ -9,6 +9,8 @@
  */
 import {resetBrowserPreferences,changedSections} from "./defaults";
 import { create } from "zustand";
+import { useBrowserStore } from "../../../stores/browserStore";
+import type { BrowserBinding } from "../../../lib/ipc/browserIdentity";
 import {
   browserPreferencesRead,
   browserPreferencesWrite,
@@ -32,6 +34,7 @@ interface FailedWrite {
 }
 
 export interface BrowserPreferencesStoreState {
+  ownerVersion: number;
   confirmed: BrowserPreferences | null;
   loading: boolean;
   saving: boolean;
@@ -83,9 +86,11 @@ function samePreferences(a: BrowserPreferences, b: BrowserPreferences): boolean 
 async function writeWithConflictRetry(
   base: BrowserPreferences,
   mutate: (preferences: BrowserPreferences) => BrowserPreferences,
+  stillOwned: () => boolean,
 ): Promise<ConfirmationOutcome> {
   let latest = base;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (!stillOwned()) return { ok: false, cancelled: true };
     let next: BrowserPreferences;
     try {
       next = mutate(latest);
@@ -95,6 +100,7 @@ async function writeWithConflictRetry(
     if (samePreferences(next, latest)) return { ok: true, preferences: latest };
     try {
       let result = await browserPreferencesWrite(latest.revision, next);
+      if (!stillOwned()) return { ok: false, cancelled: true };
       if (result.leaveRequired) {
         // Destructive proxy rebuild (S04/S02): confirm the exact live views
         // before Core blocks old egress or destroys anything. Cancelling keeps
@@ -107,7 +113,7 @@ async function writeWithConflictRetry(
           generic: requirement.state === "unknown",
           reloadCount: requirement.rebuildViews.length,
         });
-        if (!confirmed) return { ok: false, cancelled: true };
+        if (!confirmed || !stillOwned()) return { ok: false, cancelled: true };
         result = await browserPreferencesWrite(latest.revision, next, {
           confirmedLeave: requirement.items.map((item) => item.tabId),
           leaveToken: requirement.token,
@@ -130,6 +136,7 @@ async function writeWithConflictRetry(
     }
     // Conflict: re-read the authoritative value, then re-apply only this edit.
     try {
+      if (!stillOwned()) return { ok: false, cancelled: true };
       latest = await browserPreferencesRead();
     } catch (reason) {
       return { ok: false, error: errorText(reason) };
@@ -139,6 +146,7 @@ async function writeWithConflictRetry(
 }
 
 export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((set, get) => ({
+  ownerVersion: 0,
   confirmed: null,
   loading: false,
   saving: false,
@@ -150,22 +158,26 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
   load: () => {
     if (get().confirmed) return Promise.resolve();
     if (loadPromise) return loadPromise;
+    const owner = get().ownerVersion;
     set({ loading: true, error: null, errorKind: null });
     loadPromise = browserPreferencesRead().then((preferences) => {
+      if (owner !== get().ownerVersion) return;
       set({ confirmed: preferences, loading: false, error: null, errorKind: null });
     }).catch((reason: unknown) => {
+      if (owner !== get().ownerVersion) return;
       set({ loading: false, error: errorText(reason), errorKind: "load" });
     }).finally(() => {
-      loadPromise = null;
+      if (owner === get().ownerVersion) loadPromise = null;
     });
     return loadPromise;
   },
 
   refresh: async () => {
     if (get().saving) return;
+    const owner = get().ownerVersion;
     try {
       const preferences = await browserPreferencesRead();
-      if (get().saving) return;
+      if (get().saving || get().ownerVersion !== owner) return;
       set((state) => ({
         confirmed: preferences,
         loading: false,
@@ -179,7 +191,10 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
 
   save: (mutate, options) => {
     const label = options?.label ?? "other";
+    const owner = get().ownerVersion;
+    const stillOwned = () => owner === get().ownerVersion;
     const operation = writeQueue.then(async () => {
+      if (!stillOwned()) return false;
       const current = get().confirmed;
       if (!current) {
         set({
@@ -190,7 +205,8 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
         return false;
       }
       set({ saving: true, error: null, errorKind: null, justSaved: false, lastFailed: null });
-      const outcome = await writeWithConflictRetry(current, mutate);
+      const outcome = await writeWithConflictRetry(current, mutate, stillOwned);
+      if (!stillOwned()) return false;
       if ("cancelled" in outcome) {
         set({ saving: false, error: null, errorKind: null, lastFailed: null, justSaved: false });
         return false;
@@ -239,6 +255,23 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
 
   clearError: () => set({ error: null, errorKind: null, lastFailed: null }),
 }));
+
+// Core remains authoritative. This merely prevents a cached display, queued
+// edit, stale read or already-open confirmation from crossing a real rebind.
+function ownerKey(binding: BrowserBinding | null): string {
+  if (!binding) return "";
+  const c = binding.context;
+  return JSON.stringify([binding.windowLabel, binding.leaseId, binding.epoch, c.kind, c.contextId, c.generation, c.identityId]);
+}
+useBrowserStore.subscribe((next, prev) => {
+  if (next.identityBinding === prev.identityBinding || ownerKey(next.identityBinding) === ownerKey(prev.identityBinding)) return;
+  loadPromise = null;
+  writeQueue = Promise.resolve();
+  useBrowserPreferencesStore.setState(s => ({
+    ownerVersion: s.ownerVersion + 1, confirmed: null, loading: false, saving: false,
+    error: null, errorKind: null, justSaved: false, lastFailed: null,
+  }));
+});
 
 /** Compare two fresh browser preferences for reset-default checks. */
 export function isDefaultPreferences(preferences: BrowserPreferences): boolean {

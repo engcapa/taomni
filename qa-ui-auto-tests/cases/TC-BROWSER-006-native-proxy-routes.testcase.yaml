@@ -80,7 +80,7 @@ steps:
 - fill:
     selector: '[data-testid="settings-search-input"]'
     value: proxy
-- click: '[data-search-id="app-proxy"] section > div > div:nth-child(2)'
+- click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
 - wait_for: '[data-testid="browser-leave-dialog"]'
 - assert_visible: '[data-testid="browser-leave-reload-count"]'

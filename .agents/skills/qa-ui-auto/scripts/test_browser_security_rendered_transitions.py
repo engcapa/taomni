@@ -68,6 +68,39 @@ class RenderedTransitions(unittest.TestCase):
         self.assertTrue(any(s.get("assert_text", {}).get("contains") == "QA Restored Identity"
                             for s in steps[anchor + 7:]))
 
+    def test_restored_directory_has_one_pressed_restored_choice_and_privacy_defaults_are_exact(self):
+        choice = '[data-testid="browser-identity-current"][data-identity-name="QA Restored Identity"]'
+        restored = case("049")
+        steps = restored["steps"]
+        i = steps.index({"assert_visible": choice})
+        self.assertEqual(steps[i + 1], {"assert_attribute": {"selector": choice, "name": "aria-pressed", "equals": "true"}})
+        self.assertEqual(steps[i + 2]["assert_count"], {"selector": '[data-testid="browser-identity-dialog"] [data-identity-select][data-identity-name="QA Restored Identity"]', "equal": 1})
+        self.assertTrue(set(range(i + 1, i + 4)) <= set(restored["verification"]["requirements"][0]["results"]))
+        privacy = case("058")["steps"]
+        k = privacy.index({"assert_count": {"selector": '[data-testid="browser-privacy-category"]:checked', "equal": 3}})
+        self.assertEqual(privacy[k - 3:k], [
+            {action: f'[data-testid="browser-privacy-category"][data-category="{category}"]:checked'}
+            for action, category in (("wait_for", "history"), ("assert_visible", "cookies"), ("assert_visible", "cache"))
+        ])
+
+    def test_background_proxy_review_uses_configured_listener_and_proves_cancel_did_not_change_it(self):
+        z = case("046")
+        steps = z["steps"]
+        port = '[data-search-id="app-proxy"] input[aria-label="Port"]'
+        live = "${fixture.browser_site_proxy_app_port}"
+        other = "${fixture.browser_site_proxy_custom_port}"
+        direct = '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+        enable = steps.index({"click": '[data-testid="app-proxy-enabled"]'})
+        first = steps.index({"fill": {"selector": port, "value": live}})
+        select = steps.index({"select_option": {"selector": '[data-testid="browser-proxy-mode"]', "value": "app"}})
+        edit = steps.index({"fill": {"selector": port, "value": other}})
+        cancel = steps.index({"click": '[data-testid="browser-leave-cancel"]'})
+        self.assertTrue(enable < first < select < edit < cancel)
+        self.assertEqual(steps[edit - 2], {"wait_for": direct})
+        for observed in (steps[edit - 1], steps[cancel + 2]):
+            self.assertEqual(observed, {"assert_attribute": {"selector": port, "name": "value", "equals": live}})
+        self.assertIn(cancel + 3, z["verification"]["requirements"][0]["results"])
+
     def test_history_actions_require_observed_enabled_controls_and_original_titles(self):
         steps = case("002")["steps"]
         for direction, expected_title in [("back", "Page A"), ("forward", "Page B")]:

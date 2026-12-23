@@ -13,6 +13,9 @@ steps:
 - click: '[data-testid="settings-group-toggle-browser"]'
 - click: '[data-testid="browser-privacy-open"]'
 - wait_for: '[data-testid="browser-privacy-dialog"]'
+- wait_for: '[data-testid="browser-privacy-category"][data-category="history"]:checked'
+- assert_visible: '[data-testid="browser-privacy-category"][data-category="cookies"]:checked'
+- assert_visible: '[data-testid="browser-privacy-category"][data-category="cache"]:checked'
 - assert_count: {selector: '[data-testid="browser-privacy-category"]:checked', equal: 3}
 - click: '[data-testid="browser-privacy-all-identities"]'
 - wait_for: '[data-testid="browser-privacy-review"]:disabled'
@@ -45,21 +48,23 @@ verification:
   - id: V-10
     requirement: Defaults cover history, cookies and cache in just the current ordinary identity; an all-time native sweep is never implicit in a narrower review. A cancelled review does not clear; history-only can be confirmed separately.
     ui_standard: [UI-DLG-07, UI-FBK-04]
-    actions: [3, 4, 5, 8, 10, 11, 12, 16, 18, 20, 21, 22, 23, 27, 31]
+    actions: [3, 4, 5, 11, 13, 14, 15, 19, 21, 23, 24, 25, 26, 30, 34]
     checkpoints:
     - {step: 6, expectation: A local settings review opened.}
-    - {step: 7, expectation: Exactly the three default categories were selected.}
-    - {step: 9, expectation: No identity means nothing can be reviewed.}
-    - {step: 14, expectation: The frozen scope contains three identity-category pairs.}
-    - {step: 15, expectation: Wider deletion is not eligible without explicit acknowledgement.}
-    - {step: 17, expectation: Consent changes eligibility but has not executed deletion.}
-    - {step: 19, expectation: Cancellation closed the review.}
-    - {step: 25, expectation: The new selection froze only one pair.}
-    - {step: 26, expectation: Exact history cleanup does not ask for native scope expansion.}
-    - {step: 29, expectation: Exactly the reviewed pair was reported successful.}
-    - {step: 30, expectation: No hidden failure.}
-    - {step: 32, expectation: No runtime errors.}
-    results: [6, 7, 9, 14, 15, 17, 19, 25, 26, 29, 30, 32]
+    - {step: 10, expectation: Exactly the three default categories were selected.}
+    - {step: 12, expectation: No identity means nothing can be reviewed.}
+    - {step: 17, expectation: The frozen scope contains three identity-category pairs.}
+    - {step: 18, expectation: Wider deletion is not eligible without explicit acknowledgement.}
+    - {step: 20, expectation: Consent changes eligibility but has not executed deletion.}
+    - {step: 22, expectation: Cancellation closed the review.}
+    - {step: 28, expectation: The new selection froze only one pair.}
+    - {step: 29, expectation: Exact history cleanup does not ask for native scope expansion.}
+    - {step: 32, expectation: Exactly the reviewed pair was reported successful.}
+    - {step: 33, expectation: No hidden failure.}
+    - {step: 35, expectation: No runtime errors.}
+    - {step: 8, expectation: Cookies are selected in the real initial review.}
+    - {step: 9, expectation: Cache is selected in the real initial review.}
+    results: [6, 8, 9, 10, 12, 17, 18, 20, 22, 28, 29, 32, 33, 35]
   native:
   - check: Seed a second test identity with distinguishable cookies and aged synthetic history. Explicitly approve the native scope on the first without mounting a page this launch. Verify only its actual store cleared, including on WK. Check old/recent visits on either side of each cutoff, actual final-file bytes, live downloads, bookmarks and private/remote store isolation. Change the directory before executing another review and use Start a fresh review. Do not use real login data.
     method: manual

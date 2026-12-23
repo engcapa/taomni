@@ -12,6 +12,23 @@ import {
 import { LOCAL_HTML_MIGRATION_EVENT, resetLegacyHtmlMigrationForTests } from "../../lib/browser/localHtmlPreferences";
 import { BrowserSettingsPanel } from "./BrowserSettingsPanel";
 import { useBrowserPreferencesStore } from "./browser/browserPreferencesStore";
+import { useBrowserStore } from "../../stores/browserStore";
+import type { BrowserBinding } from "../../lib/ipc/browserIdentity";
+
+function bindOrdinary(id: string) {
+  const binding: BrowserBinding = {
+    mountId: "mount", leaseId: "lease-" + id, epoch: 1, windowLabel: "main",
+    groupId: "group-" + id, generation: "g",
+    context: { kind: "regular", contextId: "ctx-" + id, identityId: id, generation: "g" },
+  };
+  useBrowserStore.setState({ identityBinding: binding });
+}
+function held<T>() {
+  let release!: (result: T) => void;
+  const promise = new Promise<T>(resolve => { release = resolve; });
+  return { promise, release };
+}
+
 
 const browserIpc = vi.hoisted(() => ({
   read: vi.fn(),
@@ -86,6 +103,52 @@ async function openPanel() {
 }
 
 describe("BrowserSettingsPanel", () => {
+  it("drops the previous identity's proxy setting immediately and reloads the actual new owner", async () => {
+    bindOrdinary("background");
+    const direct = preferences();
+    const follow = { ...direct, network: { ...direct.network, mode: "app" as const } };
+    const fresh = held<BrowserPreferences>();
+    browserIpc.read.mockResolvedValueOnce(follow).mockReturnValueOnce(fresh.promise);
+    await openPanel();
+    expect(screen.getByTestId("browser-proxy-mode")).toHaveValue("app");
+    act(() => bindOrdinary("foreground"));
+    expect(screen.queryByTestId("browser-proxy-mode")).not.toBeInTheDocument();
+    await act(async () => fresh.release(direct));
+    expect(await screen.findByTestId("browser-proxy-mode")).toHaveValue("none");
+    expect(browserIpc.write).not.toHaveBeenCalled();
+  });
+
+  it("does not publish a delayed read from a displaced ordinary binding", async () => {
+    bindOrdinary("a");
+    const old = held<BrowserPreferences>(), fresh = preferences();
+    browserIpc.read.mockReturnValueOnce(old.promise).mockResolvedValueOnce(fresh);
+    const previousLoad = useBrowserPreferencesStore.getState().load();
+    bindOrdinary("b");
+    await useBrowserPreferencesStore.getState().load();
+    old.release({ ...fresh, network: { ...fresh.network, mode: "app" } });
+    await previousLoad;
+    expect(useBrowserPreferencesStore.getState().confirmed).toEqual(fresh);
+    expect(browserIpc.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry or publish an outgoing identity's late conflict on a fresh binding", async () => {
+    bindOrdinary("a");
+    const reply = held<BrowserPreferencesWriteResult>(), initial = preferences();
+    browserIpc.read.mockResolvedValue(initial);
+    await useBrowserPreferencesStore.getState().load();
+    browserIpc.write.mockReturnValueOnce(reply.promise);
+    const saving = useBrowserPreferencesStore.getState().save(p => ({ ...p, network: { ...p.network, mode: "app" } }));
+    await waitFor(() => expect(browserIpc.write).toHaveBeenCalledTimes(1));
+    bindOrdinary("b");
+    await useBrowserPreferencesStore.getState().load();
+    reply.release({ accepted: false, conflict: true, revision: initial.revision + 1, preferences: initial });
+    expect(await saving).toBe(false);
+    expect(browserIpc.write).toHaveBeenCalledTimes(1);
+    expect(browserIpc.read).toHaveBeenCalledTimes(2);
+    expect(useBrowserPreferencesStore.getState().confirmed).toEqual(initial);
+    expect(useBrowserPreferencesStore.getState().lastFailed).toBeNull();
+  });
+
   it.each(["en", "zh-CN"] as const)("renders translated browser settings in %s", async (locale) => {
     setLocale(locale);
     await openPanel();

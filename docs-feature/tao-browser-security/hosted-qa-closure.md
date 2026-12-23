@@ -140,3 +140,13 @@ QA05 Linux TC-BROWSER-008 的原始 1280×800 截图也显示普通外链：实�
 [QA13 Windows 51273393148/1](https://github.com/engcapa/taomni/actions/runs/51273393148/attempts/1) 固定在 `e664813e7020611836d53caf25e83016f27af258`。TC-BROWSER-010 实跑 86 步，在发出正常退出 UI 命令前无法证明谁持有本次 QA 应用，故拒绝继续。CI 启动的并非普通直接驱动，而是此分片生成的日志包装器。仅对这一个包装器，校验其固定位置、精确内容、启动时确定的驱动映像、两次本机监听端口归属、活进程句柄及创建先后。即使有系统命令解释器，也只允许已核实的真实驱动持有应用。仍须由 UI 正常关闭，应用及其实际 WebView2 根进程均须正常退出，重启后的站点存储仍由原独立服务验证；不读取或构造 Cookie，不强杀，不注册处理器，不把 Windows 单元测试替代托管机结果。
 
 [QA15 Windows](https://github.com/engcapa/taomni/actions/runs/51276663750/attempts/1)、[QA15 补充 Ubuntu 22](https://github.com/engcapa/taomni/actions/runs/51276798350/attempts/1) 和 [QA16 Windows](https://github.com/engcapa/taomni/actions/runs/51277253634/attempts/1) 的 GitHub 计划 job 均在严格目录覆盖门禁失败：浅覆盖 62 → 63，均没有正式 selection 或测试回执（各 0 实跑，并非用例失败）。QA17 增加键盘真正关闭披露的断言后，严格门禁回到 62；原三轮不得据此改写为通过。此次综合计划将主三平台的 321 项与补充 Linux 22 原生 60 项分列；无真实回执的组合仍待执行。
+
+### 由实际身份和已提交设置驱动的原生检查
+
+[QA14 原始分片 51274460802/1](https://github.com/engcapa/taomni/actions/runs/51274460802/attempts/1)，版本 `30cfea8abf339cadb33281a4b81bd5ec23f5118e`：Windows 原生 60 项全实跑，37 过 23 败；Linux 原生全部 4 个分片共 59 实跑，23 过 36 败，另 1 fixture 跳过。此处没有 macOS 原生回执，不能将待执行的 51 项计入。
+
+- Windows TC-BROWSER-046 第 35 步所请求的应用代理端口不在实际表单中：全局代理尚未启用。将原可点击行改成可聚焦且可用空格/Enter 操作的标准开关，006、020、046 均登记同一控件。先在正常设置界面启用并填入本轮服务的主机及端口，重新打开设置核对后才为源身份选择跟随。切到前台身份后，必须实际读到该身份的直连模式，取消变更后还要读回原全局端口。前台面板原先只要内存中有旧值就不再读取；现由真实窗口绑定的变更使页面缓存作废，并拒绝让旧读数、旧确认或排队中的重试在新绑定上完成。Core 的按身份服务和批准令牌仍然强制核验。
+- Linux、Windows TC-BROWSER-049 第 29 步都找错了角色：两份 DOM 的恢复项是当前身份（pressed），不是其他可切换身份。恢复后必须读到原来期望的精确名称、真实的已选择状态，且整个目录只显示一个这种名称的选项。没有改动恢复入口、错误密码、真重启、解锁和来源断言。
+- Linux TC-BROWSER-058 在对话框外壳出现时数到 0；同一次失败现场已经有三个勾选项。现在按实际表单确认历史、Cookie 和缓存各自已勾选，仍单独断言数量恰为三；取消、授权扩大范围及最终清理对数全部保留。
+
+[QA08 51268626704/1](https://github.com/engcapa/taomni/actions/runs/51268626704/attempts/1) 的 macOS Intel 首批真实回执：TC-BROWSER-002 完整 170 步通过，049 旧版本第 21 步不能命中控件。QA08 总计 11 计划全部执行，4 过 7 败。另一个版本 [QA12 51272785772/1](https://github.com/engcapa/taomni/actions/runs/51272785772/attempts/1) 的 Linux、Windows 原生签名 Mail 各自 34 步通过。这些不是修复版本的验收。
