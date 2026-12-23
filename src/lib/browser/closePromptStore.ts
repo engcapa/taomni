@@ -140,10 +140,18 @@ export function waitForDecision(): Promise<"save" | "discard" | "cancel"> {
 }
 
 export function requestLeaveConfirmation(request: BrowserLeavePromptRequest): Promise<boolean> {
-  useBrowserLeavePromptStore.setState({ active: true, request });
+  // An overlapping operation cannot replace an already visible decision or
+  // consume that other operation's result. Its caller must explicitly retry.
+  if (leaveResolve && useBrowserLeavePromptStore.getState().active) return Promise.resolve(false);
   return new Promise((resolve) => {
     leaveResolve = resolve;
+    useBrowserLeavePromptStore.setState({ active: true, request });
   });
+}
+
+/** Cancellation belongs to the exact requester, not merely the same intent. */
+export function cancelOwnedLeaveConfirmation(request: BrowserLeavePromptRequest): void {
+  if (useBrowserLeavePromptStore.getState().request === request) submitBrowserLeaveDecision(false);
 }
 
 /** Resolve the currently displayed close-document decision. */

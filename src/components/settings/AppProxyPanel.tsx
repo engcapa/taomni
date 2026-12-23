@@ -5,7 +5,7 @@ import { AppProxyPortField } from "./AppProxyPortField";
 import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
 import { browserAppProxyPreflight } from "../../lib/ipc/browser";
-import { requestLeaveConfirmation } from "../../lib/browser/closeCoordinator";
+import { useAppProxyLeaveReview } from "./useAppProxyLeaveReview";
 import { Network, Loader2 } from "lucide-react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
@@ -89,7 +89,9 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // A connection observation belongs to the exact edit visible when Test began.
   // An older successful field save must not erase a newer Test (and vice versa).
   const writeReceipt = useAppProxyWriteReceipt();
+  const reviewLeave = useAppProxyLeaveReview();
   const testGeneration = useRef(0);
+  const editorLive = useRef(true);
   const invalidateTest = () => {
     testGeneration.current += 1;
     setMsg(current => current?.purpose === "test" ? null : current);
@@ -113,9 +115,15 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   }, [msg]);
 
   useEffect(() => {
-    let live=true;
+    let live=true; editorLive.current=true;
     if(!embedded)getAppProxyConfig().then(c=>{if(live){committedRef.current=c;setCfg(c)}}).catch(()=>{if(live)setMsg({ok:false,text:zh?"无法读取代理设置":"Could not read proxy settings"})});
-    return ()=>{live=false};
+    return () => {
+      live = false; editorLive.current = false;
+      // A still-pending preview, approval or test cannot be continued on
+      // behalf of the old Settings owner. Core also checks the edit binding.
+      persistSeq.current++;
+      testGeneration.current++;
+    };
   }, []);
   useEffect(()=>{
     let live=true;if(!cfg)return;
@@ -135,6 +143,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // `committedRef` only advances after a successful save, so failed, skipped or
   // cancelled optimistic edits can never become the baseline for a later patch.
   const persist = (patch: Partial<AppProxyConfig>): Promise<boolean> => {
+    if (!editorLive.current) return Promise.resolve(false);
     invalidateTest();
     const previousUi = cfgRef.current ?? committedRef.current ?? DEFAULT_CFG;
     if(previousUi.projectionVersion===1){
@@ -211,7 +220,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           ),
         );
         if (requirement && hasImpact) {
-          const confirmed = await requestLeaveConfirmation({
+          const confirmed = await reviewLeave({
             intent: "switch",
             leave: requirement.items,
             platformLeaveSupported: requirement.platformLeaveSupported,
@@ -238,6 +247,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
         window.dispatchEvent(new Event("taomni:app-proxy-saved"));
         return settle(saved);
       } catch (error) {
+        if (!editorLive.current) return false;
         const reason = reasonFor(error);
         const stale = reason === "changed";
         if (stale && !embedded) {
@@ -257,6 +267,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // Release only an unclaimed reference created by this attempt. With an
   // ambiguous app write, read back before removing anything from the vault.
   const savePasswordRef = async (plain: string) => {
+    if (!editorLive.current) return null;
     if(cfg.projectionVersion===1){
       const change=await stageProxyPassword(cfg,plain);
       if(await persist({password_ref:change}))return change;
@@ -280,6 +291,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     setMsg(null);
     try {
       const status = await vaultStatus().catch(() => null);
+      if (!editorLive.current) return;
       if (!status || status.state !== "unlocked") {
         window.dispatchEvent(
           new CustomEvent(VAULT_LOCKED_EVENT, { detail: { reason: t("settings.appProxyVaultLocked") } }),
@@ -346,10 +358,18 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     try {
       if(cfg.projectionVersion===1){
         let change:string|undefined;
-        try{if(password)change=await stageProxyPassword(cfg,password);const text=await testOwnedProxy(change?{...cfg,passwordChange:change}:cfg);publish(true, text);}finally{if(change)await discardProxyPassword(cfg,change).catch(()=>undefined)}
+        try {
+          if (password) change = await stageProxyPassword(cfg, password);
+          if (!editorLive.current || generation !== testGeneration.current) return;
+          const text = await testOwnedProxy(change ? { ...cfg, passwordChange: change } : cfg);
+          publish(true, text);
+        } finally {
+          if (change) await discardProxyPassword(cfg, change).catch(() => undefined);
+        }
         return;
       }
       const p = await resolveTestParams();
+      if (!editorLive.current || generation !== testGeneration.current) return;
       if (!p || !p.host) {
         publish(false, t("settings.appProxyHostRequired"));
         return;
@@ -375,13 +395,14 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       if(cfg.projectionVersion===1){
         let current=cfg;
         if(password && !(persistedPasswordInputRef.current?.kind===passwordKind && persistedPasswordInputRef.current.ref===cfg.editId)){
-          const change=await savePasswordRef(password);if(!change)return;current=cfgRef.current??cfg;
+          const change=await savePasswordRef(password);if(!change || !editorLive.current)return;current=cfgRef.current??cfg;
           persistedPasswordInputRef.current={kind:passwordKind,ref:current.editId!};
         }
         const signature=JSON.stringify([current.editId,current.kind,current.host,current.port,current.usernameChange,current.passwordChange]);
         let saved=createdSessionRef.current;
         if(!saved?.saved || saved.signature!==signature){
           const choice=await saveOwnedProxySession(current);
+          if (!editorLive.current) return;
           saved=createdSessionRef.current={signature,id:choice,saved:true};
           try{setProxySessions(await proxyChoices(current))}catch{/* Main operation already persisted. */}
         }
@@ -417,6 +438,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           persistedPasswordInputRef.current = { ref: passwordRef, kind: passwordKind };
         }
       }
+      if (!editorLive.current) return;
       // Step 2: create the reusable Proxy session (retry reuses the same one).
       const now = Math.floor(Date.now() / 1000);
       const kind = cfg.kind === "socks5" ? "socks5" : "http";

@@ -62,6 +62,7 @@ steps:
 - press:
     selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
     key: Tab
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
 - click: '[data-testid="side-tab-browser"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill:
@@ -113,6 +114,9 @@ steps:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 60
 - assert_visible: '[data-testid="browser-window"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
 - switch_window:
     selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
     timeout_sec: 60
@@ -122,6 +126,25 @@ steps:
 - assert_visible: '[data-testid="browser-identity"]'
 - click: '[data-testid="browser-identity"]'
 - click: '[data-testid="browser-identity-option"][data-identity-name="QA Foreground"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: QA Foreground
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-origin"][data-origin="${fixture.browser_site_origin}"]'
+- assert_attribute:
+    selector: '[data-testid="browser-site-origin"]'
+    name: data-origin
+    equals: ${fixture.browser_site_origin}
+- click: '[data-testid="browser-site-close"]'
+- switch_window:
+    selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
+    timeout_sec: 60
 - assert_text:
     selector: '[data-testid="browser-identity"]'
     contains: QA Foreground
@@ -142,6 +165,14 @@ steps:
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
     key: Tab
 - assert_visible: '[data-testid="browser-leave-dialog"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-intent
+    equals: switch
+- assert_visible: '[data-testid="browser-leave-reload-count"]'
+- eval_readonly:
+    expression: '!!document.querySelector(''[data-testid\u003d"browser-leave-dialog"]'')?.textContent?.trim()&&!document.querySelector(''[data-testid\u003d"browser-leave-dialog"]'')?.textContent?.includes(''Page A'')&&!document.querySelector(''[data-testid\u003d"browser-leave-dialog"]'')?.textContent?.includes(''${fixture.browser_site_origin}'')'
+    expect_truthy: true
 - assert_focus_on: '[data-testid="browser-leave-cancel"]'
 - click: '[data-testid="browser-leave-cancel"]'
 - assert_not_visible: '[data-testid="browser-leave-dialog"]'
@@ -159,6 +190,18 @@ steps:
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Page A
+- assert_site_requests:
+    path: /a
+    role: proxy
+    route: app
+    at_least: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /a
+    role: proxy
+    route: custom
+    count: 0
+    timeout_sec: 3
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -180,27 +223,27 @@ verification:
     - 14
     - 20
     - 21
-    - 23
     - 24
     - 25
-    - 33
-    - 35
+    - 26
+    - 34
     - 36
-    - 39
+    - 37
     - 40
-    - 42
-    - 44
+    - 41
+    - 43
     - 45
-    - 47
-    - 50
-    - 51
+    - 46
+    - 49
+    - 52
     - 53
-    - 55
-    - 58
-    - 59
-    - 62
+    - 63
     - 65
-    - 67
+    - 68
+    - 69
+    - 75
+    - 78
+    - 80
     checkpoints:
     - step: 4
       expectation: The ordinary main workspace is mounted.
@@ -208,64 +251,64 @@ verification:
       expectation: The second regular identity is available.
     - step: 13
       expectation: The global proxy editor starts disabled; its manual port is not present.
-    - step: 26
-      expectation: Reopening Settings reads the controlled application proxy port back.
     - step: 27
+      expectation: Reopening Settings reads the controlled application proxy port back.
+    - step: 28
       expectation: The re-read host is the isolated fixture, not an external service.
-    - step: 34
+    - step: 35
       expectation: Only the source identity opts in to the application proxy.
-    - step: 38
+    - step: 39
       expectation: The source owns two tabs before detaching only the real loaded page.
-    - step: 41
+    - step: 42
       expectation: The controlled source document committed.
-    - step: 46
+    - step: 47
       expectation: The original identity now has a live independent detached view.
-    - step: 48
+    - step: 50
       expectation: Exactly one main-window tab remains after moving the live page.
-    - step: 49
+    - step: 51
       expectation: The main window exposes its own identity control.
-    - step: 52
+    - step: 54
       expectation: The main window has switched to a different, direct identity.
-    - step: 56
-      expectation: The new foreground identity shows its own direct route before the global edit.
-    - step: 57
-      expectation: The global application proxy still points at the original controlled listener.
-    - step: 60
-      expectation: Changing a global proxy still requests confirmation for the other live view.
-    - step: 61
-      expectation: Cancel is focused before any change is persisted.
-    - step: 63
-      expectation: Cancel dismisses the review without a route change.
-    - step: 64
-      expectation: Cancelling preserves the original application proxy port.
     - step: 66
+      expectation: The new foreground identity shows its own direct route before the global edit.
+    - step: 67
+      expectation: The global application proxy still points at the original controlled listener.
+    - step: 70
+      expectation: Changing a global proxy still requests confirmation for the other live view.
+    - step: 74
+      expectation: Cancel is focused before any change is persisted.
+    - step: 76
+      expectation: Cancel dismisses the review without a route change.
+    - step: 77
+      expectation: Cancelling preserves the original application proxy port.
+    - step: 79
       expectation: The direct identity remains selected in the main shell.
-    - step: 68
+    - step: 81
       expectation: The original detached page remains loaded under its own identity.
-    - step: 69
+    - step: 84
       expectation: No browser application errors appear.
     results:
     - 4
     - 8
     - 13
-    - 26
     - 27
-    - 34
-    - 38
-    - 41
-    - 46
-    - 48
-    - 49
-    - 52
-    - 56
-    - 57
-    - 60
-    - 61
-    - 63
-    - 64
+    - 28
+    - 35
+    - 39
+    - 42
+    - 47
+    - 50
+    - 51
+    - 54
     - 66
-    - 68
-    - 69
+    - 67
+    - 70
+    - 74
+    - 76
+    - 77
+    - 79
+    - 81
+    - 84
   - id: R-PORT
     ui_standard:
     - UI-FRM-04
@@ -277,25 +320,25 @@ verification:
     - 17
     - 20
     - 21
-    - 23
     - 24
-    - 58
-    - 59
-    - 62
+    - 25
+    - 68
+    - 69
+    - 75
     checkpoints:
     - step: 18
       expectation: Tab out of an out-of-range number returns to the unchanged native default port.
     - step: 19
       expectation: The application proxy editor exposes an accessible validation error.
-    - step: 26
+    - step: 27
       expectation: The exact intended fixture port, not a prefix attached to the default, is read back after reopening.
-    - step: 64
+    - step: 77
       expectation: Cancelling the later change leaves that same approved endpoint intact.
     results:
     - 18
     - 19
-    - 26
-    - 64
+    - 27
+    - 77
   - id: R-HOST
     requirement: Only a complete application hostname survives leaving Settings. Completing invalid text preserves
       the verified existing host and exposes a field error.
@@ -304,19 +347,74 @@ verification:
     actions:
     - 21
     - 22
-    - 28
     - 29
+    - 30
     checkpoints:
-    - step: 27
+    - step: 28
       expectation: Reopened global host matches the owned fixture, never an intermediate keystroke.
-    - step: 30
-      expectation: Invalid completion restores the previously saved host.
     - step: 31
+      expectation: Invalid completion restores the previously saved host.
+    - step: 32
       expectation: Accessible validation remains visible once focus leaves the field.
     results:
-    - 27
-    - 30
+    - 28
     - 31
+    - 32
+  - id: R-OWNER
+    requirement: The still-mounted global Settings editor rebinds to the committed foreground owner. The detached
+      original and its application route remain independently observable, but only an anonymous impact count is shown
+      in the foreground review. Cancel does not contact the candidate proxy.
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    actions:
+    - 20
+    - 22
+    - 46
+    - 53
+    - 55
+    - 57
+    - 60
+    - 61
+    - 68
+    - 69
+    - 75
+    - 80
+    checkpoints:
+    - step: 23
+      expectation: The original application endpoint is acknowledged by the current Core write before leaving Settings.
+    - step: 48
+      expectation: The detached destination owns the genuine Page A tab before changing the foreground identity.
+    - step: 56
+      expectation: The background identity still owns the same live Page A after the foreground switch.
+    - step: 58
+      expectation: The background inspector actually renders the originally committed controlled origin.
+    - step: 59
+      expectation: The committed origin matches the independently seeded source, without renavigating the page.
+    - step: 62
+      expectation: The main window still belongs to QA Foreground on return.
+    - step: 71
+      expectation: The review belongs to this global route-switch intent.
+    - step: 72
+      expectation: A nonzero aggregate reload count is rendered for the background view.
+    - step: 73
+      expectation: The foreground review does not reveal the background title or controlled origin.
+    - step: 82
+      expectation: The controlled application listener independently received Page A.
+    - step: 83
+      expectation: The unapproved candidate listener did not receive Page A after cancellation.
+    results:
+    - 23
+    - 48
+    - 56
+    - 58
+    - 59
+    - 62
+    - 71
+    - 72
+    - 73
+    - 82
+    - 83
   visual:
   - check: The review conveys background impact without paths or browsing history; focus starts on Cancel.
     method: manual

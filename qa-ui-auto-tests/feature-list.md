@@ -23065,3 +23065,5 @@ TC-BROWSER-071 exercises native Core rejection through the active local document
 TC-BROWSER-072 opens the controlled native-page controls entry and compares its host, seven distinct policies/observations and refresh with the actual settings shown. The original AppKit settings path is covered separately by TC-BROWSER-067. Real input, modal cancellation and native media are not inferred from a rendered report.
 
 TC-BROWSER-073/074 use the ordinary Windows/GTK settings panel, and 075/076 use the installed AppKit Settings command. Each starts with fresh storage and explicitly selects an authenticated custom HTTP fixture. Positive cases require independent proxy and origin counts and a ready native page; negative cases require a real rejection, no origin/system fallback and the trusted recovery action. Synthetic credentials are not evidence fields. SOCKS5 and old-runtime behavior still require TC-BROWSER-006.
+
+TC-BROWSER-046 的 R-OWNER 从仍然保留的全局设置标签进入：原身份分离页必须在切换前后仍显示同一已提交来源，前台对话框只呈现汇总影响；取消后还核对应用与候选两端监听记录。没有实际新 SHA 原生回执，不将该行为记为验收完成。
