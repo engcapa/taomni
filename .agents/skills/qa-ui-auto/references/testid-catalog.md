@@ -670,6 +670,7 @@
 - `[data-testid="app-proxy-port-error"][role="alert"]` — display — F-BROWSER-1.browser-app-proxy-port-error
 - `[data-testid="app-proxy-host-error"][role="alert"]` — display — F-BROWSER-1.browser-app-proxy-host-error
 - `[data-testid="app-proxy-feedback"]` — display — F-BROWSER-1.browser-app-proxy-feedback
+- `[data-testid="app-proxy-write-status"]` — display — F-BROWSER-1.browser-app-proxy-write-status
 
 ## code-workspace/appearance-and-actions (F25.3)
 

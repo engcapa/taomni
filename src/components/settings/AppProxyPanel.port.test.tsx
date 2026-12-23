@@ -117,3 +117,38 @@ it("an editor rejected as stale discards contemporaneous typing, never applying 
   fireEvent.blur(freshField);
   expect(s.ports("browser_app_proxy_preflight")).toEqual([3128]);
 });
+
+it("never calls an optimistic port saved; the current authoritative write, not a timer, produces the receipt", async () => {
+  let resolve!: () => void;
+  const gate = new Promise<void>(r => { resolve = r; });
+  const s = mount(() => gate);
+  const field = await screen.findByTestId("port-regression-port");
+  fireEvent.input(field, { target: { value: "43117" } });
+  expect(screen.queryByTestId("app-proxy-write-status")).toBeNull();
+  fireEvent.blur(field);
+  await waitFor(() => expect(s.ports("save_app_proxy_config")).toEqual([43117]));
+  const pending = screen.getByTestId("app-proxy-write-status");
+  expect(pending).toHaveAttribute("data-state", "saving");
+  expect(pending).not.toHaveAttribute("data-saved-port");
+  await act(async () => { resolve(); await gate; });
+  const saved = screen.getByTestId("app-proxy-write-status");
+  expect(saved).toHaveAttribute("data-state", "saved");
+  expect(saved).toHaveAttribute("data-saved-port", "43117");
+  expect(saved).toHaveTextContent("Saved");
+  fireEvent.input(field, { target: { value: "43" } });
+  expect(screen.queryByTestId("app-proxy-write-status")).toBeNull();
+});
+
+it("a late approved save cannot certify a second unfinished port draft", async () => {
+  let resolve!: () => void;
+  const gate = new Promise<void>(r => { resolve = r; });
+  const s = mount(() => gate);
+  const field = await screen.findByTestId("port-regression-port");
+  fireEvent.input(field, { target: { value: "43117" } });
+  fireEvent.blur(field);
+  await waitFor(() => expect(s.ports("save_app_proxy_config")).toEqual([43117]));
+  fireEvent.input(field, { target: { value: "54" } });
+  await act(async () => { resolve(); await gate; });
+  expect(field).toHaveValue(54);
+  expect(screen.queryByTestId("app-proxy-write-status")).toBeNull();
+});

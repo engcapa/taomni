@@ -4,7 +4,7 @@ modes: [browser]
 covers: [F-BROWSER-1]
 fixtures: [reset_db, browser_site]
 tags: [p0, regression]
-ui_standard: [UI-ICO-03, UI-FRM-04, UI-FRM-05, UI-DLG-07, UI-FBK-03, UI-TAB-02]
+ui_standard: [UI-ICO-03, UI-FRM-04, UI-FRM-05, UI-DLG-07, UI-FBK-03, UI-TAB-02, UI-FBK-04]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -55,6 +55,7 @@ steps:
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Port"]'
 - fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_app_port}'}
 - press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
 - click: '[data-testid="side-tab-browser"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
@@ -129,40 +130,59 @@ verification:
   - id: V-05-port-edit
     requirement: 全局代理只保存完整端口，越界输入可用 Escape 放弃，不改动已确认的端口。
     ui_standard: [UI-FRM-04]
-    actions: [42, 44, 45, 47, 48, 49, 50, 51, 53, 55]
+    actions: [42, 44, 45, 47, 48, 50, 51, 52, 54, 56]
     checkpoints:
-    - {step: 52, expectation: 重新打开设置后端口仍与独立测试服务分配的完整端口相同}
-    - {step: 54, expectation: 越界草稿的输入字段标识为无效}
-    - {step: 56, expectation: Escape 恢复原来已保存的完整端口}
-    - {step: 68, expectation: 正常编辑和取消不引发运行时错误}
-    results: [52, 54, 56, 68]
+    - {step: 53, expectation: 重新打开设置后端口仍与独立测试服务分配的完整端口相同}
+    - {step: 55, expectation: 越界草稿的输入字段标识为无效}
+    - {step: 57, expectation: Escape 恢复原来已保存的完整端口}
+    - {step: 69, expectation: 正常编辑和取消不引发运行时错误}
+    results: [53, 55, 57, 69]
   - id: V-HOST
     requirement: The ordinary application Settings accepts a complete loopback host on Enter, preserves it when reopened
       and rejects an invalid replacement on Tab.
     ui_standard:
     - UI-FRM-04
     actions:
-    - 57
     - 58
     - 59
     - 60
     - 61
-    - 63
-    - 65
-    checkpoints:
-    - step: 62
-      expectation: The reopened editor contains precisely the complete controlled endpoint.
-    - step: 64
-      expectation: Invalid text is identified as a draft error.
-    - step: 66
-      expectation: Leaving the invalid draft restores the existing host.
-    - step: 67
-      expectation: The validation explanation remains associated with the field after focus leaves.
-    results:
     - 62
     - 64
     - 66
+    checkpoints:
+    - step: 63
+      expectation: The reopened editor contains precisely the complete controlled endpoint.
+    - step: 65
+      expectation: Invalid text is identified as a draft error.
+    - step: 67
+      expectation: Leaving the invalid draft restores the existing host.
+    - step: 68
+      expectation: The validation explanation remains associated with the field after focus leaves.
+    results:
+    - 63
+    - 65
     - 67
+    - 68
+  - id: V-SAVED-PORT
+    requirement: The port is acknowledged by application Settings before leaving; an independent reopen still reads
+      the same complete endpoint.
+    ui_standard:
+    - UI-FBK-04
+    actions:
+    - 47
+    - 48
+    - 50
+    - 51
+    checkpoints:
+    - step: 49
+      expectation: The actual application save receipt, not the optimistic draft or elapsed time, contains the configured
+        test listener.
+    - step: 53
+      expectation: The reopened manual port remains the returned value.
+    results:
+    - 49
+    - 53
   visual:
   - {check: 界面和焦点, method: manual, reason: 比较导航轨两图标的轮廓，检查代理切换及焦点返回。}
   native:

@@ -23022,6 +23022,9 @@ controls:
   - id: browser-app-proxy-feedback
     selector: '[data-testid="app-proxy-feedback"]'
     kind: display
+  - id: browser-app-proxy-write-status
+    selector: '[data-testid="app-proxy-write-status"]'
+    kind: display
 -->
 
 TC-BROWSER-007 在每次切换后确认是实际主窗或分离窗，才分别检查下载记录和待确认对话框。TC-BROWSER-036 的每类原生下载仍须验证最终文件、字节数、摘要和操作系统来源标记；macOS 从原文件描述符只读隔离属性。

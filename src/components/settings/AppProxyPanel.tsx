@@ -1,3 +1,4 @@
+import { useAppProxyWriteReceipt } from "./useAppProxyWriteReceipt";
 import { AppProxyHostField } from "./AppProxyHostField";
 import { reasonFor, messageKeys, type ProxyFeedback } from "./appProxyFeedback";
 import { AppProxyPortField } from "./AppProxyPortField";
@@ -87,6 +88,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   const [msg, setMsg] = useState<ProxyFeedback | null>(null);
   // A connection observation belongs to the exact edit visible when Test began.
   // An older successful field save must not erase a newer Test (and vice versa).
+  const writeReceipt = useAppProxyWriteReceipt();
   const testGeneration = useRef(0);
   const invalidateTest = () => {
     testGeneration.current += 1;
@@ -158,11 +160,13 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     // Clear the previous observation at edit time. A save resolving after a
     // later explicit Test must not erase the newer result for these same fields.
     setMsg(null);
+    const writeTicket = embedded ? null : writeReceipt.begin();
     pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
     cfgRef.current = nextUi;
     setCfg(nextUi);
     const rollbackIfLatest = (errorText?: string) => {
       if (seq !== persistSeq.current) return;
+      writeReceipt.finish(writeTicket);
       lastPersistErrorRef.current = errorText ?? null;
       const committed = committedRef.current ?? DEFAULT_CFG;
       pendingPatchRef.current = {};
@@ -175,9 +179,10 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       const patch = pendingPatchRef.current;
       let next = { ...committed, ...patch };
       pendingPatchRef.current = {};
-      const settle = () => {
+      const settle = (returned?: AppProxyConfig) => {
         committedRef.current = next;
         if (seq === persistSeq.current) {
+          writeReceipt.finish(writeTicket, returned);
           cfgRef.current = next;
           setCfg(next);
         }
@@ -231,7 +236,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
         }
         const saved=await saveAppProxyConfig(next, approvalToken);if(saved)next=saved;
         window.dispatchEvent(new Event("taomni:app-proxy-saved"));
-        return settle();
+        return settle(saved);
       } catch (error) {
         const reason = reasonFor(error);
         const stale = reason === "changed";
@@ -484,7 +489,10 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   };
 
   return (
-    <div className="space-y-3" onChangeCapture={invalidateTest}>
+    <div className="space-y-3" onChangeCapture={() => {
+      invalidateTest();
+      if (!embedded) writeReceipt.invalidate();
+    }}>
       {!embedded && <div>
         <div className="text-ui-body font-semibold flex items-center gap-2">
           <Network className="w-4 h-4 text-[var(--taomni-accent)]" />
@@ -654,6 +662,12 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           {!embedded && <div className="text-ui-caption text-[var(--taomni-text-muted)]">{t("settings.appProxyUpdaterNote")}</div>}
         </>
       )}
+      {!embedded && !msg && writeReceipt.status && <div data-testid="app-proxy-write-status" role="status"
+        data-state={writeReceipt.status.state}
+        data-saved-port={writeReceipt.status.state === "saved" ? writeReceipt.status.port : undefined}
+        className="text-ui-small text-[var(--taomni-text-muted)]">
+        {t(writeReceipt.status.state === "saving" ? "browserSettings.proxyWriting" : "settings.appProxySaved")}
+      </div>}
       {msg && <div data-testid={!embedded ? "app-proxy-feedback" : undefined} data-reason={msg.reason}
         role={msg.ok || msg.reason === "cancelled" ? "status" : "alert"}
         className={`text-ui-small break-all max-w-full ${msg.reason === "cancelled" ? "text-[var(--taomni-text-muted)]" : msg.ok ? "text-ui-success" : "text-ui-danger"}`}>{msg.text}</div>}
