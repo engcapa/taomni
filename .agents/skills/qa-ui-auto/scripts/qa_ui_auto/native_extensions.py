@@ -231,6 +231,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .sandbox_cancel import keep_blocked
     register_verb("native_keep_linux_sandbox_blocked")(keep_blocked)
     from .regular_store_observation import observe as regular_store
+    from .slow_navigation_observation import check as held_navigation
+    register_verb("assert_held_navigation")(lambda ctx, phase: held_navigation(ctx, phase, mode="native"))
     register_verb("assert_regular_store_continuity")(regular_store)
     from .html_system_observation import assert_handoff
     register_verb("assert_html_system_handoff")(lambda ctx, args: assert_handoff(ctx, args, mode="native"))

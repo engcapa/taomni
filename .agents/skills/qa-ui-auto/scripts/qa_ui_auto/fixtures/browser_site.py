@@ -52,7 +52,8 @@ def _setup(ctx):
         # inspector exemption): keep the origin on 127.0.0.2 so any accidental
         # environment-proxy fallback still routes through the system proxy.
         origin_host = "127.0.0.2"
-    servers = browser_http.BrowserServers(ctx.case_dir, nonce, origin_host=origin_host)
+    servers = browser_http.BrowserServers(ctx.case_dir, nonce, origin_host=origin_host,
+                                          hold_slow=native and ctx.case_id == "TC-BROWSER-002")
     ctx.browser_site_servers = servers
     if native:
         browser_route_origin.configure_origin(ctx, servers)
@@ -124,6 +125,8 @@ def _setup(ctx):
             "pages": {path: {"title": title, "heading": heading, "testid": testid}
                       for path, (title, heading, testid) in pages.PAGES.items()},
         }
+        if ctx.case_id == "TC-BROWSER-002":
+            scenario["holdSlowDocumentUntilStop"] = True
         # Browser-mode stub projection for the leave/reload confirmation case:
         # scenario knobs are read by browserStubClose.ts; native mode uses the
         # real Linux beforeunload probe or reports the platform fallback.

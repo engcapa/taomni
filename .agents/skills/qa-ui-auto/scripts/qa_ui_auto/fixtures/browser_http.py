@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import browser_pages as pages
+from . import browser_slow_document
 from .browser_forward_proxy import BrowserForwardProxy
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -104,8 +105,9 @@ def _ws_payloads(buffer: bytearray) -> tuple[list[tuple[int, bytes]], bool]:
 class BrowserServers:
     """Origin plus app/custom/system forward-proxy listeners for one case."""
 
-    def __init__(self, directory: Path, nonce: str, *, origin_host: str = "127.0.0.1"):
+    def __init__(self, directory: Path, nonce: str, *, origin_host: str = "127.0.0.1", hold_slow: bool = False):
         self.directory, self.nonce = directory, nonce
+        self.slow_document = browser_slow_document.HeldDocument() if hold_slow else None
         self.origin_host = origin_host
         self.origin_port = 0
         self.origin = ""
@@ -148,6 +150,8 @@ class BrowserServers:
             self.proxy_origins[role] = f"http://127.0.0.1:{server.server_port}"
 
     def close(self) -> None:
+        if self.slow_document:
+            self.slow_document.close()
         self.stopping.set()
         with self.lock:
             sockets = list(self.connections)
@@ -430,17 +434,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
         self._finish(base, method, 200, html.encode("utf-8"), "text/html; charset=utf-8")
 
     def _origin_slow_page(self, base: dict, method: str) -> None:
-        self.owner.record("request", **base)
-        time.sleep(2.5)
-        body = pages.page("/slow", self.owner.origin, self.owner.nonce).encode("utf-8")
-        try:
-            self._write(200, body, "text/html; charset=utf-8", [], method=method)
-            cancelled = False
-        except OSError:
-            cancelled = True
-        self.owner.record("response", seq=base.get("seq"), status=200, path="/slow", method=method,
-                          bytes_sent=0 if cancelled or method == "HEAD" else len(body), cancelled=cancelled,
-                          server="origin", via=base.get("via"))
+        browser_slow_document.serve(self, base, method)
 
     # ── streaming & WebSocket ───────────────────────────────────────────
     def _origin_stream(self, base: dict, method: str, query) -> None:

@@ -918,3 +918,10 @@ the vault through desktop Settings; the peer independently records routing.
 | `assert_drawio_preview` | `live\|split` | Captures the rendered drawing in the browser or native WebView. Compares shapes, outlines, arrows and text pixels against the draw.io Desktop reference. Retains the original, actual, difference and comparison metrics. Uses the `markdown_drawio_roundtrip` fixture. |
 | `assert_drawio_roundtrip` | `download\|save` | Parses the browser download or native saved file independently and compares the editable sheet, cell geometry, style, label and edge endpoints with the original. Uses the `markdown_drawio_roundtrip` fixture. |
 | `control_wheel` | `{selector, direction: up\|down}` | Moves to the target and sends Control+wheel via Chromium input or a Linux X11 wheel event in the isolated native session. |
+
+`assert_held_navigation: pending|stopped` is restricted to TC-BROWSER-002.
+In native mode, the case-owned HTTP fixture must still hold exactly one original
+GET with no response. Only the observation after the real Stop and Reload can
+release it; teardown, duplication or expiry cannot pass. This is not evidence
+of a TCP abort. Browser mode verifies the explicitly held preview navigation
+and its actual toolbar/tab state only. No website or product permission changes.

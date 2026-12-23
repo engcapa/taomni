@@ -23082,3 +23082,5 @@ TC-BROWSER-010 的 R-STORE-CONTINUITY 在真实退出前及重新进入后独立
 TC-BROWSER-007 distinguishes a genuinely cancelled system save, a chosen file and the other window's still-pending review. An OS-picker exception or unconfirmed Core response is not a user cancellation. The mounted entry-point regression exercises bounded failure, fresh ownership checks, explicit retry/cancel and a late owner change; a real OS failure is not inferred from a normal hosted save.
 
 TC-BROWSER-078 exercises the recovery dialog through a genuinely rejected ordinary filename in browser preview. A fresh chooser and separate file/task receipts distinguish retry, cancellation and a previously completed download. Native desktop errors remain separate.
+
+TC-BROWSER-002's R-STOP-HELD verifies the reopened Docs tab is ready and the actual focused address is the new destination. The normal Stop/Reload sequence is paired with a deliberately incomplete original native response; the browser variant checks its own held projection only. A missing request, natural completion or timeout cannot satisfy that observation.

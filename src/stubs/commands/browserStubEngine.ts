@@ -166,6 +166,11 @@ export function startNavigation(
   emitTab(state, label, tab);
   logRequest(href);
   if (route === "/slow") browserQa.requests.push({ url: `${origin}/slow`, ts: Date.now() });
+  if (validated.url.origin === origin && route === "/slow" && scenario().holdSlowDocumentUntilStop === true) {
+    // This preview fixture models an outstanding document, not a slow timer
+    // that can win the race against the user's real toolbar Stop action.
+    return;
+  }
   const timer = setTimeout(() => commitNavigation(tab.id, navId), navDelayMs(href));
   navTimers.set(tab.id, timer);
 }

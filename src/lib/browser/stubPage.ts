@@ -46,6 +46,8 @@ export interface BrowserQaScenario {
   preferences?: Partial<BrowserPreferences>;
   /** Paths under the simulated origin that fail to load (simulated network error). */
   failPaths?: string[];
+  /** One owned Stop-button scenario; ordinary preview navigations retain their normal delays. */
+  holdSlowDocumentUntilStop?: boolean;
   /** Request this many revision gaps/duplicates from the stub for recovery testing. */
   faults?: { skipRevisions?: number[]; conflictClear?: boolean };
   /** Loopback port that refuses connections (simulated unavailable page). */

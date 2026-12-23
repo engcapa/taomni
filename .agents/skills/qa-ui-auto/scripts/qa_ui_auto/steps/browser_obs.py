@@ -87,6 +87,12 @@ def step_confirm_generic_leave(ctx: StepContext, args: Any) -> None:
         raise StepError("The probing browser stub unexpectedly required a generic leave warning")
 
 
+@verb("assert_held_navigation")
+def step_held_navigation(ctx: StepContext, phase: Any) -> None:
+    from ..slow_navigation_observation import check
+    check(ctx, phase, mode="browser")
+
+
 verb("assert_regular_store_continuity")(_native_only("assert_regular_store_continuity"))
 
 

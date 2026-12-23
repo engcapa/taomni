@@ -5260,6 +5260,11 @@
             }
           }
         },
+        "assert_held_navigation": {
+          "type": "string",
+          "enum": ["pending", "stopped"],
+          "description": "TC-BROWSER-002 only. The native fixture still owns the original withheld response at the observed Stop; preview verifies projected state only."
+        },
         "assert_regular_store_continuity": {
           "type": "string",
           "enum": ["record", "compare"],

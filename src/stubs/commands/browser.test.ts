@@ -162,6 +162,17 @@ describe("browser preview IPC stub", () => {
     expect(snap.group.tabs[0].committedUrl).toBe(`${ORIGIN}/history/step2`);
   });
 
+  it("keeps the one opted-in fixture navigation pending until the actual Stop action", async () => {
+    seedScenario({holdSlowDocumentUntilStop: true});
+    const mount=await openMain();const tabId=mount.snapshot.group.tabs[0].id;
+    await apply(mount,{type:"navigate",tabId,url:ORIGIN+"/slow"});
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await snapshot(mount)).group.tabs[0].phase).toBe("loading");
+    await apply(mount,{type:"stop",tabId});
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await snapshot(mount)).group.tabs[0].phase).toBe("stopped");
+  });
+
   it("supports stopping a slow load and failing a closed loopback port", async () => {
     seedScenario({ closedPort: 45999 });
     const mount = await openMain();
