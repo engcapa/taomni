@@ -10,6 +10,7 @@
 //! Transfer events follow the convention used by the JS layer:
 //!   `sftp-progress-{transferId}` and `sftp-transfer-complete-{transferId}`.
 
+pub(crate) mod external_url;
 pub mod local;
 pub mod local_ops;
 pub mod sftp;
@@ -263,7 +264,11 @@ pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
     } else {
         None
     };
-    local::open_url_with_qa_log(&url, qa_log.as_deref())
+    let trace = app.config().identifier == crate::QA_APP_ID
+        && std::env::var_os("NEWMOB_DATA_DIR").is_some();
+    external_url::observe_open(trace, &url, qa_log.is_some(), || {
+        local::open_url_with_qa_log(&url, qa_log.as_deref())
+    })
 }
 
 #[tauri::command]

@@ -146,6 +146,7 @@
           "workspace_file_clipboard",
           "explorer_files",
           "file_open_files",
+          "html_system_handoff",
           "markdown_quality",
           "markdown_drawio",
           "markdown_drawio_roundtrip",
@@ -5258,6 +5259,11 @@
               "minimum": 1
             }
           }
+        },
+        "assert_html_system_handoff": {
+          "type": "string",
+          "enum": ["cancelled", "confirmed"],
+          "description": "Case-owned proof of original URL zero/one in browser preview; native real OS acknowledgement and Linux independent isolated recipient."
         },
         "assert_system_open": {
           "type": "object",

@@ -73,7 +73,7 @@ from . import workspace_search_large
 from . import workspace_explorer, workspace_hidden_entries, workspace_slow_lsp
 from . import workspace_drop_import, workspace_file_clipboard, explorer_files, file_open_files
 from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy, browser_proxy_auth
-from . import mailto_association
+from . import mailto_association, html_system_handoff
 from . import workspace_language_files, workspace_slow_sdk
 from . import workspace_watch
 from . import workspace_large_directory, workspace_home_documents
@@ -237,6 +237,7 @@ REGISTRY: dict[str, Fixture] = {
     "explorer_index_probe": Fixture("explorer_index_probe", explorer_index_probe.setup, platform_workspace_root.teardown),
     "explorer_global_search": Fixture("explorer_global_search", explorer_global_search.setup, platform_workspace_root.teardown),
     "explorer_files": Fixture("explorer_files", explorer_files.setup, explorer_files.teardown),
+    "html_system_handoff": Fixture("html_system_handoff", html_system_handoff.setup, html_system_handoff.teardown),
     "file_open_files": Fixture("file_open_files", file_open_files.setup, file_open_files.teardown),
     "file_open_mail": Fixture("file_open_mail", file_open_files.setup_mail, mail_server.teardown),
     "markdown_native": Fixture("markdown_native", markdown_native.setup, markdown_native.teardown),

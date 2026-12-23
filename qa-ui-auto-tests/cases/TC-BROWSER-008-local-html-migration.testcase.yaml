@@ -26,6 +26,7 @@ tags:
 fixtures:
 - reset_db
 - file_open_files
+- html_system_handoff
 ui_standard:
 - UI-TAB-03
 - UI-TAB-05
@@ -175,9 +176,7 @@ steps:
     contains: /external
 - click: '[data-testid="html-external-cancel"]'
 - assert_not_visible: '[data-testid="html-external-dialog"]'
-- eval_readonly:
-    expression: (window.__taomniExternalOpens||[]).length===0
-    expect_truthy: true
+- assert_html_system_handoff: cancelled
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
@@ -194,10 +193,7 @@ steps:
 - click: '[data-testid="html-external-target-system"]'
 - click: '[data-testid="html-external-open"]'
 - assert_not_visible: '[data-testid="html-external-dialog"]'
-- eval_readonly:
-    expression: '!window.__taomniExternalOpens||(window.__taomniExternalOpens.length===1&&window.__taomniExternalOpens[0]===''https://example.invalid/external'')'
-    expect_truthy: true
-    timeout_sec: 10
+- assert_html_system_handoff: confirmed
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
@@ -516,6 +512,7 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: browser-s04-local-grant.png
 - assert_no_runtime_errors: null
+- assert_html_system_handoff: confirmed
 verification:
   review: reviewed
   requirements:
@@ -662,7 +659,7 @@ verification:
     - step: 73
       expectation: Confirming closes the dialog.
     - step: 74
-      expectation: A confirmed system open dispatches the URL exactly once in browser mode; the native OS receipt is recorded separately.
+      expectation: Exactly one original URL is dispatched in preview or accepted by the native platform; Linux also records receipt by its isolated registered handler.
     - step: 75
       expectation: External confirmation does not add a browser tab.
     - step: 84
@@ -671,6 +668,8 @@ verification:
       expectation: No duplicate browser tabs exist.
     - step: 87
       expectation: External confirmation and reuse leave runtime healthy.
+    - step: 269
+      expectation: The complete remaining normal workflow leaves exactly one original confirmed handoff, with no delayed duplicate.
     results:
     - 60
     - 61
@@ -685,6 +684,7 @@ verification:
     - 84
     - 85
     - 87
+    - 269
   - id: R5
     ui_standard:
     - UI-TAB-03
@@ -951,8 +951,7 @@ verification:
   - check: The packaged WebKitGTK shell renders report.html through the native local protocol, writes the real fixture file and delivers the confirmed
       link to the OS browser once.
     method: automated
-    reason: Native run reuses the same fixture bytes, assert_file_open_bytes and host-file checks plus the closedPort/link observers; the confirmed
-      system-open OS receipt needs the native xdg-open observer.
+    reason: The registered fixture observes both cancellation and the genuine platform result; Linux also requires the receiving process to confirm the exact original URL. A mock opener, missing observer or duplicate cannot pass. macOS/Windows do not assert subsequent rendering by an external browser.
   - check: Read-only temporary copies (SFTP/mail attachment) and pending restore cards are exercised by TC-FILE-OPEN-049 and TC-BROWSER-005.
     method: manual
     reason: This case covers the normal local path; temporary ownership and restart boundaries live in their own cases.

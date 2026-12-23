@@ -316,6 +316,13 @@ host cannot read an opaque frame. On macOS use `macos_point` when supplied for W
 its sandbox, geometry and hit target before dispatching one CoreGraphics
 click in the QA application's WebArea. Other native targets use W3C input.
 
+`assert_html_system_handoff: cancelled|confirmed` is restricted to TC-BROWSER-008 with
+`html_system_handoff`. Browser preview requires an actual zero/one original URL projection.
+Native requires a live isolated app trace, zero attempts on Cancel and exactly one successful
+non-intercepted platform handoff of the original URL on confirmation. Linux additionally
+requires receipt by its run-local, network-free registered HTTPS recipient. Windows/macOS
+verify OS API acceptance, not subsequent browser rendering. No global association is changed.
+
 `assert_system_open: {url, log?, count?}` counts external system-browser
 dispatches for one URL: browser reads the stub's `window.__taomniExternalOpens`,
 native reads the per-case `$BROWSER` recorder `log`. Browser evidence is a stub

@@ -249,6 +249,9 @@ pub fn run() {
                 app.handle().plugin(logger.build())?;
                 if app.config().identifier == QA_APP_ID {
                     log::info!(target: "taomni::qa::office", "office-asset-trace started");
+                    if qa_data.is_some() {
+                        filebrowser::external_url::trace_ready();
+                    }
                 }
             }
 

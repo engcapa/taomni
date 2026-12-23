@@ -12,6 +12,12 @@ from typing import Any
 from . import StepContext, StepError, verb
 
 
+@verb("assert_html_system_handoff")
+def step_assert_html_system_handoff(ctx: StepContext, args: Any) -> None:
+    from ..html_system_observation import assert_handoff
+    assert_handoff(ctx, args, mode="browser")
+
+
 @verb("assert_system_open")
 def step_assert_system_open(ctx: StepContext, args: Any) -> None:
     from ..browser_observations import browser
