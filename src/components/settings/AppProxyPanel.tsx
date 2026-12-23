@@ -1,3 +1,5 @@
+import { AppProxyHostField } from "./AppProxyHostField";
+import { reasonFor, messageKeys, type ProxyFeedback } from "./appProxyFeedback";
 import { AppProxyPortField } from "./AppProxyPortField";
 import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
@@ -82,13 +84,20 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   };
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<ProxyFeedback | null>(null);
+  // A connection observation belongs to the exact edit visible when Test began.
+  // An older successful field save must not erase a newer Test (and vice versa).
+  const testGeneration = useRef(0);
+  const invalidateTest = () => {
+    testGeneration.current += 1;
+    setMsg(current => current?.purpose === "test" ? null : current);
+  };
   const cfgRef = useRef<AppProxyConfig | null>(cfg);
   cfgRef.current = cfg;
   const committedRef = useRef<AppProxyConfig | null>(value ?? null);
   // A successful local write rotates the server token even for an unrelated
   // field. Only replacement authority, not a normal save, invalidates local typing.
-  const [portEpoch, setPortEpoch] = useState(0);
+  const [endpointEpoch, setEndpointEpoch] = useState(0);
   const pendingPatchRef = useRef<Partial<AppProxyConfig>>({});
   const persistSeq = useRef(0);
   const persistQueue = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -124,9 +133,13 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // `committedRef` only advances after a successful save, so failed, skipped or
   // cancelled optimistic edits can never become the baseline for a later patch.
   const persist = (patch: Partial<AppProxyConfig>): Promise<boolean> => {
+    invalidateTest();
     const previousUi = cfgRef.current ?? committedRef.current ?? DEFAULT_CFG;
     if(previousUi.projectionVersion===1){
-      if(!previousUi.editId){setMsg({ok:false,text:zh?"解锁保险库并在主窗口编辑":"Unlock the vault and edit in the main window"});return Promise.resolve(false)}
+      if (!previousUi.editId) {
+        setMsg({ ok: false, reason: "unavailable", text: t("browserSettings.proxySaveUnavailable") });
+        return Promise.resolve(false);
+      }
       if("username" in patch)patch={...patch,usernameChange:patch.username};
       if("session_id" in patch)patch={...patch,sessionChange:patch.session_id};
       if("password_ref" in patch)patch={...patch,passwordChange:patch.password_ref};
@@ -202,7 +215,9 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           });
           if (seq !== persistSeq.current) return false;
           if (!confirmed) {
-            rollbackIfLatest(zh ? "已取消更改代理" : "Proxy change was cancelled.");
+            const text = t("browserSettings.proxySaveCancelled");
+            rollbackIfLatest(text);
+            if (seq === persistSeq.current) setMsg({ ok: false, reason: "cancelled", text });
             return false;
           }
           const recheck = await browserAppProxyPreflight(next, committed);
@@ -211,23 +226,22 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
             (recheck?.token ?? null) !== (requirement.token ?? null)
             || (recheck?.rebuildViews ?? []).join(",") !== (requirement.rebuildViews ?? []).join(",")
           ) {
-            throw new Error(zh ? "页面已变化，请重新确认代理更改。" : "Pages changed. Retry to apply the proxy change.");
+            throw new Error("proxy-preflight-stale");
           }
         }
         const saved=await saveAppProxyConfig(next, approvalToken);if(saved)next=saved;
         window.dispatchEvent(new Event("taomni:app-proxy-saved"));
         return settle();
       } catch (error) {
-        const stale = (error as {detailId?: string})?.detailId === "proxy-preflight-stale" || (String(error).includes("proxy-preflight-stale")||String(error).includes("proxy-editor-stale"));
+        const reason = reasonFor(error);
+        const stale = reason === "changed";
         if (stale && !embedded) {
-          setPortEpoch(n => n + 1);
+          setEndpointEpoch(n => n + 1);
           committedRef.current = await getAppProxyConfig().catch(() => committed);
         }
-        const message = stale
-          ? (zh ? "代理配置或页面已变化，请检查后重试。" : "The proxy or pages changed. Check the settings and retry.")
-          : String(error);
+        const message = t("browserSettings." + messageKeys[reason]);
         rollbackIfLatest(message);
-        if (seq === persistSeq.current) setMsg({ ok: false, text: message });
+        if (seq === persistSeq.current) setMsg({ ok: false, text: message, reason });
         return false;
       }
     });
@@ -318,23 +332,27 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   };
 
   const handleTest = async () => {
+    const generation = ++testGeneration.current;
+    const publish = (ok: boolean, text: string) => {
+      if (generation === testGeneration.current) setMsg({ ok, text, purpose: "test" });
+    };
     setTesting(true);
     setMsg(null);
     try {
       if(cfg.projectionVersion===1){
         let change:string|undefined;
-        try{if(password)change=await stageProxyPassword(cfg,password);const text=await testOwnedProxy(change?{...cfg,passwordChange:change}:cfg);setMsg({ok:true,text});}finally{if(change)await discardProxyPassword(cfg,change).catch(()=>undefined)}
+        try{if(password)change=await stageProxyPassword(cfg,password);const text=await testOwnedProxy(change?{...cfg,passwordChange:change}:cfg);publish(true, text);}finally{if(change)await discardProxyPassword(cfg,change).catch(()=>undefined)}
         return;
       }
       const p = await resolveTestParams();
       if (!p || !p.host) {
-        setMsg({ ok: false, text: t("settings.appProxyHostRequired") });
+        publish(false, t("settings.appProxyHostRequired"));
         return;
       }
       const text = await testProxyConnection(p.kind, p.host, p.port, p.user, p.pass, testHost, 443);
-      setMsg({ ok: true, text });
+      publish(true, text);
     } catch (e) {
-      setMsg({ ok: false, text: String(e) });
+      publish(false, String(e));
     } finally {
       setTesting(false);
     }
@@ -466,7 +484,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" onChangeCapture={invalidateTest}>
       {!embedded && <div>
         <div className="text-ui-body font-semibold flex items-center gap-2">
           <Network className="w-4 h-4 text-[var(--taomni-accent)]" />
@@ -558,16 +576,10 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                 ))}
               </div>
               <div className="flex gap-2">
-                <input
-                  type="text"
-                  data-testid={testIdPrefix ? `${testIdPrefix}-host` : undefined}
-                  className="taomni-input h-7 flex-1 text-ui-body"
-                  aria-label={t("settings.appProxyHost")}
-                  placeholder={t("settings.appProxyHost")}
-                  value={cfg.host}
-                  onChange={(e) => persist({ host: e.target.value })}
-                />
-                <AppProxyPortField key={`${embedded}:${value?.editId ?? ""}:${portEpoch}`} embedded={embedded}
+                <AppProxyHostField key={`host:${embedded}:${value?.editId ?? ""}:${endpointEpoch}`} embedded={embedded}
+                  host={cfg.host} testId={testIdPrefix ? `${testIdPrefix}-host` : undefined}
+                  persist={host=>persist({host})} />
+                <AppProxyPortField key={`${embedded}:${value?.editId ?? ""}:${endpointEpoch}`} embedded={embedded}
                   port={cfg.port} testId={testIdPrefix ? `${testIdPrefix}-port` : undefined}
                   persist={(port) => persist({ port })} />
               </div>
@@ -638,13 +650,13 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
               {testing ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
               {testing ? t("sessionEditor2.proxyTestTesting") : testLabel ?? t("settings.appProxyTest")}
             </button>
-            {msg && (
-              <span role={msg.ok ? "status" : "alert"} className={`text-ui-small break-all max-w-full ${msg.ok ? "text-ui-success" : "text-ui-danger"}`}>{msg.text}</span>
-            )}
           </div>
           {!embedded && <div className="text-ui-caption text-[var(--taomni-text-muted)]">{t("settings.appProxyUpdaterNote")}</div>}
         </>
       )}
+      {msg && <div data-testid={!embedded ? "app-proxy-feedback" : undefined} data-reason={msg.reason}
+        role={msg.ok || msg.reason === "cancelled" ? "status" : "alert"}
+        className={`text-ui-small break-all max-w-full ${msg.reason === "cancelled" ? "text-[var(--taomni-text-muted)]" : msg.ok ? "text-ui-success" : "text-ui-danger"}`}>{msg.text}</div>}
     </div>
   );
 }

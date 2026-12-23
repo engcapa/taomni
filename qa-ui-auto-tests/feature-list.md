@@ -23015,7 +23015,15 @@ controls:
   - id: browser-app-proxy-port-error
     selector: '[data-testid="app-proxy-port-error"][role="alert"]'
     kind: display
+  - id: browser-app-proxy-host-error
+    selector: '[data-testid="app-proxy-host-error"][role="alert"]'
+    kind: display
+  - id: browser-app-proxy-feedback
+    selector: '[data-testid="app-proxy-feedback"]'
+    kind: display
 -->
+
+全局手动代理主机名同样只在完整输入后提交。无效主机保留已保存值并给出与输入框关联的说明；取消变更后，即使开关回退并收起输入框也显示中性反馈。已发起的连接测试不能替后来输入的端点宣称成功。TC-BROWSER-019/046 验证主机名的回读和校验，TC-BROWSER-006 验证取消并重新审阅。
 
 全局手动代理端口在输入时只保留草稿。Tab、Enter 或离开输入框后，1–65535 的完整值才经原来的影响检查/同意流程生效；Escape 放弃草稿，越界值不改路由。预览通过 TC-BROWSER-019 验证编辑、重开和取消；原生 TC-BROWSER-006、020、046 另用受控监听器、重启和后台身份确认验证。嵌入式专用代理仍由其原有的保存/取消按钮决定是否提交。
 

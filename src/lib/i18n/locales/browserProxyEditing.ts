@@ -1,5 +1,12 @@
 /** Shared shape for the browser proxy editor, its stored-route hints and discard protection. */
 export const browserProxyEn = {
+  proxyHostInvalid: "Enter a hostname without a scheme, port or credentials. The previous value is kept.",
+  proxySaveCancelled: "Proxy change cancelled. The previous settings are unchanged.",
+  proxyPreflightOffline: "Proxy change not saved: preflight offline. The previous settings are unchanged. Reopen Settings and retry.",
+  proxySaveChanged: "The proxy or pages changed. Check the settings and retry.",
+  proxySaveUnavailable: "Proxy change not saved. Unlock the vault and edit from the main window.",
+  proxySaveInvalid: "Proxy change not saved. Check the endpoint and credentials.",
+  proxySaveFailed: "Proxy change not saved. The previous settings are unchanged. Check them and retry.",
   networkCustomEdit: "Edit custom proxy…",
   networkCustomConfigured: "Custom proxy configured",
   networkCustomUnset: "No custom proxy configured yet",
@@ -17,6 +24,13 @@ export const browserProxyEn = {
 };
 
 export const browserProxyZhCN = {
+  proxyHostInvalid: "请输入不含协议、端口和凭据的主机名。已保留之前的值。",
+  proxySaveCancelled: "已取消代理更改，之前的设置未变。",
+  proxyPreflightOffline: "代理更改未保存：影响检查不可用，之前的设置未变。请重新打开设置并重试。",
+  proxySaveChanged: "代理配置或页面已变化，请检查后重试。",
+  proxySaveUnavailable: "未保存代理更改。请解锁密钥库并在主窗口编辑。",
+  proxySaveInvalid: "未保存代理更改。请检查地址和凭据。",
+  proxySaveFailed: "未保存代理更改，之前的设置未变。请检查后重试。",
   networkCustomEdit: "编辑自定义代理…",
   networkCustomConfigured: "已配置自定义代理",
   networkCustomUnset: "尚未配置自定义代理",

@@ -193,3 +193,33 @@ class RenderedTransitions(unittest.TestCase):
             {"assert_not_visible": '[data-testid="browser-route-pattern"]'},
         ])
         self.assertIn(closed + 3, z["verification"]["requirements"][0]["results"])
+
+    def test_cancelled_global_route_requires_a_second_visible_review_before_commit(self):
+        data = case("006")
+        steps = data["steps"]
+        toggle = '[data-testid="app-proxy-enabled"]'
+        cancel = steps.index({"click": '[data-testid="browser-leave-cancel"]'})
+        feedback = steps.index({"assert_visible": '[data-testid="app-proxy-feedback"][role="status"][data-reason="cancelled"]'})
+        second = steps.index({"click": toggle}, feedback)
+        confirm = steps.index({"click": '[data-testid="browser-leave-confirm"]'}, second)
+        self.assertIn({"assert_attribute": {"selector": toggle, "name": "aria-checked", "equals": "false"}}, steps[cancel:feedback])
+        self.assertIn({"assert_visible": '[data-testid="browser-leave-reload-count"]'}, steps[second:confirm])
+        self.assertTrue(any("assert_site_quiescent" in step for step in steps[confirm:]))
+        evidence = next(r for r in data["verification"]["requirements"] if r["id"] == "R-CANCEL-REVIEW")
+        self.assertIn(feedback + 1, evidence["results"])
+
+    def test_invalid_global_host_does_not_replace_the_original_fixture_after_completion(self):
+        host = '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+        previous = {"assert_attribute": {"selector": host, "name": "value", "equals": "127.0.0.1"}}
+        for number, requirement in (("019", "V-HOST"), ("046", "R-HOST")):
+            with self.subTest(case=number):
+                data = case(number)
+                steps = data["steps"]
+                invalid = steps.index({"fill": {"selector": host, "value": "not a hostname"}})
+                commit = steps.index({"press": {"selector": host, "key": "Tab"}}, invalid)
+                before = steps.index(previous)
+                after = steps.index(previous, commit)
+                error = steps.index({"assert_visible": '[data-testid="app-proxy-host-error"][role="alert"]'}, after)
+                self.assertLess(before, invalid)
+                evidence = next(r for r in data["verification"]["requirements"] if r["id"] == requirement)
+                self.assertTrue({before + 1, after + 1, error + 1}.issubset(evidence["results"]))
