@@ -23,11 +23,22 @@ ui_standard:
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
-- vault_first_run: qa-browser-076
 - native_menu: &id001
     action: settings
     enabled: true
     activate: true
+- click: '[data-testid="settings-group-toggle-security"]'
+- wait_for: '[data-testid="vault-state-badge"]'
+- assert_text_equals:
+    selector: '[data-testid="vault-state-badge"]'
+    equals: empty
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-browser-076
+- assert_text_equals:
+    selector: '[data-testid="vault-state-badge"]'
+    equals: unlocked
+- assert_visible: '[data-testid="vault-lock-button"]:enabled'
 - fill:
     selector: '[data-testid="settings-search-input"]'
     value: proxy
@@ -136,84 +147,110 @@ verification:
     - UI-FRM-04
     - UI-FBK-04
     actions:
-    - 3
-    - 4
-    - 5
-    - 6
-    - 7
-    - 8
-    - 9
-    - 10
+    - 2
     - 11
     - 12
-    - 15
-    - 17
-    - 19
-    - 21
-    - 22
-    - 24
-    - 29
-    - 30
-    - 31
-    - 33
-    - 34
-    - 35
-    checkpoints:
-    - step: 13
-      expectation: An unstored password keeps the identity edit open.
-    - step: 14
-      expectation: The outer Save cannot discard typed or still-staging credential input.
-    - step: 16
-      expectation: Only successful staging enables submission.
-    - step: 18
-      expectation: The native configuration edit is submitted through the real settings UI.
-    - step: 23
-      expectation: A fresh read of this identity still selects custom routing.
-    - step: 25
-      expectation: The reopened editor displays the originally chosen fixture host.
-    - step: 26
-      expectation: The reopened editor displays the originally chosen fixture port.
-    - step: 27
-      expectation: Core confirms both stored credential fields without returning their values.
-    - step: 28
-      expectation: The reopened password field is empty; no stored credential is disclosed.
-    - step: 32
-      expectation: Before issuing a URL, the active tab independently reports the applied custom route.
-    - step: 36
-      expectation: The independent loopback fixture observed the expected authentication result, without collecting credential
-        values.
-    - step: 37
-      expectation: Even the document never reaches the origin on any route.
-    - step: 38
-      expectation: The page probe does not run.
-    - step: 39
-      expectation: The trusted host offers the explicit proxy recovery action instead of a site credential prompt.
-    - step: 40
-      expectation: There is no direct origin fallback.
-    - step: 41
-      expectation: The test system proxy observes no substituted request.
-    - step: 42
-      expectation: No original page, subresource, stream or WebSocket reached the origin directly during this case.
-    - step: 43
-      expectation: No request of any path was substituted through the test system proxy.
-    results:
     - 13
     - 14
+    - 15
     - 16
-    - 23
-    - 25
+    - 17
+    - 18
+    - 19
+    - 22
+    - 24
     - 26
-    - 27
     - 28
-    - 32
+    - 29
+    - 31
     - 36
     - 37
     - 38
-    - 39
     - 40
     - 41
     - 42
+    checkpoints:
+    - step: 20
+      expectation: An unstored password keeps the identity edit open.
+    - step: 21
+      expectation: The outer Save cannot discard typed or still-staging credential input.
+    - step: 23
+      expectation: Only successful staging enables submission.
+    - step: 25
+      expectation: The native configuration edit is submitted through the real settings UI.
+    - step: 30
+      expectation: A fresh read of this identity still selects custom routing.
+    - step: 32
+      expectation: The reopened editor displays the originally chosen fixture host.
+    - step: 33
+      expectation: The reopened editor displays the originally chosen fixture port.
+    - step: 34
+      expectation: Core confirms both stored credential fields without returning their values.
+    - step: 35
+      expectation: The reopened password field is empty; no stored credential is disclosed.
+    - step: 39
+      expectation: Before issuing a URL, the active tab independently reports the applied custom route.
+    - step: 43
+      expectation: The independent loopback fixture observed the expected authentication result, without collecting credential
+        values.
+    - step: 44
+      expectation: Even the document never reaches the origin on any route.
+    - step: 45
+      expectation: The page probe does not run.
+    - step: 46
+      expectation: The trusted host offers the explicit proxy recovery action instead of a site credential prompt.
+    - step: 47
+      expectation: There is no direct origin fallback.
+    - step: 48
+      expectation: The test system proxy observes no substituted request.
+    - step: 49
+      expectation: No original page, subresource, stream or WebSocket reached the origin directly during this case.
+    - step: 50
+      expectation: No request of any path was substituted through the test system proxy.
+    results:
+    - 20
+    - 21
+    - 23
+    - 30
+    - 32
+    - 33
+    - 34
+    - 35
+    - 39
     - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+  - id: V-VAULT
+    requirement: On a disposable reset profile, the ordinary Settings shows empty before initialization and unlocked
+      with a usable Lock control before the proxy password is entered. A preexisting locked vault is never tried.
+    ui_standard:
+    - UI-FRM-04
+    - UI-FBK-04
+    actions:
+    - 2
+    - 3
+    - 6
+    - 8
+    checkpoints:
+    - step: 5
+      expectation: Settings independently reports an empty vault; a preexisting locked or unlocked database is not
+        silently reused.
+    - step: 7
+      expectation: The normal Set master password dialog is visible.
+    - step: 9
+      expectation: The real settings badge reads unlocked only after setup.
+    - step: 10
+      expectation: The unlocked vault exposes its enabled normal Lock control.
+    results:
+    - 5
+    - 7
+    - 9
+    - 10
   visual:
   - check: Configuration closes and the fixture title or host recovery action is visible.
     method: automated

@@ -34,6 +34,26 @@ class RenderedTransitions(unittest.TestCase):
                 # Never read back protected field contents to test whether a credential exists.
                 self.assertFalse(any("password" in str(row.get("assert_attribute",{}).get("selector","")) for row in steps))
 
+    def test_authenticated_routes_do_not_treat_a_welcome_screen_as_an_unlocked_vault(self):
+        for n in ("073", "074", "075", "076"):
+            with self.subTest(case=n):
+                data = case(n)
+                steps = data["steps"]
+                self.assertIn("reset_db", data["fixtures"])
+                badge = '[data-testid="vault-state-badge"]'
+                empty = steps.index({"assert_text_equals": {"selector": badge, "equals": "empty"}})
+                self.assertEqual(steps[empty + 1], {"click": '[data-testid="vault-init-button"]'})
+                self.assertEqual(steps[empty + 2], {"wait_for": '[data-testid="vault-setup-dialog"]'})
+                self.assertEqual(list(steps[empty + 3]), ["vault_first_run"])
+                self.assertEqual(steps[empty + 4], {"assert_text_equals": {"selector": badge, "equals": "unlocked"}})
+                self.assertEqual(steps[empty + 5], {"assert_visible": '[data-testid="vault-lock-button"]:enabled'})
+                first_proxy_password = next(i for i, s in enumerate(steps)
+                                            if "browser-proxy-password" in s.get("fill", {}).get("selector", ""))
+                self.assertLess(empty + 5, first_proxy_password)
+                self.assertFalse(any("vault-unlock-pw" in s.get("fill", {}).get("selector", "") for s in steps))
+                verified = next(r for r in data["verification"]["requirements"] if r["id"] == "V-VAULT")
+                self.assertEqual(verified["results"], [empty + 1, empty + 3, empty + 5, empty + 6])
+
     def test_each_persisted_count_wait_is_followed_by_its_exact_assertion(self):
         expected = {
             "056": [("data-rule-count", "1"), ("data-rule-count", "0")],
