@@ -8,6 +8,7 @@ import sys
 from native_authorization_route import desktop_argument
 from tauri_webdriver import native_isolation_env
 from .. import html_handoff_receiver as receiver
+from ..html_handoff_record import OwnedRecord
 
 DESKTOP = "taomni-qa-local-html-receiver.desktop"
 
@@ -51,8 +52,7 @@ def setup(ctx):
                + " %u\nMimeType=x-scheme-handler/https;\n", owned)
         # Exclusive creation: never replace an existing association, even under the run root.
         _fresh(config, "[Default Applications]\nx-scheme-handler/https=" + DESKTOP + ";\n", owned)
-        with record.open("x", encoding="ascii") as stream:
-            stream.write("ready\n")
+        ctx.html_handoff_record = OwnedRecord.create(case)
         result = subprocess.run(["gio", "mime", "x-scheme-handler/https"], capture_output=True,
                                 timeout=5, check=True, env={**os.environ, "LC_ALL": "C"})
         first = result.stdout.decode("utf-8", errors="replace").splitlines()[:1]
@@ -64,6 +64,9 @@ def setup(ctx):
 
 
 def teardown(ctx):
+    if record := getattr(ctx, "html_handoff_record", None):
+        record.close()
+        ctx.html_handoff_record = None
     for path, expected in ctx.values.pop("_html_system_owned", {}).items():
         if path.is_file() and path.resolve() == path and path.read_bytes() == expected:
             path.unlink()

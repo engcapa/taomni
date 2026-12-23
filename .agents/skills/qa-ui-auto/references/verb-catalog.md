@@ -328,7 +328,7 @@ or engine files are read; reports contain no paths or IDs.
 Native requires a live isolated app trace, zero attempts on Cancel and exactly one successful
 non-intercepted platform handoff of the original URL on confirmation. Linux additionally
 requires receipt by its run-local, network-free registered HTTPS recipient. Windows/macOS
-verify OS API acceptance, not subsequent browser rendering. No global association is changed.
+verify OS API acceptance, not subsequent browser rendering. No global association is changed. The Linux check uses the same original read-only record and case directory created at setup, including when the CLI uses a relative report root; missing, replaced, oversized or differently owned evidence cannot pass.
 
 `assert_system_open: {url, log?, count?}` counts external system-browser
 dispatches for one URL: browser reads the stub's `window.__taomniExternalOpens`,

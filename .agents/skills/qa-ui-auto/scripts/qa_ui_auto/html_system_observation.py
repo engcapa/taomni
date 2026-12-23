@@ -4,7 +4,7 @@ from pathlib import Path
 import platform
 import re
 from .deadline import budget_time as time
-from .html_handoff_receiver import CASE, NAME, ORIGINAL
+from .html_handoff_receiver import CASE, ORIGINAL
 from .steps import StepError
 
 PREFIX = re.compile(rb"^\[\d{4}-\d{2}-\d{2}\]\[\d{2}:\d{2}:\d{2}\]"
@@ -54,10 +54,10 @@ def assert_handoff(ctx, expected, *, mode):
             passed = phases == (["ready", "requested-original", "platform-accepted"] if confirm else ["ready"])
             facts = {"application": phases}
             if platform.system() == "Linux":
-                record = Path(ctx.case_dir) / NAME
-                if record.resolve() != record or not record.is_file() or record.stat().st_size > 128:
-                    raise StepError("Missing or invalid isolated Linux receiving-process record")
-                data = record.read_bytes()
+                record = getattr(fc, "html_handoff_record", None)
+                if record is None:
+                    raise StepError("No run-owned Linux receiving-process record")
+                data = record.read(ctx.case_dir)
                 received = data == (b"ready\nreceived-original\n" if confirm else b"ready\n")
                 passed = passed and received
                 facts["linuxRegisteredReceiver"] = "exact" if received else "missing-or-mismatch"

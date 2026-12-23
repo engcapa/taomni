@@ -659,7 +659,7 @@ verification:
     - step: 73
       expectation: Confirming closes the dialog.
     - step: 74
-      expectation: Exactly one original URL is dispatched in preview or accepted by the native platform; Linux also records receipt by its isolated registered handler.
+      expectation: Exactly one original URL is dispatched in preview or accepted by the native platform; Linux separately checks the original record held from setup in this same test run, and a matching or absolute path alone is not sufficient.
     - step: 75
       expectation: External confirmation does not add a browser tab.
     - step: 84
