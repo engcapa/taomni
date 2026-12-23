@@ -34,3 +34,19 @@ class RenderedTransitions(unittest.TestCase):
         self.assertIn('[data-testid="browser-window"]', selectors)
         self.assertIn('[data-testid="browser-workspace"][data-window-kind="main"]', selectors)
         self.assertNotIn('[data-testid="browser-workspace"]', selectors)
+        steps = z["steps"]
+
+        def index(key, value):
+            return next(i for i, step in enumerate(steps) if step == {key: value})
+
+        added = index("click", '[data-testid="browser-new-tab"]')
+        detached = index("click", '[data-testid="browser-tab-menu-move-detached"]')
+        returned = next(
+            i for i, step in enumerate(steps)
+            if step.get("switch_window", {}).get("selector", "").endswith('[data-window-kind="main"]')
+        )
+        self.assertLess(added, detached)
+        self.assertLess(detached, returned)
+        self.assertEqual(steps[added + 1]["assert_count"]["equal"], 2)
+        self.assertEqual(steps[returned + 1]["assert_count"]["equal"], 1)
+        self.assertEqual(steps[returned + 2], {"assert_visible": '[data-testid="browser-identity"]'})

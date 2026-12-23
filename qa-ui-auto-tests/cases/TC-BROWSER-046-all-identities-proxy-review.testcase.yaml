@@ -43,6 +43,10 @@ steps:
     value: app
 - assert_visible: '[data-testid="browser-proxy-app-hint"]'
 - click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="browser-new-tab"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
 - fill:
     selector: '[data-testid="browser-address"]'
     value: ${fixture.browser_site_origin}/a
@@ -52,7 +56,9 @@ steps:
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Page A
-- click: '[data-testid="browser-move-group"]'
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- wait_for: '[data-testid="browser-tab-menu-move-detached"]'
+- click: '[data-testid="browser-tab-menu-move-detached"]'
 - switch_window:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 60
@@ -60,6 +66,10 @@ steps:
 - switch_window:
     selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
     timeout_sec: 60
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_visible: '[data-testid="browser-identity"]'
 - click: '[data-testid="browser-identity"]'
 - click: '[data-testid="browser-identity-option"][data-identity-name="QA Foreground"]'
 - assert_text:
@@ -111,19 +121,21 @@ verification:
     - 13
     - 15
     - 16
-    - 17
+    - 18
     - 19
-    - 20
-    - 22
+    - 21
     - 23
     - 24
     - 26
-    - 28
     - 29
     - 30
-    - 33
+    - 32
+    - 34
     - 35
-    - 37
+    - 36
+    - 39
+    - 41
+    - 43
     checkpoints:
     - step: 4
       expectation: The ordinary main workspace is mounted.
@@ -131,37 +143,46 @@ verification:
       expectation: The second regular identity is available.
     - step: 14
       expectation: Only the source identity opts in to the application proxy.
-    - step: 18
+    - step: 17
+      expectation: The source owns two tabs before detaching only the real loaded page.
+    - step: 20
       expectation: The controlled source document committed.
-    - step: 21
-      expectation: The original identity now has a live independent detached view.
     - step: 25
-      expectation: The main window has switched to a different, direct identity.
+      expectation: The original identity now has a live independent detached view.
+    - step: 27
+      expectation: Exactly one main-window tab remains after moving the live page.
+    - step: 28
+      expectation: The main window exposes its own identity control.
     - step: 31
+      expectation: The main window has switched to a different, direct identity.
+    - step: 37
       expectation: Changing a global proxy still requests confirmation for the other live view.
-    - step: 32
-      expectation: Cancel is focused before any change is persisted.
-    - step: 34
-      expectation: Cancel dismisses the review without a route change.
-    - step: 36
-      expectation: The direct identity remains selected in the main shell.
     - step: 38
+      expectation: Cancel is focused before any change is persisted.
+    - step: 40
+      expectation: Cancel dismisses the review without a route change.
+    - step: 42
+      expectation: The direct identity remains selected in the main shell.
+    - step: 44
       expectation: The original detached page remains loaded under its own identity.
-    - step: 39
+    - step: 45
       expectation: No browser application errors appear.
     results:
     - 4
     - 8
     - 14
-    - 18
-    - 21
+    - 17
+    - 20
     - 25
+    - 27
+    - 28
     - 31
-    - 32
-    - 34
-    - 36
+    - 37
     - 38
-    - 39
+    - 40
+    - 42
+    - 44
+    - 45
   visual:
   - check: The review conveys background impact without paths or browsing history; focus starts on Cancel.
     method: manual
