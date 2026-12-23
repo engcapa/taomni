@@ -239,3 +239,15 @@ class RenderedTransitions(unittest.TestCase):
                   and row["assert_site_requests"].get("persist") is True]
         self.assertTrue(any(i < before for i in events))
         self.assertTrue(any(i > after and steps[i]["assert_site_requests"].get("session") is False for i in events))
+
+    def test_download_owners_are_distinct_on_both_round_trips_before_real_artifact_checks(self):
+        data = case("007")
+        steps = data["steps"]
+        lanes = [(i, row["switch_window"]["selector"]) for i, row in enumerate(steps) if "switch_window" in row]
+        main = '[data-testid="browser-workspace"][data-window-kind="main"]'
+        detached = '[data-testid="browser-workspace"][data-window-kind="detached"]'
+        self.assertEqual([lane for _, lane in lanes], ['[data-testid="browser-window"]', main] * 2)
+        for index, (at, _lane) in enumerate(lanes):
+            self.assertEqual(steps[at + 1], {"assert_visible": detached if index % 2 == 0 else main})
+        self.assertTrue(any("download-qa.bin" == row.get("assert_text", {}).get("contains") for row in steps[lanes[1][0]:lanes[2][0]]))
+        self.assertTrue(any(row.get("assert_browser_download", {}).get("absent") for row in steps[lanes[2][0]:lanes[3][0]]))

@@ -308,4 +308,4 @@ verification:
       native request occurred.
   - check: Original public, one-time, POST and authenticated responses saved on the three native engines without replay.
     method: automated
-    reason: Native pointer clicks and OS chooser plus independent origin requests and host file SHA-256.
+    reason: Native pointer clicks and the OS chooser, independent origin requests, final regular-file byte length and SHA-256, and the actual published OS marker. On macOS, Darwin fgetxattr reads quarantine from the same open file; it never installs or removes a marker.

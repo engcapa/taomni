@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import stat
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -147,20 +150,19 @@ def browser_download(ctx: Any, args: Any) -> str:
         time.sleep(0.2)
 
 
-def download_marker(target: Path, origin: str, digest: str) -> bool:
-    """Read public OS metadata only; never inspect a private browser profile."""
-    import os
-    import sys
+def download_marker(target: Path, origin: str, digest: str, fd: int) -> bool:
+    """Independently observe metadata; never mark an artifact or read a profile."""
 
     try:
         if sys.platform == "win32":
             with open(str(target) + ":Zone.Identifier", "rb") as stream:
                 return b"ZoneId=3" in stream.read(1024).splitlines()
         if sys.platform == "darwin":
-            return os.getxattr(target, "com.apple.quarantine").startswith(b"0081;")
+            from .macos_quarantine import has_quarantine
+            return has_quarantine(fd)
         if sys.platform.startswith("linux"):
-            return (os.getxattr(target, "user.xdg.origin.url").decode() == origin
-                    and os.getxattr(target, "user.taomni.sha256").decode() == digest)
+            return (os.getxattr(fd, "user.xdg.origin.url").decode() == origin
+                    and os.getxattr(fd, "user.taomni.sha256").decode() == digest)
     except (OSError, UnicodeError):
         return False
     return False
@@ -182,19 +184,41 @@ def native_download(ctx: Any, args: Any) -> str:
     deadline = time.monotonic() + float(args.get("timeout_sec", 25))
     state = "not read"
     while True:
-        exists = target.is_file()
+        exists = os.path.lexists(target)
         if absent:
-            if not target.exists():
+            if not exists:
                 return f"download target absent on disk: {target}"
-            state = f"exists size={target.stat().st_size}"
+            state = "an object still exists at the intended destination"
         elif exists:
-            body = target.read_bytes()
-            digest = hashlib.sha256(body).hexdigest()
-            if digest == expected_sha and (expected_size is None or len(body) == expected_size):
-                if args.get("origin_marker") and not download_marker(target, args["origin_marker"], digest):
-                    raise StepError("published download is missing its required OS origin marker")
-                return f"disk verified {target} ({len(body)} bytes, sha256 {digest[:12]})"
-            state = f"exists size={len(body)} sha256={digest}"
+            # Require the actual published regular file. Do not follow a link,
+            # inspect a private profile, or read metadata on replacement bytes.
+            before = target.lstat()
+            if not stat.S_ISREG(before.st_mode) or target.is_symlink():
+                raise StepError("download destination is not the published regular file")
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            with os.fdopen(os.open(target, flags), "rb") as stream:
+                opened = os.fstat(stream.fileno())
+                # Darwin/Linux have descriptor-identifiable inodes. Preserve the
+                # Windows ADS check even on filesystems without POSIX inode IDs.
+                same_identity_required = os.name == "posix"
+                if not stat.S_ISREG(opened.st_mode) or (same_identity_required and not os.path.samestat(before, opened)):
+                    raise StepError("download destination changed before inspection")
+                checksum, size = hashlib.sha256(), 0
+                while chunk := stream.read(256 * 1024):
+                    checksum.update(chunk)
+                    size += len(chunk)
+                digest = checksum.hexdigest()
+                if digest == expected_sha and (expected_size is None or size == expected_size):
+                    if args.get("origin_marker") and not download_marker(target, args["origin_marker"], digest, stream.fileno()):
+                        raise StepError("published download is missing its required OS origin marker")
+                    final = target.lstat()
+                    now = os.fstat(stream.fileno())
+                    if not stat.S_ISREG(final.st_mode) or (same_identity_required and not os.path.samestat(opened, final)):
+                        raise StepError("download destination changed during inspection")
+                    if (opened.st_size, opened.st_mtime_ns) != (now.st_size, now.st_mtime_ns):
+                        raise StepError("download bytes changed during inspection")
+                    return f"disk verified {target} ({size} bytes, sha256 {digest[:12]})"
+                state = f"exists size={size} sha256={digest}"
         else:
             state = "missing"
         if time.monotonic() >= deadline:

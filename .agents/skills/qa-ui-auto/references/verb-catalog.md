@@ -325,13 +325,15 @@ projection, not an OS dispatch.
 a browser download offer: browser fills the `text-input-dialog` prompt, native
 operates the real OS save chooser through the same file-dialog helper.
 
-`assert_browser_download: {path, sha256, size?, timeout_sec?}` or
+`assert_browser_download: {path, sha256, size?, origin_marker?, timeout_sec?}` or
 `{path, absent: true}` checks the browser-mode download projection (stub task
 state, received/total bytes and actual SHA-256) or, natively, the real host
 file bytes at `path`. Browser mode never writes the host file. Native-only `origin_marker:
-${fixture.browser_site_origin}` also requires Windows Zone.Identifier (Internet),
-macOS quarantine, or Linux origin and digest xattrs on the published artifact.
-Requesting this assertion in browser mode fails; a simulated task cannot prove OS metadata.
+${fixture.browser_site_origin}` additionally requires the published file's Windows
+Zone.Identifier (Internet), Linux origin and SHA-256 xattrs, or macOS quarantine
+flag read via Darwin `fgetxattr` on the same regular file descriptor used for
+hashing. Missing or unreadable metadata is not a pass. The observer never sets
+markers, opens browser profiles or treats a simulated browser task as OS proof.
 
 `browser_site_click: {browser_selector} | {native_page, native_target}`
 clicks a controlled `browser_site` target. Browser mode clicks the simulated

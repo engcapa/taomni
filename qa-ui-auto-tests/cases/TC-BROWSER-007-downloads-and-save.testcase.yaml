@@ -98,12 +98,14 @@ steps:
 - switch_window:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 60
+- assert_visible: '[data-testid="browser-workspace"][data-window-kind="detached"]'
 - click: '[data-testid="browser-downloads"]'
 - wait_for: '[data-testid="browser-downloads-empty"]'
 - assert_count: {selector: '[data-testid="browser-download-task"]', equal: 0}
 - switch_window:
-    selector: '[data-testid="browser-workspace"]'
+    selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
     timeout_sec: 30
+- assert_visible: '[data-testid="browser-workspace"][data-window-kind="main"]'
 - click: '[data-testid="browser-downloads"]'
 - assert_text: {selector: '[data-testid="browser-download-task"][data-state="completed"]', contains: download-qa.bin}
 - assert_no_runtime_errors: null
@@ -122,6 +124,7 @@ steps:
 - switch_window:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 40
+- assert_visible: '[data-testid="browser-workspace"][data-window-kind="detached"]'
 - assert_not_visible: '[data-testid="browser-download-risk-dialog"]'
 - assert_not_visible: '[data-testid="browser-overwrite-dialog"]'
 - wait_for: '[data-testid="browser-downloads-empty"]'
@@ -130,8 +133,9 @@ steps:
     absent: true
     timeout_sec: 4
 - switch_window:
-    selector: '[data-testid="browser-workspace"]'
+    selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
     timeout_sec: 40
+- assert_visible: '[data-testid="browser-workspace"][data-window-kind="main"]'
 - assert_text:
     selector: '[data-testid="browser-download-risk-dialog"]'
     contains: pending-owner-007.html
@@ -148,48 +152,48 @@ verification:
     requirement: A real pending risk decision remains exclusively in its owner while another mounted window has neither the task
       nor either decision; cancellation publishes no target.
     actions:
-    - 49
-    - 50
     - 51
-    - 54
-    - 59
-    - 61
+    - 52
+    - 53
+    - 56
+    - 62
+    - 65
     checkpoints:
-    - step: 53
-      expectation: The owner is asked specifically about the new HTML target.
     - step: 55
-      expectation: The second window has no risk decision.
-    - step: 56
-      expectation: The second window does not open an overwrite decision instead.
-    - step: 57
-      expectation: The second window still has no tasks.
+      expectation: The owner is asked specifically about the new HTML target.
     - step: 58
-      expectation: No file exists before owner consent.
+      expectation: The second window has no risk decision.
+    - step: 59
+      expectation: The second window does not open an overwrite decision instead.
     - step: 60
+      expectation: The second window still has no tasks.
+    - step: 61
+      expectation: No file exists before owner consent.
+    - step: 64
       expectation: The same named decision is still present on returning to its owner.
-    - step: 62
+    - step: 66
       expectation: Cancelling closes the owner decision.
-    - step: 63
+    - step: 67
       expectation: The cancelled file is never published.
     results:
-    - 53
     - 55
-    - 56
-    - 57
     - 58
+    - 59
     - 60
-    - 62
-    - 63
+    - 61
+    - 64
+    - 66
+    - 67
   - id: V-03-owner-snapshot
     requirement: A separate mounted browser window sees no task filename, save path or pending prompt owned by the main window. The owner retains its completed task.
     ui_standard: [UI-FBK-04, UI-DLG-07]
-    actions: [37, 39, 40, 41, 42, 45, 46]
+    actions: [37, 39, 40, 41, 43, 46, 48]
     checkpoints:
-    - step: 44
+    - step: 45
       expectation: A newly opened second window shows the empty downloads panel with zero tasks.
-    - step: 47
+    - step: 49
       expectation: The main window still owns and displays the original finished file when its panel reopens.
-    results: [44, 47]
+    results: [45, 49]
   - id: R1
     ui_standard:
     - UI-DLG-07
@@ -252,6 +256,33 @@ verification:
     - 32
     - 33
     - 35
+  - id: R-EXACT-OWNER
+    requirement: Switch to the actual main or detached owner before inspecting completed or pending downloads. A shared
+      workspace root cannot establish which window is foreground.
+    ui_standard:
+    - UI-FBK-04
+    actions:
+    - 41
+    - 46
+    - 56
+    - 62
+    checkpoints:
+    - step: 42
+      expectation: The isolated detached workspace is rendered before its empty downloads are inspected.
+    - step: 47
+      expectation: The main workspace, not the still-open detached page, owns the first restored panel.
+    - step: 49
+      expectation: The original completed filename is displayed in the actual main owner.
+    - step: 57
+      expectation: The second switch genuinely enters the detached scope before pending-state absence is checked.
+    - step: 63
+      expectation: The final switch returns to the real main owner before checking the pending prompt.
+    results:
+    - 42
+    - 47
+    - 49
+    - 57
+    - 63
   visual:
   - check: Download prompt, task row, progress and state labels remain legible in both themes.
     method: manual

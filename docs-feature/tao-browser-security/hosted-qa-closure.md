@@ -222,3 +222,9 @@ QA19 Windows/native 010 的独立服务在正常退出前收到持久和会话 C
 现在使用公开的 [Environment7.UserDataFolder](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2environment7) 和 [WebView2 Profile.IsInPrivateModeEnabled](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile)。在缓存环境前、在真正的新 WebView 首次导航前，分别核实实际环境及该视图返回的环境；以完整 UTF-16 比较已授权目录，目录大小写不折叠，不打开 SDK 回报的其他路径。视图的实际正/非无痕标志也须与所属范围相符；读不到或不符则不允许加载，不改系统策略，不换用共享默认目录。仅隔离 QA 应用可写入固定的“已核实普通/无痕”阶段，不含路径、身份、URL 或 Cookie。010 现在在重启两侧从普通站点信息读回实际提交来源和 Core 的非无痕意图；这些界面断言不能代替随后独立站点对持久、会话和清除后状态的验证。
 
 Linux 的 `cargo check --locked --offline --lib --tests`、4 个生产目录/模式单测、锁定 SDK 的 Windows 目标绑定类型检查、31 个页面单测、70 个用例/重启契约、类型和仓库静态门禁均通过。这不是 Windows 上运行应用或证明 Cookie 已持久化；AC-10/R04 保留未验收。
+
+### macOS 的原始下载标记与持有下载的窗口
+
+QA19/macOS 036 的第一份原始响应已到保存后的字节/摘要分支，随后判定来源标记时抛出 `AttributeError`：托管机的 Python 没有 `os.getxattr`。[Python 文档](https://docs.python.org/3/library/os.html#linux-extended-attributes)明确这一 API 属于 Linux；不能因此跳过隔离标记。现在调用 Darwin 公开的 [fgetxattr(2)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/getxattr.2.html)，以同一已打开的普通文件描述符读取有限大小的 `com.apple.quarantine`。缺失、不可读、值在读取间改变、标志不符都不接受，不设置/清除标记，不读取浏览器资料。字节数、SHA-256 与独立服务端原始 GET/POST 次数仍各自验收；Windows 仍检查 Internet Zone，Linux 从原始 fd 检查来源和摘要。
+
+同轮 007 第 47 步期望主窗展示刚保存的 `download-qa.bin`，失败现场的工作区却明确为 **detached**，其任务为空恰是上一项独立断言的预期。两个原先会匹配主/分离任一窗口的返回目标均改为精确主窗口，四次切换后分别核实 UI 的窗口类型。原有“主窗有原文件、分离窗为空、待确认只属于原窗、未批准文件不存在”断言均保留。052 同版失败快照中的任务已经完成，不得将“完成”当成“已验证暂停/恢复”，或临时让原生捕获对外宣称可暂停。本批未关闭其验收。
