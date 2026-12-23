@@ -223,3 +223,19 @@ class RenderedTransitions(unittest.TestCase):
                 self.assertLess(before, invalid)
                 evidence = next(r for r in data["verification"]["requirements"] if r["id"] == requirement)
                 self.assertTrue({before + 1, after + 1, error + 1}.issubset(evidence["results"]))
+
+    def test_real_cookie_checks_bookend_restart_and_do_not_infer_profile_persistence_from_chrome(self):
+        data = case("010")
+        steps = data["steps"]
+        restart = next(i for i, row in enumerate(steps) if "native_restart_app" in row)
+        scope = {"assert_attribute": {"selector": '[data-testid="browser-site-origin"]', "name": "data-private-mode", "equals": "false"}}
+        origin = {"assert_attribute": {"selector": '[data-testid="browser-site-origin"]', "name": "data-origin", "equals": "${fixture.browser_site_origin}"}}
+        before, after = (i for i, row in enumerate(steps) if row == scope)
+        self.assertLess(before, restart)
+        self.assertGreater(after, restart)
+        for pos in [before, after]:
+            self.assertEqual(steps[pos - 1], origin)
+        events = [i for i, row in enumerate(steps) if row.get("assert_site_requests", {}).get("path") == "/cookie/check"
+                  and row["assert_site_requests"].get("persist") is True]
+        self.assertTrue(any(i < before for i in events))
+        self.assertTrue(any(i > after and steps[i]["assert_site_requests"].get("session") is False for i in events))

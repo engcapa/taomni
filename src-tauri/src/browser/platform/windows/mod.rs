@@ -33,6 +33,7 @@ mod security;
 mod state;
 use dispatch::{dispatch_app, dispatch_window, window_hwnd, window_hwnd_raw};
 mod site_permissions;
+mod store_binding;
 mod view;
 mod view_guard;
 

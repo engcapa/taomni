@@ -36,6 +36,8 @@ pub mod site;
 mod windows_observation;
 #[cfg(any(windows, test))]
 mod windows_options;
+#[cfg(any(windows, test))]
+mod windows_store;
 
 #[cfg(target_os = "linux")]
 pub mod linux;

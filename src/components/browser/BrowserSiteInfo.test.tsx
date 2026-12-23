@@ -34,3 +34,12 @@ it("reports the applied route of this active tab before its first destination, n
  expect(route).toHaveAttribute("data-egress","custom");
  expect(read).toHaveBeenCalledWith("lease-a",3,"tab-1",8);
 });
+
+it.each([false, true])("identifies only the active Core origin's returned private intent (%s), not the OS cookie store", async privateMode => {
+  read.mockResolvedValue({ ...info, private: privateMode });
+  render(<BrowserSiteInfo tab={tab} />);
+  fireEvent.click(screen.getByTestId("browser-site-info"));
+  const origin = await screen.findByTestId("browser-site-origin");
+  expect(origin).toHaveAttribute("data-origin", info.origin);
+  expect(origin).toHaveAttribute("data-private-mode", String(privateMode));
+});

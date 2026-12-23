@@ -491,14 +491,32 @@ pub(super) fn ensure_view_main(
             return Err(BrowserError::unavailable("view"));
         }
     };
-    if let Err(error) = configure_settings(&webview)
-        .and_then(|_| super::handlers::attach_handlers(&env, &webview, inner, &tab))
+    // A requested UDF/regular mode is not proof of what this WebView uses.
+    // Never adopt a policy/driver override or publish a view with unknown scope.
+    let expected = super::SitePaths::for_profile(&inner.paths).data;
+    if let Err(error) =
+        super::store_binding::check_view(&webview, &expected, inner.paths.private_browser())
+            .and_then(|_| configure_settings(&webview))
+            .and_then(|_| super::handlers::attach_handlers(&env, &webview, inner, &tab))
     {
         unsafe {
             let _ = controller.Close();
             let _ = DestroyWindow(container);
         }
         return Err(error);
+    }
+    // Passive evidence from this original view only. No profile, folder,
+    // identity, origin, cookie name or value is ever logged.
+    if inner
+        .app()
+        .is_some_and(|app| app.config().identifier == crate::QA_APP_ID)
+    {
+        let mode = if inner.paths.private_browser() {
+            "Private"
+        } else {
+            "Persistent"
+        };
+        log::info!(target: "taomni::qa::browser_store", "native site binding: Owned{mode}");
     }
     let bounds = physical_bounds(inner, &label, parent).unwrap_or((0, 0, 1, 1));
     unsafe {

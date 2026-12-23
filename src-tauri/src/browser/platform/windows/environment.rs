@@ -88,7 +88,7 @@ pub(super) fn create_environment(
     }
     let sites = SitePaths::for_profile(&inner.paths);
     sites.ensure()?;
-    let data_dir = windows::core::HSTRING::from(sites.data.to_string_lossy().to_string());
+    let data_dir = windows::core::HSTRING::from(sites.data.as_os_str());
     let options = CoreWebView2EnvironmentOptions::default();
     unsafe {
         options.set_additional_browser_arguments(browser_arguments(route.proxy_url.as_deref()));
@@ -114,7 +114,10 @@ pub(super) fn create_environment(
         .map_err(|_| BrowserError::unavailable("environment"))?;
     }
     match webview2_com::wait_with_pump(rx) {
-        Ok(Ok(environment)) => Ok(environment),
+        Ok(Ok(environment)) => {
+            super::store_binding::check_environment(&environment, &sites.data)?;
+            Ok(environment)
+        }
         _ => Err(BrowserError::unavailable("environment")),
     }
 }
