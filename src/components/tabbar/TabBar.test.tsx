@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TabBar } from "./TabBar";
@@ -113,6 +113,20 @@ describe("TabBar overflow navigation", () => {
     expect(useAppStore.getState().activeTabId).toBe("tab-11");
     expect(screen.getAllByTestId("tab-item")[11]).toHaveFocus();
     fireEvent.pointerDown(first);
+    expect(screen.getByTestId("tab-scroll-area")).not.toHaveAttribute("data-keyboard-navigation");
+  });
+
+  it("clears keyboard tab navigation when creating a new terminal tab or switching active tab externally", () => {
+    renderTabBar();
+    const first = screen.getAllByTestId("tab-item")[0];
+    fireEvent.keyDown(first, { key: "End" });
+    expect(screen.getByTestId("tab-scroll-area")).toHaveAttribute("data-keyboard-navigation", "true");
+    fireEvent.click(screen.getByTestId("new-local-terminal"));
+    expect(screen.getByTestId("tab-scroll-area")).not.toHaveAttribute("data-keyboard-navigation");
+
+    fireEvent.keyDown(screen.getAllByTestId("tab-item")[0], { key: "Home" });
+    expect(screen.getByTestId("tab-scroll-area")).toHaveAttribute("data-keyboard-navigation", "true");
+    act(() => { useAppStore.getState().setActiveTab("tab-5"); });
     expect(screen.getByTestId("tab-scroll-area")).not.toHaveAttribute("data-keyboard-navigation");
   });
 
