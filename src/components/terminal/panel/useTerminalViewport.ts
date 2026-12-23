@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
+import { hasBlockingFocusOverlay, isNonSupersedingActivationFocusTarget } from "../../../lib/editorFocusPolicy";
 import { getDefaultTerminalFontFamily, getPrimaryFontName, isMonospaceFont } from "../../../lib/systemFonts";
 import { shouldUseTerminalWebgl } from "./policy";
 
@@ -86,13 +87,16 @@ export function useTerminalViewport(context: UseTerminalViewportContext) {
     if (!visible || !activeForShortcuts) return;
     let superseded = false;
     let frame = 0;
-    const onFocus = () => { superseded = true; };
+    const onFocus = (event: FocusEvent) => {
+      if (isNonSupersedingActivationFocusTarget(event.target)) return;
+      if (event.target instanceof Node && termRef.current?.element?.contains(event.target)) return;
+      superseded = true;
+    };
     document.addEventListener("focusin", onFocus, true);
     const timer = window.setTimeout(() => {
       frame = window.requestAnimationFrame(() => {
         document.removeEventListener("focusin", onFocus, true);
-        const navigatingTabs = document.activeElement?.closest('[role="tablist"][data-keyboard-navigation="true"]');
-        if (!superseded && !searchOpenRef.current && !navigatingTabs) focusTerminal();
+        if (!superseded && !searchOpenRef.current && !hasBlockingFocusOverlay()) focusTerminal();
       });
     }, 50);
     return () => {

@@ -15,6 +15,7 @@ import {
 import { documentPathKey, isUntitledKey } from "../../lib/openFile/pathIdentity";
 import { writeText } from "../../lib/clipboard";
 import { collectSelectedText } from "../../lib/editor/columnSelection";
+import { hasBlockingFocusOverlay, isNonSupersedingActivationFocusTarget } from "../../lib/editorFocusPolicy";
 import type { ViewerDocument } from "../../lib/viewer";
 import { syntaxPath } from "../../lib/notepad/syntaxMode";
 import { useDocumentStore } from "../../stores/documentStore";
@@ -46,6 +47,7 @@ import "./notepad.css";
 
 export function NotepadEditor({
   document,
+  active = true,
   host,
   workspaceId,
   embeddedInWorkspace = false,
@@ -59,6 +61,7 @@ export function NotepadEditor({
   onCursorChange,
 }: {
   document: ViewerDocument;
+  active?: boolean;
   host?: "explorer" | "notepad";
   workspaceId?: string;
   /** Rendered inside a Code Workspace mixed editor group (Scheme B). */
@@ -377,9 +380,46 @@ export function NotepadEditor({
   // object graph out of React's prop inspection and resolve the live pane on click.
   const getPrimaryView = useCallback(() => viewsRef.current[0], []);
   const focusActiveEditor = useCallback(() => {
-    const active = viewsRef.current[useNotepadStore.getState().docs[docKey]?.activePane ?? 0] ?? viewsRef.current[0];
-    active?.focus();
+    const activeView = viewsRef.current[useNotepadStore.getState().docs[docKey]?.activePane ?? 0] ?? viewsRef.current[0];
+    activeView?.focus();
   }, [docKey]);
+
+  const hasOpenOverlay = Boolean(
+    lifecycleModal || editModal || encodingOpen || toolboxKind || macroModal
+    || printOpen || sessionModal || prefsOpen || mapperOpen || aboutOpen || pickerModal || compare,
+  );
+  const findOpenRef = useRef(docState.find.open);
+  findOpenRef.current = docState.find.open;
+  const hasOpenOverlayRef = useRef(hasOpenOverlay);
+  hasOpenOverlayRef.current = hasOpenOverlay;
+
+  useEffect(() => {
+    if (!active || hasOpenOverlayRef.current || findOpenRef.current) return;
+    const root = zoomRoot.current;
+    const ownerDoc = root?.ownerDocument ?? globalThis.document;
+    const win = ownerDoc.defaultView;
+    let superseded = false;
+    let frameId = 0;
+    const onFocusIn = (event: FocusEvent) => {
+      if (isNonSupersedingActivationFocusTarget(event.target)) return;
+      const editorColumn = root?.querySelector(".np-editor-column");
+      if (event.target instanceof Node && editorColumn?.contains(event.target)) return;
+      superseded = true;
+    };
+    ownerDoc.addEventListener("focusin", onFocusIn, true);
+    const apply = () => {
+      ownerDoc.removeEventListener("focusin", onFocusIn, true);
+      if (superseded || hasOpenOverlayRef.current || findOpenRef.current || hasBlockingFocusOverlay(ownerDoc)) return;
+      const activeView = viewsRef.current[useNotepadStore.getState().docs[docKey]?.activePane ?? 0] ?? viewsRef.current[0];
+      if (activeView && !activeView.hasFocus) activeView.focus();
+    };
+    if (win?.requestAnimationFrame) frameId = win.requestAnimationFrame(apply);
+    else apply();
+    return () => {
+      ownerDoc.removeEventListener("focusin", onFocusIn, true);
+      if (frameId && win?.cancelAnimationFrame) win.cancelAnimationFrame(frameId);
+    };
+  }, [active, docKey]);
 
   const handleJumpSearchHit = (hit: NotepadSearchResultHit) => {
     if (hit.docId === docKey || hit.filePath === document.path) {

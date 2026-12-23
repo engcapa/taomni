@@ -249,14 +249,7 @@ export function useExplorerOperations(tabId: string, workspaceId?: string) {
         if (mounted.current && useSftpStore.getState().sessions[tabId]?.local.path === pane.path) {
           useSftpStore.getState().setSelection(tabId, "local", [path]);
           try {
-            const tab = await openFile(path, { context: "explorer", workspaceId, mode: "taoffice" });
-            if (tab) requestAnimationFrame(() => {
-              if (document.activeElement === document.body) {
-                document.querySelector<HTMLElement>(
-                  `[role="tab"][data-tab-id="${CSS.escape(tab)}"][aria-selected="true"]`,
-                )?.focus();
-              }
-            });
+            await openFile(path, { context: "explorer", workspaceId, mode: "taoffice" });
           } catch (openError) {
             notify(String(openError), true, openError);
           }

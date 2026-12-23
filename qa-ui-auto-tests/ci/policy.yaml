@@ -781,6 +781,8 @@ cases:
 - TC-UIC-036-screenshot-keyboard-controls
 - TC-UIC-037-workspace-keymap-layers
 - TC-UIC-038-app-crash-recovery
+- TC-UIC-039-new-tab-editor-focus
+- TC-UIC-040-taoffice-open-editor-focus-browser
 - TC-UIC-DLG-explorer-new-file
 - TC-UIC-DLG-pdf-password-browser
 - TC-UIC-DLG-pdf-password-native

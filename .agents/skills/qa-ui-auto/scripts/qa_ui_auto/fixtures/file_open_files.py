@@ -88,7 +88,7 @@ def setup(ctx: Any) -> None:
     if ctx.case_id.startswith("TC-WS-ED-"):
         files["package.json"] = b'{"name":"atlas","version":"1.0.0"}\n'
         files["guide.mdown"] = b"# Atlas guide\n\n[Configuration](package.json)\n"
-    if ctx.case_id in {"TC-FILE-OPEN-052", "TC-FILE-OPEN-053"}:
+    if ctx.case_id in {"TC-FILE-OPEN-052", "TC-FILE-OPEN-053", "TC-UIC-040-taoffice-open-editor-focus-browser"}:
         files.update(recovery_fixture(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id == "TC-TAOFFICE-206":
         for name in ("planning-notes.docx", "quarterly.xlsx", "ppt-review.pptx"):

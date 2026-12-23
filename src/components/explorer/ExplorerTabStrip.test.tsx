@@ -220,6 +220,15 @@ describe("ExplorerTabStrip", () => {
     expect(useExplorerStore.getState().tabs.map((tab) => tab.id)).toEqual(["folder-1", "folder-2"]);
   });
 
+  it("clears keyboard navigation when a new tab becomes active programmatically", () => {
+    useExplorerStore.setState({ tabs: [folder(1), folder(2)], activeTabId: "folder-1" });
+    render(<ExplorerTabStrip />);
+    fireEvent.keyDown(tabs()[0], { key: "ArrowRight" });
+    expect(screen.getByTestId("explorer-tab-scroll-area")).toHaveAttribute("data-keyboard-navigation", "true");
+    act(() => { useExplorerStore.getState().setActiveTab("folder-1"); });
+    expect(screen.getByTestId("explorer-tab-scroll-area")).not.toHaveAttribute("data-keyboard-navigation");
+  });
+
   it("closes a tab from the Sessions-style close X", () => {
     useExplorerStore.setState({ tabs: [folder(1), folder(2)], activeTabId: "folder-1" });
     render(<ExplorerTabStrip />);

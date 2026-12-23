@@ -1,3 +1,4 @@
+import { useModuleDocumentFocus } from "./useModuleDocumentFocus";
 import { useModuleWindowTransfer } from "./useModuleWindowTransfer";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
@@ -106,6 +107,7 @@ export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, 
   onLocateOriginalView?: () => void;
 }) {
   const label = useViewerLabels();
+  const rootRef = useRef<HTMLElement>(null);
   const currentViewer = useRef(viewer);
   currentViewer.current = viewer;
   const activePane = useRef(active);
@@ -477,12 +479,20 @@ export function ModuleDocumentPane({ viewer, host, active, visible, pdfSurface, 
     onClick={() => { setError(""); void sftpOpenPath(path).catch((reason) => setError(String(reason))); }}>
     {label("用系统应用打开", "Open in system app")}
   </button>;
+  useModuleDocumentFocus({
+    active,
+    blocked: !enabled || !input || Boolean(recovery) || (!intrinsicallyReadOnly && readOnly),
+    rootRef,
+    pdfSurface,
+    slug,
+    readyKey: `${path}:${revision}:${epoch}`,
+  });
   const loading = state.status === "idle" || state.status === "loading";
   const unavailable = record?.lifecycle === "disabled" ? label("已禁用", "is disabled")
     : record?.lifecycle === "enabled" && !permitted ? label("没有读取所选文件的权限", "does not have permission to read the selected file")
     : record?.lifecycle === "enabled" ? label("不支持此扩展名", "does not support this extension")
     : record?.lifecycle === "installed" ? label("尚未启用", "is not enabled") : label("尚未安装", "is not installed");
-  return <section className="fv module-document" data-testid="file-viewer" data-active={active}
+  return <section ref={rootRef} className="fv module-document" data-testid="file-viewer" data-active={active}
     data-kind={viewer.kind} data-path={path} data-module={slug} aria-label={name}>
     {readOnly && <div className="fv-banner info" role="status" data-testid="document-readonly">
       <Shield size={16} aria-hidden="true" />

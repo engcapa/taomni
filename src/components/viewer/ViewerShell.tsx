@@ -170,6 +170,7 @@ function BuiltinViewer({
   const notepadMode = viewer.mode === "source" || viewer.mode === "notepad" || viewer.kind === "text" || !!document?.large;
   const notepad = () => document && <NotepadEditor
     document={document}
+    active={active}
     host={host}
     workspaceId={workspaceId}
     embeddedInWorkspace={embeddedInWorkspace}

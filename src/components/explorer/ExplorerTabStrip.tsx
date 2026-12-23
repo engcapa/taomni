@@ -40,6 +40,7 @@ export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace 
   const label = useExplorerLabels();
   const [menu, setMenu] = useState<{ tab: Tab; x: number; y: number } | null>(null);
   const [keyboardNavigation, setKeyboardNavigation] = useState(false);
+  const keyboardNavigatingTabIdRef = useRef<string | null>(null);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const visibleTabs = useMemo(() => filter ? filterExplorerTabs(tabs, filter) : tabs, [tabs, filter]);
@@ -48,6 +49,10 @@ export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace 
   useEffect(() => {
     const previous = previousActive.current;
     previousActive.current = activeTabId;
+    if (keyboardNavigatingTabIdRef.current !== activeTabId) {
+      keyboardNavigatingTabIdRef.current = null;
+      setKeyboardNavigation(false);
+    }
     // A new or externally activated tab must not stay hidden behind a stale filter.
     if (previous !== activeTabId && filter && hasExplorerTabFilter(filter)
       && !visibleTabs.some((tab) => tab.id === activeTabId)) {
@@ -166,7 +171,13 @@ export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace 
       data-testid="explorer-tab-scroll-area"
       data-keyboard-navigation={keyboardNavigation ? "true" : undefined}
       className="taomni-explorer-tab-scroll flex min-w-0 items-end gap-0.5 overflow-x-auto overflow-y-hidden"
-      onPointerDownCapture={() => { setKeyboardNavigation(false); scroll.markUserScroll(); }}
+      onPointerDownCapture={() => { keyboardNavigatingTabIdRef.current = null; setKeyboardNavigation(false); scroll.markUserScroll(); }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          keyboardNavigatingTabIdRef.current = null;
+          setKeyboardNavigation(false);
+        }
+      }}
       onWheel={(event) => {
         const element = event.currentTarget;
         if (event.deltaX || event.deltaY) scroll.markUserScroll();
@@ -199,6 +210,7 @@ export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace 
           const target = event.key === "ArrowLeft" ? visibleTabs[index - 1] : event.key === "ArrowRight" ? visibleTabs[index + 1] : event.key === "Home" ? visibleTabs[0] : event.key === "End" ? visibleTabs.at(-1) : undefined;
           if (target) {
             event.preventDefault();
+            keyboardNavigatingTabIdRef.current = target.id;
             setKeyboardNavigation(true);
             activate(target.id);
             scroll.tabElements.current.get(target.id)?.focus({ preventScroll: true });
@@ -268,6 +280,8 @@ export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace 
       void openExplorer(undefined, { forceNew: true }).catch((error) => useAppStore.getState().setStatusMessage(String(error)));
     }}><Plus className="h-3.5 w-3.5" /></IconButton>}
     {(!workspace || workspace === "notepad") && <IconButton type="button" data-testid="explorer-tab-new-notepad" label={label("新建文本文档", "New Notepad document")} className="taomni-platform-toolbar-button shrink-0" onClick={() => {
+      keyboardNavigatingTabIdRef.current = null;
+      setKeyboardNavigation(false);
       openUntitledNotepadDocument({ host: workspace ? "main" : "explorer" });
     }}><NpFilePlus className="h-3.5 w-3.5" /></IconButton>}
     <span className="inline-flex shrink-0 items-center" ref={registerExplorerDetachHost} />
