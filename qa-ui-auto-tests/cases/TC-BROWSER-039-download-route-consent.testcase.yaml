@@ -1,6 +1,6 @@
 id: TC-BROWSER-039
 title: A paused managed download asks before using a changed egress
-description: AC-04 / AC-06. Start a controlled slow download from the real browser surface; change its proxy selection, decline the new route and verify no progress, then consent to the particular new route. Native managed replay requires independently proven redirect chains; no native replay is simulated.
+description: AC-04 / AC-06. Save and independently reopen a fixture-loopback custom endpoint before starting a controlled download. Switch the paused task to the separate application route; declining must preserve the pause, and only its fresh approval may resume. Browser mode verifies the preview contract, not native network traffic. Native managed replay requires independently proven redirect chains; no native replay is simulated.
 modes: [browser]
 covers: [F-BROWSER-1]
 tags: [p0, browser, downloads, network]
@@ -10,6 +10,21 @@ timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-browser-039
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- select_option: {selector: '[data-testid="browser-proxy-mode"]', value: custom}
+- wait_for: '[data-testid="browser-proxy-custom"]'
+- click: '[data-testid="browser-proxy-custom"]'
+- wait_for: '[data-testid="browser-proxy-modal"]'
+- fill: {selector: '[data-testid="browser-proxy-host"]', value: '127.0.0.1'}
+- fill: {selector: '[data-testid="browser-proxy-port"]', value: '${fixture.browser_site_proxy_custom_port}'}
+- click: '[data-testid="browser-proxy-save"]'
+- assert_not_visible: '[data-testid="browser-proxy-modal"]'
+- click: '[data-testid="browser-proxy-custom"]'
+- assert_attribute: {selector: '[data-testid="browser-proxy-host"]', name: value, equals: '127.0.0.1'}
+- assert_attribute: {selector: '[data-testid="browser-proxy-port"]', name: value, equals: '${fixture.browser_site_proxy_custom_port}'}
+- click: '[data-testid="browser-proxy-cancel"]'
+- assert_not_visible: '[data-testid="browser-proxy-modal"]'
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/'}
@@ -43,25 +58,29 @@ verification:
   - id: R1
     ui_standard: [UI-DLG-07, UI-FBK-04]
     requirement: Changing the egress does not silently resume a paused download; decline and approval are separate decisions bound to the selected task.
-    actions: [7, 8, 10, 15, 19, 23, 25, 26]
+    actions: [3, 4, 5, 7, 9, 10, 11, 13, 16, 22, 23, 25, 30, 34, 38, 40, 41]
     checkpoints:
-    - step: 11
+    - {step: 12, expectation: Saving closes the custom editor.}
+    - {step: 14, expectation: The independently reopened editor retains the loopback host.}
+    - {step: 15, expectation: The reopened port exactly matches this case’s controlled proxy endpoint.}
+    - {step: 17, expectation: Inspecting the confirmed endpoint closes without another settings change.}
+    - step: 26
       expectation: The original transfer is paused.
-    - step: 16
+    - step: 31
       expectation: The app route is selected.
-    - step: 21
+    - step: 36
       expectation: The decision identifies the exact file.
-    - step: 22
+    - step: 37
       expectation: The non-destructive cancel action has initial focus.
-    - step: 24
+    - step: 39
       expectation: Declining the new route leaves the original transfer paused.
-    - step: 27
+    - step: 42
       expectation: Explicit approval permits completion.
-    - step: 28
+    - step: 43
       expectation: The saved task matches the controlled fixture digest and size.
-    - step: 29
+    - step: 44
       expectation: There are no runtime errors.
-    results: [11, 16, 21, 22, 24, 27, 28, 29]
+    results: [12, 14, 15, 17, 26, 31, 36, 37, 39, 42, 43, 44]
   visual:
   - check: Filename, egress label and safe cancellation are distinguishable with keyboard focus.
     method: manual

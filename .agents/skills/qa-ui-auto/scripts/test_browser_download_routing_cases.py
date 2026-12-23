@@ -38,6 +38,21 @@ class BrowserCaseEntryContracts(unittest.TestCase):
                         self.assertEqual(obs["size"], "${fixture.browser_site_download_size}")
                         self.assertEqual(obs["sha256"], "${fixture.browser_site_download_sha256}")
 
+    def test_paused_route_case_starts_from_an_independently_confirmed_distinct_endpoint(self):
+        case = load(39); steps = case["steps"]
+        port = "${fixture.browser_site_proxy_custom_port}"
+        read = lambda key: {"assert_attribute": {"selector": f'[data-testid="browser-proxy-{key}"]', "name": "value",
+                                                "equals": "127.0.0.1" if key == "host" else port}}
+        before = [steps.index(read(key)) for key in ("host", "port")]
+        offer = next(i for i, step in enumerate(steps) if "browser_site_click" in step)
+        pause = steps.index({"click": '[data-testid="browser-download-pause"]'})
+        select = next(i for i,step in enumerate(steps) if step.get("select_option", {}).get("value") == "app")
+        resume = steps.index({"click": '[data-testid="browser-download-resume"]'})
+        ask = steps.index({"wait_for": '[data-testid="browser-download-route-dialog"]'})
+        self.assertLess(max(before), offer); self.assertLess(offer, pause)
+        self.assertLess(pause, select); self.assertLess(select, resume); self.assertLess(resume, ask)
+        self.assertTrue(set(i+1 for i in before) <= set(case["verification"]["requirements"][0]["results"]))
+
     def test_adapter_draft_and_reopened_setting_compare_the_live_input_value(self):
         case = yaml.safe_load(next(CASES.glob("TC-MOBILE-004-*.testcase.yaml")).read_text(encoding="utf-8"))
         steps = case["steps"]

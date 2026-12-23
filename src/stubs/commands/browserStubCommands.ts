@@ -1,7 +1,7 @@
 import {publicPrefs,privatePrefs} from "./browserStubProxyEditor";
 import {previewPrivacy} from "./browserStubPrivacy";
 import {previewSiteChoice,previewSiteRows} from "./browserStubSites";
-import { globalProxyPreview } from "./browserStubGlobalProxy";
+import { commitPreviewPreferences, globalProxyPreview } from "./browserStubGlobalProxy";
 import { prepareImpact } from "./browserStubIdentityImpact";
 import { resolveIdentityRoute } from "../../lib/browser/identityRoutes";
 import { invokePlugin as previewPlugin } from "./plugin";
@@ -29,7 +29,6 @@ import {
   bumpRevision,
   createTab,
   currentWindowLabel,
-  emitPreferencesChanged,
   emitSnapshot,
   emptyCaps,
   ensureBlankTab,
@@ -313,9 +312,7 @@ function preferencesWrite(args: { expectedRevision?: number; preferences?: Brows
   }
   const check = validateSearchTemplate(incoming.searchTemplate);
   if (!check.ok) throw browserError("INVALID_URL", false);
-  state.preferences = { ...privatePrefs(incoming,state.preferences), revision: state.preferences.revision + 1 };
-  saveState(state);
-  emitPreferencesChanged(state);
+  commitPreviewPreferences(state, privatePrefs(incoming, state.preferences));
   return { accepted: true, conflict: false, revision: state.preferences.revision, preferences: publicPrefs(state.preferences) };
 }
 

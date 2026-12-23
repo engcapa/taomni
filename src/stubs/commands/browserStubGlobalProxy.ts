@@ -1,13 +1,26 @@
 import {view,planned,resetProxyEditors,editorCommand} from "./browserStubProxyEditor";
 import type {AppProxyConfig} from "../../lib/ipc/proxy";
-import type {BrowserLeaveRequirement} from "../../lib/ipc/browser";
-import {browserError,currentWindowLabel,loadState,nextId,saveState} from "./browserStubState";
+import type {BrowserDownloadTask,BrowserLeaveRequirement,BrowserPreferences} from "../../lib/ipc/browser";
+import {browserError,bumpRevision,currentWindowLabel,emitDownloadDelta,emitPreferencesChanged,loadState,nextId,saveState,type BrowserStubState} from "./browserStubState";
+import {invalidatePreviewTransfers,previewEgressChanged} from "./browserStubRouteChanges";
 /** Modeled settings/leave protocol only; the preview never changes a system proxy. */
 const initial:AppProxyConfig={enabled:false,mode:"manual",session_id:"",kind:"http",host:"",port:8080,username:"",password_ref:""};
 let current={...initial};
 let reviews:{key:string;resources:string;until:number}[]=[];
 function config(v:unknown){const c=v as AppProxyConfig|undefined;return c?[c.enabled,c.mode,c.session_id,c.kind,c.host,c.port,c.username,c.password_ref]:null}
 export function resetProxyPreview(){current={...initial};reviews=[];resetProxyEditors()}
+/** All three browser settings entry points commit through the same route boundary,
+ * after revision and editor validation. Unrelated preference writes do not stop a transfer.
+ */
+export function commitPreviewPreferences(state: BrowserStubState, next: BrowserPreferences) {
+  const changed = previewEgressChanged(state.preferences.network, next.network, current);
+  const paused = changed ? invalidatePreviewTransfers(state) : [];
+  state.preferences = {...next, revision: state.preferences.revision + 1};
+  if (changed) bumpRevision(state);
+  saveState(state);
+  for (const task of paused) emitDownloadDelta(state, {task});
+  emitPreferencesChanged(state);
+}
 export function globalProxyPreview(cmd:string,args:Record<string,unknown>){
  if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"proxy-settings-owner");
  if(cmd==="get_app_proxy_config")return view("application",current);
@@ -30,7 +43,21 @@ export function globalProxyPreview(cmd:string,args:Record<string,unknown>){
    if(JSON.stringify(config(candidate))===JSON.stringify(config(current)))return view("application",current);
    const k=reviews.find(r=>r.key===args.approvalToken);reviews=reviews.filter(r=>r!==k);
    if(!k||k.resources!==resources)throw browserError("STALE_OWNER",true,"proxy-preflight-stale");
-   if(!candidate)throw browserError("POLICY_DENIED",false,"proxy-editor-input");current={...candidate};return view("application",current);
+   if(!candidate)throw browserError("POLICY_DENIED",false,"proxy-editor-input");
+   let changed = false; const visible: BrowserDownloadTask[] = [];
+   for (const {scope} of all) {
+     if (!previewEgressChanged(scope.preferences.network, scope.preferences.network, current, candidate)) continue;
+     changed = true;
+     const paused = invalidatePreviewTransfers(scope);
+     // Inactive identities keep their own task/quote epoch; never broadcast their filenames.
+     if (scope === s) visible.push(...paused);
+   }
+   current={...candidate};
+   if (changed) {
+     bumpRevision(s); saveState(s);
+     for (const task of visible) emitDownloadDelta(s, {task});
+   }
+   return view("application",current);
  }
  throw browserError("POLICY_DENIED",false,"proxy-settings-command");
 }

@@ -1,3 +1,4 @@
+import {commitPreviewPreferences} from "./browserStubGlobalProxy";
 import {publicPrefs,privatePrefs,planned} from "./browserStubProxyEditor";
 import {previewSiteChoice} from "./browserStubSites";
 import { requestStubRoute, answerStubRoute } from "./browserStubDownloadRoute";
@@ -10,7 +11,6 @@ import { downloadActionOwner } from "./browserStubDownloadOwners";
 import {
   type BrowserAction,
   type BrowserApplyResult,
-  type BrowserDownloadTask,
   type BrowserFindDelta,
   type BrowserTab,
 } from "../../lib/ipc/browser";
@@ -22,7 +22,6 @@ import {
   createTab,
   emitDownloadDelta,
   emitFindDelta,
-  emitPreferencesChanged,
   emitSnapshot,
   emitTab,
   ensureBlankTab,
@@ -454,38 +453,14 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       }
       const check = validateSearchTemplate(action.preferences.searchTemplate);
       if (!check.ok) throw browserError("INVALID_URL", false);
-      state.preferences = { ...privatePrefs(action.preferences,state.preferences), revision: state.preferences.revision + 1 };
-      saveState(state);
-      emitPreferencesChanged(state);
+      commitPreviewPreferences(state, privatePrefs(action.preferences, state.preferences));
       return ok({preferences:publicPrefs(state.preferences,false)});
     }
     case "network.read":
       return ok({network:publicPrefs(state.preferences,false).network});
     case "network.write": {
-      state.routeRevision = (state.routeRevision ?? 0) + 1;
-      state.preferences = {
-        ...state.preferences,
-        revision: state.preferences.revision + 1,
-        network: {...action.network,custom:planned("web",state.preferences.network.custom,action.network.custom,true)},
-      };
-      const paused: BrowserDownloadTask[] = [];
-      for (const task of state.downloads) {
-        if (task.state === "downloading" || task.state === "connecting" || task.state === "verifying") {
-          clearDownloadTimer(task.id);
-          task.state = "paused";
-          task.canPause = false;
-          task.canResume = true;
-          task.routeChanged = true;
-          // Keep the transport actually used until the new egress is approved.
-          task.updatedAt = Date.now();
-          task.version += 1;
-          paused.push(task);
-        }
-      }
-      bump();
-      saveState(state);
-      for (const task of paused) emitDownloadDelta(state, { task: { ...task } });
-      emitPreferencesChanged(state);
+      const custom = planned("web", state.preferences.network.custom, action.network.custom, true);
+      commitPreviewPreferences(state, {...state.preferences, network: {...action.network, custom}});
       return ok({network:publicPrefs(state.preferences,false).network});
     }
     case "transfer.prepare":

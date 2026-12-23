@@ -1,6 +1,6 @@
 # Taomni 桌面浏览器安全整改与多身份实施设计
 
-2026-12-19 原设计交接稿（当时产品未改动）；D1–D38 已定。2026-12-22 已有本地实现候选；Windows / macOS / Linux 的真实验收未执行。见[逐项交付与限制](tao-browser-security/implementation-status.md)。
+2026-12-19 原设计交接稿（当时产品未改动）；D1–D38 已定。2026-12-22 交付本地实现候选，当天未运行三平台验收。2026-12-23 已发起 Windows / macOS / Linux 托管矩阵，逐项区分原始 browser/native 回执、构建阻断和未执行。见[逐项交付与限制](tao-browser-security/implementation-status.md)和[各固定 SHA 的实际托管验收](tao-browser-security/hosted-qa-closure.md)；未据此整体签收原生能力。
 
 **交付目标**　用户可并行使用不同账户，始终知道当前身份、网络出口、网页来源和授权对象。按 P0–P7 分批交付。P0 先确定身份与窗口归属、存储和平台能力契约，P1 优先保护现有入口。每个阶段连同界面、回归用例和证据一起交付。
 
