@@ -30,7 +30,7 @@ export function IdentityRules(){
  if(!dir)return null;
  const mutate=async(fn:()=>Promise<{accepted:boolean}>)=>{setBusy(true);setFailed(false);try{if(!(await fn()).accepted)throw Error();setRaw("")}catch{setFailed(true)}finally{setBusy(false)}};
  const who=target||binding?.context.identityId||dir.defaultId;
- return <details data-testid="browser-route-rules"><summary>{t("browser.routeRules")}</summary><p>{t("browser.routeOrder")}</p>
+ return <details data-testid="browser-route-rules"><summary><span data-testid="browser-route-rules-label">{t("browser.routeRules")}</span></summary><p>{t("browser.routeOrder")}</p>
  {dir.rules?.map(r=><div key={r.id} data-testid="browser-route-row">
  <span>{r.selector.kind==="module"?r.selector.moduleId:r.selector.kind==="subdomain"?"*."+r.selector.suffix:r.selector.authority} → {dir.identities.find(i=>i.id===r.identityId)?.name??t("browser.identityUnavailable")}</span>
  <Button disabled={busy} data-testid="browser-route-remove" onClick={()=>void mutate(()=>useBrowserStore.getState().applyIdentityAction({type:"removeRule",ruleId:r.id}))}>{t("browser.routeRemove")}</Button></div>)}

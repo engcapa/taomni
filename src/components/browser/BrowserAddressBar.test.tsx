@@ -105,6 +105,29 @@ describe("BrowserAddressBar", () => {
     resetBrowserStoreForTests();
   });
 
+  it("does not steal a menu's focus when a blank-tab autofocus frame is still queued", () => {
+    const frames: FrameRequestCallback[] = [];
+    const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    try {
+      const blank = makeTab({ phase: "blank", committedUrl: null, navId: 0 });
+      render(<><BrowserAddressBar tab={blank} /><button type="button">More actions</button>
+        <div role="menu" tabIndex={-1}>Restore previous session</div></>);
+      const menu = screen.getByRole("menu");
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      menu.focus();
+      expect(menu).toHaveFocus();
+      expect(frames.length).toBeGreaterThan(0);
+      act(() => frames.splice(0).forEach((frame) => frame(0)));
+      expect(menu).toHaveFocus();
+      expect(screen.getByTestId("browser-address")).not.toHaveFocus();
+    } finally {
+      request.mockRestore();
+    }
+  });
+
   it("keeps the caret after typing before the pending location selection frame", () => {
     vi.useFakeTimers();
     try {

@@ -417,8 +417,8 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     expect(within(host).getAllByTestId("browser-tab")).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId("browser-more"));
-    await waitFor(() => expect(screen.getByTestId("browser-restore-session")).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("browser-restore-session"));
+    const restore = await within(await screen.findByTestId("browser-more-menu")).findByTestId("browser-restore-session");
+    fireEvent.click(restore);
     await waitFor(() => expect(within(host).getAllByTestId("browser-tab")).toHaveLength(2));
     // Only the active (last) entry loads; the other stays deferred until selected.
     await waitFor(() => expect(screen.getByTestId("browser-site-page-b")).toBeInTheDocument());

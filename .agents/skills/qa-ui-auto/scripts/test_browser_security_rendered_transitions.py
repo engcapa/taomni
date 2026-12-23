@@ -66,3 +66,23 @@ class RenderedTransitions(unittest.TestCase):
         ])
         self.assertTrue(any(s.get("assert_text", {}).get("contains") == "QA Restored Identity"
                             for s in steps[anchor + 7:]))
+
+    def test_history_actions_require_observed_enabled_controls_and_original_titles(self):
+        steps = case("002")["steps"]
+        for direction, expected_title in [("back", "Page A"), ("forward", "Page B")]:
+            selector = f'[data-testid="browser-{direction}"]'
+            i = steps.index({"click": selector})
+            self.assertEqual(steps[i - 2:i], [
+                {"wait_for": selector + ":not(:disabled)"}, {"assert_enabled": selector},
+            ])
+            self.assertEqual(steps[i + 1]["assert_text"]["contains"], expected_title)
+
+    def test_normal_local_anchor_requires_its_real_parent_confirmation_on_each_click(self):
+        steps = case("008")["steps"]
+        clicks = [i for i, s in enumerate(steps) if "click_in_frame" in s]
+        self.assertEqual(len(clicks), 2)
+        for i in clicks:
+            args = steps[i]["click_in_frame"]
+            self.assertEqual(args["selector"], 'a[href="https://example.invalid/external"]')
+            self.assertEqual(args["windows_point"], {"x": 160, "y": 107})
+            self.assertEqual(steps[i + 1], {"wait_for": '[data-testid="html-external-dialog"]'})

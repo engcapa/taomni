@@ -1,3 +1,4 @@
+import { scheduleBlankTabFocus } from "./blankTabFocus";
 import { BrowserSiteInfo } from "./BrowserSiteInfo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmark as BookmarkIcon, History as HistoryIcon, Search, ShieldAlert } from "lucide-react";
@@ -207,11 +208,10 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     const key = `${tab.id}:${tab.navId}`;
     if (lastAutoFocusRef.current === key) return;
     lastAutoFocusRef.current = key;
-    const frame = requestAnimationFrame(() => {
+    return scheduleBlankTabFocus(inputRef.current, () => {
       pendingSelectRef.current = true;
       inputRef.current?.focus();
     });
-    return () => cancelAnimationFrame(frame);
   }, [tab.id, tab.kind, tab.navId, tab.phase]);
 
   // Ctrl/Cmd+L and toolbar focus route.

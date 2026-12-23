@@ -24,6 +24,7 @@ mod downloads;
 mod environment;
 mod handlers;
 mod navigation;
+mod navigation_actions;
 mod ops;
 mod popup;
 mod popup_probe;
@@ -467,7 +468,7 @@ impl PlatformDriver {
             .ok_or_else(|| not_found("tab"))?;
         let tab = tab_id.to_string();
         dispatch_window(&app, inner.clone(), label, move || {
-            view::navigation_action_main(&inner, &tab, action)
+            navigation_actions::navigation_action_main(&inner, &tab, action)
         })
     }
 

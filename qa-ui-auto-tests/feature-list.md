@@ -21734,6 +21734,10 @@ controls:
   - id: browser-route-target
     selector: '[data-testid="browser-route-target"]'
     kind: interactive
+  - id: browser-route-rules-label
+    selector: '[data-testid="browser-route-rules-label"]'
+    kind: interactive
+    optional: true       # actual visible text activates the native details summary
   - id: browser-route-rules
     selector: '[data-testid="browser-route-rules"]'
     kind: interactive
@@ -22210,6 +22214,8 @@ controls:
     kind: display
   - id: browser-restore-session
     selector: '[data-testid="browser-restore-session"]'
+    aliases:
+      - '[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]'
     kind: interactive
   - id: browser-retry
     selector: '[data-testid="browser-retry"]'

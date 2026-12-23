@@ -152,8 +152,8 @@ steps:
     count: 0
     timeout_sec: 1
 - click: '[data-testid="browser-more"]'
-- wait_for: '[data-testid="browser-restore-session"]'
-- click: '[data-testid="browser-restore-session"]'
+- wait_for: '[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]'
+- click: '[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Site Three

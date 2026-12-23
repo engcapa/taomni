@@ -293,6 +293,7 @@
 - `[data-testid="browser-route-choice"]` — display — F-BROWSER-1.browser-route-choice
 - `[data-testid="browser-route-cancel"]` — interactive — F-BROWSER-1.browser-route-cancel
 - `[data-testid="browser-route-target"]` — interactive — F-BROWSER-1.browser-route-target
+- `[data-testid="browser-route-rules-label"]` — interactive [optional] — F-BROWSER-1.browser-route-rules-label
 - `[data-testid="browser-route-rules"]` — interactive — F-BROWSER-1.browser-route-rules
 - `[data-testid="browser-route-row"]` — display — F-BROWSER-1.browser-route-row
 - `[data-testid="browser-route-remove"]` — interactive — F-BROWSER-1.browser-route-remove
@@ -452,6 +453,7 @@
 - `[data-testid="browser-restore-dismissed-note"]` — display — F-BROWSER-1.browser-restore-dismissed-note
 - `[data-testid="browser-restore-list-clear"]` — display — F-BROWSER-1.browser-restore-list-clear
 - `[data-testid="browser-restore-session"]` — interactive — F-BROWSER-1.browser-restore-session
+  ↳ `[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]` — alias
 - `[data-testid="browser-retry"]` — interactive — F-BROWSER-1.browser-retry
 - `[data-testid="browser-retry-blocked"]` — display [optional] — F-BROWSER-1.browser-retry-blocked
 - `[data-testid="browser-settings-modified-links"]` — display — F-BROWSER-1.browser-settings-modified-links
