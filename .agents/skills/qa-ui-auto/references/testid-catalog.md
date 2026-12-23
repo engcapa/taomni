@@ -1633,6 +1633,18 @@
 
 ## files/explorer (F-EXPLORER-1)
 
+- `[data-testid="explorer-sftp-session"]` — interactive — F-EXPLORER-1.explorer-sftp-session
+- `[data-testid="explorer-sftp-home"]` — interactive — F-EXPLORER-1.explorer-sftp-home
+- `[data-testid="explorer-sftp-terminal"]` — interactive — F-EXPLORER-1.explorer-sftp-terminal
+- `[data-testid="explorer-sftp-tmp"]` — interactive — F-EXPLORER-1.explorer-sftp-tmp
+- `[data-testid="explorer-sftp-other"]` — interactive — F-EXPLORER-1.explorer-sftp-other
+- `[data-testid="explorer-sftp-selection"]` — display — F-EXPLORER-1.explorer-sftp-selection
+- `[data-testid="explorer-sftp-paths"]` — display — F-EXPLORER-1.explorer-sftp-paths
+- `[data-testid="sftp-explorer-item"]` — interactive — F-EXPLORER-1.sftp-explorer-item
+- `[data-testid="sftp-explorer-prompt"]` — display — F-EXPLORER-1.sftp-explorer-prompt
+- `[data-testid="sftp-explorer-destination"]` — display — F-EXPLORER-1.sftp-explorer-destination
+- `[data-testid="sftp-explorer-upload"]` — interactive — F-EXPLORER-1.sftp-explorer-upload
+- `[data-testid="sftp-explorer-cancel"]` — interactive — F-EXPLORER-1.sftp-explorer-cancel
 - `[data-testid="explorer-sftp-cancel"]` — interactive — F-EXPLORER-1.explorer-sftp-cancel
 - `[data-testid="explorer-sftp-open"]` — interactive — F-EXPLORER-1.explorer-sftp-open
 - `[data-testid="explorer-sftp-saved"]` — interactive — F-EXPLORER-1.explorer-sftp-saved
