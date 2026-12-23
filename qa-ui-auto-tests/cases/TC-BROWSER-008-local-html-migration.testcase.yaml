@@ -161,8 +161,8 @@ steps:
     frame: '[data-testid="html-frame"]'
     selector: a[href="https://example.invalid/external"]
     point:
-      x: 210
-      y: 120
+      x: 200
+      y: 107
     macos_point: {x: 160, y: 107}
     windows_point: {x: 160, y: 107}
 - wait_for: '[data-testid="html-external-dialog"]'
@@ -186,8 +186,8 @@ steps:
     frame: '[data-testid="html-frame"]'
     selector: a[href="https://example.invalid/external"]
     point:
-      x: 210
-      y: 120
+      x: 200
+      y: 107
     macos_point: {x: 160, y: 107}
     windows_point: {x: 160, y: 107}
 - wait_for: '[data-testid="html-external-dialog"]'

@@ -54,6 +54,11 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-route-row"]'
     equal: 1
+- press:
+    selector: '[data-testid="browser-route-rules"] > summary'
+    key: Enter
+- wait_for: '[data-testid="browser-route-rules"]:not([open]) > summary'
+- assert_not_visible: '[data-testid="browser-route-pattern"]'
 - click: '[data-testid="browser-identity-option"][data-identity-name="Default"]'
 - assert_text:
     selector: '[data-testid="browser-identity"]'
@@ -102,6 +107,7 @@ verification:
     - UI-FBK-04
     requirement: The exact host rule is canonical, unique and used by the real Markdown entry rather than the currently visible identity.
     actions:
+    - 21
     - 3
     - 5
     - 6
@@ -113,14 +119,16 @@ verification:
     - 15
     - 17
     - 18
-    - 21
-    - 23
+    - 24
     - 26
-    - 27
-    - 28
+    - 29
     - 30
-    - 34
+    - 31
+    - 33
+    - 37
     checkpoints:
+    - step: 23
+      expectation: Enter on the native disclosure closes it and the saved rule editor is no longer visible.
     - step: 13
       expectation: The routing pattern is rendered inside the expanded native disclosure before editing.
     - step: 9
@@ -131,36 +139,37 @@ verification:
       expectation: Duplicate canonical input produces an actionable error.
     - step: 20
       expectation: Exactly one rule remains after the rejected save.
-    - step: 22
+    - step: 25
       expectation: Default is active before the external Markdown link.
-    - step: 32
+    - step: 35
       expectation: The source Markdown document is visibly open.
-    - step: 33
-      expectation: The real table link to the exact routed host is visible before clicking.
     - step: 36
-      expectation: Opening the real Markdown link selects the saved Work identity.
-    - step: 37
-      expectation: The destination has an active tab.
-    - step: 38
-      expectation: The address field belongs to the requested example.test site.
+      expectation: The real table link to the exact routed host is visible before clicking.
     - step: 39
-      expectation: No system-browser handoff occurred instead of the identity route.
+      expectation: Opening the real Markdown link selects the saved Work identity.
     - step: 40
+      expectation: The destination has an active tab.
+    - step: 41
+      expectation: The address field belongs to the requested example.test site.
+    - step: 42
+      expectation: No system-browser handoff occurred instead of the identity route.
+    - step: 43
       expectation: No runtime errors occurred.
     results:
+    - 23
     - 13
     - 9
     - 16
     - 19
     - 20
-    - 22
-    - 32
-    - 33
+    - 25
+    - 35
     - 36
-    - 37
-    - 38
     - 39
     - 40
+    - 41
+    - 42
+    - 43
   visual:
   - check: The selected identity remains visible in the toolbar; the picker can be operated with the keyboard.
     method: manual

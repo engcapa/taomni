@@ -84,6 +84,7 @@ class RenderedTransitions(unittest.TestCase):
         for i in clicks:
             args = steps[i]["click_in_frame"]
             self.assertEqual(args["selector"], 'a[href="https://example.invalid/external"]')
+            self.assertEqual(args["point"], {"x": 200, "y": 107})
             self.assertEqual(args["windows_point"], {"x": 160, "y": 107})
             self.assertEqual(steps[i + 1], {"wait_for": '[data-testid="html-external-dialog"]'})
 
@@ -99,3 +100,16 @@ class RenderedTransitions(unittest.TestCase):
                 self.assertEqual(z["steps"][i]["assert_attribute"], {"selector": source, "name": "data-origin", "equals": expected})
                 self.assertEqual(z["steps"][i - 1], {"wait_for": source + '[data-origin="' + expected + '"]'})
                 self.assertIn(i + 1, results)
+
+    def test_route_disclosure_supports_both_visible_label_and_keyboard_close(self):
+        z = case("042")
+        steps = z["steps"]
+        opened = steps.index({"click": '[data-testid="browser-route-rules-label"]'})
+        closed = steps.index({"press": {"selector": '[data-testid="browser-route-rules"] > summary', "key": "Enter"}})
+        self.assertLess(opened, closed)
+        self.assertEqual(steps[closed - 1]["assert_count"]["equal"], 1)
+        self.assertEqual(steps[closed + 1:closed + 3], [
+            {"wait_for": '[data-testid="browser-route-rules"]:not([open]) > summary'},
+            {"assert_not_visible": '[data-testid="browser-route-pattern"]'},
+        ])
+        self.assertIn(closed + 3, z["verification"]["requirements"][0]["results"])

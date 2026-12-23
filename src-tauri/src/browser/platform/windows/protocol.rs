@@ -76,18 +76,40 @@ pub(super) fn details(uri: &str, native: bool) -> Option<Details> {
     d.can_remember &= d.application.is_some();
     Some(d)
 }
+// Only fixed native observation stages in the isolated QA application. Never
+// record the scheme, target, origin, handler name or disposition chosen by a user.
+#[derive(Debug)]
+enum ReviewObservation {
+    InterfaceUnavailable,
+    HookUnavailable,
+    HookInstalled,
+    OriginalCancelledOnEntry,
+    OriginalDeferralReceived,
+}
+
+fn observe(qa: bool, observation: ReviewObservation) {
+    if qa {
+        log::info!(target: "taomni::qa::browser_protocol", "native protocol review: {observation:?}");
+    }
+}
+
 pub(super) fn attach(webview: &ICoreWebView2, inner: &Arc<PlatformInner>, tab: &str) -> bool {
+    let qa = inner
+        .app()
+        .is_some_and(|app| app.config().identifier == crate::QA_APP_ID);
     let Ok(engine) = webview.cast::<ICoreWebView2_18>() else {
+        observe(qa, ReviewObservation::InterfaceUnavailable);
         return false;
     };
     let inner = inner.clone();
     let tab = tab.to_string();
     let mut token = 0;
-    unsafe {
+    let installed = unsafe {
         engine.add_LaunchingExternalUriScheme(
             &LaunchingExternalUriSchemeEventHandler::create(Box::new(move |sender, args| {
                 let Some(args) = args else { return Ok(()) };
                 args.SetCancel(true)?;
+                observe(qa, ReviewObservation::OriginalCancelledOnEntry);
                 let Some(sender) = sender else { return Ok(()) };
                 if inner.is_blocked()
                     || !inner.route_configured()
@@ -107,6 +129,7 @@ pub(super) fn attach(webview: &ICoreWebView2, inner: &Arc<PlatformInner>, tab: &
                     return Ok(());
                 };
                 if let Ok(hold) = args.GetDeferral() {
+                    observe(qa, ReviewObservation::OriginalDeferralReceived);
                     popup::launch(
                         &inner,
                         &tab,
@@ -124,5 +147,14 @@ pub(super) fn attach(webview: &ICoreWebView2, inner: &Arc<PlatformInner>, tab: &
             &mut token,
         )
     }
-    .is_ok()
+    .is_ok();
+    observe(
+        qa,
+        if installed {
+            ReviewObservation::HookInstalled
+        } else {
+            ReviewObservation::HookUnavailable
+        },
+    );
+    installed
 }

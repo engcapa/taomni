@@ -211,7 +211,8 @@
           "rdp_audio_required",
           "xrdp_server_required",
           "browser_system_proxy",
-          "browser_proxy_auth"
+          "browser_proxy_auth",
+          "mailto_association"
         ]
       },
       "uniqueItems": true

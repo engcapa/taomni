@@ -3,7 +3,7 @@ title: Original desktop protocol request has masked details and independent reme
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1]
-fixtures: [reset_db, browser_site]
+fixtures: [reset_db, browser_site, mailto_association]
 tags: [p1, browser, privacy, permissions]
 ui_standard: [UI-FBK-04, UI-DLG-07]
 timeout_sec: 160
