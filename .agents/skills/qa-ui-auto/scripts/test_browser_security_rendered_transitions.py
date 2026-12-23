@@ -86,3 +86,16 @@ class RenderedTransitions(unittest.TestCase):
             self.assertEqual(args["selector"], 'a[href="https://example.invalid/external"]')
             self.assertEqual(args["windows_point"], {"x": 160, "y": 107})
             self.assertEqual(steps[i + 1], {"wait_for": '[data-testid="html-external-dialog"]'})
+
+    def test_site_info_waits_for_the_original_committed_origin_before_asserting_it(self):
+        for number in ("056", "072"):
+            z = case(number)
+            source = '[data-testid="browser-site-origin"]'
+            expected = "${fixture.browser_site_origin}"
+            results = set().union(*(r["results"] for r in z["verification"]["requirements"]))
+            matches = [i for i, step in enumerate(z["steps"]) if step.get("assert_attribute", {}).get("selector") == source]
+            self.assertTrue(matches)
+            for i in matches:
+                self.assertEqual(z["steps"][i]["assert_attribute"], {"selector": source, "name": "data-origin", "equals": expected})
+                self.assertEqual(z["steps"][i - 1], {"wait_for": source + '[data-origin="' + expected + '"]'})
+                self.assertIn(i + 1, results)

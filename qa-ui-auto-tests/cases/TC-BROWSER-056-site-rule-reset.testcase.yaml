@@ -19,6 +19,7 @@ steps:
 - assert_not_visible: '[data-testid="browser-popup-once"]'
 - assert_count: {selector: '[data-testid="browser-tab"]', equal: 1}
 - click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-origin"][data-origin="${fixture.browser_site_origin}"]'
 - assert_attribute: {selector: '[data-testid="browser-site-origin"]', name: data-origin, equals: '${fixture.browser_site_origin}'}
 - wait_for: '[data-testid="browser-site-rules"][data-rule-count="1"]'
 - assert_attribute: {selector: '[data-testid="browser-site-rules"]', name: data-rule-count, equals: '1'}
@@ -43,22 +44,22 @@ verification:
   - id: V-09
     requirement: The current identity can persist a negative decision for the timer popup on the exact source, inspect it, reset it, and decide independently on the next actual request.
     ui_standard: [UI-DLG-07, UI-FBK-04]
-    actions: [3, 5, 6, 8, 11, 15, 18, 19, 21, 24, 26]
+    actions: [3, 5, 6, 8, 11, 16, 19, 20, 22, 25, 27]
     checkpoints:
     - {step: 7, expectation: Session approval is also offered on the original request.}
     - {step: 9, expectation: The first prompt closed after durable rejection.}
     - {step: 10, expectation: Denial opened no target tab.}
-    - {step: 12, expectation: The panel belongs to the committed fixture origin.}
-    - {step: 14, expectation: The origin has exactly one decision.}
-    - {step: 17, expectation: Reset removed the rule.}
-    - {step: 20, expectation: A fresh request after reset prompts again.}
-    - {step: 22, expectation: The session approval opened the actual target.}
-    - {step: 23, expectation: Exactly one target opened for the second request.}
-    - {step: 25, expectation: The original source is active.}
-    - {step: 27, expectation: A subsequent request in this session opened its target without another prompt.}
-    - {step: 28, expectation: Exactly one target opened per admitted request.}
-    - {step: 29, expectation: No runtime errors.}
-    results: [7, 9, 10, 12, 14, 17, 20, 22, 23, 25, 27, 28, 29]
+    - {step: 13, expectation: The panel belongs to the committed fixture origin.}
+    - {step: 15, expectation: The origin has exactly one decision.}
+    - {step: 18, expectation: Reset removed the rule.}
+    - {step: 21, expectation: A fresh request after reset prompts again.}
+    - {step: 23, expectation: The session approval opened the actual target.}
+    - {step: 24, expectation: Exactly one target opened for the second request.}
+    - {step: 26, expectation: The original source is active.}
+    - {step: 28, expectation: A subsequent request in this session opened its target without another prompt.}
+    - {step: 29, expectation: Exactly one target opened per admitted request.}
+    - {step: 30, expectation: No runtime errors.}
+    results: [7, 9, 10, 13, 15, 18, 21, 23, 24, 26, 28, 29, 30]
   native:
   - check: On WebView2 compare session and persistent decisions across identity switch, private-window closure and restart. Repeat with the same hostname on another port; do not inherit the original site's choice.
     method: manual
