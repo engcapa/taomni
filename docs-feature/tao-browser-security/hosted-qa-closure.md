@@ -132,3 +132,11 @@ QA05 Linux TC-BROWSER-008 的原始 1280×800 截图也显示普通外链：实�
 [Jammy 执行 job](https://github.com/engcapa/taomni/actions/runs/51271519931/job/158390210119) 的软件包安装记录中有 GTK 和 Python GI，但没有 WebKit 4.1 typelib；[Noble 执行 job](https://github.com/engcapa/taomni/actions/runs/51271519931/job/158390210137) 记录了这个包。日志缺席本身不等于已查证具体异常。[Ubuntu 的 Jammy amd64 C SDK 依赖](https://packages.ubuntu.com/jammy/libwebkit2gtk-4.1-dev)没有保证安装[单独的 4.1 introspection 数据](https://packages.ubuntu.com/jammy/gir1.2-webkit2-4.1)。QA 原生运行显式安装对应版本的 WebKit/GTK/AT-SPI 绑定，使用隔离模式的系统解释器；引擎成功与 SDK 明确受限还须各自的固定回执。未知、缺绑定、无显示、未渲染或未收回执全部拒绝。066 只有确实测到 SDK 已启用才跳过，不把无法测量误记成该条件。没有修改宿主安全策略、提供覆盖开关，或改变“匹配真实 UI + 独立服务器”的原有要求。
 
 [QA14 综合候选 51274460802/1](https://github.com/engcapa/taomni/actions/runs/51274460802/attempts/1) 在其自身 `30cfea8abf339cadb33281a4b81bd5ec23f5118e` 的已返回原始分片中，三个 browser 宿主各 50/50，合计 150/150、6,606 个原始步骤，309 个经过结果核对的要求。此处不声称原生已通过。[QA12 签名 Mail 51272785772/1](https://github.com/engcapa/taomni/actions/runs/51272785772/attempts/1) 的 Windows 原生独立回执中，TC-BROWSER-012 的 34 步均通过。上述不同 SHA 的结果不相加，不关闭 D6。
+
+### 原生窗口回执：标签提交与正常退出
+
+[QA11 Windows 51272125789/1](https://github.com/engcapa/taomni/actions/runs/51272125789/attempts/1) 固定在 `5ed15e1cfcf51d2793d8dce9a1fd5bac58de4761`。TC-BROWSER-004 的 228 步全部实际完成；046 在第 17 步立即数到一张标签，但稍后保存的同一失败 DOM 已有两张（一张活动、一张非活动）。现在点击正常“新建标签”后才等待该窗出现非活动标签，再独立断言精确计数为二，分离和主/分离窗的全部原断言保留。此修改不证明 046 已通过。
+
+[QA13 Windows 51273393148/1](https://github.com/engcapa/taomni/actions/runs/51273393148/attempts/1) 固定在 `e664813e7020611836d53caf25e83016f27af258`。TC-BROWSER-010 实跑 86 步，在发出正常退出 UI 命令前无法证明谁持有本次 QA 应用，故拒绝继续。CI 启动的并非普通直接驱动，而是此分片生成的日志包装器。仅对这一个包装器，校验其固定位置、精确内容、启动时确定的驱动映像、两次本机监听端口归属、活进程句柄及创建先后。即使有系统命令解释器，也只允许已核实的真实驱动持有应用。仍须由 UI 正常关闭，应用及其实际 WebView2 根进程均须正常退出，重启后的站点存储仍由原独立服务验证；不读取或构造 Cookie，不强杀，不注册处理器，不把 Windows 单元测试替代托管机结果。
+
+[QA15 Windows](https://github.com/engcapa/taomni/actions/runs/51276663750/attempts/1)、[QA15 补充 Ubuntu 22](https://github.com/engcapa/taomni/actions/runs/51276798350/attempts/1) 和 [QA16 Windows](https://github.com/engcapa/taomni/actions/runs/51277253634/attempts/1) 的 GitHub 计划 job 均在严格目录覆盖门禁失败：浅覆盖 62 → 63，均没有正式 selection 或测试回执（各 0 实跑，并非用例失败）。QA17 增加键盘真正关闭披露的断言后，严格门禁回到 62；原三轮不得据此改写为通过。此次综合计划将主三平台的 321 项与补充 Linux 22 原生 60 项分列；无真实回执的组合仍待执行。

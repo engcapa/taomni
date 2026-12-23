@@ -47,7 +47,8 @@ class RenderedTransitions(unittest.TestCase):
         )
         self.assertLess(added, detached)
         self.assertLess(detached, returned)
-        self.assertEqual(steps[added + 1]["assert_count"]["equal"], 2)
+        self.assertEqual(steps[added + 1], {"wait_for": '[data-testid="browser-tab"][data-active="false"]'})
+        self.assertEqual(steps[added + 2]["assert_count"]["equal"], 2)
         self.assertEqual(steps[returned + 1]["assert_count"]["equal"], 1)
         self.assertEqual(steps[returned + 2], {"assert_visible": '[data-testid="browser-identity"]'})
 

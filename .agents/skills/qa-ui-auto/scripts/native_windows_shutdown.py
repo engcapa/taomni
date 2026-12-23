@@ -13,6 +13,7 @@ import time
 
 from native_application_shutdown import ApplicationShutdownTimeout
 from native_windows_integrity import process_table, select_driver_processes
+from native_windows_logged_adapter import registered_image, verified_parent
 
 
 class Process:
@@ -109,15 +110,21 @@ def capture(driver, application, *, table=process_table, open_process=Process):
     guards = {}
     observed = OwnedShutdown()
 
-    def born(pid):
+    def pin(pid):
         if pid not in guards:
             guards[pid] = open_process(pid, "driver")
-        return guards[pid].created
+        return guards[pid]
 
     try:
-        adapters = dict(select_driver_processes(rows, root_pid, born))
-        if root_pid not in adapters:
-            raise RuntimeError("Cannot establish the owned Windows native driver tree")
+        expected_driver = registered_image(driver)
+        if expected_driver is None:
+            adapters = dict(select_driver_processes(rows, root_pid, lambda pid: pin(pid).created))
+            if root_pid not in adapters:
+                raise RuntimeError("Cannot establish the owned Windows native driver tree")
+        else:
+            # The run's original command wrapper remains intact for diagnostic logs.
+            # Its shell is never an eligible parent of a QA app.
+            adapters = {verified_parent(driver, rows, pin, expected_driver)}
         for pid, parent, name in rows:
             if parent not in adapters or name.casefold() != expected.name.casefold():
                 continue
@@ -141,7 +148,8 @@ def capture(driver, application, *, table=process_table, open_process=Process):
             raise RuntimeError("Owned Windows QA application has no attested WebView2 browser root")
         # Reject PID reuse that happened after the snapshot on the driver -> app
         # edge. An exited app in this pre-close call cannot prove ownership.
-        if any(p.exit_code(0) is not None for p in [*observed.held, guards[root_pid]]):
+        chain = list(guards.values()) if expected_driver is not None else [guards[root_pid]]
+        if any(p.exit_code(0) is not None for p in [*observed.held, *chain]):
             raise RuntimeError("Owned Windows process exited before the UI close request")
         return observed
     except BaseException:

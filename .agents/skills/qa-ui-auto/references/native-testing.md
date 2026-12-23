@@ -18,6 +18,15 @@ return `0x80070005` even when desktop screen-capture permission is enabled.
 Inspect that evidence before attributing the failure to privacy policy. The
 harness never changes ACLs, tokens or privacy settings to make a test pass.
 
+For Windows restart/persistence cases, a closed WebDriver window is not proof
+of a normal application or engine exit. Hold just the verified application's
+and its direct WebView2 roots' read/synchronize handles across the real UI close.
+When CI uses its generated verbose logging wrapper, confirm its exact body and
+location, both run-owned loopback listeners, the configured driver image and
+the live launcher-to-driver chain. A command shell is never an application owner.
+Do not kill processes, inspect browser storage, or replace the post-relaunch
+independent server assertions with a harness marker.
+
 Desktop launch may show a window. Global OS input/IME tests also share the user's
 keyboard, pointer and focus: when the user is active on that desktop, agree a
 compact window for those steps or use a separate desktop/machine. WebDriver input
