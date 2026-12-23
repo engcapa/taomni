@@ -214,3 +214,13 @@ with focus retained and no shortcut or IME composition. The product's own
 click on another selector, system window, or guest page can satisfy this
 case. This is packaged WKWebView shell evidence, not physical macOS keyboard
 evidence.
+
+For an explicitly dispatched, pinned, exact selected run with one shard, a single compatible
+macOS Intel release shard may keep its hosted allocation after producing the native archive.
+The producer and consumer are still distinct selections: their IDs, SHA, runner, architecture,
+case IDs/digests, profile and capabilities must agree with the signed-input plan. Start the
+consumer with a clean checkout of that SHA, re-download this invocation's immutable selection,
+separately produced signed Mail package when selected, and published native runtime. The usual
+runtime extraction, checks and independent per-case receipts remain mandatory. This changes
+allocation, not acceptance: a job that never receives its first runner provides no case evidence.
+Multi-shard, PR, other platform/runner or unreviewed-capability runs retain separate jobs.
