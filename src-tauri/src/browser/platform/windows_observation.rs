@@ -54,6 +54,23 @@ mod tests {
         }
     }
     #[test]
+    fn navigation_download_and_resource_callbacks_on_one_view_keep_independent_budgets() {
+        let installed = Observations::for_qa(true);
+        let navigation = installed.clone();
+        let download = installed.clone();
+        let resource = installed.clone();
+        for ordinal in 1..=8 {
+            assert_eq!(resource.next(Stage::ResourceDenialApplied), Some(ordinal));
+        }
+        assert_eq!(installed.next(Stage::ResourceDenialApplied), None);
+        assert_eq!(navigation.next(Stage::TopLevelCallback), Some(1));
+        assert_eq!(download.next(Stage::OriginalDownloadOffered), Some(1));
+        assert_eq!(resource.next(Stage::ResourceDenialNotInstalled), Some(1));
+        assert_eq!(installed.next(Stage::TopLevelCallback), Some(2));
+        assert_eq!(installed.next(Stage::OriginalDownloadOffered), Some(2));
+    }
+
+    #[test]
     fn per_stage_and_per_view_counts_never_wrap_and_accept_no_event_payload() {
         let owner = Observations::for_qa(true);
         let callback = owner.clone();

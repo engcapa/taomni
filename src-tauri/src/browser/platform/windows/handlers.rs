@@ -606,7 +606,7 @@ pub(super) fn attach_handlers(
         }
     }
 
-    super::resource_guard::attach(env, webview, inner, tab, &observations, &mut token)?;
+    super::resource_guard::attach(env, webview, inner, tab, &events, &mut token)?;
 
     Ok(())
 }
