@@ -1,8 +1,16 @@
 //! One native chooser for the whole application; pickers never turn a stale
 //! tab, decision or lease into an approval in a replacement browsing context.
+use super::save_picker_evidence::{Counts, Stage};
 use super::*;
 use std::sync::{Arc, OnceLock};
 use tauri_plugin_dialog::DialogExt;
+
+fn trace(app: &AppHandle, stage: Stage) {
+    static COUNT: Counts = Counts::new();
+    if COUNT.observe(app.config().identifier == crate::QA_APP_ID, stage) {
+        log::info!(target: "taomni::qa::save_picker", "owned save picker: {stage:?}");
+    }
+}
 
 #[tauri::command]
 pub async fn browser_download_pick_path(
@@ -15,6 +23,7 @@ pub async fn browser_download_pick_path(
     language: String,
 ) -> Result<Option<String>, BrowserError> {
     static PICKER: OnceLock<Arc<tokio::sync::Mutex<()>>> = OnceLock::new();
+    trace(&app, Stage::Received);
     if offer_id.is_some() == decision_id.is_some() {
         return Err(policy("picker-subject"));
     }
@@ -75,16 +84,27 @@ pub async fn browser_download_pick_path(
             }
         };
         let (title, name) = owned()?;
-        let picked = window
+        trace(app, Stage::OwnerVerified);
+        let chooser = window
             .dialog()
             .file()
             .set_parent(&window)
             .set_title(title)
-            .set_file_name(name)
-            .blocking_save_file();
+            .set_file_name(name);
+        trace(app, Stage::PlatformRequested);
+        let picked = chooser.blocking_save_file();
+        trace(
+            app,
+            if picked.is_some() {
+                Stage::PathReturned
+            } else {
+                Stage::NoPathReturned
+            },
+        );
         browser_mount_window(app, &window)?;
         runtime.sync_generation();
         let _ = owned()?;
+        trace(app, Stage::OwnerRevalidated);
         let Some(picked) = picked else {
             return Ok(None);
         };

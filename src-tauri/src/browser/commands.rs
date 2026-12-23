@@ -63,6 +63,7 @@ mod project_ipc;
 mod recovery_ipc;
 mod sandbox_ipc;
 mod save_picker;
+mod save_picker_evidence;
 mod security_ipc;
 
 #[tauri::command]

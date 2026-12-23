@@ -22099,6 +22099,15 @@ controls:
   - id: browser-overwrite-keep
     selector: '[data-testid="browser-overwrite-keep"]'
     kind: interactive
+  - id: browser-save-pick-error
+    selector: '[data-testid="browser-save-pick-error"]'
+    kind: display
+  - id: browser-save-pick-retry
+    selector: '[data-testid="browser-save-pick-retry"]'
+    kind: interactive
+  - id: browser-save-pick-cancel
+    selector: '[data-testid="browser-save-pick-cancel"]'
+    kind: interactive
   - id: browser-download-route-dialog
     selector: '[data-testid="browser-download-route-dialog"]'
     kind: display
@@ -23069,3 +23078,7 @@ TC-BROWSER-073/074 use the ordinary Windows/GTK settings panel, and 075/076 use 
 TC-BROWSER-046 的 R-OWNER 从仍然保留的全局设置标签进入：原身份分离页必须在切换前后仍显示同一已提交来源，前台对话框只呈现汇总影响；取消后还核对应用与候选两端监听记录。没有实际新 SHA 原生回执，不将该行为记为验收完成。
 
 TC-BROWSER-010 的 R-STORE-CONTINUITY 在真实退出前及重新进入后独立比较同一个普通身份目录；Windows/Linux 另外比较站点数据目录的物理标识。只观察隔离测试目录元数据，不打开其内容。两种 cookie 的原有受控来源断言仍单独检查，目录相同不能替代持久存储语义。
+
+TC-BROWSER-007 distinguishes a genuinely cancelled system save, a chosen file and the other window's still-pending review. An OS-picker exception or unconfirmed Core response is not a user cancellation. The mounted entry-point regression exercises bounded failure, fresh ownership checks, explicit retry/cancel and a late owner change; a real OS failure is not inferred from a normal hosted save.
+
+TC-BROWSER-078 exercises the recovery dialog through a genuinely rejected ordinary filename in browser preview. A fresh chooser and separate file/task receipts distinguish retry, cancellation and a previously completed download. Native desktop errors remain separate.

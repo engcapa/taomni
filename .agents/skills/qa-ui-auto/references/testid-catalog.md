@@ -414,6 +414,9 @@
 - `[data-testid="browser-overwrite-cancel"]` — interactive — F-BROWSER-1.browser-overwrite-cancel
 - `[data-testid="browser-overwrite-replace"]` — interactive — F-BROWSER-1.browser-overwrite-replace
 - `[data-testid="browser-overwrite-keep"]` — interactive — F-BROWSER-1.browser-overwrite-keep
+- `[data-testid="browser-save-pick-error"]` — display — F-BROWSER-1.browser-save-pick-error
+- `[data-testid="browser-save-pick-retry"]` — interactive — F-BROWSER-1.browser-save-pick-retry
+- `[data-testid="browser-save-pick-cancel"]` — interactive — F-BROWSER-1.browser-save-pick-cancel
 - `[data-testid="browser-download-route-dialog"]` — display — F-BROWSER-1.browser-download-route-dialog
 - `[data-testid="browser-download-route-cancel"]` — interactive — F-BROWSER-1.browser-download-route-cancel
 - `[data-testid="browser-download-route-allow"]` — interactive — F-BROWSER-1.browser-download-route-allow
