@@ -29,6 +29,7 @@ mod ops;
 mod popup;
 mod popup_probe;
 mod protocol;
+mod resource_guard;
 mod retire_handles;
 mod security;
 mod state;

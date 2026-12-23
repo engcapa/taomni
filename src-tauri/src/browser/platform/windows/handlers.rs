@@ -18,16 +18,14 @@ use super::view_guard::{
 use super::{PlatformInner, proxy_failed};
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::BrowserError;
-use crate::browser::policy;
 use std::sync::Arc;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     DocumentTitleChangedEventHandler, DownloadStartingEventHandler, HistoryChangedEventHandler,
     NavigationCompletedEventHandler, NavigationStartingEventHandler,
     PermissionRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
-    WebResourceRequestedEventHandler, WebResourceResponseReceivedEventHandler,
+    WebResourceResponseReceivedEventHandler,
 };
-use windows::Win32::System::Com::IStream;
 use windows::core::{Interface, PWSTR, w};
 
 pub(super) fn fetch_same_origin(
@@ -608,102 +606,7 @@ pub(super) fn attach_handlers(
         }
     }
 
-    // --- Reserved-address guard for subresources --------------------------
-    {
-        let inner = inner.clone();
-        let tab = tab.to_string();
-        let env = env.clone();
-        unsafe {
-            webview
-                .AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)
-                .map_err(|_| BrowserError::unavailable("web-resource"))?;
-            webview
-                .add_WebResourceRequested(
-                    &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
-                        let Some(args) = args else {
-                            return Ok(());
-                        };
-                        let Ok(request) = args.Request() else {
-                            return Ok(());
-                        };
-                        let view_epoch = sender
-                            .as_ref()
-                            .and_then(|sender| live_document_epoch(&inner, &tab, sender));
-                        if view_epoch.is_some() {
-                            super::popup::observe_first_document(&inner, &tab, &args, &request);
-                        }
-                        let uri = take_uri(|ptr| request.Uri(ptr));
-                        let Ok(parsed) = url::Url::parse(&uri) else {
-                            return Ok(());
-                        };
-                        if !matches!(parsed.scheme(), "http" | "https") {
-                            return Ok(());
-                        }
-                        let reserved = policy::is_reserved_address(&parsed);
-                        let protected = taomni_browser_routing::address_space::protected(&parsed);
-                        if !reserved && !protected {
-                            return Ok(());
-                        }
-                        let same = fetch_same_origin(request.Headers());
-                        let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
-                        let doc = args.ResourceContext(&mut context).is_ok()
-                            && context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
-                            && take_uri(|p| request.Method(p)) == "GET";
-                        let admit = sender.as_ref().is_some_and(|sender| {
-                            state::with_view(inner.id, &tab, |v| {
-                                v.webview.as_raw() == sender.as_raw()
-                                    && !v.runtime.crashed
-                                    && !v.runtime.document_guard.quarantined()
-                                    && v.runtime.document_guard.development_origin.admits(
-                                        &parsed,
-                                        same.then_some(uri.as_str()),
-                                        doc,
-                                    )
-                            })
-                            .unwrap_or(false)
-                        });
-                        if !reserved && admit {
-                            return Ok(());
-                        }
-                        let stream: Option<IStream> = None;
-                        if env
-                            .CreateWebResourceResponse(
-                                stream.as_ref(),
-                                403,
-                                w!("Forbidden"),
-                                w!("Content-Type: text/plain\r\n"),
-                            )
-                            .and_then(|r| args.SetResponse(&r))
-                            .is_err()
-                        {
-                            // No silent success if the runtime failed to install our denial.
-                            if let Some(sender) = sender.as_ref() {
-                                let _ = sender.Stop();
-                            }
-                        } else {
-                            record_stage(&events, Stage::ResourceDenialApplied);
-                        }
-                        if let Some(view_epoch) = view_epoch {
-                            inner.emit_view(
-                                view_epoch,
-                                DriverEvent::PermissionDenied {
-                                    tab_id: tab.clone(),
-                                    kind: if reserved {
-                                        "reserved-address"
-                                    } else {
-                                        "local-address-scope"
-                                    }
-                                    .to_string(),
-                                },
-                            );
-                        }
-                        Ok(())
-                    })),
-                    &mut token,
-                )
-                .map_err(|_| BrowserError::unavailable("web-resource"))?;
-        }
-    }
+    super::resource_guard::attach(env, webview, inner, tab, &observations, &mut token)?;
 
     Ok(())
 }

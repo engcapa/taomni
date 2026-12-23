@@ -12,10 +12,11 @@ pub(super) enum Stage {
     ResourceDenialApplied,
     OriginalDownloadSuppressedOnEntry,
     OriginalDownloadOffered,
+    ResourceDenialNotInstalled,
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Observations(Option<Arc<[AtomicU8; 4]>>);
+pub(super) struct Observations(Option<Arc<[AtomicU8; 5]>>);
 
 impl Observations {
     pub(super) fn for_qa(enabled: bool) -> Self {
@@ -47,6 +48,7 @@ mod tests {
             Stage::ResourceDenialApplied,
             Stage::OriginalDownloadSuppressedOnEntry,
             Stage::OriginalDownloadOffered,
+            Stage::ResourceDenialNotInstalled,
         ] {
             assert_eq!(counters.next(stage), None);
         }

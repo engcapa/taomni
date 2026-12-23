@@ -23106,3 +23106,5 @@ TC-MOBILE-022 separately proves the normal desktop settings prerequisite for V-1
 TC-BROWSER-056 keeps one visible decision control for each live popup request before and after resetting the exact site's rule. Passive local-address denial counts in the browser notification strip never authorize an action or relabel a different target.
 
 TC-BROWSER-013/036 的认证保存必须从已正常提交的受控第一方账号页点击原登录链接，独立验证原始 200、登录 302 和真实目的文档；四类原生抓取、会话 Cookie、单次请求、宿主文件、原生选择器及原本需要的续传断言不变。两例已有 browser_site/reset_db 隔离数据及原适用平台和依赖，不需要新服务或权限。
+
+Windows 005/020 的图标或正向探针仍要求真实来源计数；WebView2 原始资源凭据缺失、来源未证实、已安装拒绝响应与仅提交 Stop 的有限分类只能协助定位，不能证明某个 URL 的送达或代替重启结果。无新权限、新依赖或跳过条件。

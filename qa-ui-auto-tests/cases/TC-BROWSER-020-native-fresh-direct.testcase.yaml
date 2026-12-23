@@ -127,5 +127,8 @@ verification:
     - 38
   native:
   - {check: Network route and restart, method: automated, reason: Real proxy and origin logs and a native process restart are required.}
+  - check: A protected resource refused before the origin is not evidence of a direct probe. On Windows retain any actual per-view refusal class and outcome separately from the exact origin/proxy counts.
+    method: manual
+    reason: A submitted Stop or missing pre-request source proof is not proof of delivery, denial on the wire, or a particular request URL. The functional positive and zero-count assertions are unchanged.
   visual:
   - {check: Route selection visibility, method: manual, reason: Inspect the browser proxy mode in both themes.}
