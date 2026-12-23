@@ -443,6 +443,8 @@ export const browserEn = {
       "site-data-partial": "Some website data could not be cleared. Retry to finish cleaning.",
       "stale-owner": "These tabs are now owned by another window.",
       "invalid-url": "The address was rejected by the browser policy.",
+      "history-unconfirmed": "Could not confirm the history request.",
+      "history-not-submitted": "The browser could not start this history move.",
       "action-failed": "The browser could not complete that action. Try again.",
       "url-copied": "URL copied",
       "url-copy-failed": "Could not copy the URL.",

@@ -61,6 +61,7 @@ import {
   type BrowserIdentityState,
 } from "./browserIdentityState";
 import { actionRequestId, noticeFromFailure, shouldNotifyFailure } from "./browserStoreNotices";
+import { confirmsHistoryRequest, isHistoryAction, ownsHistoryNotice } from "./browserHistoryReceipt";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import type {
   BrowserBookmarkDialogState,
@@ -553,11 +554,16 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       if (!result.accepted && result.revision > latest.revision) {
         await get().refreshBrowserSnapshot();
       }
+      if (isHistoryAction(action) && !confirmsHistoryRequest(result) && ownsHistoryNotice(state, get(), action)) {
+        get().pushNotice({ code: "history-unconfirmed", tabId: action.tabId });
+      }
       return result;
     } catch (error) {
       const browserError = toBrowserError(error);
       const latest = get();
-      if (latest.leaseId === leaseId && shouldNotifyFailure(action)) {
+      if (isHistoryAction(action)) {
+        if (ownsHistoryNotice(state, latest, action)) get().pushNotice({ code: noticeFromFailure(action, browserError), tabId: action.tabId });
+      } else if (latest.leaseId === leaseId && latest.epoch === epoch && shouldNotifyFailure(action)) {
         get().pushNotice({ code: noticeFromFailure(action, browserError), tabId: activeTabOf(latest.snapshot)?.id });
       }
       throw browserError;

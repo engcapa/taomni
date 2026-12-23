@@ -204,21 +204,16 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       startNavigation(state, label, tab, href, { kind: "push" });
       return ok();
     }
-    case "back": {
-      const tab = requireTab(action.tabId);
-      const stack = state.tabHistory[tab.id];
-      if (!stack || stack.index <= 0) return ok();
-      const target = stack.entries[stack.index - 1];
-      startNavigation(state, label, tab, target, { kind: "traverse", historyIndex: stack.index - 1 });
-      return ok();
-    }
+    case "back":
     case "forward": {
       const tab = requireTab(action.tabId);
       const stack = state.tabHistory[tab.id];
-      if (!stack || stack.index >= stack.entries.length - 1) return ok();
-      const target = stack.entries[stack.index + 1];
-      startNavigation(state, label, tab, target, { kind: "traverse", historyIndex: stack.index + 1 });
-      return ok();
+      const index = (stack?.index ?? -1) + (action.type === "back" ? -1 : 1);
+      if (!stack || stack.index < 0 || stack.index >= stack.entries.length || index < 0 || index >= stack.entries.length) {
+        throw browserError("UNAVAILABLE", false, "history-target-unavailable");
+      }
+      startNavigation(state, label, tab, stack.entries[index], { kind: "traverse", historyIndex: index });
+      return ok({ requested: true });
     }
     case "reload": {
       const tab = requireTab(action.tabId);

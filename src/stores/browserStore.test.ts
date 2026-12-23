@@ -364,6 +364,43 @@ describe("browserStore", () => {
     stop();
   });
 
+  it("reports a refused, unknown, or missing history submission only on the original active document", async () => {
+    await mountBrowser();
+    const req = { type: "back", tabId: "tab-1" } as const;
+    for (const result of [{ accepted: false, revision: 5 }, { accepted: true, revision: 5 }]) {
+      harness.state.applyResult = result;
+      const before = useBrowserStore.getState().notices.length;
+      await applyBrowserAction(req);
+      expect(useBrowserStore.getState().notices.slice(before)).toMatchObject([
+        { code: "history-unconfirmed", tabId: req.tabId },
+      ]);
+      useBrowserStore.getState().dismissNotice(useBrowserStore.getState().notices.at(-1)!.id);
+    }
+    harness.state.applyError = { code: "UNAVAILABLE", retryable: false, detailId: "history-target-unavailable" };
+    await expect(applyBrowserAction(req)).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    expect(useBrowserStore.getState().notices.at(-1)).toMatchObject({ code: "history-not-submitted", tabId: req.tabId });
+    expect(harness.state.applyCalls.filter((call) => (call.action as { type: string }).type === "back")).toHaveLength(3);
+    expect(useBrowserStore.getState().snapshot?.group.tabs[0].committedUrl).toBe("https://example.test/a");
+  });
+
+  it.each(["epoch", "tab", "document"] as const)("does not attach a late history failure to a replacement %s", async (change) => {
+    await mountBrowser();
+    const { browserApply } = await import("../lib/ipc/browser");
+    let reject!: (failure: unknown) => void;
+    vi.mocked(browserApply).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+    const pending = applyBrowserAction({ type: "forward", tabId: "tab-1" });
+    const original = useBrowserStore.getState();
+    const snap = original.snapshot!;
+    if (change === "epoch") useBrowserStore.setState({ epoch: original.epoch + 1 });
+    else {
+      const t = tab(change === "tab" ? { id: "replacement" } : { navId: 77 });
+      useBrowserStore.setState({ snapshot: { ...snap, group: { ...snap.group, activeTabId: t.id, tabs: [t] } } });
+    }
+    reject({ code: "UNAVAILABLE", retryable: false, detailId: "history-not-submitted" });
+    await expect(pending).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    expect(useBrowserStore.getState().notices).toEqual(original.notices);
+  });
+
   it("pushes a notice and rejects when an action fails", async () => {
     await mountBrowser();
     harness.state.applyError = { code: "PROXY_FAILED", retryable: true };

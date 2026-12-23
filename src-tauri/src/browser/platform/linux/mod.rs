@@ -604,45 +604,42 @@ impl PlatformDriver {
         let inner = self.inner.clone();
         let tab = tab_id.to_string();
         run_on_main(&app, move || -> Result<(), BrowserError> {
-            let view = with_state(
-                inner.id,
-                |state| -> Result<Option<webkit2gtk::WebView>, BrowserError> {
-                    let Some(entry) = state.views.get(&tab) else {
-                        return Err(not_found("tab"));
-                    };
-                    if entry.runtime().crashed {
-                        return Err(
-                            BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed")
-                        );
-                    }
-                    if entry.runtime().document_guard.quarantined() {
-                        return Err(BrowserError::new(ErrorCode::Unavailable, true)
-                            .detail("view-quarantined"));
-                    }
-                    entry.runtime_mut().document_guard.prepare_web();
-                    Ok(Some(entry.view.clone()))
-                },
-            )?;
-            if let Some(view) = view {
-                if action == "back" && !view.can_go_back() {
-                    return Ok(());
+            let (view, epoch) = with_state(inner.id, |state| {
+                let entry = state.views.get(&tab).ok_or_else(|| not_found("tab"))?;
+                if entry.runtime().crashed {
+                    return Err(BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed"));
                 }
-                if action == "forward" && !view.can_go_forward() {
-                    return Ok(());
+                if entry.runtime().document_guard.quarantined() {
+                    return Err(BrowserError::unavailable("view-quarantined"));
                 }
-                // Explicit navigation action retires the old admitted document
-                // epoch before the native call.
-                with_state(inner.id, |state| {
-                    if let Some(entry) = state.views.get(&tab) {
-                        entry.runtime_mut().active_epoch = None;
-                    }
-                });
-                match action {
-                    "back" => view.go_back(),
-                    "forward" => view.go_forward(),
-                    "reload" => view.reload(),
-                    _ => {}
+                entry.runtime_mut().document_guard.prepare_web();
+                Ok((entry.view.clone(), entry.runtime().view_epoch))
+            })?;
+            if (action == "back" && !view.can_go_back())
+                || (action == "forward" && !view.can_go_forward())
+            {
+                return Err(BrowserError::unavailable("history-target-unavailable"));
+            }
+            // SDK queries can reenter. Check the same original view and
+            // epoch again before retiring the previous document or issuing.
+            with_state(inner.id, |state| {
+                let entry = state.views.get(&tab).ok_or_else(|| not_found("tab"))?;
+                let mut rt = entry.runtime_mut();
+                if entry.view != view
+                    || rt.view_epoch != epoch
+                    || rt.crashed
+                    || rt.document_guard.quarantined()
+                {
+                    return Err(BrowserError::unavailable("navigation-owner-changed"));
                 }
+                rt.active_epoch = None;
+                Ok(())
+            })?;
+            match action {
+                "back" => view.go_back(),
+                "forward" => view.go_forward(),
+                "reload" => view.reload(),
+                _ => return Err(BrowserError::unavailable("navigation-action-unknown")),
             }
             Ok(())
         })?

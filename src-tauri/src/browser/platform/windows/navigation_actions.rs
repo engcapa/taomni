@@ -48,9 +48,9 @@ pub(super) fn navigation_action_main(
             );
         }
         entry.runtime.document_guard.prepare_web();
-        Ok(entry.webview.clone())
+        Ok((entry.webview.clone(), entry.runtime.view_epoch))
     });
-    let webview = webview.ok_or_else(|| super::not_found("tab"))??;
+    let (webview, epoch) = webview.ok_or_else(|| super::not_found("tab"))??;
     if action == "back" || action == "forward" {
         let mut available = windows::core::BOOL::default();
         let ok = unsafe {
@@ -70,24 +70,30 @@ pub(super) fn navigation_action_main(
                     Stage::Unavailable
                 },
             );
-            return Ok(());
+            return Err(BrowserError::unavailable(if ok.is_err() {
+                "history-availability-unknown"
+            } else {
+                "history-target-unavailable"
+            }));
         }
     }
     let previous = state::with_view(inner.id, tab, |entry| {
         if entry.runtime.crashed
             || entry.runtime.document_guard.quarantined()
+            || entry.runtime.view_epoch != epoch
             || entry.webview.as_raw() != webview.as_raw()
         {
-            return None;
+            return Err(BrowserError::unavailable("navigation-owner-changed"));
         }
-        let epoch = entry.runtime.view_epoch;
+        // No previous document is legitimate; a stale or saturated gate is
+        // not. Do not issue an SDK action to an unqualified physical view.
         entry
             .runtime
             .navigation
-            .begin_action(epoch)
-            .map(|previous| (epoch, previous))
+            .begin_action_checked(epoch)
+            .map_err(|()| BrowserError::unavailable("navigation-owner-changed"))
     })
-    .flatten();
+    .ok_or_else(|| super::not_found("tab"))??;
     let result = unsafe {
         match action {
             "back" => webview.GoBack(),
@@ -98,9 +104,9 @@ pub(super) fn navigation_action_main(
     };
     if result.is_err() {
         trace(inner, action, Stage::NativeCallFailed);
-        if let Some((epoch, previous)) = previous {
+        if let Some(previous) = previous {
             state::with_view(inner.id, tab, |entry| {
-                if entry.webview.as_raw() == webview.as_raw() {
+                if entry.runtime.view_epoch == epoch && entry.webview.as_raw() == webview.as_raw() {
                     entry.runtime.navigation.restore_action(epoch, previous);
                 }
             });

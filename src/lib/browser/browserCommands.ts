@@ -327,15 +327,14 @@ export async function executeBrowserCommand(
       }
       return selectTab(target);
     }
-    case "back": {
-      const tab = activeBrowserTab();
-      if (!tab || tab.kind !== "web" || !tab.canGoBack) return false;
-      return !!(await runBrowserAction({ type: "back", tabId: tab.id }));
-    }
+    case "back":
     case "forward": {
       const tab = activeBrowserTab();
-      if (!tab || tab.kind !== "web" || !tab.canGoForward) return false;
-      return !!(await runBrowserAction({ type: "forward", tabId: tab.id }));
+      if (!tab || tab.kind !== "web" || !(base === "back" ? tab.canGoBack : tab.canGoForward)) return false;
+      await runBrowserAction({ type: base, tabId: tab.id });
+      // Consumed exactly once; the IPC reply is not a document load and a
+      // refusal is not permission for a second keyboard or URL fallback.
+      return true;
     }
     case "reload": {
       const tab = activeBrowserTab();

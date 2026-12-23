@@ -3,6 +3,10 @@ import { nextBrowserRequestId, type BrowserAction, type BrowserError } from "../
 
 export function noticeFromFailure(action: BrowserAction, error: BrowserError): string {
   if (error.code === "NOT_FOUND" && action.type.startsWith("download.")) return "download-offer-expired";
+  if ((action.type === "back" || action.type === "forward") && error.code === "UNAVAILABLE" &&
+      ["history-target-unavailable", "history-not-submitted", "history-driver-unavailable", "history-availability-unknown", "navigation-owner-changed", "navigation"].includes(error.detailId ?? "")) {
+    return "history-not-submitted";
+  }
   switch (error.code) {
     case "PROXY_FAILED": return "proxy-failed";
     case "TLS_FAILED": return "tls-failed";

@@ -381,13 +381,16 @@ impl BrowserService {
         if phase == TabPhase::Crashed || (!view_ready && phase != TabPhase::Blank) {
             return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("tab-not-ready"));
         }
-        if let Some(driver) = inner.driver.clone() {
-            let result = if back {
-                driver.back(tab_id)
-            } else {
-                driver.forward(tab_id)
-            };
-            result?;
+        // Only an original driver submission can acknowledge the gesture. A
+        // missing engine must not be reported as a successful history move.
+        let driver = inner
+            .driver
+            .as_ref()
+            .ok_or_else(|| BrowserError::unavailable("history-driver-unavailable"))?;
+        if back {
+            driver.back(tab_id)?;
+        } else {
+            driver.forward(tab_id)?;
         }
         let revision = inner.session.revision;
         Ok(BrowserApplyResult::with_result(

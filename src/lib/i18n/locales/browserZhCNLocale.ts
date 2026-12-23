@@ -444,6 +444,8 @@ export const browserZhCN: BrowserLocaleShape = {
       "site-data-partial": "部分网站数据未能清除，可重试完成清理。",
       "stale-owner": "这些标签页已由其他窗口接管。",
       "invalid-url": "地址被浏览器策略拒绝。",
+      "history-unconfirmed": "未能确认这次前进或后退请求。",
+      "history-not-submitted": "浏览器未能开始这次前进或后退。",
       "action-failed": "浏览器无法完成该操作，请重试。",
       "url-copied": "已复制网址",
       "url-copy-failed": "复制网址失败。",

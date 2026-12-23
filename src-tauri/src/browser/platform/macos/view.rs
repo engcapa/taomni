@@ -442,8 +442,14 @@ pub(super) fn navigation_action_main(
     let uri_key = Some(state::navigation_uri_key(&webview_url(&webview)));
     let missing = returned.is_none();
     bind_issued_result(inner, tab, &webview, returned, previous, uri_key)?;
-    if missing && action == "reload" {
-        return Err(BrowserError::unavailable("navigation-not-started"));
+    if missing {
+        // WebKit returns nil when it did not provide a navigation; the
+        // binding above has already rolled back the unissued identity.
+        return Err(BrowserError::unavailable(if action == "reload" {
+            "navigation-not-started"
+        } else {
+            "history-not-submitted"
+        }));
     }
     Ok(())
 }

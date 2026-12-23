@@ -128,7 +128,12 @@ describe("browser preview IPC stub", () => {
     expect(snap.group.tabs[0].committedUrl).toBe(`${ORIGIN}/b`);
     expect(snap.group.tabs[0].canGoBack).toBe(true);
 
-    await apply(mount, { type: "back", tabId });
+    await expect(apply(mount, { type: "forward", tabId })).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await expect(apply(mount, { type: "back", tabId })).resolves.toMatchObject({
+      accepted: true, result: { requested: true },
+    });
+    // Submission does not itself commit the destination.
+    expect((await snapshot(mount)).group.tabs[0].committedUrl).toBe(`${ORIGIN}/b`);
     await vi.advanceTimersByTimeAsync(60);
     snap = await snapshot(mount);
     expect(snap.group.tabs[0].committedUrl).toBe(`${ORIGIN}/a`);
@@ -136,6 +141,20 @@ describe("browser preview IPC stub", () => {
 
     await expect(apply(mount, { type: "navigate", tabId, url: "javascript:alert(1)" })).rejects.toMatchObject({ code: "INVALID_URL" });
     expect(browserQa.navigations.filter((n) => n.url.includes("javascript"))).toHaveLength(0);
+  });
+
+  it("rejects missing history targets without changing the tab or starting a request", async () => {
+    const mount = await openMain();
+    const tabId = mount.snapshot.group.tabs[0].id;
+    for (const type of ["back", "forward"] as const) {
+      const before = await snapshot(mount);
+      const count = browserQa.navigations.length;
+      await expect(apply(mount, { type, tabId })).rejects.toMatchObject({
+        code: "UNAVAILABLE", detailId: "history-target-unavailable",
+      });
+      expect(await snapshot(mount)).toEqual(before);
+      expect(browserQa.navigations).toHaveLength(count);
+    }
   });
 
   it("follows redirects to the final URL and delivers late titles/history updates", async () => {

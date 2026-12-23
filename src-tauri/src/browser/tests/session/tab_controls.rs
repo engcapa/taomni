@@ -340,3 +340,35 @@ fn zoom_steps_and_resets_within_bounds() {
     }
     assert_eq!(h.tab("main", &lease, &t1).unwrap().zoom, 2.0);
 }
+
+#[test]
+fn missing_driver_never_acknowledges_a_history_submission() {
+    let h = Harness::new();
+    let mount = h.open_main();
+    let lease = LeaseRef::from_mount(&mount);
+    let tab_id = mount.snapshot.group.tabs[0].id.clone();
+    assert!(h.service.lock().driver.is_none());
+    let revision = h.rev();
+    for action in [
+        BrowserAction::Back {
+            tab_id: tab_id.clone(),
+        },
+        BrowserAction::Forward {
+            tab_id: tab_id.clone(),
+        },
+    ] {
+        let error = h.apply_err("main", &lease, action);
+        assert_eq!(error.code, ErrorCode::Unavailable);
+        assert_eq!(
+            error.detail_id.as_deref(),
+            Some("history-driver-unavailable")
+        );
+        assert_eq!(h.rev(), revision);
+        assert!(
+            h.tab("main", &lease, &tab_id)
+                .unwrap()
+                .committed_url
+                .is_none()
+        );
+    }
+}
