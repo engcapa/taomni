@@ -1,3 +1,4 @@
+mod regular_owner;
 use super::*;
 use crate::{
     browser::{
@@ -55,13 +56,15 @@ pub(crate) fn public_prefs(
     p: &BrowserPreferences,
 ) -> Result<Value, BrowserError> {
     let _guard = rt.proxy_transition();
-    if &rt
-        .service_for(who)?
-        .settings(db, crate::browser::preferences::read_preferences)?
-        != p
-    {
+    let service = rt.service_for(who)?;
+    if &service.settings(db, crate::browser::preferences::read_preferences)? != p {
         return Err(BrowserError::stale_owner("proxy-editor-identity"));
     }
+    let ordinary = regular_owner::ordinary(
+        service.scoped_id(),
+        service.paths.private_browser(),
+        service.paths.remote_browser(),
+    );
     let view = |area, expected: &AppProxyConfig| {
         rt.with_editor_locked(who, db, area, false, |b, o, c, edit| {
             if c != expected {
@@ -72,7 +75,7 @@ pub(crate) fn public_prefs(
         .map_err(BrowserError::policy_denied)
     };
     Ok(
-        json!({"schemaVersion":p.schema_version,"revision":p.revision,"linkTarget":p.link_target,"searchTemplate":p.search_template,
+        json!({"regularOwner":ordinary,"schemaVersion":p.schema_version,"revision":p.revision,"linkTarget":p.link_target,"searchTemplate":p.search_template,
   "network":{"mode":p.network.mode,"custom":view(Area::Web,&p.network.custom)?},
   "localHtml":{"scripts":p.local_html.scripts,"networkPolicy":p.local_html.network_policy,"network":{"mode":p.local_html.network.mode,"custom":view(Area::LocalHtml,&p.local_html.network.custom)?}}}),
     )
@@ -104,6 +107,24 @@ pub(crate) fn private_prefs_locked(
     mut value: Value,
     current: &BrowserPreferences,
 ) -> Result<(BrowserPreferences, Vec<Secret>), BrowserError> {
+    // Never select a service from renderer input: compare to the current
+    // service under the caller's existing identity/transition lock.
+    let service = rt.service_for(who)?;
+    let current_owner = regular_owner::ordinary(
+        service.scoped_id(),
+        service.paths.private_browser(),
+        service.paths.remote_browser(),
+    );
+    if let Some(expected) = value.as_object_mut().and_then(|v| v.remove("regularOwner")) {
+        let observed = match &expected {
+            Value::String(id) => Some(id.as_str()),
+            Value::Null => None,
+            _ => return Err(BrowserError::stale_owner("settings-identity")),
+        };
+        if !regular_owner::matches(Some(observed), current_owner) {
+            return Err(BrowserError::stale_owner("settings-identity"));
+        }
+    }
     let mut new = vec![];
     for (area, path, base) in [
         (Area::Web, "/network/custom", &current.network.custom),

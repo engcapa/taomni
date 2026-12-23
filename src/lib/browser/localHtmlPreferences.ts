@@ -48,6 +48,8 @@ export interface LegacyHtmlMigrationNotice {
   reasons: LegacyHtmlMigrationReason[];
   migratedAt?: number;
   revision?: number;
+  /** Public ordinary identity at commit; never a routing input or a private-context identifier. */
+  owner?: string;
   /** True when a custom proxy is selected but incomplete or its credentials are unavailable. */
   networkBlocked?: boolean;
   detail?: string;
@@ -187,7 +189,8 @@ function readMarker(): StoredMarker | null {
       status: parsed.status as StoredMarker["status"],
       reasons: Array.isArray(parsed.reasons) ? parsed.reasons.filter((item): item is LegacyHtmlMigrationReason => typeof item === "string") : [],
       ...(typeof parsed.migratedAt === "number" ? { migratedAt: parsed.migratedAt } : {}),
-      ...(typeof parsed.revision === "number" ? { revision: parsed.revision } : {}),
+      ...(Number.isSafeInteger(parsed.revision) && Number(parsed.revision) >= 0 ? { revision: parsed.revision } : {}),
+      ...(typeof parsed.owner === "string" && parsed.owner.length > 0 && parsed.owner.length <= 128 ? { owner: parsed.owner } : {}),
       ...(typeof parsed.networkBlocked === "boolean" ? { networkBlocked: parsed.networkBlocked } : {}),
       ...(typeof parsed.detail === "string" ? { detail: parsed.detail } : {}),
     };
@@ -256,13 +259,29 @@ function emitNotice(notice: LegacyHtmlMigrationNotice): void {
   }
 }
 
-async function runMigration(): Promise<LegacyHtmlMigrationResult> {
+function nonRegularResult(): LegacyHtmlMigrationResult {
+  // Do not write a shared marker, issue another command, or surface another profile's notice.
+  return { status: "none", notice: { status: "none", reasons: [] } };
+}
+
+async function runMigration(initial?: BrowserPreferences): Promise<LegacyHtmlMigrationResult> {
   const existingMarker = readMarker();
   if (existingMarker) {
     const notice = noticeFromMarker(existingMarker);
     lastNotice = notice;
     return { status: "already", notice };
   }
+  // Local HTML can also open before Settings mounts. Resolve the current
+  // Core owner before even reading the shared rollback input in that path.
+  if (!initial) {
+    try { initial = await browserPreferencesRead(); }
+    catch {
+      const notice: LegacyHtmlMigrationNotice = { status: "failed", reasons: ["read-failed"] };
+      emitNotice(notice);
+      return { status: "failed", notice };
+    }
+  }
+  if (initial.regularOwner === null) return nonRegularResult();
   const legacy = readLegacyHtmlPreferences();
   if (!legacy.present) {
     const notice: LegacyHtmlMigrationNotice = { status: "none", reasons: [] };
@@ -275,10 +294,11 @@ async function runMigration(): Promise<LegacyHtmlMigrationResult> {
   const missing = proxyMissing(legacy.fields, baseReasons);
   let attemptReasons = [...baseReasons];
   let detail: string | undefined;
+  let originalOwner = initial?.regularOwner;
   for (let attempt = 0; attempt < 3; attempt++) {
     let current: BrowserPreferences;
     try {
-      current = await browserPreferencesRead();
+      current = attempt === 0 && initial ? initial : await browserPreferencesRead();
     } catch (error) {
       const notice: LegacyHtmlMigrationNotice = {
         status: "failed",
@@ -288,16 +308,27 @@ async function runMigration(): Promise<LegacyHtmlMigrationResult> {
       emitNotice(notice);
       return { status: "failed", notice };
     }
+    if (attempt > 0 && current.regularOwner !== originalOwner) {
+      return { status: "failed", notice: { status: "failed", reasons: ["permission-denied"],
+        ...(typeof originalOwner === "string" ? { owner: originalOwner } : {}) } };
+    }
+    if (current.regularOwner === null) return nonRegularResult();
+    originalOwner = current.regularOwner;
     const next = applyLocalHtml(current, localHtml);
     try {
       const result = await browserPreferencesWrite(current.revision, next);
       if (result.accepted) {
+        if (result.preferences && result.preferences.regularOwner !== originalOwner) {
+          return { status: "failed", notice: { status: "failed", reasons: ["permission-denied"],
+            ...(typeof originalOwner === "string" ? { owner: originalOwner } : {}) } };
+        }
         const reasons = reasonsUnique(attemptReasons);
         const notice: LegacyHtmlMigrationNotice = {
           status: reasons.length ? "partial" : "migrated",
           reasons,
           migratedAt: Date.now(),
           revision: result.revision,
+          ...(typeof originalOwner === "string" ? { owner: originalOwner } : {}),
           networkBlocked: missing,
         };
         writeMarker(notice);
@@ -343,7 +374,8 @@ async function runMigration(): Promise<LegacyHtmlMigrationResult> {
  * Idempotent, concurrency-safe migration entry. Called on first local HTML open,
  * browser initialisation and from the browser settings panel.
  */
-export function ensureLegacyHtmlPreferencesMigrated(): Promise<LegacyHtmlMigrationResult> {
+export function ensureLegacyHtmlPreferencesMigrated(initial?: BrowserPreferences): Promise<LegacyHtmlMigrationResult> {
+  if (initial?.regularOwner === null) return Promise.resolve(nonRegularResult());
   if (inflight) return inflight;
   const committed = readMarker();
   if (committed) {
@@ -351,7 +383,7 @@ export function ensureLegacyHtmlPreferencesMigrated(): Promise<LegacyHtmlMigrati
     lastNotice = notice;
     return Promise.resolve({ status: "already", notice });
   }
-  inflight = runMigration().finally(() => { inflight = null; });
+  inflight = runMigration(initial).finally(() => { inflight = null; });
   return inflight;
 }
 

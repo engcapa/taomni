@@ -75,6 +75,7 @@ type ConfirmationOutcome = WriteOutcome | { ok: false; cancelled: true };
 let writeQueue: Promise<unknown> = Promise.resolve();
 let loadPromise: Promise<void> | null = null;
 let refreshSequence = 0;
+let queuedRefresh: { owner: number; barrier: Promise<unknown>; work: Promise<void> } | null = null;
 
 function samePreferences(a: BrowserPreferences, b: BrowserPreferences): boolean {
   try {
@@ -95,6 +96,9 @@ async function writeWithConflictRetry(
     let next: BrowserPreferences;
     try {
       next = mutate(latest);
+      // A full-form reset may construct brand new defaults. Never lose a
+      // current read's compare-only subject when presenting that edit to Core.
+      if (latest.regularOwner !== undefined) next = { ...next, regularOwner: latest.regularOwner };
     } catch (reason) {
       return { ok: false, error: errorText(reason) };
     }
@@ -139,6 +143,7 @@ async function writeWithConflictRetry(
     try {
       if (!stillOwned()) return { ok: false, cancelled: true };
       latest = await browserPreferencesRead();
+      if (latest.regularOwner !== base.regularOwner) return { ok: false, cancelled: true };
     } catch (reason) {
       return { ok: false, error: errorText(reason) };
     }
@@ -178,9 +183,28 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
   },
 
   refresh: async () => {
-    if (get().saving || get().loading) return;
-    const read = ++refreshSequence;
     const owner = get().ownerVersion;
+    // A broadcast during load/save may describe a newer Core revision than
+    // that operation has seen. Queue one bounded, owner-specific re-read.
+    const barrier = get().loading ? loadPromise : get().saving ? writeQueue : null;
+    if (barrier) {
+      if (queuedRefresh?.owner === owner && queuedRefresh.barrier === barrier) return queuedRefresh.work;
+      const work = barrier.then(() => {
+        if (queuedRefresh?.barrier !== barrier || owner !== get().ownerVersion) return;
+        queuedRefresh = null;
+        return get().refresh();
+      });
+      queuedRefresh = { owner, barrier, work };
+      return work;
+    }
+    if (get().loading) {
+      // A synchronous store subscriber may observe the loading flag while
+      // the promise is being assigned; do not open a second concurrent read.
+      await Promise.resolve();
+      if (owner === get().ownerVersion && loadPromise) await get().refresh();
+      return;
+    }
+    const read = ++refreshSequence;
     try {
       const preferences = await browserPreferencesRead();
       const current = get();
@@ -276,6 +300,7 @@ function ownerKey(binding: BrowserBinding | null): string {
 useBrowserStore.subscribe((next, prev) => {
   if (next.identityBinding === prev.identityBinding || ownerKey(next.identityBinding) === ownerKey(prev.identityBinding)) return;
   loadPromise = null;
+  queuedRefresh = null;
   writeQueue = Promise.resolve();
   useBrowserPreferencesStore.setState(s => ({
     ownerVersion: s.ownerVersion + 1, confirmed: null, loading: false, saving: false,

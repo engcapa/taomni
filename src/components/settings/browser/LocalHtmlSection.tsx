@@ -41,7 +41,8 @@ export function LocalHtmlSection({
   const t = useT();
   const [editorOpen, setEditorOpen] = useState(false);
   const local = preferences.localHtml;
-  const { notice, retrying, retry } = useBrowserMigrationNotice(onPreferencesChanged);
+  const { notice, retrying, retry, readback } = useBrowserMigrationNotice(preferences, onPreferencesChanged);
+  const foreign = notice.owner !== undefined && notice.owner !== preferences.regularOwner;
 
   const toggleScripts = async () => {
     const ok = await save(
@@ -101,33 +102,40 @@ export function LocalHtmlSection({
         <div
           data-testid="browser-local-html-migration"
           data-status={notice.status}
+          data-readback={readback}
+          data-settings-revision={preferences.revision}
           className="mb-3 rounded border border-[var(--taomni-divider)] bg-[var(--taomni-bg)] p-2 text-ui-small"
         >
           <div className="flex items-start gap-2">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--taomni-accent)]" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-1">
-              {failedMigration ? (
+              {foreign || readback === "historical" ? (
+                <p data-testid="browser-local-html-migration-history">{t("browserSettings.localHtmlMigrationHistorical")}</p>
+              ) : readback === "pending" ? (
+                <div role="status" data-testid="browser-local-html-migration-pending">
+                  <p>{t("browserSettings.localHtmlMigrationReadbackPending")}</p>
+                  <button type="button" className="taomni-btn mt-1 h-7 px-2 text-ui-small" onClick={onPreferencesChanged}>
+                    {t("browserSettings.localHtmlMigrationReadAgain")}
+                  </button>
+                </div>
+              ) : failedMigration ? (
                 <p className="text-ui-danger" data-testid="browser-local-html-migration-failed">
                   {t("browserSettings.localHtmlMigrationFailed")}
                 </p>
-              ) : (
-                <>
-                  {notice.status === "migrated" && !corruptMigration && (
-                    <p data-testid="browser-local-html-migration-done">{t("browserSettings.localHtmlMigrationDone")}</p>
-                  )}
-                  {(corruptMigration || notice.status === "partial") && (
-                    <p className="text-ui-danger" data-testid="browser-local-html-migration-corrupt">
-                      {t("browserSettings.localHtmlMigrationCorrupt")}
-                    </p>
-                  )}
-                  {proxyMissing && (
-                    <p data-testid="browser-local-html-migration-proxy-missing">
-                      {t("browserSettings.localHtmlMigrationProxyMissing")}
-                    </p>
-                  )}
-                </>
+              ) : notice.status === "migrated" && !corruptMigration ? (
+                <p data-testid="browser-local-html-migration-done">{t("browserSettings.localHtmlMigrationDone")}</p>
+              ) : null}
+              {!foreign && !failedMigration && (corruptMigration || notice.status === "partial") && (
+                <p className="text-ui-danger" data-testid="browser-local-html-migration-corrupt">
+                  {t("browserSettings.localHtmlMigrationCorrupt")}
+                </p>
               )}
-              {notice.reasons.length > 0 && (
+              {!foreign && !failedMigration && proxyMissing && (
+                <p data-testid="browser-local-html-migration-proxy-missing">
+                  {t("browserSettings.localHtmlMigrationProxyMissing")}
+                </p>
+              )}
+              {!foreign && notice.reasons.length > 0 && (
                 <ul className="list-disc pl-5 text-[var(--taomni-text-muted)]">
                   {notice.reasons.map((reason) => (
                     <li key={reason} data-testid="browser-local-html-migration-reason">
@@ -136,10 +144,10 @@ export function LocalHtmlSection({
                   ))}
                 </ul>
               )}
-              {notice.status === "failed" && notice.detail && (
+              {!foreign && notice.status === "failed" && notice.detail && (
                 <p className="text-[var(--taomni-text-muted)]" data-testid="browser-local-html-migration-detail">{notice.detail}</p>
               )}
-              {failedMigration && (
+              {!foreign && failedMigration && (
                 <button
                   type="button"
                   data-testid="browser-local-html-migration-retry"

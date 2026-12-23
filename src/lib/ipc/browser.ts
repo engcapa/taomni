@@ -312,6 +312,8 @@ export interface BrowserLocalHtmlPreferences {
 }
 
 export interface BrowserPreferences {
+  /** Compare-only public regular identity. Null for non-regular, absent on older hosts. Never selects a store. */
+  regularOwner?: string | null;
   schemaVersion: number;
   revision: number;
   linkTarget: BrowserLinkTarget;

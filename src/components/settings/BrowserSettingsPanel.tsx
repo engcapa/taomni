@@ -196,13 +196,14 @@ export function BrowserSettingsPanel() {
           <SettingsAnchor id="browser-downloads"><SecurityGroup id="downloads"><DownloadsSettings data={security}/></SecurityGroup></SettingsAnchor>
           <SecurityGroup id="local"><SettingsAnchor id="browser-local-html">
             <LocalHtmlSection
+              key={ownerVersion}
               preferences={confirmed}
               saving={saving}
               save={save}
               clearError={clearError}
               error={errorKind === "save" ? error : null}
               changed={changed?.localHtml ?? false}
-              onPreferencesChanged={() => { void refresh(); }}
+              onPreferencesChanged={refresh}
             />
           </SettingsAnchor>
           </SecurityGroup>

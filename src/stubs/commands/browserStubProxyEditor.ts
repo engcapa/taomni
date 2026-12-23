@@ -50,6 +50,18 @@ export function editorCommand(cmd:string,a:ProxyArea,c:AppProxyConfig,args:Recor
  if(cmd==="proxy_editor_discard")return;
  fail("native-proxy-required");
 }
-export const publicPrefs=(p:BrowserPreferences,mutable=true):BrowserPreferences=>({...p,network:{...p.network,custom:view("web",p.network.custom,mutable)},localHtml:{...p.localHtml,network:{...p.localHtml.network,custom:view("local-html",p.localHtml.network.custom,mutable)}}});
-export const privatePrefs=(p:BrowserPreferences,base:BrowserPreferences):BrowserPreferences=>({...p,network:{...p.network,custom:planned("web",base.network.custom,p.network.custom,true)},localHtml:{...p.localHtml,network:{...p.localHtml.network,custom:planned("local-html",base.localHtml.network.custom,p.localHtml.network.custom,true)}}});
+function regularOwner():string|null {
+ const s=loadState(),label=currentWindowLabel(),context=s.identityBindings?.[label]?.context;
+ return context ? context.kind==="regular" ? context.identityId??null : null
+   : label==="main" ? s.currentIdentity??s.defaultIdentityId??null : null;
+}
+export function publicPrefs(p:BrowserPreferences,mutable=true):BrowserPreferences{
+ const {regularOwner:_projection,...stored}=p;
+ return {...stored,...(mutable?{regularOwner:regularOwner()}:{}),network:{...p.network,custom:view("web",p.network.custom,mutable)},localHtml:{...p.localHtml,network:{...p.localHtml.network,custom:view("local-html",p.localHtml.network.custom,mutable)}}};
+}
+export function privatePrefs(p:BrowserPreferences,base:BrowserPreferences):BrowserPreferences{
+ const {regularOwner:observed,...edited}=p;
+ if(observed!==undefined && observed!==regularOwner())throw browserError("STALE_OWNER",true,"settings-identity");
+ return {...edited,network:{...p.network,custom:planned("web",base.network.custom,p.network.custom,true)},localHtml:{...p.localHtml,network:{...p.localHtml.network,custom:planned("local-html",base.localHtml.network.custom,p.localHtml.network.custom,true)}}};
+}
 export function resetProxyEditors(){slots.clear();actor=""}

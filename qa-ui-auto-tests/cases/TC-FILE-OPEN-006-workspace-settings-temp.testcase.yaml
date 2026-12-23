@@ -36,6 +36,9 @@ steps:
 - seed_storage:
     key: taomni.fileOpen.preferences.v1
     value: '{"htmlScripts":false,"htmlNetwork":"ask","htmlProxyMode":"custom","htmlCustomProxy":{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":18080,"username":"","password_ref":"","session_id":""}}'
+- eval_readonly:
+    expression: JSON.parse(localStorage.getItem("taomni.fileOpen.preferences.v1") || "{}").htmlScripts === false
+    expect_truthy: true
 - reload_window: null
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="nav-mode-workspaces"]'
@@ -61,6 +64,7 @@ steps:
 - assert_count:
     selector: '[data-editor-tab-key$=":notes.txt"]'
     equal: 1
+- assert_visible: '[data-editor-tab-key$=":notes.txt"][data-active="true"]'
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/notes.txt
     sha256: ${fixture.file_open_original_sha}
@@ -105,6 +109,10 @@ steps:
     value: ''
 - wait_for: '[data-testid="browser-local-html-network"]'
 - wait_for: '[data-testid="browser-local-html-migration-done"]'
+- assert_visible: '[data-testid="browser-local-html-migration"][data-readback="current"]'
+- eval_readonly:
+    expression: Number.isSafeInteger(JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"{}").revision) && Number.isSafeInteger(Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision)) && Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision) >= JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"{}").revision
+    expect_truthy: true
 - assert_attribute:
     selector: '[data-testid="browser-local-html-migration"]'
     name: data-status
@@ -183,6 +191,16 @@ steps:
       === null
     expect_truthy: true
     timeout_sec: 10
+- assert_attribute:
+    selector: '[data-testid="file-open-association-svg"]'
+    name: value
+    equals: taomni
+- assert_attribute:
+    selector: '[data-testid="file-open-image-template"]'
+    name: value
+    equals: paste-{date}-{time}.png
+- assert_visible: '[data-testid="file-open-convert-tables"]:not(:checked)'
+- assert_visible: '[data-testid="file-open-wrap"]:not(:checked)'
 - click: '[data-testid="file-open-default-taomni"]'
 - assert_attribute:
     selector: '[data-testid="file-open-default-taomni"]'
@@ -219,6 +237,10 @@ steps:
     selector: '[data-testid="browser-local-html-migration"]'
     name: data-status
     equals: migrated
+- wait_for: '[data-testid="browser-local-html-migration"][data-readback="current"]'
+- eval_readonly:
+    expression: Number.isSafeInteger(JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"{}").revision) && Number.isSafeInteger(Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision)) && Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision) > JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"{}").revision
+    expect_truthy: true
 - assert_attribute:
     selector: '[data-testid="browser-local-html-scripts"]'
     name: aria-checked
@@ -249,21 +271,21 @@ steps:
     name: value
     equals: '128'
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: document-open-limit
     requirement: File open settings persist the selected TaOffice limit and reset to 128 MiB.
     actions:
-    - 91
-    - 93
+    - 101
+    - 103
     checkpoints:
-    - step: 92
+    - step: 102
       expectation: The selected 192 MiB limit is persisted.
-    - step: 94
+    - step: 104
       expectation: Restore defaults displays 128 MiB.
     results:
-    - 92
-    - 94
+    - 102
+    - 104
   - id: R1
     ui_standard:
     - UI-SRF-01
@@ -271,196 +293,268 @@ verification:
     requirement: Project tree uses the shared workspace viewer and activates rather than duplicating it while preserving source
       bytes.
     actions:
-    - 13
     - 14
-    - 18
+    - 15
     - 19
+    - 20
     checkpoints:
-    - step: 15
-      expectation: First open creates one workspace viewer.
     - step: 16
-      expectation: Workspace host contains exact original text.
-    - step: 20
-      expectation: Second entry activates the same tab.
+      expectation: The text workspace viewer opens.
+    - step: 17
+      expectation: Exactly one tab exists for the original source.
+    - step: 18
+      expectation: Workspace host contains every exact original text line.
     - step: 21
+      expectation: The second explicit entry retains exactly one tab for this source.
+    - step: 22
+      expectation: That same tab is active.
+    - step: 23
       expectation: Opening does not modify actual source bytes.
     results:
-    - 15
     - 16
-    - 20
+    - 17
+    - 18
     - 21
+    - 22
+    - 23
   - id: R2
     requirement: File-open preferences persist across reload and Restore defaults clears overrides while the Markdown image
       proxy control remains independent and persisted.
     actions:
-    - 22
     - 24
     - 26
-    - 27
     - 28
     - 29
     - 30
     - 31
     - 32
     - 33
-    - 64
-    - 66
-    - 70
-    - 72
-    - 74
-    - 91
-    - 93
-    checkpoints:
-    - step: 25
-      expectation: Files and opening settings open from search.
-    - step: 34
-      expectation: The Markdown custom proxy panel is hidden when Markdown proxy mode is none.
-    - step: 35
-      expectation: FileOpenSettings still exposes the link to Browser local HTML settings.
-    - step: 36
-      expectation: Legacy file-open HTML network control is gone from FileOpenSettings.
-    - step: 36
-      expectation: Legacy file-open HTML script control is gone from FileOpenSettings.
-    - step: 36
-      expectation: Legacy HTML proxy mode control is gone from FileOpenSettings.
-    - step: 36
-      expectation: Legacy HTML custom proxy panel is gone from FileOpenSettings.
-    - step: 67
-      expectation: Remounted FileOpenSettings reads the saved default system choice.
-    - step: 68
-      expectation: The saved system default radio state reads back after reload.
-    - step: 69
-      expectation: Image directory, font size and Markdown proxy mode restore their persisted values.
-    - step: 71
-      expectation: Switching back to Taomni updates the radio state.
-    - step: 73
-      expectation: Selecting system again updates the radio state.
-    - step: 75
-      expectation: Reset switches the default handler back to Taomni.
-    - step: 76
-      expectation: Reset restores the assets image directory.
-    - step: 77
-      expectation: Reset clears associations.
-    - step: 78
-      expectation: Reset restores the Markdown proxy mode to app.
-    - step: 79
-      expectation: Reset preserves legacy local HTML policy fields for migration and rollback.
-    - step: 92
-      expectation: The selected 192 MiB limit is persisted.
-    - step: 94
-      expectation: Reset restores the 128 MiB limit.
-    results:
-    - 25
     - 34
     - 35
-    - 36
-    - 67
     - 68
-    - 69
-    - 71
-    - 73
-    - 75
-    - 76
-    - 77
+    - 70
     - 78
-    - 79
-    - 92
-    - 94
-  - id: R4
-    requirement: Legacy local HTML policy is migrated once into Settings -> Browser -> Local HTML; migrated and later-saved
-      values read back after reload and the legacy key stays as rollback input without re-migrating.
-    actions:
+    - 80
+    - 82
+    - 101
+    - 103
+    checkpoints:
+    - step: 27
+      expectation: Files and opening settings open from search.
+    - step: 36
+      expectation: The Markdown custom proxy panel is hidden when Markdown proxy mode is none.
+    - step: 37
+      expectation: FileOpenSettings still exposes the link to Browser local HTML settings.
+    - step: 38
+      expectation: Legacy file-open HTML network control is gone from FileOpenSettings.
+    - step: 38
+      expectation: Legacy file-open HTML script control is gone from FileOpenSettings.
+    - step: 38
+      expectation: Legacy HTML proxy mode control is gone from FileOpenSettings.
+    - step: 38
+      expectation: Legacy HTML custom proxy panel is gone from FileOpenSettings.
+    - step: 71
+      expectation: File-opening controls remount after the actual reload.
+    - step: 72
+      expectation: The saved system default radio state reads back after reload.
+    - step: 73
+      expectation: Image directory, font size and Markdown proxy mode restore their persisted values.
+    - step: 79
+      expectation: Switching back to Taomni updates the radio state.
+    - step: 81
+      expectation: Selecting system again updates the radio state.
+    - step: 83
+      expectation: Reset switches the default handler back to Taomni.
+    - step: 84
+      expectation: Reset restores the assets image directory.
+    - step: 85
+      expectation: Reset clears associations.
+    - step: 86
+      expectation: Reset restores the Markdown proxy mode to app.
+    - step: 87
+      expectation: Reset preserves legacy local HTML policy fields for migration and rollback.
+    - step: 102
+      expectation: The selected 192 MiB limit is persisted.
+    - step: 104
+      expectation: Reset restores the 128 MiB limit.
+    results:
+    - 27
+    - 36
     - 37
     - 38
-    - 47
-    - 52
-    - 55
-    - 57
-    - 59
-    - 63
-    - 64
-    - 80
+    - 71
+    - 72
+    - 73
+    - 79
     - 81
-    checkpoints:
-    - step: 39
-      expectation: Browser Local HTML controls appear after following the FileOpenSettings link.
-    - step: 40
-      expectation: The migration completion notice appears.
-    - step: 41
-      expectation: The migration marker records a committed migration.
-    - step: 42
-      expectation: Browser settings render below the migration notice.
-    - step: 43
-      expectation: Legacy htmlScripts=false is migrated to scripts off.
-    - step: 44
-      expectation: Legacy htmlNetwork=ask is migrated to ask per tab.
-    - step: 45
-      expectation: Legacy htmlProxyMode=custom is migrated to custom proxy mode.
-    - step: 46
-      expectation: The migrated custom proxy is reported as configured.
-    - step: 48
-      expectation: The custom proxy editor opens from the migrated state.
-    - step: 49
-      expectation: The proxy host field holds the migrated legacy host.
-    - step: 50
-      expectation: The proxy port field holds the migrated legacy port.
-    - step: 51
-      expectation: The proxy editor focuses its first session control.
-    - step: 53
-      expectation: Escape closes the proxy editor without saving.
-    - step: 54
-      expectation: Cancelling the editor leaves the committed custom mode intact.
-    - step: 56
-      expectation: Toggling page scripts saves the new script policy and the switch reports enabled.
-    - step: 58
-      expectation: Choosing block persists the new network policy and the control reads back block.
-    - step: 60
-      expectation: Choosing none saves the no-proxy mode, hides the custom entry and reads back none.
-    - step: 61
-      expectation: The migration marker stays committed while the legacy key still holds htmlScripts=false.
-    - step: 62
-      expectation: Legacy htmlProxyMode still holds the original custom value for rollback.
-    - step: 82
-      expectation: Browser local HTML settings reopen after reload.
-    - step: 83
-      expectation: The committed migration marker is still reported after reload.
-    - step: 84
-      expectation: Saved scripts=true is read back rather than the legacy false value.
-    - step: 85
-      expectation: Saved network policy block is read back rather than the legacy ask value.
-    - step: 86
-      expectation: Saved proxy mode none is read back rather than the legacy custom value.
-    - step: 87
-      expectation: The custom proxy entry is absent for the persisted none mode.
-    - step: 88
-      expectation: The legacy key still preserves the original htmlProxyMode=custom value.
-    results:
-    - 39
-    - 40
-    - 41
-    - 42
-    - 43
-    - 44
-    - 45
-    - 46
-    - 48
-    - 49
-    - 50
-    - 51
-    - 53
-    - 54
-    - 56
-    - 58
-    - 60
-    - 61
-    - 62
-    - 82
     - 83
     - 84
     - 85
     - 86
     - 87
+    - 102
+    - 104
+  - id: R4
+    requirement: Legacy local HTML policy is migrated once into Settings -> Browser -> Local HTML; migrated and later-saved
+      values read back after reload and the legacy key stays as rollback input without re-migrating.
+    actions:
+    - 39
+    - 40
+    - 51
+    - 56
+    - 59
+    - 61
+    - 63
+    - 67
+    - 68
     - 88
+    - 89
+    checkpoints:
+    - step: 41
+      expectation: Browser Local HTML controls appear after following the FileOpenSettings link.
+    - step: 42
+      expectation: The migration completion notice appears.
+    - step: 45
+      expectation: The status panel displays the committed migration; the separate version readback checks the persisted marker.
+    - step: 46
+      expectation: Browser settings render below the migration notice.
+    - step: 47
+      expectation: Legacy htmlScripts=false is migrated to scripts off.
+    - step: 48
+      expectation: Legacy htmlNetwork=ask is migrated to ask per tab.
+    - step: 49
+      expectation: Legacy htmlProxyMode=custom is migrated to custom proxy mode.
+    - step: 50
+      expectation: The migrated custom proxy is reported as configured.
+    - step: 52
+      expectation: The custom proxy editor opens from the migrated state.
+    - step: 53
+      expectation: The proxy host field holds the migrated legacy host.
+    - step: 54
+      expectation: The proxy port field holds the migrated legacy port.
+    - step: 55
+      expectation: The proxy editor focuses its first session control.
+    - step: 57
+      expectation: Escape closes the proxy editor without saving.
+    - step: 58
+      expectation: Cancelling the editor leaves the committed custom mode intact.
+    - step: 60
+      expectation: Toggling page scripts saves the new script policy and the switch reports enabled.
+    - step: 62
+      expectation: Choosing block persists the new network policy and the control reads back block.
+    - step: 64
+      expectation: Choosing none saves the no-proxy mode, hides the custom entry and reads back none.
+    - step: 65
+      expectation: The migration marker stays committed while the legacy key still holds htmlScripts=false.
+    - step: 66
+      expectation: Legacy htmlProxyMode still holds the original custom value for rollback.
+    - step: 90
+      expectation: Browser local HTML settings reopen after reload.
+    - step: 91
+      expectation: The status panel still reports the committed migration after reload.
+    - step: 94
+      expectation: Saved scripts=true is read back rather than the legacy false value.
+    - step: 95
+      expectation: Saved network policy block is read back rather than the legacy ask value.
+    - step: 96
+      expectation: Saved proxy mode none is read back rather than the legacy custom value.
+    - step: 97
+      expectation: The custom proxy entry is absent for the persisted none mode.
+    - step: 98
+      expectation: The legacy key still preserves the original htmlProxyMode=custom value.
+    results:
+    - 41
+    - 42
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 52
+    - 53
+    - 54
+    - 55
+    - 57
+    - 58
+    - 60
+    - 62
+    - 64
+    - 65
+    - 66
+    - 90
+    - 91
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+  - id: R-MIGRATION-READBACK
+    requirement: A commit marker never attests the active controls before their own settings revision is read. Later
+      local HTML edits survive reload without replaying the legacy input.
+    ui_standard:
+    - UI-SRF-01
+    actions:
+    - 5
+    - 39
+    - 59
+    - 61
+    - 63
+    - 67
+    - 88
+    checkpoints:
+    - step: 6
+      expectation: The distinct legacy input really disables scripts before reloading.
+    - step: 43
+      expectation: The ordinary current-owner panel attests a completed readback when the completion label appears.
+    - step: 44
+      expectation: Its displayed revision is at least the independently persisted migration revision.
+    - step: 47
+      expectation: The original actual switch is off, apart from the receipt.
+    - step: 92
+      expectation: After reload the settings still belong to the current owner.
+    - step: 93
+      expectation: The actual persisted settings revision is newer than the original migration, not simply a replay.
+    - step: 94
+      expectation: The current switch keeps the later explicit scripts choice.
+    results:
+    - 6
+    - 43
+    - 44
+    - 47
+    - 92
+    - 93
+    - 94
+  - id: R-RETAINED
+    requirement: The original workspace file is active after its second explicit open; unrelated file-opening controls
+      retain all of the earlier edits across the real reload.
+    ui_standard:
+    - UI-TAB-03
+    actions:
+    - 19
+    - 20
+    - 29
+    - 31
+    - 32
+    - 33
+    - 67
+    checkpoints:
+    - step: 22
+      expectation: The same actual source tab is active, not merely present.
+    - step: 74
+      expectation: The SVG association still selects the application.
+    - step: 75
+      expectation: The remounted filename-template input retains the exact earlier edit.
+    - step: 76
+      expectation: The restored conversion toggle is unchecked.
+    - step: 77
+      expectation: The restored wrapping toggle is unchecked.
+    results:
+    - 22
+    - 74
+    - 75
+    - 76
+    - 77
   visual:
   - check: Prototype scene 7 labels and settings density
     method: manual

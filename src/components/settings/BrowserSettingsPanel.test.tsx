@@ -473,6 +473,97 @@ describe("BrowserSettingsPanel", () => {
     expect(screen.getByTestId("browser-settings-modified-local-html")).toBeInTheDocument();
   });
 
+  it("does not show migration complete while the current switch is rendered from an older owner revision", async () => {
+    const initial = preferences({ regularOwner: "ordinary-a" });
+    const fresh = held<BrowserPreferences>();
+    browserIpc.read.mockResolvedValueOnce(initial).mockReturnValueOnce(fresh.promise);
+    await openPanel();
+    const next = { ...initial, revision: 5, localHtml: { ...initial.localHtml, scripts: false } };
+    const committed = { status: "migrated", reasons: [], owner: "ordinary-a", revision: 5 };
+    act(() => window.dispatchEvent(new CustomEvent(LOCAL_HTML_MIGRATION_EVENT, { detail: committed })));
+    expect(screen.queryByTestId("browser-local-html-migration-done")).not.toBeInTheDocument();
+    expect(screen.getByTestId("browser-local-html-migration")).toHaveAttribute("data-readback", "pending");
+    expect(screen.getByTestId("browser-local-html-scripts")).toHaveAttribute("aria-checked", "true");
+    act(() => window.dispatchEvent(new CustomEvent(LOCAL_HTML_MIGRATION_EVENT, { detail: { ...committed } })));
+    expect(browserIpc.read).toHaveBeenCalledTimes(2);
+    await act(async () => fresh.release(next));
+    expect(await screen.findByTestId("browser-local-html-migration-done")).toBeVisible();
+    expect(screen.getByTestId("browser-local-html-migration")).toHaveAttribute("data-readback", "current");
+    expect(screen.getByTestId("browser-local-html-scripts")).toHaveAttribute("aria-checked", "false");
+    expect(browserIpc.write).not.toHaveBeenCalled();
+  });
+
+  it("keeps an old profile's migration historical on another profile even with a larger revision", async () => {
+    window.localStorage.setItem("taomni.browser.localHtmlMigrated.v1", JSON.stringify({
+      version: 1, status: "migrated", reasons: [], revision: 5, owner: "ordinary-a",
+    }));
+    browserIpc.read.mockResolvedValue(preferences({ regularOwner: "ordinary-b" }, 50));
+    await openPanel();
+    expect(screen.getByTestId("browser-local-html-migration")).toHaveAttribute("data-readback", "historical");
+    expect(screen.queryByTestId("browser-local-html-migration-done")).not.toBeInTheDocument();
+    expect(browserIpc.write).not.toHaveBeenCalled();
+    expect(browserIpc.read).toHaveBeenCalledTimes(1);  // foreign receipt cannot start retries
+  });
+
+  it("offers a read-only retry after a transient readback failure and never re-runs migration", async () => {
+    const initial = preferences({ regularOwner: "ordinary-a" });
+    const next = { ...initial, revision: 6, localHtml: { ...initial.localHtml, scripts: false } };
+    window.localStorage.setItem("taomni.browser.localHtmlMigrated.v1", JSON.stringify({
+      version: 1, status: "migrated", reasons: [], revision: 5, owner: "ordinary-a",
+    }));
+    browserIpc.read.mockResolvedValueOnce(initial).mockRejectedValueOnce(new Error("read unavailable")).mockResolvedValueOnce(next);
+    await openPanel();
+    expect(screen.queryByTestId("browser-local-html-migration-done")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Read the latest settings" }));
+    expect(await screen.findByTestId("browser-local-html-migration-done")).toBeVisible();
+    expect(screen.getByTestId("browser-local-html-scripts")).toHaveAttribute("aria-checked", "false");
+    expect(browserIpc.read).toHaveBeenCalledTimes(3);
+    expect(browserIpc.write).not.toHaveBeenCalled();
+  });
+
+  it("does not reapply a conflicted preference edit to a replacement Core owner without a mounted browser", async () => {
+    const a = preferences({ regularOwner: "a" }), b = preferences({ regularOwner: "b" }, 7);
+    browserIpc.read.mockResolvedValueOnce(a).mockResolvedValueOnce(b);
+    browserIpc.write.mockResolvedValueOnce({ accepted: false, conflict: true, revision: 7 });
+    const store = useBrowserPreferencesStore.getState;
+    await store().load();
+    expect(await store().save(p => ({...p, linkTarget: "system"}))).toBe(false);
+    expect(browserIpc.write).toHaveBeenCalledTimes(1);
+    expect(store().confirmed).toEqual(a);
+  });
+
+  it("keeps the observed regular owner on a reset that builds a completely new set of defaults", async () => {
+    const initial = preferences({ regularOwner: "original", linkTarget: "system" });
+    browserIpc.read.mockResolvedValueOnce(initial);
+    const store = useBrowserPreferencesStore.getState;
+    await store().load();
+    expect(await store().resetDefaults()).toBe(true);
+    expect(browserIpc.write).toHaveBeenCalledWith(initial.revision, expect.objectContaining({
+      regularOwner: "original", linkTarget: "internal",
+    }));
+  });
+
+  it("coalesces change notifications received during the initial settings read and never refreshes a replacement owner", async () => {
+    bindOrdinary("initial");
+    const initial = held<BrowserPreferences>(), latest = preferences({}, 9);
+    browserIpc.read.mockReturnValueOnce(initial.promise).mockResolvedValueOnce(latest);
+    const store = useBrowserPreferencesStore.getState;
+    const first = store().load(), a = store().refresh(), b = store().refresh();
+    expect(browserIpc.read).toHaveBeenCalledTimes(1);
+    initial.release(preferences({}, 2));
+    await Promise.all([first, a, b]);
+    expect(browserIpc.read).toHaveBeenCalledTimes(2);
+    expect(store().confirmed).toEqual(latest);
+    const old = held<BrowserPreferences>();
+    browserIpc.read.mockReturnValueOnce(old.promise);
+    const reopening = store().load(true), stale = store().refresh();
+    bindOrdinary("replacement");
+    old.release(preferences({}, 100));
+    await Promise.all([reopening, stale]);
+    expect(browserIpc.read).toHaveBeenCalledTimes(3);
+    expect(store().confirmed).toBeNull();
+  });
+
   it("shows legacy local HTML migration notices and retries a failed migration", async () => {
     window.localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, JSON.stringify({ htmlScripts: false, htmlNetwork: "ask", htmlProxyMode: "custom" }));
     browserIpc.write.mockImplementation(async (_revision: number, next: BrowserPreferences) => accepted(next));
