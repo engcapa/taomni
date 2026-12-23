@@ -1,3 +1,4 @@
+import type { SftpPendingUploadRequest } from "../../components/filebrowser/FileBrowser";
 import { useCallback, useEffect, useRef } from "react";
 import { type TerminalLocalPathUploadRequest } from "../../components/terminal/TerminalPanel";
 import { t as tr } from "../../lib/i18n";
@@ -162,7 +163,7 @@ export function useMainTerminalIntegration(context: UseMainTerminalIntegrationCo
   }, [layout.setStatusMessage]);
 
   const queueSidebarUpload = useCallback(
-    (tabId: string, paths: string[], remoteDir: string | null) => {
+    (tabId: string, paths: string[], remoteDir: SftpPendingUploadRequest["remoteDir"]) => {
       const sftpSessionId = `attached-${tabId}`;
       const id = ++layout.sftpUploadRequestSeqRef.current;
       layout.setTerminalSplitActive(false);

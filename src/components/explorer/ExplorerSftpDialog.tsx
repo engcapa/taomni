@@ -1,9 +1,7 @@
 import { Folder, Monitor, Server } from "lucide-react";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { confirmAppDialog } from "../../lib/appDialogs";
 import { useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { useSftpStore } from "../../stores/sftpStore";
 import type { FolderNode } from "../sidebar/sessionTree/model";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -76,39 +74,14 @@ export function ExplorerSftpDialog({ paths, send, onClose, opener }: Props) {
   const { open, tree } = useMemo(() => sftpTargets(tabs, sessions, query), [tabs, sessions, query]);
   const title = label("发送到 SFTP", "Send to SFTP");
 
-  async function choose(target: SftpTarget) {
-    if (pending.current) return;
+  function choose(target: SftpTarget) {
+    if (pending.current || opener?.isConnected === false) return;
     pending.current = true;
-    setError("");
-    const name = target.kind === "open" ? target.tab.title : target.session.name;
-    const address = endpoint(target.kind === "open" ? target.tab.ssh : target.session);
-    const remote = (target.kind === "open" && target.remoteDir) || label("远端主目录", "Remote home folder");
-    const action = target.kind === "open"
-      ? label("打开 SFTP 侧栏并上传", "Open the SFTP sidebar and upload")
-      : label("打开独立 SFTP 窗口并上传", "Open a separate SFTP window and upload");
     try {
-      const ok = await confirmAppDialog({
-        title,
-        message: [
-          label(`${action} ${paths.length} 项？`, `${action} ${paths.length} ${paths.length === 1 ? "item" : "items"}?`),
-          `${name} · ${address}`, remote, ...paths,
-          label("目标目录中的同名文件可能被覆盖。", "Files with matching names may be overwritten."),
-        ].join("\n"),
-        confirmLabel: label("发送", "Send"),
-      });
-      if (!ok || opener?.isConnected === false) return;
-      const current = target.kind === "open"
-        ? useAppStore.getState().tabs.some((tab) => tab.id === target.tab.id && tab.ssh === target.tab.ssh)
-        : useSessionStore.getState().sessions.includes(target.session);
-      if (!current) {
-        setError(label("会话已关闭或已更改，请重新选择。", "Session closed or changed. Select a destination again."));
-        return;
-      }
       send(target, paths);
       onClose();
     } catch (reason) {
       setError(String(reason));
-    } finally {
       pending.current = false;
     }
   }
@@ -118,19 +91,20 @@ export function ExplorerSftpDialog({ paths, send, onClose, opener }: Props) {
       {label("取消", "Cancel")}
     </Button>}>
     <div className="flex flex-col gap-2 text-ui-body">
-      <p className="truncate" title={paths.join("\n")}>
-        {label(`已选 ${paths.length} 项`, `${paths.length} selected`)} · {paths.join(", ")}
+      <p data-testid="explorer-sftp-selection">
+        {label(`已选 ${paths.length} 项，请在 SFTP 中选择目标目录。`,
+          `${paths.length} ${paths.length === 1 ? "item" : "items"} selected. Choose the destination in SFTP.`)}
       </p>
+      <div className="max-h-[12vh] overflow-auto break-all text-ui-small" data-testid="explorer-sftp-paths">
+        {paths.map((path) => <p key={path}>{path}</p>)}
+      </div>
       {error && <p role="alert" className="text-ui-danger">{error}</p>}
       <h3 className="font-semibold">{label("已打开的 SSH 会话", "Open SSH sessions")}</h3>
       <div className="max-h-[20vh] overflow-auto" onKeyDown={navigateTargets}>
         {!open.length && <p>{label("没有可用的 SSH 标签页", "No available SSH tabs")}</p>}
         {open.map((tab) => <Button key={tab.id} variant="ghost" data-testid="explorer-sftp-open"
           data-tab-id={tab.id} className="w-full justify-start gap-2" title={`${tab.title} · ${endpoint(tab.ssh)}`}
-          onClick={() => {
-            const attached = useSftpStore.getState().sessions[`attached-${tab.id}`];
-            void choose({ kind: "open", tab, remoteDir: (attached?.attached && attached.remote.path) || null });
-          }}>
+          onClick={() => choose({ kind: "open", tab, remoteDir: null })}>
           <Monitor aria-hidden className="size-4 shrink-0" />
           <span className="truncate">{tab.title}</span>
           <span className="ml-auto truncate text-ui-small text-[var(--taomni-text-muted)]">{endpoint(tab.ssh)}</span>

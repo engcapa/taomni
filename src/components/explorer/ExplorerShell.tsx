@@ -175,7 +175,7 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
             entriesOverride: search.active ? search.results : undefined,
             filterText: search.active ? "" : search.query, onFilterTextChange: search.setQuery,
             onItemDoubleClick: (entry) => void operations.open(entry),
-            onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId, send ? setUploadPaths : undefined),
+            onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId, send ? setUploadPaths : undefined, send ?? undefined),
             onEmptyContext: () => explorerEmptyMenu(pane?.path ?? initialPath, operations, label, () => void useSftpStore.getState().refreshPane(tabId, "local")),
           }} />
           {previewVisible && !narrow && preferences.previewPosition === "right" && <div className="ex-split" role="separator" aria-orientation="vertical" aria-label={label("调整预览宽度", "Resize preview")} onPointerDown={(event) => resize(event, "preview")} />}
