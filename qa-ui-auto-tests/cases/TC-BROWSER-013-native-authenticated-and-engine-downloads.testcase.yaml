@@ -388,10 +388,39 @@ steps:
     idle_ms: 800
 - fill:
     selector: '[data-testid="browser-address"]'
-    value: ${fixture.browser_site_origin}/login?set=1&next=/downloads
+    value: ${fixture.browser_site_origin}/download-account
 - press:
     selector: '[data-testid="browser-address"]'
     key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Download Account
+- assert_site_requests:
+    path: /download-account
+    method: GET
+    role: origin
+    status: 200
+    count: 1
+    timeout_sec: 10
+- browser_site_click:
+    native_page: /download-account
+    native_target: download-sign-in
+- assert_site_requests:
+    path: /login
+    query_contains: set=1
+    method: GET
+    role: origin
+    status: 302
+    count: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: auth-login
+    path: /login
+    count: 1
+    timeout_sec: 10
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Browser QA Downloads
 - browser_site_click:
     native_page: /downloads
     native_target: auth-download
@@ -697,10 +726,10 @@ verification:
     - 123
     - 129
     - 130
-    - 131
-    - 132
-    - 146
-    - 148
+    - 137
+    - 138
+    - 152
+    - 154
     checkpoints:
     - step: 100
       expectation: A login-redirect download surfaces the download-login-page notice.
@@ -736,37 +765,37 @@ verification:
       expectation: The origin served the POST export once.
     - step: 128
       expectation: No further export request arrived after completion.
-    - step: 133
-      expectation: The authenticated download completed with the authorized fixture bytes and SHA-256.
-    - step: 136
-      expectation: The authenticated download added one completed task (count becomes eight).
-    - step: 137
-      expectation: The completed row for auth-download.bin is present.
     - step: 139
+      expectation: The authenticated download completed with the authorized fixture bytes and SHA-256.
+    - step: 142
+      expectation: The authenticated download added one completed task (count becomes eight).
+    - step: 143
+      expectation: The completed row for auth-download.bin is present.
+    - step: 145
       expectation: The origin saw exactly one authenticated request with a valid session cookie.
-    - step: 140
+    - step: 146
       expectation: The origin served the authenticated download once.
-    - step: 141
-      expectation: No managed replay request followed the authenticated download.
     - step: 147
+      expectation: No managed replay request followed the authenticated download.
+    - step: 153
       expectation: The expired-session download surfaces the download-login-page notice.
-    - step: 151
-      expectation: The expired-session rejection created no additional completed task (count stays eight).
-    - step: 152
-      expectation: The expired-session rejection created no restart-required task at all.
-    - step: 154
-      expectation: The existing auth artifact remained intact after the login-page rejection.
-    - step: 155
-      expectation: No login page or replacement artifact was written for the expired session.
-    - step: 156
-      expectation: The authenticated request count stayed at one.
     - step: 157
-      expectation: The expired-session request sent the stale cookie but was not authenticated.
+      expectation: The expired-session rejection created no additional completed task (count stays eight).
     - step: 158
-      expectation: The expired-session redirect requested the login page once.
-    - step: 159
-      expectation: The origin observed the auth-required redirect once.
+      expectation: The expired-session rejection created no restart-required task at all.
     - step: 160
+      expectation: The existing auth artifact remained intact after the login-page rejection.
+    - step: 161
+      expectation: No login page or replacement artifact was written for the expired session.
+    - step: 162
+      expectation: The authenticated request count stayed at one.
+    - step: 163
+      expectation: The expired-session request sent the stale cookie but was not authenticated.
+    - step: 164
+      expectation: The expired-session redirect requested the login page once.
+    - step: 165
+      expectation: The origin observed the auth-required redirect once.
+    - step: 166
       expectation: No further auth download request followed the rejected expired-session offer.
     results:
     - 100
@@ -786,22 +815,49 @@ verification:
     - 126
     - 127
     - 128
-    - 133
-    - 136
-    - 137
     - 139
-    - 140
-    - 141
+    - 142
+    - 143
+    - 145
+    - 146
     - 147
-    - 151
-    - 152
-    - 154
-    - 155
-    - 156
+    - 153
     - 157
     - 158
-    - 159
     - 160
+    - 161
+    - 162
+    - 163
+    - 164
+    - 165
+    - 166
+  - id: R-original-auth-setup
+    requirement: A real committed first-party fixture page starts the normal cookie-setting 302; a redirect is not itself initial local-origin authorization. The native download is still an original response.
+    actions:
+    - 129
+    - 130
+    - 133
+    - 137
+    checkpoints:
+    - step: 131
+      expectation: The original Download Account document appears in the trusted active tab.
+    - step: 132
+      expectation: The isolated origin independently observes exactly one successful account page GET.
+    - step: 134
+      expectation: The original sign-in GET receives the fixture's real HTTP 302, not a forged session.
+    - step: 135
+      expectation: The same isolated fixture issues exactly one sign-in.
+    - step: 136
+      expectation: The destination downloads document actually appears before the original protected download is clicked.
+    - step: 139
+      expectation: After the original authenticated link and chooser, the selected real file has the fixture bytes.
+    results:
+    - 131
+    - 132
+    - 134
+    - 135
+    - 136
+    - 139
   visual:
   - check: Native download panel, notices and failure hints remain legible in both themes.
     method: manual

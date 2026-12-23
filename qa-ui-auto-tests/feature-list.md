@@ -23104,3 +23104,5 @@ TC-BROWSER-007/013/036/037/052 的原生保存/取消复用原生选择器所有
 TC-MOBILE-022 separately proves the normal desktop settings prerequisite for V-12: confirmed status, invalid/empty versus explicitly zero port, and unchanged disabled listener and opt-ins after Refresh. It has no case dependency and never starts, pairs or sends input to another device. TC-MOBILE-023 independently checks the normal native Settings Start/Refresh/Stop readbacks using only an ephemeral loopback listener; it neither pairs nor requests remote operations.
 
 TC-BROWSER-056 keeps one visible decision control for each live popup request before and after resetting the exact site's rule. Passive local-address denial counts in the browser notification strip never authorize an action or relabel a different target.
+
+TC-BROWSER-013/036 的认证保存必须从已正常提交的受控第一方账号页点击原登录链接，独立验证原始 200、登录 302 和真实目的文档；四类原生抓取、会话 Cookie、单次请求、宿主文件、原生选择器及原本需要的续传断言不变。两例已有 browser_site/reset_db 隔离数据及原适用平台和依赖，不需要新服务或权限。

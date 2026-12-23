@@ -104,6 +104,7 @@ TARGET_RECTS: dict[str, dict[str, tuple[int, int]]] = {
         "script": (16, 242), "form": (16, 286), "external": (276, 66),
         "protocol-direct": (276, 110), "protocol-compound": (276, 154),
     },
+    "/download-account": {"download-sign-in": (16, 66)},
     "/site-choice": {"notification-choice": (16,66)},
     "/credential-navigation": {"credential-link": (16, 66)},
     "/one-time": {"onetime-download": (16, 66)},
@@ -149,6 +150,7 @@ PAGES: dict[str, tuple[str, str, str]] = {
     "/history/step2": ("History Page", "History Step 2", "browser-site-history"),
     "/cookies": ("Cookie Page", "Cookie Page", "browser-site-cookies"),
     "/permissions": ("Permissions Blocked", "Permissions Blocked", "browser-site-permissions"),
+    "/download-account": ("Download Account", "Download Account", "browser-site-download-account"),
     "/downloads": ("Browser QA Downloads", "Browser QA Downloads", "browser-site-downloads"),
     "/one-time": ("One-Time Download", "One-Time Download", "browser-site-onetime"),
     "/export": ("Export Page", "POST Export", "browser-site-export"),
@@ -205,7 +207,7 @@ def _page_rects(page: str) -> dict[str, tuple[int, int]]:
             },
         }[page]
         return {testid: TARGET_RECTS[page][name] for testid, name in mapping.items()}
-    if page in ("/new-window", "/credential-navigation","/site-choice"):
+    if page in ("/new-window", "/credential-navigation","/site-choice", "/download-account"):
         return TARGET_RECTS[page]
     if page == "/one-time":
         return {"browser-site-link-onetime": TARGET_RECTS["/one-time"]["onetime-download"]}
@@ -227,7 +229,7 @@ def _attr(name: str, value: str) -> str:
 
 def native_anchor_id(page: str, target: str) -> str | None:
     """Only static links owned by this fixture expose an OS accessibility ID."""
-    if page not in ("/", "/downloads", "/one-time") and not (
+    if page not in ("/", "/downloads", "/one-time", "/download-account") and not (
         page == "/new-window" and target in {"same", "blank", "external", "protocol-direct", "protocol-compound"}
     ):
         return None
@@ -366,6 +368,13 @@ def simple_page(path: str, nonce: str) -> str:
 def page(path: str, origin: str, nonce: str) -> str:
     """Serve a controlled origin page; unknown paths get the generic page."""
     route = urlsplit(path).path
+    if route == "/download-account":
+        # A real first-party 200 document must predate the unchanged sign-in
+        # redirect. No scripted navigation, injected cookie or external target.
+        link = _anchor("download-sign-in", "/login?set=1&amp;next=/downloads", "Sign in for downloads")
+        return (f'<!doctype html><meta charset="utf-8"><title>Download Account</title>'
+                f'<style>{STYLE}{_rect_css(route)}</style><body data-testid="browser-site-download-account">'
+                f'<h1>Download Account</h1>{link}</body>')
     if route == "/interactions":
         from .browser_interactions import page as interaction_page
         return interaction_page()

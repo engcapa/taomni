@@ -133,10 +133,39 @@ steps:
     timeout_sec: 10
 - fill:
     selector: '[data-testid="browser-address"]'
-    value: ${fixture.browser_site_origin}/login?set=1&next=/downloads
+    value: ${fixture.browser_site_origin}/download-account
 - press:
     selector: '[data-testid="browser-address"]'
     key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Download Account
+- assert_site_requests:
+    path: /download-account
+    method: GET
+    role: origin
+    status: 200
+    count: 1
+    timeout_sec: 10
+- browser_site_click:
+    native_page: /download-account
+    native_target: download-sign-in
+- assert_site_requests:
+    path: /login
+    query_contains: set=1
+    method: GET
+    role: origin
+    status: 302
+    count: 1
+    timeout_sec: 10
+- assert_site_events:
+    event: auth-login
+    path: /login
+    count: 1
+    timeout_sec: 10
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Browser QA Downloads
 - browser_site_click:
     native_page: /downloads
     native_target: auth-download
@@ -188,8 +217,8 @@ verification:
     - 7
     - 15
     - 23
-    - 32
     - 38
+    - 44
     checkpoints:
     - step: 8
       expectation: The original controlled server receives the single native GET before any system save chooser interaction;
@@ -200,17 +229,17 @@ verification:
       expectation: The independent one-time log was consumed exactly once.
     - step: 28
       expectation: The POST source had zero GET replays.
-    - step: 36
-      expectation: The single authenticated request retained the fixture session.
     - step: 42
+      expectation: The single authenticated request retained the fixture session.
+    - step: 48
       expectation: All four completed rows record engine-managed original-response transport.
     results:
     - 8
     - 12
     - 20
     - 28
-    - 36
     - 42
+    - 48
   - id: R1
     ui_standard:
     - UI-DLG-07
@@ -277,29 +306,56 @@ verification:
     requirement: Authenticated GET preserves the browser profile cookie, saves the response without replay, and the four
       completed tasks remain visible.
     actions:
-    - 32
-    - 33
     - 38
+    - 39
+    - 44
     checkpoints:
-    - step: 34
-      expectation: The authenticated artifact matches the fixture bytes.
-    - step: 36
-      expectation: Exactly one authenticated request used the valid profile cookie.
-    - step: 37
-      expectation: The origin served the authenticated download once.
     - step: 40
+      expectation: The authenticated artifact matches the fixture bytes.
+    - step: 42
+      expectation: Exactly one authenticated request used the valid profile cookie.
+    - step: 43
+      expectation: The origin served the authenticated download once.
+    - step: 46
       expectation: Four distinct completed tasks are visible.
-    - step: 41
+    - step: 47
       expectation: No additional offer-created task exists.
-    - step: 44
+    - step: 50
       expectation: No runtime errors.
     results:
+    - 40
+    - 42
+    - 43
+    - 46
+    - 47
+    - 50
+  - id: R-original-auth-setup
+    requirement: A real committed first-party fixture page starts the normal cookie-setting 302; a redirect is not itself initial local-origin authorization. The native download is still an original response.
+    actions:
+    - 30
+    - 31
     - 34
+    - 38
+    checkpoints:
+    - step: 32
+      expectation: The original Download Account document appears in the trusted active tab.
+    - step: 33
+      expectation: The isolated origin independently observes exactly one successful account page GET.
+    - step: 35
+      expectation: The original sign-in GET receives the fixture's real HTTP 302, not a forged session.
+    - step: 36
+      expectation: The same isolated fixture issues exactly one sign-in.
+    - step: 37
+      expectation: The destination downloads document actually appears before the original protected download is clicked.
+    - step: 40
+      expectation: After the original authenticated link and chooser, the selected real file has the fixture bytes.
+    results:
+    - 32
+    - 33
+    - 35
     - 36
     - 37
     - 40
-    - 41
-    - 44
   visual:
   - check: Completed tasks are readable and the original save workflow remains clear.
     method: manual
