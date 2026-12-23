@@ -491,6 +491,7 @@ cases:
 - TC-EXPLORER-022
 - TC-EXPLORER-023
 - TC-EXPLORER-024
+- TC-EXPLORER-025
 - TC-UIC-DLG-explorer-sftp
 - TC-UIC-DLG-explorer-global-search
 - TC-FILE-OPEN-041

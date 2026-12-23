@@ -1,5 +1,9 @@
 {
   "bundle": {
+    "linux": {
+      "deb": { "desktopTemplate": "linux/taomni.desktop.hbs" },
+      "rpm": { "desktopTemplate": "linux/taomni.desktop.hbs" }
+    },
     "fileAssociations": [
       {"ext": ["txt", "text", "log", "ini", "conf", "config", "env", "properties", "gitignore", "gitattributes", "editorconfig", "dockerignore"], "mimeType": "text/plain"},
       {"ext": ["log"], "mimeType": "text/x-log"},

@@ -209,6 +209,19 @@ def setup_open_files(ctx: Any) -> None:
     setup(ctx)
     preview = ctx.values["explorer_previews"]
     source = ctx.values["explorer_source"]
+    if ctx.case_id == "TC-EXPLORER-025":
+        from .taoffice_pdf import document
+        path = preview + "/report.pdf"
+        if ctx.cfg["app"]["mode"] == "native":
+            Path(path).write_bytes(document())
+            ctx.open_files = [str(Path(path))]
+        else:
+            ctx.page.evaluate("""async ({path, bytes}) => {
+              const vfs = await import('/src/stubs/localVfs.ts');
+              await vfs.vfsWriteBytes(path, new Uint8Array(bytes).buffer);
+              localStorage.setItem("taomni.preview.openFiles", JSON.stringify([path]));
+            }""", {"path": path, "bytes": list(document())})
+        return
     name = "打开 100% #1.txt"
     files = [source + "/alpha.txt", source + "/beta.txt", source + "/alpha.txt",
              preview + "/missing.md", preview + "/" + name]

@@ -14,6 +14,11 @@ const extensions = [...new Set([
 
 describe("OS Open With registrations", () => {
   it("advertises the supported families by MIME type on Linux", () => {
+    const { deb, rpm } = JSON.parse(read("tauri.linux.conf.json")).bundle.linux;
+    for (const template of [deb.desktopTemplate, rpm.desktopTemplate]) {
+      expect(read(template)).toContain("Exec={{exec}} %F");
+      expect(read(template)).toContain("MimeType={{mime_type}};");
+    }
     const types: { ext: string[]; mimeType: string }[] = JSON.parse(read("tauri.linux.conf.json")).bundle.fileAssociations;
     expect([...new Set(types.flatMap((type) => type.ext))].sort()).toEqual(extensions);
     expect(extensions.filter((ext) => classifyFile(`example.${ext}`) === "binary")).toEqual([]);

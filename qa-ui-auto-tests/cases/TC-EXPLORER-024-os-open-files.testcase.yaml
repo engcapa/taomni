@@ -1,21 +1,25 @@
 id: TC-EXPLORER-024
 title: Open local files from the OS in the dedicated Explorer
 description: The native driver passes absolute paths to the QA executable. Browser preview seeds the same pending list at the IPC stub. Finder delivery and installed menu registration require separate OS checks.
-covers: [F-EXPLORER-1]
+covers: [F-EXPLORER-1, F-FILEOPEN-1]
 modes: [browser, native]
 native_platforms: [Linux, Windows]
 fixtures: [reset_db, explorer_open_files]
-tags: [explorer, native-boundary, regression]
+tags: [explorer, file-open, native-boundary, regression, crash-regression]
 ui_standard: [UI-LST-01, UI-LST-06]
 timeout_sec: 120
 steps:
 - open: ${cfg.app.base_url}
 - wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-tab-title="打开 100% #1.txt"][aria-selected="true"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="viewer-editor"] .cm-content', contains: OS selection preview}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 3}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="previews"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]${fixture.explorer_previews_match} [data-testid="explorer-file-row"][data-name="打开 100% #1.txt"][aria-selected="true"]'
 - assert_text: {selector: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-preview-text"]', contains: OS selection preview}
-- assert_count: {selector: '[data-testid="explorer-workspace-tab"]', equal: 2}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]', equal: 2}
 - assert_text: {selector: '[data-testid="status-bar-message"]', contains: missing.md}
-- click: '[data-testid="explorer-workspace-tab"]:has-text("source")'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="source"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]${fixture.explorer_source_match} [data-name="alpha.txt"][aria-selected="true"]'
 - assert_visible: '[data-testid="explorer-tab"][data-active="true"] [data-name="beta.txt"][aria-selected="true"]'
 - assert_count: {selector: '[data-testid="explorer-tab"][data-active="true"] [role="option"][aria-selected="true"]', equal: 2}
@@ -29,25 +33,28 @@ verification:
   - id: os-files
     ui_standard: [UI-LST-06]
     requirement: Requests survive startup and a missing file without dispatching to external handlers.
-    actions: [1, 2]
+    actions: [1, 2, 6]
     checkpoints:
-    - {step: 3, expectation: The literal Unicode filename is selected in the last directory.}
-    - {step: 4, expectation: The preview contains the requested file bytes.}
-    - {step: 5, expectation: Only the two directory tabs exist.}
-    - {step: 6, expectation: The missing file is identified.}
-    results: [3, 4, 5, 6]
+    - {step: 3, expectation: Explorer activates the requested file as a document tab.}
+    - {step: 4, expectation: The editor shows the requested bytes without another click.}
+    - {step: 5, expectation: All three distinct existing files open exactly once.}
+    - {step: 7, expectation: The literal Unicode filename is selected in the last directory.}
+    - {step: 8, expectation: The preview contains the requested file bytes.}
+    - {step: 9, expectation: The two parent directories each have one tab.}
+    - {step: 10, expectation: The missing file is identified.}
+    results: [3, 4, 5, 7, 8, 9, 10]
   - id: multi-select
     ui_standard: [UI-LST-01, UI-LST-06]
     requirement: Switching back retains the original selection and clicking replaces it.
-    actions: [7, 11]
+    actions: [11, 15]
     checkpoints:
-    - {step: 8, expectation: The first requested file remains selected.}
-    - {step: 9, expectation: The second file remains selected.}
-    - {step: 10, expectation: Duplicate input does not increase the selection.}
-    - {step: 12, expectation: The new preview shows the original text.}
-    - {step: 13, expectation: A click replaces the prior multi-selection.}
-    - {step: 14, expectation: No renderer errors occurred.}
-    results: [8, 9, 10, 12, 13, 14]
+    - {step: 12, expectation: The first requested file remains selected.}
+    - {step: 13, expectation: The second file remains selected.}
+    - {step: 14, expectation: Duplicate input does not increase the selection.}
+    - {step: 16, expectation: The new preview shows the original text.}
+    - {step: 17, expectation: A click replaces the prior multi-selection.}
+    - {step: 18, expectation: No renderer errors occurred.}
+    results: [12, 13, 14, 16, 17, 18]
   visual:
   - {check: Selected rows and preview, method: automated, reason: The case checks visible selected filenames and preview content before and after switching tabs.}
   native:

@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { revealLocalFiles } from "../../components/filebrowser/useFileReveal";
 import { explorerPathKey, openExplorer } from "../../lib/explorer/openExplorer";
+import { openFile } from "../../lib/openFile";
+import { classifyFile } from "../../lib/openFile/classifyFile";
 import { getLocale } from "../../lib/i18n";
 import { basename, effectiveFileType, joinPath, parentPath, sftpStat } from "../../lib/sftp";
 import { useAppStore } from "../../stores/appStore";
@@ -17,7 +19,7 @@ function reportFailure(path: string) {
 }
 
 /** Keep OS choices inside Explorer even when an extension is set to "system".
- * Calling openFile here could launch another copy of the application. */
+ * Never send an unknown binary back to the OS (which could relaunch us). */
 export async function openOsFiles(paths: string[], signal: AbortSignal) {
   const groups = new Map<string, { directory: string; files: string[] }>();
   const failed: string[] = [];
@@ -58,7 +60,24 @@ export async function openOsFiles(paths: string[], signal: AbortSignal) {
       if (signal.aborted) return;
       await revealLocalFiles(id, targets, signal);
     } catch {
-      failed.push(...(files.length ? files : [directory]));
+      failed.push(directory);
+    }
+    // The directory remains available for navigation. Open supported documents
+    // in Explorer even when preview is collapsed or the parent cannot be listed.
+    for (const path of files) {
+      if (signal.aborted) return;
+      const kind = classifyFile(path);
+      if (kind === "binary") continue;
+      try {
+        await openFile(path, {
+          context: "explorer-os",
+          // A rendered HTML preview belongs to Browser. Keep OS opens local.
+          mode: kind === "html" ? "source" : "taomni",
+          stillCurrent: () => !signal.aborted,
+        });
+      } catch {
+        failed.push(path);
+      }
     }
   }
   if (!signal.aborted && failed.length) reportFailure(failed.join(", "));
