@@ -22994,7 +22994,13 @@ controls:
   - id: browser-app-proxy-port
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
     kind: interactive
+  - id: browser-app-proxy-port-error
+    selector: '[data-testid="app-proxy-port-error"][role="alert"]'
+    kind: display
 -->
+
+全局手动代理端口在输入时只保留草稿。Tab、Enter 或离开输入框后，1–65535 的完整值才经原来的影响检查/同意流程生效；Escape 放弃草稿，越界值不改路由。预览通过 TC-BROWSER-019 验证编辑、重开和取消；原生 TC-BROWSER-006、020、046 另用受控监听器、重启和后台身份确认验证。嵌入式专用代理仍由其原有的保存/取消按钮决定是否提交。
+
 
 TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identity/` 建立 `BrowserContext`、`IdentitySummary`、`BrowserBinding`、`CapabilityState`、`AccessDecision` 契约与目录修订；`browser_identity_list`、`browser_identity_apply`、`browser_identity_activate`、`browser_decision_resolve` 及仅投递目录修订号的 `browser://identity-change` 由 Core 与 browser stub 同步实现。按身份分区的存储骨架位于 `<data>/browser/identities/`，旧 `browser/private` 与 `browser/sites/<generation>` 不迁移、不改写、不删除。P0 不提供身份管理 UI；`TC-BROWSER-023/024/025` 记录空白/旧环境默认身份与目录契约、切换延迟/失败与原窗口保持、决策解析/能力状态及跨窗租约事件边界，三端差异由 native 托管运行与人工检查补充证据，本次未执行。
 

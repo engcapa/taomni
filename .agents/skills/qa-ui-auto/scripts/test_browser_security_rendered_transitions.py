@@ -83,6 +83,29 @@ class RenderedTransitions(unittest.TestCase):
             for action, category in (("wait_for", "history"), ("assert_visible", "cookies"), ("assert_visible", "cache"))
         ])
 
+    def test_global_port_completion_refusal_and_persisted_readback_are_distinct(self):
+        port = '[data-search-id="app-proxy"] input[aria-label="Port"]'
+        listener = "${fixture.browser_site_proxy_app_port}"
+        for number, key, invalid_marker in (("019", "Escape", "aria-invalid"), ("046", "Tab", "role")):
+            with self.subTest(number=number):
+                data = case(number)
+                steps = data["steps"]
+                invalid = steps.index({"fill": {"selector": port, "value": "90000"}})
+                transition = steps.index({"press": {"selector": port, "key": key}}, invalid)
+                self.assertLess(invalid, transition)
+                verification = next(r for r in data["verification"]["requirements"] if "port" in r["id"].lower())
+                checked = [steps[n-1] for n in verification["results"]]
+                self.assertTrue(any(invalid_marker in str(row) for row in checked))
+                self.assertTrue(any(row == {"assert_attribute": {"selector": port, "name": "value", "equals": listener}}
+                                    for row in checked))
+                self.assertTrue(any(row == {"assert_attribute": {"selector": port, "name": "value",
+                                                                  "equals": listener if key == "Escape" else "3128"}}
+                                    for row in steps[transition+1:transition+3]))
+        direct = case("020")["steps"]
+        for i, row in enumerate(direct):
+            if row.get("fill", {}).get("selector") == port:
+                self.assertEqual(direct[i+1], {"press": {"selector": port, "key": "Tab"}})
+
     def test_background_proxy_review_uses_configured_listener_and_proves_cancel_did_not_change_it(self):
         z = case("046")
         steps = z["steps"]

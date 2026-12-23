@@ -16,7 +16,7 @@ steps:
 - click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
 - fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_app_port}'}
-- wait: 0.5
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
 - fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', value: 127.0.0.1}
 - wait: 1.8
 - click: '[data-testid="side-tab-browser"]'
@@ -30,7 +30,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
 - fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_closed_port}'}
-- wait: 1.8
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
 - assert_not_visible: '[data-testid="browser-leave-dialog"]'
 - click: '[data-testid="side-tab-browser"]'
 - assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Probe Page}
@@ -64,7 +64,7 @@ verification:
   - id: V-05-direct
     requirement: Changing the application proxy preserves the direct browser route and does not reload the live site.
     ui_standard: [UI-FRM-04, UI-FBK-04]
-    actions: [3, 5, 7, 9, 11, 13, 15, 16, 20, 21, 23, 26]
+    actions: [3, 5, 7, 9, 10, 11, 13, 15, 16, 20, 21, 23, 24, 26]
     checkpoints:
     - {step: 6, expectation: The fresh mode is direct before any mode selection.}
     - {step: 17, expectation: Periodic requests reach the origin directly.}

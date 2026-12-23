@@ -1,3 +1,4 @@
+import { AppProxyPortField } from "./AppProxyPortField";
 import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
 import { browserAppProxyPreflight } from "../../lib/ipc/browser";
@@ -79,6 +80,9 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   const cfgRef = useRef<AppProxyConfig | null>(cfg);
   cfgRef.current = cfg;
   const committedRef = useRef<AppProxyConfig | null>(value ?? null);
+  // A successful local write rotates the server token even for an unrelated
+  // field. Only replacement authority, not a normal save, invalidates local typing.
+  const [portEpoch, setPortEpoch] = useState(0);
   const pendingPatchRef = useRef<Partial<AppProxyConfig>>({});
   const persistSeq = useRef(0);
   const persistQueue = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -208,6 +212,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       } catch (error) {
         const stale = (error as {detailId?: string})?.detailId === "proxy-preflight-stale" || (String(error).includes("proxy-preflight-stale")||String(error).includes("proxy-editor-stale"));
         if (stale && !embedded) {
+          setPortEpoch(n => n + 1);
           committedRef.current = await getAppProxyConfig().catch(() => committed);
         }
         const message = stale
@@ -554,15 +559,9 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                   value={cfg.host}
                   onChange={(e) => persist({ host: e.target.value })}
                 />
-                <input
-                  type="number"
-                  data-testid={testIdPrefix ? `${testIdPrefix}-port` : undefined}
-                  className="taomni-input h-7 w-24 text-ui-body"
-                  aria-label={t("settings.appProxyPort")}
-                  placeholder={t("settings.appProxyPort")}
-                  value={cfg.port || ""}
-                  onChange={(e) => persist({ port: parseInt(e.target.value, 10) || 0 })}
-                />
+                <AppProxyPortField key={`${embedded}:${value?.editId ?? ""}:${portEpoch}`} embedded={embedded}
+                  port={cfg.port} testId={testIdPrefix ? `${testIdPrefix}-port` : undefined}
+                  persist={(port) => persist({ port })} />
               </div>
               <input
                 type="text"

@@ -1,7 +1,7 @@
 id: TC-BROWSER-046
 title: A global proxy review includes live views in a background regular identity
-description: 'AC-04/08: a direct foreground identity cannot hide the effect of a global settings change on another
-  identity following the application proxy. Cancel preserves the detached view.'
+description: 'AC-04/08: a direct foreground identity cannot hide the effect of a global settings change on another identity
+  following the application proxy. Cancel preserves the detached view.'
 modes:
 - native
 covers:
@@ -20,6 +20,7 @@ fixtures:
 ui_standard:
 - UI-DLG-06
 - UI-FBK-04
+- UI-FRM-04
 timeout_sec: 220
 steps:
 - open: ${cfg.app.base_url}
@@ -41,6 +42,17 @@ steps:
 - assert_not_visible: '[data-search-id="app-proxy"] input[aria-label="Port"]'
 - click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+- fill:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    value: '90000'
+- press:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    key: Tab
+- assert_attribute:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    name: value
+    equals: '3128'
+- assert_visible: '[data-testid="app-proxy-port-error"][role="alert"]'
 - fill:
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
     value: ${fixture.browser_site_proxy_app_port}
@@ -152,29 +164,29 @@ verification:
     - 10
     - 12
     - 14
-    - 16
-    - 17
-    - 18
-    - 19
     - 20
+    - 21
+    - 22
+    - 23
     - 24
-    - 26
-    - 27
+    - 28
     - 30
     - 31
-    - 33
+    - 34
     - 35
-    - 36
-    - 38
-    - 41
+    - 37
+    - 39
+    - 40
     - 42
-    - 44
+    - 45
     - 46
-    - 49
+    - 48
     - 50
     - 53
-    - 56
-    - 58
+    - 54
+    - 57
+    - 60
+    - 62
     checkpoints:
     - step: 4
       expectation: The ordinary main workspace is mounted.
@@ -182,70 +194,100 @@ verification:
       expectation: The second regular identity is available.
     - step: 13
       expectation: The global proxy editor starts disabled; its manual port is not present.
-    - step: 21
-      expectation: Reopening Settings reads the controlled application proxy port back.
-    - step: 22
-      expectation: The re-read host is the isolated fixture, not an external service.
     - step: 25
-      expectation: Only the source identity opts in to the application proxy.
+      expectation: Reopening Settings reads the controlled application proxy port back.
+    - step: 26
+      expectation: The re-read host is the isolated fixture, not an external service.
     - step: 29
+      expectation: Only the source identity opts in to the application proxy.
+    - step: 33
       expectation: The source owns two tabs before detaching only the real loaded page.
-    - step: 32
+    - step: 36
       expectation: The controlled source document committed.
-    - step: 37
+    - step: 41
       expectation: The original identity now has a live independent detached view.
-    - step: 39
-      expectation: Exactly one main-window tab remains after moving the live page.
-    - step: 40
-      expectation: The main window exposes its own identity control.
     - step: 43
-      expectation: The main window has switched to a different, direct identity.
+      expectation: Exactly one main-window tab remains after moving the live page.
+    - step: 44
+      expectation: The main window exposes its own identity control.
     - step: 47
-      expectation: The new foreground identity shows its own direct route before the global edit.
-    - step: 48
-      expectation: The global application proxy still points at the original controlled listener.
+      expectation: The main window has switched to a different, direct identity.
     - step: 51
-      expectation: Changing a global proxy still requests confirmation for the other live view.
+      expectation: The new foreground identity shows its own direct route before the global edit.
     - step: 52
-      expectation: Cancel is focused before any change is persisted.
-    - step: 54
-      expectation: Cancel dismisses the review without a route change.
+      expectation: The global application proxy still points at the original controlled listener.
     - step: 55
-      expectation: Cancelling preserves the original application proxy port.
-    - step: 57
-      expectation: The direct identity remains selected in the main shell.
+      expectation: Changing a global proxy still requests confirmation for the other live view.
+    - step: 56
+      expectation: Cancel is focused before any change is persisted.
+    - step: 58
+      expectation: Cancel dismisses the review without a route change.
     - step: 59
+      expectation: Cancelling preserves the original application proxy port.
+    - step: 61
+      expectation: The direct identity remains selected in the main shell.
+    - step: 63
       expectation: The original detached page remains loaded under its own identity.
-    - step: 60
+    - step: 64
       expectation: No browser application errors appear.
     results:
     - 4
     - 8
     - 13
-    - 21
-    - 22
     - 25
+    - 26
     - 29
-    - 32
-    - 37
-    - 39
-    - 40
+    - 33
+    - 36
+    - 41
     - 43
+    - 44
     - 47
-    - 48
     - 51
     - 52
-    - 54
     - 55
-    - 57
+    - 56
+    - 58
     - 59
-    - 60
+    - 61
+    - 63
+    - 64
+  - id: R-PORT
+    ui_standard:
+    - UI-FRM-04
+    requirement: Out-of-range global ports are rejected on ordinary keyboard completion. Only the complete controlled-listener
+      port survives leaving and reopening Settings; cancellation of a later route review preserves that same value.
+    actions:
+    - 14
+    - 16
+    - 17
+    - 20
+    - 21
+    - 22
+    - 23
+    - 53
+    - 54
+    - 57
+    checkpoints:
+    - step: 18
+      expectation: Tab out of an out-of-range number returns to the unchanged native default port.
+    - step: 19
+      expectation: The application proxy editor exposes an accessible validation error.
+    - step: 25
+      expectation: The exact intended fixture port, not a prefix attached to the default, is read back after reopening.
+    - step: 59
+      expectation: Cancelling the later change leaves that same approved endpoint intact.
+    results:
+    - 18
+    - 19
+    - 25
+    - 59
   visual:
   - check: The review conveys background impact without paths or browsing history; focus starts on Cancel.
     method: manual
     reason: Native accessibility and narrow layouts require a live run.
   native:
-  - check: While the review is open, navigate the detached page. Confirming the stale review must not persist
-      the candidate or send requests over it. Review the new impact before saving.
+  - check: While the review is open, navigate the detached page. Confirming the stale review must not persist the candidate
+      or send requests over it. Review the new impact before saving.
     method: manual
     reason: Concurrent real native windows and a controlled route log are needed; no external route is required.

@@ -661,6 +661,7 @@
 - `[data-testid="app-proxy-enabled"]` — interactive — F-BROWSER-1.browser-app-proxy-enable-row
 - `[data-search-id="app-proxy"] input[aria-label="Proxy host"]` — interactive — F-BROWSER-1.browser-app-proxy-host
 - `[data-search-id="app-proxy"] input[aria-label="Port"]` — interactive — F-BROWSER-1.browser-app-proxy-port
+- `[data-testid="app-proxy-port-error"][role="alert"]` — display — F-BROWSER-1.browser-app-proxy-port-error
 
 ## code-workspace/appearance-and-actions (F25.3)
 

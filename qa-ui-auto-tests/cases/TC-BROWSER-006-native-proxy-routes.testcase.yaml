@@ -158,7 +158,7 @@ steps:
 - fill:
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
     value: ${fixture.browser_site_proxy_app_port}
-- wait: 0.5
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
 - fill:
     selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
     value: 127.0.0.1
