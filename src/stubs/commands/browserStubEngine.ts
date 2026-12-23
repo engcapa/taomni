@@ -56,7 +56,7 @@ interface NavOp {
   navId: number;
   requestedUrl: string;
   finalUrl: string;
-  failCode: "POLICY_DENIED" | "TLS_FAILED" | "UNAVAILABLE" | null;
+  failure: {code: "POLICY_DENIED" | "TLS_FAILED" | "UNAVAILABLE"; detail: string; retryable: boolean} | null;
   kind: "push" | "replace" | "traverse" | "reload";
   historyIndex?: number;
 }
@@ -101,22 +101,32 @@ function navDelayMs(url: string): number {
   return DEFAULT_NAV_MS;
 }
 
-function failReasonFor(url: string, origin: string): NavOp["failCode"] {
+function refusedBeforeLaunch(failure: NavOp["failure"]): boolean {
+  return failure?.detail === "sandbox-launch-host-denied" || failure?.detail === "sandbox-launch-display-unavailable";
+}
+
+function failReasonFor(url: string, origin: string): NavOp["failure"] {
   const sc = scenario();
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return "UNAVAILABLE";
+    return {code:"UNAVAILABLE", detail:"network", retryable:true};
   }
-  if (sc.limitedProcess && parsed.origin===origin && parsed.pathname==="/qa-limited-sandbox") return "POLICY_DENIED";
-  if (parsed.origin==="https://rejected.invalid" && parsed.origin===sc.rejectedTlsOrigin) return "TLS_FAILED";
+  if (sc.limitedProcess && parsed.origin === origin) {
+    // Only these authored preview fixtures simulate startup outcomes; no
+    // native flag, host privilege or real desktop process is changed.
+    if (parsed.pathname === "/qa-limited-sandbox") return {code:"POLICY_DENIED", detail:"sandbox-consent-required", retryable:true};
+    if (parsed.pathname === "/qa-sandbox-host-denied") return {code:"UNAVAILABLE", detail:"sandbox-launch-host-denied", retryable:false};
+    if (parsed.pathname === "/qa-sandbox-no-display") return {code:"UNAVAILABLE", detail:"sandbox-launch-display-unavailable", retryable:false};
+  }
+  if (parsed.origin==="https://rejected.invalid" && parsed.origin===sc.rejectedTlsOrigin) return {code:"TLS_FAILED", detail:"cert-untrusted", retryable:false};
   if (sc.closedPort && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") && parsed.port === String(sc.closedPort)) {
-    return "UNAVAILABLE";
+    return {code:"UNAVAILABLE", detail:"network", retryable:true};
   }
-  if (parsed.origin === origin && (sc.failPaths ?? []).includes(parsed.pathname)) return "UNAVAILABLE";
+  if (parsed.origin === origin && (sc.failPaths ?? []).includes(parsed.pathname)) return {code:"UNAVAILABLE", detail:"network", retryable:true};
   const page = resolveStubPage(url, sc);
-  if (page.kind === "unreachable") return "UNAVAILABLE";
+  if (page.kind === "unreachable") return {code:"UNAVAILABLE", detail:"network", retryable:true};
   return null;
 }
 
@@ -140,7 +150,7 @@ export function startNavigation(
     return;
   }
   const finalUrl = route === "/redirect" ? `${origin}/b` : href;
-  const failCode = failReasonFor(href, origin);
+  const failure = failReasonFor(href, origin);
 
   clearNavTimer(tab.id);
   clearSideTimers(tab.id);
@@ -157,14 +167,14 @@ export function startNavigation(
     navId,
     requestedUrl: href,
     finalUrl,
-    failCode,
+    failure,
     kind: options.kind,
     historyIndex: options.historyIndex,
   });
   bumpRevision(state);
   saveState(state);
   emitTab(state, label, tab);
-  logRequest(href);
+  if (!refusedBeforeLaunch(failure)) logRequest(href);
   if (route === "/slow") browserQa.requests.push({ url: `${origin}/slow`, ts: Date.now() });
   if (validated.url.origin === origin && route === "/slow" && scenario().holdSlowDocumentUntilStop === true) {
     // This preview fixture models an outstanding document, not a slow timer
@@ -186,12 +196,12 @@ function commitNavigation(tabId: string, navId: number): void {
   const { label, tab } = located;
   if (tab.navId !== navId || tab.phase !== "loading") return;
   const sc = scenario();
-  if (op.failCode) {
+  if (op.failure) {
     bumpRevision(state);
     tab.phase = "failed";
-    tab.error = op.failCode==="POLICY_DENIED"?browserError(op.failCode,true,"sandbox-consent-required"):op.failCode==="TLS_FAILED"?browserError(op.failCode,false,"cert-untrusted"):browserError(op.failCode,true,"network");
+    tab.error = browserError(op.failure.code, op.failure.retryable, op.failure.detail);
     tab.pendingUrl = op.requestedUrl;
-    tab.retry = { url: op.requestedUrl, method: "GET", replayable: true };
+    tab.retry = { url: op.requestedUrl, method: "GET", replayable: !refusedBeforeLaunch(op.failure) };
     saveState(state);
     emitTab(state, label, tab);
     browserQa.navigations.push({ url: op.requestedUrl, ts: Date.now(), failed: true } as never);

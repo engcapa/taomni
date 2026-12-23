@@ -477,10 +477,8 @@ impl PlatformDriver {
         // A host can report "enabled" but fatally terminate WebKit during
         // startup. Validate before touching a real profile or acquiring the
         // main-thread registry; never continue on unknown or failed launch.
-        if crate::linux_webkit_launch::qualification()
-            == crate::linux_webkit_launch::Qualification::Unverified
-        {
-            return Err(BrowserError::unavailable("sandbox-launch-unverified"));
+        if let Some(cause) = crate::linux_webkit_launch::launch_refusal() {
+            return Err(BrowserError::unavailable(cause));
         }
         let dispatch = app.clone();
         let main_app = app.clone();

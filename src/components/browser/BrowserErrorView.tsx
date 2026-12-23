@@ -60,7 +60,11 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
   };
 
   const sandboxNeeded=error.detailId==="sandbox-consent-required";
-  const launchUnverified=error.detailId==="sandbox-launch-unverified";
+  const launchCause = error.detailId === "sandbox-launch-host-denied" ? "host-denied"
+    : error.detailId === "sandbox-launch-display-unavailable" ? "display-unavailable" : undefined;
+  const launchUnverified = error.detailId === "sandbox-launch-unverified" || launchCause !== undefined;
+  const launchMessage = launchCause === "host-denied" ? "sandboxLaunchHostDenied"
+    : launchCause === "display-unavailable" ? "sandboxLaunchDisplayUnavailable" : "sandboxLaunchUnverified";
   const sandboxHint=sandboxNeeded?"sandboxLimited":launchUnverified?"sandboxLaunchUnverified":
     error.detailId==="sandbox-required"?"sandboxRequired":null;
   const [sandboxResult,setSandboxResult]=useState<"approved"|"declined"|"failed"|null>(null);
@@ -81,7 +85,7 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
           <strong data-testid="browser-error-code">{browserErrorText(error, t)}</strong>
           <code>({error.code})</code>
         </div>
-        <p className="browser-error-hint" data-testid="browser-error-hint" data-sandbox-state={sandboxHint ?? undefined}>{sandboxHint?t(`browserSettings.security.${sandboxHint}`):browserErrorHint(error, t)}</p>
+        <p className="browser-error-hint" data-testid="browser-error-hint" data-sandbox-state={sandboxHint ?? undefined} data-sandbox-cause={launchCause}>{sandboxHint?t(`browserSettings.security.${launchUnverified ? launchMessage : sandboxHint}`):browserErrorHint(error, t)}</p>
         {sandboxNeeded&&<div data-testid="browser-sandbox-review">
           {onSandbox&&sandboxResult!=="approved"&&tab.retry?.replayable&&<Button disabled={busy} data-testid="browser-sandbox-review-open" onClick={()=>void review()}>{t("browserSettings.security.sandboxReview")}</Button>}
           {sandboxResult&&<p role="status" data-testid="browser-sandbox-result">{t(`browserSettings.security.sandbox-${sandboxResult}`)}</p>}

@@ -41,7 +41,7 @@ from .steps import REGISTRY as STEP_REGISTRY, StepContext, StepError
 from .deadline import BudgetedPage, Deadline, using_deadline
 from .provenance import input_digest, execution_identity, conditions_identity
 from .browser_evidence import BrowserEvidence, traces_ssh_terminal
-from . import browser_tracing
+from . import browser_tracing, linux_launch_failure_receipt
 from . import module_profile
 
 _browser = None
@@ -793,9 +793,8 @@ def _capture_native_failure(session: Any, case_dir: Path) -> dict:
         session.screenshot(shot)
         artifacts["screenshot"] = str(shot)
     with capture("html"):
-        html = case_dir / "failure-native.html"
-        html.write_text(str(session.execute("return document.documentElement.outerHTML")), encoding="utf-8")
-        artifacts["html"] = str(html)
+        html = str(session.execute("return document.documentElement.outerHTML"))
+        linux_launch_failure_receipt.capture_html(case_dir, platform.system(), html, artifacts)
     with capture("console"):
         log = case_dir / "console-failure.json"
         log.write_text(json.dumps(session.console_entries()[-300:], ensure_ascii=False), encoding="utf-8")

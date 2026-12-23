@@ -23,11 +23,12 @@ function failedTab(retry: BrowserTab["retry"], error: BrowserError): BrowserTab 
   };
 }
 
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = "";
+});
+
 describe("BrowserErrorView retry method gating", () => {
-  afterEach(() => {
-    cleanup();
-    document.body.innerHTML = "";
-  });
 
   it("offers retry for a known-GET retry target", () => {
     setLocale("en");
@@ -145,4 +146,23 @@ it("never offers consent, a replay or an external handoff when the protected pro
   fireEvent.click(screen.getByTestId("browser-error-home"));
   expect(onHome).toHaveBeenCalledOnce();
   expect(onRetry).not.toHaveBeenCalled(); expect(onOpenSystem).not.toHaveBeenCalled();expect(onSandbox).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["sandbox-launch-host-denied", "host-denied", /operating system denied/i],
+  ["sandbox-launch-display-unavailable", "display-unavailable", /display session/i],
+] as const)("reports the observed protected startup boundary without offering a way around it: %s", (detailId, cause, message) => {
+  setLocale("en");
+  const retry = vi.fn(), external = vi.fn(), approve = vi.fn(), home = vi.fn();
+  render(<BrowserErrorView tab={failedTab({url:"https://example.test/",method:"GET",replayable:true},
+    {code:"UNAVAILABLE",detailId,retryable:true})}
+    retryAllowed onRetry={retry} onBack={()=>{}} onHome={home} onOpenSystem={external} onSandbox={approve}/>);
+  const hint = screen.getByTestId("browser-error-hint");
+  expect(hint).toHaveAttribute("data-sandbox-state", "sandboxLaunchUnverified");
+  expect(hint).toHaveAttribute("data-sandbox-cause", cause);
+  expect(hint).toHaveTextContent(message);
+  for (const id of ["browser-retry", "browser-sandbox-review", "browser-error-open-system"]) expect(screen.queryByTestId(id)).toBeNull();
+  fireEvent.click(screen.getByTestId("browser-error-home"));
+  expect(home).toHaveBeenCalledOnce();
+  expect(retry).not.toHaveBeenCalled(); expect(external).not.toHaveBeenCalled(); expect(approve).not.toHaveBeenCalled();
 });

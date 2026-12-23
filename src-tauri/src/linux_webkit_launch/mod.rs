@@ -1,7 +1,10 @@
 //! An enabled WebKitGTK context can still abort its process while starting
 //! the sandbox's D-Bus proxy. Isolate the first fixed, offline renderer load
 //! from the desktop. This does not disable or configure a host protection.
+mod diagnostic;
 mod qualification;
+use diagnostic::OfflineStderr;
+use qualification::Assessment;
 pub(crate) use qualification::Qualification;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -9,51 +12,31 @@ use std::time::{Duration, Instant};
 
 pub const HELPER_ARG: &str = "--probe-browser-sandbox-launch";
 const DEADLINE: Duration = Duration::from_secs(7);
-static ONCE: OnceLock<Qualification> = OnceLock::new();
+static ONCE: OnceLock<Assessment> = OnceLock::new();
 
 pub(crate) fn qualification() -> Qualification {
-    *ONCE.get_or_init(|| run_probe().unwrap_or(Qualification::Unverified))
+    assessment().qualification
 }
 
-fn run_probe() -> std::io::Result<Qualification> {
-    use std::os::unix::process::CommandExt;
-    // Fixed executable and argument; never forward a URL, profile, command
-    // or user-supplied parameter. Leave inherited sandbox settings intact.
-    let mut child = Command::new(std::env::current_exe()?)
-        .arg(HELPER_ARG)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()?;
-    let end = Instant::now() + DEADLINE;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                use std::io::Read;
-                use std::os::fd::AsRawFd;
-                let Some(mut pipe) = child.stdout.take() else {
-                    return Ok(Qualification::Unverified);
-                };
-                // Descendant processes may have inherited stdout. Never wait
-                // for unrelated writers once the probe itself has exited.
-                let fd = pipe.as_raw_fd();
-                let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-                if flags < 0
-                    || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0
-                {
-                    return Ok(Qualification::Unverified);
-                }
-                let mut bytes = [0_u8; 96];
-                let n = pipe.read(&mut bytes)?;
-                return Ok(Qualification::from_status(status, &bytes[..n]));
-            }
-            Err(err) => return Err(err),
-            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
-            Ok(None) => break,
-        }
+fn assessment() -> Assessment {
+    *ONCE.get_or_init(|| run_probe().unwrap_or(Assessment::UNKNOWN))
+}
+
+pub(crate) fn launch_refusal() -> Option<&'static str> {
+    assessment().refusal()
+}
+
+fn nonblocking(fd: &impl std::os::fd::AsRawFd) -> bool {
+    let fd = fd.as_raw_fd();
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    flags >= 0 && unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } >= 0
+}
+
+fn stop_probe(child: &mut std::process::Child) {
+    // Do not signal a group unless this unreaped child is still live.
+    if !matches!(child.try_wait(), Ok(None)) {
+        return;
     }
-    // Only this still-owned probe process group, never the application group.
     if let Ok(group) = i32::try_from(child.id()) {
         unsafe {
             libc::kill(-group, libc::SIGKILL);
@@ -61,7 +44,63 @@ fn run_probe() -> std::io::Result<Qualification> {
     }
     let _ = child.kill();
     let _ = child.wait();
-    Ok(Qualification::Unverified)
+}
+
+fn run_probe() -> std::io::Result<Assessment> {
+    use std::os::unix::process::CommandExt;
+    // Fixed executable and argument; never forward a URL, profile, command
+    // or user-supplied parameter. Leave inherited sandbox settings intact.
+    let mut child = Command::new(std::env::current_exe()?)
+        .arg(HELPER_ARG)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()?;
+    let Some(mut errors) = child.stderr.take() else {
+        stop_probe(&mut child);
+        return Ok(Assessment::UNKNOWN);
+    };
+    if !nonblocking(&errors) {
+        stop_probe(&mut child);
+        return Ok(Assessment::UNKNOWN);
+    }
+    let mut observed = OfflineStderr::default();
+    let end = Instant::now() + DEADLINE;
+    loop {
+        observed.drain(&mut errors);
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                use std::io::Read;
+                observed.drain(&mut errors);
+                let Some(mut pipe) = child.stdout.take() else {
+                    return Ok(Assessment::UNKNOWN);
+                };
+                // Descendant processes may have inherited stdout. Never wait
+                // for unrelated writers once the probe itself has exited.
+                if !nonblocking(&pipe) {
+                    return Ok(Assessment::UNKNOWN);
+                }
+                let mut bytes = [0_u8; 96];
+                let n = match pipe.read(&mut bytes) {
+                    Ok(n) => n,
+                    // A remaining descendant may still hold an empty pipe.
+                    // No positive authority can come from a missing marker.
+                    Err(_) => 0,
+                };
+                return Ok(Assessment::from_receipts(
+                    status,
+                    &bytes[..n],
+                    observed.host_denied,
+                ));
+            }
+            Err(err) => return Err(err),
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) => break,
+        }
+    }
+    stop_probe(&mut child);
+    Ok(Assessment::UNKNOWN)
 }
 
 const TITLE: &str = "Taomni isolated renderer check";
@@ -97,7 +136,7 @@ fn inspect() -> i32 {
         libc::setrlimit(libc::RLIMIT_CORE, &no_core);
     }
     if gtk::init().is_err() {
-        return qualification::INVALID;
+        return qualification::NO_DISPLAY;
     }
     let context = webkit2gtk::WebContext::new_ephemeral();
     context.set_sandbox_enabled(true);

@@ -10,6 +10,8 @@ pub(crate) enum Qualification {
 
 pub(super) const FLAG_UNAVAILABLE: i32 = 43;
 pub(super) const INVALID: i32 = 44;
+pub(super) const NO_DISPLAY: i32 = 45;
+const NO_DISPLAY_MARKER: &[u8] = b"taomni-browser-sandbox-v1:no-display\n";
 const RENDERED: &[u8] = b"taomni-browser-sandbox-v1:rendered\n";
 const LIMITED: &[u8] = b"taomni-browser-sandbox-v1:limited\n";
 
@@ -17,6 +19,7 @@ pub(super) fn marker(code: i32) -> Option<&'static [u8]> {
     match code {
         0 => Some(RENDERED),
         FLAG_UNAVAILABLE => Some(LIMITED),
+        NO_DISPLAY => Some(NO_DISPLAY_MARKER),
         _ => None,
     }
 }
@@ -41,10 +44,81 @@ impl Qualification {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Assessment {
+    pub qualification: Qualification,
+    refusal: &'static str,
+}
+
+impl Assessment {
+    pub const UNKNOWN: Self = Self {
+        qualification: Qualification::Unverified,
+        refusal: "sandbox-launch-unverified",
+    };
+
+    pub fn refusal(self) -> Option<&'static str> {
+        (self.qualification == Qualification::Unverified).then_some(self.refusal)
+    }
+
+    pub fn from_receipts(status: ExitStatus, marker: &[u8], host_denied: bool) -> Self {
+        // A diagnostic is negative evidence only. Conflicting positive and
+        // negative reports cannot open either the protected or limited path.
+        if host_denied {
+            return Self {
+                qualification: Qualification::Unverified,
+                refusal: "sandbox-launch-host-denied",
+            };
+        }
+        if status.code() == Some(NO_DISPLAY) && marker == NO_DISPLAY_MARKER {
+            return Self {
+                qualification: Qualification::Unverified,
+                refusal: "sandbox-launch-display-unavailable",
+            };
+        }
+        Self {
+            qualification: Qualification::from_status(status, marker),
+            ..Self::UNKNOWN
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::process::ExitStatusExt;
+    #[test]
+    fn only_matching_negative_receipts_can_explain_but_never_authorize_startup() {
+        let code = |n| ExitStatus::from_raw(n << 8);
+        let display = Assessment::from_receipts(code(NO_DISPLAY), NO_DISPLAY_MARKER, false);
+        assert_eq!(
+            display.refusal(),
+            Some("sandbox-launch-display-unavailable")
+        );
+        assert_eq!(display.qualification.observation(false), None);
+        for (status, marker) in [
+            (0, RENDERED),
+            (FLAG_UNAVAILABLE, LIMITED),
+            (INVALID, b"".as_slice()),
+        ] {
+            let denied = Assessment::from_receipts(code(status), marker, true);
+            assert_eq!(denied.refusal(), Some("sandbox-launch-host-denied"));
+            assert_eq!(denied.qualification.observation(true), None);
+            assert_eq!(denied.qualification.observation(false), None);
+        }
+        assert_eq!(
+            Assessment::from_receipts(code(0), NO_DISPLAY_MARKER, false).refusal(),
+            Some("sandbox-launch-unverified")
+        );
+        assert_eq!(
+            Assessment::from_receipts(code(NO_DISPLAY), LIMITED, false).refusal(),
+            Some("sandbox-launch-unverified")
+        );
+        assert_eq!(
+            Assessment::from_receipts(code(0), RENDERED, false).refusal(),
+            None
+        );
+    }
+
     #[test]
     fn successful_and_consistently_limited_are_separate() {
         assert_eq!(

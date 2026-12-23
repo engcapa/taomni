@@ -85,6 +85,23 @@ describe("browser preview IPC stub", () => {
     resetBrowserStubForTests();
   });
 
+  it.each([
+    ["/qa-sandbox-host-denied", "sandbox-launch-host-denied"],
+    ["/qa-sandbox-no-display", "sandbox-launch-display-unavailable"],
+  ])("does not record a request or a replay when the original preview protects startup: %s", async (path, detailId) => {
+    seedScenario({limitedProcess:true});
+    const mount = await openMain(), tabId = mount.snapshot.group.tabs[0].id;
+    await apply(mount, {type:"navigate", tabId, url:ORIGIN + path});
+    await vi.advanceTimersByTimeAsync(90);
+    const tab = (await snapshot(mount)).group.tabs[0];
+    expect(tab).toMatchObject({phase:"failed", error:{code:"UNAVAILABLE", detailId, retryable:false}, retry:{replayable:false}});
+    expect(browserQa.requests.filter(r => r.url === ORIGIN + path)).toHaveLength(0);
+    await apply(mount, {type:"navigate",tabId,url:ORIGIN+"/a"});
+    await vi.advanceTimersByTimeAsync(90);
+    expect((await snapshot(mount)).group.tabs[0]).toMatchObject({phase:"ready",committedUrl:ORIGIN+"/a"});
+    expect(browserQa.requests.filter(r => r.url === ORIGIN + "/a")).toHaveLength(1);
+  });
+
   it("creates one blank tab on first open and keeps the mount idempotent", async () => {
     const first = await openMain();
     expect(first.snapshot.group.tabs).toHaveLength(1);

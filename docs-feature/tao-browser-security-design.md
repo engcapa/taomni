@@ -533,3 +533,4 @@ TC-BROWSER-042 的隔离 macOS WKWebView 用例区分“摘要收到键”与“
 TASK-P2/P3 的连接方式审阅只显示本次请求的有限模式及原有影响，不显示认证信息。已安装 WK 视图的真实出口更换须走原重建确认；GTK 的完整实时更新仍不得伪造警告。固定 QA39 的实际证据、确认与流量的区别见[托管验收记录](tao-browser-security/hosted-qa-closure.md)，不提升未经实跑的 AC。
 
 - QA51（本地候选）：Windows 普通应用退出/重启在确切的原站点环境等待有界的正常资源释放回执。它不证明 cookie 落盘；TC-BROWSER-010 继续要求真实原站独立验证，AC 状态未提升。详见[分平台证据](tao-browser-security/hosted-qa-closure.md)。
+- QA52（本地候选）：TASK-P2 浏览器保护启动的可用性结果拆分为系统明确拒绝、缺图形会话或原因未证实，三者一律不开站、不提供绕行入口。TC-BROWSER-065 仅扩展预览，TC-BROWSER-066 保留真实原生要求；本地真实 GTK 的缺显示负例不是受保护浏览成功，不提升 AC。见[实测边界](tao-browser-security/hosted-qa-closure.md)。
