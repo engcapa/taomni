@@ -1,4 +1,4 @@
-import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {BrowserSiteInfo} from "./BrowserSiteInfo";
 import {useBrowserStore} from "../../stores/browserStore";
@@ -42,4 +42,51 @@ it.each([false, true])("identifies only the active Core origin's returned privat
   const origin = await screen.findByTestId("browser-site-origin");
   expect(origin).toHaveAttribute("data-origin", info.origin);
   expect(origin).toHaveAttribute("data-private-mode", String(privateMode));
+});
+
+it("retains the inspector through completion of the same committed page, never its stale certificate or rules", async () => {
+  let refreshed!: (value: SiteInfo) => void;
+  read.mockResolvedValueOnce({ ...info, certificate: { ...info.certificate, issuer: "old observation" } })
+    .mockReturnValueOnce(new Promise<SiteInfo>((resolve) => { refreshed = resolve; }));
+  const page = { ...tab, phase: "loading" as const, pendingUrl: tab.committedUrl };
+  const view = render(<BrowserSiteInfo tab={page} />);
+  fireEvent.click(screen.getByTestId("browser-site-info"));
+  expect(await screen.findByText("old observation")).toBeVisible();
+  view.rerender(<BrowserSiteInfo tab={tab} />);
+  expect(screen.getByTestId("browser-site-info")).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByText("old observation")).toBeNull();
+  expect(screen.queryByTestId("browser-site-rules")).toBeNull();
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  refreshed({ ...info, certificate: { ...info.certificate, issuer: "fresh observation" } });
+  expect(await screen.findByText("fresh observation")).toBeVisible();
+  expect(screen.getByTestId("browser-site-origin")).toHaveAttribute("data-origin", info.origin);
+});
+
+it.each(["pending target", "lease", "epoch", "failed page"] as const)(
+  "immediately closes and discards the last site observation when the %s changes", async kind => {
+    read.mockResolvedValue(info);
+    const view = render(<BrowserSiteInfo tab={tab} />);
+    fireEvent.click(screen.getByTestId("browser-site-info"));
+    expect(await screen.findByTestId("browser-site-origin")).toHaveAttribute("data-origin", info.origin);
+    if (kind === "lease" || kind === "epoch") {
+      await act(async () => { useBrowserStore.setState(kind === "lease" ? { leaseId: "lease-b" } : { epoch: 4 }); });
+    } else {
+      view.rerender(<BrowserSiteInfo tab={kind === "pending target" ? {
+        ...tab, phase: "loading", pendingUrl: "https://other.example/"
+      } : { ...tab, phase: "failed" }} />);
+    }
+    expect(screen.getByTestId("browser-site-info")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("browser-site-dialog")).toBeNull();
+    expect(screen.queryByTestId("browser-site-origin")).toBeNull();
+  }
+);
+
+it.each([{ tabId: "another-tab" }, { navId: 9 }])("rejects a mismatched Core record without exposing its site", async mismatch => {
+  read.mockResolvedValue({ ...info, ...mismatch });
+  render(<BrowserSiteInfo tab={tab} />);
+  fireEvent.click(screen.getByTestId("browser-site-info"));
+  expect(await screen.findByTestId("browser-site-retry")).toBeVisible();
+  expect(screen.queryByTestId("browser-site-origin")).toBeNull();
+  expect(screen.queryByTestId("browser-site-rule-revoke")).toBeNull();
+  expect(screen.queryByText(info.origin!)).toBeNull();
 });
