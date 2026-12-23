@@ -46,7 +46,7 @@ _HTML = """<!doctype html>
 
 def _start_target_server():
     lock = threading.Lock()
-    state = {'loaded': 0, 'events': []}
+    state = {'document_gets': 0, 'loaded': 0, 'events': []}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -59,6 +59,9 @@ def _start_target_server():
             self.send_header('Content-Length', str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+            if self.path == '/':
+                with lock:
+                    state['document_gets'] += 1
 
         def do_POST(self):
             length = int(self.headers.get('Content-Length', '0') or '0')
@@ -80,17 +83,32 @@ def _start_target_server():
     return server, lock, state
 
 
+def _snapshot(lock, state):
+    with lock:
+        return {'document_gets': state['document_gets'], 'loaded': state['loaded'], 'events': list(state['events'])}
+
+
+def _target_counts(snapshot):
+    # Fixed counts only; never copy typed text, keys, endpoints or pairing material to a failure receipt.
+    return {'target_document_gets': snapshot['document_gets'],
+            'target_loaded_posts': snapshot['loaded'], 'target_event_posts': len(snapshot['events'])}
+
+
 def _wait_state(lock, state, predicate, message, timeout=15.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        with lock:
-            snapshot = {'loaded': state['loaded'], 'events': list(state['events'])}
+        snapshot = _snapshot(lock, state)
         if predicate(snapshot):
             return snapshot
         time.sleep(0.05)
-    with lock:
-        snapshot = {'loaded': state['loaded'], 'events': list(state['events'])}
-    raise AssertionError(f'{message}: {snapshot!r}')
+    raise AssertionError(f'{message}: {_target_counts(_snapshot(lock, state))}')
+
+
+def _observe_document(lock, state, timeout=15.0):
+    # The original client load callback remains mandatory. An acknowledged open,
+    # a favicon, a document HTTP response or an isolated POST alone is not a pass.
+    return _wait_state(lock, state, lambda s: s['document_gets'] >= 1 and s['loaded'] >= 1,
+                       'Remote browser did not load target URL', timeout)
 
 
 def _focus_main_window(ctx):
@@ -159,7 +177,7 @@ def run(ctx, endpoint, pairing_code):
         assert isinstance(opened.get('persistent_sites'), bool), 'missing native storage capability'
         receipt['browser_storage_capability_reported'] = True
         receipt['persistent_sites'] = opened['persistent_sites']
-        _wait_state(lock, state, lambda s: s['loaded'] >= 1, 'Remote browser did not load target URL')
+        _observe_document(lock, state)
 
         status, _, win_list = mobile_wire.http(endpoint, '/desktop/windows', token, None, origin=endpoint)
         assert status == 200, (status, win_list)
@@ -278,6 +296,7 @@ def run(ctx, endpoint, pairing_code):
     finally:
         server.shutdown()
         server.server_close()
+        receipt.update(_target_counts(_snapshot(lock, state)))
         (report / 'mobile-desktop-remote-receipt.json').write_text(
             json.dumps(receipt, indent=2) + '\n', encoding='utf-8',
         )

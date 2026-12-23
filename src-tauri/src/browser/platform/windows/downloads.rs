@@ -12,8 +12,9 @@ use super::super::super::download::classify::{
 };
 use super::super::super::download::engine;
 use super::super::decide;
+use super::super::windows_observation::{Observations, Stage};
 use super::PlatformInner;
-use super::handlers::take_uri;
+use super::handlers::{record_stage, take_uri};
 use super::view_guard::{current_download_origin, download_origin_valid};
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::DownloadTransport;
@@ -26,6 +27,7 @@ pub(super) fn handle_download_starting(
     tab: &str,
     sender: &ICoreWebView2,
     args: &ICoreWebView2DownloadStartingEventArgs,
+    events: &Observations,
 ) {
     let Ok(operation) = (unsafe { args.DownloadOperation() }) else {
         let _ = unsafe { args.SetCancel(true) };
@@ -35,6 +37,7 @@ pub(super) fn handle_download_starting(
         let _ = unsafe { operation.Cancel() };
         return;
     }
+    record_stage(events, Stage::OriginalDownloadSuppressedOnEntry);
     let Some(origin) = current_download_origin(inner, tab, sender) else {
         return;
     };
@@ -136,6 +139,7 @@ pub(super) fn handle_download_starting(
         engine_transfer_id: Some(id),
         url: facts.url,
     }));
+    record_stage(events, Stage::OriginalDownloadOffered);
 }
 
 pub(super) use engine_ops::{engine_cancel, engine_status};

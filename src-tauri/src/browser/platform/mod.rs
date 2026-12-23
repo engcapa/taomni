@@ -33,6 +33,8 @@ pub(crate) mod navigation;
 pub mod proxy;
 pub mod site;
 #[cfg(any(windows, test))]
+mod windows_observation;
+#[cfg(any(windows, test))]
 mod windows_options;
 
 #[cfg(target_os = "linux")]

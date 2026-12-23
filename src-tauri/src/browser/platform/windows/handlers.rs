@@ -7,6 +7,7 @@
 
 use super::super::decide::{self, NavigationVerdict};
 use super::super::navigation::{SourceDecision, is_invalid_top_level_document};
+use super::super::windows_observation::{Observations, Stage};
 use super::admission;
 use super::downloads;
 use super::state::{self};
@@ -61,6 +62,12 @@ pub(super) fn bool_arg(
     }
 }
 
+pub(super) fn record_stage(observations: &Observations, stage: Stage) {
+    if let Some(ordinal) = observations.next(stage) {
+        log::info!(target: "taomni::qa::browser_events", "original native event: {stage:?} {ordinal}");
+    }
+}
+
 /// Wire navigation, title, history, process, permission, new-window, download
 /// and reserved-subresource handlers onto a freshly created WebView2.
 pub(super) fn attach_handlers(
@@ -69,12 +76,18 @@ pub(super) fn attach_handlers(
     inner: &Arc<PlatformInner>,
     tab: &str,
 ) -> Result<(), BrowserError> {
+    let events = Observations::for_qa(
+        inner
+            .app()
+            .is_some_and(|app| app.config().identifier == crate::QA_APP_ID),
+    );
     let mut token: i64 = 0;
     super::authentication::attach(webview, inner, tab)?;
     let protocol_guard = super::protocol::attach(webview, inner, tab);
 
     // --- Main-frame navigation admission ---------------------------------
     {
+        let events = events.clone();
         let inner = inner.clone();
         let tab = tab.to_string();
         unsafe {
@@ -88,6 +101,7 @@ pub(super) fn attach_handlers(
                             args,
                             protocol_guard,
                         );
+                        record_stage(&events, Stage::TopLevelCallback);
                         Ok(())
                     })),
                     &mut token,
@@ -562,8 +576,9 @@ pub(super) fn attach_handlers(
     // DownloadStarting carries no request/response correlation ID. Do not
     // collect URL/time-matched resource facts as download identity evidence.
 
-    // --- Download interception: classify evidence, capture natively or replay
+    // --- Original native download; never replay an engine response.
     {
+        let events = events.clone();
         let inner = inner.clone();
         let tab = tab.to_string();
         let webview4: ICoreWebView2_4 = webview
@@ -584,7 +599,7 @@ pub(super) fn attach_handlers(
                             }
                             return Ok(());
                         };
-                        downloads::handle_download_starting(&inner, &tab, &sender, &args);
+                        downloads::handle_download_starting(&inner, &tab, &sender, &args, &events);
                         Ok(())
                     })),
                     &mut token,
@@ -665,6 +680,8 @@ pub(super) fn attach_handlers(
                             if let Some(sender) = sender.as_ref() {
                                 let _ = sender.Stop();
                             }
+                        } else {
+                            record_stage(&events, Stage::ResourceDenialApplied);
                         }
                         if let Some(view_epoch) = view_epoch {
                             inner.emit_view(

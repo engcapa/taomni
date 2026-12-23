@@ -1,4 +1,5 @@
 """Offline evidence and one-shot submission only. No mobile service or browser runs."""
+import http.client
 import json
 import unittest
 from unittest.mock import patch
@@ -27,3 +28,38 @@ class MobileOpenReceipt(unittest.TestCase):
                 self.assertEqual(saved, {'last_started_operation': 'open-managed-browser'})
                 for private in (endpoint, token, address):
                     self.assertNotIn(private, str(raised.exception) + json.dumps(saved))
+
+
+class IndependentDocumentReceipt(unittest.TestCase):
+    def test_requires_both_the_real_loopback_target_response_and_the_original_client_load_post(self):
+        server, lock, state = remote._start_target_server()
+        def request(method, path, data=None):
+            client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+            try:
+                client.request(method, path, body=json.dumps(data) if data is not None else None)
+                response = client.getresponse()
+                self.assertEqual(response.status, 200)
+                return response.read()
+            finally:
+                client.close()
+        try:
+            request("GET", "/favicon.ico")
+            request("POST", "/event", {"type": "input", "value": "private-unit-only-marker"})
+            with self.assertRaises(AssertionError) as failure:
+                remote._observe_document(lock, state, timeout=.01)
+            self.assertNotIn("private-unit-only-marker", str(failure.exception))
+            self.assertEqual(remote._target_counts(remote._snapshot(lock, state)),
+                             {"target_document_gets": 0, "target_loaded_posts": 0, "target_event_posts": 1})
+            self.assertIn(b"QA Desktop Remote Target", request("GET", "/"))
+            with self.assertRaisesRegex(AssertionError, "'target_loaded_posts': 0"):
+                remote._observe_document(lock, state, timeout=.01)
+            request("POST", "/loaded", {})
+            self.assertEqual(remote._target_counts(remote._observe_document(lock, state)),
+                             {"target_document_gets": 1, "target_loaded_posts": 1, "target_event_posts": 1})
+            with lock:
+                state["document_gets"] = 0  # A previous load callback alone cannot stand in for the document.
+            with self.assertRaisesRegex(AssertionError, "'target_document_gets': 0"):
+                remote._observe_document(lock, state, timeout=.01)
+        finally:
+            server.shutdown()
+            server.server_close()
