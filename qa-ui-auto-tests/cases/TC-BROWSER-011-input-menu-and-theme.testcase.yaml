@@ -236,6 +236,10 @@ steps:
     selector: '[data-testid="html-source"]'
     contains: R02_CTRLW
     timeout_sec: 8
+- assert_focus_on: '[data-testid="html-source"] [data-testid="viewer-editor-content"]'
+- assert_count:
+    selector: '[data-testid="browser-notice"][data-notice-code="close-cancel-unconfirmed"]'
+    equal: 0
 - press:
     key: Control+w
     macos_key: Meta+w
@@ -246,6 +250,13 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
+- assert_focus_on: '[data-testid="html-source"] [data-testid="viewer-editor-content"]'
+- assert_count:
+    selector: '[data-testid="browser-notice"][data-notice-code="close-cancel-unconfirmed"]'
+    equal: 0
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: R02_CTRLW
 - press:
     key: Control+w
     macos_key: Meta+w
@@ -373,10 +384,10 @@ verification:
     - 92
     - 97
     - 102
-    - 103
     - 105
-    - 109
-    - 111
+    - 107
+    - 114
+    - 116
     checkpoints:
     - step: 85
       expectation: The local HTML tab opens with its preview loaded.
@@ -402,23 +413,23 @@ verification:
       expectation: Cancelling leaves the original fixture bytes unchanged on disk.
     - step: 102
       expectation: The cancelled Ctrl+W keeps the draft text in the source editor.
-    - step: 104
-      expectation: A second Ctrl+W after cancel reopens the close dialog fresh.
     - step: 106
-      expectation: Cancelling from the close dialog keeps the local tab.
-    - step: 107
-      expectation: Cancelling from the close dialog keeps the dirty banner.
+      expectation: A second Ctrl+W after cancel reopens the close dialog fresh.
     - step: 108
-      expectation: Cancelling from the close dialog leaves disk bytes unchanged.
+      expectation: Cancelling from the close dialog keeps the local tab.
+    - step: 109
+      expectation: Cancelling from the close dialog keeps the dirty banner.
     - step: 110
-      expectation: Ctrl+W after cancel reopens the close dialog.
-    - step: 112
-      expectation: Discarding closes the local tab and returns to the remaining web page.
-    - step: 113
-      expectation: No local browser tab remains after discard.
-    - step: 114
-      expectation: Discarding leaves the original fixture bytes unchanged.
+      expectation: Cancelling from the close dialog leaves disk bytes unchanged.
     - step: 115
+      expectation: Ctrl+W after cancel reopens the close dialog.
+    - step: 117
+      expectation: Discarding closes the local tab and returns to the remaining web page.
+    - step: 118
+      expectation: No local browser tab remains after discard.
+    - step: 119
+      expectation: Discarding leaves the original fixture bytes unchanged.
+    - step: 120
       expectation: The dirty close shortcut flow leaves runtime errors empty.
     results:
     - 85
@@ -433,15 +444,15 @@ verification:
     - 100
     - 101
     - 102
-    - 104
     - 106
-    - 107
     - 108
+    - 109
     - 110
-    - 112
-    - 113
-    - 114
     - 115
+    - 117
+    - 118
+    - 119
+    - 120
   - id: R5
     ui_standard:
     - UI-FOC-02
@@ -487,6 +498,41 @@ verification:
     - 70
     - 74
     - 75
+  - id: R-CANCEL-SETTLED
+    requirement: After Escape and visible Cancel, the same dirty editor owns focus, no unconfirmed notice is present,
+      and the next deliberate close opens its own new prompt. No discard or disk write is implied by cancellation.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-10
+    actions:
+    - 92
+    - 97
+    - 105
+    - 107
+    - 114
+    checkpoints:
+    - step: 103
+      expectation: The original editor regains keyboard focus after Escape; its unsaved marker and original disk bytes
+        were already checked.
+    - step: 104
+      expectation: No unconfirmed cancellation warning was rendered for this original close.
+    - step: 111
+      expectation: After the visible Cancel button the original editor owns keyboard focus again, not a stale button
+        or prompt.
+    - step: 112
+      expectation: The second cancellation also settled without an unconfirmed notice.
+    - step: 113
+      expectation: The same unsaved source marker remains present after both cancellations, before a new deliberate
+        close.
+    - step: 115
+      expectation: After both settled cancellations the third deliberate shortcut visibly opens a fresh close decision.
+    results:
+    - 103
+    - 104
+    - 111
+    - 112
+    - 113
+    - 115
   visual:
   - check: Browser chrome, find bar, overflow menu, bookmark dialog and both themes remain legible; 1.5 font-size endpoints, narrow width and
       long-address overflow need visual review.

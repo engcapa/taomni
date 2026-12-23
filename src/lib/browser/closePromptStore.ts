@@ -41,7 +41,7 @@ export interface BrowserClosePromptState {
   intent: BrowserCloseIntent;
   entries: DirtyBrowserDocument[];
   index: number;
-  pending: "save" | "discard" | null;
+  pending: "save" | "discard" | "cancel" | null;
   error: BrowserClosePromptError | null;
   returnFocus: HTMLElement | null;
 }
@@ -165,6 +165,8 @@ export function submitBrowserCloseDecision(decision: "save" | "discard" | "cance
       return;
     }
     useBrowserClosePromptStore.setState({ pending: decision, error: null });
+  } else if (state.intent === "close") {
+    useBrowserClosePromptStore.setState({ pending: "cancel", error: null });
   }
   const resolve = decisionResolve;
   decisionResolve = null;

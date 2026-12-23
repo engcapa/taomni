@@ -9,6 +9,7 @@ import { finishBrowserHandoff } from "./transferHandoff";
  * batch atomically or rejects without mutation (`close.cancel` releases the
  * guard). Transfer preflight lives in `transferCoordinator.ts`.
  */
+import { ownsTabCloseDialog, releaseTabClose } from "./closeCancellation";
 import { documentPathKey } from "../openFile/pathIdentity";
 import { toBrowserError, type LocalDocDecision } from "../ipc/browser";
 import { pushBrowserNotice, useBrowserStore } from "../../stores/browserStore";
@@ -334,6 +335,11 @@ async function runPreparedDocDecisions(
     let decided = false;
     while (!decided) {
       const decision = await waitForDecision();
+      if (decision === "cancel" && ownsTabCloseDialog(ctx, intent)) {
+        // Keep this original dialog pending through the actual close.cancel IPC.
+        // No document validation or write is needed to decline the operation.
+        return { status: "cancelled", decisions, discardIntents: [] };
+      }
       const pending = pendingDiscardMap(discardIntents);
       const check = validatePreparedClose(ctx, entries, index, pending);
       if (check !== "ok") {
@@ -486,6 +492,9 @@ export async function runCloseFlow(coreKind: CoreCloseKind, options: RunCloseOpt
     const promptOperationId = nextOperationId();
     const docOutcome = await runPreparedDocDecisions(ctx, entries, promptOperationId, options.intent);
     if (docOutcome.status !== "decided") {
+      if (docOutcome.status === "cancelled" && ownsTabCloseDialog(ctx, options.intent)) {
+        return { status: await releaseTabClose(ctx) ? "cancelled" : "failed" };
+      }
       await sendCloseCancel(prepared.operationId);
       if (docOutcome.status === "cancelled") return { status: "cancelled" };
       if (docOutcome.status === "unavailable") return { status: "unavailable" };

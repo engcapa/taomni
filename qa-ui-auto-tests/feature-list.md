@@ -23089,3 +23089,5 @@ TC-BROWSER-078 exercises the recovery dialog through a genuinely rejected ordina
 TC-BROWSER-002's R-STOP-HELD verifies the reopened Docs tab is ready and the actual focused address is the new destination. The normal Stop/Reload sequence is paired with a deliberately incomplete original native response; the browser variant checks its own held projection only. A missing request, natural completion or timeout cannot satisfy that observation.
 
 TC-BROWSER-002 preserves the current address draft until Core acknowledges its original navigation. An accepted command clears its busy state; a local validation error retains field focus without showing an IPC failure. Mounted tests separately hold, reject and supersede actual address-field submissions.
+
+TC-BROWSER-011 checks that Escape and the visible Cancel release each ordinary dirty-tab close and restore the source editor before the next independent keyboard close. A missing Core acknowledgement is not success or a discard.
