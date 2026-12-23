@@ -131,3 +131,18 @@ it("a missing sandbox never silently loads, cancellation remains blocked, and on
   fireEvent.click(screen.getByTestId("browser-sandbox-review-open"));const button=await screen.findByTestId("browser-retry");
   expect(retry).not.toHaveBeenCalled();fireEvent.click(button);expect(retry).toHaveBeenCalledOnce();v.unmount();
 });
+
+it("never offers consent, a replay or an external handoff when the protected process failed to start", () => {
+  setLocale("en");
+  const onHome=vi.fn(), onRetry=vi.fn(), onOpenSystem=vi.fn(), onSandbox=vi.fn();
+  render(<BrowserErrorView tab={failedTab({url:"https://example.test/",method:"GET",replayable:true},
+    {code:"UNAVAILABLE",detailId:"sandbox-launch-unverified",retryable:true})}
+    retryAllowed onRetry={onRetry} onBack={()=>{}} onHome={onHome} onOpenSystem={onOpenSystem} onSandbox={onSandbox}/>);
+  expect(screen.getByTestId("browser-error-hint")).toHaveTextContent(/No website was loaded/);
+  expect(screen.queryByTestId("browser-retry")).toBeNull();
+  expect(screen.queryByTestId("browser-sandbox-review")).toBeNull();
+  expect(screen.queryByTestId("browser-error-open-system")).toBeNull();
+  fireEvent.click(screen.getByTestId("browser-error-home"));
+  expect(onHome).toHaveBeenCalledOnce();
+  expect(onRetry).not.toHaveBeenCalled(); expect(onOpenSystem).not.toHaveBeenCalled();expect(onSandbox).not.toHaveBeenCalled();
+});

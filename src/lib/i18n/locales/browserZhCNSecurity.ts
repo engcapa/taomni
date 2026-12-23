@@ -44,6 +44,7 @@ export const securityLabels = {
   "versionGuidance": "请及时更新 WebView2、macOS 系统 WebKit 或发行版的 WebKitGTK。不会因为版本较旧而单独阻止浏览；设置值不能证明信誉服务已联网或操作系统进程已隔离。",
 
   "sandboxLimited": "运行环境报告没有进程沙箱，未加载网页。请在普通身份的主窗审核，或先修复系统环境。",
+  "sandboxLaunchUnverified": "受保护的浏览器进程未能启动，没有加载网站。请在系统管理员修复 WebKitGTK 沙箱环境后重启 Taomni。已保存的本地资料仍可查看。",
   "sandboxRequired": "当前视图需要可确认的进程沙箱。已保存的本地资料仍可查看。",
   "sandboxReview": "审核缺少的隔离防护…",
   "sandbox-approved": "本次上下文已获准。只有手动重试才会打开原地址。",

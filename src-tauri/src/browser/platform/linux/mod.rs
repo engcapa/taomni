@@ -474,6 +474,14 @@ impl PlatformDriver {
                 *slot = Some(app.clone());
             }
         }
+        // A host can report "enabled" but fatally terminate WebKit during
+        // startup. Validate before touching a real profile or acquiring the
+        // main-thread registry; never continue on unknown or failed launch.
+        if crate::linux_webkit_launch::qualification()
+            == crate::linux_webkit_launch::Qualification::Unverified
+        {
+            return Err(BrowserError::unavailable("sandbox-launch-unverified"));
+        }
         let dispatch = app.clone();
         let main_app = app.clone();
         run_on_main(&dispatch, move || ensure_view_main(inner, main_app, spec))?

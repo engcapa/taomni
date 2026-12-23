@@ -23,6 +23,8 @@ mod java_bundles;
 mod java_debug_adapter;
 mod java_test;
 pub mod linux_startup;
+#[cfg(target_os = "linux")]
+pub mod linux_webkit_launch;
 pub mod llm;
 mod local_history;
 mod lsp;

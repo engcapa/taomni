@@ -60,10 +60,13 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
   };
 
   const sandboxNeeded=error.detailId==="sandbox-consent-required";
+  const launchUnverified=error.detailId==="sandbox-launch-unverified";
+  const sandboxHint=sandboxNeeded?"sandboxLimited":launchUnverified?"sandboxLaunchUnverified":
+    error.detailId==="sandbox-required"?"sandboxRequired":null;
   const [sandboxResult,setSandboxResult]=useState<"approved"|"declined"|"failed"|null>(null);
   const review=async()=>{if(!onSandbox||busyRef.current)return;busyRef.current=true;setBusy(true);try{setSandboxResult(await onSandbox()?"approved":"declined")}catch{setSandboxResult("failed")}finally{busyRef.current=false;setBusy(false)}};
   const tls=error.code==="TLS_FAILED";
-  const canRetry = (!sandboxNeeded||sandboxResult==="approved") && retryAllowed && (error.retryable !== false || (tls&&externalRecovery(tab))) && error.code !== "UNSUPPORTED";
+  const canRetry = !launchUnverified && (!sandboxNeeded||sandboxResult==="approved") && retryAllowed && (error.retryable !== false || (tls&&externalRecovery(tab))) && error.code !== "UNSUPPORTED";
   const isProxy = error.code === "PROXY_FAILED";
   const urlText=failedOrigin(tab);
   const open=async()=>{if(!onOpenSystem||busyRef.current)return;busyRef.current=true;setBusy(true);setOpenFailed(false);try{await onOpenSystem()}catch{setOpenFailed(true)}finally{busyRef.current=false;setBusy(false)}};
@@ -78,7 +81,7 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
           <strong data-testid="browser-error-code">{browserErrorText(error, t)}</strong>
           <code>({error.code})</code>
         </div>
-        <p className="browser-error-hint" data-testid="browser-error-hint">{sandboxNeeded||error.detailId==="sandbox-required"?t(`browserSettings.security.${sandboxNeeded?"sandboxLimited":"sandboxRequired"}`):browserErrorHint(error, t)}</p>
+        <p className="browser-error-hint" data-testid="browser-error-hint" data-sandbox-state={sandboxHint ?? undefined}>{sandboxHint?t(`browserSettings.security.${sandboxHint}`):browserErrorHint(error, t)}</p>
         {sandboxNeeded&&<div data-testid="browser-sandbox-review">
           {onSandbox&&sandboxResult!=="approved"&&tab.retry?.replayable&&<Button disabled={busy} data-testid="browser-sandbox-review-open" onClick={()=>void review()}>{t("browserSettings.security.sandboxReview")}</Button>}
           {sandboxResult&&<p role="status" data-testid="browser-sandbox-result">{t(`browserSettings.security.sandbox-${sandboxResult}`)}</p>}
@@ -114,7 +117,7 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
               {t("browser.errorProxyCheck")}
             </Button>
           )}
-          {onOpenSystem && externalRecovery(tab) && (
+          {onOpenSystem && !launchUnverified && externalRecovery(tab) && (
             <Button data-testid="browser-error-open-system" disabled={busy} onClick={()=>void open()}>
               <ExternalLink className="mr-1 size-3.5" aria-hidden="true" />
               {t("browser.errorOpenSystem")}

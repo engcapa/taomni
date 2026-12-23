@@ -517,3 +517,5 @@ macOS 14+ 的独立 WebKit 存储对已认证 HTTP/SOCKS5 出口使用有界的�
 WebView2 在选择已认证出口时同样只接收本地监听地址，不将上游用户信息放入进程参数。创建原生视图时必须成功注册 [BasicAuthenticationRequested](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2basicauthenticationrequestedeventargs)，认证事件须来自当前物理视图、路由代次、本机监听 URI 和独立随机 realm；失败或旧视图不释放令牌，普通网站认证不代填。WebKitGTK 也核对本次监听的随机 realm。旧 WebView2 缺少事件时只拒绝对应已认证操作，不禁用引擎。TC-BROWSER-006 Windows 实机凭据、代理计数与失败路径未执行。
 
 代理上游拒绝认证、连接或握手失败时，本机转发器关闭已选通道，不返回伪装为原站的 502 页面，也不尝试直连。原站**实际**返回的 HTTP 错误（含正文）则仍原样作为该站响应。原生引擎据此可走已有传输失败 → 宿主“检查代理/重试”路径；不同引擎实际显示与焦点仍需 TC-BROWSER-073–076 在目标系统验证。
+
+托管 QA 的 Linux 首航修复（V-13，待固定版本实跑）：仅凭 WebKitGTK 上下文的沙箱偏好不能证明 sandbox 进程能启动。使用有界的独立、固定离线文档启动观察；若启动资格未确认，在交给真实站点或打开资料前阻断，不提供本次例外。TC-BROWSER-077 同时检查独立临时引擎、原业务窗口和真实请求数；保留 TC-BROWSER-066 的自然限制与取消条件。没有放宽主机防护或更新 D6/AC-04 的验收结论。

@@ -79,7 +79,8 @@ impl Proofs {
         let stamp = {
             let mut s = self.lock();
             s.reset(Observed {
-                process_sandbox: Some(ctx.is_sandbox_enabled()),
+                process_sandbox: crate::linux_webkit_launch::qualification()
+                    .observation(ctx.is_sandbox_enabled()),
                 tracking_prevention: Some(manager.is_itp_enabled()),
                 ..Default::default()
             });
