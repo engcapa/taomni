@@ -5281,7 +5281,7 @@
         "assert_regular_store_continuity": {
           "type": "string",
           "enum": ["record", "compare"],
-          "description": "Native TC-BROWSER-010 only: compare reset application identity directory metadata across a clean restart. Linux/Windows additionally check the engine data directory identity without listing its contents. Does not prove a cookie."
+          "description": "Native TC-BROWSER-010 only: compare reset application identity directory metadata across a clean restart. Linux/Windows additionally check the engine data directory identity without listing its contents. On Windows require the original SDK site release before its replacement binds. Does not prove a cookie."
         },
         "assert_html_system_handoff": {
           "type": "string",

@@ -15,6 +15,7 @@ mod private_tests;
 pub(crate) mod projects;
 mod proxy_editor;
 mod proxy_review;
+mod regular_exit;
 pub(crate) mod remote;
 mod routing;
 mod startup;

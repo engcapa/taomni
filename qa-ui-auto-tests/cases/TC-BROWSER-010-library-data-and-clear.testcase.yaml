@@ -650,7 +650,8 @@ verification:
     - 111
   - id: R-STORE-CONTINUITY
     requirement: The same reset regular application identity directory survives a clean confirmed restart. On Linux
-      and Windows the native engine data directory is also unchanged. This independent metadata must accompany real
+      and Windows the native engine data directory is also unchanged. Windows additionally requires the exact original
+      site environment to report normal resource release before the replacement binds. This metadata must accompany real
       before/after origin cookie and session evidence; it never reads a cookie store.
     ui_standard:
     - UI-FBK-04
@@ -668,7 +669,8 @@ verification:
         are observed.
     - step: 108
       expectation: The restarted process uses the same physical ordinary directories; missing, replaced or ambiguous
-        folders cannot pass.
+        folders cannot pass. Windows must also have one normal release from the original regular site engine
+        before the replacement regular binding, never just a clean shell process exit.
     - step: 111
       expectation: Independently, the real origin must now see the persistent cookie only.
     results:

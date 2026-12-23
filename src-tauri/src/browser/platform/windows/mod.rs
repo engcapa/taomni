@@ -35,6 +35,8 @@ mod state;
 use dispatch::{dispatch_app, dispatch_window, window_hwnd, window_hwnd_raw};
 mod site_permissions;
 mod store_binding;
+pub(crate) mod store_release;
+mod store_release_event;
 mod view;
 mod view_guard;
 

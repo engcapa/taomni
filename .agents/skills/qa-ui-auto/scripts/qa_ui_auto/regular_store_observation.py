@@ -101,6 +101,10 @@ def observe(ctx, phase):
             if found[1] is not None: facts["engineDirectory"] = "same" if previous[1]==found[1] else "changed"
             if previous != found:
                 raise StepError("Original regular store directory did not survive the clean restart")
+        if system == "Windows":
+            from .windows_store_exit_observation import observe as observe_exit
+            facts["originalSiteRelease"] = "unverified"
+            facts["originalSiteRelease"] = observe_exit(fc, phase, _stat)
         facts["passed"] = True
     except (OSError, ValueError, TypeError, KeyError):
         raise StepError("Cannot observe the current run's ordinary store directory identity") from None
@@ -108,4 +112,4 @@ def observe(ctx, phase):
         facts.setdefault("passed", False)
         with (Path(ctx.case_dir) / "browser-regular-store-continuity.jsonl").open("a",encoding="ascii") as f:
             f.write(json.dumps(facts)+"\n")
-    return f"ordinary store {phase}: owned directory metadata only"
+    return f"ordinary store {phase}: owned store identity, not website data"

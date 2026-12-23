@@ -53,6 +53,9 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                 let guard = quiet.lock().expect("exit quiescence poisoned").take();
                 tauri::async_runtime::spawn(async move {
                     let _guard = guard;
+                    // Bind to the live site engine while the approved original views still exist.
+                    // An aborted teardown drops and unregisters these passive observations.
+                    let sites = app.state::<AppState>().core.browser.observe_regular_user_exit(&app);
                     if let Err(error) = app.state::<ApplicationRuntime>()
                         .shutdown(&app.state::<AppState>())
                         .await
@@ -73,6 +76,7 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                     }
                     for (s, id) in finalized { let pending = s.exit_finalize_pending_windows(&id); if !pending.is_empty() { tracing::warn!(pending_windows = pending.len(), "Browser final receipts timed out after confirmed teardown"); } }
                     app.state::<AppState>().core.browser.shutdown(&app);
+                    sites.finish(&app).await;
                     crate::webview_recovery::closing_all(&app);
                     app.state::<crate::app_exit::ExitGate>()
                         .allow_platform_exit();

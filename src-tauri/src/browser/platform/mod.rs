@@ -37,6 +37,8 @@ mod windows_observation;
 #[cfg(any(windows, test))]
 mod windows_options;
 #[cfg(any(windows, test))]
+pub(crate) mod windows_release;
+#[cfg(any(windows, test))]
 mod windows_retirement;
 #[cfg(any(windows, test))]
 mod windows_store;

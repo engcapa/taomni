@@ -321,7 +321,7 @@ only the application's one reset regular identity directory before and after nor
 restart. Linux and Windows also compare the physical engine data directory. On macOS
 only the application partition is measured, not a WK website store. The independent
 origin must still verify the expected session/persistent-cookie pair. No cookie data
-or engine files are read; reports contain no paths or IDs.
+or engine files are read; reports contain no paths or IDs. On Windows the case additionally captures the prior offset of its application-owned SDK receipt and requires one normal release for the original site environment before the replacement regular binding. A shell exit, a stale mark or a cookie-file read cannot qualify.
 
 `assert_html_system_handoff: cancelled|confirmed` is restricted to TC-BROWSER-008 with
 `html_system_handoff`. Browser preview requires an actual zero/one original URL projection.

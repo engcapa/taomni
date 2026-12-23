@@ -457,6 +457,15 @@ pub struct Driver {
 
 impl Driver {
     #[cfg(windows)]
+    pub(crate) fn observe_owned_regular_exit(
+        &self,
+        app: &AppHandle,
+    ) -> Result<Option<super::platform::windows::store_release::OwnedStoreRelease>, BrowserError>
+    {
+        self.inner.observe_owned_regular_exit(app)
+    }
+
+    #[cfg(windows)]
     pub(crate) fn answer_popup(
         &self,
         request: String,
