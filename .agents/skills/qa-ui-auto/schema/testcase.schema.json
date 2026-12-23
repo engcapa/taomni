@@ -9,6 +9,19 @@
     "title",
     "steps"
   ],
+  "allOf": [
+    {
+      "if": {
+        "required": ["modes"],
+        "properties": {"modes": {"contains": {"const": "native"}}}
+      },
+      "then": {
+        "properties": {"steps": {"items": {
+          "properties": {"save_download_path": {"required": ["offer_media"]}}
+        }}}
+      }
+    }
+  ],
   "additionalProperties": false,
   "properties": {
     "id": {
@@ -5311,6 +5324,10 @@
                 "choose",
                 "cancel"
               ]
+            },
+            "offer_media": {
+              "description": "Required in native mode: expected media from the current owned browser_site fixture. No free-form source or window caption.",
+              "enum": ["binary", "html-utf8"]
             },
             "path": {
               "type": "string",

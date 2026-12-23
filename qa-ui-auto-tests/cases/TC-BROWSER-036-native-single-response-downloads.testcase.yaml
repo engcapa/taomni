@@ -47,6 +47,7 @@ steps:
     count: 1
     timeout_sec: 10
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/public.bin
 - assert_browser_download:
@@ -72,6 +73,7 @@ steps:
     native_page: /one-time
     native_target: onetime-download
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/onetime.bin
 - assert_browser_download:
@@ -102,6 +104,7 @@ steps:
     native_page: /export
     native_target: post-export
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/post-export.bin
 - assert_browser_download:
@@ -138,6 +141,7 @@ steps:
     native_page: /downloads
     native_target: auth-download
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/auth-download.bin
 - assert_browser_download:

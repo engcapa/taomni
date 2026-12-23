@@ -16,14 +16,14 @@ steps:
 - fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/'}
 - press: {selector: '[data-testid="browser-address"]', key: Enter}
 - browser_site_click: {browser_selector: '[data-testid="browser-site-link-download"]', native_page: /, native_target: download}
-- save_download_path: {action: choose, path: '${fixture.browser_site_download_dir}/risk-cancelled.html'}
+- save_download_path: {offer_media: binary, action: choose, path: '${fixture.browser_site_download_dir}/risk-cancelled.html'}
 - wait_for: '[data-testid="browser-download-risk-dialog"]'
 - assert_text: {selector: '[data-testid="browser-download-risk-dialog"]', contains: risk-cancelled.html}
 - assert_text: {selector: '[data-testid="browser-download-risk-dialog"]', contains: '${fixture.browser_site_origin}'}
 - click: '[data-testid="browser-overwrite-cancel"]'
 - assert_browser_download: {path: '${fixture.browser_site_download_dir}/risk-cancelled.html', absent: true}
 - browser_site_click: {browser_selector: '[data-testid="browser-site-link-download"]', native_page: /, native_target: download}
-- save_download_path: {action: choose, path: '${fixture.browser_site_download_dir}/risk-approved.html'}
+- save_download_path: {offer_media: binary, action: choose, path: '${fixture.browser_site_download_dir}/risk-approved.html'}
 - wait_for: '[data-testid="browser-download-risk-dialog"]'
 - click: '[data-testid="browser-download-risk-allow"]'
 - assert_browser_download: {path: '${fixture.browser_site_download_dir}/risk-approved.html', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}

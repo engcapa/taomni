@@ -45,6 +45,7 @@ steps:
     native_page: /downloads
     native_target: changed
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/changed.bin
 - click: '[data-testid="browser-downloads"]'
@@ -82,6 +83,7 @@ steps:
     native_page: /downloads
     native_target: slow
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/slow.bin
 - click: '[data-testid="browser-downloads"]'
@@ -124,6 +126,7 @@ steps:
     native_page: /downloads
     native_target: slow-changed
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/slow-changed.bin
 - click: '[data-testid="browser-downloads"]'
@@ -201,6 +204,7 @@ steps:
     native_page: /downloads
     native_target: nolength-slow
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/nolength.bin
 - click: '[data-testid="browser-downloads"]'
@@ -230,6 +234,7 @@ steps:
     native_page: /downloads
     native_target: html
 - save_download_path:
+    offer_media: html-utf8
     action: choose
     path: ${fixture.browser_site_download_dir}/download.html
 - wait_for: '[data-testid="browser-download-risk-dialog"]'
@@ -256,6 +261,7 @@ steps:
     native_page: /downloads
     native_target: public-download
 - save_download_path:
+    offer_media: binary
     action: cancel
 - assert_browser_download:
     path: ${fixture.browser_site_download_dir}/public-cancelled.bin
@@ -323,6 +329,7 @@ steps:
     native_page: /one-time
     native_target: onetime-download
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/onetime.bin
 - assert_browser_download:
@@ -353,6 +360,7 @@ steps:
     native_page: /export
     native_target: post-export
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/post-export.bin
 - assert_browser_download:
@@ -388,6 +396,7 @@ steps:
     native_page: /downloads
     native_target: auth-download
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.browser_site_download_dir}/auth-download.bin
 - assert_browser_download:

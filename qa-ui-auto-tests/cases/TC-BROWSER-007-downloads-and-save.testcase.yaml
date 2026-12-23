@@ -41,6 +41,7 @@ steps:
     native_target: download
 - assert_visible: '[data-testid="browser-tab"][data-active="true"]'
 - save_download_path:
+    offer_media: binary
     action: cancel
 - assert_browser_download:
     path: ${fixture.file_open_root}/cancelled-download.bin
@@ -58,6 +59,7 @@ steps:
     native_target: download
 - assert_visible: '[data-testid="browser-tab"][data-active="true"]'
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.file_open_root}/download-qa.bin
 - click: '[data-testid="browser-downloads"]'
@@ -121,6 +123,7 @@ steps:
     native_page: /
     native_target: download
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.file_open_root}/pending-owner-007.html
 - wait_for: '[data-testid="browser-download-risk-dialog"]'

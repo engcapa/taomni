@@ -47,10 +47,21 @@ const main = {sheets:()=>!opened ? [] : config.standalone ? (goTo ? [locationShe
   buttons: config.standalone ? panel.buttons : {whose:()=>{throw new Error('Home is not NSOpenPanel')}},
   textFields:()=>[],comboBoxes:()=>[]};
 const owner = {windows:()=>config.standalone && !opened ? [] : [main],unixId:()=>123};
+// Model the indexed, PID-scoped JXA collections used by the pinned production
+// helper. They are not callable lookups, and no frontmost/name fallback exists.
+const collections = new Set(["windows","uiElements","groups","sheets","buttons","textFields","comboBoxes"]);
+function scoped(node) {
+  return new Proxy(node, {get(target, key) {
+    const value = Reflect.get(target, key);
+    if (!collections.has(key) || typeof value !== "function") return value;
+    return Object.freeze(value().map(scoped));
+  }});
+}
+let frontmost = false;
+Object.defineProperty(owner, "frontmost", {get:()=>()=>frontmost, set:(v)=>{frontmost=v === true;}});
 const events = {processes:{whose:(query)=>{
-  if(query.unixId !== undefined && query.unixId !== 123) throw new Error('unowned PID');
-  if(query.frontmost) return ()=>[owner];
-  return [owner];
+  if(Object.keys(query).length !== 1 || query.unixId !== 123) throw new Error("Unowned process lookup");
+  return [scoped(owner)];
 }},
   keystroke:(key)=>{actions.push(key);if(key==='g')goTo=true;},
   keyCode:(key)=>{actions.push(key);if(key===36){navigated=location===env.QA_PICKER_PATH;goTo=false;}}};

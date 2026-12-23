@@ -105,7 +105,8 @@ def save_path_native(ctx: Any, args: Any) -> str:
         raise StepError("save_download_path: expected {action: choose|cancel, path?}")
     if getattr(ctx, "dry_run", False):
         return "dry-run: save dialog not operated"
-    request: dict[str, Any] = {"kind": "save", "action": args["action"]}
+    from .browser_offer_caption import original_caption
+    request: dict[str, Any] = {"kind": "save", "action": args["action"], "title": original_caption(ctx, args)}
     if args.get("path"):
         request["path"] = args["path"]
     return run(ctx, request)

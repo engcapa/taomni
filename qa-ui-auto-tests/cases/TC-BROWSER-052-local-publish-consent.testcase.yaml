@@ -15,7 +15,7 @@ steps:
 - fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/downloads'}
 - press: {selector: '[data-testid="browser-address"]', key: Enter}
 - browser_site_click: {native_page: /downloads, native_target: slow}
-- save_download_path: {action: choose, path: '${fixture.browser_site_download_dir}/local.bin'}
+- save_download_path: {offer_media: binary, action: choose, path: '${fixture.browser_site_download_dir}/local.bin'}
 - click: '[data-testid="browser-downloads"]'
 - wait_for: '[data-testid="browser-download-pause"]:not([disabled])'
 - click: '[data-testid="browser-download-pause"]'

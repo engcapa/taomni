@@ -335,9 +335,15 @@ dispatches for one URL: browser reads the stub's `window.__taomniExternalOpens`,
 native reads the per-case `$BROWSER` recorder `log`. Browser evidence is a stub
 projection, not an OS dispatch.
 
-`save_download_path: {action: choose|cancel, path?}` answers the Save-as step of
-a browser download offer: browser fills the `text-input-dialog` prompt, native
-operates the real OS save chooser through the same file-dialog helper.
+`save_download_path: {action: choose|cancel, path?, offer_media?}` answers the
+original browser download offer. Browser mode uses the visible Save-as prompt.
+Native cases must declare `offer_media: binary` (the registered original binary
+response) or `html-utf8` (the Linux fixture's HTML attachment including its
+charset). The expected English provenance caption comes from this same case's
+live, owned loopback origin. Authors cannot supply a title, URL, or alternate
+window. The existing OS owner, permitted destination and macOS AppKit sheet
+checks still apply. Finding a chooser is not evidence that a request, file,
+OS marker, or digest check succeeded; declare those original result steps.
 
 `assert_browser_download: {path, sha256, size?, origin_marker?, timeout_sec?}` or
 `{path, absent: true}` checks the browser-mode download projection (stub task
