@@ -21,11 +21,13 @@ c.set_sandbox_enabled(True)
 print('enabled' if c.get_sandbox_enabled() else 'unavailable')
 """
     try:
-        r=subprocess.run(["/usr/bin/python3","-c",probe],capture_output=True,text=True,timeout=12)
+        r=subprocess.run(["/usr/bin/python3","-I","-c",probe],capture_output=True,text=True,timeout=12)
     except (OSError,subprocess.TimeoutExpired) as e:
-        raise FixtureSkip("Cannot qualify the runtime for the limited-sandbox case") from e
-    if r.returncode or r.stdout.strip()!="unavailable":
-        raise FixtureSkip("Sandbox enabled or not measured; do not weaken the host to run this case")
+        raise RuntimeError("Cannot measure the SDK sandbox flag on this execution host") from e
+    if r.returncode or r.stdout.strip() not in ("enabled", "unavailable"):
+        raise RuntimeError("Sandbox flag could not be measured; do not change host settings")
+    if r.stdout.strip() == "enabled":
+        raise FixtureSkip("SDK sandbox flag is enabled; do not weaken the host to run this case")
 
 def teardown(ctx):
     pass

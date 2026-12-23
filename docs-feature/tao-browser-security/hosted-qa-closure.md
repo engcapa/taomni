@@ -124,3 +124,11 @@ QA05 的 Windows TC-BROWSER-062 在普通链接输入后没有出现原始外部
 QA05 Linux TC-BROWSER-008 的原始 1280×800 截图也显示普通外链：实际链接文字在视口第 287–300 像素行，旧默认帧内点击偏低。校准两次 Linux 默认指针，Windows/macOS 的已声明坐标不改，不穿透沙箱、不改点击后的授权和字节断言。
 
 另复核发现：最近的目录检查成功不等于严格覆盖门禁成功。QA15 把鼠标定位到实际可见文字后，“链接路由规则”的原生 disclosure 本身只剩展示层覆盖；全仓门禁实测 62 → 63 项浅覆盖。TC-BROWSER-042 现在还要求拒绝重复保存后，用户在真实 summary 按 Enter 可以关闭，确认控件已闭合、表单实际隐藏，然后继续原来的身份切换和 Markdown 流程。没有放松基线或替换任何原有步骤。
+
+### 原生沙箱两种发行版：实测结果与绑定检查
+
+[QA10 51271519931/1](https://github.com/engcapa/taomni/actions/runs/51271519931/attempts/1)，固定 `37a0254f6faa4bf3016bb41d57119aa65f409006`。Ubuntu 24.04 内核拒绝受保护引擎启动时，TC-BROWSER-077 的独立 GTK 测量、仍存活的原桌面、实际零请求、没有批准/重试/转外部入口全部通过。原有 002/005 要求成功显示网页，因此仍失败；066 的自然受限前置未满足。Ubuntu 22.04 的 005 则真实完成正常重启与恢复，002 在 Back 后仍停在 Page B；077 独立测量约 0.09 秒即返回无法确认，不能代表通过或成功阻断；066 未执行。两台执行机共 8 计划、6 启动，2 过、4 败、2 fixture 跳过。辅助 Linux 22 不能替代默认 Linux 24。
+
+[Jammy 执行 job](https://github.com/engcapa/taomni/actions/runs/51271519931/job/158390210119) 的软件包安装记录中有 GTK 和 Python GI，但没有 WebKit 4.1 typelib；[Noble 执行 job](https://github.com/engcapa/taomni/actions/runs/51271519931/job/158390210137) 记录了这个包。日志缺席本身不等于已查证具体异常。[Ubuntu 的 Jammy amd64 C SDK 依赖](https://packages.ubuntu.com/jammy/libwebkit2gtk-4.1-dev)没有保证安装[单独的 4.1 introspection 数据](https://packages.ubuntu.com/jammy/gir1.2-webkit2-4.1)。QA 原生运行显式安装对应版本的 WebKit/GTK/AT-SPI 绑定，使用隔离模式的系统解释器；引擎成功与 SDK 明确受限还须各自的固定回执。未知、缺绑定、无显示、未渲染或未收回执全部拒绝。066 只有确实测到 SDK 已启用才跳过，不把无法测量误记成该条件。没有修改宿主安全策略、提供覆盖开关，或改变“匹配真实 UI + 独立服务器”的原有要求。
+
+[QA14 综合候选 51274460802/1](https://github.com/engcapa/taomni/actions/runs/51274460802/attempts/1) 在其自身 `30cfea8abf339cadb33281a4b81bd5ec23f5118e` 的已返回原始分片中，三个 browser 宿主各 50/50，合计 150/150、6,606 个原始步骤，309 个经过结果核对的要求。此处不声称原生已通过。[QA12 签名 Mail 51272785772/1](https://github.com/engcapa/taomni/actions/runs/51272785772/attempts/1) 的 Windows 原生独立回执中，TC-BROWSER-012 的 34 步均通过。上述不同 SHA 的结果不相加，不关闭 D6。
