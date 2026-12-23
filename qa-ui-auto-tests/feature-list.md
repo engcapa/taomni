@@ -3963,6 +3963,7 @@ controls:
 - 状态：进度条、速度、ETA、状态徽章
 - 操作：暂停 / 恢复 / 取消 / 重试
 - 暂停事件 `sftp-paused-{id}` 即时反馈
+- TC-SFTP-1023 覆盖 SSH 压缩上传、取消后重试及二进制与文本回读校验。手动清理只移除当前队列已完成、已取消和失败的记录。
 - 文件夹传输：双向 `sftp_upload_dir` / `sftp_download_dir`（预先 dir_size 计算总量，按文件聚合进度）
 - 跨窗口同步：`BroadcastChannel taomni.sftp.sync` 镜像同源窗口的传输队列
 - 入队时记录 `kind: file | dir`，重试路由到正确命令

@@ -145,6 +145,7 @@
           "workspace_drop_import",
           "workspace_file_clipboard",
           "explorer_upload",
+          "compressed_upload",
           "explorer_files",
           "explorer_open_files",
           "file_open_files",
