@@ -253,14 +253,14 @@ export const useSftpStore = create<SftpStoreState>((set, get) => ({
     }
   },
 
-  setSelection: (sessionId, side, selection) => {
+  setSelection: (sessionId, side, selection, revealHiddenSelection) => {
     set((state) => {
       const cur = state.sessions[sessionId];
       if (!cur) return state;
       return {
         sessions: {
           ...state.sessions,
-          [sessionId]: { ...cur, [side]: { ...cur[side], selection } },
+          [sessionId]: { ...cur, [side]: { ...cur[side], selection, revealHiddenSelection } },
         },
       };
     });

@@ -234,6 +234,7 @@ REGISTRY: dict[str, Fixture] = {
     "explorer_global_search": Fixture("explorer_global_search", explorer_global_search.setup, platform_workspace_root.teardown),
     "explorer_upload": Fixture("explorer_upload", explorer_files.setup_upload, explorer_files.teardown),
     "explorer_files": Fixture("explorer_files", explorer_files.setup, explorer_files.teardown),
+    "explorer_open_files": Fixture("explorer_open_files", explorer_files.setup_open_files, explorer_files.teardown),
     "file_open_files": Fixture("file_open_files", file_open_files.setup, file_open_files.teardown),
     "file_open_mail": Fixture("file_open_mail", file_open_files.setup_mail, mail_server.teardown),
     "markdown_native": Fixture("markdown_native", markdown_native.setup, markdown_native.teardown),

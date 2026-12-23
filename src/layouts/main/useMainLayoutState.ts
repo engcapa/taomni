@@ -25,6 +25,7 @@ import { type ConnectQueueEntry, type ControlToolExecutor, type PendingAuth } fr
 import { useTerminalProfiles } from "./useTerminalProfiles";
 import { selectMainLayoutAppState } from "./mainLayoutAppState";
 import { useWorkspaceCommandRegistry } from "./useWorkspaceCommandRegistry";
+import { useOsOpenFiles } from "./useOsOpenFiles";
 import { useExplorerTabRecovery } from "../../lib/explorer/useExplorerTabRecovery";
 import { useViewerRecovery } from "../../lib/openFile/useViewerRecovery";
 import { activeViewerCommands } from "../../lib/openFile/viewerCommands";
@@ -38,6 +39,7 @@ export interface UseMainLayoutStateContext {
 export function useMainLayoutState(context: UseMainLayoutStateContext) {
   useExplorerTabRecovery();
   useViewerRecovery();
+  useOsOpenFiles();
   const { } = context;
   const t = useT();
   const {

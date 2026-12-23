@@ -202,3 +202,22 @@ def setup_search_native(ctx: Any) -> None:
 def teardown(ctx: Any) -> None:
     # Keep native bytes + original manifest with the run; browser dies with context.
     platform_workspace_root.teardown(ctx)
+
+
+def setup_open_files(ctx: Any) -> None:
+    """Deliver a single launcher batch at the OS or browser IPC boundary."""
+    setup(ctx)
+    preview = ctx.values["explorer_previews"]
+    source = ctx.values["explorer_source"]
+    name = "打开 100% #1.txt"
+    files = [source + "/alpha.txt", source + "/beta.txt", source + "/alpha.txt",
+             preview + "/missing.md", preview + "/" + name]
+    if ctx.cfg["app"]["mode"] == "native":
+        Path(files[-1]).write_text("OS selection preview", encoding="utf-8")
+        ctx.open_files = [str(Path(path)) for path in files]
+    else:
+        ctx.page.evaluate("""async paths => {
+          const vfs = await import('/src/stubs/localVfs.ts');
+          await vfs.vfsWriteText(paths.at(-1), "OS selection preview");
+          localStorage.setItem("taomni.preview.openFiles", JSON.stringify(paths));
+        }""", files)

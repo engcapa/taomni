@@ -52,7 +52,7 @@ export function openExplorer(path?: string, options: OpenExplorerOptions = {}): 
   const previous = opening.get("explorer") ?? Promise.resolve();
   const result = previous.catch(() => undefined).then(async () => {
     migrateLegacyTabs();
-    const target = path?.trim() || await sftpLocalHome();
+    const target = path?.trim() ? path : await sftpLocalHome();
     const key = await canonicalKey(target);
     const currentPath = (id: string, initial: string) => useSftpStore.getState().sessions[id]?.local.path || initial;
     if (!options.forceNew) {

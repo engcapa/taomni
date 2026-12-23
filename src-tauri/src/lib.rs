@@ -181,6 +181,7 @@ pub fn run() {
         webview_recovery::terminated(webview.app_handle(), webview.label(), "renderer-exited");
     });
     builder
+        .manage(runtime::open_files::OpenFiles::startup())
         .manage(app_exit::ExitGate::default())
         .manage(webview_recovery::Recovery::default())
         // Auto-update: unconditional (unlike the debug-only log plugin below).
@@ -294,6 +295,10 @@ pub fn run() {
         .build(context)
         .expect("error while running tauri application")
         .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { ref urls } = event {
+                runtime::open_files::opened(app_handle, urls);
+            }
             if let tauri::RunEvent::ExitRequested { code, ref api, .. } = event {
                 runtime::shutdown::handle_exit_requested(app_handle, code, api);
             }

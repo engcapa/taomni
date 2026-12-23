@@ -146,6 +146,7 @@
           "workspace_file_clipboard",
           "explorer_upload",
           "explorer_files",
+          "explorer_open_files",
           "file_open_files",
           "markdown_quality",
           "markdown_drawio",

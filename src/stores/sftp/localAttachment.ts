@@ -17,7 +17,7 @@ export function createLocalAttachment(set: StoreApi<SftpStoreState>["setState"],
       const before = get().sessions[id] ?? freshSession(id);
       set((state) => ({ sessions: { ...state.sessions, [id]: { ...before, attaching: true } } }));
       const promise = Promise.resolve().then(async () => {
-        let path = initialPath?.trim() ?? "";
+        let path = initialPath?.trim() ? initialPath : "";
         let homeError: string | null = null;
         if (!path) {
           try { path = await sftpLocalHome(); } catch (error) { homeError = errorMessage(error); }

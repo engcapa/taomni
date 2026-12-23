@@ -78,7 +78,18 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
     if (!pane) return;
     if (pane.showHidden !== preferences.showHidden) useSftpStore.getState().toggleHidden(tabId, "local");
   }, [tabId, pane?.showHidden, preferences.showHidden]);
-  const visible = useMemo(() => search.active ? search.results : pane?.entries.filter((entry) => (preferences.showHidden || !entry.isHidden) && entry.name.toLowerCase().includes(search.query.trim().toLowerCase())) ?? [], [pane?.entries, preferences.showHidden, search.active, search.results, search.query]);
+  // An explicitly revealed hidden file stays visible only while selected.
+  // Leave the user's global visibility preference and unrelated files alone.
+  const revealHidden = !preferences.showHidden && pane?.revealHiddenSelection;
+  const revealed = revealHidden ? pane.selection : undefined;
+  const visible = useMemo(() => {
+    if (search.active) return search.results;
+    const needle = search.query.trim().toLowerCase();
+    const hidden = new Set(revealed);
+    return pane?.entries.filter((entry) =>
+      (preferences.showHidden || !entry.isHidden || hidden.has(entry.path))
+      && entry.name.toLowerCase().includes(needle)) ?? [];
+  }, [pane?.entries, preferences.showHidden, search.active, search.results, search.query, revealed]);
   const selected = useMemo(() => {
     const paths = new Set(pane?.selection ?? []);
     return visible.filter((entry) => paths.has(entry.path));
@@ -172,7 +183,7 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
           <LocalFileBrowserPanel tabId={tabId} initialPath={initialPath} explorer={{
             renderView: ExplorerFileList,
             sortState: { key: preferences.sortKey, dir: preferences.sortDir, onChange: (sortKey, sortDir) => setExplorerPreferences({ sortKey, sortDir }) },
-            entriesOverride: search.active ? search.results : undefined,
+            entriesOverride: search.active || revealHidden ? visible : undefined,
             filterText: search.active ? "" : search.query, onFilterTextChange: search.setQuery,
             onItemDoubleClick: (entry) => void operations.open(entry),
             onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId, send ? setUploadPaths : undefined, send ?? undefined),

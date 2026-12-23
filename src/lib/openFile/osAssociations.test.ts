@@ -1,4 +1,5 @@
 // @vitest-environment node
+// @ts-expect-error Node builtins are available only to Vitest, outside the desktop DOM types.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { classifyFile, editableFileExtensions } from "./classifyFile";
