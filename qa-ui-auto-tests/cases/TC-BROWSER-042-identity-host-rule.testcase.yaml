@@ -75,11 +75,21 @@ steps:
 - assert_text:
     selector: '[data-testid="markdown-editor"]'
     contains: Live table
+- assert_visible: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+- click: '[data-testid="markdown-editor"] a[href="https://example.test"]'
 - wait_for: '[data-testid="browser-workspace"]'
 - assert_text:
     selector: '[data-testid="browser-identity"]'
     contains: Work Rules
 - assert_visible: '[data-testid="browser-tab"][data-active="true"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('example.test')
+    expect_truthy: true
+    timeout_sec: 10
+- assert_system_open:
+    url: https://example.test/
+    log: ${fixture.browser_site_system_log}
+    count: 0
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -107,6 +117,7 @@ verification:
     - 25
     - 26
     - 28
+    - 32
     checkpoints:
     - step: 9
       expectation: The new regular identity is selected.
@@ -119,12 +130,18 @@ verification:
     - step: 20
       expectation: Default is active before the external Markdown link.
     - step: 30
-      expectation: The destination has an active tab.
-    - step: 32
-      expectation: The real Markdown entry switches to the saved Work identity.
-    - step: 33
-      expectation: The destination has an active tab.
+      expectation: The source Markdown document is visibly open.
+    - step: 31
+      expectation: The real table link to the exact routed host is visible before clicking.
     - step: 34
+      expectation: Opening the real Markdown link selects the saved Work identity.
+    - step: 35
+      expectation: The destination has an active tab.
+    - step: 36
+      expectation: The address field belongs to the requested example.test site.
+    - step: 37
+      expectation: No system-browser handoff occurred instead of the identity route.
+    - step: 38
       expectation: No runtime errors occurred.
     results:
     - 9
@@ -133,9 +150,12 @@ verification:
     - 18
     - 20
     - 30
-    - 32
-    - 33
+    - 31
     - 34
+    - 35
+    - 36
+    - 37
+    - 38
   visual:
   - check: The selected identity remains visible in the toolbar; the picker can be operated with the keyboard.
     method: manual

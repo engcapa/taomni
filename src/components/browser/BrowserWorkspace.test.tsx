@@ -183,6 +183,48 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     await u.keyboard("{Escape}");expect(screen.queryByTestId("browser-manage-review")).toBeNull();expect(screen.getByTestId("browser-identity-dialog")).toBeVisible();expect(disable).toHaveFocus();
   });
 
+  it("opens an asynchronously prepared destructive review with Cancel enabled and keeps its parent intact", async () => {
+    const {host} = renderWorkspace(); await ready(host);
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("browser-identity"));
+    await u.type(screen.getByTestId("browser-identity-name"), "Pending review");
+    await u.click(screen.getByTestId("browser-identity-create"));
+    const option = await screen.findByTestId("browser-identity-option");
+    await u.click(screen.getByTestId("browser-identity-management").querySelector("summary")!);
+    const id = useBrowserStore.getState().identityDirectory!.identities.find(x => x.name === "Pending review")!.id;
+    await u.selectOptions(screen.getByTestId("browser-manage-target"), id);
+    const ipc = await import("../../lib/ipc/browserIdentity");
+    const original = ipc.browserIdentityImpact;
+    let resolve!: () => void;
+    const gate = new Promise<void>(done => { resolve = done; });
+    const impact = vi.spyOn(ipc, "browserIdentityImpact").mockImplementationOnce(async (...args) => {
+      await gate; return original(...args);
+    });
+    try {
+      const disable = screen.getByTestId("browser-manage-disable");
+      await u.click(disable);
+      expect(disable).toBeDisabled();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(impact).toHaveBeenCalledExactlyOnceWith(id, "disable");
+      await act(async () => { resolve(); await gate; });
+      const review = await screen.findByRole("alertdialog");
+      const cancel = within(review).getByTestId("browser-manage-cancel");
+      expect(cancel).toBeEnabled(); expect(cancel).toHaveFocus();
+      await u.keyboard("{Shift>}{Tab}{/Shift}");
+      expect(within(review).getByTestId("browser-manage-confirm")).toHaveFocus();
+      await u.keyboard("{Tab}"); expect(cancel).toHaveFocus();
+      await u.keyboard("{Escape}");
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(screen.getByTestId("browser-identity-dialog")).toBeVisible();
+      expect(disable).toHaveFocus(); expect(option).toBeEnabled();
+      await u.click(disable);
+      const second = await screen.findByRole("alertdialog");
+      expect(within(second).getByTestId("browser-manage-cancel")).toHaveFocus();
+      await u.click(within(second).getByTestId("browser-manage-cancel"));
+      expect(disable).toHaveFocus(); expect(option).toBeEnabled();
+    } finally { impact.mockRestore(); }
+  });
+
   it("creates an identity from the toolbar and switches back to the same original tab group", async () => {
     const {host}=renderWorkspace();
     await ready(host);

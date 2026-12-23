@@ -20,3 +20,12 @@ GitHub 的实际 selection 产物与本地规划逐项一致：15 个分片，32
 - [Linux 原生构建](https://github.com/engcapa/taomni/actions/runs/51205577067/job/158160262503)被仓库自己的 Rust 格式门禁阻断：57 个非 vendor workspace 包中有 19 个文件不符合格式。相同命令在原 SHA 本地报告完全相同的文件。修复只使用标准 rustfmt，并将格式化后超过 800 行的三个浏览器测试模块按职责拆分；34 个原测试函数体逐个保持相同。`vendor/` 和格式阈值不改。
 - [Linux 移动依赖契约](https://github.com/engcapa/taomni/actions/runs/51205577067/job/158160263181)停在 Vitest，并非 Rust 用例执行结果：飞书适配器的自定义代理面板把父表单草稿交给异步持久化队列，快速切换模式后丢失主机编辑。本地复现原断言 6 过 / 1 败。由父表单同步持有编辑，仍只在显式保存时提交；增加快速切换和不同字段同时编辑的回归。TC-MOBILE-004 的原有 43 个步骤保留，新增真入口切换、保存、重开和适配器不联网的断言。该单独的受影响保护用例不计入上述首轮 84 个。
 - 其他分片、修复后的原生运行及最终固定 SHA 均需各自回执；不将截图、静态检查或一次通过标记为任一 AC 的整体通过。D6 的原生能力限制仍见[实现状态](implementation-status.md)。
+
+### 后续取证及修复（截至 00:35 UTC）
+
+- 首轮 Windows/browser 的 50 项也全部实际执行，45 过、5 败；失败 ID 与 Linux/browser 完全相同。这些是两套独立主机回执。
+- [macOS 原生构建](https://github.com/engcapa/taomni/actions/runs/51205577067/job/158160262863)实际编译报 E0609：WKWebView 的路由状态已由 lease 表示，读取旧的 `configured` 字段无法编译。就绪现在要求持有 lease 且没有被阻断；显式直连也需要 lease。macOS 单测验证未配置、显式直连、开始阻断、撤销 lease 四个边界；不可在 Linux 上声称运行过此 macOS 单测。
+- [macOS/browser](https://github.com/engcapa/taomni/actions/runs/51205577067/job/158160265665)及[macOS 签名 Mail 构建前置](https://github.com/engcapa/taomni/actions/runs/51205577067/job/158160407283)均未获分配 runner，GitHub 注释证实是 hosted macOS ARM64 容量限制。不能把取消算成 case 执行。后续选择该 workflow 已支持的 macOS 15 Intel，仍要求实际 WKWebView/浏览器回执，并记录架构差别。
+- 修正 TC-BROWSER-037/038/039 中由 chooser 和独立观察器引用的全部下载位置，来自已声明的 `browser_site` 每用例独有目录。取消后的不存在性、原件和编号副本以及大小、SHA 均保留。Browser runner 判读公开投影，只有支持的 native runner 才能证明实际落盘。
+- TC-BROWSER-042 新增对源 Markdown 中真实链接的可见性和点击；保留规范化主机、拒绝重复、活动身份与标签断言，并确认地址和未打开系统浏览器。身份停用/删除的影响审查现以单次状态变更挂载可操作的取消按钮，不会在异步准备期间将焦点交给禁用按钮；提交仍要求最新修订和影响令牌。
+- [Linux 修复回归 51208908938/1](https://github.com/engcapa/taomni/actions/runs/51208908938/attempts/1)固定 `5defada0f7954ef96713e98bf021f91cc806c76c`，选 4 个相关 ID（5 个适用条目）。TC-MOBILE-004 的 browser 真实回执在第 51 步失败：输入控件的当前 value 已是预期的 `qa-adapter-route.invalid`，但用例读取的是该 input 元素的文本节点。两处均改为各平台已实现的精确实时 value 断言；保持保存前与重开后的相同预期值，未缩小范围。原始失败不算通过。

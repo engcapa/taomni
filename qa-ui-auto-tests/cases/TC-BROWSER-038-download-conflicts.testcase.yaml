@@ -15,15 +15,15 @@ steps:
 - fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/'}
 - press: {selector: '[data-testid="browser-address"]', key: Enter}
 - browser_site_click: {browser_selector: '[data-testid="browser-site-link-download"]', native_page: /, native_target: download}
-- save_download_path: {action: choose, path: '${fixture.file_open_root}/report.bin'}
-- assert_browser_download: {path: '${fixture.file_open_root}/report.bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
+- save_download_path: {action: choose, path: '${fixture.browser_site_download_dir}/report.bin'}
+- assert_browser_download: {path: '${fixture.browser_site_download_dir}/report.bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
 - browser_site_click: {browser_selector: '[data-testid="browser-site-link-download"]', native_page: /, native_target: download}
-- save_download_path: {action: choose, path: '${fixture.file_open_root}/report.bin'}
+- save_download_path: {action: choose, path: '${fixture.browser_site_download_dir}/report.bin'}
 - wait_for: '[data-testid="browser-overwrite-dialog"]'
 - assert_text: {selector: '[data-testid="browser-overwrite-dialog"]', contains: report.bin}
 - click: '[data-testid="browser-keep-both"]'
-- assert_browser_download: {path: '${fixture.file_open_root}/report (2).bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
-- assert_browser_download: {path: '${fixture.file_open_root}/report.bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
+- assert_browser_download: {path: '${fixture.browser_site_download_dir}/report (2).bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
+- assert_browser_download: {path: '${fixture.browser_site_download_dir}/report.bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
 - click: '[data-testid="browser-downloads"]'
 - assert_count: {selector: '[data-testid="browser-download-task"][data-state="completed"]', equal: 2}
 - assert_no_runtime_errors: null

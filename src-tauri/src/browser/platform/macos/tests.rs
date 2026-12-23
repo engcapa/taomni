@@ -61,3 +61,26 @@ fn proxy_route_leases_credentials_only_on_supported_systems_and_rejects_unknown_
         );
     }
 }
+
+#[test]
+fn navigation_readiness_requires_a_current_unblocked_route_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = PlatformDriver::new(ProfilePaths::isolated(dir.path()));
+    let inner = &driver.inner;
+    assert!(!inner.route_configured());
+
+    // Exercise the readiness boundary independently of this Mac's PAC/system settings.
+    // A direct lease has no endpoint but is explicitly configured.
+    let route = ResolvedEgress::direct(EgressMode::None);
+    let plan = crate::browser::platform::native_proxy::plan(&route).unwrap();
+    inner.route.lock().unwrap().lease = Some(Lease::prepare(plan, &route).unwrap());
+    assert!(inner.route_configured());
+    assert!(!inner.route_is_proxy());
+
+    // Blocking starts before the old listener or store finishes retiring.
+    inner.blocked.store(true, Ordering::SeqCst);
+    assert!(!inner.route_configured());
+    driver.block_network().unwrap();
+    assert!(inner.route.lock().unwrap().lease.is_none());
+    assert!(!inner.route_configured());
+}

@@ -117,7 +117,7 @@ steps:
 - select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: none}
 - select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: app}
 - select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: custom}
-- assert_text_equals: {selector: '[data-testid="feishu-custom-route-host"]', equals: qa-adapter-route.invalid}
+- assert_attribute: {selector: '[data-testid="feishu-custom-route-host"]', name: value, equals: qa-adapter-route.invalid}
 - select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: none}
 - click: '[data-testid="feishu-save"]'
 - wait_for: '[data-testid="feishu-saved"]'
@@ -127,7 +127,7 @@ steps:
 - wait_for: '[data-testid="feishu-settings"]'
 - assert_items: {selector: '[data-testid="feishu-proxy-mode"] option:checked', attribute: value, equals: [none]}
 - select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: custom}
-- assert_text_equals: {selector: '[data-testid="feishu-custom-route-host"]', equals: qa-adapter-route.invalid}
+- assert_attribute: {selector: '[data-testid="feishu-custom-route-host"]', name: value, equals: qa-adapter-route.invalid}
 - assert_text: {selector: '[data-testid="feishu-status"]', contains: Stopped}
 - assert_no_runtime_errors: null
 verification:

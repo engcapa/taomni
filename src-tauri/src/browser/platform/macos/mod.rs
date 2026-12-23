@@ -129,7 +129,7 @@ impl PlatformInner {
     pub(super) fn route_configured(&self) -> bool {
         self.route
             .lock()
-            .map(|route| route.configured)
+            .map(|route| route.lease.is_some() && !self.is_blocked())
             .unwrap_or(false)
     }
 

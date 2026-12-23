@@ -15,7 +15,7 @@ steps:
 - fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/'}
 - press: {selector: '[data-testid="browser-address"]', key: Enter}
 - browser_site_click: {browser_selector: '[data-testid="browser-site-link-download"]', native_page: /, native_target: download}
-- save_download_path: {action: choose, path: '${fixture.file_open_root}/route.bin'}
+- save_download_path: {action: choose, path: '${fixture.browser_site_download_dir}/route.bin'}
 - click: '[data-testid="browser-downloads"]'
 - click: '[data-testid="browser-download-pause"]'
 - wait_for: '[data-testid="browser-download-task"][data-state="paused"]'
@@ -35,7 +35,7 @@ steps:
 - click: '[data-testid="browser-download-resume"]'
 - click: '[data-testid="browser-download-route-allow"]'
 - wait_for: {selector: '[data-testid="browser-download-task"][data-state="completed"]', timeout_sec: 35}
-- assert_browser_download: {path: '${fixture.file_open_root}/route.bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
+- assert_browser_download: {path: '${fixture.browser_site_download_dir}/route.bin', size: '${fixture.browser_site_download_size}', sha256: '${fixture.browser_site_download_sha256}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
