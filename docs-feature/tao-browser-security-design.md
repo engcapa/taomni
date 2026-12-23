@@ -523,3 +523,7 @@ WebView2 在选择已认证出口时同样只接收本地监听地址，不将�
 ### QA48：普通历史操作的回执边界
 
 TC-BROWSER-002 的 Back/Forward 只在原平台客户端受理后回报“已请求”；文档提交仍须观察原生页，不能自动重放或放宽地址准入。QA39 的固定版本完整结果及 QA48 候选说明见[托管验收记录](tao-browser-security/hosted-qa-closure.md)。未据此提升 AC 状态。
+
+### QA49：路由规则披露快捷键的验收方式
+
+TC-BROWSER-042 的隔离 macOS WKWebView 用例区分“摘要收到键”与“原规则控件确实收起或展开”，同时核对原规则数量和焦点。它不能代替 macOS 硬件按键验证，也不改变规则或身份安全策略。详见[托管验收记录](tao-browser-security/hosted-qa-closure.md)。

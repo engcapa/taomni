@@ -20,6 +20,7 @@ fixtures:
 ui_standard:
 - UI-DLG-06
 - UI-FBK-04
+- UI-INP-06
 timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}
@@ -59,6 +60,21 @@ steps:
     key: Enter
 - wait_for: '[data-testid="browser-route-rules"]:not([open]) > summary'
 - assert_not_visible: '[data-testid="browser-route-pattern"]'
+- assert_focus_on: '[data-testid="browser-route-rules"] > summary'
+- press:
+    selector: '[data-testid="browser-route-rules"] > summary'
+    key: Space
+- wait_for: '[data-testid="browser-route-rules"][open] [data-testid="browser-route-pattern"]'
+- assert_visible: '[data-testid="browser-route-pattern"]'
+- assert_count:
+    selector: '[data-testid="browser-route-row"]'
+    equal: 1
+- press:
+    selector: '[data-testid="browser-route-rules"] > summary'
+    key: Space
+- wait_for: '[data-testid="browser-route-rules"]:not([open]) > summary'
+- assert_not_visible: '[data-testid="browser-route-pattern"]'
+- assert_focus_on: '[data-testid="browser-route-rules"] > summary'
 - click: '[data-testid="browser-identity-option"][data-identity-name="Default"]'
 - assert_text:
     selector: '[data-testid="browser-identity"]'
@@ -119,13 +135,13 @@ verification:
     - 15
     - 17
     - 18
-    - 24
-    - 26
-    - 29
-    - 30
-    - 31
     - 33
-    - 37
+    - 35
+    - 38
+    - 39
+    - 40
+    - 42
+    - 46
     checkpoints:
     - step: 23
       expectation: Enter on the native disclosure closes it and the saved rule editor is no longer visible.
@@ -139,21 +155,21 @@ verification:
       expectation: Duplicate canonical input produces an actionable error.
     - step: 20
       expectation: Exactly one rule remains after the rejected save.
-    - step: 25
+    - step: 34
       expectation: Default is active before the external Markdown link.
-    - step: 35
+    - step: 44
       expectation: The source Markdown document is visibly open.
-    - step: 36
+    - step: 45
       expectation: The real table link to the exact routed host is visible before clicking.
-    - step: 39
+    - step: 48
       expectation: Opening the real Markdown link selects the saved Work identity.
-    - step: 40
+    - step: 49
       expectation: The destination has an active tab.
-    - step: 41
+    - step: 50
       expectation: The address field belongs to the requested example.test site.
-    - step: 42
+    - step: 51
       expectation: No system-browser handoff occurred instead of the identity route.
-    - step: 43
+    - step: 52
       expectation: No runtime errors occurred.
     results:
     - 23
@@ -162,14 +178,54 @@ verification:
     - 16
     - 19
     - 20
+    - 34
+    - 44
+    - 45
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+  - id: R-DISCLOSURE-KEYS
+    requirement: The original focused route summary supports Enter and Space; showing and hiding the same rule form
+      never saves, duplicates or removes the rule.
+    ui_standard:
+    - UI-INP-06
+    - UI-FBK-04
+    actions:
+    - 11
+    - 21
     - 25
-    - 35
-    - 36
-    - 39
-    - 40
-    - 41
-    - 42
-    - 43
+    - 29
+    checkpoints:
+    - step: 22
+      expectation: The original Enter collapsed the details element.
+    - step: 23
+      expectation: The rule field is no longer visible.
+    - step: 24
+      expectation: The original summary still owns focus after Enter.
+    - step: 26
+      expectation: Space reopened the original route disclosure.
+    - step: 27
+      expectation: The real rule field is visible again.
+    - step: 28
+      expectation: Exactly one previously saved rule remains.
+    - step: 30
+      expectation: A second Space collapsed the same disclosure.
+    - step: 31
+      expectation: The field is hidden again.
+    - step: 32
+      expectation: Focus remains on the original summary.
+    results:
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
   visual:
   - check: The selected identity remains visible in the toolbar; the picker can be operated with the keyboard.
     method: manual

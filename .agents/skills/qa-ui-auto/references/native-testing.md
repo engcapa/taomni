@@ -201,3 +201,16 @@ module, shared crates, lockfiles and packaging inputs with the checkout. Its
 receipt preserves `sourceSha` for the module and records `restoreCoreSourceSha`
 for the core. Run these cases in their own invocation. Hosted and release
 evidence uses the workflow's matching-source signed packages.
+
+
+#### Browser identity route disclosure (WKWebView bridge)
+
+TC-BROWSER-042 uses the real, focused `details > summary` in the open browser
+identity dialog. Constructed Enter activates that summary once on key-down;
+Space activates it on matching key-up. The QA bridge applies the native HTML
+default only to this original disclosure after its event was not consumed,
+with focus retained and no shortcut or IME composition. The product's own
+`<details>` implements the toggle. Neither a synthetic change to `open` nor a
+click on another selector, system window, or guest page can satisfy this
+case. This is packaged WKWebView shell evidence, not physical macOS keyboard
+evidence.
