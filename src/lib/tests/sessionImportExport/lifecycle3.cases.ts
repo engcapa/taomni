@@ -5,6 +5,13 @@ import { session } from "./harness";
 export function registersessionImportExportLifecycle3Cases() {
 
   describe("MobaXterm session import/export", () => {
+    it.each([
+      ["", false], ["%", false], ["%0", false], ["%invalid", false], ["%-1", true],
+    ] as const)("only enables explicit SSH compression for bookmark suffix %s", (suffix, expected) => {
+      const result = parseMobaXtermSessions(`[Bookmarks]\nServer=#109#0%host%22%user%%0${suffix}#`);
+      expect(JSON.parse(result.sessions[0].options_json).compression).toBe(expected);
+    });
+
     it("imports SSH sessions from nested bookmark folders", () => {
       const sshBasic = [
         "0",

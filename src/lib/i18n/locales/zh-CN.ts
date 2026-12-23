@@ -1598,7 +1598,7 @@ export const zhCN: DeepPartial<typeof en> = {
     chmodEntriesLabel: "{count} 项",
     transferTitle: "传输",
     transferClear: "清理",
-    transferClearTitle: "清理已完成",
+    transferClearTitle: "清理已完成、已取消和失败的传输",
     transferEmptyText: "暂无活动或最近的传输。",
     transferPause: "暂停",
     transferConnecting: "正在连接",
