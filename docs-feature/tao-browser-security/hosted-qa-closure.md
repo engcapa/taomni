@@ -49,3 +49,11 @@ GitHub 的实际 selection 产物与本地规划逐项一致：15 个分片，32
 第二轮同一固定 SHA 的 macOS Intel/browser 收到全部 51 项真实回执：49 通过，2 失败。TC-BROWSER-039 第 20 步与 Linux/Windows 相同；三平台 browser 合计 149 过、4 败，均非性能忽略项。另一个是仅 macOS 出现的 TC-BROWSER-068 第 11 步：Playwright trace 记录从 1540×880 调整至 640×360 后即读取紧凑标志，得到上一帧的 false；同一失败的 640×360 截图与随附 HTML 显示键位未操作，真实按钮已是 `data-compact="true"`，且标签已消失。用例在缩小、恢复后分别等待按钮真实布局状态，再独立验证精确属性、名称、点击面积、键盘切换及焦点恢复，保留原有全部 27 步和 V-14 的检查；不使用固定延时。此变更是用例同步修复，不代表新的固定 SHA 已实际通过。
 
 [三个宿主上的出口相关定向复验 51213810007/1](https://github.com/engcapa/taomni/actions/runs/51213810007/attempts/1) 绑定 `52975437ccb033c5ab1aa605c3168613db23fa3e`，计划 6 个 ID × 3 个 browser 宿主；这份定向计划不代替任何原生验收。
+
+### 原生 Linux 首个真实分片
+
+[QA01 原生前置回归，51208908938/1](https://github.com/engcapa/taomni/actions/runs/51208908938/attempts/1) 已终态失败。修正后的 Linux 运行时构建成功，签名 Mail 包已实际安装、启用；4 个适用原生用例全部进入 UI，但 0 通过：TC-BROWSER-012 第 12 步找不到 Quick Connect、TC-MOBILE-004 第 51 步用文本节点读取输入框（后续版本已改用真实值）、TC-BROWSER-033 第 12 步与 TC-MOBILE-021 第 13 步的同一真实移动服务请求超时。
+
+- **签名 Mail：**复核失败 DOM 和产品设置，Home 侧栏已打开，隔离资料默认关闭可选 Quick Connect 工具栏。原用例未执行“视图 → Quick Connect 工具栏”这个动作。新用例先验证初始隐藏，再用现有菜单动词执行一次：Linux/Windows 走可见渲染器菜单，macOS 通过真正的 AppKit NSMenu。随后真正输入本轮服务资料，原来的安装、启用、连接、收信、选中邮件、不自动打开链接等步骤均保留；不通过写 localStorage 或直接调用连接处理器构造结果。
+- **移动远控：**两条真实回执均完成授权配对、能力查询和屏幕捕获默认拒绝；随后未收到认证的“打开受控浏览器”结果，进程仍在且诊断 UI 也未及时响应。没有放开权限、改为系统浏览器、降低断言或延长网络超时。QA 专用应用记录固定阶段名，不记录网址、设备、配对数据或凭据；受控请求只提交一次，超时绝不重开。这是为后续实跑定位的诊断，不是已修复或已通过的声明。
+- [QA04 出口定向](https://github.com/engcapa/taomni/actions/runs/51213810007/attempts/1) 在三平台均为 6/6、合计 18/18；[QA05 macOS 布局定向](https://github.com/engcapa/taomni/actions/runs/51214352875/attempts/1) 为 1/1。均核对正式摘要、固定版本及完整行为步骤。[QA05 全量候选](https://github.com/engcapa/taomni/actions/runs/51215661703/attempts/1) 的正式 selection 与 85 个登记 ID、329 个适用条目、181 个声明不适用逐项一致；实际进行中的分片不算通过。

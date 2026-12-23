@@ -1,4 +1,4 @@
-use crate::mobile::Core;
+use crate::{browser::service::RemoteOpenStage as Stage, mobile::Core};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use tauri::Manager;
@@ -85,6 +85,7 @@ pub async fn open_browser(core: &Core, raw_url: &str) -> Result<BrowserOpenResul
         .clone()
         .try_acquire_owned()
         .map_err(|_| "desktop_browser_busy".to_string())?;
+    Stage::ActorRequested.record(app);
     let state = core.state();
     let rt = &state.core.browser;
     rt.sync_generation();
@@ -92,6 +93,7 @@ pub async fn open_browser(core: &Core, raw_url: &str) -> Result<BrowserOpenResul
     let service = rt
         .remote_actor(existing.is_none())
         .map_err(|_| "desktop_browser_unavailable".to_string())?;
+    Stage::ActorReady.record(app);
     let prev_seq = state
         .legacy
         .mobile
@@ -120,6 +122,7 @@ pub async fn open_browser(core: &Core, raw_url: &str) -> Result<BrowserOpenResul
         .on_navigation(move |target| inert_host(target, dev.as_ref()));
         #[cfg(not(target_os = "linux"))]
         let builder = builder.center();
+        Stage::BuildingInertHost.record(app);
         let w = builder
             .build()
             .map_err(|_| "desktop_browser_open_failed".to_string())?;
@@ -152,22 +155,26 @@ pub async fn open_browser(core: &Core, raw_url: &str) -> Result<BrowserOpenResul
         });
         w
     };
+    Stage::InertHostReady.record(app);
     // Ordinary Core route, native navigation validation, site permissions and
     // download/popup defaults run inside a separately owned physical actor.
     let a = app.clone();
     let w = window.clone();
     let url = parsed.to_string();
-    let persistent_sites =
-        tauri::async_runtime::spawn_blocking(move || service.remote_navigate(&a, &w, &url))
-            .await
-            .map_err(|_| "desktop_browser_open_failed".to_string())?
-            .map_err(|_| "desktop_browser_isolation_or_navigation_unavailable".to_string())?;
+    let persistent_sites = tauri::async_runtime::spawn_blocking(move || {
+        Stage::WorkerStarted.record(&a);
+        service.remote_navigate(&a, &w, &url)
+    })
+    .await
+    .map_err(|_| "desktop_browser_open_failed".to_string())?
+    .map_err(|_| "desktop_browser_isolation_or_navigation_unavailable".to_string())?;
     let title = if persistent_sites {
         "Dedicated remote browser · 独立远控浏览器"
     } else {
         "Remote browser · Persistent login unavailable · 无法保留登录"
     }
     .to_string();
+    Stage::FocusingHost.record(app);
     let _ = window.set_title(&title);
     let _ = window.unminimize();
     let _ = window.show();
@@ -178,6 +185,7 @@ pub async fn open_browser(core: &Core, raw_url: &str) -> Result<BrowserOpenResul
         .desktop
         .wait_browser_loaded(prev_seq, std::time::Duration::from_millis(1200))
         .await;
+    Stage::ReturningResult.record(app);
     Ok(BrowserOpenResult {
         ok: true,
         url: parsed.to_string(),

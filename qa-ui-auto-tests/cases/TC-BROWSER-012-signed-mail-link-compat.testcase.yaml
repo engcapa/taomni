@@ -41,6 +41,8 @@ steps:
 - click: '[data-testid="module-action-enable-mail"]'
 - wait_for: '[data-testid="module-action-disable-mail"]'
 - click: '[data-testid="nav-mode-home"]'
+- assert_not_visible: '[data-testid="qc-input"]'
+- activate_app_menu: {submenu: view, item: toggle-quick-connect, macos_action: toggle-quick-connect}
 - wait_for: '[data-testid="qc-input"]'
 - fill:
     selector: '[data-testid="qc-input"]'
@@ -80,18 +82,19 @@ verification:
   - id: R1
     ui_standard: [UI-MNU-01, UI-FOC-02]
     requirement: Loading and selecting a signed Mail message that contains an https link shows the reader text without opening a browser tab or the built-in browser surface.
-    actions: [3, 5, 7, 9, 13, 14, 17, 18, 21]
+    actions: [3, 5, 7, 9, 13, 15, 16, 19, 20, 23]
     checkpoints:
     - {step: 8, expectation: 'The signed Mail module offline install completes with a trusted package.'}
     - {step: 10, expectation: 'Enabling Mail exposes its disable action.'}
-    - {step: 15, expectation: 'The connected signed Mail account renders its client tab.'}
-    - {step: 16, expectation: 'The controlled mail server message list matches the fixture.'}
-    - {step: 19, expectation: 'The delivered message containing the link appears in the list.'}
-    - {step: 20, expectation: 'No browser tab exists before selecting the message.'}
-    - {step: 23, expectation: 'The reader shows the message text with the destination URL.'}
-    - {step: 24, expectation: 'Selecting the message does not create a browser tab.'}
-    - {step: 25, expectation: 'The built-in browser surface stays closed while reading mail.'}
-    results: [8, 10, 15, 16, 19, 20, 23, 24, 25]
+    - {step: 12, expectation: The isolated profile starts with the optional Quick Connect toolbar hidden; Home alone does not expose it.}
+    - {step: 17, expectation: 'The connected signed Mail account renders its client tab.'}
+    - {step: 18, expectation: 'The controlled mail server message list matches the fixture.'}
+    - {step: 21, expectation: 'The delivered message containing the link appears in the list.'}
+    - {step: 22, expectation: 'No browser tab exists before selecting the message.'}
+    - {step: 25, expectation: 'The reader shows the message text with the destination URL.'}
+    - {step: 26, expectation: 'Selecting the message does not create a browser tab.'}
+    - {step: 27, expectation: 'The built-in browser surface stays closed while reading mail.'}
+    results: [8, 10, 12, 17, 18, 21, 22, 25, 26, 27]
   visual:
   - check: Signed Mail reader and link appearance remain legible in both themes.
     method: manual

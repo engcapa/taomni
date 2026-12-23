@@ -74,7 +74,9 @@ impl BrowserService {
             return Err(BrowserError::stale_owner("remote-window"));
         }
         let validated = crate::browser::policy::validate_web_url(url)?;
+        RemoteOpenStage::MeasuringHost.record(app);
         let (width, height) = remote_size(w)?;
+        RemoteOpenStage::AcquiringApplicationDatabase.record(app);
         let state = app.state::<crate::AppState>();
         let db = state
             .core
@@ -83,6 +85,7 @@ impl BrowserService {
             .map_err(|_| BrowserError::storage("db-unavailable"))?;
         // The bound shell is inert. Neither the remote client nor the website ever
         // receives the mount, a desktop confirmation ticket, or general browser IPC.
+        RemoteOpenStage::MountingIsolatedActor.record(app);
         let mount = self.browser_open(
             Some(app),
             &db,
@@ -93,6 +96,7 @@ impl BrowserService {
             None,
             None,
         )?;
+        RemoteOpenStage::ActorMounted.record(app);
         if !mount.caps.isolated {
             return Err(BrowserError::unavailable("remote-isolation-unavailable"));
         }
@@ -108,6 +112,7 @@ impl BrowserService {
             height,
         };
         let ts = crate::browser::store::now_ms();
+        RemoteOpenStage::ApplyingLayout.record(app);
         let layout = self.apply_action(
             Some(app),
             &db,
@@ -126,6 +131,7 @@ impl BrowserService {
         if !layout.accepted {
             return Err(BrowserError::stale_owner("remote-layout"));
         }
+        RemoteOpenStage::NavigatingControlledContent.record(app);
         let response = self.apply_action(
             Some(app),
             &db,
@@ -143,6 +149,7 @@ impl BrowserService {
         if !response.accepted {
             return Err(BrowserError::stale_owner("remote-navigation"));
         }
+        RemoteOpenStage::CoreAcceptedNavigation.record(app);
         Ok(self.caps().persistent_sites)
     }
     pub(crate) fn remote_resize(&self, w: &tauri::WebviewWindow) -> Result<(), BrowserError> {

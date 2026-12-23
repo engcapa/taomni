@@ -109,6 +109,23 @@ def _focus_main_window(ctx):
             pass
 
 
+def _open_controlled_window(endpoint, device_token, target_url, receipt):
+    """One authenticated submission. Do not replay the open after uncertain delivery."""
+    receipt['last_started_operation'] = 'open-managed-browser'
+    try:
+        status, _, opened = mobile_wire.http(
+            endpoint, '/desktop/browser', device_token, {'url': target_url}, origin=endpoint,
+        )
+    except TimeoutError:
+        # Never include the endpoint, pairing code, device token or response body.
+        raise TimeoutError('Authenticated managed-browser open timed out before a native result') from None
+    assert status == 200 and isinstance(opened, dict) and opened.get('ok') is True, (
+        f'Managed-browser open failed (HTTP {status})'
+    )
+    receipt['last_completed_operation'] = 'open-managed-browser'
+    return opened
+
+
 def run(ctx, endpoint, pairing_code):
     report = Path(ctx.case_dir).resolve()
     receipt = {'passed': False, 'checks': [], 'window_count': 0, 'display_count': 0, 'event_count': 0}
@@ -123,7 +140,7 @@ def run(ctx, endpoint, pairing_code):
             {'endpoint_label': 'qa-desktop-probe', 'pairing_code': code_value},
             origin=endpoint,
         )
-        assert status == 200 and pair_data and pair_data.get('token'), (status, pair_data)
+        assert status == 200 and pair_data and pair_data.get('token'), f'Pairing failed (HTTP {status})'
         token = pair_data['token']
 
         status, _, sessions = mobile_wire.http(endpoint, '/sessions', token, None, origin=endpoint)
@@ -136,8 +153,7 @@ def run(ctx, endpoint, pairing_code):
         assert status == 403 and (blocked or {}).get('error') == 'screen_capture_disabled', (status, blocked)
         receipt['checks'].append('screen-capture-blocked-until-settings-opt-in')
 
-        status, _, opened = mobile_wire.http(endpoint, '/desktop/browser', token, {'url': target_url}, origin=endpoint)
-        assert status == 200 and (opened or {}).get('ok') is True, (status, opened)
+        opened = _open_controlled_window(endpoint, token, target_url, receipt)
         assert opened.get('window_id') == 'tauri:mobile-remote-browser', opened
         assert opened.get('screen_capture_enabled') is False, opened
         assert isinstance(opened.get('persistent_sites'), bool), 'missing native storage capability'
