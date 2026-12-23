@@ -98,3 +98,9 @@ QA05 Ubuntu 24.04 的独立应用标准错误明确记录 WebKit 启动 D-Bus �
 QA05 的 TC-BROWSER-010 确实访问了测试服务；首次检查记录持久与会话标记均存在。用户确认退出后，第二次检查两者均不存在。附件中的 `native-application-restarts.jsonl` 同时记录：Windows 所等候的进程列表为空、用时 0 秒。驱动在 UI 消失后会强制释放自己的进程树，因此旧回执不能证明 WebView2 已正常关闭，也不能区分存储错误和未完成的写回。
 
 正常站点重启测试在用户关闭窗口之前只读取自有驱动树下、可执行路径精确匹配的 QA 应用及其直属 WebView2 引擎进程，持有只读同步句柄。真实 UI 的确认后必须收到全部正常退出回执，才能释放旧驱动、在相同隔离资料中重新启动。复用 PID、非预期程序、未知退出状态、崩溃或超时均失败。没有读取、复制、注入或延长任何 Cookie；仍须通过原始服务端“持久保留、会话消失”的精确断言。此项是测试前置修复，是否还有产品持久化缺陷需实跑确定。[微软的 WebView2 生命周期](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-related-events)和 [Windows 进程退出语义](https://learn.microsoft.com/en-us/windows/win32/procthread/terminating-a-process)描述了窗口关闭和原生资源退出的区别。
+
+[QA08 的已返回分片](https://github.com/engcapa/taomni/actions/runs/51268626704/attempts/1) 在固定 `01526a5e007fb3b5dfacf9d6416d8ee23edfeb20` 上显示：Windows 与 Ubuntu 24.04 均真实通过 TC-BROWSER-063 的 33 步。两者的 TC-BROWSER-049 则已通过错误授权被拒、有效授权及真实恢复重启，随后均在第 21 步失败。失败 DOM 显示新进程正确锁定了当前 Vault，且未填口令时确认按钮禁用。fixture 只导入普通浏览器设置，不含 Vault。用例现从这个真实解锁框提交先前专为本测试设定的现有口令，再访问已恢复身份。不修改锁定策略、不替用户跳过解锁或通过后台注入资料。其他平台及最终固定 SHA 仍需实跑。
+
+### 当前固定候选的验收范围
+
+完整登记包含 86 个 ID、330 个适用组合和 186 个由平台或模式声明排除的组合。下次自动执行 84 个 ID、321 个适用组合。TC-FILE-OPEN-009/010 的 9 个原有适用组合含有主动跨令牌/伪造授权消息的复现动作；本轮不自动重放，保留原 YAML、之前的历史和原分母。这 9 个是未重新执行的适用项，不是产品通过、性能忽略或平台不适用。公开文档不记录复现操作。跨版本通过数不可合并。

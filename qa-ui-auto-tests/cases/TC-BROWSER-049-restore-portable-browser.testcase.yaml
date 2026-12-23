@@ -27,6 +27,11 @@ steps:
 - assert_not_visible: '[data-testid="backup-restore-staged"]'
 - fill: {selector: '[data-testid="backup-restore-vault-password"]', value: qa-browser-049}
 - native_confirm_restore_relaunch: null
+- wait_for: '[data-testid="vault-unlock-dialog"]'
+- assert_disabled: '[data-testid="vault-unlock-confirm"]'
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: qa-browser-049}
+- click: '[data-testid="vault-unlock-confirm"]'
+- assert_not_visible: '[data-testid="vault-unlock-dialog"]'
 - click: '[data-testid="side-tab-browser"]'
 - assert_text: {selector: '[data-testid="browser-identity"]', contains: QA Restored Identity}
 - click: '[data-testid="browser-identity"]'
@@ -37,7 +42,7 @@ verification:
   requirements:
   - id: R1
     requirement: The relaunch selects the restored ordinary identity and does not present prior file grants or website sessions as portable data.
-    actions: [2, 4, 5, 7, 9, 11, 12, 14, 15, 16, 19, 20, 21, 23]
+    actions: [2, 4, 5, 7, 9, 11, 12, 14, 15, 16, 19, 20, 23, 24, 26, 28]
     checkpoints:
     - {step: 3, expectation: An isolated ordinary browser workspace is initially available.}
     - {step: 6, expectation: The fresh on-demand Vault has no master password yet.}
@@ -46,10 +51,12 @@ verification:
     - {step: 17, expectation: The restore dialog rejects an incorrect current master password.}
     - {step: 18, expectation: A rejected authorization never stages the restore.}
     - {step: 13, expectation: Inspection identifies the exact schema-scoped browser member.}
-    - {step: 22, expectation: The imported default identity is selected on the relaunched app.}
-    - {step: 24, expectation: The imported ordinary identity exists in the directory.}
-    - {step: 25, expectation: No renderer errors occur.}
-    results: [3, 6, 8, 10, 13, 17, 18, 22, 24, 25]
+    - {step: 22, expectation: An empty unlock input cannot confirm the protected relaunched session.}
+    - {step: 25, expectation: The real Vault unlock dialog closes only after submitting the existing fixture master password.}
+    - {step: 27, expectation: The imported default identity is selected on the relaunched app.}
+    - {step: 29, expectation: The imported ordinary identity exists in the directory.}
+    - {step: 30, expectation: No renderer errors occur.}
+    results: [3, 6, 8, 10, 13, 17, 18, 22, 25, 27, 29, 30]
   visual:
   - check: Verify the full restored identity name is readable and distinguishable in both normal and narrow layouts.
     method: manual

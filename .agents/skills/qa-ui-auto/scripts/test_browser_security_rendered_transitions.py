@@ -50,3 +50,19 @@ class RenderedTransitions(unittest.TestCase):
         self.assertEqual(steps[added + 1]["assert_count"]["equal"], 2)
         self.assertEqual(steps[returned + 1]["assert_count"]["equal"], 1)
         self.assertEqual(steps[returned + 2], {"assert_visible": '[data-testid="browser-identity"]'})
+
+    def test_portable_only_restore_must_unlock_the_existing_vault_after_real_relaunch(self):
+        z = case("049")
+        steps = z["steps"]
+        anchor = steps.index({"native_confirm_restore_relaunch": None})
+        password = next(s["vault_first_run"] for s in steps if "vault_first_run" in s)
+        self.assertEqual(steps[anchor + 1:anchor + 7], [
+            {"wait_for": '[data-testid="vault-unlock-dialog"]'},
+            {"assert_disabled": '[data-testid="vault-unlock-confirm"]'},
+            {"fill": {"selector": '[data-testid="vault-unlock-pw"]', "value": password}},
+            {"click": '[data-testid="vault-unlock-confirm"]'},
+            {"assert_not_visible": '[data-testid="vault-unlock-dialog"]'},
+            {"click": '[data-testid="side-tab-browser"]'},
+        ])
+        self.assertTrue(any(s.get("assert_text", {}).get("contains") == "QA Restored Identity"
+                            for s in steps[anchor + 7:]))
