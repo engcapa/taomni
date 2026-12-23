@@ -23,7 +23,9 @@ def _fresh(path: Path, text: str, owned: dict):
 
 
 def setup(ctx):
-    if ctx.case_id != receiver.CASE or "reset_db" not in ctx.fixtures:
+    names = ctx.fixtures
+    if (ctx.case_id != receiver.CASE or names.count("html_system_handoff") != 1
+            or "reset_db" not in names[:names.index("html_system_handoff")]):
         raise RuntimeError("System handoff evidence requires the registered isolated HTML case")
     if ctx.cfg["app"]["mode"] == "browser":
         return
