@@ -204,10 +204,7 @@ pub(crate) struct GuardStore {
     pub transfer_terminals: Vec<TransferTerminal>,
 }
 
-pub(crate) fn record_transfer_terminal(
-    service: &Arc<BrowserService>,
-    terminal: TransferTerminal,
-) {
+pub(crate) fn record_transfer_terminal(service: &Arc<BrowserService>, terminal: TransferTerminal) {
     with_guards(service, |store| {
         store
             .transfer_terminals

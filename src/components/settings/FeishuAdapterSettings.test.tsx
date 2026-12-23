@@ -72,6 +72,33 @@ it("edits an independent proxy without changing application settings", async () 
   await waitFor(() => expect(ipc).toHaveBeenCalledWith("mobile_feishu_save", expect.objectContaining({ config: expect.objectContaining({ custom_proxy: expect.objectContaining({ host: "feature.proxy" }) }) })));
   expect(ipc.mock.calls.some(([c]) => c === "save_app_proxy_config")).toBe(false);
 });
+it("stages the custom route in the adapter until Save, without a late edit reviving a deselected mode", async () => {
+  render(<FeishuAdapterSettings mobileEnabled />);
+  const mode = await screen.findByTestId("feishu-proxy-mode");
+  fireEvent.change(mode, { target: { value: "custom" } });
+  fireEvent.change(screen.getByTestId("feishu-custom-route-host"), { target: { value: "upload.invalid" } });
+  fireEvent.change(screen.getByTestId("feishu-custom-route-port"), { target: { value: "8443" } });
+  fireEvent.change(mode, { target: { value: "none" } });
+  fireEvent.change(screen.getByTestId("feishu-app-id"), { target: { value: "cli_latest" } });
+  await act(async () => { await Promise.resolve(); });
+
+  expect(mode).toHaveValue("none");
+  expect(screen.getByTestId("feishu-app-id")).toHaveValue("cli_latest");
+  expect(screen.queryByTestId("feishu-custom-proxy")).not.toBeInTheDocument();
+  expect(ipc.mock.calls.map(([command]) => command)).not.toContain("mobile_feishu_save");
+  fireEvent.change(mode, { target: { value: "custom" } });
+  expect(screen.getByTestId("feishu-custom-route-host")).toHaveValue("upload.invalid");
+  expect(screen.getByTestId("feishu-custom-route-port")).toHaveValue(8443);
+  fireEvent.change(mode, { target: { value: "none" } });
+  fireEvent.click(screen.getByTestId("feishu-save"));
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith("mobile_feishu_save", expect.objectContaining({
+    config: expect.objectContaining({
+      app_id: "cli_latest", proxy_mode: "none",
+      custom_proxy: expect.objectContaining({ host: "upload.invalid", port: 8443 }),
+    }),
+  })));
+  expect(ipc.mock.calls.map(([command]) => command)).not.toContain("save_app_proxy_config");
+});
 it("shows actionable native failures and blocks configuration edits while connected", async () => {
   const view = initial(); view.status.state = "connected";
   ipc.mockResolvedValue(view);

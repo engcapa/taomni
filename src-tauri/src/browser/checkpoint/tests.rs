@@ -5,8 +5,8 @@ use crate::runtime::paths::ProfilePaths;
 
 const NOW: u64 = 1_800_000_000_000;
 
-mod txn;
 mod conflict;
+mod txn;
 
 fn open(dir: &tempfile::TempDir) -> (ProfilePaths, HistoryStore) {
     let paths = ProfilePaths::isolated(dir.path());
@@ -29,9 +29,7 @@ fn working(generation: u64, clean_exit: bool, groups: Vec<CheckpointGroup>) -> W
         generation,
         clean_exit,
         last_group_id: groups.last().map(|group| group.id.clone()),
-        active_tab_id: groups
-            .last()
-            .and_then(|group| group.active_id.clone()),
+        active_tab_id: groups.last().and_then(|group| group.active_id.clone()),
         groups,
     }
 }
@@ -145,7 +143,11 @@ fn local_tabs_and_unrestorable_entries_are_kept_out_of_the_web_session() {
     assert_eq!(post.reason.as_deref(), Some("method-post"));
     assert!(post.url.is_none());
     // Order preserved: web, local, unrestorable.
-    let ids: Vec<&str> = pending.entries.iter().map(|entry| entry.id.as_str()).collect();
+    let ids: Vec<&str> = pending
+        .entries
+        .iter()
+        .map(|entry| entry.id.as_str())
+        .collect();
     assert_eq!(ids, ["w1", "loc", "post"]);
     assert_eq!(pending.last_active_id.as_deref(), Some("loc"));
 }
@@ -198,7 +200,11 @@ fn restart_merges_previous_pending_with_new_working_by_id_and_target() {
     // Startup: fresh entries first, old entries kept except duplicate target/ids.
     let startup = store.load_startup(NOW).unwrap();
     let pending = startup.pending.unwrap();
-    let ids: Vec<&str> = pending.entries.iter().map(|entry| entry.id.as_str()).collect();
+    let ids: Vec<&str> = pending
+        .entries
+        .iter()
+        .map(|entry| entry.id.as_str())
+        .collect();
     assert_eq!(ids, ["new1", "old1"]);
     assert_eq!(pending.generation, 6);
     assert_eq!(pending.last_active_id.as_deref(), Some("new1"));
@@ -213,10 +219,16 @@ fn normal_exit_writes_clean_exit_and_abnormal_exit_uses_last_generation() {
         active_id: Some("t1".into()),
         tabs: vec![web("t1", "https://example.org/one", "One")],
     }];
-    store.save_working(&working(1, false, groups.clone())).unwrap();
+    store
+        .save_working(&working(1, false, groups.clone()))
+        .unwrap();
     let clean: i64 = store
         .conn
-        .query_row("SELECT clean_exit FROM checkpoints WHERE id = 1", [], |row| row.get(0))
+        .query_row(
+            "SELECT clean_exit FROM checkpoints WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert_eq!(clean, 0);
     // "Crash": no clean exit write. Startup still restores the latest valid one.
@@ -228,7 +240,11 @@ fn normal_exit_writes_clean_exit_and_abnormal_exit_uses_last_generation() {
     store.save_working(&second).unwrap();
     let clean: i64 = store
         .conn
-        .query_row("SELECT clean_exit FROM checkpoints WHERE id = 1", [], |row| row.get(0))
+        .query_row(
+            "SELECT clean_exit FROM checkpoints WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert_eq!(clean, 1);
 }
@@ -265,13 +281,17 @@ fn corrupted_working_record_is_isolated_while_pending_survives() {
         .unwrap();
     let startup = store.load_startup(NOW).unwrap();
     assert_eq!(startup.pending.unwrap().entries.len(), 1);
-    assert!(startup
-        .notices
-        .iter()
-        .any(|notice| notice.detail_id.as_deref() == Some("checkpoint-corrupt")));
+    assert!(
+        startup
+            .notices
+            .iter()
+            .any(|notice| notice.detail_id.as_deref() == Some("checkpoint-corrupt"))
+    );
     let isolated: i64 = store
         .conn
-        .query_row("SELECT COUNT(*) FROM corrupted_records", [], |row| row.get(0))
+        .query_row("SELECT COUNT(*) FROM corrupted_records", [], |row| {
+            row.get(0)
+        })
         .unwrap();
     assert!(isolated >= 1);
 }
@@ -299,7 +319,11 @@ fn newer_schema_is_not_overwritten_or_loaded() {
     assert!(startup.pending.is_none());
     let payload: String = store
         .conn
-        .query_row("SELECT payload_enc FROM checkpoints WHERE id = 1", [], |row| row.get(0))
+        .query_row(
+            "SELECT payload_enc FROM checkpoints WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert_eq!(payload, "newer");
 }
@@ -316,7 +340,9 @@ fn key_unavailable_blocks_sensitive_save_and_clean_exit_stays_degraded() {
         active_id: Some("t1".into()),
         tabs: vec![web("t1", "https://example.org/one", "One")],
     }];
-    let error = store.save_working(&working(1, false, groups.clone())).unwrap_err();
+    let error = store
+        .save_working(&working(1, false, groups.clone()))
+        .unwrap_err();
     assert_eq!(error.code, ErrorCode::StorageFailed);
     assert_eq!(error.detail_id.as_deref(), Some("key-unavailable"));
     // Clean exit cannot write plaintext; it records a degraded marker instead.
@@ -324,15 +350,21 @@ fn key_unavailable_blocks_sensitive_save_and_clean_exit_stays_degraded() {
     assert!(matches!(outcome, SaveWorkingOutcome::Degraded { .. }));
     let raw: String = store
         .conn
-        .query_row("SELECT payload_enc FROM checkpoints WHERE id = 1", [], |row| row.get(0))
+        .query_row(
+            "SELECT payload_enc FROM checkpoints WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert!(raw.is_empty());
     let startup = store.load_startup(NOW).unwrap();
     assert!(startup.pending.is_none());
-    assert!(startup
-        .notices
-        .iter()
-        .any(|notice| notice.detail_id.as_deref() == Some("key-unavailable")));
+    assert!(
+        startup
+            .notices
+            .iter()
+            .any(|notice| notice.detail_id.as_deref() == Some("key-unavailable"))
+    );
 }
 
 #[test]
@@ -363,9 +395,9 @@ fn restore_consumption_and_discard_clear_pending_without_touching_working() {
 }
 
 impl HistoryStore {
-/// Test hook: discard any cached cipher so a broken key file is re-read.
-#[cfg(test)]
-pub(crate) fn reset_cipher_for_tests(&mut self) {
-    self.cipher = None;
-}
+    /// Test hook: discard any cached cipher so a broken key file is re-read.
+    #[cfg(test)]
+    pub(crate) fn reset_cipher_for_tests(&mut self) {
+        self.cipher = None;
+    }
 }

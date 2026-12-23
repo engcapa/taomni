@@ -74,7 +74,9 @@ fn proxy_failure(detail: &str) -> BrowserError {
 /// native errors in UI copy).
 fn map_resolve_error(error: &str) -> BrowserError {
     let lowered = error.to_ascii_lowercase();
-    let detail = if lowered.contains("password") || lowered.contains("vault") || lowered.contains("credential")
+    let detail = if lowered.contains("password")
+        || lowered.contains("vault")
+        || lowered.contains("credential")
     {
         "vault-password"
     } else if lowered.contains("session") {
@@ -156,7 +158,11 @@ fn describe_egress(mode: EgressMode, proxy: Option<ResolvedProxy>) -> ResolvedEg
     let Some(proxy) = proxy else {
         return ResolvedEgress::direct(mode);
     };
-    let kind = if proxy.kind == "socks5" { "socks5" } else { "http" };
+    let kind = if proxy.kind == "socks5" {
+        "socks5"
+    } else {
+        "http"
+    };
     let label = format!("{}://{}:{}", kind, proxy.host, proxy.port);
     let mut hasher = Sha256::new();
     hasher.update(kind.as_bytes());
@@ -193,8 +199,8 @@ pub fn apply_to_builder(
             } else {
                 proxy.to_url()
             };
-            let reqwest_proxy = reqwest::Proxy::all(&endpoint)
-                .map_err(|_| proxy_failure("proxy-url"))?;
+            let reqwest_proxy =
+                reqwest::Proxy::all(&endpoint).map_err(|_| proxy_failure("proxy-url"))?;
             Ok(builder.proxy(reqwest_proxy))
         }
     }
@@ -288,7 +294,8 @@ mod tests {
         assert!(route.version.starts_with("custom-"));
 
         custom.host.clear();
-        let error = resolve_egress(EgressMode::Custom, &custom, &path, None, Some(&vault)).unwrap_err();
+        let error =
+            resolve_egress(EgressMode::Custom, &custom, &path, None, Some(&vault)).unwrap_err();
         assert_eq!(error.code, ErrorCode::ProxyFailed);
         assert_eq!(error.detail_id.as_deref(), Some("proxy-host"));
     }
@@ -323,7 +330,8 @@ mod tests {
             password_ref: "vault:missing".into(),
             ..Default::default()
         };
-        let error = resolve_egress(EgressMode::Custom, &custom, &path, None, Some(&vault)).unwrap_err();
+        let error =
+            resolve_egress(EgressMode::Custom, &custom, &path, None, Some(&vault)).unwrap_err();
         assert_eq!(error.code, ErrorCode::ProxyFailed);
         assert_eq!(error.detail_id.as_deref(), Some("vault-password"));
     }
@@ -339,16 +347,37 @@ mod tests {
             password_ref: "plain-secret".into(),
             ..Default::default()
         };
-        assert_eq!(validate_custom_config(&config).unwrap_err().code, ErrorCode::PolicyDenied);
+        assert_eq!(
+            validate_custom_config(&config).unwrap_err().code,
+            ErrorCode::PolicyDenied
+        );
         config.password_ref.clear();
         config.port = 0;
-        assert_eq!(validate_custom_config(&config).unwrap_err().detail_id.as_deref(), Some("proxy-port"));
+        assert_eq!(
+            validate_custom_config(&config)
+                .unwrap_err()
+                .detail_id
+                .as_deref(),
+            Some("proxy-port")
+        );
         config.port = 3128;
         config.kind = "ftp".into();
-        assert_eq!(validate_custom_config(&config).unwrap_err().detail_id.as_deref(), Some("proxy-kind"));
+        assert_eq!(
+            validate_custom_config(&config)
+                .unwrap_err()
+                .detail_id
+                .as_deref(),
+            Some("proxy-kind")
+        );
         config.kind = "http".into();
         config.host = "bad host".into();
-        assert_eq!(validate_custom_config(&config).unwrap_err().detail_id.as_deref(), Some("proxy-host"));
+        assert_eq!(
+            validate_custom_config(&config)
+                .unwrap_err()
+                .detail_id
+                .as_deref(),
+            Some("proxy-host")
+        );
     }
 
     #[test]

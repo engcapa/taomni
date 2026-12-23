@@ -10,6 +10,7 @@ tags:
 modes:
 - browser
 - native
+ui_standard: [UI-INP-01, UI-INP-04, UI-FRM-04]
 fixtures:
 - reset_db
 timeout_sec: 120
@@ -109,10 +110,31 @@ steps:
     expression: document.getElementById('feishu-allow-files').checked
     expect_truthy: true
 - assert_no_runtime_errors: null
+- select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: custom}
+- click: '[data-testid="feishu-custom-route-mode-manual"]'
+- assert_attribute: {selector: '[data-testid="feishu-custom-route-host"]', name: aria-label, equals: Proxy host}
+- fill: {selector: '[data-testid="feishu-custom-route-host"]', value: qa-adapter-route.invalid}
+- select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: none}
+- select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: app}
+- select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: custom}
+- assert_text_equals: {selector: '[data-testid="feishu-custom-route-host"]', equals: qa-adapter-route.invalid}
+- select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: none}
+- click: '[data-testid="feishu-save"]'
+- wait_for: '[data-testid="feishu-saved"]'
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: feishu}
+- wait_for: '[data-testid="feishu-settings"]'
+- assert_items: {selector: '[data-testid="feishu-proxy-mode"] option:checked', attribute: value, equals: [none]}
+- select_option: {selector: '[data-testid="feishu-proxy-mode"]', value: custom}
+- assert_text_equals: {selector: '[data-testid="feishu-custom-route-host"]', equals: qa-adapter-route.invalid}
+- assert_text: {selector: '[data-testid="feishu-status"]', contains: Stopped}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-INP-04]
     requirement: Global settings finds Feishu; invalid bindings fail; saved app identity/proxy survive reopening
       while the secret stays hidden and outbound connection remains disabled with mobile off. First use initializes
       the vault inline and resumes the pending save.
@@ -185,6 +207,19 @@ verification:
     - step: 43
       expectation: No runtime errors after changing the export setting.
     results: [33, 34, 42, 43]
+  - id: R3
+    requirement: Edits belong to the adapter form, including when its proxy editor unmounts before explicit Save.
+    ui_standard: [UI-INP-01, UI-FRM-04]
+    actions: [44, 45, 47, 48, 49, 50, 52, 53, 55, 56, 57, 60]
+    checkpoints:
+    - {step: 46, expectation: The feature's actual host input has an accessible label.}
+    - {step: 51, expectation: The unsaved hostname survives custom → none → application → custom.}
+    - {step: 54, expectation: The adapter's explicit Save completes without starting a network connection.}
+    - {step: 59, expectation: "Reopening shows the saved direct mode, not a late custom selection."}
+    - {step: 61, expectation: The stored and inactive custom settings retain the exact entered host.}
+    - {step: 62, expectation: The adapter stays stopped; no real Feishu service is contacted.}
+    - {step: 63, expectation: No runtime errors occurred while applying or switching draft modes.}
+    results: [46, 51, 54, 59, 61, 62, 63]
   visual:
   - check: Settings screenshot is diagnostic.
     method: not-applicable

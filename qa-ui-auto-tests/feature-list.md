@@ -16665,6 +16665,12 @@ controls:
   - id: feishu-custom-proxy
     selector: '[data-testid="feishu-custom-proxy"]'
     kind: display
+  - id: feishu-custom-route-mode-manual
+    selector: '[data-testid="feishu-custom-route-mode-manual"]'
+    kind: interactive
+  - id: feishu-custom-route-host
+    selector: '[data-testid="feishu-custom-route-host"]'
+    kind: interactive
   - id: feishu-save
     selector: '[data-testid="feishu-save"]'
     kind: interactive

@@ -163,7 +163,11 @@ pub fn resolved_cache_dir() -> Option<std::path::PathBuf> {
 
 #[tauri::command]
 async fn exit_app(app_handle: AppHandle, operation_id: Option<String>) -> Result<(), String> {
-    runtime::shutdown::request(app_handle, runtime::shutdown::ExitAction::Quit(operation_id)).await
+    runtime::shutdown::request(
+        app_handle,
+        runtime::shutdown::ExitAction::Quit(operation_id),
+    )
+    .await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

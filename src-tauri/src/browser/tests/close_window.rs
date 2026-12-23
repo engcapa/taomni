@@ -113,7 +113,6 @@ fn main_window_exit_preflight_confirm_is_non_destructive_and_leave_retries_in_pl
     assert_eq!(group_tab_ids(&h, &lease), before);
 }
 
-
 #[test]
 fn detached_close_hold_falls_back_only_when_preflight_never_starts() {
     // Fallback: a held close request with no close.prepare merges after expiry.

@@ -4213,6 +4213,8 @@
 - `[data-testid="feishu-allow-files"]` — interactive — F-MOBILE-2.feishu-allow-files
 - `[data-testid="feishu-proxy-mode"]` — interactive — F-MOBILE-2.feishu-proxy-mode
 - `[data-testid="feishu-custom-proxy"]` — display — F-MOBILE-2.feishu-custom-proxy
+- `[data-testid="feishu-custom-route-mode-manual"]` — interactive — F-MOBILE-2.feishu-custom-route-mode-manual
+- `[data-testid="feishu-custom-route-host"]` — interactive — F-MOBILE-2.feishu-custom-route-host
 - `[data-testid="feishu-save"]` — interactive — F-MOBILE-2.feishu-save
 - `[data-testid="feishu-toggle"]` — interactive — F-MOBILE-2.feishu-toggle
 - `[data-testid="feishu-saved"]` — display — F-MOBILE-2.feishu-saved

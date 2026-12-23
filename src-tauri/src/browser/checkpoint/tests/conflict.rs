@@ -26,7 +26,10 @@ fn pending_data(generation: u64, entries: Vec<RestoreEntry>, last: Option<&str>)
     PendingData::new(generation, entries, last.map(str::to_string))
 }
 
-fn group(active: &str, tabs: &[(&str, &str, &str)]) -> Vec<crate::browser::checkpoint::CheckpointGroup> {
+fn group(
+    active: &str,
+    tabs: &[(&str, &str, &str)],
+) -> Vec<crate::browser::checkpoint::CheckpointGroup> {
     vec![crate::browser::checkpoint::CheckpointGroup {
         id: "grp".into(),
         active_id: Some(active.into()),
