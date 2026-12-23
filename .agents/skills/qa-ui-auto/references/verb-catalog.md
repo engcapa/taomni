@@ -336,6 +336,8 @@ hashing. Missing or unreadable metadata is not a pass. The observer never sets
 markers, opens browser profiles or treats a simulated browser task as OS proof.
 
 `browser_site_click: {browser_selector} | {native_page, native_target}`
+
+On X11 a read-only AT-SPI helper has a dedicated, bounded single-object reply. Launch errors, exit/signal, timeout, malformed/duplicate fields or output noise are observation failures, not alternate ways to select a target. Only finite failure classes are recorded; raw provider output is never evidence. This does not add an input mechanism.
 clicks a controlled `browser_site` target. Browser mode clicks the simulated
 stub DOM control named by `browser_selector` (never OS input). Native mode
 requires the active controlled page `${fixture.browser_site_origin}${native_page}`

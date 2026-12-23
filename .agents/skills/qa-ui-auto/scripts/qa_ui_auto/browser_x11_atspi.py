@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import deque
 import json
+import os
 import re
 import sys
 
@@ -96,14 +97,13 @@ def observe(a, pid, title, bounds, anchor):
     return {"state": "occluded"}
 
 
-def main():
+def read_original():
     try:
         import gi
         gi.require_version("Atspi", "2.0")
         from gi.repository import Atspi
     except (ImportError, ValueError):
-        print(json.dumps({"state": "no-provider"}))
-        return
+        return {"state": "no-provider"}
     # Unknown provider errors never return an element name, PID, title, URL
     # or exception string, and cannot authorize a click on estimated geometry.
     try:
@@ -111,8 +111,17 @@ def main():
         result = observe(Atspi, data["pid"], data["title"], data["bounds"], data["anchor"])
     except Exception:
         result = {"state": "unusable"}
-    print(json.dumps(result))
+    return result
+
+
+def write_reply(produce):
+    # Standalone child only. Reserve its stdout pipe before native GI/D-Bus
+    # starts. Native logs or inherited subprocess stdout must not join a reply.
+    with os.fdopen(os.dup(1), "wb") as reply:
+        os.dup2(2, 1)
+        result = produce()
+        reply.write(json.dumps(result, ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n")
 
 
 if __name__ == "__main__":
-    main()
+    write_reply(read_original)

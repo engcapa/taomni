@@ -76,7 +76,7 @@ class OriginalX11Link(unittest.TestCase):
     def test_absence_is_distinct_from_corrupt_or_stale_positive_geometry(self):
         geometry = dict(zip(('x','y','width','height'), self.bounds))
         def run(reply):
-            with patch.object(target.subprocess, 'run', return_value=NS(returncode=0,stdout=json.dumps(reply))) as child:
+            with patch.object(target.subprocess, 'run', return_value=NS(returncode=0,stdout=json.dumps(reply).encode("ascii"))) as child:
                 result = target.lookup(71,'Owned',geometry,self.ident)
             self.assertEqual(child.call_args.args[0][0:2], ['/usr/bin/python3','-I'])
             return result

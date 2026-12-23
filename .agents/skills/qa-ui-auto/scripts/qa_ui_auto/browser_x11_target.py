@@ -8,6 +8,13 @@ import subprocess
 from .steps import StepError
 
 
+def _unique_fields(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("duplicate observer field")
+    return value
+
+
 def lookup(pid, title, geometry, anchor):
     if anchor is None:
         return "not-applicable", None
@@ -15,12 +22,23 @@ def lookup(pid, title, geometry, anchor):
             "bounds": [geometry[k] for k in ("x", "y", "width", "height")]}
     try:
         out = subprocess.run(["/usr/bin/python3", "-I", str(Path(__file__).with_name("browser_x11_atspi.py"))],
-                             input=json.dumps(data), capture_output=True, text=True, timeout=7, check=False)
-        if out.returncode:
-            raise ValueError()
-        reply = json.loads(out.stdout)
-    except (ValueError, OSError, subprocess.TimeoutExpired) as error:
-        raise StepError("browser_site_click: owned X11 link observer unavailable") from error
+                             input=json.dumps(data).encode("ascii"), stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, timeout=7, check=False)
+    except subprocess.TimeoutExpired:
+        raise StepError("browser_site_click: owned X11 link observer unavailable (timeout)") from None
+    except OSError:
+        raise StepError("browser_site_click: owned X11 link observer unavailable (launch)") from None
+    if out.returncode:
+        category = "signal" if out.returncode < 0 else "exit"
+        raise StepError(f"browser_site_click: owned X11 link observer unavailable ({category}:{abs(out.returncode)})")
+    # The owned helper emits one short ASCII object. Never recover by selecting a
+    # plausible-looking line out of chatter or use a diagnostic as a coordinate.
+    if not isinstance(out.stdout, bytes) or not 1 <= len(out.stdout) <= 192:
+        raise StepError("browser_site_click: owned X11 link observer unavailable (reply-size)")
+    try:
+        reply = json.loads(out.stdout.decode("ascii"), object_pairs_hook=_unique_fields)
+    except (UnicodeError, ValueError):
+        raise StepError("browser_site_click: owned X11 link observer unavailable (reply-format)") from None
     if not isinstance(reply, dict):
         raise StepError("browser_site_click: invalid original X11 observation")
     state = reply.get("state")
