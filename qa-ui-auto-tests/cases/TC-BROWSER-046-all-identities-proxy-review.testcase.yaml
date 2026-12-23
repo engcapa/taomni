@@ -58,7 +58,7 @@ steps:
     timeout_sec: 60
 - assert_visible: '[data-testid="browser-window"]'
 - switch_window:
-    selector: '[data-testid="browser-workspace"]'
+    selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
     timeout_sec: 60
 - click: '[data-testid="browser-identity"]'
 - click: '[data-testid="browser-identity-option"][data-identity-name="QA Foreground"]'

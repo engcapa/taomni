@@ -1,0 +1,36 @@
+"""Verify observable transitions without replacing the original exact assertions."""
+import unittest
+from pathlib import Path
+import yaml
+
+ROOT = Path(__file__).resolve().parents[4] / "qa-ui-auto-tests/cases"
+
+
+def case(number):
+    return yaml.safe_load(next(ROOT.glob(f"TC-BROWSER-{number}-*.yaml")).read_text())
+
+
+class RenderedTransitions(unittest.TestCase):
+    def test_each_persisted_count_wait_is_followed_by_its_exact_assertion(self):
+        expected = {
+            "056": [("data-rule-count", "1"), ("data-rule-count", "0")],
+            "057": [("data-rule-count", "1"), ("data-rule-count", "0")],
+            "058": [("data-count", "3"), ("data-count", "1"), ("data-cleared", "1")],
+        }
+        for number, pairs in expected.items():
+            with self.subTest(case=number):
+                z = case(number)
+                for attribute, value in pairs:
+                    i = next(i for i, s in enumerate(z["steps"])
+                             if s.get("assert_attribute", {}).get("name") == attribute
+                             and s["assert_attribute"]["equals"] == value)
+                    selector = z["steps"][i]["assert_attribute"]["selector"]
+                    self.assertEqual(z["steps"][i-1], {"wait_for": f'{selector}[{attribute}="{value}"]'})
+                    self.assertIn(i+1, z["verification"]["requirements"][0]["results"])
+
+    def test_main_owner_is_distinct_from_the_detached_browser_chrome(self):
+        z = case("046")
+        selectors = [s["switch_window"]["selector"] for s in z["steps"] if "switch_window" in s]
+        self.assertIn('[data-testid="browser-window"]', selectors)
+        self.assertIn('[data-testid="browser-workspace"][data-window-kind="main"]', selectors)
+        self.assertNotIn('[data-testid="browser-workspace"]', selectors)
