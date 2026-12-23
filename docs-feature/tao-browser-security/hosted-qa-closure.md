@@ -29,3 +29,9 @@ GitHub 的实际 selection 产物与本地规划逐项一致：15 个分片，32
 - 修正 TC-BROWSER-037/038/039 中由 chooser 和独立观察器引用的全部下载位置，来自已声明的 `browser_site` 每用例独有目录。取消后的不存在性、原件和编号副本以及大小、SHA 均保留。Browser runner 判读公开投影，只有支持的 native runner 才能证明实际落盘。
 - TC-BROWSER-042 新增对源 Markdown 中真实链接的可见性和点击；保留规范化主机、拒绝重复、活动身份与标签断言，并确认地址和未打开系统浏览器。身份停用/删除的影响审查现以单次状态变更挂载可操作的取消按钮，不会在异步准备期间将焦点交给禁用按钮；提交仍要求最新修订和影响令牌。
 - [Linux 修复回归 51208908938/1](https://github.com/engcapa/taomni/actions/runs/51208908938/attempts/1)固定 `5defada0f7954ef96713e98bf021f91cc806c76c`，选 4 个相关 ID（5 个适用条目）。TC-MOBILE-004 的 browser 真实回执在第 51 步失败：输入控件的当前 value 已是预期的 `qa-adapter-route.invalid`，但用例读取的是该 input 元素的文本节点。两处均改为各平台已实现的精确实时 value 断言；保持保存前与重开后的相同预期值，未缩小范围。原始失败不算通过。
+
+## 第二轮：完整范围与本地预览回归
+
+[QA UI Auto Platforms 51210300039，attempt 1](https://github.com/engcapa/taomni/actions/runs/51210300039/attempts/1) 固定在 `59e86ed3770421784c6388ba3dfa7483b20a3624`。在原 84 个 ID 之外，纳入实际受第一轮产品修复影响的 TC-MOBILE-004，共 85 个。GitHub selection 与本地逐项吻合：Linux browser 51 / native 61、Windows 51 / 62、macOS Intel 51 / 53，总共 329 个适用条目及 181 个声明不适用；没有范围或政策缺口。这仍是计划数字。macOS 原生编译、浏览器及 Mail 构建均已分配到真实 Intel runner；是否通过以各自回执为准。
+
+本地完整相关前端单测一开始为 50 文件、459 过 / 2 败。两败位于本轮基线就已存在、此前未改动的本地 HTML 保存测试：成功保存后，测试在重新加载尚未结束时点击禁用按钮，随后未消费的模拟失败流入下一例。第二例单独运行通过，两例联跑均可复现失败。现在用可控的重新加载 Promise 验证按钮忙碌、重复点击不能二次写入，明确等按钮再次可用才执行下一次会遭遇冲突的保存。保留冲突提示、不重载、保留脏草稿、返回入口等断言。重新运行同一组 50 个文件，461/461 通过。TC-BROWSER-008 继续从产品的 HTML 编辑/保存入口覆盖该流程。两项 Rust 小包实际 7+29 项单测通过；Linux 完整 `cargo check --locked --lib --tests` 通过。上述结果不替代任何远程平台执行或原生 SDK 能力验收。

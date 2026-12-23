@@ -150,7 +150,8 @@ beforeEach(() => {
   mocks.openExplorer.mockResolvedValue(undefined);
   mocks.openWebLink.mockResolvedValue({ ok: true, target: "system", requestId: "r" });
   mocks.getDefaultLinkTarget.mockReturnValue("internal");
-  mocks.save.mockResolvedValue(undefined);
+  // A queued one-shot failure belongs only to the scenario that declared it.
+  mocks.save.mockReset().mockResolvedValue(undefined);
   mocks.openDocument.mockResolvedValue(undefined);
   mocks.checkExternal.mockResolvedValue(undefined);
   mocks.reopenLocalHtmlTab.mockResolvedValue({ kind: "reused", tabId: "tab-1", reference: "browser:tab-1", disposition: "focused", path: "/docs/report.html", source: "local" });
@@ -452,13 +453,25 @@ describe("LocalHtmlPane network, saving and errors", () => {
     const { rerender } = render(<LocalHtmlPane tab={makeTab()} active />);
     await readyFrame();
     expect(screen.getByTestId("html-dirty-banner")).toHaveTextContent("saved version on disk");
-    fireEvent.click(screen.getByTestId("html-save-refresh"));
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith("/docs/report.html"));
-    expect(mocks.applyBrowserAction).toHaveBeenCalledWith({ type: "local.reload", tabId: "tab-1" });
+    const saveButton = screen.getByTestId("html-save-refresh");
+    let finishReload!: () => void;
+    const reloading = new Promise<void>(resolve => { finishReload = resolve; });
+    mocks.applyBrowserAction.mockImplementationOnce(async () => {
+      await reloading; return { accepted: true, revision: 2 };
+    });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(mocks.applyBrowserAction).toHaveBeenCalledWith({ type: "local.reload", tabId: "tab-1" }));
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("/docs/report.html");
+    expect(saveButton).toBeDisabled();
+    fireEvent.click(saveButton);
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    await act(async () => { finishReload(); await reloading; });
+    await waitFor(() => expect(saveButton).toBeEnabled());
     mocks.applyBrowserAction.mockClear();
     mocks.save.mockRejectedValueOnce(new Error("conflict: File changed on disk"));
     fireEvent.click(screen.getByTestId("html-save-refresh"));
     expect(await screen.findByTestId("html-action-error")).toHaveTextContent("conflict: File changed on disk");
+    expect(mocks.save).toHaveBeenCalledTimes(2);
     expect(mocks.applyBrowserAction).not.toHaveBeenCalled();
     rerender(<LocalHtmlPane tab={makeTab()} active />);
     expect(screen.getByTestId("html-dirty-banner")).toHaveTextContent("saved version on disk");
