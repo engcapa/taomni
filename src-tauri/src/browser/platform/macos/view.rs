@@ -269,6 +269,7 @@ pub(super) fn ensure_view_main(
     let route_key = store_info.route_key.clone();
     inner.set_store_key(route_key.clone());
     let (webview, navigation, ui, download) = build_webview(inner, &tab, &store_info.store)?;
+    super::environment::verify_view_binding(inner, &webview)?;
     if let Some(parent) = parent_view(parent_raw) {
         parent.addSubview(&webview);
     } else {
@@ -410,6 +411,7 @@ pub(super) fn navigation_action_main(
     action: &'static str,
 ) -> Result<(), BrowserError> {
     let setup = state::with_view(inner.id, tab, |entry| {
+        super::environment::verify_view_binding(inner, &entry.webview)?;
         if entry.runtime.crashed {
             return Err(crashed_error());
         }

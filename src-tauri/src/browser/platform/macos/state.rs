@@ -371,6 +371,7 @@ impl Drop for ViewEntry {
 #[derive(Clone)]
 pub(super) struct StoreInfo {
     pub store: Retained<WKWebsiteDataStore>,
+    pub proxy_object: Option<Retained<objc2::runtime::NSObject>>,
     pub persistent: bool,
     pub identifier: Option<[u8; 16]>,
     pub route_key: String,
@@ -391,10 +392,15 @@ pub(super) fn store_set(driver_id: u64, info: StoreInfo) {
     });
 }
 
-pub(super) fn store_mark_proxy(driver_id: u64, route_key: String) {
+pub(super) fn store_mark_proxy(
+    driver_id: u64,
+    route_key: String,
+    proxy_object: Option<Retained<objc2::runtime::NSObject>>,
+) {
     STORES.with(|stores| {
         if let Some(info) = stores.borrow_mut().get_mut(&driver_id) {
             info.route_key = route_key;
+            info.proxy_object = proxy_object;
         }
     });
 }

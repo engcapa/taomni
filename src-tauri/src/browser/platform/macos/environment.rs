@@ -14,6 +14,9 @@
 //! otherwise follows system settings). Credentialed upstreams stay inside the
 //! leased local relay; only its disposable token enters Network.framework.
 
+mod binding;
+pub(super) use binding::verify_view_binding;
+
 use super::super::native_proxy::{self, Plan};
 use super::super::site::{SitePaths, profile_id};
 use super::state::{self, StoreInfo};
@@ -218,7 +221,7 @@ fn hex_nibble(byte: u8) -> Option<u8> {
 fn apply_proxy_to_store(
     store: &WKWebsiteDataStore,
     route: &RouteSnapshot,
-) -> Result<(), BrowserError> {
+) -> Result<Option<Retained<NSObject>>, BrowserError> {
     if !store.respondsToSelector(objc2::sel!(proxyConfigurations))
         || !store.respondsToSelector(objc2::sel!(setProxyConfigurations:))
     {
@@ -264,13 +267,10 @@ fn apply_proxy_to_store(
     };
     unsafe {
         let _: () = objc2::msg_send![store, setProxyConfigurations: &*proxies];
-        let installed: Option<Retained<NSArray<NSObject>>> =
-            objc2::msg_send![store, proxyConfigurations];
-        if installed.as_ref().map(|array| array.count()) != Some(proxies.count()) {
-            return Err(proxy_failed("proxy-configuration"));
-        }
     }
-    Ok(())
+    let expected = proxies.firstObject();
+    binding::verify_proxy(store, expected.as_deref())?;
+    Ok(expected)
 }
 
 /// Create (or reuse) the profile's isolated store, applying the active route.
@@ -278,9 +278,13 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
     let route = inner.route_snapshot()?;
     if let Some(info) = state::store_get(inner.id) {
         if info.route_key != route.installation {
+            // Recheck on the AppKit queue: a new view may have arrived after Core's initial count.
+            if !state::view_tabs(inner.id).is_empty() {
+                return Err(proxy_failed("route-restart-required"));
+            }
             invalidate_download_bindings(inner);
-            apply_proxy_to_store(&info.store, &route)?;
-            state::store_mark_proxy(inner.id, route.installation.clone());
+            let installed = apply_proxy_to_store(&info.store, &route)?;
+            state::store_mark_proxy(inner.id, route.installation.clone(), installed);
         }
         return state::store_get(inner.id).ok_or_else(|| proxy_failed("store"));
     }
@@ -300,9 +304,10 @@ pub(super) fn ensure_store(inner: &Arc<PlatformInner>) -> Result<StoreInfo, Brow
         // completeness/clear-site-data bookkeeping.
         unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) }
     };
-    apply_proxy_to_store(&store, &route)?;
+    let proxy_object = apply_proxy_to_store(&store, &route)?;
     let info = StoreInfo {
         store,
+        proxy_object,
         persistent,
         identifier: persistent.then_some(identifier),
         route_key: route.installation,
@@ -319,10 +324,14 @@ pub(super) fn apply_store_route(
 ) -> Result<(), BrowserError> {
     if let Some(info) = state::store_get(inner.id) {
         if info.route_key != route.installation {
+            // Recheck on the AppKit queue: a new view may have arrived after Core's initial count.
+            if !state::view_tabs(inner.id).is_empty() {
+                return Err(proxy_failed("route-restart-required"));
+            }
             invalidate_download_bindings(inner);
         }
-        apply_proxy_to_store(&info.store, route)?;
-        state::store_mark_proxy(inner.id, route.installation.clone());
+        let installed = apply_proxy_to_store(&info.store, route)?;
+        state::store_mark_proxy(inner.id, route.installation.clone(), installed);
     }
     Ok(())
 }

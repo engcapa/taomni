@@ -47,6 +47,12 @@ pub mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::PlatformDriver;
 
+// Exercise the same store/readback/refusal rules on non-Apple hosts without
+// claiming to execute an Apple framework operation there.
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "macos/route_proof.rs"]
+mod macos_route_proof_tests;
+
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(target_os = "macos")]

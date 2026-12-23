@@ -25,6 +25,7 @@ mod environment;
 mod find;
 mod navigation;
 mod network_framework;
+mod route_proof;
 mod security;
 mod state;
 mod view;
@@ -151,6 +152,15 @@ impl PlatformInner {
             .as_ref()
             .map(RouteSnapshot::for_lease)
             .ok_or_else(|| proxy_failed("route-unset"))
+    }
+
+    pub(super) fn owns_route_installation(&self, key: &str) -> bool {
+        !self.is_blocked()
+            && self.route.lock().is_ok_and(|r| {
+                r.lease
+                    .as_ref()
+                    .is_some_and(|lease| lease.installation_key() == key)
+            })
     }
 
     pub(super) fn route_key(&self) -> Result<String, BrowserError> {
@@ -344,8 +354,12 @@ impl PlatformDriver {
 
     pub fn set_proxy(&self, route: ResolvedEgress) -> Result<(), BrowserError> {
         let spec = environment::build_route(&route)?;
-        if !self.inner.is_blocked() && self.inner.route_key().ok().as_ref() == Some(&spec.key) {
-            return Ok(());
+        let same =
+            !self.inner.is_blocked() && self.inner.route_key().ok().as_ref() == Some(&spec.key);
+        match route_proof::update(same, self.inner.view_count.load(Ordering::SeqCst)) {
+            route_proof::RouteUpdate::Keep => return Ok(()),
+            route_proof::RouteUpdate::Review => return Err(proxy_failed("route-restart-required")),
+            route_proof::RouteUpdate::Install => {}
         }
         let lease = Lease::prepare(spec, &route)?;
         let app = self.inner.app();

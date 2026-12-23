@@ -46,6 +46,21 @@ class BrowserForwardProxyTests(unittest.TestCase):
         for private in [expected, ACCOUNT, PASSWORD, "not-our-fixture"]:
             self.assertNotIn(private, raw)
 
+    def test_auth_fixture_records_but_never_serves_probe_content_to_a_direct_client(self):
+        self.servers.custom_proxy_auth_required = True
+        client = http.client.HTTPConnection("127.0.0.1", self.servers.origin_port, timeout=5)
+        self.addCleanup(client.close)
+        client.request("GET", "/probe-page?tag=contained")
+        response = client.getresponse()
+        self.assertEqual(response.status, 403)
+        self.assertEqual(response.getheader("Content-Type"), "text/plain")
+        self.assertEqual(response.read(), b"Selected route required.")
+        rows = [json.loads(line) for line in self.servers.log.read_text().splitlines()]
+        original = [r for r in rows if r["event"] == "request"]
+        self.assertEqual([(r["role"], r["via"], r["path"], r["status"]) for r in original],
+                         [("origin", "direct", "/probe-page", 403)])
+        self.assertFalse(any(r["event"].startswith("proxy-auth-") for r in rows))
+
     def test_connect_and_absolute_form_requests_are_attributed_by_both_listeners(self):
         for tunnel in [True, False]:
             with self.subTest(tunnel=tunnel):

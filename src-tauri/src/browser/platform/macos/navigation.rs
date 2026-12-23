@@ -142,6 +142,7 @@ pub(super) fn load_and_bind(
     webview: &WKWebView,
     url: &str,
 ) -> Result<(), BrowserError> {
+    super::environment::verify_view_binding(inner, webview)?;
     let previous = state::with_view(
         inner.id,
         tab,

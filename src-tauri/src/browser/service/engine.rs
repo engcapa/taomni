@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod initial_route;
+
 impl BrowserService {
     /// Attach the native driver on first browser use. Idempotent; never touches
     /// WebKit until a view is actually ensured.
@@ -40,76 +42,67 @@ impl BrowserService {
                 return Ok(());
             }
         }
-        let app_proxy_path = {
-            let inner = self.lock();
-            Self::app_proxy_path(&inner)
-        };
-        let resolution = match self.settings(db, preferences::read_preferences) {
-            Ok(prefs) => Self::resolve_route_for_prefs(&app_proxy_path, &prefs, db, vault),
-            Err(error) => Err(error),
-        };
         let driver = Arc::new(Driver::new(self.paths.clone()));
         let sender = self.ensure_worker();
         let sink: DriverSink = Arc::new(move |view_epoch: Option<u64>, event: DriverEvent| {
             let _ = sender.send(ServiceEvent::Driver(view_epoch, event));
         });
         driver.attach(app.clone(), sink);
-        let version = {
-            let mut inner = self.lock();
-            if inner.down {
-                return Err(BrowserError::unavailable("shutting-down"));
-            }
-            if inner.driver.is_some() {
-                return Ok(());
-            }
-            inner.driver = Some(driver.clone());
-            self.begin_route_apply_locked(&mut inner)
+        // init_lock owns this unpublished driver. Preference and vault writers
+        // need not wait for WebKit, and no user view may use a stale candidate.
+        let stamp = |i: &Inner| initial_route::Stamp {
+            version: i.network_version,
+            vault_locked: i.vault_locked,
         };
-        let locked_now = self.lock().vault_locked;
-        let outcome = if locked_now {
-            // A pending vault lock wins over initial route resolution: the
-            // engine attaches but stays fail-closed until unlock re-checks.
-            Err(vault_locked_error())
-        } else {
-            match resolution {
-                Ok(route) => self
-                    .apply_route_to_driver(Some(&driver), &route)
-                    .map(|()| route),
-                Err(error) => Err(error),
-            }
-        };
-        let failed = outcome.is_err();
-        let stale = {
-            let mut inner = self.lock();
-            if inner.network_version != version {
-                true
-            } else if inner.vault_locked {
-                inner.route = RouteState::Failed(vault_locked_error());
-                inner.route_applied_version = 0;
-                false
+        let active = |i: &Inner| {
+            if i.down {
+                Err(BrowserError::unavailable("shutting-down"))
+            } else if i.exiting {
+                Err(BrowserError::unavailable("exiting"))
             } else {
-                match outcome {
-                    Ok(route) => {
-                        inner.route = RouteState::Ready(route);
-                        inner.route_applied_version = version;
-                    }
-                    Err(error) => {
-                        inner.route = RouteState::Failed(error);
-                        inner.route_applied_version = 0;
-                    }
-                }
-                false
+                Ok(())
             }
         };
-        if stale {
-            // A concurrent vault lock or policy change superseded init.
-            self.reconcile_driver(Some(&driver));
-        } else if failed {
-            // Never leave the engine on a default/old route after a failed
-            // init: block native egress and keep the recorded failure.
-            let _ = self.block_driver(Some(&driver));
-        }
-        Ok(())
+        initial_route::stage(
+            || {
+                let i = self.lock();
+                active(&i)?;
+                Ok((stamp(&i), Self::app_proxy_path(&i)))
+            },
+            |captured, path| {
+                let outcome = if captured.vault_locked {
+                    Err(vault_locked_error())
+                } else {
+                    self.settings(db, preferences::read_preferences)
+                        .and_then(|p| Self::resolve_route_for_prefs(&path, &p, db, vault))
+                        .and_then(|r| self.apply_route_to_driver(Some(&driver), &r).map(|()| r))
+                };
+                if outcome.is_err()
+                    && let Err(e) = self.block_driver(Some(&driver))
+                {
+                    return Err(block_unconfirmed_error(&e));
+                }
+                outcome
+            },
+            |captured, outcome| {
+                let mut i = self.lock();
+                active(&i)?;
+                if stamp(&i) != captured {
+                    return Ok(false);
+                }
+                let version = self.begin_route_apply_locked(&mut i);
+                // Attachment after a failed apply stays available for the
+                // normal recovery UI. commit records Failed and never admits.
+                let _ = self.commit_route_apply_locked(&mut i, version, outcome);
+                i.driver = Some(driver.clone());
+                Ok(true)
+            },
+            || {
+                self.block_driver(Some(&driver))
+                    .map_err(|e| block_unconfirmed_error(&e))
+            },
+            route_changed_error,
+        )
     }
 
     /// Create and restore the download manager on first browser use. Restoring

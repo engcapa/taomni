@@ -115,6 +115,16 @@ steps:
     tag: relay-76
     count: 0
     timeout_sec: 2
+- assert_site_requests:
+    role: origin
+    route: direct
+    count: 0
+    timeout_sec: 2
+- assert_site_requests:
+    role: proxy
+    route: system
+    count: 0
+    timeout_sec: 2
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -182,6 +192,10 @@ verification:
       expectation: There is no direct origin fallback.
     - step: 41
       expectation: The test system proxy observes no substituted request.
+    - step: 42
+      expectation: No original page, subresource, stream or WebSocket reached the origin directly during this case.
+    - step: 43
+      expectation: No request of any path was substituted through the test system proxy.
     results:
     - 13
     - 14
@@ -198,6 +212,8 @@ verification:
     - 39
     - 40
     - 41
+    - 42
+    - 43
   visual:
   - check: Configuration closes and the fixture title or host recovery action is visible.
     method: automated

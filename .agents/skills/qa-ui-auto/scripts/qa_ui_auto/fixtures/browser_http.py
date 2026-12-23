@@ -325,6 +325,12 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
     def _handle_origin(self, method: str, target) -> None:
         body = self._read_body() if method in ("POST", "PUT", "PATCH", "DELETE") else b""
         base = self._origin_base(method, target, body)
+        if self.owner.custom_proxy_auth_required and base["via"] != "custom":
+            # This authentication fixture must never serve its active probe page
+            # on a different route. Record the actual origin attempt normally;
+            # a failure stays a failure and cannot generate a stream of new traffic.
+            self._finish(base, method, 403, b"Selected route required.", "text/plain")
+            return
         path = base["path"]
         query = parse_qs(target.query, keep_blank_values=True)
         if method == "HEAD":

@@ -31,6 +31,16 @@ fn finish_policy_cancel(
     webview: &WKWebView,
     action_uri: &str,
 ) -> Option<u64> {
+    finish_rejection(inner, tab, webview, action_uri, LoadFailureKind::Policy)
+}
+
+fn finish_rejection(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: &WKWebView,
+    action_uri: &str,
+    kind: LoadFailureKind,
+) -> Option<u64> {
     let (view_epoch, fallback_url, cancel_terminal) = state::with_view(inner.id, tab, |entry| {
         if !std::ptr::eq(&*entry.webview, webview)
             || entry.runtime.crashed
@@ -76,7 +86,7 @@ fn finish_policy_cancel(
             tab_id: tab.to_string(),
             url,
             is_main_frame: true,
-            error: decide::map_load_failure(LoadFailureKind::Policy, inner.route_is_proxy()),
+            error: decide::map_load_failure(kind, inner.route_is_proxy()),
         },
     );
     Some(view_epoch)
@@ -112,7 +122,18 @@ pub(super) fn handle_navigation_policy(
         unsafe { (*handler).call((WKNavigationActionPolicy::Cancel,)) };
         return;
     };
-    let Some(frame) = (unsafe { action.targetFrame() }) else {
+    let target_frame = unsafe { action.targetFrame() };
+    if super::super::environment::verify_view_binding(&inner, webview).is_err() {
+        if target_frame
+            .as_ref()
+            .is_some_and(|f| unsafe { f.isMainFrame() })
+        {
+            let _ = finish_rejection(&inner, &tab, webview, &uri, LoadFailureKind::Proxy);
+        }
+        unsafe { (*handler).call((WKNavigationActionPolicy::Cancel,)) };
+        return;
+    }
+    let Some(frame) = target_frame else {
         // No target frame means a new window, not a subframe. Route the
         // request once through the existing managed-window policy; never
         // let WebKit create an unmanaged view or change the opener state.
@@ -305,6 +326,10 @@ pub(super) fn handle_navigation_response(
         unsafe { (*handler).call((WKNavigationResponsePolicy::Cancel,)) };
         return;
     };
+    if super::super::environment::verify_view_binding(&inner, webview).is_err() {
+        unsafe { (*handler).call((WKNavigationResponsePolicy::Cancel,)) };
+        return;
+    }
     let is_main = unsafe { response.isForMainFrame() };
     let ns_response: Retained<NSURLResponse> = unsafe { response.response() };
     let uri = ns_response
