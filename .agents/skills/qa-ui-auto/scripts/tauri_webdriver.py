@@ -375,16 +375,13 @@ class NativeSession(WebDriverTransport):
     def uses_bridge(self) -> bool:
         return self.transport in {"macOS WKWebView bridge", "Taomni QA WebView bridge"}
 
-    def start(self) -> None:
-        payload = {
-            "capabilities": {
-                "alwaysMatch": {
-                    "tauri:options": {
-                        "application": str(self.application.resolve())
-                    }
-                }
-            }
-        }
+    def start(self, *, open_files: list[str] | None = None) -> None:
+        options = {"application": str(self.application.resolve())}
+        if open_files:
+            if self.uses_bridge or not all(Path(path).is_absolute() for path in open_files):
+                raise WebDriverError("File launches require absolute paths and tauri-driver")
+            options["args"] = open_files
+        payload = {"capabilities": {"alwaysMatch": {"tauri:options": options}}}
         if platform.system() == "Windows" and not self.uses_bridge:
             payload["capabilities"]["alwaysMatch"]["tauri:options"]["webviewOptions"] = windows_webview_options(os.environ, QA_APP_ID)
         value = self.request("POST", "/session", payload)
@@ -1098,7 +1095,8 @@ class NativeHarness:
                     os.environ[key] = previous
             self._previous_env.clear()
 
-    def create_session(self, *, tooling_java_home: str | None = None, restore_bridge: bool = False) -> NativeSession:
+    def create_session(self, *, tooling_java_home: str | None = None, restore_bridge: bool = False,
+                       open_files: list[str] | None = None) -> NativeSession:
         if restore_bridge != self.driver.restore_bridge:
             self.driver.stop()
             self.driver.restore_bridge = restore_bridge
@@ -1123,7 +1121,7 @@ class NativeHarness:
         bind_application_restarter(self.driver, session)
         session.deadline = getattr(self, "deadline", None)
         try:
-            session.start()
+            session.start(open_files=open_files)
             # A Java 25 project must not change the JDK used by unrelated
             # JDK 21 provider fixtures in the same selected suite.
             if java_home:

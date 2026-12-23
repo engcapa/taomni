@@ -1,0 +1,42 @@
+id: TC-EXPLORER-025
+title: An OS-opened PDF keeps its Explorer tab when the PDF module is missing
+description: A clean profile receives one real PDF through desktop arguments or the browser IPC stub. Opening the store requires an explicit user action.
+covers: [F-EXPLORER-1, F-FILEOPEN-1]
+modes: [browser, native]
+native_platforms: [Linux, Windows]
+fixtures: [reset_db, explorer_open_files]
+tags: [explorer, file-open, taoffice, native-boundary, regression]
+ui_standard: [UI-TAB-03, UI-BTN-03]
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-tab-title="report.pdf"][aria-selected="true"]'
+- wait_for: '[data-testid="file-viewer"][data-module="taoffice-pdf"][data-active="true"] [data-testid="document-module-state"]'
+- assert_text: {selector: '[data-testid="document-module-state"] h2', contains: report.pdf}
+- assert_text: {selector: '[data-testid="document-module-state"] p', contains: PDF is not installed}
+- assert_not_visible: '[data-testid="module-marketplace"]'
+- assert_enabled: '[data-testid="document-open-store"]'
+- press: {selector: '[data-testid="document-open-store"]', key: Enter}
+- wait_for: '[data-testid="module-marketplace"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: module
+    requirement: Explorer names the missing PDF module and waits for the user to open the store.
+    ui_standard: [UI-TAB-03, UI-BTN-03]
+    actions: [1, 8]
+    checkpoints:
+    - {step: 2, expectation: The requested PDF document tab is active in Explorer.}
+    - {step: 3, expectation: The active viewer identifies the PDF module.}
+    - {step: 4, expectation: The placeholder identifies the original file.}
+    - {step: 5, expectation: The placeholder reports that the PDF module is absent.}
+    - {step: 6, expectation: No marketplace has been opened automatically.}
+    - {step: 7, expectation: The module store action is enabled.}
+    - {step: 9, expectation: Pressing Enter opens the module store.}
+    - {step: 10, expectation: No runtime errors occurred.}
+    results: [2, 3, 4, 5, 6, 7, 9, 10]
+  visual:
+  - {check: Missing module, method: automated, reason: Checks the active tab and visible file and module names.}
+  native:
+  - {check: PDF launch, method: automated, reason: The QA process receives the absolute path to a disposable PDF before startup.}

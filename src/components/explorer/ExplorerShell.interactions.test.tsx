@@ -1,4 +1,5 @@
 import { installShellHarness, mountShell, row, rows, selection, native, filesystem, file, TAB, pointer, setWidth } from "./tests/explorerShellHarness";
+import { revealLocalFiles } from "../filebrowser/useFileReveal";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useSftpStore } from "../../stores/sftpStore";
@@ -23,6 +24,23 @@ describe("Explorer shared FilePanel selection", () => {
     fireEvent.keyDown(list, { key: "a", ctrlKey: true });
     expect(selection()).toEqual(["/fixture/folder", "/fixture/alpha.txt", "/fixture/beta.md", "/fixture/gamma.csv"]);
     expect(Object.keys(useSftpStore.getState().sessions)).toEqual([TAB]);
+  });
+
+  it("reveals only the requested hidden file and clears its temporary visibility on selection change", async () => {
+    const { root } = await mountShell();
+    fireEvent.change(screen.getByTestId("explorer-filter"), { target: { value: "alpha" } });
+    let ready!: Promise<void>;
+    act(() => {
+      ready = revealLocalFiles(TAB, ["/fixture/.hidden.txt"], new AbortController().signal);
+    });
+    await waitFor(() => expect(selection()).toEqual(["/fixture/.hidden.txt"]));
+    await ready;
+    expect(row(".hidden.txt")).toHaveAttribute("aria-selected", "true");
+    expect(getExplorerPreferences().showHidden).toBe(false);
+    fireEvent.click(row("beta.md"));
+    expect(rows(root)).not.toContain(".hidden.txt");
+    expect(native.openFile).not.toHaveBeenCalled();
+    expect(native.sftpOpenPath).not.toHaveBeenCalled();
   });
 
   it("retains the list DOM and keyboard anchor across selection, filtering and preference updates", async () => {

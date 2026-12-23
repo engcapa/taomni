@@ -267,6 +267,13 @@ async function readImage(path: string, maxBytes = IMAGE_LIMIT): Promise<PreviewB
 
 export async function invokeExplorer<T>(command: string, args: Record<string, any> = {}): Promise<T> {
   switch (command) {
+    case "explorer_take_open_files": {
+      const key = "taomni.preview.openFiles";
+      const raw = localStorage.getItem(key);
+      localStorage.removeItem(key);
+      const paths: unknown = JSON.parse(raw ?? "[]");
+      return (Array.isArray(paths) ? paths.filter((path) => typeof path === "string") : []) as T;
+    }
     case "explorer_canonical_path":
       return (await vfsStat(canonicalSpelling(String(args.path)))).path as T;
     case "explorer_same_volume":

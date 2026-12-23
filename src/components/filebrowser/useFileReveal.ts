@@ -9,6 +9,7 @@ import { useAppStore } from "../../stores/appStore";
 interface Reveal {
   path: string;
   cwd?: string | null;
+  localPaths?: string[];
   finish?: (success: boolean) => void;
 }
 const useRequests = create<Record<string, Reveal>>(() => ({}));
@@ -22,12 +23,20 @@ export function requestFileReveal(id: string, side: FsSide, path: string, cwd?: 
 /** Acknowledge only the requested listing/selection. A closed or disconnected
  * pane may never mount, so the request also has an abortable deadline. */
 export function revealAndWait(id: string, side: FsSide, path: string, signal: AbortSignal, cwd?: string | null) {
+  return waitForReveal(id, side, { path, cwd }, signal);
+}
+
+export function revealLocalFiles(id: string, paths: string[], signal: AbortSignal) {
+  return waitForReveal(id, "local", { path: paths[0], localPaths: paths }, signal);
+}
+
+function waitForReveal(id: string, side: FsSide, target: Reveal, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const key = side + id;
     const cancel = () => discard(key, request);
     const timer = window.setTimeout(cancel, 15000);
     const request: Reveal = {
-      path, cwd,
+      ...target,
       finish(success) {
         window.clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
@@ -86,6 +95,12 @@ export function useFileReveal(id: string, side: FsSide, ready: boolean,
       const loaded = pane();
       if (!current() || !loaded || loaded.loading || loaded.error) return;
       if (side === "remote" && loaded.path !== parentPath(path)) return;
+      if (request.localPaths) {
+        const wanted = new Set(request.localPaths.map(documentPathKey));
+        const found = loaded.entries.filter((item) => wanted.has(documentPathKey(item.path)));
+        if (found.length) store.setSelection(id, side, found.map((item) => item.path), found.some((item) => item.isHidden));
+        return found.length === wanted.size;
+      }
       const entry = loaded.entries.find((item) => item.name === basename(path));
       if (!entry || (side === "local" && request.finish && documentPathKey(entry.path) !== documentPathKey(path))) return;
       if (entry.isHidden && !loaded.showHidden) store.toggleHidden(id, side);

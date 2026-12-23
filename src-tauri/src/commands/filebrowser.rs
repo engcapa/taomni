@@ -1,7 +1,8 @@
 pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
-        "explorer_canonical_path"
+        "explorer_take_open_files"
+            | "explorer_canonical_path"
             | "explorer_same_volume"
             | "local_copy_entries"
             | "local_move_entries"
@@ -50,6 +51,7 @@ pub(super) fn handles(command: &str) -> bool {
 
 pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        crate::runtime::open_files::explorer_take_open_files,
         crate::filebrowser::local_ops::explorer_canonical_path,
         crate::filebrowser::local_ops::explorer_same_volume,
         crate::filebrowser::local_ops::local_copy_entries,
