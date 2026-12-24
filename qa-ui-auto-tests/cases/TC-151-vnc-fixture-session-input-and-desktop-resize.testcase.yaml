@@ -85,7 +85,20 @@ steps:
 - eval_readonly:
     expression: document.querySelector('.vnc-container canvas')?.getContext('2d')?.getImageData(512, 384, 1, 1).data[3] === 255
     timeout_sec: 15
-- hover: '[data-testid="vnc-fullscreen-hotzone"]'
+- eval_readonly:
+    expression: document.elementFromPoint(Math.floor(document.querySelector('.vnc-container canvas').getBoundingClientRect().left + document.querySelector('.vnc-container canvas').getBoundingClientRect().width / 2), Math.floor(document.querySelector('.vnc-container canvas').getBoundingClientRect().top + 3)) === document.querySelector('.vnc-container canvas')
+    timeout_sec: 5
+- click:
+    selector: '[data-testid="vnc-canvas"]'
+    position: {x: 80, y: 4}
+- assert_count: {selector: '[data-testid="vnc-fullscreen-toolbar"][data-visible="false"]', equal: 1}
+- click:
+    selector: '[data-testid="vnc-canvas"]'
+    position: {x: 240, y: 4}
+- assert_count: {selector: '[data-testid="vnc-fullscreen-toolbar"][data-visible="false"]', equal: 1}
+- mouse_path:
+    points:
+    - {selector: '[data-testid="vnc-fullscreen-hotzone"]', pause_ms: 350}
 - wait_for: '[data-testid="vnc-fullscreen-toolbar"][data-visible="true"]'
 - assert_count: {selector: '[data-testid="vnc-bar-fullscreen"]', equal: 0}
 - click: '[data-testid="vnc-bar-maximize"]'
@@ -100,7 +113,7 @@ steps:
 - mouse_path:
     points:
     - {selector: '[data-testid="vnc-panel"]', pause_ms: 450}
-    - {selector: '[data-testid="vnc-fullscreen-hotzone"]', pause_ms: 300}
+    - {selector: '[data-testid="vnc-fullscreen-hotzone"]', pause_ms: 350}
 - click: '[data-testid="vnc-bar-maximize"]'
 - wait_for: '[data-testid="vnc-panel"][data-maximized="false"]'
 - assert_count: {selector: '[data-testid="vnc-canvas"][width="1024"][height="768"]', equal: 1}
@@ -108,20 +121,29 @@ steps:
 verification:
   review: reviewed
   requirements:
+  - id: top-strip
+    ui_standard: [UI-SRF-03]
+    requirement: The hidden auto-show toolbar and its top hotzone never occlude pointer hit-testing or clicks along the top strip of the remote canvas.
+    actions: [35, 37]
+    results: [34, 36, 38]
+    checkpoints:
+    - {step: 34, expectation: "Hit-testing at top-left, top-center, and top-right of the remote canvas lands on the canvas itself rather than the hotzone or toolbar."}
+    - {step: 36, expectation: Clicking the top-left strip of the remote canvas keeps the floating toolbar hidden.}
+    - {step: 38, expectation: Clicking near the top edge without dwelling keeps the floating toolbar hidden.}
   - id: viewer
     ui_standard: [UI-BTN-07, UI-SRF-03]
     requirement: Reveal the floating remote controls, maximize inside the host, show a pointer without a server shape and restore the same desktop.
-    actions: [34, 37, 42, 43]
-    results: [35, 36, 38, 39, 40, 44, 45, 46]
+    actions: [39, 42, 47, 48]
+    results: [40, 41, 43, 44, 45, 49, 50, 51]
     checkpoints:
-    - {step: 35, expectation: The toolbar opens from the normal top edge.}
-    - {step: 36, expectation: The attached bar offers no OS fullscreen.}
-    - {step: 38, expectation: The viewer is maximized without entering OS fullscreen.}
-    - {step: 39, expectation: The remote viewport covers the host content area.}
-    - {step: 40, expectation: A local pointer remains available without a server shape.}
-    - {step: 44, expectation: The floating restore action exits maximize.}
-    - {step: 45, expectation: The resized desktop stays mounted exactly once.}
-    - {step: 46, expectation: No runtime errors occurred.}
+    - {step: 40, expectation: The toolbar opens from the normal top edge after dwelling on the center hotzone.}
+    - {step: 41, expectation: The attached bar offers no OS fullscreen.}
+    - {step: 43, expectation: The viewer is maximized without entering OS fullscreen.}
+    - {step: 44, expectation: The remote viewport covers the host content area.}
+    - {step: 45, expectation: A local pointer remains available without a server shape.}
+    - {step: 49, expectation: The floating restore action exits maximize.}
+    - {step: 50, expectation: The resized desktop stays mounted exactly once.}
+    - {step: 51, expectation: No runtime errors occurred.}
   - id: R1
     requirement: A saved VNC session without a stored password connects first, stops for the per-attempt unencrypted-connection confirmation, asks for the password only
       because the fixture requires VNCAuth, and then paints the remote desktop at its framebuffer size without warning again.
