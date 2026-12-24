@@ -11,13 +11,15 @@ interface FleetSettingsModalProps {
 
 export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: FleetSettingsModalProps) {
   const t = useT();
-  const [slots, setSlots] = useState(maxConcurrentSlots);
+  const [slotsText, setSlotsText] = useState(String(maxConcurrentSlots));
   const [saving, setSaving] = useState(false);
+
+  const parsedSlots = Math.max(1, Math.min(16, Number.parseInt(slotsText, 10) || maxConcurrentSlots));
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await onSave(slots);
+      await onSave(parsedSlots);
     } finally {
       setSaving(false);
     }
@@ -55,8 +57,8 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
             type="number"
             min={1}
             max={16}
-            value={slots}
-            onChange={(e) => setSlots(Math.max(1, Math.min(16, Number(e.target.value) || 1)))}
+            value={slotsText}
+            onChange={(e) => setSlotsText(e.target.value)}
             className="w-28 rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
           />
           <p className="mt-1.5 text-[var(--taomni-text-muted)]">{t("orchestration.settingsSlotsHint")}</p>

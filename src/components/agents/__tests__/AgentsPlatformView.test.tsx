@@ -141,9 +141,12 @@ describe("Agents platform mode & Fleet Feed", () => {
 
     fireEvent.click(screen.getByTestId("fleet-settings-btn"));
     expect(screen.getByTestId("fleet-settings-modal")).toBeInTheDocument();
-    fireEvent.change(screen.getByTestId("fleet-settings-slots-input"), { target: { value: "1" } });
+    const slotsInput = screen.getByTestId("fleet-settings-slots-input") as HTMLInputElement;
+    fireEvent.change(slotsInput, { target: { value: "" } });
+    expect(slotsInput.value).toBe("");
+    fireEvent.change(slotsInput, { target: { value: "2" } });
     fireEvent.click(screen.getByTestId("fleet-settings-save"));
-    await waitFor(() => expect(useOrchestrationStore.getState().maxConcurrentSlots).toBe(1));
+    await waitFor(() => expect(useOrchestrationStore.getState().maxConcurrentSlots).toBe(2));
   });
 
   it("UT-WS-09-04 filters workspaces, sessions and actions in the Ctrl+K palette", async () => {
