@@ -67,9 +67,8 @@ pub(crate) fn sync_visible_tab(
     let _ = apply_native_target(driver, window, native_target(group, active_id));
 }
 
-/// Ordinary native completion, failure and termination do not select a tab.
-/// Keep their per-tab state updates, but do not replace or hide another
-/// selected page as a side effect of a background callback.
+/// Native lifecycle and deferred load outcomes do not select a tab. Retain
+/// their own state updates without replacing or hiding another selected page.
 pub(super) fn sync_document_event_tab(
     service: &Arc<BrowserService>,
     inner: &Inner,

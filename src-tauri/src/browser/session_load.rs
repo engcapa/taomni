@@ -17,7 +17,7 @@
 use super::model::*;
 use super::service::{BrowserService, Inner};
 use super::session_ops::{ensure_not_vault_locked, require_route};
-use super::session_tab_support::{LoadTrace, load_tab_view_traced, sync_visible_tab};
+use super::session_tab_support::{LoadTrace, load_tab_view_traced, sync_document_event_tab};
 use super::store::now_ms;
 use std::sync::Arc;
 use tauri::AppHandle;
@@ -453,7 +453,7 @@ impl BrowserService {
                     && info.window == claim.window
                     && info.nav_id == claim.nav_id
             }) {
-                sync_visible_tab(inner, &claim.window, &claim.group_id, Some(&claim.tab_id));
+                sync_document_event_tab(self, inner, &claim.window, &claim.group_id, &claim.tab_id);
             }
         } else {
             if let Some(current) = inner.session.load_schedule.claims.get_mut(index) {
@@ -471,7 +471,7 @@ impl BrowserService {
             return;
         }
         inner.session.bump();
-        sync_visible_tab(inner, &claim.window, &claim.group_id, Some(&claim.tab_id));
+        sync_document_event_tab(self, inner, &claim.window, &claim.group_id, &claim.tab_id);
         self.push_tab_event(inner, &claim.tab_id, &claim.window);
         self.push_snapshot(inner, &claim.window);
         self.persist_checkpoint(inner, &claim.window);
@@ -507,7 +507,7 @@ impl BrowserService {
             // Keep pending_url as the retry target; never mark loaded.
         }
         inner.session.bump();
-        sync_visible_tab(inner, &claim.window, &claim.group_id, Some(&claim.tab_id));
+        sync_document_event_tab(self, inner, &claim.window, &claim.group_id, &claim.tab_id);
         self.push_tab_event(inner, &claim.tab_id, &claim.window);
         self.push_snapshot(inner, &claim.window);
         self.persist_checkpoint(inner, &claim.window);
