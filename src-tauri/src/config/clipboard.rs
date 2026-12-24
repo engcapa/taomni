@@ -63,45 +63,33 @@ pub fn clipboard_write_image_png(
     }
 }
 
-#[tauri::command]
-pub fn clipboard_read_text(state: State<'_, AppState>) -> Result<String, String> {
+fn read_text_blocking(
+    clipboard: &Arc<Mutex<Option<arboard::Clipboard>>>,
+) -> Result<String, String> {
     #[cfg(target_os = "linux")]
     if let Some(text) = platform::clipboard_read_text_fallback()? {
         return Ok(text);
     }
 
-    let mut guard = state
-        .core
-        .clipboard
+    let mut guard = clipboard
         .lock()
         .map_err(|e| format!("clipboard lock: {}", e))?;
     if guard.is_none() {
         *guard = arboard::Clipboard::new().ok();
     }
     let Some(clipboard) = guard.as_mut() else {
-        #[cfg(target_os = "linux")]
-        if let Some(text) = platform::clipboard_read_text_fallback()? {
-            return Ok(text);
-        }
         return Err("clipboard unavailable".to_string());
     };
-    match clipboard.get_text() {
-        Ok(text) => Ok(text),
-        Err(error) => {
-            #[cfg(target_os = "linux")]
-            if let Some(text) = platform::clipboard_read_text_fallback()? {
-                return Ok(text);
-            }
-            Err(format!("clipboard read: {}", error))
-        }
-    }
+    clipboard
+        .get_text()
+        .map_err(|error| format!("clipboard read: {}", error))
 }
 
-#[tauri::command]
-pub fn clipboard_write_text(text: String, state: State<'_, AppState>) -> Result<(), String> {
-    let mut guard = state
-        .core
-        .clipboard
+fn write_text_blocking(
+    clipboard: &Arc<Mutex<Option<arboard::Clipboard>>>,
+    text: String,
+) -> Result<(), String> {
+    let mut guard = clipboard
         .lock()
         .map_err(|e| format!("clipboard lock: {}", e))?;
     if guard.is_none() {
@@ -124,6 +112,22 @@ pub fn clipboard_write_text(text: String, state: State<'_, AppState>) -> Result<
             Err(format!("clipboard write: {}", error))
         }
     }
+}
+
+#[tauri::command]
+pub async fn clipboard_read_text(state: State<'_, AppState>) -> Result<String, String> {
+    let clipboard = Arc::clone(&state.core.clipboard);
+    tauri::async_runtime::spawn_blocking(move || read_text_blocking(&clipboard))
+        .await
+        .map_err(|error| format!("clipboard read worker failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn clipboard_write_text(text: String, state: State<'_, AppState>) -> Result<(), String> {
+    let clipboard = Arc::clone(&state.core.clipboard);
+    tauri::async_runtime::spawn_blocking(move || write_text_blocking(&clipboard, text))
+        .await
+        .map_err(|error| format!("clipboard write worker failed: {error}"))?
 }
 
 #[derive(Debug, serde::Serialize)]
