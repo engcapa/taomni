@@ -1,5 +1,5 @@
 id: TC-FILE-OPEN-050
-title: Explorer closes an untitled draft without confirmation and restores its text
+title: Explorer prompts when closing an untitled draft and restores kept text
 ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05]
 covers: [F-EXPLORER-1, F-FILEOPEN-1, F-NOTEPAD-1]
 tags: [p0, file-open, notepad, draft, recovery, regression]
@@ -28,8 +28,16 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - click: '[data-testid="notepad-menu-item-file.close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-cancel"]'
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- assert_visible: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-file"]'
+- click: '[data-testid="notepad-menu-item-file.close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
-- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 - assert_visible: '[data-testid="explorer-platform-view"]'
 - reload_window: null
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
@@ -54,17 +62,20 @@ verification:
     results: [9, 10, 11, 12, 15, 16, 18]
   - id: R2
     ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05]
-    requirement: File > Close removes the untitled tab without confirmation and its persisted draft restores the exact unsaved text on startup.
-    actions: [20, 21, 25]
+    requirement: File > Close prompts before closing the untitled draft in File Explorer; Cancel keeps it open, and Keep draft closes the tab while preserving its unsaved text for startup recovery.
+    actions: [19, 20, 21, 23, 26, 27, 28, 30, 33]
     checkpoints:
-    - {step: 22, expectation: File > Close removes the editor without another action.}
-    - {step: 23, expectation: No save or discard choice is shown for the untitled draft.}
-    - {step: 24, expectation: The separate Tao Notepad workspace remains open after the editor closes.}
-    - {step: 26, expectation: Startup restores the closed tab as an untitled dirty editor.}
-    - {step: 27, expectation: Both lines of the closed draft survived.}
-    - {step: 28, expectation: No disk-file recovery notice appears above the restored untitled editor.}
-    - {step: 29, expectation: Closing and recovering the draft raised no runtime errors.}
-    results: [22, 23, 24, 26, 27, 28, 29]
+    - {step: 22, expectation: File > Close opens the close confirmation dialog for the dirty untitled draft.}
+    - {step: 24, expectation: Canceling dismisses the close confirmation dialog.}
+    - {step: 25, expectation: Canceling keeps the untitled dirty editor open.}
+    - {step: 29, expectation: Re-invoking File > Close opens the confirmation dialog again.}
+    - {step: 31, expectation: Choosing Keep draft closes the editor tab.}
+    - {step: 32, expectation: Explorer returns to its file view after the editor closes.}
+    - {step: 34, expectation: Startup restores the closed tab as an untitled dirty editor.}
+    - {step: 35, expectation: Both lines of the closed draft survived.}
+    - {step: 36, expectation: No disk-file recovery notice appears above the restored untitled editor.}
+    - {step: 37, expectation: Closing and recovering the draft raised no runtime errors.}
+    results: [22, 24, 25, 29, 31, 32, 34, 35, 36, 37]
   visual:
   - {check: Draft editor and tab status, method: automated, reason: The recovered content and the active tab's unsaved indicator are asserted together.}
   native:

@@ -34,7 +34,7 @@ export type NotepadSaveAsModal = Extract<NotepadLifecycleModal, { kind: "saveAs"
  * controlled value). Mounting on open removes that race and re-initializes
  * cleanly for every open.
  */
-function NotepadSaveAsDialog({
+export function NotepadSaveAsDialog({
   modal,
   onClose,
   onSaveAs,

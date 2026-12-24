@@ -25,8 +25,9 @@ steps:
 - assert_count: {selector: '[data-testid="viewer-draft-restored"]', equal: 0}
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
-- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 - assert_visible: '[data-testid="explorer-platform-view"]'
 - reload_window: null
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
@@ -64,30 +65,30 @@ verification:
     results: [10, 11, 12, 13]
   - id: R2
     ui_standard: [UI-TAB-03, UI-DST-05]
-    requirement: The tab close button keeps the draft in native recovery storage without a prompt. Explicit Save As writes its restored text to a new local file.
-    actions: [14, 18, 21, 22, 23]
+    requirement: The tab close button prompts before closing the untitled draft in File Explorer; choosing Keep draft preserves it in native recovery storage, and explicit Save As writes its restored text to a new local file.
+    actions: [14, 16, 19, 22, 23, 24]
     checkpoints:
-    - {step: 15, expectation: Clicking the close button removes the editor without another action.}
-    - {step: 16, expectation: The untitled draft does not need a save or discard decision.}
-    - {step: 17, expectation: The separate Tao Notepad workspace remains open after the editor closes.}
-    - {step: 19, expectation: The restarted renderer recovers the closed draft.}
-    - {step: 20, expectation: The recovered editor shows the exact Unicode draft.}
-    - {step: 24, expectation: The new disk file contains exactly the restored UTF-8 bytes.}
-    - {step: 25, expectation: The active viewer now owns the named destination and is clean.}
-    - {step: 26, expectation: The unsaved marker disappears after the successful write.}
-    - {step: 27, expectation: Closing and recovering the draft raised no runtime errors.}
-    results: [15, 16, 17, 19, 20, 24, 25, 26, 27]
+    - {step: 15, expectation: Clicking the close button opens the close confirmation dialog for the dirty untitled draft.}
+    - {step: 17, expectation: Choosing Keep draft closes the editor tab.}
+    - {step: 18, expectation: Explorer returns to its file view after the editor closes.}
+    - {step: 20, expectation: The restarted renderer recovers the closed draft.}
+    - {step: 21, expectation: The recovered editor shows the exact Unicode draft.}
+    - {step: 25, expectation: The new disk file contains exactly the restored UTF-8 bytes.}
+    - {step: 26, expectation: The active viewer now owns the named destination and is clean.}
+    - {step: 27, expectation: The unsaved marker disappears after the successful write.}
+    - {step: 28, expectation: Closing and recovering the draft raised no runtime errors.}
+    results: [15, 17, 18, 20, 21, 25, 26, 27, 28]
   - id: R3
     ui_standard: [UI-WIN-02, UI-DST-05]
     requirement: Exiting with a named Notepad file shows only the standard open-tabs confirmation. The draft reopens as unsaved and the on-disk file keeps the explicit Save As contents.
-    actions: [28, 30]
+    actions: [29, 31]
     checkpoints:
-    - {step: 29, expectation: The saved file has new unsaved edits.}
-    - {step: 31, expectation: The new process restores the same named file as dirty.}
-    - {step: 32, expectation: The reopened file contains the latest draft exactly.}
-    - {step: 33, expectation: The saved bytes have not changed.}
-    - {step: 34, expectation: Exiting and restoring the named draft raised no runtime errors.}
-    results: [31, 32, 33, 34]
+    - {step: 30, expectation: The saved file has new unsaved edits.}
+    - {step: 32, expectation: The new process restores the same named file as dirty.}
+    - {step: 33, expectation: The reopened file contains the latest draft exactly.}
+    - {step: 34, expectation: The saved bytes have not changed.}
+    - {step: 35, expectation: Exiting and restoring the named draft raised no runtime errors.}
+    results: [32, 33, 34, 35]
   visual:
   - {check: Draft recovery feedback, method: automated, reason: The new process renders the active dirty tab and its content with no recovery banner.}
   native:
