@@ -73,7 +73,7 @@ fn handle_create(
         .and_then(|r| r.http_headers())
         .and_then(|h| h.one("Sec-Fetch-Site"));
     let source = taomni_browser_routing::address_space::native_same_origin(site.as_deref(), &uri);
-    if matches!(
+    let scope_denied = matches!(
         decide::scoped_navigation(
             &uri,
             Some(&runtime.borrow().document_guard.development_origin),
@@ -84,17 +84,7 @@ fn handle_create(
             kind: "local-address-scope",
             ..
         }
-    ) {
-        emit_view_event(
-            inner,
-            view_epoch,
-            DriverEvent::PermissionDenied {
-                tab_id: tab_id.to_string(),
-                kind: "local-address-scope".into(),
-            },
-        );
-        return;
-    }
+    );
     let verdict = decide::classify_new_window(&NewWindowAction {
         uri,
         method,
@@ -102,6 +92,12 @@ fn handle_create(
         is_redirect: navigation_is_redirect(action),
         nav_type,
     });
+    if scope_denied {
+        super::popup_refusal::report_scope_refusal(tab_id, &verdict, |event| {
+            emit_view_event(inner, view_epoch, event);
+        });
+        return;
+    }
     match verdict {
         NewWindowVerdict::Request {
             url,

@@ -43,6 +43,7 @@ mod admission;
 mod download;
 mod input;
 mod network;
+mod popup_refusal;
 mod resource_methods;
 
 pub(super) use download::{cancel_pending_downloads, connect_download_handler};

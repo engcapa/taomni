@@ -699,3 +699,5 @@ fn new_tab_requests_from_driver_make_targeted_notices_and_tabs() {
     let serialized = notice.payload.to_string();
     assert!(!serialized.contains("secret-value"));
 }
+
+mod scoped_popup_notice;
