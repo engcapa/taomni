@@ -11522,6 +11522,7 @@ dependencies = [
 name = "taomni-local-servers-engine"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "chrono",
  "dirs 6.0.0",
  "portable-pty",
