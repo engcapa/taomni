@@ -1,0 +1,138 @@
+id: TC-AGENT-001
+title: Fleet Feed run creation, diff review annotations, concurrency settings, and usage view
+description: Open Fleet Feed from Home, create a new orchestration run with planned tasks, annotate and resolve diff review lines, update runtime concurrency slots, and inspect Usage & Cost.
+modes:
+- browser
+- native
+covers:
+- F-WS-6
+ui_standard: [UI-FND-03a, UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-PAT-10]
+tags:
+- p0
+- agents
+- ui-contract
+fixtures:
+- reset_db
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-001
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- assert_visible: '[data-testid="fleet-runtime-health"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Verify payment callback idempotency
+- click: '[data-testid="fleet-new-run-submit"]'
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: Keep merchantId in idempotency key
+- click: '[data-testid="fleet-diff-add-note"]'
+- wait_for: '[data-testid="fleet-diff-annotation-draft"]'
+- click: '[data-testid="fleet-diff-send-batch"]'
+- wait_for: '[data-testid="fleet-diff-annotation-sent"]'
+- click: '[data-testid="fleet-diff-resolve-note"]'
+- wait_for: '[data-testid="fleet-diff-annotation-resolved"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '2'
+- click: '[data-testid="fleet-settings-save"]'
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: / 2
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- assert_visible: '[data-testid="usage-total-usd"]'
+- click: '[data-testid="fleet-tab-feed"]'
+- wait_for: '[data-testid="fleet-feed-list"]'
+- assert_no_runtime_errors:
+- screenshot: agent-001-fleet-feed-orchestration.png
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Creating a run dispatches tasks via orchestration IPC and opens task details with diff review annotation workflow.
+    ui_standard: [UI-FND-03a, UI-DLG-04, UI-DLG-06, UI-FOC-02]
+    actions:
+    - 7
+    - 10
+    - 12
+    - 13
+    - 16
+    - 17
+    - 19
+    - 21
+    checkpoints:
+    - step: 8
+      expectation: '{"wait_for": "[data-testid=\"agents-platform-view\"]"}'
+    - step: 11
+      expectation: '{"wait_for": "[data-testid=\"fleet-new-run-modal\"]"}'
+    - step: 14
+      expectation: '{"assert_not_visible": "[data-testid=\"fleet-new-run-modal\"]"}'
+    - step: 15
+      expectation: '{"wait_for": "[data-testid=\"fleet-task-detail\"]"}'
+    - step: 18
+      expectation: '{"wait_for": "[data-testid=\"fleet-diff-annotation-draft\"]"}'
+    - step: 20
+      expectation: '{"wait_for": "[data-testid=\"fleet-diff-annotation-sent\"]"}'
+    - step: 22
+      expectation: '{"wait_for": "[data-testid=\"fleet-diff-annotation-resolved\"]"}'
+    results:
+    - 8
+    - 11
+    - 14
+    - 15
+    - 18
+    - 20
+    - 22
+  - id: R2
+    requirement: Runtime settings modal updates concurrency slot limit and Usage & Cost view aggregates token and fixed-point cost metrics without runtime errors.
+    ui_standard: [UI-DLG-06, UI-PAT-10]
+    actions:
+    - 23
+    - 25
+    - 26
+    - 29
+    - 32
+    checkpoints:
+    - step: 24
+      expectation: '{"wait_for": "[data-testid=\"fleet-settings-modal\"]"}'
+    - step: 27
+      expectation: '{"assert_not_visible": "[data-testid=\"fleet-settings-modal\"]"}'
+    - step: 28
+      expectation: '{"assert_text": {"selector": "[data-testid=\"fleet-runtime-health\"]", "contains": "/ 2"}}'
+    - step: 30
+      expectation: '{"wait_for": "[data-testid=\"fleet-usage-view\"]"}'
+    - step: 31
+      expectation: '{"assert_visible": "[data-testid=\"usage-total-usd\"]"}'
+    - step: 33
+      expectation: '{"wait_for": "[data-testid=\"fleet-feed-list\"]"}'
+    - step: 34
+      expectation: '{"assert_no_runtime_errors": null}'
+    results:
+    - 24
+    - 27
+    - 28
+    - 30
+    - 31
+    - 33
+    - 34
+  visual:
+  - check: Fleet Feed layout, modals, diff review rows, and Usage & Cost cards render cleanly without clipping or token mismatch.
+    method: manual
+    reason: Inspect the retained screenshots; functional assertions do not establish visual matching.
+  native:
+  - check: Run creation, task persistence, and settings updates execute through native Rust orchestration IPC and SQLite storage.
+    method: automated
+    reason: Runs the isolated packaged application with real Tauri IPC and SQLite orchestration store.

@@ -3884,6 +3884,29 @@
 - `[data-testid="global-search-result"]` — display — F-WS-6.global-search-result
 - `[data-testid="menu-export-sessions"]` — display — F-WS-6.menu-export-sessions
 - `[data-testid="open-tabs-filter"]` — interactive — F-WS-6.open-tabs-filter
+- `[data-testid="agents-platform-view"]` — display — F-WS-6.agents-platform-view
+- `[data-testid="agents-dispatch-open"]` — interactive — F-WS-6.agents-dispatch-open
+- `[data-testid="fleet-runtime-health"]` — display — F-WS-6.fleet-runtime-health
+- `[data-testid="fleet-tab-feed"]` — interactive — F-WS-6.fleet-tab-feed
+- `[data-testid="fleet-tab-usage"]` — interactive — F-WS-6.fleet-tab-usage
+- `[data-testid="fleet-feed-list"]` — display — F-WS-6.fleet-feed-list
+- `[data-testid="fleet-task-detail"]` — display — F-WS-6.fleet-task-detail
+- `[data-testid="fleet-usage-view"]` — display — F-WS-6.fleet-usage-view
+- `[data-testid="usage-total-usd"]` — display — F-WS-6.usage-total-usd
+- `[data-testid="fleet-new-run-modal"]` — display — F-WS-6.fleet-new-run-modal
+- `[data-testid="fleet-new-run-objective"]` — interactive — F-WS-6.fleet-new-run-objective
+- `[data-testid="fleet-new-run-submit"]` — interactive — F-WS-6.fleet-new-run-submit
+- `[data-testid="fleet-settings-btn"]` — interactive — F-WS-6.fleet-settings-btn
+- `[data-testid="fleet-settings-modal"]` — display — F-WS-6.fleet-settings-modal
+- `[data-testid="fleet-settings-slots-input"]` — interactive — F-WS-6.fleet-settings-slots-input
+- `[data-testid="fleet-settings-save"]` — interactive — F-WS-6.fleet-settings-save
+- `[data-testid="fleet-diff-note-input"]` — interactive — F-WS-6.fleet-diff-note-input
+- `[data-testid="fleet-diff-add-note"]` — interactive — F-WS-6.fleet-diff-add-note
+- `[data-testid="fleet-diff-send-batch"]` — interactive — F-WS-6.fleet-diff-send-batch
+- `[data-testid="fleet-diff-resolve-note"]` — interactive — F-WS-6.fleet-diff-resolve-note
+- `[data-testid="fleet-diff-annotation-draft"]` — display — F-WS-6.fleet-diff-annotation-draft
+- `[data-testid="fleet-diff-annotation-sent"]` — display — F-WS-6.fleet-diff-annotation-sent
+- `[data-testid="fleet-diff-annotation-resolved"]` — display — F-WS-6.fleet-diff-annotation-resolved
 
 ## mobile/control-plane (F-MOBILE-1)
 

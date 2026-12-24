@@ -7,6 +7,7 @@ import { modelInspectorZh } from "./modelInspector";
 import { feishuSettingsZh, mobileSettingsZh } from "./mobileSettings";
 import { moduleFrontendZhCN } from "./moduleFrontend";
 import { browserZhCN, browserMenuZhCN, browserPlatformZhCN, browserSettingsGroupZhCN, browserSidebarZhCN } from "./browser";
+import { orchestrationZhCN } from "./orchestration";
 
 // Use a deep partial to allow gradual translation while still letting the
 // type system flag obvious shape mismatches against the English dictionary.
@@ -14,6 +15,7 @@ type DeepPartial<T> = T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } 
 
 export const zhCN: DeepPartial<typeof en> = {
   ...browserZhCN,
+  orchestration: orchestrationZhCN,
   browserShellSettings: {
     saveFailed: "无法保存此设置，已保留上一次确认的值。",
     proxyTest: "检查代理",

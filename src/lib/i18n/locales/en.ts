@@ -9,12 +9,14 @@ import { notesWorkspaceEn } from "./notesWorkspace";
 import { feishuSettingsEn, mobileSettingsEn } from "./mobileSettings";
 import { moduleFrontendEn } from "./moduleFrontend";
 import { browserEn, browserMenuEn, browserPlatformEn, browserSettingsGroupEn, browserSidebarEn } from "./browser";
+import { orchestrationEn } from "./orchestration";
 type Dict = {
   [key: string]: string | Dict;
 };
 
 const dict = {
   ...browserEn,
+  orchestration: orchestrationEn,
   browserShellSettings: {
     saveFailed: "Could not save this setting. The previous value is kept.",
     proxyTest: "Check proxy",

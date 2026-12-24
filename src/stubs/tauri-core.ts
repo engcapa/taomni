@@ -28,6 +28,7 @@ import { invokeDatabase } from "./commands/database";
 import { invokeNotes } from "./commands/notes";
 import { invokeScreenshot } from "./commands/screenshot";
 import { invokePlugin } from "./commands/plugin";
+import { invokeOrchestration } from "./commands/orchestration";
 import { backupRestoreStub } from "./backupRestoreStub";
 
 const stubCommandRegistry = new CommandRegistry();
@@ -75,6 +76,7 @@ const NOTEPAD_VIEWER_COMMANDS = new Set([
 export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions): Promise<T> {
   if (cmd.startsWith("browser_") || cmd === "open_external_url") return await invokeBrowser<T>(cmd, (args ?? {}) as Record<string, unknown>);
   if (cmd === "backup_inspect" || cmd === "backup_stage_restore") return backupRestoreStub(cmd, args ?? {}) as T;
+  if (cmd.startsWith("orchestration_")) return await invokeOrchestration<T>(cmd, (args ?? {}) as Record<string, unknown>);
   if (cmd.startsWith("plugin_")) return await invokePlugin<T>(cmd, args);
   // Issue #869: the bridge re-reads its pending approvals on mount. Browser
   // preview has no backend registry, so nothing is pending there.

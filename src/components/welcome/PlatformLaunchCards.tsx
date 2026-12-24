@@ -1,6 +1,6 @@
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
-import { showAgentsComingSoon } from "../agents/comingSoon";
+import { openFleetFeed } from "../../lib/orchestration/ipc";
 import { Bot, Boxes, ChevronDown, FileText, GitBranch, Monitor, Plus, Upload, Wrench } from "lucide-react";
 import { useContextMenu } from "../ContextMenu";
 import { useSessionImportExport } from "../menubar/useSessionImportExport";
@@ -52,7 +52,7 @@ export function PlatformLaunchCards({ onNewSession, onOpenNewWorkspace }: {
           <button type="button" data-testid="home-clone-workspace" className="taomni-btn" onClick={() => { mode("workspaces"); useGitCloneStore.getState().openDialog(); }}><GitBranch />{t("gitClone.cloneShort")}</button>
           <button type="button" data-testid="home-open-git" className="taomni-btn" onClick={openGit}><GitBranch />Git</button>
         </div>
-        <div className="taomni-home-card-footer"><button type="button" data-testid="home-open-agents" onClick={showAgentsComingSoon}><Bot />{t("platform.agents")}</button></div>
+        <div className="taomni-home-card-footer"><button type="button" data-testid="home-open-agents" onClick={() => openFleetFeed()}><Bot />{t("platform.agents")}</button></div>
       </section>
       <section className="taomni-home-launch-card">
         <div className="taomni-home-card-heading"><Wrench /><strong>{t("platform.tools")}</strong></div>

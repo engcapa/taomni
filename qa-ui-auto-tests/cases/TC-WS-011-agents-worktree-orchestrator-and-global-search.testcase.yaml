@@ -1,7 +1,6 @@
 id: TC-WS-011
-title: Crew placeholder from Home and command palette; global search remains usable
-description: Agents / Crew is deferred by product scope. Each supported entry shows the development notice without changing the active canvas or creating
-  tasks. Global search still finds workspaces and tools, and executes selected entries.
+title: Agents Fleet Feed entry from Home and command palette; global search remains usable
+description: Agents / Crew opens the Fleet Feed orchestration workbench from Home and the Ctrl+K command palette. Global search still finds workspaces and tools, and executes selected entries.
 modes:
 - browser
 - native
@@ -23,28 +22,18 @@ steps:
 - press: Mod+b
 - wait_for: '[data-testid="home-nav-agents"]'
 - click: '[data-testid="home-nav-agents"]'
-- wait_for: '[data-testid="alert-dialog-message"]'
-- assert_text:
-    selector: '[data-testid="alert-dialog-message"]'
-    contains: under development
-- click: '[data-testid="alert-dialog-ok"]'
-- assert_visible: '[data-testid="welcome-panel"]'
-- click: '[data-testid="nav-mode-home"]'
-- press: Mod+b
-- wait_for: '[data-testid="home-nav-agents"]'
-- click: '[data-testid="home-nav-agents"]'
-- wait_for: '[data-testid="alert-dialog-message"]'
-- click: '[data-testid="alert-dialog-ok"]'
-- assert_visible: '[data-testid="welcome-panel"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- assert_visible: '[data-testid="fleet-runtime-health"]'
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-tree"]'
 - click: '[data-testid="global-search-trigger"]'
 - wait_for: '[data-testid="global-search-modal"]'
 - fill:
     selector: '[data-testid="global-search-input"]'
     value: agents
 - click: '[data-testid="global-search-result"][data-result-id="mode-agents"]'
-- wait_for: '[data-testid="alert-dialog-message"]'
-- click: '[data-testid="alert-dialog-ok"]'
-- assert_not_visible: '[data-testid="alert-dialog-message"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- assert_not_visible: '[data-testid="global-search-modal"]'
 - click: '[data-testid="side-tab-sessions"]'
 - wait_for: '[data-testid="session-tree"]'
 - press: Mod+k
@@ -66,88 +55,66 @@ steps:
 - wait_for: '[data-testid="global-search-modal"]'
 - press: Escape
 - assert_not_visible: '[data-testid="global-search-modal"]'
-- screenshot: ws-011-agents-placeholder-and-global-search.png
+- screenshot: ws-011-agents-fleet-feed-and-global-search.png
 verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Home Crew and command-palette Agents display the development notice and preserve the canvas; global search can still activate workspaces
-      and tools.
+    requirement: Home Agents and command-palette Agents open the Fleet Feed orchestration workbench; global search can still activate workspaces and tools.
     actions:
     - 8
     - 11
     - 13
-    - 14
-    - 18
-    - 20
-    - 22
+    - 15
+    - 16
+    - 19
+    - 21
     - 23
     - 25
-    - 29
-    - 31
-    - 33
-    - 35
-    - 38
-    - 40
+    - 27
+    - 30
+    - 32
+    - 34
     checkpoints:
     - step: 3
       expectation: '{"wait_for": "[data-testid=\"welcome-panel\"]"}'
     - step: 4
       expectation: '{"assert_not_visible": "[data-testid=\"nav-mode-agents\"]"}'
     - step: 9
-      expectation: '{"wait_for": "[data-testid=\"alert-dialog-message\"]"}'
+      expectation: '{"wait_for": "[data-testid=\"agents-platform-view\"]"}'
     - step: 10
-      expectation: '{"assert_text": {"selector": "[data-testid=\"alert-dialog-message\"]", "contains": "under development"}}'
-    - step: 12
-      expectation: '{"assert_visible": "[data-testid=\"welcome-panel\"]"}'
+      expectation: '{"assert_visible": "[data-testid=\"fleet-runtime-health\"]"}'
     - step: 17
-      expectation: '{"wait_for": "[data-testid=\"alert-dialog-message\"]"}'
-    - step: 19
-      expectation: '{"assert_visible": "[data-testid=\"welcome-panel\"]"}'
-    - step: 21
-      expectation: '{"wait_for": "[data-testid=\"global-search-modal\"]"}'
-    - step: 24
-      expectation: '{"wait_for": "[data-testid=\"alert-dialog-message\"]"}'
-    - step: 26
-      expectation: '{"assert_not_visible": "[data-testid=\"alert-dialog-message\"]"}'
-    - step: 30
-      expectation: '{"wait_for": "[data-testid=\"global-search-modal\"]"}'
-    - step: 32
-      expectation: '{"wait_for": "[data-testid=\"global-search-result\"][data-result-id=\"floating-mfa\"]"}'
-    - step: 34
-      expectation: '{"wait_for": "[data-testid=\"global-search-result\"][data-kind=\"workspace\"]"}'
-    - step: 36
-      expectation: '{"wait_for": "[data-testid=\"workspace-switcher\"]"}'
-    - step: 37
+      expectation: '{"wait_for": "[data-testid=\"agents-platform-view\"]"}'
+    - step: 18
       expectation: '{"assert_not_visible": "[data-testid=\"global-search-modal\"]"}'
-    - step: 39
-      expectation: '{"wait_for": "[data-testid=\"global-search-modal\"]"}'
-    - step: 41
+    - step: 24
+      expectation: '{"wait_for": "[data-testid=\"global-search-result\"][data-result-id=\"floating-mfa\"]"}'
+    - step: 26
+      expectation: '{"wait_for": "[data-testid=\"global-search-result\"][data-kind=\"workspace\"]"}'
+    - step: 28
+      expectation: '{"wait_for": "[data-testid=\"workspace-switcher\"]"}'
+    - step: 29
+      expectation: '{"assert_not_visible": "[data-testid=\"global-search-modal\"]"}'
+    - step: 35
       expectation: '{"assert_not_visible": "[data-testid=\"global-search-modal\"]"}'
     results:
     - 3
     - 4
     - 9
     - 10
-    - 12
     - 17
-    - 19
-    - 21
+    - 18
     - 24
     - 26
-    - 30
-    - 32
-    - 34
-    - 36
-    - 37
-    - 39
-    - 41
+    - 28
+    - 29
+    - 35
   visual:
   - check: Compact controls retain readable icons and active states without toolbar overlap.
     method: manual
     reason: Inspect the retained screenshots; functional assertions do not establish visual matching.
   native:
-  - check: Home Crew and command-palette Agents display the development notice and preserve the canvas; global search can still activate workspaces and
-      tools.
+  - check: Home Agents and command-palette Agents open the Fleet Feed workbench connected to the native orchestration runtime; global search activates workspaces and tools.
     method: automated
-    reason: Runs the isolated packaged application and explicitly asserts real native effects.
+    reason: Runs the isolated packaged application and explicitly asserts real native IPC and UI effects.

@@ -1,0 +1,129 @@
+import { useState } from "react";
+import { useT } from "../../lib/i18n";
+import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
+
+interface FleetNewRunModalProps {
+  onClose: () => void;
+  onSubmit: (input: {
+    objective: string;
+    projectId: string;
+    baseRef: string;
+    leadAgent: string;
+  }) => Promise<boolean>;
+}
+
+const LEAD_AGENTS = ["Claude Code", "Codex", "ACP · Gemini", "Taomni Built-in"];
+
+export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
+  const t = useT();
+  const [objective, setObjective] = useState("");
+  const [projectId, setProjectId] = useState("billing-api");
+  const [baseRef, setBaseRef] = useState("main");
+  const [leadAgent, setLeadAgent] = useState(LEAD_AGENTS[0]);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleDispatch = async () => {
+    if (!objective.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      await onSubmit({ objective, projectId, baseRef, leadAgent });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={t("orchestration.newRunTitle")}
+      testId="fleet-new-run-modal"
+      initialFocus='[data-testid="fleet-new-run-objective"]'
+      closeLabel={t("orchestration.newRunCancel")}
+      size="wide"
+      onCancel={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>{t("orchestration.newRunCancel")}</Button>
+          <Button
+            variant="primary"
+            data-testid="fleet-new-run-submit"
+            busy={submitting}
+            disabled={!objective.trim()}
+            onClick={() => void handleDispatch()}
+          >
+            {t("orchestration.newRunConfirm")}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-3 text-xs">
+        <div>
+          <label className="block mb-1 font-medium text-[var(--taomni-text)]" htmlFor="fleet-run-objective">
+            {t("orchestration.newRunObjective")}
+          </label>
+          <textarea
+            id="fleet-run-objective"
+            data-testid="fleet-new-run-objective"
+            rows={3}
+            value={objective}
+            onChange={(e) => setObjective(e.target.value)}
+            placeholder={t("orchestration.newRunObjectivePlaceholder")}
+            className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] p-2 text-xs text-[var(--taomni-text)] focus:outline-none"
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <label className="block mb-1 text-[var(--taomni-text-muted)]" htmlFor="fleet-run-project">
+              {t("orchestration.newRunProject")}
+            </label>
+            <input
+              id="fleet-run-project"
+              data-testid="fleet-new-run-project"
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
+            />
+          </div>
+          <div>
+            <label className="block mb-1 text-[var(--taomni-text-muted)]" htmlFor="fleet-run-base">
+              {t("orchestration.newRunBaseRef")}
+            </label>
+            <input
+              id="fleet-run-base"
+              data-testid="fleet-new-run-base"
+              value={baseRef}
+              onChange={(e) => setBaseRef(e.target.value)}
+              className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
+            />
+          </div>
+          <div>
+            <label className="block mb-1 text-[var(--taomni-text-muted)]" htmlFor="fleet-run-agent">
+              {t("orchestration.newRunLeadAgent")}
+            </label>
+            <select
+              id="fleet-run-agent"
+              data-testid="fleet-new-run-agent"
+              value={leadAgent}
+              onChange={(e) => setLeadAgent(e.target.value)}
+              className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
+            >
+              {LEAD_AGENTS.map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {objective.trim() && (
+          <div className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5">
+            <div className="font-medium text-[var(--taomni-text)] mb-1.5">{t("orchestration.newRunPreviewTitle")}</div>
+            <ol className="list-decimal pl-4 space-y-1 text-[var(--taomni-text-muted)]">
+              <li>Analyze &amp; scope: {objective.trim().slice(0, 60)} ({leadAgent})</li>
+              <li>Implement changes in isolated worktree ({projectId} @ {baseRef})</li>
+              <li>Verify tests &amp; diff review (Codex · unlocks after step 2)</li>
+            </ol>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}

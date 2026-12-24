@@ -5,12 +5,18 @@ import { PrimaryNavigationRail } from "../../sidebar/PrimaryNavigationRail";
 import { GlobalCommandModal } from "../../search/GlobalCommandModal";
 import { useAgentsStore } from "../../../stores/agentsStore";
 import { useAppStore } from "../../../stores/appStore";
+import { useOrchestrationStore } from "../../../stores/orchestrationStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import {
   DEFAULT_WORKSPACE_ID,
   useWorkspacePlatformStore,
 } from "../../../stores/workspacePlatformStore";
 import { useWorkspaceUiStore } from "../../../stores/workspaceUiStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (cmd: string, args?: Record<string, unknown>) => invokeOrchestration(cmd, args),
+}));
 import type { SessionConfig } from "../../../lib/ipc";
 
 const session: SessionConfig = {
@@ -31,6 +37,26 @@ const session: SessionConfig = {
 
 beforeEach(() => {
   window.localStorage.clear();
+  resetOrchestrationStub();
+  useOrchestrationStore.setState({
+    loading: false,
+    connected: true,
+    error: null,
+    subscriptionId: null,
+    runs: [],
+    tasks: [],
+    approvals: [],
+    questions: [],
+    selectedTaskId: null,
+    filter: "all",
+    page: "feed",
+    searchQuery: "",
+    newRunOpen: false,
+    settingsOpen: false,
+    annotations: [],
+    handoffConfirmedIds: [],
+    reconciledTaskIds: [],
+  });
   useAgentsStore.setState({ tasks: [], selectedTaskId: null });
   useWorkspacePlatformStore.getState().reloadFromStorage();
   useWorkspacePlatformStore.getState().addRootFolder(DEFAULT_WORKSPACE_ID, { path: "/preview", name: "preview" });
@@ -44,7 +70,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("Agents platform mode (TASK-09)", () => {
+describe("Agents platform mode & Fleet Feed", () => {
   it("keeps only the bottom chat entry in the primary rail", () => {
     useAppStore.setState({ activeSideTab: "sessions" });
     render(<PrimaryNavigationRail />);
@@ -53,11 +79,71 @@ describe("Agents platform mode (TASK-09)", () => {
     expect(useAgentsStore.getState().tasks).toHaveLength(0);
   });
 
-  it("shows only the placeholder when a legacy Agents mode is restored", () => {
+  it("renders Fleet Feed, approves T-141, annotates diff, answers T-142, and switches to Usage", async () => {
     render(<AgentsPlatformView />);
-    expect(screen.getByTestId("agents-coming-soon")).toHaveTextContent("under development");
-    expect(screen.queryByTestId("agents-dispatch-modal")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("agents-task-detail")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("fleet-task-item-T-141")).toBeInTheDocument());
+    expect(screen.getByTestId("fleet-runtime-health")).toBeInTheDocument();
+
+    // T-141 approval card -> Allow Once.
+    expect(screen.getByTestId("fleet-approval-card")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("fleet-approval-allow"));
+    await waitFor(() => expect(screen.getByTestId("fleet-approval-status")).toBeInTheDocument());
+
+    // Diff review: add annotation, batch send, resolve.
+    fireEvent.change(screen.getByTestId("fleet-diff-note-input"), {
+      target: { value: "Keep composite key scoped by merchantId" },
+    });
+    fireEvent.click(screen.getByTestId("fleet-diff-add-note"));
+    expect(screen.getByTestId("fleet-diff-annotation-draft")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("fleet-diff-send-batch"));
+    expect(screen.getByTestId("fleet-diff-annotation-sent")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("fleet-diff-resolve-note"));
+    expect(screen.getByTestId("fleet-diff-annotation-resolved")).toBeInTheDocument();
+
+    // Select T-142 -> answer question.
+    fireEvent.click(screen.getByTestId("fleet-task-item-T-142"));
+    await waitFor(() => expect(screen.getByTestId("fleet-question-card")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("fleet-question-input"), { target: { value: "Keep 24h retry cap" } });
+    fireEvent.click(screen.getByTestId("fleet-question-submit"));
+    await waitFor(() => expect(screen.getByTestId("fleet-question-answered")).toBeInTheDocument());
+
+    // Select T-145 -> handoff preview confirmation.
+    fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
+    await waitFor(() => expect(screen.getByTestId("fleet-handoff-card")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
+    expect(screen.getByTestId("fleet-handoff-confirmed")).toBeInTheDocument();
+
+    // Select T-146 -> unknown external effect reconciliation.
+    fireEvent.click(screen.getByTestId("fleet-task-item-T-146"));
+    await waitFor(() => expect(screen.getByTestId("fleet-unknown-card")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("fleet-unknown-confirm"));
+    await waitFor(() => expect(screen.getByTestId("fleet-unknown-resolved")).toBeInTheDocument());
+
+    // Switch to Usage & Cost view.
+    fireEvent.click(screen.getByTestId("fleet-tab-usage"));
+    expect(screen.getByTestId("fleet-usage-view")).toBeInTheDocument();
+    expect(screen.getByTestId("usage-total-usd")).toBeInTheDocument();
+  });
+
+  it("creates a new run with 3 planned tasks and updates concurrency slots in settings", async () => {
+    render(<AgentsPlatformView />);
+    await waitFor(() => expect(screen.getByTestId("agents-dispatch-open")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+    expect(screen.getByTestId("fleet-new-run-modal")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("fleet-new-run-objective"), {
+      target: { value: "Add retry metrics to payment callback" },
+    });
+    fireEvent.click(screen.getByTestId("fleet-new-run-submit"));
+    await waitFor(() => expect(screen.queryByTestId("fleet-new-run-modal")).not.toBeInTheDocument());
+    expect(useOrchestrationStore.getState().runs.length).toBeGreaterThanOrEqual(3);
+    expect(useOrchestrationStore.getState().tasks.length).toBeGreaterThanOrEqual(8);
+
+    fireEvent.click(screen.getByTestId("fleet-settings-btn"));
+    expect(screen.getByTestId("fleet-settings-modal")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("fleet-settings-slots-input"), { target: { value: "1" } });
+    fireEvent.click(screen.getByTestId("fleet-settings-save"));
+    await waitFor(() => expect(useOrchestrationStore.getState().maxConcurrentSlots).toBe(1));
   });
 
   it("UT-WS-09-04 filters workspaces, sessions and actions in the Ctrl+K palette", async () => {

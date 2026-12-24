@@ -1,6 +1,6 @@
-import { alertAppDialog } from "../../lib/appDialogs";
-import { t } from "../../lib/i18n";
+import { openFleetFeed } from "../../lib/orchestration/ipc";
 
+/** @deprecated Legacy entry point kept as thin alias to `openFleetFeed` (§9.1). */
 export function showAgentsComingSoon() {
-  void alertAppDialog({ title: "Agents / Crew", message: t("platform.agentsComingSoon") });
+  openFleetFeed();
 }

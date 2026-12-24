@@ -1,4 +1,4 @@
-import { showAgentsComingSoon } from "../agents/comingSoon";
+import { openFleetFeed } from "../../lib/orchestration/ipc";
 import { Boxes, FileText, KeyRound, MonitorSmartphone, Search, Server, Settings, Terminal, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -79,7 +79,7 @@ function OpenGlobalCommandModal() {
       title: t("platform.agentsTitle"),
       detail: t("platform.commandTool"),
       icon: <Wrench className="h-3.5 w-3.5" />,
-      run: showAgentsComingSoon,
+      run: () => openFleetFeed(),
     });
     list.push({
       id: "open-any-session",

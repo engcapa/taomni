@@ -15960,7 +15960,7 @@ controls:
 
 工作区可通过 + 菜单、Ctrl/Cmd+Alt+O 选择器与左栏 Sessions 工具窗口打开任意全局会话，运行实例与 Sessions 模式完全隔离。
 
-### 12.6 Agents / Crew 开发中入口与全局 Ctrl+K 命令面板
+### 12.6 Agents Fleet Feed 编排工作台与全局 Ctrl+K 命令面板
 
 <!-- feature
 id: F-WS-6
@@ -15995,6 +15995,13 @@ files:
 - src/stores/workspaceEditorStore.ts
 - src/stores/workspaceUiStore.ts
 - src/components/agents/comingSoon.ts
+- src/components/agents/FleetFeedList.tsx
+- src/components/agents/FleetTaskDetail.tsx
+- src/components/agents/FleetUsageView.tsx
+- src/components/agents/FleetNewRunModal.tsx
+- src/components/agents/FleetSettingsModal.tsx
+- src/stores/orchestrationStore.ts
+- src/lib/orchestration/ipc.ts
 controls:
 - id: global-search-input
   selector: '[data-testid="global-search-input"]'
@@ -16011,9 +16018,78 @@ controls:
 - id: open-tabs-filter
   selector: '[data-testid="open-tabs-filter"]'
   kind: interactive
+- id: agents-platform-view
+  selector: '[data-testid="agents-platform-view"]'
+  kind: display
+- id: agents-dispatch-open
+  selector: '[data-testid="agents-dispatch-open"]'
+  kind: interactive
+- id: fleet-runtime-health
+  selector: '[data-testid="fleet-runtime-health"]'
+  kind: display
+- id: fleet-tab-feed
+  selector: '[data-testid="fleet-tab-feed"]'
+  kind: interactive
+- id: fleet-tab-usage
+  selector: '[data-testid="fleet-tab-usage"]'
+  kind: interactive
+- id: fleet-feed-list
+  selector: '[data-testid="fleet-feed-list"]'
+  kind: display
+- id: fleet-task-detail
+  selector: '[data-testid="fleet-task-detail"]'
+  kind: display
+- id: fleet-usage-view
+  selector: '[data-testid="fleet-usage-view"]'
+  kind: display
+- id: usage-total-usd
+  selector: '[data-testid="usage-total-usd"]'
+  kind: display
+- id: fleet-new-run-modal
+  selector: '[data-testid="fleet-new-run-modal"]'
+  kind: display
+- id: fleet-new-run-objective
+  selector: '[data-testid="fleet-new-run-objective"]'
+  kind: interactive
+- id: fleet-new-run-submit
+  selector: '[data-testid="fleet-new-run-submit"]'
+  kind: interactive
+- id: fleet-settings-btn
+  selector: '[data-testid="fleet-settings-btn"]'
+  kind: interactive
+- id: fleet-settings-modal
+  selector: '[data-testid="fleet-settings-modal"]'
+  kind: display
+- id: fleet-settings-slots-input
+  selector: '[data-testid="fleet-settings-slots-input"]'
+  kind: interactive
+- id: fleet-settings-save
+  selector: '[data-testid="fleet-settings-save"]'
+  kind: interactive
+- id: fleet-diff-note-input
+  selector: '[data-testid="fleet-diff-note-input"]'
+  kind: interactive
+- id: fleet-diff-add-note
+  selector: '[data-testid="fleet-diff-add-note"]'
+  kind: interactive
+- id: fleet-diff-send-batch
+  selector: '[data-testid="fleet-diff-send-batch"]'
+  kind: interactive
+- id: fleet-diff-resolve-note
+  selector: '[data-testid="fleet-diff-resolve-note"]'
+  kind: interactive
+- id: fleet-diff-annotation-draft
+  selector: '[data-testid="fleet-diff-annotation-draft"]'
+  kind: display
+- id: fleet-diff-annotation-sent
+  selector: '[data-testid="fleet-diff-annotation-sent"]'
+  kind: display
+- id: fleet-diff-annotation-resolved
+  selector: '[data-testid="fleet-diff-annotation-resolved"]'
+  kind: display
 -->
 
-按当前产品范围，Agents / Crew 各入口显示“开发中”提示并保留当前画布；任务编排暂缓。全局 Ctrl/Cmd+K 命令面板仍可检索工作区、会话与工具动作并执行跳转。
+Agents / Crew 各入口（Home、Agents 侧栏与 Ctrl/Cmd+K 命令面板）打开 Fleet Feed 编排工作台，支持新建运行、审批与问答、Diff 评审标注、运行时并发槽位设置与用量费用面板；全局 Ctrl/Cmd+K 命令面板仍可检索工作区、会话与工具动作并执行跳转。
 
 
 工作区普通目录复用完整编辑器、LSP 与全局外观设置：`TC-WS-034`（browser），`TC-WS-035`（native、真实 Java LSP 与磁盘）。
