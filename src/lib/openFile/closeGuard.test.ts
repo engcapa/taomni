@@ -164,4 +164,18 @@ describe("viewer closing and application exit", () => {
     expect(useDocumentStore.getState().closeRequest?.paths).toEqual([owner.path]);
     release();
   });
+
+  it("prompts for untitled and local Notepad drafts when promptDraft is set", () => {
+    const store = useDocumentStore.getState();
+    store.createUntitled(draftPath, { content: "explorer untitled" });
+    const viewer = { path: draftPath, kind: "text" as const, mode: "notepad" as const, source: "local" as const, untitled: true };
+    const proceed = vi.fn();
+    const cancel = vi.fn();
+    guardViewerClose([{ viewer, promptDraft: true }], proceed, cancel);
+    expect(proceed).not.toHaveBeenCalled();
+    expect(notepadBackupWrite).not.toHaveBeenCalled();
+    expect(useDocumentStore.getState().closeRequest?.paths).toEqual([draftPath]);
+    useDocumentStore.getState().closeRequest?.cancel?.();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
 });

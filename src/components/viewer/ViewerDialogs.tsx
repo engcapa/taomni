@@ -6,10 +6,25 @@ import { MergeView } from "@codemirror/merge";
 import { EditorState } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import { useDocumentStore, type ViewerCloseRequest } from "../../stores/documentStore";
+import { useNotepadStore } from "../../stores/notepadStore";
+import { setNotepadPreferences } from "../../stores/notepadPreferences";
+import { useRecentFilesStore } from "../../stores/app/recentFiles";
+import { viewerTabHost } from "../../lib/notepad/host/viewerTabHost";
+import { viewerSaveAs } from "../../lib/notepad/ipc";
+import { getCoreNotepadBackupManager } from "../../lib/notepad/persistence/backupQueue";
 import { discardViewerChanges, keepViewerDrafts, saveViewerChanges } from "../../lib/openFile/closeGuard";
-import { documentPathKey } from "../../lib/openFile/pathIdentity";
+import { documentPathKey, isUntitledKey } from "../../lib/openFile/pathIdentity";
+import { parentPath } from "../../lib/sftp";
+import { resolveNotepadSaveAsDefaults } from "../notepad/actions/saveDefaults";
+import { NotepadSaveAsDialog, type NotepadSaveAsModal } from "../notepad/dialogs/FileLifecycleDialogs";
 import { useViewerLabels } from "./viewerLabels";
 import "./viewer.css";
+
+interface UntitledSaveAsPrompt {
+  path: string;
+  modal: NotepadSaveAsModal;
+  resolve: (saved: boolean) => void;
+}
 
 export function ViewerCloseDialog() {
   const request = useDocumentStore((state) => state.closeRequest);
@@ -19,11 +34,27 @@ export function ViewerCloseDialog() {
 function CloseDecision({ request }: { request: ViewerCloseRequest }) {
   const label = useViewerLabels();
   const moduleDocs = useDocumentStore((state) => state.moduleDrafts);
+  const notepadDocs = useNotepadStore((state) => state.docs);
   const moduleDrafts = request.paths.map((path) => moduleDocs[documentPathKey(path)]).filter(Boolean);
+  const hasUntitled = request.paths.some((path) => isUntitledKey(path));
   const savesCopy = moduleDrafts.some((draft) => draft.saveMode !== "original");
   const [pending, setPending] = useState<"draft" | "save" | "discard" | null>(null);
+  const [saveAsPrompt, setSaveAsPrompt] = useState<UntitledSaveAsPrompt | null>(null);
+  const saveAsSettled = useRef(false);
   const running = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const displayPath = (path: string) => {
+    if (!isUntitledKey(path)) return path;
+    return notepadDocs[documentPathKey(path)]?.titleHint || label("未命名草稿", "Untitled");
+  };
+  const promptSaveAsUntitled = async (untitledPath: string): Promise<boolean> => {
+    const titleHint = useNotepadStore.getState().docs[documentPathKey(untitledPath)]?.titleHint || "";
+    const defaults = await resolveNotepadSaveAsDefaults(untitledPath, titleHint);
+    return new Promise<boolean>((resolve) => {
+      saveAsSettled.current = false;
+      setSaveAsPrompt({ path: untitledPath, modal: { kind: "saveAs", ...defaults }, resolve });
+    });
+  };
   const cancel = () => {
     if (running.current) return;
     useDocumentStore.setState({ closeRequest: undefined });
@@ -68,7 +99,11 @@ function CloseDecision({ request }: { request: ViewerCloseRequest }) {
       } else {
         for (const path of request.paths) {
           if (changed(path)) return retry();
-          if (!(await saveViewerChanges(path, request))) return;
+          if (isUntitledKey(path)) {
+            if (!(await promptSaveAsUntitled(path))) return;
+          } else if (!(await saveViewerChanges(path, request))) {
+            return;
+          }
         }
       }
       if (request.paths.some((path) => changed(path, true))) return retry();
@@ -85,6 +120,43 @@ function CloseDecision({ request }: { request: ViewerCloseRequest }) {
     }
   }
   useEffect(() => setError(null), [request]);
+  if (saveAsPrompt) {
+    const prompt = saveAsPrompt;
+    return <NotepadSaveAsDialog
+      modal={prompt.modal}
+      onClose={() => {
+        setSaveAsPrompt(null);
+        if (!saveAsSettled.current) {
+          saveAsSettled.current = true;
+          prompt.resolve(false);
+        }
+      }}
+      onSaveAs={async (targetPath, overwrite) => {
+        const oldKey = documentPathKey(prompt.path);
+        const doc = useDocumentStore.getState().documents[oldKey];
+        if (!doc) throw new Error(label("文档已关闭。", "The document is no longer open."));
+        const res = await viewerSaveAs({
+          path: targetPath,
+          content: doc.content,
+          encoding: doc.encoding,
+          bom: doc.bom,
+          eol: doc.eol,
+          overwrite,
+        });
+        setNotepadPreferences({ lastSaveDir: parentPath(res.path) });
+        useDocumentStore.getState().rekey(doc.path, res.path, {
+          hash: res.hash,
+          size: res.size,
+          mtime: res.mtime,
+        }, { encoding: doc.encoding, bom: doc.bom, eol: doc.eol, content: doc.content, skipBackupSync: true });
+        viewerTabHost.rekeyDoc(oldKey, res.path);
+        await getCoreNotepadBackupManager().pruneDoc(oldKey).catch(() => undefined);
+        useRecentFilesStore.getState().recordRecent(res.path);
+        saveAsSettled.current = true;
+        prompt.resolve(true);
+      }}
+    />;
+  }
   const external = request.paths.some((path) => useDocumentStore.getState().documents[documentPathKey(path)]?.external);
   return <Modal title={label("保存未保存的更改？", "Save unsaved changes?")} testId="viewer-close-dialog"
     initialFocus='[data-testid="viewer-close-cancel"]' returnFocus={request.returnFocus} onCancel={cancel}
@@ -95,9 +167,9 @@ function CloseDecision({ request }: { request: ViewerCloseRequest }) {
         onClick={() => void persist("draft")}>{label("保留草稿", "Keep draft")}</Button>}
       <Button data-testid="viewer-close-cancel" disabled={!!pending} onClick={cancel}>{label("取消", "Cancel")}</Button>
       <Button variant="primary" data-testid="viewer-close-save" disabled={!!pending} busy={pending === "save"}
-        onClick={() => void persist("save")}>{savesCopy ? label("保存更改…", "Save changes…") : label("保存", "Save")}</Button>
+        onClick={() => void persist("save")}>{savesCopy || hasUntitled ? label("保存更改…", "Save changes…") : label("保存", "Save")}</Button>
     </>}>
-    <p>{request.paths.map((path) => <span className="block" key={path}>{path}</span>)}</p>
+    <p>{request.paths.map((path) => <span className="block" key={path}>{displayPath(path)}</span>)}</p>
     {external && <p>{label("磁盘版本已更改。取消关闭后可在文件横幅比较差异、重新加载或保留我的版本。",
       "The disk version changed. Cancel closing to compare, reload or keep your version in the file banner.")}</p>}
     {error && <p className="text-ui-danger" role="alert" data-testid="viewer-close-error">{error}</p>}

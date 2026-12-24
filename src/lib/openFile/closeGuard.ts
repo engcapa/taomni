@@ -3,6 +3,7 @@ import type { FileViewerTabInfo } from "../../types";
 import { browserOwnsExitDecision } from "./exitDecisions";
 import { alertAppDialog, formatUnknownError } from "../appDialogs";
 import { getLocale } from "../i18n";
+import { getCoreNotepadBackupManager } from "../notepad/persistence/backupQueue";
 import { documentPathKey, isUntitledKey } from "./pathIdentity";
 
 const dirtyCloseBypass = new Set<string>();
@@ -47,11 +48,13 @@ export async function saveViewerChanges(path: string, closing?: ViewerCloseReque
   return true;
 }
 
-export function discardViewerChanges(path: string) {
+export function discardViewerChanges(path: string): void | Promise<void> {
   const state = useDocumentStore.getState();
-  const draft = state.moduleDrafts?.[documentPathKey(path)];
+  const key = documentPathKey(path);
+  const draft = state.moduleDrafts?.[key];
   if (draft) return draft.discard();
-  else state.discard(path);
+  state.discard(path);
+  if (isUntitledKey(key)) return getCoreNotepadBackupManager().pruneDoc(key).catch(() => undefined);
 }
 
 export async function keepViewerDrafts(paths: string[]): Promise<boolean> {
@@ -111,9 +114,11 @@ function isLocalNotepadViewer(viewer: FileViewerTabInfo): boolean {
     || viewer.kind === "text" || viewer.kind === "source" || viewer.kind === "binary";
 }
 
+export type ViewerCloseTarget = FileViewerTabInfo | string | { viewer: FileViewerTabInfo; promptDraft?: boolean };
+
 /** Defer tab removal until drafts are recoverable and other edits are resolved. */
 export function guardViewerClose(
-  targets: readonly (FileViewerTabInfo | string)[],
+  targets: readonly ViewerCloseTarget[],
   proceed: () => void,
   cancel?: () => void,
   returnFocus?: HTMLElement | null,
@@ -121,12 +126,16 @@ export function guardViewerClose(
   const store = useDocumentStore.getState();
   const paths = new Map<string, string>();
   const drafts = new Set<string>();
-  for (const target of targets) {
+  for (const entry of targets) {
+    const promptDraft = typeof entry === "object" && "viewer" in entry ? Boolean(entry.promptDraft) : false;
+    const target = typeof entry === "object" && "viewer" in entry ? entry.viewer : entry;
     const path = typeof target === "string" ? target : target.path;
     const key = documentPathKey(path);
     if (dirtyCloseBypass.has(key) || !ownsModuleDraft(store.moduleDrafts[key], target)) continue;
     paths.set(key, path);
-    if (!store.moduleDrafts[key] && (isUntitledKey(key) || typeof target !== "string" && isLocalNotepadViewer(target))) {
+    if (promptDraft) {
+      drafts.delete(key);
+    } else if (!store.moduleDrafts[key] && (isUntitledKey(key) || typeof target !== "string" && isLocalNotepadViewer(target))) {
       drafts.add(key);
     }
   }

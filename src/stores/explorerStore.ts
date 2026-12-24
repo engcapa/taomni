@@ -91,7 +91,11 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
   closeTabs: (ids, returnFocus) => {
     const requested = new Set(ids);
     const targets = () => get().tabs.filter((tab) => requested.has(tab.id));
-    const viewers = () => targets().flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : []);
+    // File Explorer tabs (without a dedicated document workspace) prompt before
+    // closing unsaved drafts; Tao Notepad workspace tabs retain EXC-NOTEPAD-DRAFT.
+    const closeTargets = () => targets().flatMap((tab) => tab.fileViewer
+      ? [{ viewer: tab.fileViewer, promptDraft: !tab.fileWorkspace }]
+      : []);
     if (!targets().length) return;
     const proceed = () => set((state) => {
       const tabs = state.tabs.filter((tab) => !requested.has(tab.id));
@@ -113,7 +117,7 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
       return { tabs, activeTabId: replacement(state.activeTabId), activeDocumentTabs };
     });
     // Save As can change a pending tab's path while the draft snapshot is written.
-    guardViewerClose(viewers(), () => guardViewerClose(viewers(), proceed, undefined, returnFocus), undefined, returnFocus);
+    guardViewerClose(closeTargets(), () => guardViewerClose(closeTargets(), proceed, undefined, returnFocus), undefined, returnFocus);
   },
 
   updateExplorerPath: (id, path, title) => set((state) => ({
