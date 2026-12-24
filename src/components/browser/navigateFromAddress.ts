@@ -34,18 +34,36 @@ export function addressConflictRevision(
   return after.revision;
 }
 
+export type AddressNavigation = "requested" | "not-started" | "unconfirmed";
+
+/** Core accepts the mutation even when creating/navigating its physical view
+ * failed. A queued request is not the same as a successfully started view,
+ * and neither of those outcomes is proof that the destination loaded. */
+function navigationOutcome(reply: BrowserApplyResult | null, tabId: string): AddressNavigation {
+  if (!reply?.accepted) return "unconfirmed";
+  const body = reply.result;
+  if (body === undefined) return "requested"; // preview/older accepted-only contract
+  if (!body || typeof body !== "object") return "unconfirmed";
+  if ("tabId" in body || "ok" in body) {
+    if (!("tabId" in body) || body.tabId !== tabId || !("ok" in body) || typeof body.ok !== "boolean") return "unconfirmed";
+    return body.ok ? "requested" : "not-started";
+  }
+  // The existing preview's explicit download offer is handled by its own UI.
+  return "download" in body && body.download === true ? "requested" : "unconfirmed";
+}
+
 /** Only Core's exact pre-mutation revision conflict is retryable. A refusal containing
  * an operation/result, a missing reply, or a changed source is never a replay signal. */
-export async function navigateFromAddress(tab: BrowserTab, url: string, current: () => boolean): Promise<boolean> {
+export async function navigateFromAddress(tab: BrowserTab, url: string, current: () => boolean): Promise<AddressNavigation> {
   const before = useBrowserStore.getState();
-  if (!stillOwnsAddress(before, tab.id)) return false;
+  if (!stillOwnsAddress(before, tab.id)) return "unconfirmed";
   const action = { type: "navigate", tabId: tab.id, url } as const;
   const requestId = nextBrowserRequestId("navigate");
   const result = await runBrowserAction(action, { requestId, baseRevision: before.revision });
-  if (!result || result.accepted) return result?.accepted === true;
+  if (!result || result.accepted) return navigationOutcome(result, tab.id);
   const revision = addressConflictRevision(tab, before, result, current);
-  if (revision === undefined) return false;
+  if (revision === undefined) return "unconfirmed";
   // Both projections still show the same committed page or the same blank placeholder.
   // Never recover a download, authorization failure, transport failure or in-flight load here.
-  return (await runBrowserAction(action, { requestId, baseRevision: revision }))?.accepted === true;
+  return navigationOutcome(await runBrowserAction(action, { requestId, baseRevision: revision }), tab.id);
 }

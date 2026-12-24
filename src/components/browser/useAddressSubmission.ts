@@ -4,7 +4,7 @@ import { runBrowserAction, useBrowserStore } from "../../stores/browserStore";
 import { navigateFromAddress, stillOwnsAddress } from "./navigateFromAddress";
 import { useBlankAddressClaim } from "./useBlankAddressClaim";
 
-type Phase = "idle" | "pending" | "unconfirmed";
+type Phase = "idle" | "pending" | "unconfirmed" | "not-started";
 
 /** Keyboard editing remains local until this exact owner's navigation is acknowledged. */
 export function useAddressSubmission(tab: BrowserTab, input: RefObject<HTMLInputElement | null>, finish: () => void) {
@@ -38,11 +38,11 @@ export function useAddressSubmission(tab: BrowserTab, input: RefObject<HTMLInput
     // race Enter against it or replay the user's gesture into a later document.
     const claim = tab.kind === "web" && tab.phase === "blank" ? blank.begin() : undefined;
     const ready = claim === undefined || (claim !== null && await blank.confirm(claim, active));
-    const acknowledged = ready && active() && await navigateFromAddress(tab, url, active);
+    const outcome = ready && active() ? await navigateFromAddress(tab, url, active) : "unconfirmed";
     if (seq !== sequence.current) return;
     pending.current = null;
     if (!active()) { setPhase("idle"); return; }
-    if (!acknowledged) { setPhase("unconfirmed"); return; }
+    if (outcome !== "requested") { setPhase(outcome); return; }
     setPhase("idle");
     const now = useBrowserStore.getState();
     if (now.addressDrafts[tab.id] !== text) return;

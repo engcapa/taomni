@@ -73,7 +73,11 @@ def classification(result):
 
 
 OBSERVE = """
+const address = document.querySelector('[data-testid="browser-address"]');
+const status = document.querySelector('[data-testid="browser-address-submit-status"][role="status"]');
 return {
+  startRejected: !!status && !status.hidden && status.dataset.state === 'not-started'
+    && address?.getAttribute('aria-describedby') === status.id && !!status.textContent?.trim(),
   alive: !!document.querySelector('[data-testid="browser-workspace"][data-window-kind="main"]'),
   title: document.querySelector('[data-testid="browser-tab"][data-active="true"]')?.textContent?.trim() || '',
   hint: document.querySelector('[data-testid="browser-error-hint"]')?.dataset.sandboxState || '',
@@ -88,11 +92,11 @@ def matches(kind, state):
     if not state.get("alive"):
         return False
     if kind == "launched":
-        return "Page A" in state["title"] and not state["hint"]
+        return "Page A" in state["title"] and not state["hint"] and not state.get("startRejected")
     if kind == "reported-limited":
         return state["hint"] == "sandboxLimited" and state["review"] and not state["retry"] and not state["external"]
     return (kind == "sandbox-launch-refused" and state["hint"] == "sandboxLaunchUnverified"
-            and not state["review"] and not state["retry"] and not state["external"])
+            and state.get("startRejected") is True and not state["review"] and not state["retry"] and not state["external"])
 
 
 def run(ctx, args):
@@ -131,6 +135,6 @@ def run(ctx, args):
     count = 1 if kind == "launched" else 0
     assert_site_requests(ctx, {"path":"/a", "method":"GET", "count":count, "timeout_sec":3})
     receipt={"host_qualification":kind, "owner_alive":True, "review":state["review"],
-             "retry":state["retry"], "external_recovery":state["external"], "origin_requests":count}
+             "start_rejected_at_address":state["startRejected"], "retry":state["retry"], "external_recovery":state["external"], "origin_requests":count}
     (Path(ctx.case_dir)/"linux-browser-sandbox-launch.json").write_text(json.dumps(receipt)+"\n")
     return f"independent {kind}, matching desktop UI and {count} fixture request(s)"

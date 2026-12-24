@@ -30,8 +30,11 @@ class LinuxBrowserLaunch(unittest.TestCase):
             with self.assertRaises(StepError): classification(result(n,message))
 
     def test_failed_launch_requires_matching_live_ui_and_no_recovery_option(self):
-        s=dict(alive=True,title="",hint="sandboxLaunchUnverified",review=False,retry=False,external=False)
+        s=dict(alive=True,title="",hint="sandboxLaunchUnverified",review=False,retry=False,external=False,startRejected=True)
         self.assertTrue(matches("sandbox-launch-refused",s))
+        self.assertFalse(matches("sandbox-launch-refused",{**s,"startRejected":False}))
+        self.assertFalse(matches("sandbox-launch-refused",{k:v for k,v in s.items() if k!="startRejected"}))
+        self.assertFalse(matches("launched",{**s,"hint":"","title":"Page A"}))
         self.assertFalse(matches("launched",s))
         self.assertFalse(matches("reported-limited",s))
         for k in ("review","retry","external"):

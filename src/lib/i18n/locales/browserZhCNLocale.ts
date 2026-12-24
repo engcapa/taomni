@@ -152,6 +152,7 @@ export const browserZhCN: BrowserLocaleShape = {
     addressSuggestionBookmark: "收藏",
     addressSuggestionHistory: "历史",
     addressNoSuggestions: "没有匹配的收藏或历史",
+    navigationNotStarted: "页面未能打开。你输入的地址仍保留在这里。",
     navigationUnconfirmed: "尚未确认导航。请先查看当前页面，再决定是否重新按回车。",
     addressErrorLabel: "地址错误",
     addressError: {

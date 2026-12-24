@@ -239,6 +239,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
   };
 
   const navigation = useAddressSubmission(tab, inputRef, finishEditing);
+  const submitStatus = navigation.phase === "unconfirmed" || navigation.phase === "not-started";
   const navigateTo = (url: string, text = draft) => {
     closeSuggestions();
     void navigation.submit(url, text);
@@ -315,7 +316,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
         aria-activedescendant={activeOptionId}
         aria-invalid={showError || undefined}
         aria-busy={navigation.phase === "pending" || undefined}
-        aria-describedby={showError ? "browser-address-error" : navigation.phase === "unconfirmed" ? "browser-address-submit-status" : undefined}
+        aria-describedby={showError ? "browser-address-error" : submitStatus ? "browser-address-submit-status" : undefined}
         spellCheck={false}
         autoComplete="off"
         placeholder={t("browser.addressPlaceholder")}
@@ -416,9 +417,9 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
           {engineLabel(searchTemplate, t)}
         </span>
       )}
-      {navigation.phase === "unconfirmed" && !showError && (
-        <div className="browser-address-error" id="browser-address-submit-status" data-testid="browser-address-submit-status" role="status">
-          {t("browser.navigationUnconfirmed")}
+      {submitStatus && !showError && (
+        <div className="browser-address-error" id="browser-address-submit-status" data-testid="browser-address-submit-status" data-state={navigation.phase} role="status">
+          {t(navigation.phase === "not-started" ? "browser.navigationNotStarted" : "browser.navigationUnconfirmed")}
         </div>
       )}
       {showError && (

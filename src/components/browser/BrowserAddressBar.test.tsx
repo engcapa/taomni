@@ -169,6 +169,36 @@ describe("BrowserAddressBar", () => {
     });
   }
 
+  for (const [label, receipt, expectedState] of [
+    ["engine refused to start", { tabId: "tab-1", ok: false }, "not-started"],
+    ["success belongs to a different tab", { tabId: "other", ok: true }, "unconfirmed"],
+    ["failure belongs to a different tab", { tabId: "other", ok: false }, "unconfirmed"],
+    ["malformed named result", { tabId: "tab-1", ok: "yes" }, "unconfirmed"],
+  ] as const) {
+    it(`keeps the original input and never assigns page focus when the Core receipt says ${label}`, async () => {
+      const normal = applyMock.apply.getMockImplementation()!;
+      let submissions = 0;
+      applyMock.apply.mockImplementation(async (args: { action: BrowserAction }) => {
+        if (args.action.type !== "navigate") return normal(args);
+        ++submissions;
+        return { accepted: true, revision: 3, result: submissions === 1 ? receipt : { tabId: "tab-1", ok: true } };
+      });
+      render(<BrowserAddressBar tab={makeTab()} />);
+      const input = await typeAddress("target.example/explicit");
+      await waitFor(() => expect(screen.getByTestId("browser-address-submit-status")).toHaveAttribute("data-state", expectedState));
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue("target.example/explicit");
+      expect(input).toHaveAccessibleDescription(expectedState === "not-started" ? /couldn't start/i : /wasn't confirmed/i);
+      expect(actionsOf("focus")).toHaveLength(0);
+      expect(actionsOf("navigate")).toHaveLength(1);
+      expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBe("target.example/explicit");
+      fireEvent.keyDown(input, { key: "Enter" });
+      await waitFor(() => expect(actionsOf("focus")).toHaveLength(1));
+      expect(actionsOf("navigate")).toHaveLength(2);
+      expect(screen.queryByTestId("browser-address-submit-status")).toBeNull();
+    });
+  }
+
   it("a late acknowledgement cannot erase a newer edit or take focus from another control", async () => {
     const hold = holdFirstNavigate();
     render(<><BrowserAddressBar tab={makeTab()} /><button>Bookmark menu</button></>);

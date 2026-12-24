@@ -151,6 +151,7 @@ export const browserEn = {
     addressSuggestionBookmark: "Bookmark",
     addressSuggestionHistory: "History",
     addressNoSuggestions: "No bookmark or history matches",
+    navigationNotStarted: "The page couldn't start. Your address is still here.",
     navigationUnconfirmed: "Navigation wasn't confirmed. Check the page before pressing Enter again.",
     addressErrorLabel: "Address error",
     addressError: {

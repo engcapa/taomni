@@ -6,7 +6,7 @@ tags: [p0, browser, privacy, native, regression]
 modes: [native]
 native_platforms: [Linux]
 fixtures: [reset_db, browser_site]
-ui_standard: [UI-FBK-04]
+ui_standard: [UI-FBK-04, UI-INP-06]
 timeout_sec: 100
 steps:
 - open: ${cfg.app.base_url}
@@ -18,19 +18,24 @@ steps:
 - assert_linux_browser_sandbox_launch: null
 - assert_visible: '[data-testid="browser-workspace"][data-window-kind="main"]'
 - assert_no_runtime_errors: null
+- assert_attribute:
+    selector: '[data-testid="browser-address"]'
+    name: value
+    equals: ${fixture.browser_site_origin}/a
 verification:
   review: reviewed
   requirements:
   - id: V-13
     requirement: An enabled SDK flag alone is not evidence that a protected engine can start. A failed sandbox launch leaves the owner alive, with no external recovery, unsafe retry or website request.
-    ui_standard: [UI-FBK-04]
+    ui_standard: [UI-FBK-04, UI-INP-06]
     actions: [3, 5, 6]
     checkpoints:
     - {step: 4, expectation: The ordinary user's address control is ready.}
-    - {step: 7, expectation: "A separate ephemeral renderer and the active desktop agree: real Page A with exactly one request when working, a review with zero requests for an explicitly limited flag, or a hard error with zero requests when the sandbox process cannot launch."}
+    - {step: 7, expectation: "A separate ephemeral renderer and the active desktop agree: real Page A with exactly one request when working, a review with zero requests for an explicitly limited flag, or a hard error with zero requests and a distinct, associated address-entry start failure when the sandbox process cannot launch."}
     - {step: 8, expectation: The actual main browser remains mounted after the first attempted navigation.}
     - {step: 9, expectation: The shell renderer did not terminate.}
-    results: [4, 7, 8, 9]
+    - {step: 10, expectation: The exact controlled address remains visible after either a real page start or a measured startup refusal.}
+    results: [4, 7, 8, 9, 10]
   native:
   - check: Repeat after an administrator repairs the system runtime in a new app process; review the full restricted-process consent path separately in TC-BROWSER-066.
     method: manual
