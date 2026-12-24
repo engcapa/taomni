@@ -141,3 +141,38 @@ it.each([true, false])("handles an on-demand locked vault, ready=%s, retaining u
   }
   expect(gate).toHaveBeenCalledWith(expect.stringContaining("Feishu credentials"));
 });
+
+it.each([
+  ["invalid_identity", "invalid_identity_binding"],
+  ["ou_alpha oc_chat extra", "invalid_identity_binding"],
+  ["ou_ oc_chat", "invalid_identity_binding"],
+  ["ou_雪 oc_chat", "invalid_identity_binding"],
+  ["ou_" + "x".repeat(126) + " oc_chat", "invalid_identity_binding"],
+  [Array(33).fill("ou_alpha oc_chat").join("\n"), "too_many_bindings"],
+])("validates authored binding syntax before sending any secret or waiting for the service: %s", async (raw, code) => {
+  ipc.mockImplementation(async (command, args) => {
+    if (command === "mobile_feishu_save") return { ...initial(), config: args.config, secret_configured: true };
+    return initial();
+  });
+  render(<FeishuAdapterSettings mobileEnabled={false} />);
+  const field = await screen.findByTestId("feishu-bindings");
+  fireEvent.change(screen.getByTestId("feishu-app-id"), { target: { value: "cli_fixture" } });
+  fireEvent.change(screen.getByTestId("feishu-app-secret"), { target: { value: "unit-only" } });
+  fireEvent.change(field, { target: { value: raw } });
+  fireEvent.click(screen.getByTestId("feishu-save"));
+  const alert = screen.getByTestId("feishu-error");
+  expect(alert).toHaveTextContent(code);
+  expect(alert).not.toHaveTextContent("unit-only");
+  expect(field).toHaveFocus();
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(field).toHaveAttribute("aria-describedby", alert.id);
+  expect(screen.getByTestId("feishu-app-secret")).toHaveValue("unit-only");
+  expect(ipc.mock.calls.filter(([command]) => command === "mobile_feishu_save")).toHaveLength(0);
+  expect(gate).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: "ou_" + "x".repeat(125) + " oc_QA-group" } });
+  expect(field).not.toHaveAttribute("aria-invalid", "true");
+  expect(screen.queryByTestId("feishu-error")).toBeNull();
+  fireEvent.click(screen.getByTestId("feishu-save"));
+  await screen.findByTestId("feishu-saved");
+  expect(ipc.mock.calls.filter(([command]) => command === "mobile_feishu_save")).toHaveLength(1);
+});
