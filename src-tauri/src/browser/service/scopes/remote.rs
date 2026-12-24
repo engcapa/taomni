@@ -8,7 +8,74 @@ use crate::browser::{
 use tauri::Manager;
 pub(crate) const LABEL: &str = "mobile-remote-browser";
 const ID: &str = "remote:desktop";
+#[cfg(target_os = "linux")]
+pub(crate) struct RemoteInputTarget {
+    actor: Arc<BrowserService>,
+    driver: Arc<Driver>,
+    tab: String,
+    view_epoch: u64,
+    nav_id: u64,
+}
+
+#[cfg(target_os = "linux")]
+impl RemoteInputTarget {
+    fn matches(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.actor, &other.actor)
+            && Arc::ptr_eq(&self.driver, &other.driver)
+            && self.tab == other.tab
+            && self.view_epoch == other.view_epoch
+            && self.nav_id == other.nav_id
+    }
+}
+
 impl BrowserRuntime {
+    /// Input must never create a new actor or follow a reused window label.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn remote_input_target(&self) -> Result<RemoteInputTarget, BrowserError> {
+        use crate::browser::model::{TabKind, TabPhase};
+        let missing = || BrowserError::stale_owner("remote-input");
+        let actor = {
+            let r = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+            if r.shutting_down || r.vault_locked || r.exit.is_some() {
+                return Err(missing());
+            }
+            r.services.get(ID).cloned().ok_or_else(missing)?
+        };
+        if !actor.owns_event_window(LABEL) || actor.scoped_id() != Some(ID) {
+            return Err(missing());
+        }
+        let i = actor.lock();
+        BrowserService::ensure_accepting_locked(&i)?;
+        ensure_not_vault_locked(&i)?;
+        let tab = i
+            .session
+            .group_for_window(LABEL)
+            .filter(|g| g.layout.as_ref().is_some_and(|layout| layout.visible))
+            .and_then(|g| g.active_tab())
+            .filter(|t| t.kind == TabKind::Web && t.view_ready && t.phase == TabPhase::Ready)
+            .ok_or_else(missing)?;
+        Ok(RemoteInputTarget {
+            actor: actor.clone(),
+            driver: i.driver.clone().ok_or_else(missing)?,
+            tab: tab.id.clone(),
+            view_epoch: tab.view_epoch,
+            nav_id: tab.nav_id,
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn focus_remote_input(&self, target: RemoteInputTarget) -> Result<(), BrowserError> {
+        let verify = || {
+            if !target.matches(&self.remote_input_target()?) {
+                return Err(BrowserError::stale_owner("remote-input"));
+            }
+            Ok(())
+        };
+        verify()?;
+        target.driver.focus(LABEL, Some(&target.tab))?;
+        verify()
+    }
+
     pub(crate) fn remote_actor(
         &self,
         fresh_window: bool,
@@ -194,10 +261,59 @@ fn remote_size(w: &tauri::WebviewWindow) -> Result<(f64, f64), BrowserError> {
 mod tests {
     use super::*;
     use crate::browser::{platform::site::SitePaths, tests::harness::Harness};
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn remote_input_cannot_follow_a_replaced_actor_view_or_navigation() {
+        let h = Harness::new();
+        let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
+        let actor = rt.remote_actor(true).unwrap();
+        let driver = Arc::new(Driver::new(actor.paths.clone()));
+        let original = || RemoteInputTarget {
+            actor: actor.clone(),
+            driver: driver.clone(),
+            tab: "remote-tab".into(),
+            view_epoch: 3,
+            nav_id: 7,
+        };
+        let pinned = original();
+        assert!(pinned.matches(&original()));
+        let changed = [
+            RemoteInputTarget {
+                nav_id: 8,
+                ..original()
+            },
+            RemoteInputTarget {
+                view_epoch: 4,
+                ..original()
+            },
+            RemoteInputTarget {
+                tab: "other".into(),
+                ..original()
+            },
+            RemoteInputTarget {
+                driver: Arc::new(Driver::new(actor.paths.clone())),
+                ..original()
+            },
+            RemoteInputTarget {
+                actor: rt.remote_actor(true).unwrap(),
+                ..original()
+            },
+        ];
+        for next in changed {
+            assert!(!pinned.matches(&next));
+        }
+        assert!(rt.focus_remote_input(pinned).is_err());
+    }
+
     #[test]
     fn remote_is_not_a_shell_identity_or_private_store_and_late_close_cannot_retire_a_new_actor() {
         let h = Harness::new();
         let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
+        #[cfg(target_os = "linux")]
+        {
+            assert!(rt.remote_input_target().is_err());
+            assert!(!rt.registry.lock().unwrap().services.contains_key(ID));
+        }
         let ordinary = rt.service_for(MAIN_WINDOW).unwrap();
         let first = rt.remote_actor(true).unwrap();
         assert!(first.paths.remote_browser());
@@ -242,6 +358,8 @@ mod tests {
                 None,
             )
             .unwrap();
+        #[cfg(target_os = "linux")]
+        assert!(rt.remote_input_target().is_err(), "blank remote page");
         let context = mount.binding.unwrap().context;
         assert_eq!(
             context.kind,

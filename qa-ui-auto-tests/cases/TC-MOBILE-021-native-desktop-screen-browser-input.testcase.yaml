@@ -20,12 +20,12 @@ steps:
 - vault_first_run: qa-mobile-desktop-master
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: mobile}
-- wait_for: '[data-testid="mobile-settings"]'
+- wait_for: '[data-testid="mobile-settings"] [data-testid="mobile-settings-status"][data-state="disabled"][aria-busy="false"]'
 - wait_for: '[data-testid="mobile-settings-screen-capture"]'
 - assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
-- fill: {selector: '[data-testid="mobile-settings-port"]', value: '0'}
-- click: '[data-testid="mobile-settings-toggle"]'
-- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: Running}
+- fill: {selector: '[data-testid="mobile-settings-port"]:enabled', value: '0'}
+- click: '[data-testid="mobile-settings-toggle"]:enabled'
+- assert_text: {selector: '[data-testid="mobile-settings-status"][data-state="running"][data-listener-change="start-confirmed"][aria-busy="false"]', contains: 'Running · http://127.0.0.1:'}
 - click: '[data-testid="mobile-settings-pair"]'
 - wait_for: '[data-testid="mobile-settings-code"]'
 - mobile_service_probe: desktop-remote

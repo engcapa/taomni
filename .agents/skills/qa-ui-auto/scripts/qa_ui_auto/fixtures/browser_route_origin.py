@@ -10,11 +10,16 @@ from pathlib import Path
 from uuid import uuid4
 
 
+# These cases exercise proxy routing, not numeric loopback admission. WK
+# rejects plain HTTP numeric loopback before a proxy can authenticate.
+_NAMED_PROXY_CASES = {"TC-BROWSER-006", "TC-BROWSER-046", "TC-BROWSER-075", "TC-BROWSER-076"}
+
+
 def configure_origin(ctx, servers):
     # Distinguish a named origin from the numeric proxy endpoint.
     # Exercise DNS-name routing without exposing a listener on the LAN or
     # sending requests to an external DNS service. Never change local hosts.
-    if (ctx.case_id != "TC-BROWSER-006" or platform.system() != "Darwin"
+    if (ctx.case_id not in _NAMED_PROXY_CASES or platform.system() != "Darwin"
             or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted"
             or os.getenv("GITHUB_ACTIONS") != "true"):
         return

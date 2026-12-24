@@ -28,11 +28,26 @@ impl PlatformDriver {
                         if entry.window_label() != label {
                             return Err(BrowserError::stale_owner("tab-window"));
                         }
+                        let remote = label == crate::browser::service::REMOTE_HOST_LABEL;
+                        if remote
+                            && (!entry.view.is_mapped()
+                                || state::live_document_epoch(&entry.runtime, &entry.retired)
+                                    .is_none())
+                        {
+                            return Err(BrowserError::stale_owner("remote-document"));
+                        }
                         inner.set_active_tab(&tab);
                         if entry.view.is_visible() {
                             let widget: &gtk::Widget = entry.view.upcast_ref();
                             entry.view.grab_focus();
                             window.gtk_window.set_focus(Some(widget));
+                        }
+                        if remote
+                            && (!entry.view.has_focus()
+                                || state::live_document_epoch(&entry.runtime, &entry.retired)
+                                    .is_none())
+                        {
+                            return Err(BrowserError::unavailable("remote-focus"));
                         }
                         Ok(())
                     }

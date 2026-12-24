@@ -24,6 +24,9 @@ class BrowserForwardProxyTests(unittest.TestCase):
         return client
 
     def test_custom_proxy_requires_its_synthetic_pair_and_records_no_values(self):
+        self.check_custom_proxy_auth()
+
+    def check_custom_proxy_auth(self):
         self.servers.custom_proxy_auth_required = True
         expected = "Basic " + base64.b64encode(f"{ACCOUNT}:{PASSWORD}".encode()).decode()
         for method in ("GET", "CONNECT"):
@@ -45,6 +48,10 @@ class BrowserForwardProxyTests(unittest.TestCase):
         self.assertEqual(sum(e["event"] == "request" and e.get("role") == "origin" for e in events), 1)
         for private in [expected, ACCOUNT, PASSWORD, "not-our-fixture"]:
             self.assertNotIn(private, raw)
+
+    def test_named_origin_auth_still_requires_the_custom_proxy(self):
+        self.servers.origin = f"http://qa-{'a' * 32}.test:{self.servers.origin_port}"
+        self.check_custom_proxy_auth()
 
     def test_auth_fixture_records_but_never_serves_probe_content_to_a_direct_client(self):
         self.servers.custom_proxy_auth_required = True
@@ -103,17 +110,25 @@ class BrowserRouteOriginTests(unittest.TestCase):
                 patch.object(origin.subprocess, "run") as run, \
                 patch.object(origin.socket, "getaddrinfo", return_value=[(0,0,0,0,("127.0.0.1",0))]), \
                 patch.dict(origin.os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"}):
+            for case in ("006", "046", "075", "076"):
+                with self.subTest(case=case):
+                    ctx.case_id = "TC-BROWSER-" + case
+                    origin.os.environ["RUNNER_ENVIRONMENT"] = "self-hosted"
+                    origin.configure_origin(ctx, servers)
+                    run.assert_not_called()
+                    origin.os.environ["RUNNER_ENVIRONMENT"] = "github-hosted"
+                    origin.configure_origin(ctx, servers)
+                    name = ctx.browser_site_loopback_alias
+                    self.assertRegex(name, r"^qa-[a-f0-9]{32}\.test$")
+                    self.assertEqual(servers.origin, f"http://{name}:8000")
+                    with patch.object(Path, "read_text", return_value=run.call_args.kwargs["input"]):
+                        origin.restore_origin(ctx)
+                    self.assertEqual(run.call_count, 2)
+                    self.assertFalse(hasattr(ctx, "browser_site_loopback_alias"))
+                    run.reset_mock()
+            ctx.case_id = "TC-BROWSER-052"
             origin.configure_origin(ctx, servers)
             run.assert_not_called()
-            origin.os.environ["RUNNER_ENVIRONMENT"] = "github-hosted"
-            origin.configure_origin(ctx, servers)
-            name = ctx.browser_site_loopback_alias
-            self.assertRegex(name, r"^qa-[a-f0-9]{32}\.test$")
-            self.assertEqual(servers.origin, f"http://{name}:8000")
-            with patch.object(Path, "read_text", return_value=run.call_args.kwargs["input"]):
-                origin.restore_origin(ctx)
-            self.assertEqual(run.call_count, 2)
-            self.assertFalse(hasattr(ctx, "browser_site_loopback_alias"))
 
     def test_leave_requires_the_exact_active_fixture_origin(self):
         from types import SimpleNamespace
