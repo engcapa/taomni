@@ -21,6 +21,14 @@ def contains(r, x, y):
     return r[2] > 0 and r[3] > 0 and r[0] <= x < r[0] + r[2] and r[1] <= y < r[1] + r[3]
 
 
+def controlled_link_rule(a, anchor):
+    # The older supported Ubuntu GI requires non-null StateSet and interface
+    # list. Both are empty filters; the exact fixed id and LINK role remain.
+    mode = a.CollectionMatchType.ALL
+    return a.MatchRule.new(a.StateSet.new([]), mode, {"id": anchor}, mode,
+                           [a.Role.LINK], mode, [], mode, False)
+
+
 def observe(a, pid, title, bounds, anchor):
     if type(pid) is not int or pid <= 0 or not isinstance(title, str) or not title or len(title) > 512:
         return {"state": "unusable"}
@@ -54,10 +62,9 @@ def observe(a, pid, title, bounds, anchor):
     # its 'id' collection attribute denotes the HTML id of our fixed fixture.
     # Ask each owned document's provider to match this one exact id and role;
     # never read an element's attribute dictionary, name, action or URL.
-    if not all(hasattr(a, n) for n in ("MatchRule", "CollectionMatchType", "CollectionSortOrder")):
+    if not all(hasattr(a, n) for n in ("MatchRule", "StateSet", "CollectionMatchType", "CollectionSortOrder")):
         return {"state": "not-exposed"}
-    all_ = a.CollectionMatchType.ALL
-    rule = a.MatchRule.new(None, all_, {"id": anchor}, all_, [a.Role.LINK], all_, None, all_, False)
+    rule = controlled_link_rule(a, anchor)
     queue = deque([(window, 0)])
     found = []
     remaining, documents, missing = 2048, 0, False

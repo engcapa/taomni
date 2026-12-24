@@ -62,13 +62,18 @@ class OriginalX11Link(unittest.TestCase):
         self.window.next = self.doc; self.doc.next = self.link
         self.api = NS(get_desktop=lambda _:self.desktop, StateType=NS(ACTIVE='ACTIVE', SHOWING='SHOWING'),
                       Role=NS(FRAME='FRAME',WINDOW='WINDOW',DOCUMENT_WEB='DOCUMENT_WEB',LINK='LINK'),
-                      CoordType=NS(SCREEN='SCREEN'), MatchRule=NS(new=self.rule),
+                      CoordType=NS(SCREEN='SCREEN'), StateSet=NS(new=lambda values: tuple(values)), MatchRule=NS(new=self.rule),
                       CollectionMatchType=NS(ALL='ALL'), CollectionSortOrder=NS(CANONICAL='CANONICAL'),
                       Component=NS(get_extents=lambda node,c: node.bounds,
                                    get_accessible_at_point=lambda node,x,y,c:node.next))
         self.bounds = [50,80,700,500]
     def rule(self, states, state_mode, attributes, attribute_mode, roles, role_mode, interfaces, interface_mode, invert):
-        self.assertEqual((states, attributes, roles, interfaces, invert), (None, {'id':self.ident}, ['LINK'], None, False))
+        # Jammy libatspi 2.44 GI annotates both collections as non-null.
+        # Empty filters are neutral; None fails during argument marshalling
+        # before the provider can receive the original document query.
+        if states is None or interfaces is None:
+            raise TypeError("older GI requires non-null empty filters")
+        self.assertEqual((states, attributes, roles, interfaces, invert), ((), {'id':self.ident}, ['LINK'], [], False))
         self.assertEqual((state_mode,attribute_mode,role_mode,interface_mode), ('ALL',)*4)
         return attributes
 
