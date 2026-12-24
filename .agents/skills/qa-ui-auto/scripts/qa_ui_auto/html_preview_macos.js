@@ -21,33 +21,62 @@ const events = Application("System Events");
 // name. Keep every element indexed below the PID-scoped process instead.
 const indexed = (collection) => Array.from({length: collection.length}, (_, i) => collection[i]);
 const process = events.processes.whose({unixId:owners[0]})[0];
-process.frontmost = true;
-const candidates=[];
-for (const window of indexed(process.windows)) {
-  if (window.subrole()!=="AXStandardWindow") continue;
-  const nodes=[window];
-  for (let depth=0,start=0; depth<8; depth++) {
-    const end=nodes.length;
-    for(let index=start;index<end;index++) {
-      const node=nodes[index];
-      let role;
-      try { role=node.role(); } catch (_) { continue; }
-      if(role==="AXWebArea") {
-        try {
-          const size=node.size(),position=node.position();
-          if(Math.abs(size[0]-width)<=4&&Math.abs(size[1]-height)<=4) candidates.push({position,size});
-        } catch (_) { }
-        // Only the outer WebView maps client coordinates. Enumerating document
-        // descendants costs an accessibility round trip per node on every key.
-        continue;
-      }
-      try { nodes.push(...indexed(node.uiElements)); } catch (_) { }
-    }
-    start=end;
+const browserScope=read("QA_BROWSER_WINDOW_BINDING")==="original-main-v1";
+const browserTitle=browserScope ? read("QA_BROWSER_ORIGINAL_MAIN_TITLE") : null;
+if (browserScope && (read("QA_WEBVIEW_POINTER_ACTION")!=="click" || typeof browserTitle!=="string" ||
+    !browserTitle.length || browserTitle.length>256 || /[\x00-\x1f\x7f]/.test(browserTitle))) {
+  throw Error("Invalid original browser window binding; no click sent");
+}
+if (!browserScope) process.frontmost = true;
+function originalAreas() {
+  const all=indexed(process.windows).filter(w=>w.subrole()==="AXStandardWindow");
+  let windows=all;
+  if (browserScope) {
+    if (!process.frontmost()) throw Error("Original browser is no longer foreground; no click sent");
+    windows=all.filter(w=>w.name()===browserTitle);
+    if (windows.length!==1) throw Error("Cannot uniquely recover original browser window; no click sent");
+    const main=windows[0].attributes.byName("AXMain").value();
+    if (main!==true && main!==1) throw Error("Original browser is not the main AX window; no click sent");
   }
+  const candidates=[];
+  for (const window of windows) {
+    const nodes=[window];
+    for (let depth=0,start=0; depth<8; depth++) {
+      const end=nodes.length;
+      for(let index=start;index<end;index++) {
+        const node=nodes[index];
+        let role;
+        try { role=node.role(); } catch (_) { continue; }
+        if(role==="AXWebArea") {
+          try {
+            const size=node.size(),position=node.position();
+            if(Math.abs(size[0]-width)<=4&&Math.abs(size[1]-height)<=4) candidates.push({position,size});
+          } catch (_) { }
+          // Only the outer WebView maps client coordinates. Enumerating document
+          // descendants costs an accessibility round trip per node on every key.
+          continue;
+        }
+        try { nodes.push(...indexed(node.uiElements)); } catch (_) { }
+      }
+      start=end;
+    }
+  }
+  return candidates;
+}
+let candidates=originalAreas();
+// A just-closed native panel can leave the original area's accessibility geometry
+// temporarily unpublished. Observe only; never repeat a physical input.
+if (browserScope) for (let i=0;i<4 && candidates.length===0;i++) {
+  $.NSThread.sleepForTimeInterval(0.10); candidates=originalAreas();
 }
 if(candidates.length!==1) throw new Error("Cannot uniquely align the QA AXWebArea with its viewport; no click sent");
 const area=candidates[0];
+if (browserScope) {
+  const confirm=originalAreas();
+  if (confirm.length!==1 || !["position","size"].every(k=>area[k].every((v,i)=>v===confirm[0][k][i]))) {
+    throw Error("Original browser area changed before input; no click sent");
+  }
+}
 const px=area.position[0]+x, py=area.position[1]+y;
 if(x<=0||y<=0||x>=area.size[0]||y>=area.size[1]) throw new Error("HTML target outside owned WebArea");
 const point=$.CGPointMake(px,py);

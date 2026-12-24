@@ -366,6 +366,7 @@ NATIVE_PAGE_STATE_JS = r"""
     address: addr ? addr.value : '',
     status: workspace ? workspace.getAttribute('data-status') : null,
     phase: tab ? tab.getAttribute('data-phase') : null,
+    tabId: tab ? tab.getAttribute('data-tab-id') : null,
     slot: r ? {x: r.x, y: r.y, width: r.width, height: r.height} : null,
     viewport: {width: innerWidth, height: innerHeight},
   };
@@ -494,7 +495,7 @@ def _native_click(ctx: Any, args: dict) -> str:
     if not (0 <= vx < viewport["width"] and 0 <= vy < viewport["height"]):
         raise StepError(f"browser_site_click: computed viewport point ({vx},{vy}) is outside {viewport}")
     if system == "Darwin":
-        from .html_preview_observation import click_macos_viewport
+        from .browser_macos_original_main import click_checked
         current = urlsplit(str(state.get("address") or ""))
         if current.path != page or f"{current.scheme}://{current.netloc}" != origin:
             raise StepError("browser_site_click: controlled page changed before input")
@@ -504,7 +505,7 @@ def _native_click(ctx: Any, args: dict) -> str:
             "viewport_point": point, "dispatched": False, "passed": False,
         }
         try:
-            click_macos_viewport(ctx, point, receipt)
+            click_checked(ctx, point, receipt, state, NATIVE_PAGE_STATE_JS)
             receipt["passed"] = True
             return f"OS pointer clicked {page} target {target_name}"
         finally:
