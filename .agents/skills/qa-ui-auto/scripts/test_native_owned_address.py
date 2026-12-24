@@ -107,10 +107,21 @@ class OwnedAddress(unittest.TestCase):
         from native_address_field import _PROBE
         source = """
 const src=JSON.parse(require('node:fs').readFileSync(0,'utf8'));const results=[];
-for (const variant of ['ok','no-window-focus','wrong-active','disabled','two-inputs','other-tab','replaced','detached']) {
+for (const variant of ['direct','portal','no-window-focus','wrong-active','disabled','two-inputs','foreign-frame','two-hosts','unregistered-host','detached-foreign','main-unregistered-inline','wrong-strip-kind','replaced','detached']) {
  class HTMLInputElement{}
- const el=new HTMLInputElement(),other=new HTMLInputElement(),tab={getAttribute:()=> 'fixture-tab'};
- const space={contains:x=>x===el||x===tab&&variant!=='other-tab'};
+ const el=new HTMLInputElement(),other=new HTMLInputElement();
+ const portalVariants=['portal','foreign-frame','two-hosts','unregistered-host','detached-foreign','wrong-strip-kind'];
+ const portaled=portalVariants.includes(variant),kind=(portaled&&variant!=='detached-foreign'||variant==='main-unregistered-inline')?'main':'detached';
+ const strip={getAttribute:k=>k==='data-window-kind'?(variant==='wrong-strip-kind'?'detached':kind):null,
+ closest:s=>s==='[data-testid="browser-tab-strip-host"]'?(variant==='foreign-frame'?otherHost:host):null};
+ const tab={getAttribute:()=> 'fixture-tab',closest:s=>s==='[data-testid="browser-tab-strip"]'?strip:null};
+ const host={closest:s=>s==='[data-testid="main-canvas-frame"]'?frame:null},otherHost={closest:()=>null};
+ const frame={querySelectorAll:s=>{
+   if(s!=='[data-testid="app-titlebar"] [data-testid="control-bar"] [data-testid="browser-tab-strip-host"]') throw Error('unbound host');
+   return variant==='two-hosts'?[host,otherHost]:variant==='unregistered-host'?[]:[host]}};
+ const space={contains:x=>x===el||x===strip&&!portaled||x===tab&&!portaled,
+    getAttribute:k=>k==='data-window-kind'?kind:null,
+    closest:s=>s==='[data-testid="main-canvas-frame"]'?frame:null};
  const document={activeElement:variant==='wrong-active'?other:el,hasFocus:()=>variant!=='no-window-focus',
  querySelectorAll:s=>s.includes('workspace')?[space]:s.includes('browser-tab')?[tab]:
      variant==='two-inputs'?[el,other]:variant==='replaced'?[other]:[el]};
@@ -123,7 +134,7 @@ for (const variant of ['ok','no-window-focus','wrong-active','disabled','two-inp
         values=json.loads(subprocess.run(["node","-e",source],input=json.dumps(_PROBE),text=True,
                                          capture_output=True,check=True,timeout=5).stdout)
         yes={"tab":"fixture-tab","keyboard":True,"exact":True}
-        self.assertEqual(values,[yes,{**yes,"keyboard":False},{**yes,"keyboard":False}]+[None]*5)
+        self.assertEqual(values,[yes,yes,{**yes,"keyboard":False},{**yes,"keyboard":False}]+[None]*10)
 
     def test_original_tab_change_during_pointer_preparation_cannot_activate_or_type(self):
         s=Session();s.before_physical=lambda:setattr(s,"tab","other-tab")

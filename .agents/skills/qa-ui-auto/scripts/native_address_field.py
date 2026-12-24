@@ -15,7 +15,20 @@ const spaces=document.querySelectorAll('[data-testid="browser-workspace"]');
 const tabs=document.querySelectorAll('[data-testid="browser-tab"][data-active="true"]');
 if (!(el instanceof HTMLInputElement) || el.ownerDocument!==document || !el.isConnected
     || el.disabled || el.readOnly || inputs.length!==1 || inputs[0]!==el
-    || spaces.length!==1 || !spaces[0].contains(el) || tabs.length!==1 || !spaces[0].contains(tabs[0])) return null;
+    || spaces.length!==1 || !spaces[0].contains(el) || tabs.length!==1) return null;
+const space=spaces[0], strip=tabs[0].closest('[data-testid="browser-tab-strip"]');
+const kind=space.getAttribute('data-window-kind');
+if (!strip || !['main','detached'].includes(kind) || strip.getAttribute('data-window-kind')!==kind) return null;
+if (space.contains(strip) && kind!=='detached') return null;
+if (!space.contains(strip)) {
+  // The main window portals only its tab strip into its own trusted titlebar.
+  // A detached window's strip must stay within its original workspace.
+  if (kind!=='main') return null;
+  const frame=space.closest('[data-testid="main-canvas-frame"]');
+  const hosts=frame?.querySelectorAll('[data-testid="app-titlebar"] [data-testid="control-bar"] [data-testid="browser-tab-strip-host"]');
+  if (!hosts || hosts.length!==1 || hosts[0].closest('[data-testid="main-canvas-frame"]')!==frame
+      || strip.closest('[data-testid="browser-tab-strip-host"]')!==hosts[0]) return null;
+}
 const tab=tabs[0].getAttribute('data-tab-id');
 return {tab,keyboard:document.hasFocus()&&document.activeElement===el&&el.matches(':focus'),
         exact:typeof expected==='string'&&el.value===expected};
