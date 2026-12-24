@@ -115,6 +115,7 @@ pub(super) struct ViewRuntime {
     /// subsequent generic `load-failed` is suppressed once.
     pub tls_failure_pending: bool,
     pub pending_nav: Option<PendingNav>,
+    pub history: super::history::History<webkit2gtk::BackForwardListItem>,
     /// Top-level resource request methods captured from `resource-load-started`
     /// and keyed by retained WebResource object identity (never URL equality).
     pub resource_methods: HashMap<usize, (WebResource, String)>,
@@ -148,6 +149,7 @@ impl ViewRuntime {
             qa_failure_count: 0,
             tls_failure_pending: false,
             pending_nav: None,
+            history: Default::default(),
             resource_methods: HashMap::new(),
             previous_main_resource: None,
             resource_capture_open: false,

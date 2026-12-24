@@ -113,6 +113,7 @@ pub(super) fn ensure_view_main(
                         if epoch_changed {
                             runtime.view_epoch = spec.view_epoch;
                             runtime.active_epoch = None;
+                            runtime.history.clear_selection();
                             runtime.pending_nav = None;
                             runtime.failed_load = false;
                         }
@@ -127,6 +128,7 @@ pub(super) fn ensure_view_main(
                                     .is_some_and(|pending| pending.uri == url)
                         };
                         if !same {
+                            existing.runtime_mut().history.clear_selection();
                             existing.runtime_mut().document_guard.prepare_web();
                             existing
                                 .runtime_mut()

@@ -61,7 +61,17 @@ class PhaseReceipts(unittest.TestCase):
     def test_exact_case_retains_the_original_user_actions_and_ties_proof_to_their_results(self):
         import yaml
         f=next((Path(__file__).resolve().parents[4]/"qa-ui-auto-tests/cases").glob("TC-BROWSER-002-*.yaml"))
-        c=yaml.safe_load(f.read_text());s=c["steps"];v=next(r for r in c["verification"]["requirements"]if r["id"]=="R-STOP-HELD")
-        self.assertEqual([s[i-1] for i in [63,64,65,66]], [{"assert_held_navigation":"pending"},
-            {"click":'[data-testid="browser-stop"]'},{"wait_for":'[data-testid="browser-reload"]'},{"assert_held_navigation":"stopped"}])
-        self.assertTrue({63,66,67}<=set(v["results"]));self.assertIn(64,v["actions"])
+        case = yaml.safe_load(f.read_text())
+        steps = case["steps"]
+        held = next(r for r in case["verification"]["requirements"] if r["id"] == "R-STOP-HELD")
+        first = steps.index({"assert_held_navigation": "pending"})
+        self.assertEqual(steps[first - 1:first + 5], [
+            {"wait_for": '[data-testid="browser-stop"]'},
+            {"assert_held_navigation": "pending"},
+            {"click": '[data-testid="browser-stop"]'},
+            {"wait_for": '[data-testid="browser-reload"]'},
+            {"assert_held_navigation": "stopped"},
+            {"assert_count": {"selector": '[data-testid="browser-stop"]', "equal": 0}},
+        ])
+        self.assertTrue({first + 1, first + 4, first + 5} <= set(held["results"]))
+        self.assertIn(first + 2, held["actions"])

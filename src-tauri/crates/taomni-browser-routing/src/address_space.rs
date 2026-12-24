@@ -120,6 +120,22 @@ impl DevelopmentOrigin {
         self.pending = None;
     }
 
+    /// Only for a user-selected, previously committed native history pair.
+    /// Return a separate, exact Core request, never a synthetic initiator or a
+    /// change to the live document grant. Callers must prove item identity.
+    pub fn selected_history(&self, current: &str, destination: &str) -> Option<Self> {
+        let active = self.committed.as_ref()?;
+        let from = http(current)?;
+        let to = http(destination)?;
+        if self.pending.is_some() || from.origin() != *active || to.origin() != *active {
+            return None;
+        }
+        Some(Self {
+            pending: Some(to),
+            committed: None,
+        })
+    }
+
     pub fn admits(
         &self,
         target_url: &Url,
@@ -211,5 +227,32 @@ mod tests {
         assert!(!s.admits(&local, Some(original), true));
         s.issue("http://0.0.0.0/");
         assert!(!s.admits(&u("http://0.0.0.0/"), None, true));
+    }
+
+    #[test]
+    fn selected_history_is_one_exact_request_within_the_current_committed_origin() {
+        let a = "http://localhost:7331/a";
+        let b = "http://localhost:7331/b";
+        let mut live = DevelopmentOrigin::default();
+        live.issue(a);
+        assert!(live.selected_history(a, b).is_none());
+        live.committed(a);
+        let h = live.selected_history(a, b).unwrap();
+        assert!(h.admits(&u(b), None, true));
+        assert!(!h.admits(&u(b), None, false));
+        assert!(!h.admits(&u(a), Some(a), true));
+        assert!(!live.admits(&u(b), None, true));
+        for other in [
+            "http://localhost:7332/b",
+            "https://localhost:7331/b",
+            "http://127.0.0.1:7331/b",
+            "http://example.org/b",
+            "about:blank",
+        ] {
+            assert!(live.selected_history(other, b).is_none());
+            assert!(live.selected_history(a, other).is_none());
+        }
+        live.issue("https://example.org");
+        assert!(live.selected_history(a, b).is_none());
     }
 }

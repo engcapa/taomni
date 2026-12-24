@@ -37,6 +37,7 @@ pub(super) fn handle_load_failed(
         let pending = state.tls_failure_pending;
         state.tls_failure_pending = false;
         state.failed_load = true;
+        state.history.clear_selection();
         state.top_method = None;
         state.top_method_known = false;
         state.top_start_url = None;

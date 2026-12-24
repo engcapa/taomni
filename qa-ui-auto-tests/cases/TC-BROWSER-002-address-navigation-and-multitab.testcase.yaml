@@ -44,7 +44,7 @@ steps:
 - assert_enabled: '[data-testid="browser-back"]'
 - click: '[data-testid="browser-back"]'
 - assert_text:
-    selector: '[data-testid="browser-tab"][data-active="true"]'
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
     contains: Page A
 - assert_attribute:
     selector: '[data-testid="browser-address"]'
@@ -54,7 +54,7 @@ steps:
 - assert_enabled: '[data-testid="browser-forward"]'
 - click: '[data-testid="browser-forward"]'
 - assert_text:
-    selector: '[data-testid="browser-tab"][data-active="true"]'
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
     contains: Page B
 - assert_attribute:
     selector: '[data-testid="browser-address"]'
@@ -662,11 +662,11 @@ verification:
     - 20
     checkpoints:
     - step: 16
-      expectation: Back restores the original A title.
+      expectation: Back restores the original A title on the ready active tab.
     - step: 17
       expectation: The address after the original Back is exactly the controlled A address.
     - step: 21
-      expectation: Forward restores the original B title.
+      expectation: Forward restores the original B title on the ready active tab.
     - step: 22
       expectation: The address after the original Forward is exactly the controlled B address.
     results:

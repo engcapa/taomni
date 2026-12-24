@@ -206,6 +206,8 @@ class RenderedTransitions(unittest.TestCase):
                 {"wait_for": selector + ":not(:disabled)"}, {"assert_enabled": selector},
             ])
             self.assertEqual(steps[i + 1]["assert_text"]["contains"], expected_title)
+            self.assertEqual(steps[i + 1]["assert_text"]["selector"],
+                             '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]')
 
     def test_normal_local_anchor_requires_its_real_parent_confirmation_on_each_click(self):
         steps = case("008")["steps"]

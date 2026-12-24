@@ -14,6 +14,7 @@
 mod authentication;
 mod certificate;
 mod cookies;
+mod history;
 mod leave_probe;
 mod proxy_challenge;
 mod security;
@@ -35,7 +36,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tauri::AppHandle;
-use webkit2gtk::WebViewExt;
+use webkit2gtk::{BackForwardListExt, BackForwardListItemExt, WebViewExt};
 
 static NEXT_DRIVER_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -533,6 +534,7 @@ impl PlatformDriver {
                     let mut runtime = entry.runtime_mut();
                     runtime.view_epoch = view_epoch;
                     runtime.active_epoch = None;
+                    runtime.history.clear_selection();
                     runtime.document_guard.prepare_web();
                     runtime.document_guard.development_origin.issue(&target);
                     runtime.pending_nav = Some(PendingNav {
@@ -582,6 +584,7 @@ impl PlatformDriver {
                     if entry.runtime().crashed {
                         return Ok(None);
                     }
+                    entry.runtime_mut().history.clear_selection();
                     Ok(Some(entry.view.clone()))
                 },
             )?;
@@ -618,6 +621,25 @@ impl PlatformDriver {
             {
                 return Err(BrowserError::unavailable("history-target-unavailable"));
             }
+            // Retain both SDK items. A later list movement must never make us
+            // issue a different Back/Forward request by relative position.
+            let selected = if matches!(action, "back" | "forward") {
+                let list = view
+                    .back_forward_list()
+                    .ok_or_else(|| not_found("history-list"))?;
+                let target = if action == "back" {
+                    list.back_item()
+                } else {
+                    list.forward_item()
+                }
+                .ok_or_else(|| BrowserError::unavailable("history-target-unavailable"))?;
+                let current = list.current_item();
+                let from = current.as_ref().and_then(|i| i.uri());
+                let to = target.uri();
+                Some((current, from, target, to))
+            } else {
+                None
+            };
             // SDK queries can reenter. Check the same original view and
             // epoch again before retiring the previous document or issuing.
             with_state(inner.id, |state| {
@@ -630,14 +652,25 @@ impl PlatformDriver {
                 {
                     return Err(BrowserError::unavailable("navigation-owner-changed"));
                 }
+                rt.history.clear_selection();
+                if let Some((Some(current), Some(from), target, Some(to))) = &selected
+                    && rt.active_epoch == Some(epoch)
+                    && !rt.failed_load
+                    && rt.pending_nav.is_none()
+                    && rt.uri == from.as_str()
+                {
+                    rt.history
+                        .select(epoch, (current, from.as_str()), (target, to.as_str()));
+                }
                 rt.active_epoch = None;
                 Ok(())
             })?;
-            match action {
-                "back" => view.go_back(),
-                "forward" => view.go_forward(),
-                "reload" => view.reload(),
-                _ => return Err(BrowserError::unavailable("navigation-action-unknown")),
+            if let Some((_, _, target, _)) = selected {
+                view.go_to_back_forward_list_item(&target);
+            } else if action == "reload" {
+                view.reload();
+            } else {
+                return Err(BrowserError::unavailable("navigation-action-unknown"));
             }
             Ok(())
         })?

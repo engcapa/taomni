@@ -114,41 +114,45 @@ fn handle_decide_policy(
             // top-level pending target, and it must never overwrite top-level
             // pending/active state. Only load-changed/observable callbacks,
             // which are top-level, own top-level attribution.
-            if super::super::super::navigation::is_frame_srcdoc_uri(&uri) {
-                return false;
-            }
+            let method = request.http_method();
+            let site = request
+                .http_headers()
+                .and_then(|headers| headers.one("Sec-Fetch-Site"));
+            let history_get = action.navigation_type() == NavigationType::BackForward
+                && !is_redirect
+                && method.as_deref() == Some("GET")
+                && matches!(site.as_deref(), None | Some("none" | "same-origin"));
             let verdict = {
-                let state = runtime.borrow();
+                let mut state = runtime.borrow_mut();
+                // Only a previously committed pair from this view and the
+                // immediately selected Core destination can supply history
+                // provenance. DevelopmentOrigin still requires the current
+                // committed origin and an exact scheme, host and port match.
+                let selected = state.history.take_source(view_epoch, &uri, history_get);
+                if super::super::super::navigation::is_frame_srcdoc_uri(&uri) {
+                    return false;
+                }
                 // No frame-level initiator is exposed here. Only the exact
                 // Core-issued document may open a local target for the first time.
                 let explicit = !is_redirect
-                    && request.http_method().as_deref() == Some("GET")
+                    && method.as_deref() == Some("GET")
                     && (state.pending_nav.as_ref().is_some_and(|p| p.uri == uri)
                         || state.top_start_url.as_deref() == Some(&uri));
-                let site = request
-                    .http_headers()
-                    .and_then(|headers| headers.one("Sec-Fetch-Site"));
                 let source = taomni_browser_routing::address_space::native_same_origin(
                     site.as_deref(),
                     &uri,
                 );
+                let live = &state.document_guard.development_origin;
+                let history = selected.and_then(|from| live.selected_history(&from, &uri));
                 decide::scoped_navigation(
                     &uri,
-                    Some(&state.document_guard.development_origin),
+                    Some(history.as_ref().unwrap_or(live)),
                     source,
-                    explicit,
+                    explicit || history.is_some(),
                 )
             };
             match verdict {
                 NavigationVerdict::Allow => {
-                    // Capture the navigation action for LoadStarted; WebKit's
-                    // `uri()` is still the previous page at `STARTED` for link
-                    // navigations and exposes no method/gesture on load events.
-                    let method = request
-                        .http_method()
-                        .map(|value| value.to_ascii_uppercase());
-                    let _user_gesture = action.is_user_gesture();
-                    let _ = method;
                     // Policy is frame-agnostic: leave top-level active_epoch
                     // and pending_nav untouched; top-level load-changed
                     // Started sets active_epoch and consumes Core's pending.
@@ -361,6 +365,7 @@ fn handle_load_changed(
     };
     match event {
         LoadEvent::Started => {
+            runtime.borrow_mut().history.clear_selection();
             runtime.borrow_mut().active_epoch = Some(view_epoch);
             // STARTED may expose either the previous or the new resource.
             // Retain only the prior load's recorded resource as negative
@@ -518,7 +523,20 @@ fn handle_load_changed(
             let Some(epoch) = live_document_epoch(runtime, retired) else {
                 return;
             };
+            let item = view
+                .back_forward_list()
+                .and_then(|list| list.current_item());
+            let item = item.filter(|i| i.uri().as_deref() == Some(url.as_str()));
+            if live_document_epoch(runtime, retired) != Some(epoch) {
+                return;
+            }
             let method = super::resource_methods::commit_method(runtime, view);
+            if let Some(item) = item {
+                runtime
+                    .borrow_mut()
+                    .history
+                    .commit(item, &url, method.as_deref());
+            }
             runtime
                 .borrow_mut()
                 .document_guard
