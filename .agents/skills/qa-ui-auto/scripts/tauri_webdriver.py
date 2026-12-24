@@ -696,7 +696,9 @@ class NativeSession(WebDriverTransport):
         from native_address_field import SELECTOR, fill_original
         from native_form_input import fill_control
         if (selector == SELECTOR and platform.system() == "Linux"
-                and os.environ.get("GDK_BACKEND", "").split(",")[0] in ("", "x11")):
+                and (os.environ.get("GDK_BACKEND", "").split(",")[0] == "x11"
+                     or (not os.environ.get("GDK_BACKEND") and os.environ.get("DISPLAY")
+                         and os.environ.get("XDG_SESSION_TYPE") != "wayland"))):
             return fill_original(self, element, text)
         return fill_control(self, selector, element, text)
 

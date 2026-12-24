@@ -4,6 +4,7 @@ import json
 import subprocess
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace as NS
 from tauri_webdriver import NativeSession, WebDriverError
 
 ADDRESS='[data-testid="browser-address"]'
@@ -14,6 +15,7 @@ class Session:
     def __init__(self, *, click_works=True):
         self.win="one";self.tab="ordinary-tab";self.element="address-one";self.has=False;self.active=False
         self.value="previous";self.actions=[];self.click_works=click_works;self.after_select=None
+        self._window_focus=NS(data_home="/fixture/owned"); self.before_physical=None
     def find(self, selector, interactive=False):return self.element
     def focus(self, selector):self.active=True;self.actions.append("dom-focus")
     def request(self, method, path, args=None):
@@ -29,7 +31,7 @@ class Session:
     def execute(self,script):return False
     def click(self, selector):
         if selector!=ADDRESS:raise AssertionError("not the original address control")
-        self.actions.append("trusted-click");self.has=self.click_works;self.active=True
+        self.actions.append("renderer-click");self.active=True  # not proof of a foreground GTK widget
     def press_combo(self,chord):
         self.actions.append(chord)
         if chord=="Mod+a" and self.after_select:self.after_select()
@@ -42,7 +44,19 @@ class Session:
 
 class OwnedAddress(unittest.TestCase):
     def fill(self,s,text="fixture.test"):
-        with patch("platform.system",return_value="Linux"),patch.dict(os.environ,{"GDK_BACKEND":"x11"}):
+        def prep(session, origin, *, data_home, allow_alternate, prepare_target):
+            assert session is s and origin=={"element-6066-11e4-a52e-4f735466cecf":"address-one"}
+            assert data_home=="/fixture/owned" and not allow_alternate
+            s.actions.append("original-x11-target")
+            if s.before_physical:s.before_physical()
+            return "owned-same-target"
+        def click(session,target,button,*,selector,repeat):
+            assert session is s and target=="owned-same-target" and button==0 and selector==ADDRESS and repeat==1
+            s.actions.append("trusted-click");s.has=s.click_works;s.active=True
+        with patch("platform.system",return_value="Linux"),patch.dict(os.environ,{"GDK_BACKEND":"x11"}), \
+             patch("native_pointer_buttons.require_x11_button_input"), \
+             patch("native_pointer_buttons.prepare_x11_button_target",side_effect=prep), \
+             patch("native_pointer_buttons.click_x11_button",side_effect=click):
             return NativeSession.fill(s, ADDRESS, text)
     def test_remembered_input_without_keyboard_focus_requires_original_control_click(self):
         s=Session();self.fill(s)
@@ -110,3 +124,16 @@ for (const variant of ['ok','no-window-focus','wrong-active','disabled','two-inp
                                          capture_output=True,check=True,timeout=5).stdout)
         yes={"tab":"fixture-tab","keyboard":True,"exact":True}
         self.assertEqual(values,[yes,{**yes,"keyboard":False},{**yes,"keyboard":False}]+[None]*5)
+
+    def test_original_tab_change_during_pointer_preparation_cannot_activate_or_type(self):
+        s=Session();s.before_physical=lambda:setattr(s,"tab","other-tab")
+        with self.assertRaises(WebDriverError):self.fill(s)
+        self.assertIn("original-x11-target",s.actions)
+        self.assertNotIn("trusted-click",s.actions);self.assertNotIn("Mod+a",s.actions)
+        self.assertNotIn("original-element-value",s.actions)
+
+    def test_missing_original_isolated_profile_has_no_pointer_or_typing_fallback(self):
+        s=Session();s._window_focus.data_home=None
+        with self.assertRaises(WebDriverError):self.fill(s)
+        self.assertNotIn("renderer-click",s.actions);self.assertNotIn("trusted-click",s.actions)
+        self.assertNotIn("Mod+a",s.actions);self.assertNotIn("original-element-value",s.actions)

@@ -22,6 +22,23 @@ return {tab,keyboard:document.hasFocus()&&document.activeElement===el&&el.matche
 """
 
 
+def _select_original_window_textbox(session, element, verify_owner):
+    """Reuse the existing isolated QA desktop's verified pointer delivery.
+    A renderer-only click can leave GTK keyboard focus in a sibling WebView.
+    There is no fallback to an arbitrary point, another window or a second click.
+    """
+    from native_pointer import prepare_click_target
+    from native_pointer_buttons import require_x11_button_input, prepare_x11_button_target, click_x11_button
+    data_home=getattr(getattr(session, "_window_focus", None), "data_home", None)
+    if not data_home:
+        raise WebDriverError("browser address needs the original isolated X11 profile")
+    require_x11_button_input([])
+    target=prepare_x11_button_target(session,{_ELEMENT:element},data_home=data_home,
+                                     allow_alternate=False,prepare_target=prepare_click_target)
+    verify_owner()
+    click_x11_button(session,target,0,selector=SELECTOR,repeat=1)
+
+
 def fill_original(session, element, text):
     if (not isinstance(text, str) or len(text)>8192 or
             any(ord(c)<32 or ord(c)==127 or 0xe000<=ord(c)<=0xf8ff for c in text)):
@@ -48,10 +65,8 @@ def fill_original(session, element, text):
     if not original["keyboard"]:
         if session.find(SELECTOR, interactive=True)!=element:
             raise WebDriverError("browser address field changed before selection")
-        # Existing stable, hit-tested user click on this original textbox only.
-        # Never target the underlying page or restore an arbitrary OS window.
-        sample()  # one final original tab/window check before that click
-        session.click(SELECTOR)
+        sample()
+        _select_original_window_textbox(session,element,sample)
         deadline=time.monotonic()+1.5
         while not sample()["keyboard"]:
             if time.monotonic()>=deadline:
