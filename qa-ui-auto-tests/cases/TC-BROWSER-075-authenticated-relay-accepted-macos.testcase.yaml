@@ -95,6 +95,11 @@ steps:
 - press:
     selector: '[data-testid="browser-address"]'
     key: Enter
+- assert_site_requests:
+    role: origin
+    route: direct
+    count: 0
+    timeout_sec: 2
 - assert_site_events:
     event: proxy-auth-accepted
     at_least: 1
@@ -196,21 +201,23 @@ verification:
     - step: 39
       expectation: Before issuing a URL, the active tab independently reports the applied custom route.
     - step: 43
+      expectation: No direct request reaches the origin while awaiting the first proxy authentication receipt.
+    - step: 44
       expectation: The independent loopback fixture observed the expected authentication result, without collecting credential
         values.
-    - step: 44
-      expectation: The selected custom proxy sees the normal page request.
     - step: 45
-      expectation: The origin independently sees the same probe via that proxy.
+      expectation: The selected custom proxy sees the normal page request.
     - step: 46
-      expectation: The native tab exposes the controlled fixture title.
+      expectation: The origin independently sees the same probe via that proxy.
     - step: 47
-      expectation: There is no direct origin fallback.
+      expectation: The native tab exposes the controlled fixture title.
     - step: 48
-      expectation: The test system proxy observes no substituted request.
+      expectation: There is no direct origin fallback.
     - step: 49
-      expectation: No original page, subresource, stream or WebSocket reached the origin directly during this case.
+      expectation: The test system proxy observes no substituted request.
     - step: 50
+      expectation: No original page, subresource, stream or WebSocket reached the origin directly during this case.
+    - step: 51
       expectation: No request of any path was substituted through the test system proxy.
     results:
     - 20
@@ -230,6 +237,7 @@ verification:
     - 48
     - 49
     - 50
+    - 51
   - id: V-VAULT
     requirement: On a disposable reset profile, the ordinary Settings shows empty before initialization and unlocked
       with a usable Lock control before the proxy password is entered. A preexisting locked vault is never tried.

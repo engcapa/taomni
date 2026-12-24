@@ -166,3 +166,19 @@ it.each([
   expect(home).toHaveBeenCalledOnce();
   expect(retry).not.toHaveBeenCalled(); expect(external).not.toHaveBeenCalled(); expect(approve).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["en", "blocked this local HTTP page"],
+  ["zh-CN", "已阻止此本机 HTTP 页面"],
+] as const)("explains an unverified loopback proxy route in %s", (locale, message) => {
+  setLocale(locale);
+  const tab = failedTab(undefined, {
+    code: "PROXY_FAILED",
+    retryable: true,
+    detailId: "proxy-loopback-unverified",
+  });
+  render(<BrowserErrorView tab={tab} retryAllowed={false}
+    onRetry={() => {}} onBack={() => {}} onHome={() => {}} />);
+  expect(screen.getByTestId("browser-error-hint")).toHaveTextContent(message);
+  expect(screen.getByTestId("browser-error-proxy-settings")).toBeEnabled();
+});

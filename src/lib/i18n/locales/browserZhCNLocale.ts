@@ -462,6 +462,7 @@ export const browserZhCN: BrowserLocaleShape = {
     errorDetailsLabel: "技术详情",
     errorCodeLabel: "错误代码",
     errorTlsHint: "网站证书无效或已过期。Taomni 不会忽略证书错误。请检查地址或系统时间，或改用系统浏览器打开。",
+    errorProxyLoopbackHint: "已阻止此本机 HTTP 页面。macOS 可能绕过所选代理直接连接。请检查当前浏览器身份的网络设置。",
     errorProxyHint: "浏览器无法通过当前配置的代理连接。请检查「设置 → 浏览器 → 网络代理」后重试。",
     errorTimeoutHint: "网站未及时响应。请检查网络后重试。",
     errorCrashHint: "页面进程意外退出。重新加载会创建新页面，未保存的表单输入可能丢失。",

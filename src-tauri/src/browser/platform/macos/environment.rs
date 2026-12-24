@@ -15,7 +15,7 @@
 //! leased local relay; only its disposable token enters Network.framework.
 
 mod binding;
-pub(super) use binding::verify_view_binding;
+pub(super) use binding::{verify_navigation_binding, verify_view_binding};
 
 use super::super::native_proxy::{self, Plan};
 use super::super::site::{SitePaths, profile_id};

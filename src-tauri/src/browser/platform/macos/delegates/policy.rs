@@ -123,7 +123,7 @@ pub(super) fn handle_navigation_policy(
         return;
     };
     let target_frame = unsafe { action.targetFrame() };
-    if super::super::environment::verify_view_binding(&inner, webview).is_err() {
+    if super::super::environment::verify_navigation_binding(&inner, webview, &uri).is_err() {
         if target_frame
             .as_ref()
             .is_some_and(|f| unsafe { f.isMainFrame() })

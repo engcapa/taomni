@@ -256,3 +256,55 @@ mod tests {
         assert!(live.selected_history(a, b).is_none());
     }
 }
+
+/// WKWebsiteDataStore configuration alone did not enforce the HTTP CONNECT
+/// route for plain HTTP loopback documents. Only the destination matters:
+/// the proxy itself can legitimately be a local authenticated relay.
+pub fn wk_requires_loopback_proof(
+    destination: &str,
+    proxy: Option<crate::proxy_endpoint::ProxyKind>,
+) -> bool {
+    proxy == Some(crate::proxy_endpoint::ProxyKind::Http)
+        && Url::parse(destination)
+            .is_ok_and(|url| url.scheme() == "http" && target(&url) == Space::Loopback)
+}
+
+#[cfg(test)]
+mod wk_route_tests {
+    use super::*;
+    use crate::proxy_endpoint::ProxyKind;
+
+    #[test]
+    fn configuration_readback_cannot_authorize_http_loopback_via_connect() {
+        for url in [
+            "http://127.0.0.1:7272/",
+            "http://127.0.0.2/",
+            "http://localhost./",
+            "http://preview.localhost/",
+            "http://[::1]/",
+            "http://[::ffff:7f00:1]/",
+        ] {
+            assert!(
+                wk_requires_loopback_proof(url, Some(ProxyKind::Http)),
+                "{url}"
+            );
+            assert!(!wk_requires_loopback_proof(url, None));
+        }
+    }
+
+    #[test]
+    fn this_check_makes_no_claim_about_other_hosts_or_transports() {
+        for url in [
+            "https://localhost:7272/",
+            "http://localhost.example.org/",
+            "http://example.org/127.0.0.1",
+            "https://example.org/",
+        ] {
+            assert!(!wk_requires_loopback_proof(url, Some(ProxyKind::Http)));
+        }
+        assert!(!wk_requires_loopback_proof(
+            "http://127.0.0.1/",
+            Some(ProxyKind::Socks5)
+        ));
+    }
+}

@@ -46,3 +46,24 @@ pub(in crate::browser::platform::macos) fn verify_view_binding(
     }
     verify_proxy(&actual, info.proxy_object.as_deref())
 }
+
+/// Object identity proves installation, not transport. In particular, an
+/// HTTP CONNECT configuration was observed delivering a plain loopback
+/// document directly. Refuse that destination before handing it to WebKit.
+pub(in crate::browser::platform::macos) fn verify_navigation_binding(
+    inner: &PlatformInner,
+    webview: &WKWebView,
+    uri: &str,
+) -> Result<(), BrowserError> {
+    verify_view_binding(inner, webview)?;
+    let route = inner.route.lock().map_err(|_| proxy_failed("route"))?;
+    let lease = route
+        .lease
+        .as_ref()
+        .ok_or_else(|| proxy_failed("route-unset"))?;
+    let kind = lease.endpoint.as_ref().map(|endpoint| endpoint.kind);
+    if taomni_browser_routing::address_space::wk_requires_loopback_proof(uri, kind) {
+        return Err(proxy_failed("proxy-loopback-unverified"));
+    }
+    Ok(())
+}

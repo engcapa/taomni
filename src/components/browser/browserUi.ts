@@ -77,7 +77,10 @@ export function browserErrorText(error: BrowserError | undefined, t: TranslateFn
 export function browserErrorHint(error: BrowserError | undefined, t: TranslateFn): string {
   switch (error?.code) {
     case "TLS_FAILED": return t("browser.errorTlsHint");
-    case "PROXY_FAILED": return t("browser.errorProxyHint");
+    case "PROXY_FAILED":
+      return error.detailId === "proxy-loopback-unverified"
+        ? t("browser.errorProxyLoopbackHint")
+        : t("browser.errorProxyHint");
     case "TIMEOUT": return t("browser.errorTimeoutHint");
     case "ENGINE_CRASHED": return t("browser.errorCrashHint");
     case "UNAVAILABLE": return t("browser.errorUnavailableHint");

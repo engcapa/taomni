@@ -461,6 +461,7 @@ export const browserEn = {
     errorDetailsLabel: "Technical details",
     errorCodeLabel: "Error code",
     errorTlsHint: "The site's certificate is invalid or expired. Taomni will not ignore certificate errors. Check the address or system time, or open the site in your system browser.",
+    errorProxyLoopbackHint: "Taomni blocked this local HTTP page because macOS may connect directly instead of using the selected proxy. Review the network settings for this browser identity.",
     errorProxyHint: "The browser could not connect through the configured proxy. Check Settings → Browser → Network proxy, then retry.",
     errorTimeoutHint: "The site did not respond in time. Check your network and retry.",
     errorCrashHint: "The page process stopped unexpectedly. Reloading creates a fresh page; unsaved form input may be lost.",

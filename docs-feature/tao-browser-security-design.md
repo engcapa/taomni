@@ -536,3 +536,4 @@ TASK-P2/P3 的连接方式审阅只显示本次请求的有限模式及原有影
 - QA52（本地候选）：TASK-P2 浏览器保护启动的可用性结果拆分为系统明确拒绝、缺图形会话或原因未证实，三者一律不开站、不提供绕行入口。TC-BROWSER-065 仅扩展预览，TC-BROWSER-066 保留真实原生要求；本地真实 GTK 的缺显示负例不是受保护浏览成功，不提升 AC。见[实测边界](tao-browser-security/hosted-qa-closure.md)。
 - QA53（本地候选）：V-12 监听设置区分启停请求和实际结果，不再公布已停止的任务地址或不再有效的配对展示；新增不触及远程输入的独立回环原生用例 TC-MOBILE-023。见[实测与边界](tao-browser-security/hosted-qa-closure.md)，尚未计入托管通过。
 - QA54（本地候选）：保护性地址拒绝按当前已知导航归并显示次数，不能把两个不同目标、操作或文档误作同一授权。固定 QA47 的完整实跑、未分配宿主和原始下载边界已写入[证据记录](tao-browser-security/hosted-qa-closure.md)，未提升未经实跑的 AC。
+- QA57 固定回执与 QA58–62 本地候选见[分平台验收记录](tao-browser-security/hosted-qa-closure.md)。macOS 的 WKWebsiteDataStore 对象读回只能证明配置已装入。对已观察到直连的 HTTP 代理加明文 HTTP 回环导航组合，在交给 WebKit 前拒绝。该限制不满足 075/076 对真实认证的要求。GTK 宿主拒绝、Windows 构建中断、D6 及未执行项均保留原验收边界。
