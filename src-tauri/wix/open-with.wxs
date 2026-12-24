@@ -6,7 +6,7 @@
         <RegistryKey Root="HKLM" Key="Software\Classes\Applications\taomni.exe">
           <RegistryValue Name="FriendlyAppName" Type="string" Value="Taomni" KeyPath="yes" />
           <RegistryKey Key="shell\open\command">
-            <RegistryValue Type="string" Value="&quot;[#Path]&quot; &quot;%1&quot;" />
+            <RegistryValue Type="string" Value="&quot;[INSTALLDIR]taomni.exe&quot; &quot;%1&quot;" />
           </RegistryKey>
           <RegistryKey Key="SupportedTypes">
             <?foreach ext in 3gp;7z;aac;apk;arw;avi;avif;bash;bat;bmp;bz2;c;cbz;cc;cjs;cmake;cmd;conf;config;cpp;cr2;cs;css;csv;dng;doc;dockerignore;docm;docx;drawio;editorconfig;env;fish;flac;flv;gif;gitattributes;gitignore;go;gradle;gz;h;heic;heif;hpp;htm;html;ico;ini;jar;java;jpeg;jpg;js;json;jsonc;jsx;kt;kts;less;log;m;m4a;m4v;make;markdown;md;mdown;mjs;mkv;mm;mov;mp3;mp4;mppx;mpx;nef;odp;ods;odt;ogg;pdf;php;png;ppt;pptx;properties;ps1;psd;py;pyi;rar;rb;rm;rmvb;rs;rtf;sass;scss;sh;sql;svelte;svg;swift;tar;text;tgz;tif;tiff;toml;ts;tsv;tsx;txt;vsd;vsdm;vsdx;vss;vst;vstx;vue;wav;webm;webp;wmv;xls;xlsb;xlsm;xlsx;xml;xz;yaml;yml;zip;zsh;zst ?>

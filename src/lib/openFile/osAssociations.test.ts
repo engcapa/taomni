@@ -45,7 +45,7 @@ describe("OS Open With registrations", () => {
     expect([...hooks.matchAll(/SupportedTypes" "\.(\w+)"/g)].map((match) => match[1]).sort()).toEqual(extensions);
     expect(windows.windows.wix.componentRefs).toContain("TaomniOpenWith");
     const wix = read(windows.windows.wix.fragmentPaths[0]);
-    expect(wix).toContain('&quot;[#Path]&quot; &quot;%1&quot;');
+    expect(wix).toContain('&quot;[INSTALLDIR]taomni.exe&quot; &quot;%1&quot;');
     expect(wix.match(/foreach ext in (\S+) /)?.[1].split(";").sort()).toEqual(extensions);
   });
 });
