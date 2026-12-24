@@ -13,7 +13,10 @@ steps:
 - wait_for: '[data-testid="settings-panel"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
 - assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- press: {selector: '[data-testid="settings-search-input"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
 - click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
 - fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_app_port}'}
 - press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
@@ -72,59 +75,59 @@ verification:
   - id: V-05-direct
     requirement: Changing the application proxy preserves the direct browser route and does not reload the live site.
     ui_standard: [UI-FRM-04, UI-FBK-04]
-    actions: [3, 5, 7, 9, 10, 11, 14, 16, 17, 21, 22, 24, 25, 29]
+    actions: [3, 5, 9, 12, 13, 14, 17, 19, 20, 24, 25, 27, 28, 32]
     checkpoints:
     - {step: 6, expectation: The fresh mode is direct before any mode selection.}
-    - {step: 18, expectation: Periodic requests reach the origin directly.}
-    - {step: 19, expectation: No proxy handled the document.}
-    - {step: 20, expectation: No proxy handled the periodic requests.}
-    - {step: 23, expectation: The application proxy editor retained the configured listener.}
-    - {step: 28, expectation: Changing the application proxy does not require a page rebuild.}
-    - {step: 30, expectation: The original site is still available.}
-    - {step: 31, expectation: The document loaded only once.}
-    - {step: 32, expectation: Further direct requests reach the origin.}
-    results: [6, 18, 19, 20, 23, 28, 30, 31, 32]
+    - {step: 21, expectation: Periodic requests reach the origin directly.}
+    - {step: 22, expectation: No proxy handled the document.}
+    - {step: 23, expectation: No proxy handled the periodic requests.}
+    - {step: 26, expectation: The application proxy editor retained the configured listener.}
+    - {step: 31, expectation: Changing the application proxy does not require a page rebuild.}
+    - {step: 33, expectation: The original site is still available.}
+    - {step: 34, expectation: The document loaded only once.}
+    - {step: 35, expectation: Further direct requests reach the origin.}
+    results: [6, 21, 22, 23, 26, 31, 33, 34, 35]
   - id: V-05-restart
     requirement: The first fresh navigation after restart remains direct even with an unreachable application proxy.
     ui_standard: [UI-FRM-04, UI-FBK-04]
-    actions: [33, 35, 36, 39, 41, 43, 44]
+    actions: [36, 38, 39, 42, 44, 46, 47]
     checkpoints:
-    - {step: 37, expectation: Direct mode is still selected.}
-    - {step: 38, expectation: The closed port survived restart.}
-    - {step: 45, expectation: The new document loads in the active tab.}
-    - {step: 46, expectation: The origin observes one direct request.}
-    - {step: 47, expectation: No proxy handled this navigation.}
-    - {step: 48, expectation: No runtime errors occurred.}
-    results: [37, 38, 45, 46, 47, 48]
+    - {step: 40, expectation: Direct mode is still selected.}
+    - {step: 41, expectation: The closed port survived restart.}
+    - {step: 48, expectation: The new document loads in the active tab.}
+    - {step: 49, expectation: The origin observes one direct request.}
+    - {step: 50, expectation: No proxy handled this navigation.}
+    - {step: 51, expectation: No runtime errors occurred.}
+    results: [40, 41, 48, 49, 50, 51]
   - id: V-WRITE
     requirement: Global Settings acknowledges only the latest owner-bound write, separately from the direct browser
       route and its restart.
     ui_standard:
     - UI-FBK-04
     actions:
-    - 7
     - 9
-    - 10
-    - 11
     - 12
-    - 24
-    - 25
-    - 33
+    - 13
+    - 14
+    - 15
+    - 27
+    - 28
+    - 36
     checkpoints:
-    - step: 13
+    - step: 16
       expectation: Before page navigation the completed host/port edit has an actual application write with the registered
         live port.
-    - step: 26
+    - step: 29
       expectation: The replacement port was returned by the application save, not only typed into the field.
-    - step: 27
+    - step: 30
       expectation: The current manual input matches the controlled closed listener.
-    - step: 38
+    - step: 41
       expectation: The independent Settings read after a clean restart still returns that closed port.
     results:
-    - 13
-    - 26
-    - 27
-    - 38
+    - 16
+    - 29
+    - 30
+    - 41
   native:
   - {check: Network route and restart, method: automated, reason: Real proxy and origin logs and a native process restart are required.}
   - check: A protected resource refused before the origin is not evidence of a direct probe. On Windows retain any actual per-view refusal class and outcome separately from the exact origin/proxy counts.

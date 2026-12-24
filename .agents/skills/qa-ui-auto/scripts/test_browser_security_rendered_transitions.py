@@ -11,6 +11,36 @@ def case(number):
 
 
 class RenderedTransitions(unittest.TestCase):
+    def test_batch_discard_waits_for_other_tabs_to_leave_before_snapshot(self):
+        data = case("002")
+        steps = data["steps"]
+        local = '[data-testid="browser-tab"][data-kind="local"]'
+        count = steps.index({"assert_count": {"selector": local, "equal": 1}},
+                            steps.index({"click": '[data-testid="browser-close-discard"]'}))
+        self.assertEqual(steps[count - 2:count], [
+            {"assert_not_visible": '[data-testid="browser-close-dialog"]'},
+            {"wait_for": {"selector": local + ':not([data-active="true"])', "state": "detached"}},
+        ])
+        batch = next(r for r in data["verification"]["requirements"] if r["id"] == "R5")
+        self.assertIn(count + 1, batch["results"])
+        self.assertEqual(steps[count + 1], {"assert_visible": '[data-testid="html-dirty-banner"]'})
+
+    def test_settings_search_releases_focus_before_the_single_switch_click(self):
+        toggle = '[data-testid="app-proxy-enabled"]'
+        for number in ("020", "046"):
+            with self.subTest(number=number):
+                data = case(number)
+                steps = data["steps"]
+                switch = steps.index({"click": toggle})
+                self.assertEqual(steps.count({"click": toggle}), 1)
+                self.assertEqual(steps[switch - 2:switch], [
+                    {"press": {"selector": '[data-testid="settings-search-input"]', "key": "Tab"}},
+                    {"wait_for": toggle + '[aria-checked="false"]'},
+                ])
+                self.assertEqual(steps[switch + 1], {"wait_for": toggle + '[aria-checked="true"]'})
+                self.assertIn("Proxy host", steps[switch + 2]["wait_for"])
+                self.assertTrue(any("assert_site_requests" in step for step in steps[switch + 2:]))
+
     def test_authenticated_routes_verify_stored_credentials_and_current_owner_before_original_url(self):
         for number in ("073", "074", "075", "076"):
             with self.subTest(case=number):

@@ -40,7 +40,10 @@ steps:
     selector: '[data-testid="settings-search-input"]'
     value: proxy
 - assert_not_visible: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+- press: {selector: '[data-testid="settings-search-input"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
 - click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
 - fill:
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
@@ -220,30 +223,30 @@ verification:
     - 9
     - 10
     - 12
-    - 14
-    - 20
-    - 21
+    - 16
+    - 23
     - 24
-    - 25
-    - 26
-    - 34
-    - 36
+    - 27
+    - 28
+    - 29
     - 37
+    - 39
     - 40
-    - 41
     - 43
-    - 45
+    - 44
     - 46
+    - 48
     - 49
     - 52
-    - 53
-    - 63
-    - 65
+    - 55
+    - 56
+    - 66
     - 68
-    - 69
-    - 75
+    - 71
+    - 72
     - 78
-    - 80
+    - 81
+    - 83
     checkpoints:
     - step: 4
       expectation: The ordinary main workspace is mounted.
@@ -251,115 +254,115 @@ verification:
       expectation: The second regular identity is available.
     - step: 13
       expectation: The global proxy editor starts disabled; its manual port is not present.
-    - step: 27
+    - step: 30
       expectation: Reopening Settings reads the controlled application proxy port back.
-    - step: 28
+    - step: 31
       expectation: The re-read host is the isolated fixture, not an external service.
-    - step: 35
+    - step: 38
       expectation: Only the source identity opts in to the application proxy.
-    - step: 39
-      expectation: The source owns two tabs before detaching only the real loaded page.
     - step: 42
+      expectation: The source owns two tabs before detaching only the real loaded page.
+    - step: 45
       expectation: The controlled source document committed.
-    - step: 47
-      expectation: The original identity now has a live independent detached view.
     - step: 50
+      expectation: The original identity now has a live independent detached view.
+    - step: 53
       expectation: Exactly one main-window tab remains after moving the live page.
-    - step: 51
-      expectation: The main window exposes its own identity control.
     - step: 54
+      expectation: The main window exposes its own identity control.
+    - step: 57
       expectation: The main window has switched to a different, direct identity.
-    - step: 66
+    - step: 69
       expectation: The new foreground identity shows its own direct route before the global edit.
-    - step: 67
-      expectation: The global application proxy still points at the original controlled listener.
     - step: 70
+      expectation: The global application proxy still points at the original controlled listener.
+    - step: 73
       expectation: Changing a global proxy still requests confirmation for the other live view.
-    - step: 74
-      expectation: Cancel is focused before any change is persisted.
-    - step: 76
-      expectation: Cancel dismisses the review without a route change.
     - step: 77
-      expectation: Cancelling preserves the original application proxy port.
+      expectation: Cancel is focused before any change is persisted.
     - step: 79
+      expectation: Cancel dismisses the review without a route change.
+    - step: 80
+      expectation: Cancelling preserves the original application proxy port.
+    - step: 82
       expectation: The direct identity remains selected in the main shell.
-    - step: 81
-      expectation: The original detached page remains loaded under its own identity.
     - step: 84
+      expectation: The original detached page remains loaded under its own identity.
+    - step: 87
       expectation: No browser application errors appear.
     results:
     - 4
     - 8
     - 13
-    - 27
-    - 28
-    - 35
-    - 39
+    - 30
+    - 31
+    - 38
     - 42
-    - 47
+    - 45
     - 50
-    - 51
+    - 53
     - 54
-    - 66
-    - 67
+    - 57
+    - 69
     - 70
-    - 74
-    - 76
+    - 73
     - 77
     - 79
-    - 81
+    - 80
+    - 82
     - 84
+    - 87
   - id: R-PORT
     ui_standard:
     - UI-FRM-04
     requirement: Out-of-range global ports are rejected on ordinary keyboard completion. Only the complete controlled-listener
       port survives leaving and reopening Settings; cancellation of a later route review preserves that same value.
     actions:
-    - 14
     - 16
-    - 17
+    - 19
     - 20
-    - 21
+    - 23
     - 24
-    - 25
-    - 68
-    - 69
-    - 75
+    - 27
+    - 28
+    - 71
+    - 72
+    - 78
     checkpoints:
-    - step: 18
+    - step: 21
       expectation: Tab out of an out-of-range number returns to the unchanged native default port.
-    - step: 19
+    - step: 22
       expectation: The application proxy editor exposes an accessible validation error.
-    - step: 27
+    - step: 30
       expectation: The exact intended fixture port, not a prefix attached to the default, is read back after reopening.
-    - step: 77
+    - step: 80
       expectation: Cancelling the later change leaves that same approved endpoint intact.
     results:
-    - 18
-    - 19
-    - 27
-    - 77
+    - 21
+    - 22
+    - 30
+    - 80
   - id: R-HOST
     requirement: Only a complete application hostname survives leaving Settings. Completing invalid text preserves
       the verified existing host and exposes a field error.
     ui_standard:
     - UI-FRM-04
     actions:
-    - 21
-    - 22
-    - 29
-    - 30
+    - 24
+    - 25
+    - 32
+    - 33
     checkpoints:
-    - step: 28
-      expectation: Reopened global host matches the owned fixture, never an intermediate keystroke.
     - step: 31
+      expectation: Reopened global host matches the owned fixture, never an intermediate keystroke.
+    - step: 34
       expectation: Invalid completion restores the previously saved host.
-    - step: 32
+    - step: 35
       expectation: Accessible validation remains visible once focus leaves the field.
     results:
-    - 28
     - 31
-    - 32
+    - 34
+    - 35
   - id: R-OWNER
     requirement: The still-mounted global Settings editor rebinds to the committed foreground owner. The detached
       original and its application route remain independently observable, but only an anonymous impact count is shown
@@ -368,53 +371,53 @@ verification:
     - UI-DLG-06
     - UI-FBK-04
     actions:
-    - 20
-    - 22
-    - 46
-    - 53
-    - 55
-    - 57
-    - 60
-    - 61
-    - 68
-    - 69
-    - 75
-    - 80
-    checkpoints:
-    - step: 23
-      expectation: The original application endpoint is acknowledged by the current Core write before leaving Settings.
-    - step: 48
-      expectation: The detached destination owns the genuine Page A tab before changing the foreground identity.
-    - step: 56
-      expectation: The background identity still owns the same live Page A after the foreground switch.
-    - step: 58
-      expectation: The background inspector actually renders the originally committed controlled origin.
-    - step: 59
-      expectation: The committed origin matches the independently seeded source, without renavigating the page.
-    - step: 62
-      expectation: The main window still belongs to QA Foreground on return.
-    - step: 71
-      expectation: The review belongs to this global route-switch intent.
-    - step: 72
-      expectation: A nonzero aggregate reload count is rendered for the background view.
-    - step: 73
-      expectation: The foreground review does not reveal the background title or controlled origin.
-    - step: 82
-      expectation: The controlled application listener independently received Page A.
-    - step: 83
-      expectation: The unapproved candidate listener did not receive Page A after cancellation.
-    results:
     - 23
-    - 48
+    - 25
+    - 49
     - 56
     - 58
-    - 59
-    - 62
+    - 60
+    - 63
+    - 64
     - 71
     - 72
-    - 73
-    - 82
+    - 78
     - 83
+    checkpoints:
+    - step: 26
+      expectation: The original application endpoint is acknowledged by the current Core write before leaving Settings.
+    - step: 51
+      expectation: The detached destination owns the genuine Page A tab before changing the foreground identity.
+    - step: 59
+      expectation: The background identity still owns the same live Page A after the foreground switch.
+    - step: 61
+      expectation: The background inspector actually renders the originally committed controlled origin.
+    - step: 62
+      expectation: The committed origin matches the independently seeded source, without renavigating the page.
+    - step: 65
+      expectation: The main window still belongs to QA Foreground on return.
+    - step: 74
+      expectation: The review belongs to this global route-switch intent.
+    - step: 75
+      expectation: A nonzero aggregate reload count is rendered for the background view.
+    - step: 76
+      expectation: The foreground review does not reveal the background title or controlled origin.
+    - step: 85
+      expectation: The controlled application listener independently received Page A.
+    - step: 86
+      expectation: The unapproved candidate listener did not receive Page A after cancellation.
+    results:
+    - 26
+    - 51
+    - 59
+    - 61
+    - 62
+    - 65
+    - 74
+    - 75
+    - 76
+    - 85
+    - 86
   visual:
   - check: The review conveys background impact without paths or browsing history; focus starts on Cancel.
     method: manual

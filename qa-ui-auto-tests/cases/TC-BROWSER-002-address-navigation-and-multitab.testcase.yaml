@@ -348,6 +348,7 @@ steps:
     equals: '1'
 - click: '[data-testid="browser-close-discard"]'
 - assert_not_visible: '[data-testid="browser-close-dialog"]'
+- wait_for: {selector: '[data-testid="browser-tab"][data-kind="local"]:not([data-active="true"])', state: detached}
 - assert_count:
     selector: '[data-testid="browser-tab"][data-kind="local"]'
     equal: 1
@@ -467,8 +468,8 @@ verification:
     - 164
     - 166
     - 171
-    - 176
-    - 178
+    - 177
+    - 179
     checkpoints:
     - step: 111
       expectation: The first local HTML report opens with its preview loaded.
@@ -530,25 +531,25 @@ verification:
       expectation: The second batch prompts exactly one dirty document.
     - step: 172
       expectation: Discarding the batch closes the dialog.
-    - step: 173
-      expectation: Discarding the batch closes only the two other tabs, leaving the active batch tab.
     - step: 174
-      expectation: The active batch tab keeps its dirty draft after discarding the other tabs.
+      expectation: Discarding the batch closes only the two other tabs, leaving the active batch tab.
     - step: 175
+      expectation: The active batch tab keeps its dirty draft after discarding the other tabs.
+    - step: 176
       expectation: Discarding next.html leaves its file bytes unchanged.
-    - step: 177
+    - step: 178
       expectation: Closing the last dirty local tab opens the close dialog again.
-    - step: 179
-      expectation: Discarding closes the dialog.
     - step: 180
-      expectation: Discarding the last local tab shows the browser new-tab page.
+      expectation: Discarding closes the dialog.
     - step: 181
-      expectation: No local tabs remain after the batch discard flow.
+      expectation: Discarding the last local tab shows the browser new-tab page.
     - step: 182
-      expectation: Discarding batch.html leaves its file bytes unchanged.
+      expectation: No local tabs remain after the batch discard flow.
     - step: 183
-      expectation: The earlier saved report.html bytes remain on disk.
+      expectation: Discarding batch.html leaves its file bytes unchanged.
     - step: 184
+      expectation: The earlier saved report.html bytes remain on disk.
+    - step: 185
       expectation: Batch close save/cancel/discard flows leave runtime errors empty.
     results:
     - 111
@@ -581,16 +582,16 @@ verification:
     - 169
     - 170
     - 172
-    - 173
     - 174
     - 175
-    - 177
-    - 179
+    - 176
+    - 178
     - 180
     - 181
     - 182
     - 183
     - 184
+    - 185
   - id: R-STOP-HELD
     requirement: Use the genuine Stop button while the exact controlled navigation remains outstanding; neither an
       earlier Docs load nor a naturally finished response can stand in.
