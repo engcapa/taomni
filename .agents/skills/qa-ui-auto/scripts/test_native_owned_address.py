@@ -1,0 +1,112 @@
+"""Exercise the actual NativeSession.fill entry without sending any real OS input."""
+import os
+import json
+import subprocess
+import unittest
+from unittest.mock import patch
+from tauri_webdriver import NativeSession, WebDriverError
+
+ADDRESS='[data-testid="browser-address"]'
+
+
+class Session:
+    uses_bridge=False
+    def __init__(self, *, click_works=True):
+        self.win="one";self.tab="ordinary-tab";self.element="address-one";self.has=False;self.active=False
+        self.value="previous";self.actions=[];self.click_works=click_works;self.after_select=None
+    def find(self, selector, interactive=False):return self.element
+    def focus(self, selector):self.active=True;self.actions.append("dom-focus")
+    def request(self, method, path, args=None):
+        if method=="GET" and path=="/window":return self.win
+        if path=="/execute/sync":
+            if args['args'][0]["element-6066-11e4-a52e-4f735466cecf"]!=self.element:return None
+            return dict(tab=self.tab,keyboard=self.active and self.has,exact=self.value==args['args'][1])
+        if path=="/element/address-one/value" and self.active and self.has:
+            self.actions.append("original-element-value");self.value=args['text'];return None
+        raise AssertionError("unexpected driver request")
+    def endpoint(self,path):return path
+    def element_path(self,element,suffix):return "/element/"+element+suffix
+    def execute(self,script):return False
+    def click(self, selector):
+        if selector!=ADDRESS:raise AssertionError("not the original address control")
+        self.actions.append("trusted-click");self.has=self.click_works;self.active=True
+    def press_combo(self,chord):
+        self.actions.append(chord)
+        if chord=="Mod+a" and self.after_select:self.after_select()
+        if chord=="Backspace" and self.active and self.has:self.value=""
+    def type_text(self,v):
+        self.actions.append("generic-type")
+        if self.active and self.has:self.value=v
+    def _keep_control_value_exact(self,*a):pass
+
+
+class OwnedAddress(unittest.TestCase):
+    def fill(self,s,text="fixture.test"):
+        with patch("platform.system",return_value="Linux"),patch.dict(os.environ,{"GDK_BACKEND":"x11"}):
+            return NativeSession.fill(s, ADDRESS, text)
+    def test_remembered_input_without_keyboard_focus_requires_original_control_click(self):
+        s=Session();self.fill(s)
+        self.assertEqual(s.value,"fixture.test")
+        self.assertIn("trusted-click",s.actions)
+        self.assertLess(s.actions.index("trusted-click"),s.actions.index("Mod+a"))
+        self.assertEqual(s.actions.count("trusted-click"),1)
+        self.assertEqual(s.actions.count("original-element-value"),1)
+    def test_visible_focus_not_obtained_never_issues_select_delete_or_text(self):
+        s=Session(click_works=False)
+        with self.assertRaises(WebDriverError):self.fill(s)
+        self.assertEqual(s.value,"previous")
+        self.assertNotIn("Mod+a",s.actions);self.assertNotIn("Backspace",s.actions)
+        self.assertNotIn("generic-type",s.actions)
+    def test_existing_original_keyboard_owner_needs_no_extra_pointer_action(self):
+        s=Session();s.has=True;s.active=True;self.fill(s)
+        self.assertNotIn("trusted-click",s.actions);self.assertIn("original-element-value",s.actions)
+    def test_focus_window_tab_or_element_transition_stops_before_destruction(self):
+        for kind in ("focus","window","tab","element"):
+            with self.subTest(kind=kind):
+                s=Session();s.has=True;s.active=True
+                def change():
+                    if kind=="focus":s.has=False
+                    elif kind=="window":s.win="other-window"
+                    elif kind=="tab":s.tab="other-tab"
+                    else:s.element="replacement"
+                s.after_select=change
+                with self.assertRaises(WebDriverError):self.fill(s)
+                self.assertNotIn("Backspace",s.actions)
+                self.assertNotIn("original-element-value",s.actions)
+                self.assertEqual(s.value,"previous")
+
+    def test_lost_or_reserved_control_text_is_never_sent_as_a_keyboard_chord(self):
+        for text in ("abc\n", "test\ue007", "\t"):
+            with self.subTest(text=repr(text)):
+                s=Session()
+                with self.assertRaises(WebDriverError):self.fill(s,text)
+                self.assertEqual(s.actions,[])
+
+    def test_other_editors_keep_the_original_non_bridge_input_path(self):
+        s=Session();s.has=True
+        with patch("platform.system",return_value="Linux"),patch.dict(os.environ,{"GDK_BACKEND":"x11"}):
+            NativeSession.fill(s, '[data-testid="other-text-input"]', 'ordinary')
+        self.assertEqual(s.value,'ordinary');self.assertIn("generic-type",s.actions)
+        self.assertNotIn("trusted-click",s.actions);self.assertNotIn("original-element-value",s.actions)
+
+    def test_actual_shell_projection_requires_original_frame_control_tab_and_real_focus(self):
+        from native_address_field import _PROBE
+        source = """
+const src=JSON.parse(require('node:fs').readFileSync(0,'utf8'));const results=[];
+for (const variant of ['ok','no-window-focus','wrong-active','disabled','two-inputs','other-tab','replaced','detached']) {
+ class HTMLInputElement{}
+ const el=new HTMLInputElement(),other=new HTMLInputElement(),tab={getAttribute:()=> 'fixture-tab'};
+ const space={contains:x=>x===el||x===tab&&variant!=='other-tab'};
+ const document={activeElement:variant==='wrong-active'?other:el,hasFocus:()=>variant!=='no-window-focus',
+ querySelectorAll:s=>s.includes('workspace')?[space]:s.includes('browser-tab')?[tab]:
+     variant==='two-inputs'?[el,other]:variant==='replaced'?[other]:[el]};
+ Object.assign(el,{ownerDocument:document,isConnected:variant!=='detached',disabled:variant==='disabled',
+ readOnly:false,value:'controlled',matches:x=>x===':focus'});
+ const f=Function('document','HTMLInputElement','return function(){'+src+'}')(document,HTMLInputElement);
+ results.push(f(el,'controlled'));
+}console.log(JSON.stringify(results));
+"""
+        values=json.loads(subprocess.run(["node","-e",source],input=json.dumps(_PROBE),text=True,
+                                         capture_output=True,check=True,timeout=5).stdout)
+        yes={"tab":"fixture-tab","keyboard":True,"exact":True}
+        self.assertEqual(values,[yes,{**yes,"keyboard":False},{**yes,"keyboard":False}]+[None]*5)
