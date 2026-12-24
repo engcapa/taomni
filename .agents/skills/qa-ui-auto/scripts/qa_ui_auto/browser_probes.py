@@ -549,7 +549,7 @@ def _native_click(ctx: Any, args: dict) -> str:
         from .browser_x11_target import confirm, lookup
         from .fixtures.browser_pages import native_anchor_id
         anchor = native_anchor_id(page, target_name)
-        observed = lookup(pid, title, geometry, anchor)
+        observed = lookup(pid, title, geometry, anchor, audit=receipt)
         receipt["native_anchor_observation"] = observed[0]
         if observed[1] is not None:
             root_x, root_y = observed[1]

@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import time
 
 
 def rect(obj, a):
@@ -29,7 +30,12 @@ def controlled_link_rule(a, anchor):
                            [a.Role.LINK], mode, [], mode, False)
 
 
-def observe(a, pid, title, bounds, anchor):
+def observe(a, pid, title, bounds, anchor, *, detail=None):
+    def absent(stage, state="not-exposed"):
+        if detail is not None:
+            detail["stage"]=stage
+        return {"state":state}
+
     if type(pid) is not int or pid <= 0 or not isinstance(title, str) or not title or len(title) > 512:
         return {"state": "unusable"}
     if not isinstance(bounds, list) or len(bounds) != 4 or not all(type(n) is int for n in bounds):
@@ -45,17 +51,21 @@ def observe(a, pid, title, bounds, anchor):
 
     apps = [n for n in children(a.get_desktop(0)) if n.get_process_id() == pid]
     if not apps:
-        return {"state": "no-provider"}
+        return absent("owned-app-absent", "no-provider")
     if len(apps) != 1:
         return {"state": "ambiguous"}
     windows = [n for n in children(apps[0]) if n.get_role() in (a.Role.FRAME, a.Role.WINDOW)
                and n.get_state_set().contains(a.StateType.ACTIVE)
                and n.get_state_set().contains(a.StateType.SHOWING) and n.get_name() == title]
     if not windows:
-        return {"state": "not-exposed"}
+        return absent("active-window-absent")
     if len(windows) != 1:
         return {"state": "ambiguous"}
     window = windows[0]
+    if detail is not None:
+        # Process-local accessible objects only. They cannot cross the wire.
+        detail["window"]=window
+        detail["documents"]=[]
     # A WebKit document may be an embedded accessibility provider; only follow
     # descendants of this owned active window. Never search another application.
     # WebKitGTK's AccessibleId is the engine's numeric AX object ID. Only
@@ -63,11 +73,11 @@ def observe(a, pid, title, bounds, anchor):
     # Ask each owned document's provider to match this one exact id and role;
     # never read an element's attribute dictionary, name, action or URL.
     if not all(hasattr(a, n) for n in ("MatchRule", "StateSet", "CollectionMatchType", "CollectionSortOrder")):
-        return {"state": "not-exposed"}
+        return absent("collection-api-absent")
     rule = controlled_link_rule(a, anchor)
     queue = deque([(window, 0)])
     found = []
-    remaining, documents, missing = 2048, 0, False
+    remaining, documents, collections, missing = 2048, 0, 0, False
     while queue:
         node, depth = queue.popleft()
         remaining -= 1
@@ -75,6 +85,8 @@ def observe(a, pid, title, bounds, anchor):
             return {"state": "unusable"}
         role = node.get_role()
         if role == a.Role.DOCUMENT_WEB:
+            if detail is not None:
+                detail["documents"].append(node)
             documents += 1
             if documents > 32:
                 return {"state": "unusable"}
@@ -83,6 +95,7 @@ def observe(a, pid, title, bounds, anchor):
             if collection is None:
                 missing = True
             else:
+                collections += 1
                 matches = collection.get_matches(rule, a.CollectionSortOrder.CANONICAL, 2, True)
                 if not isinstance(matches, (tuple, list)) or len(matches) > 2:
                     return {"state": "unusable"}
@@ -110,7 +123,11 @@ def observe(a, pid, title, bounds, anchor):
     if found and missing:
         return {"state": "unusable"}
     if not found:
-        return {"state": "not-exposed"}
+        if not documents:
+            return absent("web-document-absent")
+        if not collections:
+            return absent("collection-unpublished")
+        return absent("partial-collection" if missing else "fixed-link-absent")
     if len(found) != 1:
         return {"state": "ambiguous"}
     node = found[0]
@@ -139,18 +156,59 @@ def observe(a, pid, title, bounds, anchor):
     return {"state": "occluded"}
 
 
+_PENDING_ORIGINAL = {"web-document-absent", "collection-unpublished", "partial-collection", "fixed-link-absent"}
+
+
+def observe_publication(a, data, advance, *, now=time.monotonic):
+    """Observe the same PID/title/frame/fixture ID. Never activate or deliver input."""
+    end=now()+.75
+    first=None
+    original_window=None
+    seen_documents=[]
+    for n in range(1,5):
+        detail={}
+        result=observe(a,data["pid"],data["title"],data["bounds"],data["anchor"],detail=detail)
+        state=result["state"]
+        window=detail.get("window")
+        docs=detail.get("documents",[])
+        if n>1 and (window is None or window!=original_window or
+                      any(not any(old==item for item in docs) for old in seen_documents)):
+            return {"state":"unusable"}  # do not replace a lost owner or document
+        if n==1:
+            original_window=window
+        seen_documents=docs
+        if state not in {"not-exposed","no-provider","exact"}:
+            return result  # never retry ambiguity, occlusion or an uncertain owner
+        stage="exact" if state=="exact" else detail["stage"]
+        if first is None:
+            first=stage
+        left=end-now()
+        if state!="not-exposed" or stage not in _PENDING_ORIGINAL or n==4 or left<=0:
+            return {**result,"publication":{"first":first,"last":stage,"reads":n}}
+        advance(min(.10,left))
+
+
 def read_original():
     try:
         import gi
         gi.require_version("Atspi", "2.0")
-        from gi.repository import Atspi
+        from gi.repository import Atspi, GLib
     except (ImportError, ValueError):
         return {"state": "no-provider"}
     # Unknown provider errors never return an element name, PID, title, URL
     # or exception string, and cannot authorize a click on estimated geometry.
     try:
         data = json.load(sys.stdin)
-        result = observe(Atspi, data["pid"], data["title"], data["bounds"], data["anchor"])
+        context=GLib.MainContext.default()
+        def advance(seconds):
+            time.sleep(seconds)
+            # Allow the original toolkit bridge to publish pending accessibility
+            # changes. Bound the nonblocking pump even when other events exist.
+            for _ in range(8):
+                if not context.pending():
+                    break
+                context.iteration(False)
+        result = observe_publication(Atspi, data, advance)
     except Exception:
         result = {"state": "unusable"}
     return result

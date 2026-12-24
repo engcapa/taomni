@@ -15,7 +15,7 @@ def _unique_fields(pairs):
     return value
 
 
-def lookup(pid, title, geometry, anchor):
+def lookup(pid, title, geometry, anchor, *, audit=None):
     if anchor is None:
         return "not-applicable", None
     data = {"pid": pid, "title": title, "anchor": anchor,
@@ -42,7 +42,27 @@ def lookup(pid, title, geometry, anchor):
     if not isinstance(reply, dict):
         raise StepError("browser_site_click: invalid original X11 observation")
     state = reply.get("state")
+    if not isinstance(state,str):
+        raise StepError("browser_site_click: invalid original X11 observation")
+    publication = None
+    if "publication" in reply:
+        publication = reply.pop("publication")
+        absent = {"active-window-absent","collection-api-absent","web-document-absent",
+                  "collection-unpublished","partial-collection","fixed-link-absent"}
+        ends = {"not-exposed":absent,"no-provider":{"owned-app-absent"},"exact":{"exact"}}
+        if (not isinstance(publication,dict) or set(publication)!={"first","last","reads"}
+                or not isinstance(publication["first"],str) or publication["first"] not in absent|{"owned-app-absent","exact"}
+                or not isinstance(publication["last"],str) or publication["last"] not in ends.get(state,set())
+                or type(publication["reads"]) is not int or not 1<=publication["reads"]<=4
+                or (publication["reads"]==1 and publication["first"]!=publication["last"])
+                or (publication["reads"]>1 and publication["last"] in
+                    {"owned-app-absent","active-window-absent","collection-api-absent"})
+                or (publication["reads"]>1 and publication["first"] not in
+                    {"web-document-absent","collection-unpublished","partial-collection","fixed-link-absent"})):
+            raise StepError("browser_site_click: invalid bounded X11 publication observation")
     if state in {"not-exposed", "no-provider"} and set(reply) == {"state"}:
+        if publication is not None and audit is not None:
+            audit["native_anchor_publication"]=publication
         return state, None
     if state != "exact" or set(reply) != {"state", "x", "y"} or any(type(reply[k]) is not int for k in ("x", "y")):
         raise StepError("browser_site_click: original X11 link ambiguous, obscured or unverified")
@@ -50,6 +70,8 @@ def lookup(pid, title, geometry, anchor):
     left, top, width, height = data["bounds"]
     if not (left <= x < left+width and top <= y < top+height):
         raise StepError("browser_site_click: observed X11 anchor escaped its window")
+    if publication is not None and audit is not None:
+        audit["native_anchor_publication"]=publication
     return state, (x, y)
 
 
