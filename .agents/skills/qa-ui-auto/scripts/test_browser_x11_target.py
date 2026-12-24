@@ -27,7 +27,26 @@ class Node:
         return self.name
     def get_accessible_id(self):
         assert self.role == 'LINK'
-        return self.ident
+        # Native WebKitGTK exposes its numeric AX object ID here, not the HTML id.
+        return '177'
+    def get_collection_iface(self):
+        assert self.role == 'DOCUMENT_WEB'
+        return self if getattr(self, 'collection_enabled', True) else None
+    def get_matches(self, rule, sort_by, count, traverse):
+        # Simulate the native server-side matcher, not a bulk attribute read.
+        assert list(rule) == ['id'] and sort_by == 'CANONICAL' and count == 2 and traverse is True
+        self.query_count = getattr(self, 'query_count', 0) + 1
+        if hasattr(self, 'broken_matches'):
+            return self.broken_matches
+        todo = list(self.children); found = []
+        while todo and len(found) < count:
+            n = todo.pop(0)
+            if n.role == 'LINK' and isinstance(n.ident, str) and n.ident.lower() == rule['id'].lower():
+                found.append(n)
+            todo.extend(n.children)
+        return found
+    def get_attributes(self):
+        raise AssertionError('page attributes must not be fetched')
     def get_parent(self): return self.parent
 
 
@@ -43,10 +62,16 @@ class OriginalX11Link(unittest.TestCase):
         self.window.next = self.doc; self.doc.next = self.link
         self.api = NS(get_desktop=lambda _:self.desktop, StateType=NS(ACTIVE='ACTIVE', SHOWING='SHOWING'),
                       Role=NS(FRAME='FRAME',WINDOW='WINDOW',DOCUMENT_WEB='DOCUMENT_WEB',LINK='LINK'),
-                      CoordType=NS(SCREEN='SCREEN'),
+                      CoordType=NS(SCREEN='SCREEN'), MatchRule=NS(new=self.rule),
+                      CollectionMatchType=NS(ALL='ALL'), CollectionSortOrder=NS(CANONICAL='CANONICAL'),
                       Component=NS(get_extents=lambda node,c: node.bounds,
                                    get_accessible_at_point=lambda node,x,y,c:node.next))
         self.bounds = [50,80,700,500]
+    def rule(self, states, state_mode, attributes, attribute_mode, roles, role_mode, interfaces, interface_mode, invert):
+        self.assertEqual((states, attributes, roles, interfaces, invert), (None, {'id':self.ident}, ['LINK'], None, False))
+        self.assertEqual((state_mode,attribute_mode,role_mode,interface_mode), ('ALL',)*4)
+        return attributes
+
     def observe(self):
         return probe.observe(self.api, 71, 'Owned', self.bounds, self.ident)
 
@@ -72,6 +97,57 @@ class OriginalX11Link(unittest.TestCase):
         self.link.states.add('SHOWING'); self.link.bounds.x = 99999
         self.assertEqual(self.observe(), {'state':'unusable'})
         self.assertEqual(probe.observe(self.api,71,'Owned',self.bounds,'arbitrary-id'), {'state':'unusable'})
+
+    def test_real_webkit_object_id_is_not_the_html_id_and_no_link_attributes_are_read(self):
+        self.assertEqual(self.link.get_accessible_id(), '177')
+        self.assertEqual(self.observe(), {'state':'exact','x':150,'y':130})
+        self.assertEqual(self.doc.query_count, 1)
+        self.link.ident = 'different-html-id'
+        self.link.get_accessible_id = lambda:self.ident
+        self.assertEqual(self.observe(), {'state':'not-exposed'})
+
+    def test_no_collection_is_absence_not_an_exact_geometry(self):
+        self.doc.collection_enabled = False
+        self.assertEqual(self.observe(), {'state':'not-exposed'})
+        self.assertFalse(hasattr(self.doc, 'query_count'))
+
+    def test_wrong_role_detached_or_outside_collection_result_is_never_a_target(self):
+        other = self.window.add(Node('PANEL')).add(Node('LINK', ident=self.ident))
+        for result in (Node('LINK', ident=self.ident), self.doc.add(Node('TEXT')), other):
+            with self.subTest(role=result.role):
+                self.doc.broken_matches = [result]
+                self.assertNotIn('x', self.observe())
+                self.assertEqual(self.observe()['state'], 'unusable')
+
+    def test_embedded_duplicate_result_is_one_node_but_distinct_documents_cannot_be_substituted(self):
+        nested = self.doc.add(Node('DOCUMENT_WEB'))
+        self.doc.children.remove(self.link); nested.add(self.link); self.doc.next = self.link
+        self.assertEqual(self.observe(), {'state':'exact','x':150,'y':130})
+        duplicate = self.window.add(Node('DOCUMENT_WEB')).add(Node('LINK', ident=self.ident))
+        self.assertNotEqual(self.link, duplicate)
+        self.assertEqual(self.observe(), {'state':'ambiguous'})
+
+    def test_each_authored_static_marker_is_case_independent_and_observable(self):
+        from qa_ui_auto.fixtures.browser_pages import TARGET_RECTS
+        markers = {(page, target): native_anchor_id(page, target)
+                   for page, targets in TARGET_RECTS.items() for target in targets}
+        self.assertIsNotNone(markers["/new-window", "same"])
+        self.assertIsNotNone(markers["/download-account", "download-sign-in"])
+        self.assertIsNone(markers["/new-window", "timer"])
+        for pair, marker in markers.items():
+            if marker is None:
+                continue
+            with self.subTest(pair=pair):
+                # WebKitGTK matches Collection attribute values without ASCII
+                # case sensitivity. Digit-only groups cannot alias a case variant.
+                self.assertRegex(marker, r"^[0-9]+-[0-9]+$")
+                self.ident = self.link.ident = marker
+                self.assertEqual(self.observe(), {"state":"exact","x":150,"y":130})
+
+    def test_unknown_marker_is_refused_before_reading_any_application(self):
+        for key in ("qa-fixture-link-same", "671-00", "671-26", "671-019", "671-19\n", "６７１-19", 19):
+            with self.subTest(key=key):
+                self.assertEqual(probe.observe(None, 71, "Owned", self.bounds, key), {"state":"unusable"})
 
     def test_absence_is_distinct_from_corrupt_or_stale_positive_geometry(self):
         geometry = dict(zip(('x','y','width','height'), self.bounds))

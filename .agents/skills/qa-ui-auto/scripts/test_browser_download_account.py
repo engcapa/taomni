@@ -59,14 +59,14 @@ class DownloadAccountTest(unittest.TestCase):
                 self.assertEqual((status, final), (200, s.origin + "/download-account"))
                 anchor = Anchors()
                 anchor.feed(data.decode())
-                self.assertIn("qa-fixture-link-download-sign-in", anchor.urls)
-                login = anchor.urls["qa-fixture-link-download-sign-in"]
+                self.assertIn(pages.native_anchor_id("/download-account", "download-sign-in"), anchor.urls)
+                login = anchor.urls[pages.native_anchor_id("/download-account", "download-sign-in")]
                 self.assertEqual(urljoin(s.origin, login), s.origin + "/login?set=1&next=/downloads")
                 status, final, page = get(login)
                 self.assertEqual((status, final, follow.transitions), (200, s.origin + "/downloads", [302]))
                 downloads = Anchors()
                 downloads.feed(page.decode())
-                target = downloads.urls["qa-fixture-link-browser-site-link-auth-download"]
+                target = downloads.urls[pages.native_anchor_id("/downloads", "auth-download")]
                 self.assertEqual(target, "/auth/download")
                 status, final, data = get(target)
                 self.assertEqual((status, final), (200, s.origin + target))

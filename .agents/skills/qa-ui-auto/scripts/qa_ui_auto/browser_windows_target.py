@@ -60,7 +60,7 @@ def _read_anchor(value):
 def observe_fixture_anchor(child, anchor):
     if anchor is None:
         return "not-an-authored-anchor", None
-    if type(child) is not int or child <= 0 or not re.fullmatch(r"qa-fixture-link-[a-z0-9-]{1,96}", anchor):
+    if type(child) is not int or child <= 0 or not isinstance(anchor, str) or not re.fullmatch(r"671-(?:0[1-9]|1[0-9]|2[0-5])", anchor):
         raise StepError("browser_site_click: invalid controlled child or anchor")
     script = Path(__file__).with_name("browser_windows_anchor.ps1")
     try:

@@ -3,7 +3,7 @@
 param([Parameter(Mandatory=$true)][long]$ChildHandle, [Parameter(Mandatory=$true)][string]$Anchor)
 $ErrorActionPreference='Stop'
 function Result([string]$State) { [Console]::WriteLine((@{state=$State} | ConvertTo-Json -Compress)); exit 0 }
-if ($ChildHandle -le 0 -or $Anchor -notmatch '^qa-fixture-link-[a-z0-9-]{1,96}$') { Result 'invalid' }
+if ($ChildHandle -le 0 -or $Anchor -notmatch '\A671-(?:0[1-9]|1[0-9]|2[0-5])\z') { Result 'invalid' }
 $resolved = $false
 try {
   Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase

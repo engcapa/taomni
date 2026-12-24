@@ -29,7 +29,7 @@ class ObserverChannel(unittest.TestCase):
         def check(category, **outcome):
             with patch.object(target.subprocess, "run", **outcome) as child:
                 with self.assertRaises(StepError) as failure:
-                    target.lookup(71, "fixture title", bounds, "qa-fixture-link-browser-site-a")
+                    target.lookup(71, "fixture title", bounds, "671-01")
             self.assertEqual(str(failure.exception), "browser_site_click: owned X11 link observer unavailable (" + category + ")")
             self.assertEqual(child.call_args.kwargs["stderr"], subprocess.DEVNULL)
         check("launch", side_effect=OSError("unrelated pathname"))

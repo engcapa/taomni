@@ -24,6 +24,7 @@ class Links(HTMLParser):
 class FixtureAnchor(unittest.TestCase):
     def test_all_projected_ids_exist_once_on_the_actual_static_fixture_link(self):
         count = 0
+        markers = {}
         for path, targets in browser_pages.TARGET_RECTS.items():
             parsed = Links()
             parsed.feed(browser_pages.page(path, "http://localhost:48888", "unit-fixture"))
@@ -32,10 +33,14 @@ class FixtureAnchor(unittest.TestCase):
                 if anchor:
                     hits = [a for a in parsed.links if a.get("id") == anchor]
                     self.assertEqual(len(hits), 1, (path, target))
-                    self.assertEqual(anchor, "qa-fixture-link-" + hits[0]["data-testid"])
+                    self.assertEqual(anchor, browser_pages._STATIC_LINK_IDS[hits[0]["data-testid"]])
+                    self.assertRegex(anchor, r"^671-(?:0[1-9]|1[0-9]|2[0-5])$")
+                    self.assertEqual(markers.setdefault(anchor, hits[0]["data-testid"]), hits[0]["data-testid"])
                     self.assertTrue(hits[0]["href"])
                     count += 1
-        self.assertGreaterEqual(count, 20)
+        self.assertEqual(count, 26)
+        self.assertEqual(set(markers), {f"671-{i:02d}" for i in range(1, 26)})
+        self.assertEqual(len(set(markers.values())), len(markers))
         self.assertIsNone(browser_pages.native_anchor_id("/new-window", "timer"))
         self.assertIsNone(browser_pages.native_anchor_id("/unknown", "same"))
 
@@ -53,24 +58,24 @@ class FixtureAnchor(unittest.TestCase):
     @patch("qa_ui_auto.browser_windows_target.subprocess.run")
     def test_only_owned_static_identifier_is_sent_and_provider_output_is_never_logged(self, run):
         self.assertEqual(observe_fixture_anchor(5, None), ("not-an-authored-anchor", None))
-        for handle, name in ((0, "qa-fixture-link-same"), (42, "not-a-fixture"), (True, "qa-fixture-link-same")):
+        for handle, name in ((0, "671-19"), (42, "not-a-fixture"), (True, "671-19"), (42, "671-19\n"), (42, "671-26"), (42, 19)):
             with self.assertRaises(StepError):
                 observe_fixture_anchor(handle, name)
         run.assert_not_called()
         run.return_value = Mock(returncode=0, stdout=b'{"state":"exact","x":53,"y":100}')
-        self.assertEqual(observe_fixture_anchor(42, "qa-fixture-link-same"), ("exact", (53, 100)))
-        self.assertEqual(run.call_args.args[0][-4:], ["-ChildHandle", "42", "-Anchor", "qa-fixture-link-same"])
+        self.assertEqual(observe_fixture_anchor(42, "671-19"), ("exact", (53, 100)))
+        self.assertEqual(run.call_args.args[0][-4:], ["-ChildHandle", "42", "-Anchor", "671-19"])
         self.assertNotIn("-Command", run.call_args.args[0])
         run.return_value.stdout = b'provider printed fixture-private'
         with self.assertRaises(StepError) as failure:
-            observe_fixture_anchor(42, "qa-fixture-link-same")
+            observe_fixture_anchor(42, "671-19")
         self.assertNotIn("fixture-private", str(failure.exception))
         run.return_value = Mock(returncode=1, stdout=b"", stderr=b"fixture-private")
         with self.assertRaisesRegex(StepError, "observer failed") as error:
-            observe_fixture_anchor(42, "qa-fixture-link-same")
+            observe_fixture_anchor(42, "671-19")
         self.assertNotIn("fixture-private", str(error.exception))
         run.side_effect = subprocess.TimeoutExpired("powershell", 6)
-        self.assertEqual(observe_fixture_anchor(42, "qa-fixture-link-same"), ("no-provider", None))
+        self.assertEqual(observe_fixture_anchor(42, "671-19"), ("no-provider", None))
 
 
 class CheckedWin32Input(unittest.TestCase):

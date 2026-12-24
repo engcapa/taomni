@@ -1,7 +1,7 @@
 """Read only the original fixture link's geometry in one owned active X11 window.
 
 Runs in the system GI interpreter. No accessibility actions, names of page
-nodes, attributes containing page content, key input or pointer dispatch.
+nodes, page attribute dictionaries, key input or pointer dispatch.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def observe(a, pid, title, bounds, anchor):
         return {"state": "unusable"}
     if not isinstance(bounds, list) or len(bounds) != 4 or not all(type(n) is int for n in bounds):
         return {"state": "unusable"}
-    if not isinstance(anchor, str) or not re.fullmatch(r"qa-fixture-link-browser-site-[a-z0-9-]{1,80}", anchor):
+    if not isinstance(anchor, str) or not re.fullmatch(r"671-(?:0[1-9]|1[0-9]|2[0-5])", anchor):
         return {"state": "unusable"}
 
     def children(node, limit=512):
@@ -50,23 +50,58 @@ def observe(a, pid, title, bounds, anchor):
     window = windows[0]
     # A WebKit document may be an embedded accessibility provider; only follow
     # descendants of this owned active window. Never search another application.
-    queue = deque([(window, False, 0)])
+    # WebKitGTK's AccessibleId is the engine's numeric AX object ID. Only
+    # its 'id' collection attribute denotes the HTML id of our fixed fixture.
+    # Ask each owned document's provider to match this one exact id and role;
+    # never read an element's attribute dictionary, name, action or URL.
+    if not all(hasattr(a, n) for n in ("MatchRule", "CollectionMatchType", "CollectionSortOrder")):
+        return {"state": "not-exposed"}
+    all_ = a.CollectionMatchType.ALL
+    rule = a.MatchRule.new(None, all_, {"id": anchor}, all_, [a.Role.LINK], all_, None, all_, False)
+    queue = deque([(window, 0)])
     found = []
-    remaining = 2048
+    remaining, documents, missing = 2048, 0, False
     while queue:
-        node, in_document, depth = queue.popleft()
+        node, depth = queue.popleft()
         remaining -= 1
         if remaining < 0 or depth > 32:
             return {"state": "unusable"}
         role = node.get_role()
-        in_document = in_document or role == a.Role.DOCUMENT_WEB
-        if in_document and role == a.Role.LINK:
-            getter = getattr(node, "get_accessible_id", None)
-            if callable(getter) and getter() == anchor:
-                found.append(node)
-            # A link's content can never be a distinct original HTML anchor.
-            continue
-        queue.extend((child, in_document, depth+1) for child in children(node))
+        if role == a.Role.DOCUMENT_WEB:
+            documents += 1
+            if documents > 32:
+                return {"state": "unusable"}
+            getter = getattr(node, "get_collection_iface", None)
+            collection = getter() if callable(getter) else None
+            if collection is None:
+                missing = True
+            else:
+                matches = collection.get_matches(rule, a.CollectionSortOrder.CANONICAL, 2, True)
+                if not isinstance(matches, (tuple, list)) or len(matches) > 2:
+                    return {"state": "unusable"}
+                for match in matches:
+                    if match is None or match.get_role() != a.Role.LINK:
+                        return {"state": "unusable"}
+                    # A remote collection may have changed between calls. A
+                    # returned object must still descend from that exact
+                    # document, and that document from the owned window.
+                    ancestor = match
+                    in_document = False
+                    for _ in range(33):
+                        if ancestor is None or ancestor == window:
+                            break
+                        in_document |= ancestor == node
+                        ancestor = ancestor.get_parent()
+                    if ancestor != window or not in_document:
+                        return {"state": "unusable"}
+                    if match not in found:
+                        found.append(match)
+                        if len(found) > 1:
+                            return {"state": "ambiguous"}
+        if role != a.Role.LINK:
+            queue.extend((child, depth+1) for child in children(node))
+    if found and missing:
+        return {"state": "unusable"}
     if not found:
         return {"state": "not-exposed"}
     if len(found) != 1:

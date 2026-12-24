@@ -227,6 +227,22 @@ def _attr(name: str, value: str) -> str:
     return f'{name}="{value}"'
 
 
+# Stable, case-free DOM IDs for the static links the native fixtures actually
+# author. WebKitGTK Collection attributes are case-insensitive; use two digit
+# groups so an engine AX object ID or differently cased HTML ID cannot match.
+# Keep existing numbers stable. A non-link or an unknown control has no marker.
+_STATIC_LINK_NAMES = (
+    "browser-site-link-a", "browser-site-link-b", "browser-site-link-download",
+    "browser-site-link-popup", "browser-site-link-external", "browser-site-link-auth-download",
+    "browser-site-link-login-redirect", "browser-site-link-nolength", "browser-site-link-changed",
+    "browser-site-link-html", "browser-site-link-slow", "browser-site-link-range",
+    "browser-site-link-onetime-page", "browser-site-link-export-page", "browser-site-link-nolength-slow",
+    "browser-site-link-slow-changed", "browser-site-link-range-416", "browser-site-link-range-ignore",
+    "same", "blank", "external", "protocol-direct", "protocol-compound", "download-sign-in", "browser-site-link-onetime",
+)
+_STATIC_LINK_IDS = {name: f"671-{i:02d}" for i, name in enumerate(_STATIC_LINK_NAMES, 1)}
+
+
 def native_anchor_id(page: str, target: str) -> str | None:
     """Only static links owned by this fixture expose an OS accessibility ID."""
     if page not in ("/", "/downloads", "/one-time", "/download-account") and not (
@@ -235,11 +251,12 @@ def native_anchor_id(page: str, target: str) -> str | None:
         return None
     position = TARGET_RECTS.get(page, {}).get(target)
     matches = [key for key, rect in _page_rects(page).items() if rect == position]
-    return "qa-fixture-link-" + matches[0] if len(matches) == 1 else None
+    return _STATIC_LINK_IDS.get(matches[0]) if len(matches) == 1 else None
 
 
 def _anchor(testid: str, href: str, label: str, *, download: bool = False, blank: bool = False) -> str:
-    attrs = [f'id="qa-fixture-link-{testid}"', f'data-testid="{testid}"', f'href="{href}"', "data-click"]
+    marker = _STATIC_LINK_IDS.get(testid, f"qa-fixture-link-{testid}")
+    attrs = [f'id="{marker}"', f'data-testid="{testid}"', f'href="{href}"', "data-click"]
     if download:
         attrs.append("download")
     if blank:
