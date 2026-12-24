@@ -57,7 +57,9 @@ steps:
 - wait_for: '[data-testid="sidebar-rail"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
-- assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+# The browser route and global proxy editor restore through separate native reads.
+# Wait for the port input to exist; a present but incorrect port must still fail the next exact check.
+- assert_visible: '[data-testid="settings-panel"]:has([data-search-id="app-proxy"] input[aria-label="Port"]) [data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_closed_port}'}
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: {selector: '[data-testid="browser-restore-card"]', timeout_sec: 20}
