@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://taomni.dev/contracts/orchestration.v1.schema.json",
+  "title": "Taomni Orchestration Contract v1",
+  "protocol": "taomni.orchestration.contract.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "requestId", "command"],
+  "properties": {
+    "protocol": { "const": "taomni.orchestration.contract.v1" },
+    "requestId": { "type": "string", "minLength": 1 },
+    "command": {
+      "type": "string",
+      "enum": [
+        "run.create", "run.list", "run.show", "run.archive",
+        "task.create", "task.update", "task.list",
+        "worker.claim", "worker.start", "worker.done", "worker.stop", "worker.abandon", "worker.retry",
+        "mail.send", "mail.check", "mail.ack",
+        "question.ask", "question.answer",
+        "gate.resolve", "approval.decide",
+        "review.annotate", "review.send",
+        "usage.summary", "events.since", "events.subscribe",
+        "capability.invoke", "capability.cancel",
+        "handoff.create", "handoff.deliver",
+        "settings.get", "settings.update"
+      ]
+    },
+    "params": { "type": "object" }
+  }
+}

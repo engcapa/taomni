@@ -17,6 +17,7 @@ members = [
     "crates/taomni-asr-models",
     "crates/taomni-local-voice-api",
     "crates/taomni-capture",
+    "crates/taomni-cli",
     "crates/taomni-download-gates",
     "crates/taomni-host-gates",
     "crates/taomni-rdp-common",

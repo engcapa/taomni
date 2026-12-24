@@ -1,0 +1,309 @@
+//! Executable authorization, scope intersection, sensitivity labels, and platform capability probe (§5.2, §6.1 / TASK-07).
+
+use super::contract::{ErrorCode, OrchestrationError};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum SensitivityLabel {
+    Public,
+    Internal,
+    Confidential,
+    Restricted,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CapabilityLevel {
+    Supported,
+    Unsupported,
+    Unverified,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformIsolationProbe {
+    pub platform: String,
+    pub process_tree_control: CapabilityLevel,
+    pub filesystem_sandbox: CapabilityLevel,
+    pub network_isolation: CapabilityLevel,
+    pub evidence_version: String,
+    pub notes: Vec<String>,
+}
+
+impl PlatformIsolationProbe {
+    /// Probe current OS isolation primitives without making unproven security claims (§5.2).
+    pub fn probe_current_host() -> Self {
+        #[cfg(target_os = "linux")]
+        {
+            let has_bwrap = which::which("bwrap").is_ok();
+            let user_ns = std::fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone")
+                .map(|s| s.trim() == "1")
+                .unwrap_or(true);
+            let fs_level = if has_bwrap && user_ns {
+                CapabilityLevel::Supported
+            } else {
+                CapabilityLevel::Unverified
+            };
+            let mut notes = Vec::new();
+            if !has_bwrap {
+                notes
+                    .push("bubblewrap (bwrap) not detected; sensitive isolation restricted".into());
+            }
+            if !user_ns {
+                notes.push("unprivileged user namespaces disabled".into());
+            }
+            Self {
+                platform: "linux-x86_64".into(),
+                process_tree_control: CapabilityLevel::Supported,
+                filesystem_sandbox: fs_level,
+                network_isolation: if has_bwrap && user_ns {
+                    CapabilityLevel::Supported
+                } else {
+                    CapabilityLevel::Unverified
+                },
+                evidence_version: "probe.v1".into(),
+                notes,
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Self {
+                platform: "macos".into(),
+                process_tree_control: CapabilityLevel::Supported,
+                filesystem_sandbox: CapabilityLevel::Unverified,
+                network_isolation: CapabilityLevel::Unverified,
+                evidence_version: "probe.v1".into(),
+                notes: vec![
+                    "macOS process groups do not constitute full filesystem/network sandbox".into(),
+                ],
+            }
+        }
+        #[cfg(target_os = "windows")]
+        {
+            Self {
+                platform: "windows-x86_64".into(),
+                process_tree_control: CapabilityLevel::Supported,
+                filesystem_sandbox: CapabilityLevel::Unverified,
+                network_isolation: CapabilityLevel::Unverified,
+                evidence_version: "probe.v1".into(),
+                notes: vec![
+                    "Job Objects track lifecycle only; AppContainer/ACL must be verified".into(),
+                ],
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GrantScope {
+    pub actions: BTreeSet<String>,
+    pub permitted_labels: BTreeSet<SensitivityLabel>,
+    pub permitted_destinations: BTreeSet<String>,
+    pub worktree_root: Option<String>,
+    pub expires_at_ms: i64,
+    pub vault_epoch: u64,
+}
+
+impl GrantScope {
+    /// Compute `effective = requested ∩ parent ∩ run_policy ∩ executor_capability` (§6.1).
+    /// Expiry is `min(...)`. Never allows privilege escalation.
+    pub fn intersect(&self, other: &GrantScope) -> GrantScope {
+        let actions = self.actions.intersection(&other.actions).cloned().collect();
+        let permitted_labels = self
+            .permitted_labels
+            .intersection(&other.permitted_labels)
+            .copied()
+            .collect();
+        let permitted_destinations = self
+            .permitted_destinations
+            .intersection(&other.permitted_destinations)
+            .cloned()
+            .collect();
+        let worktree_root = match (&self.worktree_root, &other.worktree_root) {
+            (Some(a), Some(b)) if a == b => Some(a.clone()),
+            (Some(a), None) => Some(a.clone()),
+            (None, Some(b)) => Some(b.clone()),
+            _ => None,
+        };
+        GrantScope {
+            actions,
+            permitted_labels,
+            permitted_destinations,
+            worktree_root,
+            expires_at_ms: self.expires_at_ms.min(other.expires_at_ms),
+            vault_epoch: self.vault_epoch.max(other.vault_epoch),
+        }
+    }
+
+    /// Verify that an operation is covered by the effective grant (§6.1).
+    pub fn authorize(
+        &self,
+        action: &str,
+        labels: &[SensitivityLabel],
+        destination: &str,
+        current_vault_epoch: u64,
+        now_ms: i64,
+        target_path: Option<&Path>,
+    ) -> Result<(), OrchestrationError> {
+        if now_ms > self.expires_at_ms {
+            return Err(OrchestrationError::new(
+                ErrorCode::Expired,
+                false,
+                "orch.error.grantExpired",
+            ));
+        }
+        if self.vault_epoch != current_vault_epoch {
+            return Err(OrchestrationError::new(
+                ErrorCode::VaultLocked,
+                false,
+                "orch.error.vaultEpochChanged",
+            ));
+        }
+        if !self.actions.contains(action) {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.actionNotPermitted",
+            ));
+        }
+        if !self.permitted_destinations.contains(destination) {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.destinationNotPermitted",
+            ));
+        }
+        for label in labels {
+            if !self.permitted_labels.contains(label) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.sensitivityLabelDenied",
+                ));
+            }
+        }
+        if let (Some(root), Some(path)) = (&self.worktree_root, target_path) {
+            if !path_within_root(Path::new(root), path) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.pathOutsideWorktree",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Strict component-wise path containment check preventing `..` escapes (§6.5).
+pub fn path_within_root(root: &Path, candidate: &Path) -> bool {
+    use std::path::Component;
+    let mut norm_root = std::path::PathBuf::new();
+    for comp in root.components() {
+        match comp {
+            Component::ParentDir => {
+                norm_root.pop();
+            }
+            Component::CurDir => {}
+            other => norm_root.push(other.as_os_str()),
+        }
+    }
+    let mut norm_cand = std::path::PathBuf::new();
+    for comp in candidate.components() {
+        match comp {
+            Component::ParentDir => return false,
+            Component::CurDir => {}
+            other => norm_cand.push(other.as_os_str()),
+        }
+    }
+    norm_cand.starts_with(&norm_root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scope(
+        actions: &[&str],
+        labels: &[SensitivityLabel],
+        dests: &[&str],
+        exp: i64,
+    ) -> GrantScope {
+        GrantScope {
+            actions: actions.iter().map(|s| (*s).into()).collect(),
+            permitted_labels: labels.iter().copied().collect(),
+            permitted_destinations: dests.iter().map(|s| (*s).into()).collect(),
+            worktree_root: Some("/repo/.worktrees/t1".into()),
+            expires_at_ms: exp,
+            vault_epoch: 1,
+        }
+    }
+
+    #[test]
+    fn child_cannot_escalate_beyond_parent_scope() {
+        let parent = scope(
+            &["worktree:read", "worktree:write"],
+            &[SensitivityLabel::Public, SensitivityLabel::Internal],
+            &["local"],
+            5_000,
+        );
+        let requested = scope(
+            &["worktree:read", "git:push"],
+            &[SensitivityLabel::Public, SensitivityLabel::Restricted],
+            &["local", "github"],
+            9_000,
+        );
+        let eff = requested.intersect(&parent);
+        assert!(eff.actions.contains("worktree:read"));
+        assert!(!eff.actions.contains("git:push"));
+        assert!(!eff.permitted_labels.contains(&SensitivityLabel::Restricted));
+        assert!(!eff.permitted_destinations.contains("github"));
+        assert_eq!(eff.expires_at_ms, 5_000);
+
+        // Verify denied actions and path traversal escapes fail.
+        assert_eq!(
+            eff.authorize(
+                "git:push",
+                &[SensitivityLabel::Public],
+                "local",
+                1,
+                2_000,
+                None
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::ScopeDenied
+        );
+        assert_eq!(
+            eff.authorize(
+                "worktree:read",
+                &[SensitivityLabel::Public],
+                "local",
+                1,
+                2_000,
+                Some(Path::new("/repo/.worktrees/t1/../../etc/passwd"))
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::ScopeDenied
+        );
+        // Vault epoch mismatch fails with VAULT_LOCKED.
+        assert_eq!(
+            eff.authorize(
+                "worktree:read",
+                &[SensitivityLabel::Public],
+                "local",
+                2,
+                2_000,
+                None
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::VaultLocked
+        );
+    }
+}

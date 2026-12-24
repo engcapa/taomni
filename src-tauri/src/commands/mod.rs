@@ -29,6 +29,7 @@ mod models;
 mod notepad;
 mod notes;
 mod objectstorage;
+mod orchestration;
 mod perf;
 mod plugin;
 mod plugin_marketplace;
@@ -68,6 +69,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         command if crate::browser::commands::handles(command) => {
             crate::browser::commands::handle(invoke)
         }
+        command if orchestration::handles(command) => orchestration::handle(invoke),
         command if mobile::handles(command) => mobile::handle(invoke),
         "recovery_get" | "recovery_update" | "recovery_ready" | "frontend_error_report" => {
             webview_recovery::handle(invoke)

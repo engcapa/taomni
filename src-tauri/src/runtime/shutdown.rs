@@ -163,6 +163,8 @@ pub(crate) fn final_exit(app: &tauri::AppHandle) {
 }
 
 pub(super) async fn stop_business_runtimes(state: &AppState) {
+    // Freeze orchestration admissions before stopping child runtimes.
+    state.core.orchestration.shutdown();
     // Listener shutdown is bounded; all remaining task owners still cancel.
     let _ = tokio::time::timeout(
         std::time::Duration::from_secs(5),

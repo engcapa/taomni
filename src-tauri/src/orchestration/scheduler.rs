@@ -1,0 +1,486 @@
+//! Single-writer serialized orchestration state machine (§4.1–§4.5, O1–O2, T1).
+
+use super::contract::{
+    CreateRunParams, CreateTaskParams, ErrorCode, OrchestrationError, SubmissionState,
+    WorkerDoneParams, WorkerOutcome,
+};
+use super::store::OrchestrationStore;
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{HashSet, VecDeque};
+use uuid::Uuid;
+
+pub const MAX_PARENT_DEPTH: i64 = 4;
+pub const CIRCUIT_BREAKER_STREAK: i64 = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaimedDispatch {
+    pub dispatch_id: String,
+    pub task_id: String,
+    pub run_id: String,
+    pub attempt_seq: i64,
+    pub epoch: i64,
+    pub resumed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IdempotencyCheck {
+    Proceed,
+    InFlight,
+    Cached(Value),
+}
+
+fn sha256_hex(input: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(input.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+fn slugify(input: &str) -> String {
+    let s: String = input
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let trimmed = s.trim_matches('-');
+    if trimmed.is_empty() {
+        "task".to_string()
+    } else {
+        trimmed.chars().take(28).collect()
+    }
+}
+
+impl OrchestrationStore {
+    pub fn idempotency_check(
+        &self,
+        principal_id: &str,
+        command: &str,
+        request_id: &str,
+        canonical_args: &Value,
+        now: i64,
+    ) -> Result<IdempotencyCheck, OrchestrationError> {
+        let args_hash = sha256_hex(&canonical_args.to_string());
+        let existing: Option<(String, String, Option<String>)> = self
+            .conn
+            .query_row(
+                "SELECT args_hash, state, receipt_json FROM idempotency_keys
+                 WHERE generation = ?1 AND principal_id = ?2 AND command = ?3 AND request_id = ?4",
+                params![self.generation, principal_id, command, request_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| store_err("idempotency lookup failed", e))?;
+
+        if let Some((stored_hash, state, receipt_json)) = existing {
+            if stored_hash != args_hash {
+                return Err(OrchestrationError::new(
+                    ErrorCode::IdempotencyParamMismatch,
+                    false,
+                    "orch.error.idempotencyParamMismatch",
+                ));
+            }
+            if state == "committed" {
+                if let Some(raw) = receipt_json {
+                    let val: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+                    return Ok(IdempotencyCheck::Cached(val));
+                }
+            }
+            return Ok(IdempotencyCheck::InFlight);
+        }
+
+        let expires_at = now + 24 * 3600 * 1000;
+        self.conn
+            .execute(
+                "INSERT INTO idempotency_keys
+                 (generation, principal_id, command, request_id, args_hash, state, expires_at, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'in_flight', ?6, ?7)",
+                params![
+                    self.generation,
+                    principal_id,
+                    command,
+                    request_id,
+                    args_hash,
+                    expires_at,
+                    now
+                ],
+            )
+            .map_err(|e| store_err("idempotency insert failed", e))?;
+        Ok(IdempotencyCheck::Proceed)
+    }
+
+    pub fn idempotency_commit(
+        &self,
+        principal_id: &str,
+        command: &str,
+        request_id: &str,
+        entity_ref: &str,
+        receipt: &Value,
+    ) -> Result<(), OrchestrationError> {
+        self.conn
+            .execute(
+                "UPDATE idempotency_keys SET state = 'committed', entity_ref = ?5, receipt_json = ?6
+                 WHERE generation = ?1 AND principal_id = ?2 AND command = ?3 AND request_id = ?4",
+                params![
+                    self.generation,
+                    principal_id,
+                    command,
+                    request_id,
+                    entity_ref,
+                    receipt.to_string()
+                ],
+            )
+            .map_err(|e| store_err("idempotency commit failed", e))?;
+        Ok(())
+    }
+
+    pub fn create_run(
+        &mut self,
+        coordinator_principal: &str,
+        params: &CreateRunParams,
+        now: i64,
+    ) -> Result<(String, u64), OrchestrationError> {
+        if params.objective.trim().is_empty() || params.project_id.trim().is_empty() {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.invalidRunInput",
+            ));
+        }
+        let run_id = format!("run-{}", Uuid::new_v4().simple());
+        let policy_version = params
+            .policy_ref
+            .clone()
+            .unwrap_or_else(|| "supervised.v1".to_string());
+        self.conn
+            .execute(
+                "INSERT INTO runs (id, project_id, base_ref, objective, coordinator_principal, lead_agent, policy_version, state, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'active', ?8)",
+                params![
+                    run_id,
+                    params.project_id.trim(),
+                    params.base_ref.trim(),
+                    params.objective.trim(),
+                    coordinator_principal,
+                    params.lead_agent.trim(),
+                    policy_version,
+                    now
+                ],
+            )
+            .map_err(|e| store_err("create run failed", e))?;
+        let seq = self
+            .append_event(
+                Some(&run_id),
+                &run_id,
+                1,
+                "run.created",
+                &json!({
+                    "runId": run_id,
+                    "projectId": params.project_id.trim(),
+                    "baseRef": params.base_ref.trim(),
+                    "objective": params.objective.trim(),
+                    "leadAgent": params.lead_agent.trim(),
+                    "state": "active"
+                }),
+                now,
+            )
+            .map_err(|e| store_msg_err(&e))?;
+        Ok((run_id, seq))
+    }
+
+    pub fn archive_run(&mut self, run_id: &str, now: i64) -> Result<u64, OrchestrationError> {
+        let active_tasks: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM tasks WHERE run_id = ?1 AND state NOT IN ('completed','failed','cancelled','circuit_broken')",
+                params![run_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| store_err("archive check tasks failed", e))?;
+        let unknown_effects: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM effects WHERE run_id = ?1 AND state IN ('prepared','dispatched','unknown')",
+                params![run_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| store_err("archive check effects failed", e))?;
+        if active_tasks > 0 || unknown_effects > 0 {
+            return Err(OrchestrationError::new(
+                ErrorCode::RunBusy,
+                false,
+                "orch.error.runBusy",
+            ));
+        }
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE runs SET state = 'archived', settled_at = COALESCE(settled_at, ?2) WHERE id = ?1",
+                params![run_id, now],
+            )
+            .map_err(|e| store_err("archive run failed", e))?;
+        if changed == 0 {
+            return Err(OrchestrationError::new(
+                ErrorCode::NotFound,
+                false,
+                "orch.error.runNotFound",
+            ));
+        }
+        self.append_event(
+            Some(run_id),
+            run_id,
+            2,
+            "run.archived",
+            &json!({ "runId": run_id, "state": "archived" }),
+            now,
+        )
+        .map_err(|e| store_msg_err(&e))
+    }
+
+    pub fn create_task(
+        &mut self,
+        params: &CreateTaskParams,
+        now: i64,
+    ) -> Result<(String, String, u64), OrchestrationError> {
+        let run_state: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT state FROM runs WHERE id = ?1",
+                params![params.run_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| store_err("lookup run failed", e))?;
+        if run_state.as_deref() != Some("active") {
+            return Err(OrchestrationError::new(
+                ErrorCode::NotFound,
+                false,
+                "orch.error.runNotActive",
+            ));
+        }
+
+        let depth = if let Some(parent_id) = params.parent_task_id.as_deref() {
+            let parent_row: Option<(String, i64)> = self
+                .conn
+                .query_row(
+                    "SELECT run_id, depth FROM tasks WHERE id = ?1",
+                    params![parent_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(|e| store_err("lookup parent task failed", e))?;
+            let Some((parent_run, parent_depth)) = parent_row else {
+                return Err(OrchestrationError::new(
+                    ErrorCode::NotFound,
+                    false,
+                    "orch.error.parentNotFound",
+                ));
+            };
+            if parent_run != params.run_id {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.crossRunParent",
+                ));
+            }
+            if parent_depth + 1 > MAX_PARENT_DEPTH {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.maxDepthExceeded",
+                ));
+            }
+            parent_depth + 1
+        } else {
+            0
+        };
+
+        for dep_id in &params.depends_on {
+            let dep_run: Option<String> = self
+                .conn
+                .query_row(
+                    "SELECT run_id FROM tasks WHERE id = ?1",
+                    params![dep_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| store_err("lookup dep task failed", e))?;
+            if dep_run.as_deref() != Some(params.run_id.as_str()) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidDependency",
+                ));
+            }
+        }
+
+        let task_id = format!("task-{}", Uuid::new_v4().simple());
+        if self.would_create_cycle(&task_id, &params.depends_on)? {
+            return Err(OrchestrationError::new(
+                ErrorCode::DagCycle,
+                false,
+                "orch.error.dagCycle",
+            ));
+        }
+
+        let all_deps_done = self.all_deps_completed(&params.depends_on)?;
+        let initial_state = if all_deps_done { "ready" } else { "pending" };
+        let ready_seq = if all_deps_done {
+            self.next_ready_seq()?
+        } else {
+            0
+        };
+        let branch = params
+            .branch
+            .clone()
+            .unwrap_or_else(|| format!("task/{}", slugify(&params.title)));
+
+        self.conn
+            .execute(
+                "INSERT INTO tasks
+                 (id, run_id, parent_task_id, title, agent_id, branch, spec_json, requested_scope_json,
+                  state, ready_seq, depth, revision, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, ?12, ?12)",
+                params![
+                    task_id,
+                    params.run_id,
+                    params.parent_task_id,
+                    params.title.trim(),
+                    params.agent_id.trim(),
+                    branch,
+                    params.spec.to_string(),
+                    serde_json::to_string(&params.requested_scope).unwrap_or_else(|_| "[]".into()),
+                    initial_state,
+                    ready_seq,
+                    depth,
+                    now
+                ],
+            )
+            .map_err(|e| store_err("insert task failed", e))?;
+
+        for dep_id in &params.depends_on {
+            self.conn
+                .execute(
+                    "INSERT OR IGNORE INTO task_deps(task_id, depends_on_task_id) VALUES (?1, ?2)",
+                    params![task_id, dep_id],
+                )
+                .map_err(|e| store_err("insert task_dep failed", e))?;
+        }
+
+        let seq = self
+            .append_event(
+                Some(&params.run_id),
+                &task_id,
+                1,
+                if initial_state == "ready" {
+                    "task.ready"
+                } else {
+                    "task.created"
+                },
+                &json!({
+                    "taskId": task_id,
+                    "runId": params.run_id,
+                    "title": params.title.trim(),
+                    "agentId": params.agent_id.trim(),
+                    "state": initial_state,
+                    "branch": branch
+                }),
+                now,
+            )
+            .map_err(|e| store_msg_err(&e))?;
+        Ok((task_id, initial_state.to_string(), seq))
+    }
+
+    pub fn add_dependency(
+        &mut self,
+        task_id: &str,
+        depends_on_task_id: &str,
+    ) -> Result<(), OrchestrationError> {
+        if task_id == depends_on_task_id
+            || self.would_create_cycle(task_id, &[depends_on_task_id.to_string()])?
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::DagCycle,
+                false,
+                "orch.error.dagCycle",
+            ));
+        }
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO task_deps(task_id, depends_on_task_id) VALUES (?1, ?2)",
+                params![task_id, depends_on_task_id],
+            )
+            .map_err(|e| store_err("add dependency failed", e))?;
+        Ok(())
+    }
+
+    pub(crate) fn next_ready_seq(&self) -> Result<i64, OrchestrationError> {
+        let max_seq: Option<i64> = self
+            .conn
+            .query_row("SELECT MAX(ready_seq) FROM tasks", [], |r| r.get(0))
+            .map_err(|e| store_err("next ready_seq failed", e))?;
+        Ok(max_seq.unwrap_or(0) + 1)
+    }
+
+    fn all_deps_completed(&self, deps: &[String]) -> Result<bool, OrchestrationError> {
+        for dep in deps {
+            let state: Option<String> = self
+                .conn
+                .query_row("SELECT state FROM tasks WHERE id = ?1", params![dep], |r| {
+                    r.get(0)
+                })
+                .optional()
+                .map_err(|e| store_err("check dep state failed", e))?;
+            if state.as_deref() != Some("completed") {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn would_create_cycle(
+        &self,
+        task_id: &str,
+        new_deps: &[String],
+    ) -> Result<bool, OrchestrationError> {
+        let mut visited = HashSet::new();
+        let mut queue: VecDeque<String> = new_deps.iter().cloned().collect();
+        while let Some(curr) = queue.pop_front() {
+            if curr == task_id {
+                return Ok(true);
+            }
+            if !visited.insert(curr.clone()) {
+                continue;
+            }
+            let mut stmt = self
+                .conn
+                .prepare("SELECT depends_on_task_id FROM task_deps WHERE task_id = ?1")
+                .map_err(|e| store_err("cycle check prepare failed", e))?;
+            let nexts: Vec<String> = stmt
+                .query_map(params![curr], |r| r.get(0))
+                .map_err(|e| store_err("cycle check query failed", e))?
+                .filter_map(Result::ok)
+                .collect();
+            for n in nexts {
+                queue.push_back(n);
+            }
+        }
+        Ok(false)
+    }
+}
+
+pub(crate) fn store_err(context: &str, err: rusqlite::Error) -> OrchestrationError {
+    let msg = format!("{context}: {err}");
+    let code = if msg.contains("locked") || msg.contains("busy") {
+        ErrorCode::StoreBusy
+    } else {
+        ErrorCode::Conflict
+    };
+    OrchestrationError::new(code, code == ErrorCode::StoreBusy, "orch.error.store")
+        .with_details(json!({ "reason": msg }))
+}
+
+pub(crate) fn store_msg_err(msg: &str) -> OrchestrationError {
+    OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.store")
+        .with_details(json!({ "reason": msg }))
+}

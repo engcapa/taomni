@@ -1,0 +1,376 @@
+//! SQLite schema and `user_version` migrations for the orchestration store (§3.1).
+
+use rusqlite::Connection;
+
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 1;
+
+const SCHEMA_V1: &str = r#"
+CREATE TABLE IF NOT EXISTS runs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    base_ref TEXT NOT NULL,
+    objective TEXT NOT NULL,
+    coordinator_principal TEXT NOT NULL,
+    lead_agent TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    state TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    settled_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    parent_task_id TEXT REFERENCES tasks(id),
+    title TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    spec_json TEXT NOT NULL,
+    requested_scope_json TEXT NOT NULL,
+    state TEXT NOT NULL,
+    active_dispatch_id TEXT,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    retry_failure_streak INTEGER NOT NULL DEFAULT 0,
+    failure_reason TEXT,
+    progress_note TEXT,
+    ready_seq INTEGER NOT NULL DEFAULT 0,
+    depth INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS task_deps (
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    depends_on_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    PRIMARY KEY (task_id, depends_on_task_id),
+    CHECK (task_id != depends_on_task_id)
+);
+
+CREATE TABLE IF NOT EXISTS dispatches (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    attempt_seq INTEGER NOT NULL,
+    retry_of TEXT,
+    agent_id TEXT NOT NULL,
+    environment_id TEXT NOT NULL,
+    worktree_id TEXT NOT NULL,
+    depth INTEGER NOT NULL DEFAULT 0,
+    grant_set_id TEXT NOT NULL,
+    epoch INTEGER NOT NULL DEFAULT 1,
+    state TEXT NOT NULL,
+    submission TEXT NOT NULL DEFAULT 'prepared',
+    outcome TEXT,
+    evidence_refs_json TEXT NOT NULL DEFAULT '[]',
+    slot_held INTEGER NOT NULL DEFAULT 0,
+    fenced_at INTEGER,
+    settled_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS task_attempt ON dispatches(task_id, attempt_seq);
+CREATE UNIQUE INDEX IF NOT EXISTS live_attempt ON dispatches(task_id)
+    WHERE state IN ('starting', 'active', 'stopping');
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    dispatch_id TEXT NOT NULL REFERENCES dispatches(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    version TEXT NOT NULL,
+    profile_ref TEXT NOT NULL,
+    native_session_ref TEXT,
+    thread_ref TEXT,
+    workspace_identity TEXT NOT NULL,
+    context_generation INTEGER NOT NULL DEFAULT 1,
+    brief_ref TEXT,
+    brief_revision INTEGER NOT NULL DEFAULT 1,
+    submission TEXT NOT NULL DEFAULT 'prepared',
+    resume_strategy TEXT NOT NULL DEFAULT 'resident_only',
+    last_confirmed_turn TEXT,
+    foreground_state TEXT NOT NULL DEFAULT 'idle',
+    liveness TEXT NOT NULL DEFAULT 'live',
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS turns (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    provider_turn_id TEXT,
+    state TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    ended_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS questions (
+    id TEXT PRIMARY KEY,
+    dispatch_id TEXT NOT NULL REFERENCES dispatches(id) ON DELETE CASCADE,
+    turn_id TEXT,
+    body TEXT NOT NULL,
+    allowed_responders_json TEXT NOT NULL,
+    deadline_at INTEGER,
+    answer_message_id TEXT,
+    answer_body TEXT,
+    status TEXT NOT NULL,
+    escalated_at INTEGER,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS open_question ON questions(dispatch_id) WHERE status = 'open';
+
+CREATE TABLE IF NOT EXISTS question_wakes (
+    id TEXT PRIMARY KEY,
+    dispatch_id TEXT NOT NULL REFERENCES dispatches(id) ON DELETE CASCADE,
+    question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    wake_generation INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE(dispatch_id, question_id, wake_generation)
+);
+
+CREATE TABLE IF NOT EXISTS resume_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    dispatch_id TEXT NOT NULL,
+    wake_generation INTEGER NOT NULL,
+    enqueued_at INTEGER NOT NULL,
+    UNIQUE(dispatch_id, wake_generation)
+);
+
+CREATE TABLE IF NOT EXISTS mailboxes (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    address_kind TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    consumer_generation INTEGER NOT NULL DEFAULT 1,
+    next_seq INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    sender_principal TEXT NOT NULL,
+    message_type TEXT NOT NULL,
+    reply_to TEXT,
+    payload_ref TEXT NOT NULL,
+    labels_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deliveries (
+    id TEXT PRIMARY KEY,
+    mailbox_id TEXT NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    mailbox_seq INTEGER NOT NULL,
+    consumer_generation INTEGER NOT NULL DEFAULT 1,
+    attempt INTEGER NOT NULL DEFAULT 0,
+    lease_until INTEGER,
+    acked_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS mailbox_position ON deliveries(mailbox_id, mailbox_seq);
+CREATE UNIQUE INDEX IF NOT EXISTS one_delivery ON deliveries(mailbox_id, message_id);
+
+CREATE TABLE IF NOT EXISTS gates (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    target_id TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    state TEXT NOT NULL,
+    expires_at INTEGER,
+    decision TEXT,
+    principal_ref TEXT,
+    reason TEXT,
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    dispatch_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    state TEXT NOT NULL,
+    person_only INTEGER NOT NULL DEFAULT 0,
+    owner_label TEXT NOT NULL,
+    owner_revision INTEGER NOT NULL DEFAULT 1,
+    expires_at INTEGER,
+    preview_json TEXT NOT NULL,
+    preview_hash TEXT NOT NULL,
+    request_binding TEXT NOT NULL,
+    decision TEXT,
+    principal_ref TEXT,
+    reason TEXT,
+    consumed_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS grants (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    dispatch_id TEXT,
+    parent_grant_id TEXT,
+    resource_version TEXT NOT NULL,
+    actions_json TEXT NOT NULL,
+    labels_json TEXT NOT NULL,
+    destinations_json TEXT NOT NULL,
+    epoch INTEGER NOT NULL DEFAULT 1,
+    revoked_at INTEGER,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS effects (
+    operation_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    dispatch_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    target_ref TEXT NOT NULL,
+    state TEXT NOT NULL,
+    external_ref TEXT,
+    evidence_ref TEXT,
+    reconciled_by TEXT,
+    reconciled_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    generation TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    command TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    args_hash TEXT NOT NULL,
+    state TEXT NOT NULL,
+    entity_ref TEXT,
+    receipt_json TEXT,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (generation, principal_id, command, request_id)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    generation TEXT NOT NULL,
+    run_id TEXT,
+    entity_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    event_type TEXT NOT NULL,
+    projection_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    operation_id TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    policy TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS worktrees (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    repo_root TEXT NOT NULL,
+    worktree_path TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    base_commit TEXT NOT NULL,
+    owner_dispatch_id TEXT,
+    setup_digest TEXT,
+    quarantined INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    snapshot_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    base_blob TEXT NOT NULL,
+    reviewed_blob TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    side TEXT NOT NULL,
+    start_line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL,
+    hunk_hash TEXT NOT NULL,
+    body TEXT NOT NULL,
+    state TEXT NOT NULL,
+    batch_id TEXT,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS handoffs (
+    id TEXT PRIMARY KEY,
+    source_task_id TEXT NOT NULL,
+    source_revision INTEGER NOT NULL,
+    target_thread TEXT NOT NULL,
+    allowed_item_ids_json TEXT NOT NULL,
+    omitted_ranges_json TEXT NOT NULL,
+    budget_bytes INTEGER NOT NULL,
+    delivery_state TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS legacy_migrations (
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    source_revision TEXT NOT NULL,
+    imported_at INTEGER NOT NULL,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (source_kind, source_id, source_revision)
+);
+
+CREATE TABLE IF NOT EXISTS migration_quarantine (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    quarantined_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+"#;
+
+pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA busy_timeout = 5000;",
+    )
+    .map_err(|e| format!("orchestration store pragma failed: {e}"))?;
+
+    let version: i32 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| format!("failed to read user_version: {e}"))?;
+
+    if version > ORCHESTRATION_SCHEMA_VERSION {
+        return Err(format!(
+            "orchestration database schema v{version} is newer than supported v{ORCHESTRATION_SCHEMA_VERSION}"
+        ));
+    }
+    if version < 1 {
+        conn.execute_batch(SCHEMA_V1)
+            .map_err(|e| format!("orchestration schema v1 migration failed: {e}"))?;
+        conn.execute_batch(&format!(
+            "PRAGMA user_version = {ORCHESTRATION_SCHEMA_VERSION};"
+        ))
+        .map_err(|e| format!("failed to set user_version: {e}"))?;
+    }
+    Ok(())
+}

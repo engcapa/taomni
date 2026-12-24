@@ -19,6 +19,8 @@ pub struct CoreState {
     pub(crate) document_edits: crate::viewer::document_commit::DocumentEdits,
     pub database: DatabaseRuntime,
     pub agent: AgentRuntime,
+    /// Single-writer orchestration client (no strong reference back to AppState).
+    pub orchestration: crate::orchestration::OrchestrationClient,
     /// Lazily initialized built-in browser service (no disk/WebKit until used).
     pub browser: crate::browser::BrowserRuntime,
     // Declared last: all stores and runtime owners close before profile locks release.
@@ -42,6 +44,16 @@ impl CoreState {
             paths.clone(),
             profile.generation.as_str().to_string(),
         );
+        let orch_service = crate::orchestration::OrchestrationService::open_persistent(
+            &paths.data,
+            profile.generation.as_str(),
+        )
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "Falling back to in-memory orchestration store");
+            crate::orchestration::OrchestrationService::open_in_memory(profile.generation.as_str())
+                .expect("in-memory orchestration store")
+        });
+        let orchestration = crate::orchestration::OrchestrationClient::new(Arc::new(orch_service));
         Self {
             paths,
             document_edits: Default::default(),
@@ -91,6 +103,7 @@ impl CoreState {
                 agent_db_selected_objects: Arc::new(RwLock::new(HashMap::new())),
                 agent_code_workspaces: Arc::new(RwLock::new(HashMap::new())),
             },
+            orchestration,
             browser,
         }
     }

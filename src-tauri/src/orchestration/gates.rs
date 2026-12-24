@@ -1,0 +1,352 @@
+//! Gates, event delta queries, and consistent snapshot projections (§3.1, §4.1, §4.3).
+
+use super::contract::{ErrorCode, OrchestrationError, OrchestrationEvent, SubscriptionSnapshot};
+use super::scheduler::{store_err, store_msg_err};
+use super::store::OrchestrationStore;
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+impl OrchestrationStore {
+    pub fn create_gate(
+        &mut self,
+        run_id: &str,
+        target_id: &str,
+        expires_at: Option<i64>,
+        now: i64,
+    ) -> Result<(String, u64), OrchestrationError> {
+        let gate_id = format!("gate-{}", Uuid::new_v4().simple());
+        self.conn
+            .execute(
+                "INSERT INTO gates(id, run_id, target_id, version, state, expires_at, created_at)
+                 VALUES (?1, ?2, ?3, 1, 'open', ?4, ?5)",
+                params![gate_id, run_id, target_id, expires_at, now],
+            )
+            .map_err(|e| store_err("create gate failed", e))?;
+        let seq = self
+            .append_event(
+                Some(run_id),
+                &gate_id,
+                1,
+                "gate.opened",
+                &json!({ "gateId": gate_id, "targetId": target_id, "state": "open" }),
+                now,
+            )
+            .map_err(|e| store_msg_err(&e))?;
+        Ok((gate_id, seq))
+    }
+
+    pub fn resolve_gate(
+        &mut self,
+        gate_id: &str,
+        expected_version: i64,
+        decision: &str,
+        principal_ref: &str,
+        reason: Option<&str>,
+        now: i64,
+    ) -> Result<u64, OrchestrationError> {
+        let row: Option<(String, String, i64, String, Option<i64>)> = self
+            .conn
+            .query_row(
+                "SELECT run_id, target_id, version, state, expires_at FROM gates WHERE id = ?1",
+                params![gate_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()
+            .map_err(|e| store_err("lookup gate failed", e))?;
+        let Some((run_id, target_id, version, state, expires_at)) = row else {
+            return Err(OrchestrationError::new(
+                ErrorCode::NotFound,
+                false,
+                "orch.error.gateNotFound",
+            ));
+        };
+        if state != "open" {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.gateAlreadyResolved",
+            ));
+        }
+        if version != expected_version {
+            return Err(OrchestrationError::new(
+                ErrorCode::StaleRevision,
+                false,
+                "orch.error.staleRevision",
+            ));
+        }
+        if let Some(exp) = expires_at {
+            if now > exp {
+                self.conn
+                    .execute(
+                        "UPDATE gates SET state = 'expired', version = version + 1, resolved_at = ?2 WHERE id = ?1",
+                        params![gate_id, now],
+                    )
+                    .map_err(|e| store_err("expire gate failed", e))?;
+                return Err(OrchestrationError::new(
+                    ErrorCode::Expired,
+                    false,
+                    "orch.error.gateExpired",
+                ));
+            }
+        }
+        let next_state = match decision {
+            "allow" | "approved" => "approved",
+            "deny" | "denied" => "denied",
+            _ => {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidGateDecision",
+                ));
+            }
+        };
+        self.conn
+            .execute(
+                "UPDATE gates SET state = ?2, decision = ?3, principal_ref = ?4, reason = ?5,
+                 version = version + 1, resolved_at = ?6 WHERE id = ?1 AND state = 'open'",
+                params![gate_id, next_state, decision, principal_ref, reason, now],
+            )
+            .map_err(|e| store_err("resolve gate update failed", e))?;
+        self.append_event(
+            Some(&run_id),
+            gate_id,
+            version + 1,
+            "gate.resolved",
+            &json!({
+                "gateId": gate_id,
+                "targetId": target_id,
+                "state": next_state,
+                "decision": decision
+            }),
+            now,
+        )
+        .map_err(|e| store_msg_err(&e))
+    }
+
+    pub fn events_since(
+        &self,
+        expected_generation: &str,
+        after_seq: u64,
+        limit: usize,
+    ) -> Result<Vec<OrchestrationEvent>, OrchestrationError> {
+        if expected_generation != self.generation {
+            return Err(OrchestrationError::new(
+                ErrorCode::ProfileChanged,
+                false,
+                "orch.error.profileChanged",
+            ));
+        }
+        let min_seq: Option<i64> = self
+            .conn
+            .query_row("SELECT MIN(seq) FROM events", [], |r| r.get(0))
+            .map_err(|e| store_err("min event seq failed", e))?;
+        if let Some(min_s) = min_seq {
+            if after_seq > 0 && (after_seq as i64) + 1 < min_s {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ResyncRequired,
+                    true,
+                    "orch.error.resyncRequired",
+                ));
+            }
+        }
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT seq, generation, run_id, entity_id, revision, event_type, projection_json, created_at
+                 FROM events WHERE seq > ?1 ORDER BY seq ASC LIMIT ?2",
+            )
+            .map_err(|e| store_err("prepare events_since failed", e))?;
+        let rows = stmt
+            .query_map(params![after_seq as i64, limit.clamp(1, 500) as i64], |r| {
+                let raw: String = r.get(6)?;
+                let projection: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+                let seq: i64 = r.get(0)?;
+                let rev: i64 = r.get(4)?;
+                Ok(OrchestrationEvent {
+                    seq: seq.to_string(),
+                    generation: r.get(1)?,
+                    run_id: r.get(2)?,
+                    entity_id: r.get(3)?,
+                    revision: rev.to_string(),
+                    event_type: r.get(5)?,
+                    projection,
+                    created_at_ms: r.get(7)?,
+                })
+            })
+            .map_err(|e| store_err("query events_since failed", e))?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(rows)
+    }
+
+    pub fn build_snapshot(
+        &self,
+        subscription_id: String,
+    ) -> Result<SubscriptionSnapshot, OrchestrationError> {
+        let watermark = self.watermark_seq().map_err(|e| store_msg_err(&e))?;
+        let runs = self.list_runs_json()?;
+        let tasks = self.list_tasks_json(None)?;
+        let approvals = self.list_approvals_json()?;
+        let questions = self.list_questions_json()?;
+        let active_slots = self.active_slot_count()?;
+        Ok(SubscriptionSnapshot {
+            subscription_id,
+            generation: self.generation.clone(),
+            watermark_seq: watermark.to_string(),
+            runs,
+            tasks,
+            approvals,
+            questions,
+            settings: json!({
+                "maxConcurrentSlots": self.max_concurrent_slots,
+                "activeSlots": active_slots
+            }),
+        })
+    }
+
+    pub fn list_runs_json(&self) -> Result<Value, OrchestrationError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, project_id, base_ref, objective, lead_agent, policy_version, state, created_at
+                 FROM runs ORDER BY created_at DESC",
+            )
+            .map_err(|e| store_err("list runs prepare failed", e))?;
+        let items: Vec<Value> = stmt
+            .query_map([], |r| {
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?,
+                    "projectId": r.get::<_, String>(1)?,
+                    "baseRef": r.get::<_, String>(2)?,
+                    "objective": r.get::<_, String>(3)?,
+                    "leadAgent": r.get::<_, String>(4)?,
+                    "policyVersion": r.get::<_, String>(5)?,
+                    "state": r.get::<_, String>(6)?,
+                    "createdAtMs": r.get::<_, i64>(7)?
+                }))
+            })
+            .map_err(|e| store_err("list runs query failed", e))?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(Value::Array(items))
+    }
+
+    pub fn list_tasks_json(&self, run_id: Option<&str>) -> Result<Value, OrchestrationError> {
+        let sql = if run_id.is_some() {
+            "SELECT id, run_id, parent_task_id, title, agent_id, branch, state, active_dispatch_id,
+             attempt_count, retry_failure_streak, failure_reason, progress_note, revision, created_at, updated_at
+             FROM tasks WHERE run_id = ?1 ORDER BY created_at DESC"
+        } else {
+            "SELECT id, run_id, parent_task_id, title, agent_id, branch, state, active_dispatch_id,
+             attempt_count, retry_failure_streak, failure_reason, progress_note, revision, created_at, updated_at
+             FROM tasks ORDER BY created_at DESC"
+        };
+        let mut stmt = self
+            .conn
+            .prepare(sql)
+            .map_err(|e| store_err("list tasks prepare failed", e))?;
+        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
+            let rev: i64 = r.get(12)?;
+            Ok(json!({
+                "id": r.get::<_, String>(0)?,
+                "runId": r.get::<_, String>(1)?,
+                "parentTaskId": r.get::<_, Option<String>>(2)?,
+                "title": r.get::<_, String>(3)?,
+                "agentId": r.get::<_, String>(4)?,
+                "branch": r.get::<_, String>(5)?,
+                "state": r.get::<_, String>(6)?,
+                "activeDispatchId": r.get::<_, Option<String>>(7)?,
+                "attemptCount": r.get::<_, i64>(8)?,
+                "retryFailureStreak": r.get::<_, i64>(9)?,
+                "failureReason": r.get::<_, Option<String>>(10)?,
+                "progressNote": r.get::<_, Option<String>>(11)?,
+                "revision": rev.to_string(),
+                "createdAtMs": r.get::<_, i64>(13)?,
+                "updatedAtMs": r.get::<_, i64>(14)?
+            }))
+        };
+        let items: Vec<Value> = if let Some(rid) = run_id {
+            stmt.query_map(params![rid], map_row)
+                .map_err(|e| store_err("list tasks by run failed", e))?
+                .filter_map(Result::ok)
+                .collect()
+        } else {
+            stmt.query_map([], map_row)
+                .map_err(|e| store_err("list all tasks failed", e))?
+                .filter_map(Result::ok)
+                .collect()
+        };
+        Ok(Value::Array(items))
+    }
+
+    pub fn list_approvals_json(&self) -> Result<Value, OrchestrationError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, run_id, task_id, dispatch_id, target_id, version, state, person_only,
+                 owner_label, owner_revision, expires_at, preview_json, preview_hash, decision, reason, created_at
+                 FROM approvals ORDER BY created_at DESC",
+            )
+            .map_err(|e| store_err("list approvals prepare failed", e))?;
+        let items: Vec<Value> = stmt
+            .query_map([], |r| {
+                let raw: String = r.get(11)?;
+                let preview: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+                let version: i64 = r.get(5)?;
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?,
+                    "runId": r.get::<_, String>(1)?,
+                    "taskId": r.get::<_, String>(2)?,
+                    "dispatchId": r.get::<_, String>(3)?,
+                    "targetId": r.get::<_, String>(4)?,
+                    "revision": version.to_string(),
+                    "state": r.get::<_, String>(6)?,
+                    "personOnly": r.get::<_, i64>(7)? != 0,
+                    "ownerLabel": r.get::<_, String>(8)?,
+                    "ownerRevision": r.get::<_, i64>(9)?,
+                    "expiresAtMs": r.get::<_, Option<i64>>(10)?,
+                    "preview": preview,
+                    "previewHash": r.get::<_, String>(12)?,
+                    "decision": r.get::<_, Option<String>>(13)?,
+                    "reason": r.get::<_, Option<String>>(14)?,
+                    "createdAtMs": r.get::<_, i64>(15)?
+                }))
+            })
+            .map_err(|e| store_err("list approvals query failed", e))?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(Value::Array(items))
+    }
+
+    pub fn list_questions_json(&self) -> Result<Value, OrchestrationError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, dispatch_id, body, allowed_responders_json, deadline_at, answer_body, status, revision, created_at
+                 FROM questions ORDER BY created_at DESC",
+            )
+            .map_err(|e| store_err("list questions prepare failed", e))?;
+        let items: Vec<Value> = stmt
+            .query_map([], |r| {
+                let rev: i64 = r.get(7)?;
+                let responders_raw: String = r.get(3)?;
+                let responders: Value = serde_json::from_str(&responders_raw).unwrap_or(json!([]));
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?,
+                    "dispatchId": r.get::<_, String>(1)?,
+                    "body": r.get::<_, String>(2)?,
+                    "allowedResponders": responders,
+                    "deadlineAtMs": r.get::<_, Option<i64>>(4)?,
+                    "answerBody": r.get::<_, Option<String>>(5)?,
+                    "status": r.get::<_, String>(6)?,
+                    "revision": rev.to_string(),
+                    "createdAtMs": r.get::<_, i64>(8)?
+                }))
+            })
+            .map_err(|e| store_err("list questions query failed", e))?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(Value::Array(items))
+    }
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://taomni.dev/contracts/capability.v1.schema.json",
+  "title": "Taomni Capability Contract v1",
+  "protocol": "taomni.capability.contract.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool", "args", "operationId"],
+  "properties": {
+    "tool": { "type": "string", "minLength": 1 },
+    "args": { "type": "object" },
+    "operationId": { "type": "string", "minLength": 1 },
+    "dryRun": { "type": "boolean", "default": false }
+  }
+}

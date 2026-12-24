@@ -1,0 +1,478 @@
+//! Local IPC transport, proxy leases, discovery files, and peer credential checks (§3.3 / TASK-06).
+
+use super::contract::{
+    AuthenticatedPrincipal, ErrorCode, HandshakeRequest, ORCHESTRATION_PROTOCOL_V1,
+    OrchestrationError, OrchestrationRequest, OrchestrationResponse, PrincipalRole,
+};
+use super::service::OrchestrationService;
+use super::store::now_ms;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use uuid::Uuid;
+
+pub const DEFAULT_LEASE_TTL_MS: i64 = 5 * 60 * 1000;
+pub const MAX_IPC_FRAME_BYTES: usize = 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyLease {
+    pub token: String,
+    pub principal: String,
+    pub role: PrincipalRole,
+    pub profile_generation: String,
+    pub instance_id: String,
+    pub run_id: Option<String>,
+    pub dispatch_id: Option<String>,
+    pub epoch: u64,
+    pub audience: String,
+    pub expires_at_ms: i64,
+    pub revoked: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveryRecord {
+    pub protocol: String,
+    pub generation: String,
+    pub instance_id: String,
+    pub endpoint: String,
+    pub transport: String,
+}
+
+#[derive(Default)]
+pub struct ProxyLeaseRegistry {
+    leases: Mutex<HashMap<String, ProxyLease>>,
+}
+
+impl ProxyLeaseRegistry {
+    pub fn issue(
+        &self,
+        principal: impl Into<String>,
+        role: PrincipalRole,
+        profile_generation: impl Into<String>,
+        instance_id: impl Into<String>,
+        run_id: Option<String>,
+        dispatch_id: Option<String>,
+        epoch: u64,
+        audience: impl Into<String>,
+        now: i64,
+    ) -> Result<ProxyLease, OrchestrationError> {
+        // CLI / worker leases can never self-claim Human authority (§3.3).
+        if role == PrincipalRole::Human {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.cliCannotClaimHuman",
+            ));
+        }
+        let token = format!("lease-{}", Uuid::new_v4().simple());
+        let lease = ProxyLease {
+            token: token.clone(),
+            principal: principal.into(),
+            role,
+            profile_generation: profile_generation.into(),
+            instance_id: instance_id.into(),
+            run_id,
+            dispatch_id,
+            epoch,
+            audience: audience.into(),
+            expires_at_ms: now + DEFAULT_LEASE_TTL_MS,
+            revoked: false,
+        };
+        self.leases
+            .lock()
+            .expect("lease registry poisoned")
+            .insert(token, lease.clone());
+        Ok(lease)
+    }
+
+    pub fn verify(
+        &self,
+        token: &str,
+        expected_generation: &str,
+        expected_instance_id: &str,
+        expected_audience: &str,
+        min_epoch: Option<u64>,
+        now: i64,
+    ) -> Result<AuthenticatedPrincipal, OrchestrationError> {
+        let guard = self.leases.lock().expect("lease registry poisoned");
+        let Some(lease) = guard.get(token) else {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.invalidLease",
+            ));
+        };
+        if lease.revoked {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.leaseRevoked",
+            ));
+        }
+        if now > lease.expires_at_ms {
+            return Err(OrchestrationError::new(
+                ErrorCode::Expired,
+                false,
+                "orch.error.leaseExpired",
+            ));
+        }
+        if lease.profile_generation != expected_generation
+            || lease.instance_id != expected_instance_id
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::ProfileChanged,
+                false,
+                "orch.error.profileMismatch",
+            ));
+        }
+        if lease.audience != expected_audience {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.wrongAudience",
+            ));
+        }
+        if let Some(min_ep) = min_epoch {
+            if lease.epoch < min_ep {
+                return Err(OrchestrationError::new(
+                    ErrorCode::StaleRevision,
+                    false,
+                    "orch.error.staleEpoch",
+                ));
+            }
+        }
+        Ok(AuthenticatedPrincipal {
+            subject: lease.principal.clone(),
+            role: lease.role,
+            channel: "local-ipc".to_string(),
+            device_id: None,
+            run_id: lease.run_id.clone(),
+            dispatch_id: lease.dispatch_id.clone(),
+            epoch: Some(lease.epoch),
+            audience: lease.audience.clone(),
+            authenticated_at_ms: now,
+        })
+    }
+
+    pub fn revoke_for_dispatch(&self, dispatch_id: &str) -> usize {
+        let mut guard = self.leases.lock().expect("lease registry poisoned");
+        let mut count = 0;
+        for lease in guard.values_mut() {
+            if lease.dispatch_id.as_deref() == Some(dispatch_id) && !lease.revoked {
+                lease.revoked = true;
+                count += 1;
+            }
+        }
+        count
+    }
+}
+
+/// Compute a safe Unix socket path (falling back to a short private dir if > 96 bytes).
+#[cfg(unix)]
+pub fn resolve_unix_socket_path(profile_dir: &Path, instance_id: &str) -> Result<PathBuf, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let candidate_dir = profile_dir.join("ipc");
+    let candidate = candidate_dir.join("orch.sock");
+    let target = if candidate.to_string_lossy().len() <= 96 {
+        std::fs::create_dir_all(&candidate_dir).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&candidate_dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+        candidate
+    } else {
+        let short_dir = std::env::temp_dir().join(format!(
+            "taomni-{}",
+            &instance_id[..8.min(instance_id.len())]
+        ));
+        std::fs::create_dir_all(&short_dir).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&short_dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+        short_dir.join("o.sock")
+    };
+    Ok(target)
+}
+
+pub fn write_discovery_file(
+    profile_dir: &Path,
+    record: &DiscoveryRecord,
+) -> Result<PathBuf, String> {
+    let path = profile_dir.join("orchestration.discovery.json");
+    let payload = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
+    std::fs::write(&path, payload).map_err(|e| format!("write discovery file failed: {e}"))?;
+    Ok(path)
+}
+
+#[cfg(target_os = "linux")]
+pub fn verify_unix_peer_uid(
+    stream: &std::os::unix::net::UnixStream,
+) -> Result<(), OrchestrationError> {
+    use std::os::unix::io::AsRawFd;
+    let mut cred = libc::ucred {
+        pid: 0,
+        uid: u32::MAX,
+        gid: u32::MAX,
+    };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: valid unix domain socket fd and ucred buffer.
+    let rc = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&mut cred as *mut libc::ucred).cast(),
+            &mut len,
+        )
+    };
+    if rc != 0 {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.peerCredFailed",
+        ));
+    }
+    // SAFETY: geteuid is always safe.
+    let my_uid = unsafe { libc::geteuid() };
+    if cred.uid != my_uid {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.crossUserPeerDenied",
+        ));
+    }
+    Ok(())
+}
+
+/// Handle a single decoded IPC JSON envelope against the service and lease registry.
+pub fn handle_ipc_envelope(
+    service: &Arc<OrchestrationService>,
+    leases: &ProxyLeaseRegistry,
+    envelope: &Value,
+    expected_audience: &str,
+) -> OrchestrationResponse {
+    let req_id = envelope
+        .pointer("/request/requestId")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown")
+        .to_string();
+    let hs: HandshakeRequest = match envelope
+        .get("handshake")
+        .cloned()
+        .ok_or_else(|| "missing handshake".to_string())
+        .and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()))
+    {
+        Ok(h) => h,
+        Err(reason) => {
+            return OrchestrationResponse::failure(
+                req_id,
+                OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidHandshake",
+                )
+                .with_details(json!({ "reason": reason })),
+                None,
+            );
+        }
+    };
+    if let Err(err) = service.handshake(&hs) {
+        return OrchestrationResponse::failure(req_id, err, None);
+    }
+    let Some(token) = hs.lease_token.as_deref() else {
+        return OrchestrationResponse::failure(
+            req_id,
+            OrchestrationError::new(ErrorCode::Unauthorized, false, "orch.error.missingLease"),
+            None,
+        );
+    };
+    let principal = match leases.verify(
+        token,
+        service.generation(),
+        service.instance_id(),
+        expected_audience,
+        None,
+        now_ms(),
+    ) {
+        Ok(p) => p,
+        Err(err) => return OrchestrationResponse::failure(req_id, err, None),
+    };
+    let req: OrchestrationRequest = match envelope
+        .get("request")
+        .cloned()
+        .ok_or_else(|| "missing request".to_string())
+        .and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()))
+    {
+        Ok(r) => r,
+        Err(reason) => {
+            return OrchestrationResponse::failure(
+                req_id,
+                OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidRequest",
+                )
+                .with_details(json!({ "reason": reason })),
+                None,
+            );
+        }
+    };
+    service.execute(&principal, req)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lease_rejects_human_claim_wrong_audience_stale_epoch_and_revocation() {
+        let reg = ProxyLeaseRegistry::default();
+        // Worker/CLI cannot issue human lease.
+        let human_err = reg
+            .issue(
+                "cli",
+                PrincipalRole::Human,
+                "g1",
+                "i1",
+                None,
+                None,
+                1,
+                "cli",
+                1000,
+            )
+            .unwrap_err();
+        assert_eq!(human_err.code, ErrorCode::Unauthorized);
+
+        let lease = reg
+            .issue(
+                "worker-a",
+                PrincipalRole::Worker,
+                "g1",
+                "i1",
+                Some("run-1".into()),
+                Some("disp-1".into()),
+                2,
+                "taomni.orchestration.cli",
+                1_000,
+            )
+            .unwrap();
+        // Wrong audience rejected.
+        assert_eq!(
+            reg.verify(&lease.token, "g1", "i1", "wrong.aud", None, 2_000)
+                .unwrap_err()
+                .code,
+            ErrorCode::Unauthorized
+        );
+        // Wrong profile generation rejected.
+        assert_eq!(
+            reg.verify(
+                &lease.token,
+                "g2",
+                "i1",
+                "taomni.orchestration.cli",
+                None,
+                2_000
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::ProfileChanged
+        );
+        // Stale epoch rejected.
+        assert_eq!(
+            reg.verify(
+                &lease.token,
+                "g1",
+                "i1",
+                "taomni.orchestration.cli",
+                Some(3),
+                2_000
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::StaleRevision
+        );
+        // Expired lease rejected.
+        assert_eq!(
+            reg.verify(
+                &lease.token,
+                "g1",
+                "i1",
+                "taomni.orchestration.cli",
+                None,
+                1_000 + DEFAULT_LEASE_TTL_MS + 1
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::Expired
+        );
+        // Valid verification succeeds.
+        let principal = reg
+            .verify(
+                &lease.token,
+                "g1",
+                "i1",
+                "taomni.orchestration.cli",
+                Some(2),
+                2_000,
+            )
+            .unwrap();
+        assert_eq!(principal.role, PrincipalRole::Worker);
+        // Revocation invalidates immediately.
+        assert_eq!(reg.revoke_for_dispatch("disp-1"), 1);
+        assert_eq!(
+            reg.verify(
+                &lease.token,
+                "g1",
+                "i1",
+                "taomni.orchestration.cli",
+                None,
+                2_100
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::Unauthorized
+        );
+    }
+
+    #[test]
+    fn handle_ipc_envelope_enforces_handshake_and_lease() {
+        let svc = Arc::new(OrchestrationService::open_in_memory("gen-ipc").unwrap());
+        let leases = ProxyLeaseRegistry::default();
+        let lease = leases
+            .issue(
+                "coord-1",
+                PrincipalRole::Coordinator,
+                svc.generation(),
+                svc.instance_id(),
+                None,
+                None,
+                1,
+                "cli",
+                now_ms(),
+            )
+            .unwrap();
+        let env = json!({
+            "handshake": {
+                "protocol": ORCHESTRATION_PROTOCOL_V1,
+                "capabilities": ["cli"],
+                "generation": svc.generation(),
+                "instanceId": svc.instance_id(),
+                "leaseToken": lease.token
+            },
+            "request": {
+                "protocol": ORCHESTRATION_PROTOCOL_V1,
+                "requestId": "req-ipc-1",
+                "command": "run.create",
+                "params": {
+                    "projectId": "billing-api",
+                    "baseRef": "main",
+                    "objective": "IPC run",
+                    "leadAgent": "Claude Code"
+                }
+            }
+        });
+        let resp = handle_ipc_envelope(&svc, &leases, &env, "cli");
+        assert!(resp.ok);
+    }
+}
