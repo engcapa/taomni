@@ -100,7 +100,7 @@ steps:
     selector: '[data-testid="browser-address"]'
     key: Enter
 - assert_text:
-    selector: '[data-testid="browser-tab"][data-active="true"]'
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
     contains: Page A
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-platform-view"]'
@@ -138,11 +138,16 @@ steps:
     selector: '[data-testid="browser-address"]'
     key: Enter
 - assert_text:
-    selector: '[data-testid="browser-tab"][data-active="true"]'
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
     contains: Page B
 - assert_not_visible: '[data-testid="browser-workspace-error"]'
 - assert_not_visible: '[data-testid="browser-notices"]'
 - assert_no_runtime_errors: null
+- assert_attribute:
+    selector: '[data-testid="browser-address"]'
+    name: value
+    equals: ${fixture.browser_site_origin}/b
+- assert_not_visible: '[data-testid="browser-address-submit-status"]'
 verification:
   review: reviewed
   requirements:
@@ -194,7 +199,7 @@ verification:
     actions: [54, 55, 57, 59, 60, 61, 68, 71, 72]
     checkpoints:
     - step: 56
-      expectation: The controlled Page A commits before the rapid mode switches.
+      expectation: The first Enter from the menu-opened blank tab commits controlled Page A in the active ready tab before the rapid mode switches.
     - step: 58
       expectation: Switching to Explorer unmounts the browser surface and shows Explorer.
     - step: 62
@@ -219,7 +224,11 @@ verification:
       expectation: No browser mount error view is shown after the rapid switch.
     - step: 75
       expectation: No browser notice was raised by the rapid switch.
-    results: [56, 58, 62, 63, 64, 65, 66, 67, 69, 70, 73, 74, 75]
+    - step: 77
+      expectation: The acknowledged second entry shows the exact controlled Page B address after remount.
+    - step: 78
+      expectation: The owned address shows no unconfirmed-navigation status after the real Page B result.
+    results: [56, 58, 62, 63, 64, 65, 66, 67, 69, 70, 73, 74, 75, 77, 78]
   visual:
   - check: Rail order, active state and rail-only browser layout remain legible in both themes.
     method: manual

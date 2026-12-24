@@ -2,11 +2,13 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "
 import type { BrowserTab } from "../../lib/ipc/browser";
 import { runBrowserAction, useBrowserStore } from "../../stores/browserStore";
 import { navigateFromAddress, stillOwnsAddress } from "./navigateFromAddress";
+import { useBlankAddressClaim } from "./useBlankAddressClaim";
 
 type Phase = "idle" | "pending" | "unconfirmed";
 
 /** Keyboard editing remains local until this exact owner's navigation is acknowledged. */
 export function useAddressSubmission(tab: BrowserTab, input: RefObject<HTMLInputElement | null>, finish: () => void) {
+  const blank = useBlankAddressClaim(tab);
   const lease = useBrowserStore((state) => state.leaseId);
   const sequence = useRef(0);
   const pending = useRef<number | null>(null);
@@ -32,7 +34,11 @@ export function useAddressSubmission(tab: BrowserTab, input: RefObject<HTMLInput
     pending.current = seq;
     setPhase("pending");
     if (before.addressDrafts[tab.id] !== text) before.setAddressDraft(tab.id, text);
-    const acknowledged = await navigateFromAddress(tab, url, active);
+    // The first edit of a placeholder is itself a Core revision mutation. Never
+    // race Enter against it or replay the user's gesture into a later document.
+    const claim = tab.kind === "web" && tab.phase === "blank" ? blank.begin() : undefined;
+    const ready = claim === undefined || (claim !== null && await blank.confirm(claim, active));
+    const acknowledged = ready && active() && await navigateFromAddress(tab, url, active);
     if (seq !== sequence.current) return;
     pending.current = null;
     if (!active()) { setPhase("idle"); return; }
@@ -53,5 +59,5 @@ export function useAddressSubmission(tab: BrowserTab, input: RefObject<HTMLInput
     now.requestPageFocus();
     void runBrowserAction({ type: "focus", target: "page", tabId: tab.id });
   };
-  return { phase, invalidate, submit, committing };
+  return { phase, invalidate, submit, committing, claimOnEdit: blank.begin };
 }
