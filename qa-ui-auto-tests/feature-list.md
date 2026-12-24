@@ -4446,7 +4446,7 @@ controls: []   # backend-only — RFB protocol + WebSocket bridge; the canvas su
 
 ### 9.2 RFB 握手与认证 ✅
 - 安全类型：None（仅显式 `allow-none`）、VNC password、RFB 18 anonymous TLS + 内层安全协商、RealVNC RA2 / RA2ne（128 / 256 位 AES）、Apple Remote Desktop（RFB 30，macOS 屏幕共享：会话填写 macOS 账户名时用 DH + AES-128 发送账户密码；未填用户名时有 VNCAuth 则用 VNCAuth；会话本身不加密，同样先弹未加密警告；TC-152 在 macOS runner 上连真实屏幕共享）
-- macOS 屏幕共享宣告 `RFB 003.889`，按 3.8 协商
+- macOS 屏幕共享宣告 `RFB 003.889` 时原样回显 `RFB 003.889`（保持标准 3.8 认证与帧编码），并启用 Apple 原生 `0x21`/`0x15`/`0x14`/`0x0b`/`0x1f`（`Z_SYNC_FLUSH`）双向剪贴板同步（TC-160 native fixture）
 - 凭据按需询问：没有密码时不回应 VNCAuth、RA2/RA2ne、ARD 的挑战，以 `credentials-required`（认证阶段、不重试）结束这次尝试，由会话内认证表单询问；None 不需要任何输入（VNC-AUTH-002，DEC-VNC-21）
 - RA2 子模式：USER_PASS、PASS-only；公钥位长度合法性校验（1024–8192 bit）
 - TCP 建连使用独立 15 秒 deadline；RFB 安全协商和认证使用 45 秒 timeout，支持服务端认证限速/延迟，并将超时标记为可重试的 authentication/security 阶段错误

@@ -1,11 +1,12 @@
 use super::model::RfbConnection;
 use super::model::RfbWriter;
+use crate::apple_clipboard::build_auto_pasteboard;
+use crate::apple_clipboard::build_viewer_info;
 use crate::encodings;
 use crate::framebuffer::Framebuffer;
 use crate::framebuffer::SharedFramebuffer;
 use crate::pixel::PixelConverter;
 use crate::pixel::PixelFormat;
-use crate::rfb::stream;
 use crate::rfb::stream::RuntimeStats;
 use crate::rfb::stream::set_encodings_message;
 use crate::rfb::stream::set_pixel_format_message;
@@ -95,6 +96,23 @@ impl RfbConnection {
             .map_err(|_| "VNC framebuffer lock poisoned".to_string())
     }
 
+    /// Announce ViewerInfo (`0x21`) to macOS Screen Sharing so it emits
+    /// `0x14` MiscStatus notifications (including remote clipboard changes).
+    pub fn send_apple_viewer_info(&mut self) -> Result<(), String> {
+        let msg = build_viewer_info();
+        self.write_all(&msg)
+            .map_err(|e| format!("write Apple viewer info: {}", e))?;
+        self.flush().map_err(|e| format!("flush: {}", e))
+    }
+
+    /// Enable or disable macOS pasteboard change monitoring (`0x15`).
+    pub fn send_apple_auto_pasteboard(&mut self, enable: bool) -> Result<(), String> {
+        let msg = build_auto_pasteboard(enable);
+        self.write_all(&msg)
+            .map_err(|e| format!("write Apple auto pasteboard: {}", e))?;
+        self.flush().map_err(|e| format!("flush: {}", e))
+    }
+
     /// Split out an independent writer so input events can be sent while the
     /// reader is blocked waiting for the next server message.
     pub fn take_writer(&mut self) -> Result<RfbWriter, String> {
@@ -116,6 +134,7 @@ impl RfbConnection {
             width: self.width,
             height: self.height,
             pending_pixel_format: self.pending_pixel_format.clone(),
+            apple_rfb: self.apple_rfb,
         })
     }
 }

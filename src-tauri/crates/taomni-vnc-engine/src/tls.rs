@@ -15,6 +15,7 @@ use crate::rfb::{
 pub struct PreparedRfbTransport {
     stream: std::net::TcpStream,
     proto_minor: u8,
+    apple_rfb: bool,
     pending_security: Option<PendingSecurity>,
     outer_security_type: Option<u8>,
     tls_task: Option<tokio::task::JoinHandle<()>>,
@@ -41,6 +42,7 @@ impl PreparedRfbTransport {
             policy,
             limits,
             self.proto_minor,
+            self.apple_rfb,
             self.pending_security,
             self.outer_security_type,
         )
@@ -87,7 +89,7 @@ async fn negotiate_outer_security(
         .read_exact(&mut banner)
         .await
         .map_err(|e| format!("read protocol version: {e}"))?;
-    let (reply, proto_minor) = negotiate_protocol_version(&banner)?;
+    let (reply, proto_minor, apple_rfb) = negotiate_protocol_version(&banner)?;
     socket
         .write_all(&reply)
         .await
@@ -114,7 +116,12 @@ async fn negotiate_outer_security(
         if !allow_unencrypted && unencrypted_security_type(chosen) {
             return Err(UNENCRYPTED_CONFIRMATION.into());
         }
-        return plain_transport(socket, proto_minor, Some(PendingSecurity::V33(sec_type)));
+        return plain_transport(
+            socket,
+            proto_minor,
+            apple_rfb,
+            Some(PendingSecurity::V33(sec_type)),
+        );
     }
 
     let num_types = socket
@@ -164,15 +171,21 @@ async fn negotiate_outer_security(
         .map_err(|e| format!("flush security type: {e}"))?;
 
     if chosen == SEC_TYPE_ANONYMOUS_TLS {
-        anonymous_tls_transport(socket, host, proto_minor).await
+        anonymous_tls_transport(socket, host, proto_minor, apple_rfb).await
     } else {
-        plain_transport(socket, proto_minor, Some(PendingSecurity::Selected(chosen)))
+        plain_transport(
+            socket,
+            proto_minor,
+            apple_rfb,
+            Some(PendingSecurity::Selected(chosen)),
+        )
     }
 }
 
 fn plain_transport(
     socket: TcpStream,
     proto_minor: u8,
+    apple_rfb: bool,
     pending_security: Option<PendingSecurity>,
 ) -> Result<PreparedRfbTransport, String> {
     let stream = socket
@@ -181,6 +194,7 @@ fn plain_transport(
     Ok(PreparedRfbTransport {
         stream,
         proto_minor,
+        apple_rfb,
         pending_security,
         outer_security_type: None,
         tls_task: None,
@@ -191,6 +205,7 @@ async fn anonymous_tls_transport(
     socket: TcpStream,
     host: &str,
     proto_minor: u8,
+    apple_rfb: bool,
 ) -> Result<PreparedRfbTransport, String> {
     let mut builder = SslConnector::builder(SslMethod::tls_client())
         .map_err(|e| format!("VNC TLS configuration failed: {e}"))?;
@@ -252,6 +267,7 @@ async fn anonymous_tls_transport(
     Ok(PreparedRfbTransport {
         stream,
         proto_minor,
+        apple_rfb,
         pending_security: None,
         outer_security_type: Some(SEC_TYPE_ANONYMOUS_TLS),
         tls_task: Some(tls_task),

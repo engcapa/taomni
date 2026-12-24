@@ -43,7 +43,7 @@ pub(super) const RA2_AES_FRAME_MAX: usize = 8192;
 
 pub(crate) fn negotiate_protocol_version(
     server_banner: &[u8; 12],
-) -> Result<([u8; 12], u8), String> {
+) -> Result<([u8; 12], u8, bool), String> {
     if &server_banner[..4] != b"RFB " || server_banner[11] != b'\n' {
         return Err(format!(
             "invalid RFB version: {:?}",
@@ -60,6 +60,13 @@ pub(crate) fn negotiate_protocol_version(
         .and_then(|value| value.parse().ok())
         .unwrap_or(3);
 
+    // Echo Apple's RFB 003.889 so macOS `screensharingd` enables its native
+    // bidirectional NSPasteboard messages (0x21/0x15/0x14/0x0b/0x1f) while
+    // keeping standard RFB 3.8 auth and framebuffer semantics.
+    if major == 3 && minor == 889 {
+        return Ok((*b"RFB 003.889\n", 8, true));
+    }
+
     let (reply, negotiated_minor) = if major > 3 || minor >= 8 {
         (*b"RFB 003.008\n", 8)
     } else if minor >= 7 {
@@ -67,7 +74,7 @@ pub(crate) fn negotiate_protocol_version(
     } else {
         (*b"RFB 003.003\n", 3)
     };
-    Ok((reply, negotiated_minor))
+    Ok((reply, negotiated_minor, false))
 }
 
 pub(super) fn authentication_read_error(action: &str, error: Error) -> String {

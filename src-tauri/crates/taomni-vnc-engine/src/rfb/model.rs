@@ -1,3 +1,4 @@
+use crate::clipboard::ClipboardFormats;
 use crate::clipboard::ExtendedClipboardMsg;
 use crate::encodings::DecodedCursor;
 use crate::encodings::DecodedPointerPosition;
@@ -47,6 +48,8 @@ pub struct RfbConnection {
     pub(super) outer_security_type: Option<u8>,
     /// Negotiated protocol minor version (3, 7, or 8).
     pub(super) proto_minor: u8,
+    /// True when the server announced `RFB 003.889` (Apple Screen Sharing).
+    pub(super) apple_rfb: bool,
     /// Hextile bg/fg carry across tiles per the RFB spec.
     pub(super) hextile_state: HextileState,
     /// ZRLE uses a single zlib stream for the whole session.
@@ -74,6 +77,7 @@ pub struct RfbWriter {
     pub(super) width: u16,
     pub(super) height: u16,
     pub(super) pending_pixel_format: Arc<Mutex<Option<PixelFormat>>>,
+    pub(super) apple_rfb: bool,
 }
 
 #[derive(Debug)]
@@ -90,4 +94,8 @@ pub enum ServerMessage {
         text: String,
     },
     ExtendedClipboard(ExtendedClipboardMsg),
+    /// Apple Screen Sharing `0x14` MiscStatus cmd=2 (remote pasteboard changed).
+    AppleClipboardChanged,
+    /// Apple Screen Sharing `0x1f` ClipboardSend decoded text/rich flavors.
+    AppleClipboardData(ClipboardFormats),
 }

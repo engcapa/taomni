@@ -142,6 +142,33 @@ impl RfbWriter {
         Ok(())
     }
 
+    pub fn apple_rfb(&self) -> bool {
+        self.apple_rfb
+    }
+
+    /// Request the current macOS NSPasteboard contents (`0x0b`).
+    pub fn send_apple_clipboard_fetch(&mut self) -> Result<(), String> {
+        let msg = crate::apple_clipboard::build_clipboard_fetch();
+        self.write_all(&msg)
+            .map_err(|e| format!("write Apple clipboard fetch: {}", e))?;
+        self.flush().map_err(|e| format!("flush: {}", e))
+    }
+
+    /// Push local clipboard text/rich flavors to macOS NSPasteboard (`0x1f`).
+    pub fn send_apple_clipboard_send(
+        &mut self,
+        formats: &crate::clipboard::ClipboardFormats,
+    ) -> Result<(), String> {
+        let Some(msg) =
+            crate::apple_clipboard::build_clipboard_send(formats, &DecodeLimits::default())?
+        else {
+            return Ok(());
+        };
+        self.write_all(&msg)
+            .map_err(|e| format!("write Apple clipboard send: {}", e))?;
+        self.flush().map_err(|e| format!("flush: {}", e))
+    }
+
     pub(super) fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {
         match self.secure_output.as_mut() {
             Some(output) => {

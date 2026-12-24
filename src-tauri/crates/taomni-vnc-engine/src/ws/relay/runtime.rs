@@ -1,9 +1,4 @@
 use crate::clipboard::ClipboardFormats;
-use crate::clipboard::FORMAT_HTML;
-use crate::clipboard::FORMAT_RTF;
-use crate::clipboard::FORMAT_TEXT;
-use crate::clipboard::build_notify_body;
-use crate::clipboard::build_provide_body;
 use crate::policy::VncClipboardPolicy;
 use crate::quality::UpdateSummary;
 use crate::queue::FrameQueueReceiver;
@@ -29,9 +24,9 @@ use crate::ws::WS_IDLE_TIMEOUT;
 use crate::ws::WS_PING_INTERVAL;
 use crate::ws::WsIncoming;
 use crate::ws::WsOutgoingText;
-use crate::ws::clipboard::can_send_notify;
-use crate::ws::clipboard::can_send_provide;
 use crate::ws::clipboard::handle_server_ext_clipboard;
+use crate::ws::clipboard::send_client_clipboard_text;
+use crate::ws::clipboard::send_client_ext_clipboard;
 use crate::ws::clipboard::server_clipboard_message_allowed;
 use crate::ws::frame_flow::apply_pending_quality;
 use crate::ws::frame_flow::damage_full_framebuffer;
@@ -412,6 +407,30 @@ pub(in crate::ws) async fn run_relay(
                     )
                     .await;
                 }
+                ServerMessage::AppleClipboardChanged => {
+                    if !clipboard_policy.allows_server_to_client() {
+                        continue;
+                    }
+                    if let Err(error) = writer_for_caps.lock().await.send_apple_clipboard_fetch() {
+                        tracing::warn!(%error, "VNC Apple clipboard fetch failed");
+                    }
+                }
+                ServerMessage::AppleClipboardData(formats) => {
+                    if !clipboard_policy.allows_server_to_client() {
+                        continue;
+                    }
+                    log::info!(
+                        "vnc.clip: server→client Apple pasteboard text_len={}",
+                        formats.text.as_deref().map(str::len).unwrap_or(0),
+                    );
+                    let json = serde_json::to_string(&WsOutgoingText::ExtClipboard {
+                        text: formats.text,
+                        html: formats.html,
+                        rtf: formats.rtf,
+                    })
+                    .unwrap();
+                    let _ = ws_out.send_control(json);
+                }
                 ServerMessage::SetColourMapEntries => {}
             }
         }
@@ -507,74 +526,15 @@ pub(in crate::ws) async fn run_relay(
                 VncControl::Pointer { x, y, buttons } => {
                     rfb_ctrl.lock().await.send_pointer_event(x, y, buttons)
                 }
-                VncControl::Clipboard(text) => {
-                    log::debug!("vnc.clip: relay→server legacy cut text len={}", text.len());
-                    rfb_ctrl.lock().await.send_client_cut_text(&text)
-                }
+                VncControl::Clipboard(text) => send_client_clipboard_text(text, &rfb_ctrl).await,
                 VncControl::ExtendedClipboard(formats) => {
-                    let server_caps = *server_caps_ctrl.lock().await;
-                    *latest_clipboard_ctrl.lock().await = Some(formats.clone());
-                    let mut conn = rfb_ctrl.lock().await;
-                    if server_caps.formats == 0 {
-                        // No caps received — server doesn't support ExtendedClipboard.
-                        // Send UTF-8 bytes via legacy ClientCutText. RFC 6143 nominally
-                        // specifies Latin-1, but vino and most modern servers accept UTF-8
-                        // and write it directly into the X11 selection (which is UTF-8).
-                        if let Some(text) = formats.text.as_deref() {
-                            log::info!(
-                                "vnc.clip: relay→server FALLBACK (no ext caps), sending legacy cut text (UTF-8) len={}",
-                                text.len(),
-                            );
-                            conn.send_client_cut_text(text)
-                        } else {
-                            Ok(())
-                        }
-                    } else {
-                        // Filter to formats the server actually supports.
-                        let filtered = ClipboardFormats {
-                            text: if server_caps.formats & FORMAT_TEXT != 0 {
-                                formats.text
-                            } else {
-                                None
-                            },
-                            html: if server_caps.formats & FORMAT_HTML != 0 {
-                                formats.html
-                            } else {
-                                None
-                            },
-                            rtf: if server_caps.formats & FORMAT_RTF != 0 {
-                                formats.rtf
-                            } else {
-                                None
-                            },
-                        };
-                        if filtered.format_mask() == 0 {
-                            log::info!(
-                                "vnc.clip: relay→server skip — server caps {:b} don't overlap with our payload",
-                                server_caps.formats,
-                            );
-                            Ok(())
-                        } else {
-                            log::info!(
-                                "vnc.clip: relay→server ext (server caps fmt={:b} actions={:b}) text_len={}",
-                                server_caps.formats,
-                                server_caps.actions,
-                                filtered.text.as_deref().map(str::len).unwrap_or(0),
-                            );
-                            if can_send_notify(server_caps) {
-                                conn.send_extended_clipboard(&build_notify_body(
-                                    filtered.format_mask(),
-                                ))
-                            } else if can_send_provide(server_caps) {
-                                match build_provide_body(&filtered) {
-                                    Ok(body) => conn.send_extended_clipboard(&body),
-                                    Err(e) => Err(e),
-                                }
-                            } else {
-                                Ok(())
-                            }
-                        }
-                    }
+                    send_client_ext_clipboard(
+                        formats,
+                        &server_caps_ctrl,
+                        &latest_clipboard_ctrl,
+                        &rfb_ctrl,
+                    )
+                    .await
                 }
                 VncControl::Refresh => {
                     // The WebView lost pixels (or the user asked to refresh):

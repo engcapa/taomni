@@ -1,5 +1,9 @@
 use super::model::RfbConnection;
 use super::model::ServerMessage;
+use crate::apple_clipboard::MISC_STATUS_CLIPBOARD_CHANGED;
+use crate::apple_clipboard::MSG_APPLE_CLIPBOARD_SEND;
+use crate::apple_clipboard::MSG_APPLE_MISC_STATUS;
+use crate::apple_clipboard::parse_clipboard_send;
 use crate::clipboard::decode_legacy_cut_text;
 use crate::clipboard::parse_extended_body_with_limits;
 use crate::encodings;
@@ -77,6 +81,42 @@ impl RfbConnection {
                     Ok(ServerMessage::ServerCutText {
                         text: decode_legacy_cut_text(&text),
                     })
+                }
+            }
+            MSG_APPLE_MISC_STATUS if self.apple_rfb => {
+                self.read_exact(&mut [0u8; 1])
+                    .map_err(|e| format!("read Apple misc status padding: {}", e))?;
+                let body_len = self.read_u16()? as usize;
+                if body_len > self.limits.max_server_string_bytes {
+                    return Err("Apple misc status payload exceeds configured limit".into());
+                }
+                let mut body = vec![0u8; body_len];
+                self.read_exact(&mut body)
+                    .map_err(|e| format!("read Apple misc status body: {}", e))?;
+                if body.len() >= 4
+                    && u16::from_be_bytes([body[2], body[3]]) == MISC_STATUS_CLIPBOARD_CHANGED
+                {
+                    Ok(ServerMessage::AppleClipboardChanged)
+                } else {
+                    Ok(ServerMessage::SetColourMapEntries)
+                }
+            }
+            MSG_APPLE_CLIPBOARD_SEND if self.apple_rfb => {
+                let mut hdr = [0u8; 15];
+                self.read_exact(&mut hdr)
+                    .map_err(|e| format!("read Apple clipboard header: {}", e))?;
+                let promise = hdr[1];
+                let uncomp_len = u32::from_be_bytes([hdr[7], hdr[8], hdr[9], hdr[10]]);
+                let comp_len = u32::from_be_bytes([hdr[11], hdr[12], hdr[13], hdr[14]]) as usize;
+                if comp_len > self.limits.max_clipboard_decompressed_bytes {
+                    return Err("Apple clipboard compressed body exceeds configured limit".into());
+                }
+                let mut payload = vec![0u8; comp_len];
+                self.read_exact(&mut payload)
+                    .map_err(|e| format!("read Apple clipboard payload: {}", e))?;
+                match parse_clipboard_send(promise, uncomp_len, &payload, &self.limits)? {
+                    Some(formats) => Ok(ServerMessage::AppleClipboardData(formats)),
+                    None => Ok(ServerMessage::SetColourMapEntries),
                 }
             }
             _ => Err(format!("unknown server message type: {}", msg_type)),

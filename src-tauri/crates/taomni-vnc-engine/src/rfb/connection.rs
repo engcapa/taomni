@@ -54,7 +54,16 @@ impl RfbConnection {
         security_policy: VncSecurityPolicy,
         limits: DecodeLimits,
     ) -> Result<Self, String> {
-        let mut conn = Self::new_stream(stream, timeout, limits, security_policy, 8, None, None)?;
+        let mut conn = Self::new_stream(
+            stream,
+            timeout,
+            limits,
+            security_policy,
+            8,
+            false,
+            None,
+            None,
+        )?;
 
         conn.handshake_protocol_version()?;
         Ok(conn)
@@ -66,6 +75,7 @@ impl RfbConnection {
         security_policy: VncSecurityPolicy,
         limits: DecodeLimits,
         proto_minor: u8,
+        apple_rfb: bool,
         pending_security: Option<PendingSecurity>,
         outer_security_type: Option<u8>,
     ) -> Result<Self, String> {
@@ -75,17 +85,20 @@ impl RfbConnection {
             limits,
             security_policy,
             proto_minor,
+            apple_rfb,
             pending_security,
             outer_security_type,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new_stream(
         stream: TcpStream,
         timeout: Duration,
         limits: DecodeLimits,
         security_policy: VncSecurityPolicy,
         proto_minor: u8,
+        apple_rfb: bool,
         pending_security: Option<PendingSecurity>,
         outer_security_type: Option<u8>,
     ) -> Result<Self, String> {
@@ -121,6 +134,7 @@ impl RfbConnection {
             pending_security,
             outer_security_type,
             proto_minor,
+            apple_rfb,
             hextile_state: HextileState::new(),
             zrle_decoder: ZrleDecoder::new(),
             tight_decoder: TightDecoder::new(),
@@ -135,8 +149,16 @@ impl RfbConnection {
         self.shared = shared;
     }
 
+    pub fn apple_rfb(&self) -> bool {
+        self.apple_rfb
+    }
+
     pub fn protocol_version(&self) -> String {
-        format!("3.{}", self.proto_minor)
+        if self.apple_rfb {
+            "3.889".to_string()
+        } else {
+            format!("3.{}", self.proto_minor)
+        }
     }
 
     pub fn security_label(&self) -> String {

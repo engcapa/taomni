@@ -9,6 +9,8 @@ mod writer;
 pub use security::*;
 
 #[cfg(test)]
+mod apple_tests;
+#[cfg(test)]
 mod tests;
 
 use std::collections::VecDeque;
