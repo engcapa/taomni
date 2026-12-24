@@ -11,6 +11,23 @@ def case(number):
 
 
 class RenderedTransitions(unittest.TestCase):
+    def test_site_inspection_waits_for_the_current_fields_then_checks_the_exact_origin_twice(self):
+        steps = case("055")["steps"]
+        ready = '[data-testid="browser-site-dialog"] [aria-busy="false"] [data-testid="browser-site-origin"]'
+        origin = '[data-testid="browser-site-origin"]'
+        wanted = '${fixture.browser_site_origin}'
+        ordering = [
+            {"click": '[data-testid="browser-site-info"]'},
+            {"wait_for": '[data-testid="browser-site-dialog"]'},
+            {"wait_for": ready},
+            {"assert_attribute": {"selector": origin, "name":"data-origin", "equals":wanted}},
+            {"assert_text_equals": {"selector": origin, "equals":wanted}},
+            {"wait_for": '[data-testid="browser-site-certificate"]'},
+            {"click": '[data-testid="browser-site-close"]'},
+        ]
+        self.assertEqual(sorted(steps.index(s) for s in ordering), [steps.index(s) for s in ordering])
+        self.assertNotIn("sleep", [next(iter(s)) for s in steps])
+
     def test_batch_discard_waits_for_other_tabs_to_leave_before_snapshot(self):
         data = case("002")
         steps = data["steps"]

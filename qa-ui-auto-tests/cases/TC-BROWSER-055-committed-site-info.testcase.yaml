@@ -17,7 +17,9 @@ steps:
 - assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: 'Page A'}
 - click: '[data-testid="browser-site-info"]'
 - wait_for: '[data-testid="browser-site-dialog"]'
+- wait_for: '[data-testid="browser-site-dialog"] [aria-busy="false"] [data-testid="browser-site-origin"]'
 - assert_attribute: {selector: '[data-testid="browser-site-origin"]', name: data-origin, equals: '${fixture.browser_site_origin}'}
+- assert_text_equals: {selector: '[data-testid="browser-site-origin"]', equals: '${fixture.browser_site_origin}'}
 - wait_for: '[data-testid="browser-site-connection"]'
 - wait_for: '[data-testid="browser-site-certificate"]'
 - wait_for: '[data-testid="browser-site-route"]'
@@ -32,18 +34,20 @@ verification:
   - id: R1
     requirement: The active tab reports its origin only, never its full path, query or a typed destination. Closing the read-only surface leaves the original tab intact.
     ui_standard: [UI-DLG-07, UI-FBK-04]
-    actions: [3, 5, 6, 8, 14, 16]
+    actions: [3, 5, 6, 8, 16, 18]
     checkpoints:
     - {step: 7, expectation: The controlled page is committed before inspection.}
     - {step: 9, expectation: The inspector opened in the original window.}
-    - {step: 10, expectation: The rendered string is exactly the fixture origin and contains neither path nor query.}
-    - {step: 11, expectation: Connection state has an independent field.}
-    - {step: 12, expectation: Certificate evidence has an independent field.}
-    - {step: 13, expectation: Effective route is distinct from certificate or address.}
-    - {step: 15, expectation: The expanded policy exposes native limitations independently of saved decisions.}
-    - {step: 17, expectation: Closing returns to the browser.}
-    - {step: 18, expectation: No runtime errors occurred.}
-    results: [7, 9, 10, 11, 12, 13, 15, 17, 18]
+    - {step: 10, expectation: The original dialog has finished its read and contains the origin field rather than a loading or failure message.}
+    - {step: 11, expectation: The origin metadata is exactly the controlled source origin.}
+    - {step: 12, expectation: The user-visible string is exactly the same origin and contains neither path nor query.}
+    - {step: 13, expectation: Connection state has an independent field.}
+    - {step: 14, expectation: Certificate evidence has an independent field.}
+    - {step: 15, expectation: Effective route is distinct from certificate or address.}
+    - {step: 17, expectation: The expanded policy exposes native limitations independently of saved decisions.}
+    - {step: 19, expectation: Closing returns to the browser.}
+    - {step: 20, expectation: No runtime errors occurred.}
+    results: [7, 9, 10, 11, 12, 13, 14, 15, 17, 19, 20]
   visual:
   - check: At compact width long internationalized hosts wrap, the site button remains keyboard reachable, and Escape returns focus without exposing a stale site panel.
     method: manual

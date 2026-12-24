@@ -90,3 +90,18 @@ it.each([{ tabId: "another-tab" }, { navId: 9 }])("rejects a mismatched Core rec
   expect(screen.queryByTestId("browser-site-rule-revoke")).toBeNull();
   expect(screen.queryByText(info.origin!)).toBeNull();
 });
+
+it("opens before the original site read settles and marks only a matching reply as ready", async () => {
+  let resolve!: (value: SiteInfo) => void;
+  read.mockReturnValueOnce(new Promise<SiteInfo>((done) => { resolve = done; }));
+  render(<BrowserSiteInfo tab={tab} />);
+  fireEvent.click(screen.getByTestId("browser-site-info"));
+  const dialog = screen.getByTestId("browser-site-dialog");
+  expect(dialog.querySelector('[aria-live="polite"]')).toHaveAttribute("aria-busy", "true");
+  expect(screen.queryByTestId("browser-site-origin")).toBeNull();
+  await act(async () => { resolve(info); });
+  const origin = dialog.querySelector('[aria-busy="false"] [data-testid="browser-site-origin"]');
+  expect(origin).toHaveAttribute("data-origin", info.origin);
+  expect(origin?.textContent).toBe(info.origin);
+  expect(read).toHaveBeenCalledTimes(1);
+});
