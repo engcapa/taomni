@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
+from .browser_x11_client_geometry import read as _window_geometry, require_same as _require_same_client
 from .steps import StepError
 
 REQUESTS_KEYS = {
@@ -384,17 +385,6 @@ def _wid_number(value: str) -> int:
     return int(text, 0) if text.lower().startswith("0x") else int(text, 0)
 
 
-def _window_geometry(window_id: str) -> dict[str, int]:
-    xres = _xdotool("getwindowgeometry", "--shell", window_id)
-    if xres.returncode:
-        raise StepError(f"browser_site_click: could not read window geometry: {xres.stderr.strip()}")
-    fields = dict(line.split("=", 1) for line in xres.stdout.splitlines() if "=" in line)
-    try:
-        return {name.lower(): int(fields[name]) for name in ("X", "Y", "WIDTH", "HEIGHT")}
-    except (KeyError, ValueError) as error:
-        raise StepError(f"browser_site_click: invalid window geometry output: {xres.stdout!r}") from error
-
-
 def _owned_window(application: Any, title: str) -> tuple[str, int]:
     search = _xdotool("search", "--onlyvisible", "--name", "^" + re.escape(title) + "$")
     if search.returncode:
@@ -554,6 +544,7 @@ def _native_click(ctx: Any, args: dict) -> str:
         active = _xdotool("getactivewindow")
         if active.returncode or _wid_number(active.stdout) != _wid_number(window_id):
             raise StepError(f"browser_site_click: owned window did not become active (observed {active.stdout.strip()!r}, expected {window_id!r})")
+        _require_same_client(geometry, _window_geometry(window_id))
         from .browser_x11_target import confirm, lookup
         from .fixtures.browser_pages import native_anchor_id
         anchor = native_anchor_id(page, target_name)
@@ -591,6 +582,9 @@ def _native_click(ctx: Any, args: dict) -> str:
                 or address.path != page or f"{address.scheme}://{address.netloc}" != origin
                 or current.get("phase") != "ready" or current.get("status") not in (None, "ready")):
             raise StepError("browser_site_click: original X11 window or controlled document changed")
+        if _owned_window(ctx.session.application, title) != (window_id, pid):
+            raise StepError("browser_site_click: original X11 window owner changed; no click sent")
+        _require_same_client(geometry, _window_geometry(window_id))
         clicked = _xdotool("click", "1")
         if clicked.returncode:
             raise StepError(f"browser_site_click: OS pointer click failed: {clicked.stderr.strip()}")
