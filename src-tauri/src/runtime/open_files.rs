@@ -49,6 +49,10 @@ impl OpenFiles {
         Self(Mutex::new(paths))
     }
 
+    pub(crate) fn peek_pending(&self) -> Vec<String> {
+        self.0.lock().map(|paths| paths.clone()).unwrap_or_default()
+    }
+
     fn take(&self, label: &str) -> Result<Vec<String>, String> {
         if label != "main" {
             return Err("Only the main window can receive file requests".into());
@@ -66,10 +70,8 @@ pub(crate) fn explorer_take_open_files(
     pending.take(window.label())
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn opened(app: &tauri::AppHandle, urls: &[url::Url]) {
+pub(crate) fn deliver(app: &tauri::AppHandle, paths: Vec<String>) {
     use tauri::{Emitter, Manager};
-    let paths: Vec<_> = urls.iter().cloned().filter_map(local_url).collect();
     if paths.is_empty() {
         return;
     }
@@ -83,6 +85,12 @@ pub(crate) fn opened(app: &tauri::AppHandle, urls: &[url::Url]) {
         let _ = window.set_focus();
         let _ = window.emit_to("main", "explorer-open-files", ());
     }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn opened(app: &tauri::AppHandle, urls: &[url::Url]) {
+    let paths: Vec<_> = urls.iter().cloned().filter_map(local_url).collect();
+    deliver(app, paths);
 }
 
 #[cfg(test)]

@@ -84,7 +84,9 @@ steps:
 - fill: {selector: '[data-testid="vnc-auth-password"]', value: '${env.QA_VNC_PASSWORD}'}
 - click: '[data-testid="vnc-auth-ok"]'
 - wait_for: {selector: '[data-testid="vnc-canvas"][width][height]', timeout_sec: 30}
-- hover: '[data-testid="vnc-fullscreen-hotzone"]'
+- mouse_path:
+    points:
+    - {selector: '[data-testid="vnc-fullscreen-hotzone"]', pause_ms: 350}
 - wait_for: '[data-testid="vnc-fullscreen-toolbar"][data-visible="true"]'
 - click: '[data-testid="vnc-bar-maximize"]'
 - wait_for: '[data-testid="vnc-panel"][data-maximized="true"][data-vnc-fullscreen="false"]'

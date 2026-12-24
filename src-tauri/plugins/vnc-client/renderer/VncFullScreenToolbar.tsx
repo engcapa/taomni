@@ -3,20 +3,26 @@ import { Fullscreen, Maximize2, Maximize, Menu as MenuIcon, Minimize, Minimize2,
 import { useT } from "../../../../src/lib/vnc/viewerHost";
 
 /**
+ * Brief dwell before sliding out the toolbar so moving the pointer across the
+ * top edge toward a remote titlebar or tab strip never opens the toolbar in front
+ * of the user's click.
+ */
+export const VNC_TOOLBAR_SHOW_MS = 120;
+/**
  * Delay before an unpinned toolbar slides away once the pointer is off both
  * the top edge and the toolbar. RealVNC Viewer starts hiding as soon as the
  * pointer leaves (measured 2026-10-01); the few milliseconds only bridge the
  * hand-over from the edge strip to the toolbar sliding in under the pointer.
  */
 export const VNC_TOOLBAR_HIDE_MS = 50;
-/** Slide in/out duration (RealVNC Viewer: ~0.25 s each way). */
-const VNC_TOOLBAR_SLIDE_MS = 250;
+/** Slide in/out duration (kept compact so hover-dwell + slide completes smoothly). */
+const VNC_TOOLBAR_SLIDE_MS = 180;
 /**
- * Height of the top-edge strip that reveals the toolbar, in device pixels.
- * Keep a generous hit area for native WebViews whose pointer coordinates are
- * rounded at the window edge, while the toolbar itself remains compact.
+ * Height of the top-center trigger strip in device pixels. Because the hotzone
+ * uses pointer-events: none and observes pointer coordinates on the VNC container,
+ * clicks and drags along the entire top strip always reach the remote canvas.
  */
-const VNC_TOOLBAR_EDGE_DEVICE_PX = 12;
+const VNC_TOOLBAR_EDGE_DEVICE_PX = 6;
 
 export interface VncFullScreenToolbarProps {
   scaledTo100: boolean;
@@ -46,15 +52,31 @@ const ICON_BUTTON: React.CSSProperties = {
 };
 
 /**
- * RealVNC Viewer's full-screen toolbar: hidden until the pointer touches the
- * top edge of the screen, slides out at the top centre, hides again after the
- * pointer leaves unless pinned (VNC-VIEW-002).
+ * RealVNC Viewer's floating toolbar: hidden until the pointer rests at the
+ * top-center edge, slides out at the top centre, hides again after the
+ * pointer leaves unless pinned (VNC-VIEW-002). The trigger strip never intercepts
+ * pointer events so the remote window's top bar remains directly clickable.
  */
 export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
   const t = useT();
   const [shown, setShown] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const hotzoneRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const showTimerRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const inHotzoneRef = useRef(false);
+  const inToolbarRef = useRef(false);
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
+
+  const cancelShow = useCallback(() => {
+    if (showTimerRef.current !== null) {
+      window.clearTimeout(showTimerRef.current);
+      showTimerRef.current = null;
+    }
+  }, []);
 
   const cancelHide = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -62,16 +84,100 @@ export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
       hideTimerRef.current = null;
     }
   }, []);
+
+  const scheduleShow = useCallback(() => {
+    cancelHide();
+    if (showTimerRef.current !== null) return;
+    showTimerRef.current = window.setTimeout(() => {
+      showTimerRef.current = null;
+      setShown(true);
+    }, VNC_TOOLBAR_SHOW_MS);
+  }, [cancelHide]);
+
   const scheduleHide = useCallback(() => {
+    cancelShow();
     cancelHide();
     hideTimerRef.current = window.setTimeout(() => {
       hideTimerRef.current = null;
       setShown(false);
     }, VNC_TOOLBAR_HIDE_MS);
-  }, [cancelHide]);
-  useEffect(() => cancelHide, [cancelHide]);
+  }, [cancelHide, cancelShow]);
 
-  const [focused, setFocused] = useState(false);
+  useEffect(() => () => {
+    cancelShow();
+    cancelHide();
+  }, [cancelHide, cancelShow]);
+
+  // Observe pointer coordinates on the VNC container without blocking the canvas
+  // underneath the top edge.
+  useEffect(() => {
+    const hotzone = hotzoneRef.current;
+    const container = hotzone?.parentElement;
+    if (!hotzone || !container) return;
+
+    const onPointerMove = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && toolbarRef.current?.contains(target)) {
+        inToolbarRef.current = true;
+        cancelShow();
+        cancelHide();
+        return;
+      }
+      const rect = hotzone.getBoundingClientRect();
+      const insideHotzone = rect.width > 0
+        && rect.height > 0
+        && event.clientX >= rect.left
+        && event.clientX <= rect.right
+        && event.clientY >= rect.top
+        && event.clientY <= rect.bottom;
+
+      if (insideHotzone && event.buttons === 0) {
+        if (!inHotzoneRef.current) {
+          inHotzoneRef.current = true;
+          scheduleShow();
+        } else {
+          cancelHide();
+        }
+        return;
+      }
+
+      if (inHotzoneRef.current) {
+        inHotzoneRef.current = false;
+        cancelShow();
+        if (!pinnedRef.current && !inToolbarRef.current) scheduleHide();
+      } else if (event.buttons !== 0) {
+        cancelShow();
+      }
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && toolbarRef.current?.contains(target)) return;
+      // Clicking directly on the remote canvas dismisses an unpinned bar.
+      cancelShow();
+      if (!pinnedRef.current) {
+        cancelHide();
+        setShown(false);
+      }
+    };
+
+    const onPointerLeave = () => {
+      inHotzoneRef.current = false;
+      inToolbarRef.current = false;
+      cancelShow();
+      if (!pinnedRef.current) scheduleHide();
+    };
+
+    container.addEventListener("pointermove", onPointerMove);
+    container.addEventListener("pointerdown", onPointerDown);
+    container.addEventListener("pointerleave", onPointerLeave);
+    return () => {
+      container.removeEventListener("pointermove", onPointerMove);
+      container.removeEventListener("pointerdown", onPointerDown);
+      container.removeEventListener("pointerleave", onPointerLeave);
+    };
+  }, [cancelHide, cancelShow, scheduleHide, scheduleShow]);
+
   const visible = shown || pinned || focused;
   const button = (testId: string, label: string, icon: React.ReactNode, onClick: (event: React.MouseEvent<HTMLButtonElement>) => void) => (
     <button
@@ -89,28 +195,33 @@ export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
 
   return (
     <>
-      {/* Hot zone along the top edge; the toolbar itself sits above it. */}
+      {/* Non-blocking top-center trigger marker; pointer events pass through to the canvas. */}
       <div
+        ref={hotzoneRef}
         data-testid="vnc-fullscreen-hotzone"
+        aria-hidden="true"
         style={{
           position: "absolute",
           top: 0,
-          left: 0,
-          right: 0,
+          left: "50%",
+          transform: "translateX(-50%)",
+          width: "min(240px, 50%)",
           height: VNC_TOOLBAR_EDGE_DEVICE_PX / (window.devicePixelRatio || 1),
           zIndex: "var(--taomni-z-sticky, 100)",
+          pointerEvents: "none",
         }}
         onPointerEnter={() => {
-          cancelHide();
-          setShown(true);
+          inHotzoneRef.current = true;
+          scheduleShow();
         }}
         onPointerLeave={() => {
-          // Leaving the edge without reaching the toolbar hides it too; the
-          // toolbar's own pointerenter cancels this when the pointer moves onto it.
-          if (!pinned) scheduleHide();
+          inHotzoneRef.current = false;
+          cancelShow();
+          if (!pinned && !inToolbarRef.current) scheduleHide();
         }}
       />
       <div
+        ref={toolbarRef}
         data-testid="vnc-fullscreen-toolbar"
         data-visible={visible ? "true" : "false"}
         role="toolbar"
@@ -122,9 +233,14 @@ export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
         }}
-        onPointerEnter={cancelHide}
+        onPointerEnter={() => {
+          inToolbarRef.current = true;
+          cancelShow();
+          cancelHide();
+        }}
         onPointerLeave={() => {
-          if (!pinned) scheduleHide();
+          inToolbarRef.current = false;
+          if (!pinned && !inHotzoneRef.current) scheduleHide();
         }}
         style={{
           position: "absolute",
@@ -133,6 +249,7 @@ export function VncFullScreenToolbar(props: VncFullScreenToolbarProps) {
           transform: `translate(-50%, ${visible ? "0" : "-100%"})`,
           transition: `transform ${VNC_TOOLBAR_SLIDE_MS}ms ease-out`,
           zIndex: "var(--taomni-z-docked-overlay, 500)",
+          pointerEvents: visible ? "auto" : "none",
           display: "flex",
           maxWidth: "100%",
           overflowX: "auto",
