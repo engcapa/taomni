@@ -1,4 +1,4 @@
-"""Read only owned directory identity, never cookies, engine databases or file contents within it."""
+"""Owned directory identity and optional fixed fixture label, never cookies or engine databases."""
 import json
 import os
 from pathlib import Path
@@ -105,6 +105,15 @@ def observe(ctx, phase):
             from .windows_store_exit_observation import observe as observe_exit
             facts["originalSiteRelease"] = "unverified"
             facts["originalSiteRelease"] = observe_exit(fc, phase, _stat)
+        # Independent supplementary signal; never allow it to substitute for
+        # a matching directory or the separately checked server cookie pair.
+        from . import regular_storage_marker_observation as marker
+        current = marker.observe(ctx, fc)
+        facts["fixtureStorageLabel"] = current
+        if phase == "record":
+            fc.values[MARKER + "_storage"] = current
+        else:
+            facts["fixtureStorageContinuity"] = marker.compare(fc.values.get(MARKER + "_storage"), current)
         facts["passed"] = True
     except (OSError, ValueError, TypeError, KeyError):
         raise StepError("Cannot observe the current run's ordinary store directory identity") from None

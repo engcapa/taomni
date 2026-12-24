@@ -53,7 +53,8 @@ def _setup(ctx):
         # environment-proxy fallback still routes through the system proxy.
         origin_host = "127.0.0.2"
     servers = browser_http.BrowserServers(ctx.case_dir, nonce, origin_host=origin_host,
-                                          hold_slow=native and ctx.case_id == "TC-BROWSER-002")
+                                          hold_slow=native and ctx.case_id == "TC-BROWSER-002",
+                                          observe_store=native and ctx.case_id == "TC-BROWSER-010" and "reset_db" in getattr(ctx, "fixtures", ()))
     ctx.browser_site_servers = servers
     if native:
         browser_route_origin.configure_origin(ctx, servers)

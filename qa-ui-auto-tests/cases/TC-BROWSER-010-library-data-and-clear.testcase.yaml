@@ -648,6 +648,8 @@ verification:
     - 106
     - 107
     - 111
+  # The optional native fixtureStorageLabel is a diagnostic only; matching
+  # directories or a retained noncredential marker never satisfy cookie assertions.
   - id: R-STORE-CONTINUITY
     requirement: The same reset regular application identity directory survives a clean confirmed restart. On Linux
       and Windows the native engine data directory is also unchanged. Windows additionally requires the exact original

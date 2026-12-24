@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import browser_pages as pages
-from . import browser_slow_document
+from . import browser_slow_document, browser_storage_marker
 from .browser_forward_proxy import BrowserForwardProxy
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -105,8 +105,9 @@ def _ws_payloads(buffer: bytearray) -> tuple[list[tuple[int, bytes]], bool]:
 class BrowserServers:
     """Origin plus app/custom/system forward-proxy listeners for one case."""
 
-    def __init__(self, directory: Path, nonce: str, *, origin_host: str = "127.0.0.1", hold_slow: bool = False):
+    def __init__(self, directory: Path, nonce: str, *, origin_host: str = "127.0.0.1", hold_slow: bool = False, observe_store: bool = False):
         self.directory, self.nonce = directory, nonce
+        self.regular_store_trial = browser_storage_marker.trial_key() if observe_store else None
         self.slow_document = browser_slow_document.HeldDocument() if hold_slow else None
         self.origin_host = origin_host
         self.origin_port = 0
@@ -912,7 +913,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
                 headers.append(("Set-Cookie", f"{PERSIST_COOKIE}={persist}; Path=/; Max-Age={ttl}; HttpOnly; SameSite=Lax"))
             if session:
                 headers.append(("Set-Cookie", f"{SESSION_COOKIE}={session}; Path=/; HttpOnly; SameSite=Lax"))
-            body = b'<!doctype html><html><head><meta charset="utf-8"><title>Cookies Set</title></head><body data-testid="browser-site-cookies-set"><h1>Cookies Set</h1></body></html>'
+            body = browser_storage_marker.set_page(owner.regular_store_trial)
             self._finish(base, method, 200, body, "text/html; charset=utf-8", headers,
                          events=[("cookie-set", {"path": path})])
             return
@@ -924,11 +925,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
                        ("X-QA-Auth", "true" if ident["auth"] else "false")]
             title = "Cookie Identity Present" if (ident["persist"] or ident["session"] or ident["auth"]) else "Login Required"
             state = "present" if (ident["persist"] or ident["session"] or ident["auth"]) else "anonymous"
-            body = (
-                f'<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>'
-                f'<body data-testid="browser-site-cookie-check" data-state="{state}" data-identity="{ident["identity"]}">'
-                f"<h1>{title}</h1><p>{ident['identity']}</p></body></html>"
-            ).encode("utf-8")
+            body = browser_storage_marker.check_page(title, state, ident["identity"], owner.regular_store_trial)
             self._finish(base, method, 200, body, "text/html; charset=utf-8", headers,
                          events=[("cookie-check", {"identity": ident["identity"], "path": path})])
             return

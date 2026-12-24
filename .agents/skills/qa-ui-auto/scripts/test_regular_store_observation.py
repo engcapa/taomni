@@ -38,6 +38,15 @@ class RegularStore(unittest.TestCase):
         for private in ["ordinary-test",str(self.root),"1000000000000001"]:
             self.assertNotIn(private,self.report.read_text())
 
+    def test_optional_marker_cannot_change_directory_or_cookie_checks(self):
+        from qa_ui_auto import regular_storage_marker_observation as marker
+        with patch.object(probe.platform,"system",return_value="Linux"), patch.object(marker,"observe",side_effect=["present","absent"]):
+            probe.observe(self.c,"record");probe.observe(self.c,"compare")
+        row=json.loads(self.report.read_text().splitlines()[-1])
+        self.assertEqual(row["fixtureStorageContinuity"],"not-retained")
+        self.assertEqual(row["engineDirectory"],"same")
+        self.assertTrue(row["passed"])  # directory only, never a cookie or storage proof
+
     def test_same_path_with_replaced_physical_directory_fails_and_cannot_rebaseline(self):
         with patch.object(probe.platform,"system",return_value="Linux"):
             probe.observe(self.c,"record")
