@@ -2,6 +2,8 @@
 No search for other windows, system key routing, clipboard, site scripting,
 address replay or substitute controls. An unverified keyboard owner stops.
 """
+import os
+import platform
 import time
 from native_webdriver_transport import WebDriverError
 
@@ -52,10 +54,14 @@ def _select_original_window_textbox(session, element, verify_owner):
     click_x11_button(session,target,0,selector=SELECTOR,repeat=1)
 
 
-def fill_original(session, element, text):
-    if (not isinstance(text, str) or len(text)>8192 or
-            any(ord(c)<32 or ord(c)==127 or 0xe000<=ord(c)<=0xf8ff for c in text)):
-        raise WebDriverError("browser address input requires ordinary single-line text")
+def handles_original_x11(session, selector):
+    return (selector == SELECTOR and not session.uses_bridge and platform.system() == "Linux" and
+            (os.environ.get("GDK_BACKEND", "").split(",")[0] == "x11" or
+             (not os.environ.get("GDK_BACKEND") and bool(os.environ.get("DISPLAY")) and
+              os.environ.get("XDG_SESSION_TYPE") != "wayland")))
+
+
+def _original_observer(session, element):
     get_window = lambda: session.request("GET", session.endpoint("/window"))
     window = get_window()
     if not isinstance(window, str) or not window:
@@ -75,16 +81,36 @@ def fill_original(session, element, text):
         return result
 
     original=sample();tab=original["tab"]
+    return sample, original
+
+
+def _select_and_require_keyboard(session, element, sample):
+    if session.find(SELECTOR, interactive=True)!=element:
+        raise WebDriverError("browser address field changed before selection")
+    sample()
+    _select_original_window_textbox(session,element,sample)
+    deadline=time.monotonic()+1.5
+    while not sample()["keyboard"]:
+        if time.monotonic()>=deadline:
+            raise WebDriverError("browser address did not receive foreground keyboard focus; no text sent")
+        time.sleep(.05)
+
+
+
+def click_original(session, element):
+    # A click is a real gesture even when the input already has focus.
+    sample, _ = _original_observer(session, element)
+    _select_and_require_keyboard(session, element, sample)
+    return f"clicked {SELECTOR}"
+
+
+def fill_original(session, element, text):
+    if (not isinstance(text, str) or len(text)>8192 or
+            any(ord(c)<32 or ord(c)==127 or 0xe000<=ord(c)<=0xf8ff for c in text)):
+        raise WebDriverError("browser address input requires ordinary single-line text")
+    sample, original = _original_observer(session, element)
     if not original["keyboard"]:
-        if session.find(SELECTOR, interactive=True)!=element:
-            raise WebDriverError("browser address field changed before selection")
-        sample()
-        _select_original_window_textbox(session,element,sample)
-        deadline=time.monotonic()+1.5
-        while not sample()["keyboard"]:
-            if time.monotonic()>=deadline:
-                raise WebDriverError("browser address did not receive foreground keyboard focus; no text sent")
-            time.sleep(.05)
+        _select_and_require_keyboard(session, element, sample)
 
     def owned(value=None):
         result=sample(value)

@@ -29,6 +29,8 @@ class Session:
     def endpoint(self,path):return path
     def element_path(self,element,suffix):return "/element/"+element+suffix
     def execute(self,script):return False
+    def pointer_button_click(self, selector, button):
+        self.actions.append("ordinary-pointer");self.active=True
     def click(self, selector):
         if selector!=ADDRESS:raise AssertionError("not the original address control")
         self.actions.append("renderer-click");self.active=True  # not proof of a foreground GTK widget
@@ -43,7 +45,7 @@ class Session:
 
 
 class OwnedAddress(unittest.TestCase):
-    def fill(self,s,text="fixture.test"):
+    def fill(self,s,text="fixture.test",click_only=False):
         def prep(session, origin, *, data_home, allow_alternate, prepare_target):
             assert session is s and origin=={"element-6066-11e4-a52e-4f735466cecf":"address-one"}
             assert data_home=="/fixture/owned" and not allow_alternate
@@ -57,7 +59,30 @@ class OwnedAddress(unittest.TestCase):
              patch("native_pointer_buttons.require_x11_button_input"), \
              patch("native_pointer_buttons.prepare_x11_button_target",side_effect=prep), \
              patch("native_pointer_buttons.click_x11_button",side_effect=click):
-            return NativeSession.fill(s, ADDRESS, text)
+            return NativeSession.click(s, ADDRESS) if click_only else NativeSession.fill(s, ADDRESS, text)
+    def test_standalone_click_owns_original_even_when_renderer_remembers_it(self):
+        for already in (False,True):
+            s=Session();s.active=True;s.has=already
+            self.assertEqual(self.fill(s,click_only=True),f"clicked {ADDRESS}")
+            self.assertEqual(s.actions,["original-x11-target","trusted-click"])
+            self.assertTrue(s.has and s.active);self.assertEqual(s.value,"previous")
+    def test_standalone_click_does_not_retry_or_use_keys_if_focus_never_arrives(self):
+        s=Session(click_works=False)
+        with self.assertRaises(WebDriverError):self.fill(s,click_only=True)
+        self.assertEqual(s.actions,["original-x11-target","trusted-click"])
+        self.assertEqual(s.value,"previous")
+    def test_standalone_click_never_follows_replaced_tab(self):
+        s=Session();s.before_physical=lambda:setattr(s,"tab","replacement")
+        with self.assertRaises(WebDriverError):self.fill(s,click_only=True)
+        self.assertEqual(s.actions,["original-x11-target"])
+    def test_regular_selector_bridge_and_other_platforms_keep_normal_click(self):
+        for platform_name,backend,selector,bridge in [
+            ("Linux","x11","[data-testid=other]",False),("Linux","wayland",ADDRESS,False),
+            ("Darwin","",ADDRESS,False),("Linux","x11",ADDRESS,True)]:
+            s=Session();s.uses_bridge=bridge
+            with patch("platform.system",return_value=platform_name),patch.dict(os.environ,{"GDK_BACKEND":backend}):
+                self.assertEqual(NativeSession.click(s,selector),f"clicked {selector}")
+            self.assertEqual(s.actions,["ordinary-pointer"])
     def test_remembered_input_without_keyboard_focus_requires_original_control_click(self):
         s=Session();self.fill(s)
         self.assertEqual(s.value,"fixture.test")

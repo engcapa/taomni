@@ -496,6 +496,9 @@ class NativeSession(WebDriverTransport):
         # WebKit's element /click can use pre-scroll coordinates and activate
         # a neighbouring settings row. Reuse stable, hit-tested W3C input;
         # do not turn an intercepted pointer action into a synthetic click.
+        from native_address_field import click_original, handles_original_x11
+        if handles_original_x11(self, selector):
+            return click_original(self, self.find(selector, interactive=True))
         self.pointer_button_click(selector, 0)
         return f"clicked {selector}"
 
@@ -693,12 +696,9 @@ class NativeSession(WebDriverTransport):
             # Its synthetic keyboard adapter cannot perform OS select-all.
             self.request("POST", self.element_path(element, "/value"), {"text": text})
             return f"filled {selector}"
-        from native_address_field import SELECTOR, fill_original
+        from native_address_field import fill_original, handles_original_x11
         from native_form_input import fill_control
-        if (selector == SELECTOR and platform.system() == "Linux"
-                and (os.environ.get("GDK_BACKEND", "").split(",")[0] == "x11"
-                     or (not os.environ.get("GDK_BACKEND") and os.environ.get("DISPLAY")
-                         and os.environ.get("XDG_SESSION_TYPE") != "wayland"))):
+        if handles_original_x11(self, selector):
             return fill_original(self, element, text)
         return fill_control(self, selector, element, text)
 
