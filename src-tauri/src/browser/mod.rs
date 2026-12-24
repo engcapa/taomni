@@ -16,6 +16,7 @@ pub mod download;
 pub mod driver;
 pub mod history;
 pub mod identity;
+mod layout_delivery;
 pub mod local;
 pub mod model;
 pub mod network;

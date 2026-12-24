@@ -51,11 +51,14 @@ export function BrowserSurface({ narrow, panelOpen }: BrowserSurfaceProps) {
   const visibleRef = useRef(surfaceVisible);
   visibleRef.current = surfaceVisible;
 
-  const reportNow = useCallback(() => {
+  const measureOwned = useCallback(() => {
     const el = containerRef.current;
-    if (!el) return;
-    reportBrowserLayout(measure(el), visibleRef.current);
+    return el?.isConnected ? { rect: measure(el), surfaceVisible: visibleRef.current } : null;
   }, []);
+  const reportNow = useCallback(() => {
+    const frame = measureOwned();
+    if (frame) reportBrowserLayout(frame.rect, frame.surfaceVisible, measureOwned);
+  }, [measureOwned]);
 
   useEffect(() => {
     const el = containerRef.current;

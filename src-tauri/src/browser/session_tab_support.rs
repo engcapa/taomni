@@ -64,21 +64,29 @@ pub(crate) fn sync_visible_tab(
     if !visible {
         return;
     }
-    let active = active_id
+    let _ = apply_native_target(driver, window, native_target(group, active_id));
+}
+
+pub(super) fn native_target<'a>(group: &'a GroupState, active_id: Option<&str>) -> Option<&'a str> {
+    active_id
         .and_then(|id| group.tabs.iter().find(|tab| tab.id == id))
-        .or_else(|| group.active_tab());
-    let show = active.filter(|tab| {
-        tab.kind == TabKind::Web
-            && tab.view_ready
-            && !matches!(tab.phase, TabPhase::Failed | TabPhase::Crashed)
-    });
-    match show {
-        Some(tab) => {
-            let _ = driver.show_tab(window, &tab.id);
-        }
-        None => {
-            let _ = driver.hide_window_views(window);
-        }
+        .or_else(|| group.active_tab())
+        .filter(|tab| {
+            tab.kind == TabKind::Web
+                && tab.view_ready
+                && !matches!(tab.phase, TabPhase::Failed | TabPhase::Crashed)
+        })
+        .map(|tab| tab.id.as_str())
+}
+
+pub(super) fn apply_native_target(
+    driver: &super::driver::Driver,
+    window: &str,
+    target: Option<&str>,
+) -> Result<(), BrowserError> {
+    match target {
+        Some(tab_id) => driver.show_tab(window, tab_id),
+        None => driver.hide_window_views(window),
     }
 }
 

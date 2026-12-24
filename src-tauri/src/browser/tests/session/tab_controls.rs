@@ -3,6 +3,54 @@
 use super::*;
 
 #[test]
+fn a_superseded_layout_is_not_reported_as_applied_and_cannot_reveal_a_hidden_page() {
+    let h = Harness::new();
+    let lease = LeaseRef::from_mount(&h.open_main());
+    let rect = BrowserRect {
+        x: 8.0,
+        y: 32.0,
+        width: 630.0,
+        height: 480.0,
+    };
+    let submit = |id: &str, seq, visible| {
+        h.apply_raw(
+            "main",
+            &lease,
+            0,
+            id,
+            BrowserAction::Layout(LayoutAction {
+                rect: rect.clone(),
+                visible,
+                layout_seq: seq,
+            }),
+        )
+        .unwrap()
+    };
+    let hidden = submit("current-hide", 4, false);
+    assert!(hidden.accepted);
+    assert_eq!(hidden.result.unwrap()["applied"], true);
+    for (id, seq) in [("old-show", 3), ("duplicate-show", 4)] {
+        let ignored = submit(id, seq, true);
+        assert!(ignored.accepted, "Core received the layout command");
+        assert_eq!(ignored.result.unwrap()["applied"], false);
+        let inner = h.service.lock();
+        let layout = inner
+            .session
+            .group(&lease.group_id)
+            .unwrap()
+            .layout
+            .as_ref()
+            .unwrap();
+        assert!(!layout.visible);
+        assert_eq!(layout.seq, 4);
+    }
+    assert_eq!(
+        submit("fresh-show", 5, true).result.unwrap()["applied"],
+        true
+    );
+}
+
+#[test]
 fn layout_find_focus_do_not_bump_revision_or_require_base_revision() {
     let h = Harness::new();
     let mount = h.open_main();

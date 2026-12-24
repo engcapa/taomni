@@ -10,7 +10,7 @@ modes: [browser, native]
 covers: [F-BROWSER-1, F-WS-1, F-EXPLORER-1]
 tags: [p0, browser, workspace-redesign]
 fixtures: [reset_db, browser_site]
-ui_standard: [UI-PNL-03, UI-TAB-01, UI-TIP-02, UI-FOC-02, UI-INP-06]
+ui_standard: [UI-PNL-03, UI-TAB-01, UI-TIP-02, UI-FOC-02, UI-INP-06, UI-DLG-10]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -148,6 +148,12 @@ steps:
     name: value
     equals: ${fixture.browser_site_origin}/b
 - assert_not_visible: '[data-testid="browser-address-submit-status"]'
+- click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-dialog"]'
+- click: '[data-testid="browser-site-close"]'
+- assert_not_visible: '[data-testid="browser-site-dialog"]'
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]', contains: Page B}
+- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: '${fixture.browser_site_origin}/b'}
 verification:
   review: reviewed
   requirements:
@@ -229,6 +235,16 @@ verification:
     - step: 78
       expectation: The owned address shows no unconfirmed-navigation status after the real Page B result.
     results: [56, 58, 62, 63, 64, 65, 66, 67, 69, 70, 73, 74, 75, 77, 78]
+  - id: R5
+    ui_standard: [UI-DLG-10, UI-TAB-01]
+    requirement: A trusted site dialog can cover the original page and close without changing its active document or address.
+    actions: [79, 81]
+    checkpoints:
+    - {step: 80, expectation: The site dialog opens in the original browser window.}
+    - {step: 82, expectation: The trusted dialog closes.}
+    - {step: 83, expectation: Page B remains the active ready tab.}
+    - {step: 84, expectation: The exact controlled Page B address remains visible.}
+    results: [80, 82, 83, 84]
   visual:
   - check: Rail order, active state and rail-only browser layout remain legible in both themes.
     method: manual
