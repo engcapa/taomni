@@ -11194,7 +11194,7 @@ dependencies = [
 
 [[package]]
 name = "taomni"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "aes 0.9.3",
  "aes-gcm 0.10.3",
@@ -11908,7 +11908,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-vnc-client"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "futures",
  "serde",
