@@ -48,7 +48,10 @@ export function useAddressSubmission(tab: BrowserTab, input: RefObject<HTMLInput
     if (now.addressDrafts[tab.id] !== text) return;
     now.setAddressDraft(tab.id, null);
     const element = input.current;
-    const ownedFocus = !!element && element.ownerDocument.activeElement === element;
+    // An unfocused native renderer may still remember its last DOM input.
+    // A late acknowledgement must not give keyboard focus to its page.
+    const ownedFocus = !!element && !now.windowHidden && element.ownerDocument.hasFocus()
+      && element.ownerDocument.activeElement === element;
     finish();
     if (!ownedFocus) return;
     committing.current = true;

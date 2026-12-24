@@ -132,6 +132,23 @@ describe("BrowserAddressBar", () => {
     return input;
   }
 
+  it("does not blur or move native focus after an acknowledged Enter when only the DOM remembers the input", async () => {
+    const hold = holdFirstNavigate();
+    render(<BrowserAddressBar tab={makeTab()} />);
+    const input = await typeAddress("target.example/foreground-only");
+    expect(input.ownerDocument.activeElement).toBe(input);
+    const focus = vi.spyOn(input.ownerDocument, "hasFocus").mockReturnValue(false);
+    try {
+      await hold.confirm();
+      expect(actionsOf("navigate")).toHaveLength(1);
+      expect(actionsOf("focus")).toHaveLength(0);
+      expect(input.ownerDocument.activeElement).toBe(input);
+      expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBeUndefined();
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
   it("retains the current owned edit and dispatches neither duplicate Enter nor page focus before acknowledgement", async () => {
     const hold = holdFirstNavigate();
     render(<BrowserAddressBar tab={makeTab()} />);
