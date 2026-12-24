@@ -180,11 +180,28 @@ pub(super) fn refresh_page(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebVi
         if !std::ptr::eq(&*entry.webview, view)
             || entry.runtime.crashed
             || entry.runtime.document_guard.quarantined()
-            || entry.runtime.pending_nav.is_some()
+            || entry.runtime.failed_load
         {
             return None;
         }
         let epoch = entry.runtime.view_epoch;
+        if let Some(pending) = entry.runtime.pending_nav.as_ref() {
+            // WK can issue a second policy action for a server redirect
+            // without a second didStart. After commit a late KVO title may
+            // still belong to that same destination. Never consume an action,
+            // change the URL, or update document grants on this path.
+            if entry.runtime.issuing
+                || !entry.runtime.navigation.pending_title_matches(
+                    epoch,
+                    &uri_key,
+                    &entry.runtime.uri,
+                    &state::navigation_uri_key(&pending.uri),
+                )
+            {
+                return None;
+            }
+            return Some((epoch, uri_key.clone(), false));
+        }
         let epoch = entry.runtime.navigation.allow_page_uri(epoch, &uri_key)?;
         let url = decide::validate_target_url(&raw).ok()?;
         entry

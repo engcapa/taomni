@@ -397,6 +397,26 @@ impl NavigationGate {
         (active.epoch == epoch && !self.is_retired(id)).then_some(id)
     }
 
+    /// A redirect policy callback can leave a matching action pending even
+    /// after the same WKNavigation commits. Allow only a title observation,
+    /// never a new document, policy approval or history mutation.
+    #[cfg(any(test, target_os = "macos"))]
+    pub(crate) fn pending_title_matches(
+        &self,
+        epoch: u64,
+        observed: &str,
+        committed: &str,
+        pending: &str,
+    ) -> bool {
+        !self.saturated
+            && !self.issued
+            && !observed.is_empty()
+            && observed == committed
+            && observed == pending
+            && self.committed_document_identity(epoch).is_some()
+            && self.active.as_ref().and_then(|nav| nav.uri.as_deref()) == Some(observed)
+    }
+
     /// Gate a non-id-bearing URI observation (KVO): a committed document can
     /// update its same-document URL, while a provisional document must match
     /// the admitted target URI.
@@ -517,5 +537,25 @@ mod action_tests {
         assert!(gate.admit_start(4, 8, Some("https://example.org/b".into())));
         gate.restore_action(4, previous);
         assert_eq!(gate.active().and_then(|n| n.id), Some(8));
+    }
+
+    #[test]
+    fn a_matching_redirect_can_publish_its_late_title_only_after_commit() {
+        let a = "https://example.org/login";
+        let b = "https://example.org/downloads";
+        let mut gate = NavigationGate::new(1);
+        assert!(gate.admit_start(1, 4, Some(a.into())));
+        assert!(gate.admit_redirect(1, 4, Some(b.into())));
+        assert!(!gate.pending_title_matches(1, b, b, b));
+        assert_eq!(gate.accept_commit(1, Some(4)), Some(1));
+        let before = gate.clone();
+        assert!(gate.pending_title_matches(1, b, b, b));
+        for (seen, committed, pending) in [(a, b, b), (b, a, b), (b, b, a), (a, a, a)] {
+            assert!(!gate.pending_title_matches(1, seen, committed, pending));
+        }
+        assert_eq!(before, gate);
+        assert!(gate.supersede(2));
+        assert!(!gate.pending_title_matches(1, b, b, b));
+        assert!(!gate.pending_title_matches(2, b, b, b));
     }
 }

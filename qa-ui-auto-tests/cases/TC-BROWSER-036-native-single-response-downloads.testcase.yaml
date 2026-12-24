@@ -164,7 +164,7 @@ steps:
     count: 1
     timeout_sec: 10
 - assert_text:
-    selector: '[data-testid="browser-tab"][data-active="true"]'
+    selector: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
     contains: Browser QA Downloads
 - browser_site_click:
     native_page: /downloads
