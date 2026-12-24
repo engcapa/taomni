@@ -134,6 +134,12 @@ async fn start_relay(
         // multi-format clipboard exchange.
         rfb.set_pixel_format(initial_profile.pixel_format)?;
         rfb.set_encodings(&initial_profile.encodings)?;
+        if rfb.apple_rfb() {
+            rfb.send_apple_viewer_info()?;
+            if clipboard_policy.allows_server_to_client() {
+                rfb.send_apple_auto_pasteboard(true)?;
+            }
+        }
         rfb.request_update(false)?;
         rfb.enter_runtime_mode()?;
         let writer = rfb.take_writer()?;
@@ -173,6 +179,12 @@ async fn start_relay(
     })
     .unwrap();
     let _ = ws_out_tx.send_critical_control(connected);
+    if rfb.apple_rfb() {
+        let support =
+            serde_json::to_string(&WsOutgoingText::ExtClipboardSupport { available: true })
+                .unwrap();
+        let _ = ws_out_tx.send_critical_control(support);
+    }
     let shutdown_stream = rfb.shutdown_handle()?;
     let writer = Arc::new(tokio::sync::Mutex::new(writer));
 

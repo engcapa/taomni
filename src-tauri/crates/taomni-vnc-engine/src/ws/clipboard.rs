@@ -154,3 +154,78 @@ pub(super) fn server_clipboard_message_allowed(
         }
     }
 }
+
+pub(super) async fn send_client_clipboard_text(
+    text: String,
+    writer: &Arc<AsyncMutex<RfbWriter>>,
+) -> Result<(), String> {
+    let mut conn = writer.lock().await;
+    if conn.apple_rfb() {
+        log::info!(
+            "vnc.clip: relay→server Apple pasteboard text_len={}",
+            text.len()
+        );
+        conn.send_apple_clipboard_send(&ClipboardFormats {
+            text: Some(text),
+            html: None,
+            rtf: None,
+        })
+    } else {
+        log::debug!("vnc.clip: relay→server legacy cut text len={}", text.len());
+        conn.send_client_cut_text(&text)
+    }
+}
+
+pub(super) async fn send_client_ext_clipboard(
+    formats: ClipboardFormats,
+    server_caps_lock: &Arc<AsyncMutex<ServerClipboardCaps>>,
+    latest_local_clipboard: &Arc<AsyncMutex<Option<ClipboardFormats>>>,
+    writer: &Arc<AsyncMutex<RfbWriter>>,
+) -> Result<(), String> {
+    let server_caps = *server_caps_lock.lock().await;
+    *latest_local_clipboard.lock().await = Some(formats.clone());
+    let mut conn = writer.lock().await;
+    if server_caps.formats == 0 {
+        if conn.apple_rfb() {
+            log::info!(
+                "vnc.clip: relay→server Apple pasteboard text_len={}",
+                formats.text.as_deref().map(str::len).unwrap_or(0),
+            );
+            conn.send_apple_clipboard_send(&formats)
+        } else if let Some(text) = formats.text.as_deref() {
+            log::info!(
+                "vnc.clip: relay→server FALLBACK (no ext caps), sending legacy cut text (UTF-8) len={}",
+                text.len(),
+            );
+            conn.send_client_cut_text(text)
+        } else {
+            Ok(())
+        }
+    } else {
+        let filtered = filter_clipboard_formats(formats, server_caps.formats);
+        if filtered.format_mask() == 0 {
+            log::info!(
+                "vnc.clip: relay→server skip — server caps {:b} don't overlap with our payload",
+                server_caps.formats,
+            );
+            Ok(())
+        } else {
+            log::info!(
+                "vnc.clip: relay→server ext (server caps fmt={:b} actions={:b}) text_len={}",
+                server_caps.formats,
+                server_caps.actions,
+                filtered.text.as_deref().map(str::len).unwrap_or(0),
+            );
+            if can_send_notify(server_caps) {
+                conn.send_extended_clipboard(&build_notify_body(filtered.format_mask()))
+            } else if can_send_provide(server_caps) {
+                match build_provide_body(&filtered) {
+                    Ok(body) => conn.send_extended_clipboard(&body),
+                    Err(e) => Err(e),
+                }
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
