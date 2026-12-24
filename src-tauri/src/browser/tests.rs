@@ -5,6 +5,7 @@ mod close_exit;
 mod close_leave;
 mod close_window;
 mod data;
+mod document_presentation;
 mod guard_support;
 mod handoff;
 pub(crate) mod harness;

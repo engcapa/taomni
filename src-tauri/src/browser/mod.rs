@@ -12,6 +12,7 @@ mod close_exit_types;
 pub mod close_guard;
 pub mod commands;
 pub mod crypto;
+mod document_presentation;
 pub mod download;
 pub mod driver;
 pub mod history;

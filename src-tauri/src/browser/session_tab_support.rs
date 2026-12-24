@@ -67,6 +67,31 @@ pub(crate) fn sync_visible_tab(
     let _ = apply_native_target(driver, window, native_target(group, active_id));
 }
 
+/// Ordinary native completion, failure and termination do not select a tab.
+/// Keep their per-tab state updates, but do not replace or hide another
+/// selected page as a side effect of a background callback.
+pub(super) fn sync_document_event_tab(
+    service: &Arc<BrowserService>,
+    inner: &Inner,
+    window: &str,
+    group_id: &str,
+    event_tab: &str,
+) {
+    let Some(group) = inner.session.group(group_id) else {
+        return;
+    };
+    super::document_presentation::refresh_for_selected(
+        &group.window_label,
+        group.active_tab().map(|tab| tab.id.as_str()),
+        window,
+        event_tab,
+        || {
+            let transport = super::view_transport::inner_transport(service, inner);
+            super::view_transport::sync_visible(transport.as_ref(), inner, window, group_id, None);
+        },
+    );
+}
+
 pub(super) fn native_target<'a>(group: &'a GroupState, active_id: Option<&str>) -> Option<&'a str> {
     active_id
         .and_then(|id| group.tabs.iter().find(|tab| tab.id == id))

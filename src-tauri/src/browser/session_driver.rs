@@ -13,6 +13,7 @@ use super::policy::validate_web_url;
 use super::service::BrowserService;
 use super::service::Inner;
 use super::session::*;
+use super::session_tab_support::sync_document_event_tab;
 use super::session_tabs::{load_tab_view, sync_visible_tab};
 use super::store::now_ms;
 use std::sync::Arc;
@@ -345,7 +346,7 @@ impl BrowserService {
                     }
                 }
                 inner.session.bump();
-                sync_visible_tab(&inner, &window, &group_id, Some(&tab_id));
+                sync_document_event_tab(self, &inner, &window, &group_id, &tab_id);
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
             }
@@ -396,7 +397,7 @@ impl BrowserService {
                     }
                 }
                 inner.session.bump();
-                sync_visible_tab(&inner, &window, &group_id, Some(&tab_id));
+                sync_document_event_tab(self, &inner, &window, &group_id, &tab_id);
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
             }
@@ -771,7 +772,7 @@ impl BrowserService {
                     tab.retire_view_epoch();
                 }
                 inner.session.bump();
-                sync_visible_tab(&inner, &window, &group_id, Some(&tab_id));
+                sync_document_event_tab(self, &inner, &window, &group_id, &tab_id);
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
             }
