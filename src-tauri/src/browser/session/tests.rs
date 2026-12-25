@@ -110,9 +110,15 @@ fn checkpoint_keeps_only_safe_get_pages_and_marks_others_unrestorable() {
 #[test]
 fn group_order_places_main_first_then_detached_by_creation() {
     let mut session = SessionState::new();
-    let detached_first = session.create_group(GroupKind::Detached, "browser-11111111-1111-4111-8111-111111111111");
+    let detached_first = session.create_group(
+        GroupKind::Detached,
+        "browser-11111111-1111-4111-8111-111111111111",
+    );
     let main = session.create_group(GroupKind::Main, MAIN_WINDOW);
-    let detached_second = session.create_group(GroupKind::Detached, "browser-22222222-2222-4222-8222-222222222222");
+    let detached_second = session.create_group(
+        GroupKind::Detached,
+        "browser-22222222-2222-4222-8222-222222222222",
+    );
     let order: Vec<String> = session
         .group_order()
         .into_iter()
@@ -120,7 +126,11 @@ fn group_order_places_main_first_then_detached_by_creation() {
         .collect();
     assert_eq!(order, vec![main.clone(), detached_first, detached_second]);
     assert_eq!(session.group(&main).unwrap().window_label, "main");
-    assert!(session.group_for_window("browser-22222222-2222-4222-8222-222222222222").is_some());
+    assert!(
+        session
+            .group_for_window("browser-22222222-2222-4222-8222-222222222222")
+            .is_some()
+    );
     assert!(session.group_for_window("browser-unknown").is_none());
 }
 
@@ -206,13 +216,8 @@ fn find_local_tab_matches_canonical_path_and_identity() {
     let mut tab = TabState::blank();
     tab.id = "loc".into();
     tab.kind = TabKind::Local;
-    let mut local = LocalTabState::restored(
-        "/tmp/doc.html".into(),
-        "Doc",
-        None,
-        "local".into(),
-        true,
-    );
+    let mut local =
+        LocalTabState::restored("/tmp/doc.html".into(), "Doc", None, "local".into(), true);
     local.identity_key = Some("id-1".into());
     tab.local = Some(local);
     group.tabs.push(tab);

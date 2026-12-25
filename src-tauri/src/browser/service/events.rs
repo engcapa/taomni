@@ -120,7 +120,11 @@ impl BrowserService {
     }
 
     pub(crate) fn push_notice_delta(&self, inner: &mut Inner, window: &str, notice: NoticeDelta) {
-        let window = if window.is_empty() { MAIN_WINDOW } else { window };
+        let window = if window.is_empty() {
+            MAIN_WINDOW
+        } else {
+            window
+        };
         let delta = serde_json::to_value(&notice).unwrap_or(serde_json::Value::Null);
         let tab_id = notice.tab_id.clone();
         self.push_change(inner, window, "notice", tab_id.as_deref(), None, delta);
@@ -138,12 +142,7 @@ impl BrowserService {
         });
     }
 
-    pub(crate) fn push_command(
-        &self,
-        inner: &mut Inner,
-        window: &str,
-        event: CommandEvent,
-    ) {
+    pub(crate) fn push_command(&self, inner: &mut Inner, window: &str, event: CommandEvent) {
         inner.outbox.push(EmitJob::Command {
             window: window.to_string(),
             event,
@@ -159,12 +158,15 @@ impl BrowserService {
                 .active_lease_for(window)
                 .and_then(|lease| inner.session.group(&lease.group_id))
                 .or_else(|| inner.session.group_for_window(window))?;
-            let pending_restore = inner.pending.as_ref().map(|pending| PendingRestoreSnapshot {
-                generation: pending.generation,
-                entries: pending.entries.clone(),
-                prompt_dismissed: inner.prompt_dismissed,
-                total_restorable: pending.restorable_count(),
-            });
+            let pending_restore = inner
+                .pending
+                .as_ref()
+                .map(|pending| PendingRestoreSnapshot {
+                    generation: pending.generation,
+                    entries: pending.entries.clone(),
+                    prompt_dismissed: inner.prompt_dismissed,
+                    total_restorable: pending.restorable_count(),
+                });
             (
                 group.to_snapshot(),
                 inner.session.revision,
@@ -317,7 +319,8 @@ impl BrowserService {
                         recorded.push(TestEvent {
                             target: window,
                             name: "browser://change".into(),
-                            payload: serde_json::to_value(change).unwrap_or(serde_json::Value::Null),
+                            payload: serde_json::to_value(change)
+                                .unwrap_or(serde_json::Value::Null),
                         });
                     }
                 }
@@ -442,5 +445,4 @@ impl BrowserService {
             change,
         );
     }
-
 }

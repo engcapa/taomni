@@ -205,11 +205,7 @@ fn has_whitespace(input: &str) -> bool {
 
 fn host_from_candidate(input: &str) -> Option<String> {
     // Only inspect the authority part; path/query may contain anything.
-    let authority = input
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or(input)
-        .trim();
+    let authority = input.split(['/', '?', '#']).next().unwrap_or(input).trim();
     if authority.is_empty() {
         return None;
     }
@@ -218,7 +214,9 @@ fn host_from_candidate(input: &str) -> Option<String> {
         stripped[..end].to_string()
     } else {
         let before_port = match authority.rsplit_once(':') {
-            Some((host, port)) if !port.is_empty() && port.chars().all(|ch| ch.is_ascii_digit()) => {
+            Some((host, port))
+                if !port.is_empty() && port.chars().all(|ch| ch.is_ascii_digit()) =>
+            {
                 host
             }
             Some(_) => return None,
@@ -231,7 +229,6 @@ fn host_from_candidate(input: &str) -> Option<String> {
     }
     Some(host_part)
 }
-
 
 fn static_reason(detail: Option<&str>, fallback: &'static str) -> &'static str {
     match detail {
@@ -273,14 +270,18 @@ pub fn classify_address_input(raw: &str, search_template: &str) -> AddressDecisi
         || trimmed.starts_with(r"\\")
         || is_windows_drive_path(trimmed)
     {
-        return AddressDecision::Error { reason: "file-path" };
+        return AddressDecision::Error {
+            reason: "file-path",
+        };
     }
     // Explicit scheme (including unknown and disallowed schemes).
     let explicit_scheme = explicit_scheme_of(trimmed);
     if let Some(scheme) = explicit_scheme {
         if scheme == "http" || scheme == "https" {
             return match validate_web_url(trimmed) {
-                Ok(url) => AddressDecision::Navigate { url: url.to_string() },
+                Ok(url) => AddressDecision::Navigate {
+                    url: url.to_string(),
+                },
                 Err(error) => AddressDecision::Error {
                     reason: static_reason(error.detail_id.as_deref(), "invalid"),
                 },
@@ -313,12 +314,16 @@ pub fn classify_address_input(raw: &str, search_template: &str) -> AddressDecisi
     // Reject credential-looking inputs (user:pass@host) without sending them to search.
     let authority = trimmed.split(['/', '?', '#']).next().unwrap_or(trimmed);
     if authority.contains('@') {
-        return AddressDecision::Error { reason: "credentials" };
+        return AddressDecision::Error {
+            reason: "credentials",
+        };
     }
     let scheme = if host_is_local { "http" } else { "https" };
     let candidate = format!("{scheme}://{trimmed}");
     match validate_web_url(&candidate) {
-        Ok(url) => AddressDecision::Navigate { url: url.to_string() },
+        Ok(url) => AddressDecision::Navigate {
+            url: url.to_string(),
+        },
         Err(error) => AddressDecision::Error {
             reason: static_reason(error.detail_id.as_deref(), "invalid"),
         },
@@ -397,7 +402,10 @@ pub fn validate_search_template(template: &str) -> Result<Url, BrowserError> {
     let mut placeholders = 0usize;
     let mut found = false;
     for segment in query.split('&') {
-        let value = segment.split_once('=').map(|(_, value)| value).unwrap_or("");
+        let value = segment
+            .split_once('=')
+            .map(|(_, value)| value)
+            .unwrap_or("");
         if value == "{query}" {
             found = true;
         }
@@ -462,29 +470,21 @@ pub fn display_host(raw: &str) -> Option<String> {
 /// Safe suggested filename: strip directories, controls, reserved device names
 /// and platform-forbidden characters; keep a bounded length.
 pub fn sanitize_download_filename(raw: &str) -> String {
-    let without_dirs = raw
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(raw)
-        .trim();
+    let without_dirs = raw.rsplit(['/', '\\']).next().unwrap_or(raw).trim();
     let mut cleaned: String = without_dirs
         .chars()
-        .filter(|ch| {
-            !ch.is_control() && !matches!(ch, '<' | '>' | ':' | '"' | '|' | '?' | '*')
-        })
+        .filter(|ch| !ch.is_control() && !matches!(ch, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
         .collect();
-    cleaned = cleaned.trim_matches(|ch: char| ch == '.' || ch == ' ').to_string();
+    cleaned = cleaned
+        .trim_matches(|ch: char| ch == '.' || ch == ' ')
+        .to_string();
     if cleaned.is_empty() {
         cleaned = "download".into();
     }
-    let stem_upper = cleaned
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_uppercase();
+    let stem_upper = cleaned.split('.').next().unwrap_or("").to_ascii_uppercase();
     let reserved = [
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
-        "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
     if reserved.contains(&stem_upper.as_str()) {
         cleaned = format!("_{cleaned}");
@@ -569,7 +569,10 @@ mod tests {
             ("http://tauri.localhost/", "reserved-address"),
             ("https://ipc.localhost/", "reserved-address"),
             ("http://localhost:1980/", "reserved-address"),
-            ("https://169.254.169.254/latest/meta-data/", "reserved-address"),
+            (
+                "https://169.254.169.254/latest/meta-data/",
+                "reserved-address",
+            ),
         ];
         for (input, reason) in cases {
             assert_eq!(
@@ -602,7 +605,10 @@ mod tests {
     fn search_templates_are_https_single_placeholders_and_build_once() {
         assert_eq!(known_search_engine(DEFAULT_SEARCH_TEMPLATE), "bing");
         assert_eq!(known_search_engine(GOOGLE_SEARCH_TEMPLATE), "google");
-        assert_eq!(known_search_engine(DUCKDUCKGO_SEARCH_TEMPLATE), "duckduckgo");
+        assert_eq!(
+            known_search_engine(DUCKDUCKGO_SEARCH_TEMPLATE),
+            "duckduckgo"
+        );
         assert_eq!(
             known_search_engine("https://search.example.org/?q={query}"),
             "custom"
@@ -640,7 +646,10 @@ mod tests {
             normalize_url_key("http://example.org:80/").unwrap(),
             "http://example.org/"
         );
-        assert_eq!(display_host("https://Example.ORG/x").as_deref(), Some("example.org"));
+        assert_eq!(
+            display_host("https://Example.ORG/x").as_deref(),
+            Some("example.org")
+        );
     }
 
     #[test]
@@ -655,11 +664,11 @@ mod tests {
 
     #[test]
     fn download_filenames_strip_directories_and_platform_hazards() {
+        assert_eq!(sanitize_download_filename("../../etc/passwd"), "passwd");
         assert_eq!(
-            sanitize_download_filename("../../etc/passwd"),
-            "passwd"
+            sanitize_download_filename("C:\\temp\\report.pdf"),
+            "report.pdf"
         );
-        assert_eq!(sanitize_download_filename("C:\\temp\\report.pdf"), "report.pdf");
         assert_eq!(sanitize_download_filename("CON.txt"), "_CON.txt");
         assert_eq!(sanitize_download_filename("bad:name?.txt"), "badname.txt");
         assert_eq!(sanitize_download_filename(".."), "download");

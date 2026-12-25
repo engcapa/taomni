@@ -15,7 +15,9 @@ impl BrowserService {
             return Err(BrowserError::storage("history-unavailable"));
         };
         let generation = inner.working_generation.saturating_add(1);
-        let checkpoint = inner.session.build_working_checkpoint(generation, clean_exit);
+        let checkpoint = inner
+            .session
+            .build_working_checkpoint(generation, clean_exit);
         let outcome = history.save_working(&checkpoint)?;
         match &outcome {
             SaveWorkingOutcome::Saved | SaveWorkingOutcome::Degraded { .. } => {
@@ -90,5 +92,4 @@ impl BrowserService {
             let _ = manager.on_network_changed();
         }
     }
-
 }

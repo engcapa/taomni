@@ -679,7 +679,12 @@ fn browser_data_follows_main_db_backup_but_private_and_sites_stay_out() {
         let mut history_store = history::HistoryStore::open(&profile_paths).unwrap();
         let generation = history_store.history_generation().unwrap();
         history_store
-            .add_visit("https://example.org/seen", "Seen", 1_800_000_000_000, generation)
+            .add_visit(
+                "https://example.org/seen",
+                "Seen",
+                1_800_000_000_000,
+                generation,
+            )
             .unwrap();
         history_store
             .save_pending(&checkpoint::PendingData::new(3, Vec::new(), None))
@@ -706,7 +711,11 @@ fn browser_data_follows_main_db_backup_but_private_and_sites_stay_out() {
     )
     .unwrap();
     let inspected = inspect_archive(&archive, None).unwrap();
-    let names: Vec<&str> = inspected.files.iter().map(|file| file.path.as_str()).collect();
+    let names: Vec<&str> = inspected
+        .files
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect();
     assert_eq!(names, vec!["databases/taomni.db"]);
     assert!(names.iter().all(|name| !name.starts_with("browser/")));
 
@@ -721,7 +730,9 @@ fn browser_data_follows_main_db_backup_but_private_and_sites_stay_out() {
     let restored = Connection::open(&db_path).unwrap();
     assert_eq!(store::list_bookmarks(&restored).unwrap().len(), 1);
     assert_eq!(
-        preferences::read_preferences(&restored).unwrap().link_target,
+        preferences::read_preferences(&restored)
+            .unwrap()
+            .link_target,
         "system"
     );
     let mut history_store = history::HistoryStore::open(&profile_paths).unwrap();
@@ -751,8 +762,10 @@ fn restore_rejects_archive_entries_under_browser_private_or_sites() {
     let db_path = app_data.join("taomni.db");
     {
         let conn = Connection::open(&db_path).unwrap();
-        conn.execute_batch("CREATE TABLE marker (id INTEGER PRIMARY KEY); INSERT INTO marker VALUES (1);")
-            .unwrap();
+        conn.execute_batch(
+            "CREATE TABLE marker (id INTEGER PRIMARY KEY); INSERT INTO marker VALUES (1);",
+        )
+        .unwrap();
     }
     let staged_db = dir.path().join("staged-taomni.db");
     std::fs::copy(&db_path, &staged_db).unwrap();
@@ -780,5 +793,8 @@ fn restore_rejects_archive_entries_under_browser_private_or_sites() {
     let error = apply_pending_restore(&app_data).unwrap_err();
     assert!(error.contains("Unsupported Taomni backup entry"), "{error}");
     // The malicious key never reaches the profile's browser private root.
-    assert!(!crate::browser::paths::key_path(&crate::runtime::paths::ProfilePaths::isolated(&app_data)).exists());
+    assert!(
+        !crate::browser::paths::key_path(&crate::runtime::paths::ProfilePaths::isolated(&app_data))
+            .exists()
+    );
 }

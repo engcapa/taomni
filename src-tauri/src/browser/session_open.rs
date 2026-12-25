@@ -51,7 +51,6 @@ fn rebind_grant(
 }
 
 impl BrowserService {
-
     /// Open-browser target selection (design §1/§4.2, contract §2).
     pub(crate) fn request_open(
         self: &Arc<Self>,
@@ -134,11 +133,9 @@ impl BrowserService {
                 latest_detached,
                 &local,
             )?;
-            inner.open_requests.push((
-                caller.to_string(),
-                request_id.clone(),
-                result.clone(),
-            ));
+            inner
+                .open_requests
+                .push((caller.to_string(), request_id.clone(), result.clone()));
             if inner.open_requests.len() > 64 {
                 inner.open_requests.remove(0);
             }
@@ -205,7 +202,11 @@ impl BrowserService {
                 }
                 _ => String::new(),
             };
-            let mode = if window.as_str() == MAIN_WINDOW { "open" } else { "focus" };
+            let mode = if window.as_str() == MAIN_WINDOW {
+                "open"
+            } else {
+                "focus"
+            };
             let disposition = if window.as_str() == MAIN_WINDOW {
                 OpenDisposition::Opened
             } else {
@@ -242,7 +243,10 @@ impl BrowserService {
         } else if let Some(window) = latest_detached {
             (window, false)
         } else {
-            (MAIN_WINDOW.to_string(), inner.session.main_group().is_none())
+            (
+                MAIN_WINDOW.to_string(),
+                inner.session.main_group().is_none(),
+            )
         };
         let existing_target = inner
             .session
@@ -274,7 +278,11 @@ impl BrowserService {
             .session
             .group(&target_group_id)
             .is_some_and(|group| group.tabs.is_empty());
-        let mode = if target_window == MAIN_WINDOW { "open" } else { "focus" };
+        let mode = if target_window == MAIN_WINDOW {
+            "open"
+        } else {
+            "focus"
+        };
         let disposition = if target_window == MAIN_WINDOW {
             OpenDisposition::Opened
         } else {
@@ -375,7 +383,13 @@ impl BrowserService {
                 let event_grant = if target_window == caller {
                     grant_id.clone()
                 } else {
-                    rebind_grant(local, summary, &target_window, &inner.generation, request_id)?
+                    rebind_grant(
+                        local,
+                        summary,
+                        &target_window,
+                        &inner.generation,
+                        request_id,
+                    )?
                 };
                 OpenResource::Local {
                     grant_id: event_grant,
@@ -383,9 +397,7 @@ impl BrowserService {
             }
         };
         if changed {
-            inner
-                .session
-                .touch_active(&target_group_id, tab_id.clone());
+            inner.session.touch_active(&target_group_id, tab_id.clone());
             inner.session.bump();
             self.push_snapshot(inner, &target_window);
         }

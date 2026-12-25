@@ -458,9 +458,7 @@ fn assemble_restored(
         // Only Core's unused auto-placeholder is replaced by the restored
         // group; user-created blanks, pinned/edited blanks and any page the
         // user opened (or moved in) before restoring are kept.
-        group
-            .tabs
-            .retain(|tab| !tab.is_unused_placeholder());
+        group.tabs.retain(|tab| !tab.is_unused_placeholder());
         if let Some(active) = group.active_tab_id.clone() {
             if !group.tabs.iter().any(|tab| tab.id == active) {
                 group.active_tab_id = None;

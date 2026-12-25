@@ -56,5 +56,4 @@ impl BrowserService {
             serde_json::json!({ "applied": true }),
         ))
     }
-
 }

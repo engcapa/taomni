@@ -13,8 +13,8 @@
 
 use super::checkpoint::{CheckpointGroup, CheckpointTab, WorkingCheckpoint};
 use super::model::{
-    BrowserError, BrowserRect, ErrorCode, GroupSnapshot, LayoutAction, OpenResource, DEFAULT_ZOOM,
-    MAX_ZOOM, MIN_ZOOM,
+    BrowserError, BrowserRect, DEFAULT_ZOOM, ErrorCode, GroupSnapshot, LayoutAction, MAX_ZOOM,
+    MIN_ZOOM, OpenResource,
 };
 use super::session_load::LoadScheduler;
 
@@ -226,11 +226,15 @@ impl SessionState {
     }
 
     pub fn main_group(&self) -> Option<&GroupState> {
-        self.groups.iter().find(|group| group.kind == GroupKind::Main)
+        self.groups
+            .iter()
+            .find(|group| group.kind == GroupKind::Main)
     }
 
     pub fn main_group_mut(&mut self) -> Option<&mut GroupState> {
-        self.groups.iter_mut().find(|group| group.kind == GroupKind::Main)
+        self.groups
+            .iter_mut()
+            .find(|group| group.kind == GroupKind::Main)
     }
 
     pub fn group_for_window(&self, window_label: &str) -> Option<&GroupState> {
@@ -366,15 +370,13 @@ impl SessionState {
     }
 
     pub fn transfer(&self, transfer_id: &str) -> Option<&TransferState> {
-        self.transfers.iter().find(|transfer| transfer.id == transfer_id)
+        self.transfers
+            .iter()
+            .find(|transfer| transfer.id == transfer_id)
     }
 
     /// Build the next working checkpoint generation from the current groups.
-    pub fn build_working_checkpoint(
-        &self,
-        generation: u64,
-        clean_exit: bool,
-    ) -> WorkingCheckpoint {
+    pub fn build_working_checkpoint(&self, generation: u64, clean_exit: bool) -> WorkingCheckpoint {
         let active_group_id = self.active_group_id();
         let mut active_tab_id: Option<String> = None;
         let mut last_group_id: Option<String> = None;
@@ -404,7 +406,10 @@ impl SessionState {
             });
         }
         if last_group_id.is_none() {
-            last_group_id = groups.last().filter(|_| active_group_id.is_none()).map(|group| group.id.clone());
+            last_group_id = groups
+                .last()
+                .filter(|_| active_group_id.is_none())
+                .map(|group| group.id.clone());
         }
         WorkingCheckpoint {
             generation,
@@ -447,7 +452,10 @@ impl SessionState {
 /// caller decides whether the tab is a restorable GET page, a local file
 /// reference or an explicitly unrestorable entry (never storing sensitive URLs).
 
-pub(crate) fn apply_layout(group: &mut GroupState, action: &LayoutAction) -> Result<(), BrowserError> {
+pub(crate) fn apply_layout(
+    group: &mut GroupState,
+    action: &LayoutAction,
+) -> Result<(), BrowserError> {
     if !action.rect.is_valid() {
         return Err(BrowserError::new(ErrorCode::PolicyDenied, false).detail("layout-rect"));
     }
@@ -468,9 +476,8 @@ pub(crate) fn successor_after_close(
     closed_index: usize,
     active_tab_id: Option<&str>,
 ) -> Option<String> {
-    let was_active = active_tab_id.is_some_and(|id| {
-        tabs.get(closed_index).is_some_and(|tab| tab.id == id)
-    });
+    let was_active =
+        active_tab_id.is_some_and(|id| tabs.get(closed_index).is_some_and(|tab| tab.id == id));
     let remaining: Vec<&TabState> = tabs
         .iter()
         .enumerate()

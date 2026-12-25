@@ -56,7 +56,9 @@ fn validate_network(network: &BrowserNetworkPreferences) -> Result<(), BrowserEr
 
 fn validate_local_html(local: &LocalHtmlPreferences) -> Result<(), BrowserError> {
     if !NETWORK_POLICIES.contains(&local.network_policy.as_str()) {
-        return Err(BrowserError::new(ErrorCode::PolicyDenied, false).detail("local-network-policy"));
+        return Err(
+            BrowserError::new(ErrorCode::PolicyDenied, false).detail("local-network-policy")
+        );
     }
     validate_network(&local.network)
 }
@@ -204,7 +206,10 @@ pub struct ClearOptions {
 
 impl ClearOptions {
     pub fn any(self) -> bool {
-        self.clear_history || self.clear_restore || self.clear_site_data || self.clear_download_records
+        self.clear_history
+            || self.clear_restore
+            || self.clear_site_data
+            || self.clear_download_records
     }
 }
 
@@ -221,7 +226,7 @@ pub fn validate_layout(rect: &BrowserRect) -> Result<(), BrowserError> {
 mod tests {
     use super::*;
     use crate::browser::model::{
-        DUCKDUCKGO_SEARCH_TEMPLATE, GOOGLE_SEARCH_TEMPLATE, DEFAULT_SEARCH_TEMPLATE,
+        DEFAULT_SEARCH_TEMPLATE, DUCKDUCKGO_SEARCH_TEMPLATE, GOOGLE_SEARCH_TEMPLATE,
     };
     use crate::browser::store as browser_store;
 
@@ -338,10 +343,19 @@ mod tests {
         assert_eq!(prefs.search_template, DEFAULT_SEARCH_TEMPLATE);
         assert_eq!(prefs.network.mode, "app");
         assert!(prefs.local_html.scripts);
-        conn.execute("UPDATE browser_preferences SET schema_version = 7 WHERE id = 1", [])
-            .unwrap();
-        assert_eq!(read_preferences(&conn).unwrap_err().code, ErrorCode::Unsupported);
-        assert_eq!(read_link_target(&conn).unwrap_err().code, ErrorCode::Unsupported);
+        conn.execute(
+            "UPDATE browser_preferences SET schema_version = 7 WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            read_preferences(&conn).unwrap_err().code,
+            ErrorCode::Unsupported
+        );
+        assert_eq!(
+            read_link_target(&conn).unwrap_err().code,
+            ErrorCode::Unsupported
+        );
         let mut prefs = BrowserPreferences::default();
         prefs.link_target = "system".into();
         assert_eq!(
@@ -366,8 +380,32 @@ mod tests {
 
     #[test]
     fn layout_validation_rejects_negative_or_non_finite_rects() {
-        assert!(validate_layout(&BrowserRect { x: 0.0, y: 0.0, width: 100.0, height: 50.0 }).is_ok());
-        assert!(validate_layout(&BrowserRect { x: -1.0, y: 0.0, width: 100.0, height: 50.0 }).is_err());
-        assert!(validate_layout(&BrowserRect { x: 0.0, y: 0.0, width: f64::NAN, height: 1.0 }).is_err());
+        assert!(
+            validate_layout(&BrowserRect {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_layout(&BrowserRect {
+                x: -1.0,
+                y: 0.0,
+                width: 100.0,
+                height: 50.0
+            })
+            .is_err()
+        );
+        assert!(
+            validate_layout(&BrowserRect {
+                x: 0.0,
+                y: 0.0,
+                width: f64::NAN,
+                height: 1.0
+            })
+            .is_err()
+        );
     }
 }

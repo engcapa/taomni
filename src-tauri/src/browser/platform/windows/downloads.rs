@@ -227,8 +227,7 @@ pub(super) fn record_response(
     let content_type = read_header(w!("Content-Type"), &mut response_headers_valid);
     let has_content_disposition =
         read_header(w!("Content-Disposition"), &mut response_headers_valid).is_some();
-    let response_sets_cookie =
-        read_header(w!("Set-Cookie"), &mut response_headers_valid).is_some();
+    let response_sets_cookie = read_header(w!("Set-Cookie"), &mut response_headers_valid).is_some();
     let etag = read_header(w!("ETag"), &mut response_headers_valid);
     let last_modified = read_header(w!("Last-Modified"), &mut response_headers_valid);
     let digest_sha256 = match headers.as_ref() {
@@ -264,8 +263,7 @@ pub(super) fn record_response(
         },
         Err(_) => (false, true),
     };
-    let headers_known =
-        request_headers_known && request_values_known && response_headers_valid;
+    let headers_known = request_headers_known && request_values_known && response_headers_valid;
     let method = if headers_known {
         let raw = take_uri(|ptr| unsafe { request.Method(ptr) });
         let raw = raw.trim().to_ascii_uppercase();
@@ -347,7 +345,9 @@ pub(super) fn handle_download_starting(
     };
     let operation_content_disposition = {
         let raw = take_uri(|ptr| unsafe { operation.ContentDisposition(ptr) });
-        raw.split(';').next().is_some_and(|kind| kind.trim().eq_ignore_ascii_case("attachment"))
+        raw.split(';')
+            .next()
+            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("attachment"))
     };
     let mut total = 0i64;
     let _ = unsafe { operation.TotalBytesToReceive(&mut total) };
