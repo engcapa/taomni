@@ -1,4 +1,5 @@
 import { browserTransferTake } from "../ipc/browser";
+import { draftLocation, mayAdoptIncomingDraft, sameDraftLocation } from "./addressHandoffOwnership";
 import type { BrowserChange, BrowserMount } from "../ipc/browser";
 import type { BrowserStoreState } from "../../stores/browserStore";
 
@@ -34,13 +35,15 @@ export function mountHandoffInbox() {
 /** The notification carries an id only. Core releases text once to the
  * original destination lease. A later local edit always wins. */
 export async function receiveAddressDrafts(get: () => BrowserStoreState, transferId: string): Promise<void> {
-  const { leaseId, epoch, groupId } = get();
-  if (!leaseId || !transferId) return;
+  if (get().status !== "ready" || !transferId) return;
+  const source = draftLocation(get());
+  const { leaseId, epoch } = source;
+  if (!leaseId) return;
   const drafts = await browserTransferTake({ leaseId, epoch, transferId }).catch(() => null);
   if (!drafts) return;
-  const current = get();
-  if (current.leaseId !== leaseId || current.epoch !== epoch || current.groupId !== groupId) return;
   for (const [id, text] of Object.entries(drafts)) {
-    if (get().addressDrafts[id] === undefined) current.setAddressDraft(id, text);
+    const current = get();
+    if (current.status !== "ready" || !sameDraftLocation(source, current)) return;
+    if (mayAdoptIncomingDraft(current, id)) current.setAddressDraft(id, text);
   }
 }

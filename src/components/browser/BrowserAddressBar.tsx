@@ -1,3 +1,4 @@
+import { draftLocation, sameDraftLocation } from "../../lib/browser/addressHandoffOwnership";
 import { scheduleBlankTabFocus } from "./blankTabFocus";
 import { BrowserSiteInfo } from "./BrowserSiteInfo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -61,6 +62,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
   const tabId = tab.id;
   const displayValue = tab.pendingUrl ?? tab.committedUrl ?? "";
   const storedDraft = useBrowserStore((s) => s.addressDrafts[tabId]);
+  const ownerAtRender = draftLocation(useBrowserStore.getState());
   const inputRef = useRef<HTMLInputElement>(null);
   const composingRef = useRef(false);
   const leaseId = useBrowserStore((s) => s.leaseId);
@@ -360,7 +362,14 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
           if (focused) {
             const value = draft;
             const dirty = !!value.trim() && value !== displayValue;
-            useBrowserStore.getState().setAddressDraft(tabId, dirty ? value : null);
+            const live = useBrowserStore.getState();
+            const latest = live.addressDrafts[tabId];
+            // The native return may have written a newer draft before React
+            // renders it. A focus change is not a user edit or ownership claim.
+            if (sameDraftLocation(ownerAtRender, live) && latest === storedDraft
+              && (dirty || latest === value) && (dirty ? value : undefined) !== latest) {
+              live.setAddressDraft(tabId, dirty ? value : null);
+            }
           }
           setFocused(false);
           setError(null);

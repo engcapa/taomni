@@ -38,6 +38,7 @@ import {
   type BrowserProjection,
 } from "../lib/browser/browserChangeReducer";
 import { addressHandoffId, mountHandoffInbox, receiveAddressDrafts } from "../lib/browser/addressDrafts";
+import { carryUneditedDraftMarks } from "../lib/browser/addressHandoffOwnership";
 import { currentBrowserWindowLabelSync } from "../lib/browser/browserWindow";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../lib/settingsNavigation";
 import {
@@ -656,6 +657,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       const next = { ...state.addressDrafts };
       if (value === null) delete next[tabId];
       else next[tabId] = value;
+      carryUneditedDraftMarks(state.addressDrafts, next, tabId);
       return { addressDrafts: next };
     });
   },
