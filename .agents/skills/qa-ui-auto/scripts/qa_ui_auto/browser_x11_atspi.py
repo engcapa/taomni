@@ -30,7 +30,46 @@ def controlled_link_rule(a, anchor):
                            [a.Role.LINK], mode, [], mode, False)
 
 
-def observe(a, pid, title, bounds, anchor, *, detail=None):
+def original_hit_document(a, window, bounds, scope):
+    """Read the same point once per ancestor, not another window or nearby pixels."""
+    if not isinstance(scope, list) or len(scope) != 6 or any(type(n) is not int for n in scope):
+        return "unusable", None
+    slot, (x, y) = scope[:4], scope[4:]
+    if (not contains(slot, x, y) or not contains(bounds, slot[0], slot[1])
+            or not contains(bounds, slot[0]+slot[2]-1, slot[1]+slot[3]-1)
+            or not contains(rect(window, a), x, y)):
+        return "unusable", None
+    current = window
+    for _ in range(32):
+        below = a.Component.get_accessible_at_point(current, x, y, a.CoordType.SCREEN)
+        if below is None or below == current:
+            return "absent", None
+        parent = below
+        within_current = False
+        docs = []
+        for _ in range(33):
+            if parent is None:
+                break
+            within_current |= parent == current
+            if parent == window:
+                break
+            if parent.get_role() == a.Role.DOCUMENT_WEB:
+                docs.append(parent)
+            parent = parent.get_parent()
+        if parent != window or not within_current or len(docs) > 1:
+            return "unusable", None
+        if docs:
+            doc = docs[0]
+            # The shell's full-window document and a nested/different web area
+            # are not the original, independently measured native content slot.
+            if (list(rect(doc, a)) != slot or not doc.get_state_set().contains(a.StateType.SHOWING)):
+                return "absent", None
+            return "owned", doc
+        current = below
+    return "unusable", None
+
+
+def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None):
     def absent(stage, state="not-exposed"):
         if detail is not None:
             detail["stage"]=stage
@@ -78,6 +117,7 @@ def observe(a, pid, title, bounds, anchor, *, detail=None):
     queue = deque([(window, 0)])
     found = []
     remaining, documents, collections, missing = 2048, 0, 0, False
+    point_document = None
     while queue:
         node, depth = queue.popleft()
         remaining -= 1
@@ -120,6 +160,12 @@ def observe(a, pid, title, bounds, anchor, *, detail=None):
                             return {"state": "ambiguous"}
         if role != a.Role.LINK:
             queue.extend((child, depth+1) for child in children(node))
+        if not queue and not documents and hit_scope is not None and point_document is None:
+            stage, point_document = original_hit_document(a, window, bounds, hit_scope)
+            if stage == "unusable":
+                return {"state": "unusable"}
+            if point_document is not None:
+                queue.append((point_document, 1))
     if found and missing:
         return {"state": "unusable"}
     if not found:
@@ -135,6 +181,11 @@ def observe(a, pid, title, bounds, anchor, *, detail=None):
         return {"state": "unusable"}
     r = rect(node, a)
     x, y = r[0]+r[2]//2, r[1]+r[3]//2
+    if point_document is not None:
+        if not contains(hit_scope[:4], x, y):
+            return {"state": "unusable"}
+        if detail is not None:
+            detail["point_document"] = True
     if not contains(r, x, y) or not contains(bounds, x, y) or not contains(rect(window, a), x, y):
         return {"state": "unusable"}
     hit = window
@@ -167,7 +218,9 @@ def observe_publication(a, data, advance, *, now=time.monotonic):
     seen_documents=[]
     for n in range(1,5):
         detail={}
-        result=observe(a,data["pid"],data["title"],data["bounds"],data["anchor"],detail=detail)
+        # Give the original enumerable document every earlier chance to publish.
+        scope = data.get("originalSlotPoint") if n == 4 and first == "web-document-absent" else None
+        result=observe(a,data["pid"],data["title"],data["bounds"],data["anchor"],detail=detail,hit_scope=scope)
         state=result["state"]
         window=detail.get("window")
         docs=detail.get("documents",[])
@@ -184,6 +237,8 @@ def observe_publication(a, data, advance, *, now=time.monotonic):
             first=stage
         left=end-now()
         if state!="not-exposed" or stage not in _PENDING_ORIGINAL or n==4 or left<=0:
+            if state == "exact" and detail.get("point_document"):
+                result = {**result, "originalSlotDocument": True}
             return {**result,"publication":{"first":first,"last":stage,"reads":n}}
         advance(min(.10,left))
 

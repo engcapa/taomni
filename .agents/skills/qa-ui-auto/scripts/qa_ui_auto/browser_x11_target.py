@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 import subprocess
 
@@ -15,11 +16,33 @@ def _unique_fields(pairs):
     return value
 
 
-def lookup(pid, title, geometry, anchor, *, audit=None):
+def original_slot_point(anchor, geometry, viewport, slot, x, y):
+    # Limit this second source of document identity to the original controlled
+    # public/changed/slow download and same-window links under investigation.
+    if anchor not in {"671-03", "671-09", "671-11", "671-19"}:
+        return None
+    dims = [viewport.get("width"), viewport.get("height")]
+    values = [slot.get(k) for k in ("x", "y", "width", "height")]
+    if any(type(v) not in (int, float) or not math.isfinite(v) for v in dims + values):
+        return None
+    vw, vh = dims
+    left, top, width, height = values
+    if not (vw > 0 and vh > 0 and width > 0 and height > 0 and left >= 0 and top >= 0
+            and left+width <= vw and top+height <= vh):
+        return None
+    sx, sy = geometry["width"]/vw, geometry["height"]/vh
+    l, t = round(left*sx), round(top*sy)
+    return [geometry["x"]+l, geometry["y"]+t, round((left+width)*sx)-l,
+            round((top+height)*sy)-t, x, y]
+
+
+def lookup(pid, title, geometry, anchor, *, audit=None, slot_point=None):
     if anchor is None:
         return "not-applicable", None
     data = {"pid": pid, "title": title, "anchor": anchor,
             "bounds": [geometry[k] for k in ("x", "y", "width", "height")]}
+    if slot_point is not None:
+        data["originalSlotPoint"] = slot_point
     try:
         out = subprocess.run(["/usr/bin/python3", "-I", str(Path(__file__).with_name("browser_x11_atspi.py"))],
                              input=json.dumps(data).encode("ascii"), stdout=subprocess.PIPE,
@@ -60,6 +83,11 @@ def lookup(pid, title, geometry, anchor, *, audit=None):
                 or (publication["reads"]>1 and publication["first"] not in
                     {"web-document-absent","collection-unpublished","partial-collection","fixed-link-absent"})):
             raise StepError("browser_site_click: invalid bounded X11 publication observation")
+    via_slot = "originalSlotDocument" in reply
+    if via_slot:
+        if (reply.pop("originalSlotDocument") is not True or state != "exact" or slot_point is None
+                or publication != {"first":"web-document-absent","last":"exact","reads":4}):
+            raise StepError("browser_site_click: invalid original slot document observation")
     if state in {"not-exposed", "no-provider"} and set(reply) == {"state"}:
         if publication is not None and audit is not None:
             audit["native_anchor_publication"]=publication
@@ -70,6 +98,12 @@ def lookup(pid, title, geometry, anchor, *, audit=None):
     left, top, width, height = data["bounds"]
     if not (left <= x < left+width and top <= y < top+height):
         raise StepError("browser_site_click: observed X11 anchor escaped its window")
+    if via_slot:
+        left, top, width, height = slot_point[:4]
+        if not (left <= x < left+width and top <= y < top+height):
+            raise StepError("browser_site_click: observed X11 anchor escaped its document slot")
+        if audit is not None:
+            audit["native_anchor_original_slot_document"] = True
     if publication is not None and audit is not None:
         audit["native_anchor_publication"]=publication
     return state, (x, y)

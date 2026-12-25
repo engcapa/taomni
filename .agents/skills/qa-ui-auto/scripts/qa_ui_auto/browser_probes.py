@@ -546,10 +546,13 @@ def _native_click(ctx: Any, args: dict) -> str:
         if active.returncode or _wid_number(active.stdout) != _wid_number(window_id):
             raise StepError(f"browser_site_click: owned window did not become active (observed {active.stdout.strip()!r}, expected {window_id!r})")
         _require_same_client(geometry, _window_geometry(window_id))
-        from .browser_x11_target import confirm, lookup
+        from .browser_x11_target import confirm, lookup, original_slot_point
         from .fixtures.browser_pages import native_anchor_id
         anchor = native_anchor_id(page, target_name)
-        observed = lookup(pid, title, geometry, anchor, audit=receipt)
+        scope = original_slot_point(anchor, geometry, viewport, slot, root_x, root_y)
+        if scope is not None and not isinstance(state.get("tabId"), str):
+            raise StepError("browser_site_click: original active tab unavailable")
+        observed = lookup(pid, title, geometry, anchor, audit=receipt, slot_point=scope)
         receipt["native_anchor_observation"] = observed[0]
         if observed[1] is not None:
             root_x, root_y = observed[1]
@@ -573,7 +576,7 @@ def _native_click(ctx: Any, args: dict) -> str:
             raise StepError(f"browser_site_click: physical pointer at {actual}, expected {(root_x, root_y)}")
         receipt["pointer_location"] = {"x": actual[0], "y": actual[1]}
         if observed[0] == "exact":
-            confirm(observed, lookup(pid, title, geometry, anchor))
+            confirm(observed, lookup(pid, title, geometry, anchor, slot_point=scope))
         current = ctx.session.execute("return (" + NATIVE_PAGE_STATE_JS.strip() + ");")
         if not isinstance(current, dict):
             raise StepError("browser_site_click: original X11 document observations unavailable")
@@ -581,6 +584,8 @@ def _native_click(ctx: Any, args: dict) -> str:
         active = _xdotool("getactivewindow")
         if (active.returncode or _wid_number(active.stdout) != _wid_number(window_id)
                 or address.path != page or f"{address.scheme}://{address.netloc}" != origin
+                or (scope is not None and (not state["tabId"] or current.get("tabId") != state["tabId"]
+                    or current.get("slot") != slot or current.get("viewport") != viewport))
                 or current.get("phase") != "ready" or current.get("status") not in (None, "ready")):
             raise StepError("browser_site_click: original X11 window or controlled document changed")
         if _owned_window(ctx.session.application, title) != (window_id, pid):
