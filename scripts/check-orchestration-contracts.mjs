@@ -60,6 +60,7 @@ for (const cmd of new Set(cliCmdMatches)) {
 const dispatchSources = [
   read("src-tauri/src/orchestration/dispatch_cmd.rs"),
   read("src-tauri/src/orchestration/dispatch_ext.rs"),
+  read("src-tauri/src/orchestration/p3_dispatch.rs"),
   read("src-tauri/src/orchestration/service.rs"),
 ].join("\n");
 const implemented = new Set();

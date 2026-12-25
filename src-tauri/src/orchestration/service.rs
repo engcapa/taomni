@@ -243,13 +243,19 @@ impl OrchestrationService {
                     [],
                 )
                 .map_err(|e| super::scheduler::store_err("expire approvals on vault lock", e))?;
+            let frozen_ssh = store.freeze_running_ssh_executions_on_vault_lock(now);
             store
                 .append_event(
                     None,
                     "vault",
                     new_epoch as i64,
                     "vault.locked",
-                    &json!({ "vaultEpoch": new_epoch, "expiredApprovals": count, "revokedLeases": revoked_leases }),
+                    &json!({
+                        "vaultEpoch": new_epoch,
+                        "expiredApprovals": count,
+                        "revokedLeases": revoked_leases,
+                        "frozenSshExecutions": frozen_ssh
+                    }),
                     now,
                 )
                 .map_err(|e| super::scheduler::store_msg_err(&e))?;
@@ -525,6 +531,19 @@ impl OrchestrationService {
         #[cfg(not(target_os = "linux"))]
         let pin = None;
         let now = now_ms();
+        if matches!(
+            request.command.as_str(),
+            "ssh.exec_start" | "ssh.exec_reconcile"
+        ) {
+            return match super::p3_dispatch::execute_ssh_verified_service(
+                self, principal, &request, now,
+            ) {
+                Ok((seq, result, next)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, next)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
         // R3-15: Persist validated pricing route before remote fetch & keep network I/O outside SQLite lock!
         if request.command == "usage.pricing_refresh" {
             if self.is_vault_locked() {

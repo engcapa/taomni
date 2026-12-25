@@ -443,10 +443,6 @@ pub(super) fn dispatch_extended_command(
                 "domain-probe".into(),
             ))
         }
-        _ => Err(OrchestrationError::new(
-            ErrorCode::ToolUnavailable,
-            false,
-            "orch.error.unknownCommand",
-        )),
+        _ => super::p3_dispatch::dispatch_p3_command(store, principal, req, now),
     }
 }

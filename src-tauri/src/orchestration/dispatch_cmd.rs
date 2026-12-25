@@ -21,7 +21,8 @@ pub(super) fn is_read_only_command(cmd: &str) -> bool {
             | "usage.summary"
             | "budget.status"
             | "domain.probe"
-            | "p3.settings_get"
+            | "remote.settings_get"
+            | "mcp.grant_list"
     )
 }
 
@@ -53,7 +54,7 @@ pub(super) fn dispatch_command(
         && mutating
         && !matches!(
             req.command.as_str(),
-            "worker.stop" | "worker.abandon" | "run.archive"
+            "worker.stop" | "worker.abandon" | "run.archive" | "mcp.grant_revoke"
         )
     {
         return Err(OrchestrationError::new(

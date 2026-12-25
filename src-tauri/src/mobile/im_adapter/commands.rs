@@ -4,9 +4,9 @@ use serde_json::Value;
 const PREFIX: &str = "/taomni";
 const MIN_SHORT_ID: usize = 4;
 const CANDIDATES: usize = 5;
-const ACTIONS: [&str; 20] = [
+const ACTIONS: [&str; 21] = [
     "help", "list", "term", "show", "file", "input", "key", "saved", "open", "new", "send", "stop",
-    "approve", "reject", "screen", "windows", "wininput", "winsend", "winkey", "browser",
+    "approve", "reject", "screen", "windows", "wininput", "winsend", "winkey", "browser", "fleet",
 ];
 const ALIASES: [(&str, &str); 35] = [
     ("帮助", "help"),

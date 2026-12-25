@@ -50,6 +50,15 @@ mod local;
 pub mod mailbox;
 #[cfg(all(test, target_os = "linux"))]
 mod p0a_tests;
+mod p3_dispatch;
+pub mod p3_external_mcp;
+pub mod p3_im_bridge;
+#[cfg(test)]
+mod p3_mcp_tests;
+pub mod p3_settings;
+pub mod p3_ssh_env;
+#[cfg(test)]
+mod p3_tests;
 mod plans;
 pub mod plugin_bridge;
 pub mod policy;
