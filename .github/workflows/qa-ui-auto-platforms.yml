@@ -12,7 +12,7 @@ on:
         description: Commit/ref to test (empty = workflow ref)
         type: string
       base:
-        description: Explicit base commit/ref for impacted scope
+        description: "Impacted base ref; on an exact manual selected run, optional qa-retry-pairs-v1: JSON for per-platform case IDs"
         type: string
       platforms:
         description: Comma-separated linux,windows,macos
@@ -421,6 +421,7 @@ jobs:
       - name: Plan exact cases and dependencies
         id: plan
         env:
+          QA_EXACT_CASES: ${{ inputs.exact_cases }}
           QA_SCOPE: ${{ inputs.scope || github.event_name == 'pull_request' && 'selected' || github.event_name == 'schedule' && 'all' || 'smoke' }}
           QA_BASE: ${{ inputs.base }}
           QA_PLATFORMS: ${{ inputs.platforms }}

@@ -30,6 +30,23 @@ class ReportTests(unittest.TestCase):
             root=Path(d); manifest,_=self.example(root)
             self.assertTrue(aggregate(manifest,root)['passed'])
 
+    def test_green_paired_report_preserves_scope_without_importing_an_unexecuted_prior_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            manifest, run = self.example(root)
+            scope = {"kind":"explicit-platform-case-pairs", "requested":{"linux/browser":["TC-X"]},
+                     "prerequisite_only":{}, "scope_only":True}
+            manifest["paired_selection"] = scope
+            outcome_path = run.parent / "ci-outcome.json"
+            outcome = json.loads(outcome_path.read_text())
+            outcome["selection_sha256"] = selection_digest(manifest)
+            write_json(outcome_path, outcome)
+            result = aggregate(manifest, root)
+            self.assertTrue(result["passed"])
+            self.assertEqual(result["paired_selection"], scope)
+            self.assertEqual([g["selected"] for g in result["groups"]], [1])
+            self.assertEqual(result["not_applicable"], [])
+
     def test_matching_source_without_a_profile_receipt_cannot_certify_the_profile(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
