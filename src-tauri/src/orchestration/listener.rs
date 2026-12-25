@@ -162,15 +162,16 @@ fn handle_stream(
     };
     let proof = &frame["proof"];
     let req = &frame["request"];
+    let hs_gen = &frame["handshake"]["generation"];
     let valid = proof["requestId"] == req["requestId"]
-        && proof["generation"] == service.generation()
+        && proof["generation"] == *hs_gen
         && proof["command"] == req["command"]
         && proof["argsHash"] == hex::encode(Sha256::digest(req["params"].to_string().as_bytes()));
     let response = if valid {
         handle_ipc_envelope(service, leases, &frame, "cli")
     } else {
         OrchestrationResponse::failure(
-            "unknown",
+            req["requestId"].as_str().unwrap_or("unknown"),
             OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidEnvelope"),
             None,
         )

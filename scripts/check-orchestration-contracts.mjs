@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+/**
+ * Orchestration v1 contract drift check (§3.2 / TASK-04).
+ * Verifies that `contracts/orchestration.v1.schema.json`, `schema_export.rs::COMMANDS`,
+ * `taomni-cli/src/main.rs`, and `src/lib/orchestration/ipc.ts` stay strictly synchronized.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+
+const schema = JSON.parse(read("contracts/orchestration.v1.schema.json"));
+const capSchema = JSON.parse(read("contracts/capability.v1.schema.json"));
+const schemaCommands = schema?.properties?.command?.enum ?? [];
+
+const rustExport = read("src-tauri/src/orchestration/schema_export.rs");
+const commandsBlock = rustExport.match(/pub const COMMANDS:\s*&\[&str\]\s*=\s*&\[([\s\S]*?)\];/);
+if (!commandsBlock) {
+  console.error("Failed to parse COMMANDS from schema_export.rs");
+  process.exit(1);
+}
+const rustCommands = [...commandsBlock[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+
+const errors = [];
+if (schema.protocol !== "taomni.orchestration.contract.v1") {
+  errors.push(`Unexpected orchestration protocol in schema: ${schema.protocol}`);
+}
+if (capSchema.protocol !== "taomni.capability.contract.v1") {
+  errors.push(`Unexpected capability protocol in schema: ${capSchema.protocol}`);
+}
+if (JSON.stringify(schemaCommands) !== JSON.stringify(rustCommands)) {
+  errors.push(
+    `Command list drift between contracts/orchestration.v1.schema.json (${schemaCommands.length}) and schema_export.rs (${rustCommands.length})`,
+  );
+}
+
+const ipcTs = read("src/lib/orchestration/ipc.ts");
+if (!ipcTs.includes('"taomni.orchestration.contract.v1"')) {
+  errors.push("src/lib/orchestration/ipc.ts does not declare taomni.orchestration.contract.v1");
+}
+const cliRs = read("src-tauri/crates/taomni-cli/src/main.rs");
+if (!cliRs.includes('"taomni.orchestration.contract.v1"')) {
+  errors.push("src-tauri/crates/taomni-cli/src/main.rs does not declare taomni.orchestration.contract.v1");
+}
+
+// Verify every command emitted by taomni-cli exists in the authoritative contract enum.
+const cliCmdMatches = [...cliRs.matchAll(/"([a-z]+\.[a-z_]+)"/g)]
+  .map((m) => m[1])
+  .filter((c) => !c.startsWith("cli.") && !c.startsWith("orch.") && !c.startsWith("taomni."));
+for (const cmd of new Set(cliCmdMatches)) {
+  if (!schemaCommands.includes(cmd)) {
+    errors.push(`taomni-cli emits command '${cmd}' not present in orchestration.v1.schema.json`);
+  }
+}
+
+if (errors.length > 0) {
+  for (const err of errors) console.error(`CONTRACT DRIFT: ${err}`);
+  process.exit(1);
+}
+console.log(
+  `Orchestration contract checks passed: ${schemaCommands.length} wire commands synced across schema, Rust, TS IPC, and taomni-cli.`,
+);

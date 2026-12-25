@@ -157,6 +157,18 @@ impl ProxyLeaseRegistry {
         })
     }
 
+    pub fn revoke_all(&self) -> usize {
+        let mut guard = self.leases.lock().expect("lease registry poisoned");
+        let mut count = 0;
+        for lease in guard.values_mut() {
+            if !lease.revoked {
+                lease.revoked = true;
+                count += 1;
+            }
+        }
+        count
+    }
+
     pub fn revoke_for_dispatch(&self, dispatch_id: &str) -> usize {
         let mut guard = self.leases.lock().expect("lease registry poisoned");
         let mut count = 0;

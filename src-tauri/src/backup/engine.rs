@@ -287,6 +287,22 @@ fn create_backup_locked(
         });
     }
 
+    // 2b. orchestration.db — consistent SQLite online backup (§11.3 / TASK-11).
+    // Runtime discovery files, writer locks, and active leases are never backed up.
+    context.check()?;
+    if flags.sessions && state.core.orchestration.service().data_dir().is_some() {
+        let snap_dest = temp_staging_dir.join("orchestration.db");
+        state
+            .core
+            .orchestration
+            .service()
+            .with_store(|store| store.backup_to_path(&snap_dest))?;
+        staged_files.push(StagedFile {
+            archive_path: "databases/orchestration.db".into(),
+            disk_path: snap_dest,
+        });
+    }
+
     // 4. Config files
     context.check()?;
     if flags.configs {

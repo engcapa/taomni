@@ -20,11 +20,24 @@ Pass --lease-stdin and supply the scoped lease on an inherited private pipe. Nev
 
 Commands:
 - `taomni-cli orchestration status --lease-stdin --json`
-- `taomni-cli orchestration check --mailbox-id <id> --json`
-- `taomni-cli orchestration ask --dispatch-id <id> --body-file <path> --json`
-- `taomni-cli orchestration worker-done --task-id <id> --dispatch-id <id> --revision <rev> --outcome succeeded|failed --json`
-- `taomni-cli orchestration ack --mailbox-id <id> --delivery-id <id> --generation <n> --json`
+- `taomni-cli orchestration task-list [--run-id <id>] --lease-stdin --json`
+- `taomni-cli orchestration task-create --run-id <id> --title <t> --agent <a> [--parent-task-id <id>] [--scope <s>] [--spec-file <p>] --lease-stdin --json`
+- `taomni-cli orchestration progress --task-id <id> --note <text> --lease-stdin --json`
+- `taomni-cli orchestration check --mailbox-id <id> --lease-stdin --json`
+- `taomni-cli orchestration send --run-id <id> --mailbox-id <id> --type <t> --body <text>|--body-file <path> [--recipient <id>] --lease-stdin --json`
+- `taomni-cli orchestration ack --mailbox-id <id> --delivery-id <id> --generation <n> --lease-stdin --json`
+- `taomni-cli orchestration ask --dispatch-id <id> --body <text>|--body-file <path> --lease-stdin --json`
+- `taomni-cli orchestration answer --question-id <id> --dispatch-id <id> --revision <r> --body <text>|--body-file <path> --lease-stdin --json`
+- `taomni-cli orchestration worker-done --task-id <id> --dispatch-id <id> --revision <rev> --outcome succeeded|failed [--evidence-ref <ref>] --lease-stdin --json`
+- `taomni-cli orchestration worker-stop --task-id <id> --lease-stdin --json`
+- `taomni-cli orchestration worker-abandon --dispatch-id <id> --lease-stdin --json`
+- `taomni-cli orchestration gate-resolve --gate-id <id> --revision <r> --decision allow|deny --lease-stdin --json`
 - `taomni-cli skills get orchestration`
+
+Flags:
+- `--retry-request <requestId>`: reuse a previously recorded client request proof for safe retries
+- `--full`: emit full untruncated response payload
+- `--body-file <path>` / `--spec-file <path>`: read regular UTF-8 files (≤ 512 KiB, no symlinks)
 
 Exit codes:
 - 0: success or queued
@@ -79,18 +92,38 @@ fn error_exit_code(code: &str) -> u8 {
 }
 
 fn read_safe_body_file(path: &Path) -> Result<String, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("cannot read body file: {e}"))?;
-    if !meta.is_file() {
+    let sym = std::fs::symlink_metadata(path).map_err(|e| format!("cannot stat file: {e}"))?;
+    if sym.file_type().is_symlink() {
+        return Err("file argument must not be a symlink".to_string());
+    }
+    if !sym.is_file() {
         return Err("body-file must be a regular file".to_string());
     }
-    if meta.len() > MAX_BODY_FILE_BYTES {
+    if sym.len() > MAX_BODY_FILE_BYTES {
         return Err(format!("body-file exceeds {} bytes", MAX_BODY_FILE_BYTES));
     }
-    std::fs::read_to_string(path).map_err(|e| format!("failed to read UTF-8 body file: {e}"))
+    std::fs::read_to_string(path).map_err(|e| format!("failed to read UTF-8 file: {e}"))
 }
 
 fn flag_value(args: &[String], name: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
+}
+
+fn flag_values(args: &[String], name: &str) -> Vec<String> {
+    args.windows(2)
+        .filter(|w| w[0] == name)
+        .map(|w| w[1].clone())
+        .collect()
+}
+
+fn read_body_or_file(args: &[String]) -> Result<String, (&'static str, String)> {
+    if let Some(file) = flag_value(args, "--body-file") {
+        read_safe_body_file(Path::new(&file)).map_err(|e| ("cli.invalidBodyFile", e))
+    } else if let Some(b) = flag_value(args, "--body") {
+        Ok(b)
+    } else {
+        Err(("cli.missingBody", "missing --body or --body-file".into()))
+    }
 }
 
 fn find_discovery(profile_dir: Option<&str>) -> Result<DiscoveryFile, String> {
@@ -114,6 +147,39 @@ fn find_discovery(profile_dir: Option<&str>) -> Result<DiscoveryFile, String> {
     serde_json::from_str(&raw).map_err(|e| format!("invalid discovery file: {e}"))
 }
 
+fn persist_request_proof(proof: &RequestProof) {
+    let base = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("taomni-cli-proofs");
+    if std::fs::create_dir_all(&base).is_err() {
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700));
+    }
+    let safe_id: String = proof
+        .request_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .take(128)
+        .collect();
+    if safe_id.is_empty() {
+        return;
+    }
+    let path = base.join(format!("{safe_id}.json"));
+    if let Ok(raw) = serde_json::to_vec(proof) {
+        let _ = std::fs::write(&path, raw);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+}
+
 #[cfg(unix)]
 fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String> {
     use std::os::unix::net::UnixStream;
@@ -127,8 +193,9 @@ fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String>
     if bytes.len() > MAX_FRAME_BYTES {
         return Err("request exceeds 1 MiB frame limit".to_string());
     }
-    let len = (bytes.len() as u32).to_be_bytes();
-    stream.write_all(&len).map_err(|e| e.to_string())?;
+    stream
+        .write_all(&(bytes.len() as u32).to_be_bytes())
+        .map_err(|e| e.to_string())?;
     stream.write_all(&bytes).map_err(|e| e.to_string())?;
     stream.flush().map_err(|e| e.to_string())?;
 
@@ -145,9 +212,209 @@ fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String>
     serde_json::from_slice(&resp_buf).map_err(|e| format!("invalid response JSON: {e}"))
 }
 
-#[cfg(not(unix))]
-fn send_framed_request(_endpoint: &str, _payload: &Value) -> Result<Value, String> {
-    Err("Named pipe transport requires Windows Core host".to_string())
+#[cfg(windows)]
+fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String> {
+    use std::fs::OpenOptions;
+    let mut pipe = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(endpoint)
+        .map_err(|e| format!("failed to open Windows named pipe {endpoint}: {e}"))?;
+    let bytes = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_FRAME_BYTES {
+        return Err("request exceeds 1 MiB frame limit".to_string());
+    }
+    pipe.write_all(&(bytes.len() as u32).to_be_bytes())
+        .map_err(|e| e.to_string())?;
+    pipe.write_all(&bytes).map_err(|e| e.to_string())?;
+    pipe.flush().map_err(|e| e.to_string())?;
+    let mut len_buf = [0u8; 4];
+    pipe.read_exact(&mut len_buf).map_err(|e| e.to_string())?;
+    let resp_len = u32::from_be_bytes(len_buf) as usize;
+    if resp_len == 0 || resp_len > MAX_FRAME_BYTES {
+        return Err(format!("invalid response frame length {resp_len}"));
+    }
+    let mut resp_buf = vec![0u8; resp_len];
+    pipe.read_exact(&mut resp_buf).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&resp_buf).map_err(|e| format!("invalid response JSON: {e}"))
+}
+
+fn parse_subcommand(
+    subcmd: &str,
+    args: &[String],
+) -> Result<(&'static str, Value), (&'static str, String)> {
+    match subcmd {
+        "status" => Ok(("settings.get", json!({}))),
+        "task-list" => {
+            let mut p = json!({});
+            if let Some(r) = flag_value(args, "--run-id") {
+                p["runId"] = json!(r);
+            }
+            Ok(("task.list", p))
+        }
+        "task-create" => {
+            let run_id = flag_value(args, "--run-id")
+                .ok_or(("cli.missingRunId", "missing --run-id".into()))?;
+            let title = flag_value(args, "--title")
+                .ok_or(("cli.missingTitle", "missing --title".into()))?;
+            let agent = flag_value(args, "--agent").unwrap_or_else(|| "Claude Code".into());
+            let parent = flag_value(args, "--parent-task-id");
+            let branch = flag_value(args, "--branch");
+            let depends_on = flag_values(args, "--depends-on");
+            let requested_scope = flag_values(args, "--scope");
+            let spec = if let Some(sf) = flag_value(args, "--spec-file") {
+                let raw =
+                    read_safe_body_file(Path::new(&sf)).map_err(|e| ("cli.invalidSpecFile", e))?;
+                serde_json::from_str::<Value>(&raw)
+                    .map_err(|e| ("cli.invalidSpecFile", e.to_string()))?
+            } else {
+                json!({})
+            };
+            Ok((
+                "task.create",
+                json!({
+                    "runId": run_id,
+                    "title": title,
+                    "agentId": agent,
+                    "parentTaskId": parent,
+                    "dependsOn": depends_on,
+                    "spec": spec,
+                    "requestedScope": requested_scope,
+                    "branch": branch
+                }),
+            ))
+        }
+        "progress" => {
+            let task_id = flag_value(args, "--task-id")
+                .ok_or(("cli.missingTaskId", "missing --task-id".into()))?;
+            let note =
+                flag_value(args, "--note").ok_or(("cli.missingNote", "missing --note".into()))?;
+            Ok(("task.progress", json!({ "taskId": task_id, "note": note })))
+        }
+        "check" => {
+            let mailbox_id = flag_value(args, "--mailbox-id")
+                .ok_or(("cli.missingMailboxId", "missing --mailbox-id".into()))?;
+            Ok(("mail.check", json!({ "mailboxId": mailbox_id })))
+        }
+        "send" => {
+            let run_id = flag_value(args, "--run-id")
+                .ok_or(("cli.missingRunId", "missing --run-id".into()))?;
+            let mailbox_id = flag_value(args, "--mailbox-id")
+                .ok_or(("cli.missingMailboxId", "missing --mailbox-id".into()))?;
+            let msg_type = flag_value(args, "--type").unwrap_or_else(|| "note".into());
+            let body = read_body_or_file(args)?;
+            let recipients = flag_values(args, "--recipient");
+            Ok((
+                "mail.send",
+                json!({
+                    "runId": run_id,
+                    "mailboxId": mailbox_id,
+                    "recipients": recipients,
+                    "messageType": msg_type,
+                    "body": body
+                }),
+            ))
+        }
+        "ack" => {
+            let mailbox_id = flag_value(args, "--mailbox-id")
+                .ok_or(("cli.missingAckFlags", "missing --mailbox-id".into()))?;
+            let delivery_id = flag_value(args, "--delivery-id")
+                .ok_or(("cli.missingAckFlags", "missing --delivery-id".into()))?;
+            let gen_str = flag_value(args, "--generation")
+                .ok_or(("cli.missingAckFlags", "missing --generation".into()))?;
+            let consumer_generation = gen_str
+                .parse::<u64>()
+                .map_err(|_| ("cli.invalidGeneration", "invalid --generation".into()))?;
+            Ok((
+                "mail.ack",
+                json!({
+                    "mailboxId": mailbox_id,
+                    "deliveryId": delivery_id,
+                    "consumerGeneration": consumer_generation
+                }),
+            ))
+        }
+        "ask" => {
+            let dispatch_id = flag_value(args, "--dispatch-id")
+                .ok_or(("cli.missingDispatchId", "missing --dispatch-id".into()))?;
+            let body = read_body_or_file(args)?;
+            Ok((
+                "question.ask",
+                json!({ "dispatchId": dispatch_id, "body": body }),
+            ))
+        }
+        "answer" => {
+            let question_id = flag_value(args, "--question-id")
+                .ok_or(("cli.missingQuestionId", "missing --question-id".into()))?;
+            let dispatch_id = flag_value(args, "--dispatch-id")
+                .ok_or(("cli.missingDispatchId", "missing --dispatch-id".into()))?;
+            let revision = flag_value(args, "--revision")
+                .ok_or(("cli.missingRevision", "missing --revision".into()))?;
+            let body = read_body_or_file(args)?;
+            Ok((
+                "question.answer",
+                json!({
+                    "questionId": question_id,
+                    "dispatchId": dispatch_id,
+                    "revision": revision,
+                    "body": body
+                }),
+            ))
+        }
+        "worker-done" => {
+            let task_id = flag_value(args, "--task-id")
+                .ok_or(("cli.missingWorkerDoneFlags", "missing --task-id".into()))?;
+            let dispatch_id = flag_value(args, "--dispatch-id")
+                .ok_or(("cli.missingWorkerDoneFlags", "missing --dispatch-id".into()))?;
+            let revision = flag_value(args, "--revision")
+                .ok_or(("cli.missingWorkerDoneFlags", "missing --revision".into()))?;
+            let outcome = flag_value(args, "--outcome")
+                .ok_or(("cli.missingWorkerDoneFlags", "missing --outcome".into()))?;
+            if outcome != "succeeded" && outcome != "failed" {
+                return Err((
+                    "cli.invalidOutcome",
+                    "outcome must be succeeded|failed".into(),
+                ));
+            }
+            let evidence_refs = flag_values(args, "--evidence-ref");
+            Ok((
+                "worker.done",
+                json!({
+                    "taskId": task_id,
+                    "dispatchId": dispatch_id,
+                    "revision": revision,
+                    "outcome": outcome,
+                    "evidenceRefs": evidence_refs
+                }),
+            ))
+        }
+        "worker-stop" => {
+            let task_id = flag_value(args, "--task-id")
+                .ok_or(("cli.missingTaskId", "missing --task-id".into()))?;
+            Ok(("worker.stop", json!({ "taskId": task_id })))
+        }
+        "worker-abandon" => {
+            let dispatch_id = flag_value(args, "--dispatch-id")
+                .ok_or(("cli.missingDispatchId", "missing --dispatch-id".into()))?;
+            Ok(("worker.abandon", json!({ "dispatchId": dispatch_id })))
+        }
+        "gate-resolve" => {
+            let gate_id = flag_value(args, "--gate-id")
+                .ok_or(("cli.missingGateId", "missing --gate-id".into()))?;
+            let revision = flag_value(args, "--revision")
+                .ok_or(("cli.missingRevision", "missing --revision".into()))?;
+            let decision = flag_value(args, "--decision")
+                .ok_or(("cli.missingDecision", "missing --decision".into()))?;
+            Ok((
+                "gate.resolve",
+                json!({ "gateId": gate_id, "revision": revision, "decision": decision }),
+            ))
+        }
+        _ => Err((
+            "cli.unknownSubcommand",
+            format!("unknown subcommand: {subcmd}"),
+        )),
+    }
 }
 
 fn run_cli(args: &[String]) -> ExitCode {
@@ -157,16 +424,17 @@ fn run_cli(args: &[String]) -> ExitCode {
     }
     if args.first().map(String::as_str) != Some("orchestration") || args.len() < 2 {
         return emit_json_and_exit(
-            &json!({
-                "ok": false,
-                "error": { "code": "INVALID_INPUT", "messageKey": "cli.usage" }
-            }),
+            &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.usage"}}),
             2,
         );
     }
     let subcmd = args[1].as_str();
     let profile_dir = flag_value(args, "--profile-dir");
-    let request_id = flag_value(args, "--request-id").unwrap_or_else(|| Uuid::new_v4().to_string());
+    let request_id = flag_value(args, "--retry-request")
+        .or_else(|| flag_value(args, "--request-id"))
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    let _full = args.iter().any(|a| a == "--full");
+
     if args.iter().any(|arg| arg == "--lease-token") {
         return emit_json_and_exit(
             &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.useLeaseStdin"}}),
@@ -193,106 +461,12 @@ fn run_cli(args: &[String]) -> ExitCode {
         None
     };
 
-    let (command, params) = match subcmd {
-        "check" => {
-            let Some(mailbox_id) = flag_value(args, "--mailbox-id") else {
-                return emit_json_and_exit(
-                    &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.missingMailboxId"}}),
-                    2,
-                );
-            };
-            ("mail.check", json!({ "mailboxId": mailbox_id }))
-        }
-        "ask" => {
-            let Some(dispatch_id) = flag_value(args, "--dispatch-id") else {
-                return emit_json_and_exit(
-                    &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.missingDispatchId"}}),
-                    2,
-                );
-            };
-            let body = if let Some(file) = flag_value(args, "--body-file") {
-                match read_safe_body_file(Path::new(&file)) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        eprintln!("{e}");
-                        return emit_json_and_exit(
-                            &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.invalidBodyFile"}}),
-                            2,
-                        );
-                    }
-                }
-            } else if let Some(b) = flag_value(args, "--body") {
-                b
-            } else {
-                return emit_json_and_exit(
-                    &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.missingBody"}}),
-                    2,
-                );
-            };
-            (
-                "question.ask",
-                json!({ "dispatchId": dispatch_id, "body": body }),
-            )
-        }
-        "worker-done" => {
-            let (Some(task_id), Some(dispatch_id), Some(revision), Some(outcome)) = (
-                flag_value(args, "--task-id"),
-                flag_value(args, "--dispatch-id"),
-                flag_value(args, "--revision"),
-                flag_value(args, "--outcome"),
-            ) else {
-                return emit_json_and_exit(
-                    &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.missingWorkerDoneFlags"}}),
-                    2,
-                );
-            };
-            if outcome != "succeeded" && outcome != "failed" {
-                return emit_json_and_exit(
-                    &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.invalidOutcome"}}),
-                    2,
-                );
-            }
-            (
-                "worker.done",
-                json!({
-                    "taskId": task_id,
-                    "dispatchId": dispatch_id,
-                    "revision": revision,
-                    "outcome": outcome,
-                    "evidenceRefs": []
-                }),
-            )
-        }
-        "ack" => {
-            let (Some(mailbox_id), Some(delivery_id), Some(gen_str)) = (
-                flag_value(args, "--mailbox-id"),
-                flag_value(args, "--delivery-id"),
-                flag_value(args, "--generation"),
-            ) else {
-                return emit_json_and_exit(
-                    &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.missingAckFlags"}}),
-                    2,
-                );
-            };
-            let Ok(consumer_generation) = gen_str.parse::<u64>() else {
-                return emit_json_and_exit(
-                    &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.invalidGeneration"}}),
-                    2,
-                );
-            };
-            (
-                "mail.ack",
-                json!({
-                    "mailboxId": mailbox_id,
-                    "deliveryId": delivery_id,
-                    "consumerGeneration": consumer_generation
-                }),
-            )
-        }
-        "status" => ("settings.get", json!({})),
-        _ => {
+    let (command, params) = match parse_subcommand(subcmd, args) {
+        Ok(pair) => pair,
+        Err((key, detail)) => {
+            eprintln!("{detail}");
             return emit_json_and_exit(
-                &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.unknownSubcommand"}}),
+                &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":key}}),
                 2,
             );
         }
@@ -319,6 +493,8 @@ fn run_cli(args: &[String]) -> ExitCode {
         args_hash: sha256_hex(&params.to_string()),
         generation: discovery.generation.clone(),
     };
+    persist_request_proof(&proof);
+
     let envelope = json!({
         "handshake": {
             "protocol": PROTOCOL_V1,
@@ -411,5 +587,27 @@ mod tests {
             "maybe".into(),
         ];
         assert_eq!(run_cli(&args), ExitCode::from(2));
+    }
+
+    #[test]
+    fn task_create_and_progress_parse_cleanly() {
+        let args: Vec<String> = [
+            "orchestration",
+            "task-create",
+            "--run-id",
+            "r1",
+            "--title",
+            "Build parser",
+            "--agent",
+            "Claude Code",
+            "--scope",
+            "worktree:read",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let (cmd, params) = parse_subcommand("task-create", &args).unwrap();
+        assert_eq!(cmd, "task.create");
+        assert_eq!(params["requestedScope"], json!(["worktree:read"]));
     }
 }

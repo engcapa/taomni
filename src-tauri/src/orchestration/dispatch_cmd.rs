@@ -3,7 +3,7 @@
 use super::contract::{
     AckMailParams, AnswerQuestionParams, AskQuestionParams, AuthenticatedPrincipal,
     CreateRunParams, CreateTaskParams, ErrorCode, OrchestrationError, OrchestrationRequest,
-    PrincipalRole, WorkerDoneParams,
+    PrincipalRole, SendMailParams, WorkerDoneParams,
 };
 use super::scheduler::IdempotencyCheck;
 use super::store::OrchestrationStore;
@@ -18,6 +18,9 @@ pub(super) fn is_read_only_command(cmd: &str) -> bool {
             | "settings.get"
             | "agent.catalog"
             | "platform.probe"
+            | "usage.summary"
+            | "budget.status"
+            | "domain.probe"
     )
 }
 
@@ -123,10 +126,78 @@ pub(super) fn dispatch_command(
             (seq, res, Some("claim_or_observe"), task_id)
         }
         "task.list" => {
-            let run_id = req.params.get("runId").and_then(Value::as_str);
+            let run_id = req
+                .params
+                .get("runId")
+                .and_then(Value::as_str)
+                .or(principal.run_id.as_deref());
             let tasks = store.list_tasks_json(run_id)?;
             let seq = store.watermark_seq().unwrap_or(0);
             (seq, json!({ "tasks": tasks }), None, "tasks".to_string())
+        }
+        "task.progress" => {
+            let task_id = req_str(&req.params, "taskId")?;
+            let note = req_str(&req.params, "note")?;
+            let bounded: String = note.chars().take(1024).collect();
+            let updated = store
+                .conn
+                .execute(
+                    "UPDATE tasks SET progress_note = ?2, revision = revision + 1, updated_at = ?3 WHERE id = ?1",
+                    rusqlite::params![task_id, bounded, now],
+                )
+                .map_err(|e| super::scheduler::store_err("update progress_note failed", e))?;
+            if updated == 0 {
+                return Err(OrchestrationError::new(
+                    ErrorCode::NotFound,
+                    false,
+                    "orch.error.taskNotFound",
+                ));
+            }
+            let seq = store
+                .append_event(
+                    principal.run_id.as_deref(),
+                    &task_id,
+                    1,
+                    "task.progress",
+                    &json!({ "taskId": task_id, "progressNote": bounded }),
+                    now,
+                )
+                .map_err(|e| super::scheduler::store_msg_err(&e))?;
+            (
+                seq,
+                json!({ "taskId": task_id, "progressNote": bounded }),
+                None,
+                task_id,
+            )
+        }
+        "mail.send" => {
+            let p: SendMailParams = parse_params(&req.params)?;
+            let (msg_id, delivery_ids, seq) = store.send_mail(&principal.subject, &p, now)?;
+            (
+                seq,
+                json!({ "messageId": msg_id, "deliveryIds": delivery_ids }),
+                None,
+                msg_id,
+            )
+        }
+        "approval.transfer" => {
+            if principal.role != PrincipalRole::Human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            let approval_id = req_str(&req.params, "approvalId")?;
+            let new_owner = req_str(&req.params, "newOwnerLabel")?;
+            let rev = store.transfer_approval_owner(&approval_id, &new_owner, now)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            (
+                seq,
+                json!({ "approvalId": approval_id, "ownerLabel": new_owner, "ownerRevision": rev }),
+                None,
+                approval_id,
+            )
         }
         "worker.done" => {
             let p: WorkerDoneParams = parse_params(&req.params)?;
@@ -317,8 +388,99 @@ pub(super) fn dispatch_command(
         }
         "platform.probe" => {
             let seq = store.watermark_seq().unwrap_or(0);
-            let probe = super::policy::PlatformIsolationProbe::probe_current_host();
+            let probe = super::controlled_exec::probe_linux_bwrap_enforcement();
             (seq, json!({ "probe": probe }), None, "probe".to_string())
+        }
+        "usage.summary" => {
+            let from_ms = req.params.get("fromMs").and_then(Value::as_i64);
+            let to_ms = req.params.get("toMs").and_then(Value::as_i64);
+            let source = req.params.get("source").and_then(Value::as_str);
+            let tz = req
+                .params
+                .get("timezoneOffsetMinutes")
+                .and_then(Value::as_i64)
+                .unwrap_or(0) as i32;
+            let report = store.query_usage_summary(from_ms, to_ms, source, tz, now)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            (
+                seq,
+                serde_json::to_value(report).unwrap_or(Value::Null),
+                None,
+                "usage".to_string(),
+            )
+        }
+        "usage.scan" => {
+            if principal.role != PrincipalRole::Human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            let dir = req_str(&req.params, "directory")?;
+            let account = req
+                .params
+                .get("accountScope")
+                .and_then(Value::as_str)
+                .unwrap_or("default");
+            let provider = req
+                .params
+                .get("provider")
+                .and_then(Value::as_str)
+                .unwrap_or("auto");
+            let cancel = std::sync::atomic::AtomicBool::new(false);
+            let report = super::usage_scanner::scan_authorized_directory(
+                store,
+                std::path::Path::new(&dir),
+                account,
+                provider,
+                &cancel,
+                now,
+            )?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            (
+                seq,
+                serde_json::to_value(report).unwrap_or(Value::Null),
+                None,
+                "usage-scan".to_string(),
+            )
+        }
+        "usage.pricing_refresh" => {
+            if principal.role != PrincipalRole::Human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            let endpoint = req.params.get("endpointUrl").and_then(Value::as_str);
+            let proxy = req.params.get("proxyUrl").and_then(Value::as_str);
+            let direct = req
+                .params
+                .get("directMode")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let (version, rates) = if let Some(url) = endpoint {
+                let fetched = super::usage_ledger::refresh_pricing_via_route(proxy, direct, url)?;
+                let ver = fetched
+                    .first()
+                    .map(|r| r.pricing_version.clone())
+                    .unwrap_or_else(|| format!("remote-{now}"));
+                (ver, fetched)
+            } else {
+                (
+                    super::usage_ledger::DEFAULT_PRICING_VERSION.to_string(),
+                    super::usage_ledger::default_pricing_rates(),
+                )
+            };
+            store.save_pricing_table(&version, &rates, now)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            (
+                seq,
+                json!({ "pricingVersion": version, "modelCount": rates.len() }),
+                None,
+                "pricing".to_string(),
+            )
         }
         "events.since" => {
             let generation = req_str(&req.params, "generation")?;

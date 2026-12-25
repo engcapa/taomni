@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 2;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 3;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (
@@ -346,6 +346,131 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 "#;
 
+const SCHEMA_V3: &str = r#"
+CREATE TABLE IF NOT EXISTS run_fairness (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+    last_claimed_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS usage_records (
+    record_key TEXT PRIMARY KEY,
+    source_kind TEXT NOT NULL,
+    provider_instance TEXT NOT NULL,
+    account_scope TEXT NOT NULL,
+    model TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    turn_id TEXT,
+    request_id TEXT,
+    dispatch_id TEXT,
+    category TEXT NOT NULL DEFAULT 'primary',
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_5m_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_1h_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+    usage_quality TEXT NOT NULL,
+    price_quality TEXT NOT NULL,
+    reported_cost_nano TEXT,
+    estimated_cost_nano TEXT,
+    pricing_version TEXT,
+    observed_at_ms INTEGER NOT NULL,
+    correction_reason TEXT,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_usage_observed ON usage_records(observed_at_ms);
+CREATE INDEX IF NOT EXISTS idx_usage_dispatch ON usage_records(dispatch_id);
+
+CREATE TABLE IF NOT EXISTS usage_scan_cursors (
+    account_scope TEXT NOT NULL,
+    file_id TEXT NOT NULL,
+    generation INTEGER NOT NULL DEFAULT 1,
+    byte_offset INTEGER NOT NULL DEFAULT 0,
+    prefix_hash TEXT NOT NULL,
+    last_cumulative_json TEXT,
+    updated_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (account_scope, file_id)
+);
+
+CREATE TABLE IF NOT EXISTS usage_pricing_table (
+    pricing_version TEXT PRIMARY KEY,
+    fetched_at_ms INTEGER NOT NULL,
+    stale_after_ms INTEGER NOT NULL,
+    rates_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS budget_reservations (
+    scope_key TEXT NOT NULL,
+    dispatch_id TEXT NOT NULL,
+    turn_id TEXT NOT NULL,
+    limit_nano TEXT NOT NULL,
+    reserved_nano TEXT NOT NULL,
+    settled_nano TEXT,
+    state TEXT NOT NULL,
+    reset_at_ms INTEGER,
+    warned_80 INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (scope_key, dispatch_id, turn_id)
+);
+
+CREATE TABLE IF NOT EXISTS review_snapshots (
+    snapshot_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    repo_root TEXT NOT NULL,
+    base_commit TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    old_path TEXT,
+    base_blob TEXT NOT NULL,
+    reviewed_blob TEXT NOT NULL,
+    diff_lines_json TEXT NOT NULL,
+    viewed_blob TEXT,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS automation_triggers (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    timezone TEXT NOT NULL,
+    schedule TEXT NOT NULL,
+    config_json TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_slot_sec INTEGER,
+    next_at_ms INTEGER,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+    delivery_id TEXT PRIMARY KEY,
+    trigger_id TEXT NOT NULL,
+    received_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pr_watches (
+    pr_key TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    host TEXT NOT NULL,
+    repo_id TEXT NOT NULL,
+    pr_number INTEGER NOT NULL,
+    head_oid TEXT NOT NULL,
+    base_ref TEXT NOT NULL,
+    review_cursor TEXT,
+    comment_only_streak INTEGER NOT NULL DEFAULT 0,
+    consecutive_read_failures INTEGER NOT NULL DEFAULT 0,
+    paused INTEGER NOT NULL DEFAULT 0,
+    pause_reason TEXT,
+    terminated INTEGER NOT NULL DEFAULT 0,
+    last_checked_ms INTEGER NOT NULL DEFAULT 0,
+    last_full_sweep_ms INTEGER NOT NULL DEFAULT 0,
+    etag TEXT,
+    updated_at_ms INTEGER NOT NULL
+);
+"#;
+
 pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
@@ -379,9 +504,29 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
             );",
         )
         .map_err(|e| format!("orchestration schema v2 migration failed: {e}"))?;
+        tx.pragma_update(None, "user_version", 2)
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 3 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(SCHEMA_V3)
+            .map_err(|e| format!("orchestration schema v3 migration failed: {e}"))?;
         tx.pragma_update(None, "user_version", ORCHESTRATION_SCHEMA_VERSION)
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+pub fn verify_read_only_schema(conn: &Connection) -> Result<(), String> {
+    let version: i32 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| format!("failed to read user_version: {e}"))?;
+    if version > ORCHESTRATION_SCHEMA_VERSION {
+        return Err(format!(
+            "orchestration database schema v{version} is newer than supported v{ORCHESTRATION_SCHEMA_VERSION}"
+        ));
     }
     Ok(())
 }

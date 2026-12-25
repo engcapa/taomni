@@ -61,12 +61,13 @@ impl OrchestrationStore {
                 "SELECT t.id, t.run_id, t.agent_id, t.branch, t.attempt_count, t.revision
                  FROM tasks t
                  JOIN runs r ON r.id = t.run_id
+                 LEFT JOIN run_fairness rf ON rf.run_id = t.run_id
                  WHERE r.state = 'active' AND t.state = 'ready'
                    AND NOT EXISTS (
                        SELECT 1 FROM gates g WHERE g.target_id = t.id AND g.state != 'approved'
                    )
                    AND t.updated_at <= ?1 AND (?2 IS NULL OR (t.run_id=?2 AND t.agent_id='Taomni Built-in'))
-                 ORDER BY t.ready_seq ASC, t.created_at ASC LIMIT 1",
+                 ORDER BY COALESCE(rf.last_claimed_at, 0) ASC, t.ready_seq ASC, t.created_at ASC LIMIT 1",
                 params![resume_candidate.as_ref().map_or(i64::MAX, |row| row.4),run],
                 |row| {
                     Ok((
@@ -101,6 +102,21 @@ impl OrchestrationStore {
             if updated == 0 {
                 return Ok(None);
             }
+            let fair_tick: i64 = self
+                .conn
+                .query_row(
+                    "SELECT COALESCE(MAX(last_claimed_at), 0) + 1 FROM run_fairness",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(|e| store_err("fairness tick failed", e))?;
+            self.conn
+                .execute(
+                    "INSERT INTO run_fairness(run_id, last_claimed_at) VALUES (?1, ?2)
+                     ON CONFLICT(run_id) DO UPDATE SET last_claimed_at = excluded.last_claimed_at",
+                    params![run_id, fair_tick],
+                )
+                .map_err(|e| store_err("update run fairness failed", e))?;
             self.conn
                 .execute(
                     "INSERT INTO dispatches

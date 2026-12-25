@@ -1,5 +1,6 @@
 //! SQLite persistence, backup coordination, and legacy migration for orchestration (§3.1, §11).
 
+pub mod legacy_import;
 pub mod schema;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -75,6 +76,28 @@ impl OrchestrationStore {
             })
             .map_err(|e| e.message_key)?;
         Ok(store)
+    }
+
+    pub fn open_read_only(path: &Path, generation: impl Into<String>) -> Result<Self, String> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| format!("failed to open read-only orchestration store: {e}"))?;
+        schema::verify_read_only_schema(&conn)?;
+        let slots: i64 = conn
+            .query_row(
+                "SELECT COALESCE((SELECT CAST(value_json AS INTEGER) FROM settings WHERE key='max_concurrent_slots'),3)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(3)
+            .clamp(1, 16);
+        Ok(Self {
+            conn,
+            generation: generation.into(),
+            max_concurrent_slots: slots as usize,
+        })
     }
 
     pub fn open_in_memory(generation: impl Into<String>) -> Result<Self, String> {

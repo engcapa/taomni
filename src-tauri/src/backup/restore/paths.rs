@@ -65,6 +65,7 @@ pub(super) fn destination(
     let target = match name {
         "databases/taomni.db" => app_data.join("taomni.db"),
         "databases/notes.db" => app_data.join("notes.db"),
+        "databases/orchestration.db" => app_data.join("orchestration.db"),
         "databases/vault.db" => app_data.join("vault.db"),
         "databases/mfa.db" => app_data.join("mfa.db"),
         "configs/tunnels.json" => app_data.join("tunnels.json"),

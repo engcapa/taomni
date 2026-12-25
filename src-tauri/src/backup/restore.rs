@@ -76,7 +76,9 @@ pub fn stage_restore_to_dir(
         )
         .map_err(|e| e.to_string())?;
         out.sync_all().map_err(|e| e.to_string())?;
-        if super::plugins::contracts::is_sqlite(&plugin_entries, &entry.path) {
+        if super::plugins::contracts::is_sqlite(&plugin_entries, &entry.path)
+            || entry.path == "databases/orchestration.db"
+        {
             let db = rusqlite::Connection::open_with_flags(
                 &output,
                 rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,

@@ -11,7 +11,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -75,6 +75,8 @@ pub struct OrchestrationService {
     generation: String,
     data_dir: Option<PathBuf>,
     _writer_lease: Option<WriterLease>,
+    read_only: bool,
+    vault_epoch: AtomicU64,
     frozen: AtomicBool,
     events_tx: broadcast::Sender<OrchestrationEvent>,
     subscriptions: Mutex<HashMap<String, SubscriptionHandle>>,
@@ -94,6 +96,30 @@ impl OrchestrationService {
             generation,
             data_dir: Some(data_dir.to_path_buf()),
             _writer_lease: Some(lease),
+            read_only: false,
+            vault_epoch: AtomicU64::new(1),
+            frozen: AtomicBool::new(false),
+            events_tx,
+            subscriptions: Mutex::new(HashMap::new()),
+        })
+    }
+
+    /// Open a secondary read-only observer without acquiring the single-writer lease (§2.1 / TASK-04).
+    /// All mutating commands are rejected with `Unauthorized`; read-only queries and snapshot observation succeed.
+    pub fn open_read_only(data_dir: &Path, generation: impl Into<String>) -> Result<Self, String> {
+        let generation = generation.into();
+        let db_path = data_dir.join("orchestration.db");
+        let store = OrchestrationStore::open_read_only(&db_path, generation.clone())?;
+        let (events_tx, _) = broadcast::channel(512);
+        Ok(Self {
+            leases: Default::default(),
+            store: Mutex::new(store),
+            instance_id: format!("ro-{}", Uuid::new_v4().simple()),
+            generation,
+            data_dir: Some(data_dir.to_path_buf()),
+            _writer_lease: None,
+            read_only: true,
+            vault_epoch: AtomicU64::new(1),
             frozen: AtomicBool::new(false),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
@@ -111,10 +137,51 @@ impl OrchestrationService {
             generation,
             data_dir: None,
             _writer_lease: None,
+            read_only: false,
+            vault_epoch: AtomicU64::new(1),
             frozen: AtomicBool::new(false),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    pub fn vault_epoch(&self) -> u64 {
+        self.vault_epoch.load(Ordering::Acquire)
+    }
+
+    /// Revoke open/unconsumed approvals and bump Vault epoch when Vault locks (§6.3 / TASK-07b).
+    pub fn on_vault_locked(&self, now: i64) -> Result<usize, OrchestrationError> {
+        let new_epoch = self.vault_epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        let revoked_leases = self.leases.revoke_all();
+        if self.read_only {
+            return Ok(revoked_leases);
+        }
+        let expired = self.commit(|store| {
+            let count = store
+                .conn
+                .execute(
+                    "UPDATE approvals SET state = 'expired', version = version + 1
+                     WHERE state IN ('open', 'allowed') AND consumed_at IS NULL",
+                    [],
+                )
+                .map_err(|e| super::scheduler::store_err("expire approvals on vault lock", e))?;
+            store
+                .append_event(
+                    None,
+                    "vault",
+                    new_epoch as i64,
+                    "vault.locked",
+                    &json!({ "vaultEpoch": new_epoch, "expiredApprovals": count, "revokedLeases": revoked_leases }),
+                    now,
+                )
+                .map_err(|e| super::scheduler::store_msg_err(&e))?;
+            Ok(count)
+        })?;
+        Ok(expired + revoked_leases)
     }
 
     pub fn instance_id(&self) -> &str {
@@ -280,6 +347,30 @@ impl OrchestrationService {
                 ),
                 None,
             );
+        }
+        if self.read_only && !is_read_only_command(&request.command) {
+            return OrchestrationResponse::failure(
+                request.request_id,
+                OrchestrationError::new(
+                    ErrorCode::Unauthorized,
+                    false,
+                    "orch.error.readOnlyClient",
+                ),
+                None,
+            );
+        }
+        if self.read_only {
+            let now = now_ms();
+            let res = self.store_guard().and_then(|mut store| {
+                super::admission::authorize(&store, principal, &request)?;
+                dispatch_command(&mut store, principal, &request, now, None)
+            });
+            return match res {
+                Ok((seq, result, next)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, next)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
         }
         if self.is_frozen() && !is_read_only_command(&request.command) {
             return OrchestrationResponse::failure(

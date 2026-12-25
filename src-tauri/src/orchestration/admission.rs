@@ -89,6 +89,8 @@ pub(crate) fn authorize(
     let target = |key: &str| req.params.get(key).and_then(|s| s.as_str());
     match cmd {
         "settings.get" => Ok(()),
+        "task.list" if target("runId").is_none_or(|r| r == run) => Ok(()),
+        "task.progress" if target("taskId") == Some(task.as_str()) => Ok(()),
         "question.ask" if target("dispatchId") == Some(dispatch) => Ok(()),
         "worker.done"
             if target("dispatchId") == Some(dispatch)
@@ -96,8 +98,19 @@ pub(crate) fn authorize(
         {
             Ok(())
         }
+        "mail.send" if target("runId") == Some(run) => Ok(()),
         "mail.check" | "mail.ack"
             if target("mailboxId").is_some_and(|id| id == dispatch || id == task) =>
+        {
+            Ok(())
+        }
+        "task.create"
+            if actor.role == PrincipalRole::Coordinator && target("runId") == Some(run) =>
+        {
+            Ok(())
+        }
+        "question.answer" | "gate.resolve" | "worker.stop" | "worker.abandon"
+            if actor.role == PrincipalRole::Coordinator =>
         {
             Ok(())
         }
