@@ -7,20 +7,45 @@
 <a id="progress"></a>
 ## 0. 进度与下一步
 
-**P0a、P0b、P1、P2 全部工作包（TASK-01–23、25、26，不含 P3 / TASK-24）均已在本机分支完成实现与本机闭环验证**（基线 `aa0f33eb6` 之上分段提交 `40df9f678` → `ceea4351f` → `b886811cd` → `df9d5d4ce` → `114968ce9` → `c064837f0` → 本次验证与文档收尾提交）。以下项已于当前 Linux 本机完整通过并留存回执：
+**P0a、P0b、P1、P2 全部工作包（TASK-01–23、25、26，不含 P3 / TASK-24）及二轮独立复审全部 20 项问题（`CR-01`–`CR-20`，见 [复审与整改记录](../../docs-issue/taomni-agent-platform-code-review-775c4bb48.md)）均已在本机分支完成生产接入与 Linux 闭环验证**（基线 `aa0f33eb6` 之上分段提交至 `775c4bb48`，整改分段提交 `33b46320b` → `77adf41d1` → 本文档收尾提交）。以下项已于当前 Linux 本机基于提交 `77adf41d1` 完整重跑通过并核验回执：
 
-- [x] Rust 编排 + 生命周期 + 移动编排单测与真实子进程测试 **104/104**（`98` 常规 + `6` `--ignored` 真实 `taomni-cli` UDS 管道子进程测试，覆盖 `runtime::bootstrap::tests` 14 项、真实 `bwrap` 文件/断网隔离、真实 `SIGKILL` 4 断点崩溃恢复、实机 `codex 0.180.0` 握手、实机 `claude 2.1.358` 握手与过期鉴权分类、实机一次性 SQLite / Redis 7.4.1 / MariaDB 12.1.2 只读资格证明、真实 Axum 回环移动 API、真回环 Range/Content-Range 断点续传下载器）。
-- [x] Rust 集成测试与性能基线 **2/2**（`cargo test --locked --test integration orchestration -- --nocapture`：P0+P1+P2 持久跨重启闭环 + 真实 1/3/5 隔离 Git worktree worker 性能基线，见 §0.5）；`taomni-cli` 独立 crate 单测 **5/5**。
-- [x] 前端 Vitest **56/56**（`src/components/agents/__tests__` 3 文件 45 项 + `mobile-web/src/OrchestrationPanel.test.tsx` 1 项 + `mobile-web/src/InstanceView.test.tsx` 10 项）；`pnpm test:tools` **229/229**（4 skipped）；`pnpm check:refactor`（6757 文件、918 原生命令、49 条编排契约同步、空 UI lint 基线）与 `pnpm build`（桌面 + 移动）全绿。
-- [x] Linux 浏览器 `qa-ui-auto` **26/26**（`TC-AGENT-001`–`031` 浏览器用例 + `TC-WS-011`，含新增 `TC-AGENT-030` 用量筛选/扫描/代理价表刷新与 `TC-AGENT-031` blob 级 Diff 已读分离/移交确认；回执 `receipt-run-20261225-160255-665241870`，106.4s，0 failed，0 skipped）。
-- [x] Linux 隔离原生 `com.taomni.app.qa`（`sha256:b03bca39105d...`，独立 `Xvfb :10` + `openbox --sm-disable` + `dbus-run-session` + 独立 XDG 目录，与 `:0` 桌面完全隔离）**9/9**（`TC-AGENT-001/013/019/020/021/023/026` + `TC-WS-011` 回执 `receipt-run-20261225-161143-268668280`；`TC-MOBILE-003` 无显示 headless + 独占 profile + 真嵌入 PWA 配对/离线/恢复回执 `receipt-run-20261225-161453-498254916`）。
-- [x] 已注册 `TC-AGENT-001` 至 `031`（同步 `policy.yaml`、`dependencies.yaml`、`feature-list.md` 与 `testid-catalog.md`），`qa_ui_auto.audit --gate` 零错误通过（1361 用例）。
+- [x] Rust 编排 + 生命周期 + 移动编排单测与真实子进程测试 **110/110**（`104` 常规 + `6` `--ignored` 真实 `taomni-cli` UDS 管道子进程测试，覆盖 `runtime::bootstrap::tests` 14 项、全 49 条线命令穷举路由、真实 `bwrap` 文件/断网隔离、真实 `SIGKILL` 4 断点崩溃恢复、实机 `codex 0.180.0` 握手、实机 `claude 2.1.358` 握手与过期鉴权分类、实机一次性 **SQLite / Redis 7.4.1 / MariaDB 12.1.2 / PostgreSQL 10.0** 四引擎读写/取消/重连/目标绑定只读资格证明、真实 `ai_chat_threads` 只读导入与备份还原、真实 Axum 回环移动 API 与 Webhook HMAC、真回环 Range/Content-Range 断点续传下载器）。
+- [x] Rust 集成测试与生产监督者性能基线 **3/3**（`cargo test --locked --test integration orchestration -- --nocapture --test-threads=1`：P0+P1+P2 持久跨重启闭环 + **正式入口全自动生命周期 E2E 回归** + **生产监督者驱动的 1/3/5 Worker 性能基线**，见 §0.5）；`taomni-cli` 独立 crate 单测 **5/5**。
+- [x] 前端 Vitest **59/59**（`src/components/agents/__tests__` 3 文件 48 项含 CR-03/13/18/19 回归 + `mobile-web/src/OrchestrationPanel.test.tsx` 1 项 + `mobile-web/src/InstanceView.test.tsx` 10 项）；`pnpm test:tools` **229/229**（4 skipped）；`pnpm check:refactor`（6,771 文件、920 原生命令、49 条编排契约同步且均存在 Rust 分发分支、空 UI lint 基线）与 `pnpm build`（桌面 + 移动）全绿。
+- [x] Linux 浏览器 `qa-ui-auto` **26/26**（`TC-AGENT-001`–`031` 浏览器用例 + `TC-WS-011`，含加强后的 `TC-AGENT-030` `2 records imported` 与独立代理路由、及 `TC-AGENT-031` 两步 `handoff.prepare`→`confirm`；回执 `receipt-run-20261225-185131-498456069`，`sourceIdentityDigest: 4a3cd5c373bc...`，111.4s，0 failed，0 skipped）。
+- [x] Linux 隔离原生 `com.taomni.app.qa`（`sha256:92b96fb0a117...`，独立 `Xvfb :10` + `openbox --sm-disable` + `dbus-run-session` + 独立 XDG 目录，与 `:0` 桌面完全隔离）**9/9**（`TC-AGENT-001/013/019/020/021/023/026` + `TC-WS-011` 回执 `receipt-run-20261225-185648-645847915`，164.4s；`TC-MOBILE-003` 无显示 headless + 独占 profile + 真嵌入 PWA 配对/离线/恢复回执 `receipt-run-20261225-185944-295023611`，15.4s）。
+- [x] 已注册 `TC-AGENT-001` 至 `031`（同步 `policy.yaml`、`dependencies.yaml`、`feature-list.md` 与 `testid-catalog.md`），`qa_ui_auto.audit --gate` 零错误通过（1,361 用例）。
 
-以下跨平台/外部账号/托管发布缺口保持未勾选（本轮按要求仅本机验证，未推送 GitHub 或派发远端三端工作流）：
-- [ ] Windows（WebView2 / Named Pipe / AppContainer / NSIS）与 macOS（WKWebView / AppKit 菜单 / `getpeereid` / 双架构签名）托管原生运行与分离窗口/IME 矩阵。
-- [ ] 已登录云端 Claude Code / Codex 账号的真实线上两回合出码实测（本机 `claude 2.1.358` OAuth 已过期，已实测准确分类为 `AuthenticationRequired`）。
-- [ ] 其余 8 种数据库实机只读资格证明（PostgreSQL、PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase — 无证明引擎已默认锁定关闭自由 SQL 查询）。
-- [ ] 正式三端安装包、签名目录与模块化发布门禁 G1–G11 托管回执。
+以下跨平台/外部账号/未部署引擎/托管发布缺口保持未勾选并标记 **BLOCKED**（本轮按要求仅本机开发与提交，未推送 GitHub 或派发远端三端工作流）：
+- [ ] **BLOCKED（需托管三端 runner）**：Windows（WebView2 / Named Pipe ACL 跨 SID / AppContainer / NSIS）与 macOS（WKWebView / AppKit 菜单 / `getpeereid` / 双架构签名）原生运行与分离窗口/IME 矩阵。
+- [ ] **BLOCKED（需已登录云端账号）**：已登录云端 Claude Code / Codex 账号的真实线上两回合出码实测与双源账单对账（本机 `claude 2.1.358` OAuth 已过期，已实测准确分类为 `AuthenticationRequired`）。
+- [ ] **BLOCKED（缺本机服务端实例）**：其余 7 种数据库实机只读资格证明（PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase — 无证明引擎默认锁定关闭自由 SQL 查询；本机已完成 SQLite、Redis 7.4.1、MariaDB 12.1.2、PostgreSQL 10.0 四引擎实测）。
+- [ ] **BLOCKED（需远端发布签名流水线）**：正式三端安装包（含 `taomni-cli` 随包安装/升级/回滚/卸载）、签名目录与模块化发布门禁 G1–G11 托管回执。
+
+### 0.0 二轮复审（`CR-01`–`CR-20`）整改总览
+
+| CR 编号 | 级别 | 修复提交 | 状态（已实现 / 已接入 / 已验证 / 待验证） |
+|---|---|---|---|
+| `CR-01` | P0 | `33b46320b` | 已实现 · 已接入移动路由 · Linux Rust/Axum 已验证 · 真机实测待验证 |
+| `CR-02` | P0 | `33b46320b` / `77adf41d1` | 已实现 · 已接入 `ApplicationRuntime::try_start` · Linux 生产入口 E2E 与原生已验证 · Win/macOS 待托管 CI |
+| `CR-03` | P0 | `33b46320b` | 已实现 · 已接入桌面事件流与去重 · Vitest/浏览器/原生已验证 · Win/macOS 待托管 CI |
+| `CR-04` | P0 | `33b46320b` | 已实现 · 已接入 v4 `checkpoints` 表与 Core 核验 · Linux Rust 真实 Git 仓库已验证 |
+| `CR-05` | P0 | `33b46320b` / `77adf41d1` | 已实现 · 已接入生产监督者恢复/单槽/审批占槽 · Linux 生产 E2E 已验证 · 云端已登录账号待验证 |
+| `CR-06` | P0 | `33b46320b` | 已实现 · 已接入命名分支/成果固定/安全清理 · Linux Rust + E2E 已验证 · Win/macOS 待托管 CI |
+| `CR-07` | P1 | `33b46320b` | 已实现 · 已接入 `vault_lock`/`vault_unlock` · Linux Rust 已验证 |
+| `CR-08` | P1 | `77adf41d1` | 已实现 · 已接入目标身份绑定与实测取消/重连探针 · SQLite/Redis 7.4.1/MariaDB 12.1.2/PostgreSQL 10.0 已实测 · 余 7 引擎 `BLOCKED` |
+| `CR-09` | P1 | `77adf41d1` | 已实现 · 已接入启动只读迁移真实 `ai_chat_threads` · Linux Rust 含备份还原已验证 · 正式升级包待验证 |
+| `CR-10` | P1 | `77adf41d1` | 已实现 · 已接入 `domain_dispatch.rs` 真实执行器与拒绝未知动作 · Linux Rust 已验证 |
+| `CR-11` | P1 | `33b46320b` | 已实现 · 已接入 `claim_in_run`/停止/放弃/失败/对账 · Linux Rust 已验证 |
+| `CR-12` | P1 | `33b46320b` | 已实现 · 已接入主机条件重验/生产 Cron/PR 主动轮询/HMAC Webhook 入站 · Linux Rust 已验证 |
+| `CR-13` | P1 | `77adf41d1` | 已实现 · 已接入两步 `handoff.prepare`→`confirm` 并移除旁路 · Rust/Vitest/`TC-AGENT-031` 已验证 |
+| `CR-14` | P1 | `33b46320b` | 已实现 · 已注册桌面命令与明文传输拦截 · Linux Rust 已验证 · 真机待验证 |
+| `CR-15` | P1 | `77adf41d1` | 已实现 `listener_win.rs`（owner-only SDDL DACL）· 已接入 `service_client.rs` · 便携逻辑单测已通过 · Windows 真机实测 `BLOCKED` |
+| `CR-16` | P1 | `77adf41d1` | 已实现 · 已接入插件禁用升级撤权、内部 MCP `delegate_task` 与 `worker.stop` 级联取消 · Linux Rust 已验证 |
+| `CR-17` | 用量 | `77adf41d1` | 已实现 · 已接入持久行号、代次键、长度前缀哈希与实时/日志合并去重 · Linux Rust 已验证 |
+| `CR-18` | 契约 | `77adf41d1` | 已实现 · 前后端与用例统一对齐 `recordsUpserted` · Vitest/`TC-AGENT-030` 已验证 |
+| `CR-19` | 契约 | `77adf41d1` | 已实现 · 已接入 `crate::proxy::resolve_default` + `settings`/`custom`/`direct` 三路由 · Rust/Vitest/`TC-AGENT-030` 已验证 |
+| `CR-20` | 契约 | `77adf41d1` | 已实现 `race.create`/`race.select` · 契约脚本强制 49 条分发检查 · 49 命令穷举 Rust 单测已验证 |
 
 下方未勾选项均有剩余工作。**部分**表示已有局部代码或测试，**待接入**表示缺产品路径，**待取证**表示缺相应环境的验收记录。依赖见 [§2](#packages)，每项按工作包关联的 [§3 AC/V](#test-cases) 核对。局部实现可以并行，缺少证据的能力保持关闭。每次迭代回填提交、平台、用例、结果、证据位置及未验证项，按子项验收后再勾选。
 
@@ -81,28 +106,28 @@
 - **TASK-25 · Linux 本机全量闭环已完成，待三端托管验收**。已新增 Rust 集成套件与性能基线（`src-tauri/tests/integration/orchestration.rs`）及 `TC-AGENT-030`、`TC-AGENT-031`，并完成全部 26 项浏览器与 9 项隔离 `Xvfb :10` 原生用例实跑。
 - **TASK-26 · 本机兼容/迁移/备份/契约检查已完成，待正式发行 G1–G11 取证**。保留原个人聊天与历史 `taomni.db`、`mobile` 旧远控能力与 `module.schema.json` 兼容；P3（`TASK-24`、`AC-16`、SSH 远端环境、Bots/IM、外部 MCP）严格排除且在 `delegate_mcp.rs`/`admission.rs` 显式拒绝。
 
-#### 本机 Linux 1 / 3 / 5 Worker 隔离工作树性能基线（`orchestration_perf_benchmark_1_3_5_workers`）
+#### 本机 Linux 1 / 3 / 5 Worker 生产监督者性能基线（`orchestration_perf_benchmark_1_3_5_workers`，`77adf41d1`）
 
-环境：Linux x86_64（Linux Mint 22.3），一次性 Git 仓库，真实隔离 Git worktree + SQLite WAL + NDJSON 子进程 Actor + 真实审批决策往返 + 确认退出证明与安全目录清理：
+环境：Linux x86_64（Linux Mint 22.3），一次性 Git 仓库，**100% 由生产 `RuntimeSupervisorHandle` 自动领取、创建命名分支隔离 Git worktree、启动 NDJSON 子进程 Actor、桥接原生权限→SQLite 审批→人机决策往返、经真实 `taomni-cli worker-done` 结算、固定 Git 成果与 Diff 快照、确认退出证明并安全回收 worktree**（无任何手工驱动步骤）：
 
-| 并发 Worker 数 | 总耗时 (ms) | Worktree 创建 p50 / p95 (ms) | 审批往返 p50 / p95 (ms) | 结算与清理 p50 / p95 (ms) | 进程 VmRSS (KiB) | SQLite WAL 峰值 (B) | 退出残留 Worktree |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 60.0 | 8.5 / 8.5 | 39.1 / 39.1 | 10.5 / 10.5 | 22,484 | 791,072 | 0 |
-| 3 | 93.6 | 11.0 / 15.2 | 1.9 / 9.6 | 13.6 / 14.4 | 22,652 | 1,116,552 | 0 |
-| 5 | 147.5 | 12.3 / 15.0 | 1.7 / 1.8 | 11.4 / 22.9 | 22,828 | 1,437,912 | 0 |
+| 并发 Worker 数 | 驱动路径 | 总耗时 (ms) | 审批到结算 p50 / p95 (ms) | 进程 VmRSS (KiB) | SQLite WAL 峰值 (B) | 退出残留 Worktree |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | 生产监督者 | 234.8 | 177.5 / 177.5 | 28,684 | 947,632 | 0 |
+| 3 | 生产监督者 | 482.7 | 118.4 / 350.1 | 29,200 | 1,421,432 | 0 |
+| 5 | 生产监督者 | 542.7 | 241.8 / 351.1 | 29,488 | 1,903,472 | 0 |
 
 #### §5.2 动作准入矩阵（本机实证状态）
 
 | 分类 | 动作 / 域 | 状态 | 本地实证 / 限制说明 |
 |---|---|---|---|
-| 硬禁用（永久拒绝） | `clipboard.read`、`sockscap.*`、`rdp.input`、`vnc.input`、`0.0.0.0` 及 `telnet/ftp/tftp/nfs/vnc/rdp` 本地服务、`vault.request_fill`/`vault.read_plaintext`、`production` 配置改删、`backup.restore`/`backup.delete`、`pr.merge`、`hbase.shell` | **明确禁止** | `domain_p2.rs` / `domain_exec.rs` / `github_pr.rs` / `db_qualification.rs` 强制返回 `ScopeDenied` |
-| P0/P1 已准入（Linux 实测） | `worktree` 读写/命令（`bwrap` 文件+断网沙箱）、Git Diff/Checkpoint/Race、固定会话 SSH exec/terminal/SFTP、Workspace/LSP、FTS 脱敏检索+`CaptureCursor`、通知限频、确认式 `clipboard.write_text`、跨域 `handoff.prepare/confirm`、手动 `pr.preview`、移动 `/api/v1/orchestration/*` | **本机已验证** | Rust 104/104 + 集成 2/2 + 浏览器 26/26 + 隔离原生 9/9 |
-| 数据库只读查询 | SQLite、Redis 7.4.1、MariaDB 12.1.2 | **本机实机已证明** | 受限账号/ACL/RO 事务允许读、拒写返回权限错误、前后快照一致 |
-| 数据库只读查询 | PostgreSQL、PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase | **待实机取证（自由 SQL 锁定关闭）** | 无实机证明默认锁定关闭 `db.freeform_query`，仅开放固定元数据/类型化操作 |
-| P2 已准入（本机实测） | 持久预算 `budget.set/status`、Cron/DST & HMAC Webhook `trigger.register/fire`、PR Watch `pr.watch`（10/8 阈值）、内部 MCP `delegate_task`、对象存储 GET-only ≤300s `person_only` presign、文档/笔记/归档草稿+undo、DAP `evaluate` 审批、`127.0.0.1`+TTL 隧道/dev server、`backup.status/trigger`、回环 Range 续传下载（不回退直连）、个人数据闸门 Mail/Calendar/Contacts（与代码外发隔离）、空 profile 沙箱浏览器、选框截图、本地优先 OCR/语音、绑定 `(targetId, authRoundId)` MFA 授权、Core 插件桥接 | **本机已验证** | Rust `domain_p2_tests`、`automation_rt_tests`、`budget_store`、`delegate_mcp`、`plugin_bridge` 全部通过；跨平台/外部账号实机待托管 CI |
+| 硬禁用（永久拒绝） | `clipboard.read`、`sockscap.*`、`rdp.input`、`vnc.input`、`0.0.0.0` 及 `telnet/ftp/tftp/nfs/vnc/rdp` 本地服务、`vault.request_fill`/`vault.read_plaintext`、`production` 配置改删、`backup.restore`/`backup.delete`、`pr.merge`、`hbase.shell` | **明确禁止** | `domain_p2.rs` / `domain_dispatch.rs` / `github_pr.rs` / `db_qualification.rs` 强制返回 `ScopeDenied` |
+| P0/P1 已准入（Linux 实测） | `worktree` 读写/命令（`bwrap` 文件+断网沙箱）、Git Diff/Checkpoint/Race、固定会话 SSH exec/terminal/SFTP、Workspace/LSP、FTS 脱敏检索+`CaptureCursor`、通知限频、确认式 `clipboard.write_text`、两步跨域 `handoff.prepare/confirm`、手动 `pr.preview`、移动 `/api/v1/orchestration/*` | **本机已验证** | Rust 110/110 + 集成/生产 E2E 3/3 + CLI 5/5 + Vitest 59/59 + 浏览器 26/26 + 隔离原生 9/9 |
+| 数据库只读查询 | **SQLite、Redis 7.4.1、MariaDB 12.1.2、PostgreSQL 10.0** | **本机实机已证明** | 受限账号/ACL/RO 事务允许读、拒写返回权限错误、实测取消与重连、前后快照一致且按目标身份绑定 |
+| 数据库只读查询 | PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase | **BLOCKED（自由 SQL 锁定关闭）** | 无本机实机证明，默认锁定关闭 `db.freeform_query`，仅开放固定元数据/类型化操作 |
+| P2 已准入（本机实测） | 持久预算 `budget.set/status`（接入派发/结算）、主机重验 Cron/DST & 原始字节 HMAC Webhook & 主动 PR Watch、内部 MCP `delegate_task` + 级联取消、`race.create`/`race.select`、对象存储 GET-only ≤300s `person_only` presign、文档/笔记/归档草稿+undo、DAP `evaluate` 审批、`127.0.0.1`+TTL 隧道/dev server、`backup.status/trigger`、回环 Range 续传下载（不回退直连）、个人数据闸门 Mail/Calendar/Contacts（与代码外发隔离）、空 profile 沙箱浏览器、选框截图、本地优先 OCR/语音、绑定 `(targetId, authRoundId)` MFA 授权、Core 插件禁用/升级撤权桥接 | **本机已验证** | 全 49 条线命令穷举路由与业务单测全绿；Windows/macOS 托管原生与外部账号待远端 CI |
 | P3（范围外） | SSH 远端环境（24a）、Bots/IM 派发（24b）、外部 MCP（24c） | **显式排除** | 按约束不做 P3，`ExternalMcp`/`ImBot` 入口保持拒绝 |
 
-- **完成口径**。P0–P2 范围内 TASK-01–23、25、26 的子项均已在本机完成实现与 Linux 验证；Windows/macOS 托管原生、已登录云端模型两回合、余下 8 种数据库实机与 G1–G11 签名发行回执完成后再逐项勾选最终签收。TASK-24、AC-16 及其他 AC 中的 P3 部分永久排除。
+- **完成口径**。P0–P2 范围内 TASK-01–23、25、26 及二轮复审全部 `CR-01`–`CR-20` 均已在本机完成生产接线与 Linux 验证；Windows/macOS 托管原生与窗口/IME 矩阵、已登录云端模型两回合、余下 7 种数据库实机与 G1–G11 签名发行回执完成后再逐项勾选最终签收。TASK-24、AC-16 及其他 AC 中的 P3 部分永久排除。
 
 <a id="spike"></a>
 ## 1. 七个工作日的实验
