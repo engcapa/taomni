@@ -548,11 +548,13 @@ def _native_click(ctx: Any, args: dict) -> str:
         _require_same_client(geometry, _window_geometry(window_id))
         from .browser_x11_target import confirm, lookup, original_slot_point
         from .fixtures.browser_pages import native_anchor_id
+        from .fixtures.gtk_link_observation import original_socket_case
         anchor = native_anchor_id(page, target_name)
         scope = original_slot_point(anchor, geometry, viewport, slot, root_x, root_y)
         if scope is not None and not isinstance(state.get("tabId"), str):
             raise StepError("browser_site_click: original active tab unavailable")
-        observed = lookup(pid, title, geometry, anchor, audit=receipt, slot_point=scope)
+        options = {"socket_child": True} if scope and original_socket_case(ctx, origin, page, target_name) else {}
+        observed = lookup(pid, title, geometry, anchor, audit=receipt, slot_point=scope, **options)
         receipt["native_anchor_observation"] = observed[0]
         if observed[1] is not None:
             root_x, root_y = observed[1]
@@ -576,7 +578,9 @@ def _native_click(ctx: Any, args: dict) -> str:
             raise StepError(f"browser_site_click: physical pointer at {actual}, expected {(root_x, root_y)}")
         receipt["pointer_location"] = {"x": actual[0], "y": actual[1]}
         if observed[0] == "exact":
-            confirm(observed, lookup(pid, title, geometry, anchor, slot_point=scope))
+            if options and not original_socket_case(ctx, origin, page, target_name):
+                raise StepError("browser_site_click: original fixture ownership changed before input")
+            confirm(observed, lookup(pid, title, geometry, anchor, slot_point=scope, **options))
         current = ctx.session.execute("return (" + NATIVE_PAGE_STATE_JS.strip() + ");")
         if not isinstance(current, dict):
             raise StepError("browser_site_click: original X11 document observations unavailable")

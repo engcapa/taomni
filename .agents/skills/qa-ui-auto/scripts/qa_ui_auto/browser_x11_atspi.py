@@ -30,7 +30,26 @@ def controlled_link_rule(a, anchor):
                            [a.Role.LINK], mode, [], mode, False)
 
 
-def original_hit_document(a, window, bounds, scope):
+def original_socket_child(a, socket, slot):
+    """The WebKitGTK root is a single-child FILLER; it cannot hit-test points."""
+    if socket.get_role() != getattr(a.Role, "FILLER", None) or list(rect(socket, a)) != slot:
+        return "not-socket", None
+    count = socket.get_child_count()
+    # Never probe a nonexistent index or search multiple plausible children.
+    if type(count) is not int:
+        return "unusable", None
+    if count == 0:
+        return "not-published", None
+    if count != 1:
+        return "unusable", None
+    child = socket.get_child_at_index(0)
+    if (child is None or child.get_role() != a.Role.DOCUMENT_WEB or child.get_parent() != socket
+            or list(rect(child, a)) != slot or not child.get_state_set().contains(a.StateType.SHOWING)):
+        return "unusable", None
+    return "owned", child
+
+
+def original_hit_document(a, window, bounds, scope, *, socket_witness=None):
     """Read the same point once per ancestor, not another window or nearby pixels."""
     if not isinstance(scope, list) or len(scope) != 6 or any(type(n) is not int for n in scope):
         return "unusable", None
@@ -40,6 +59,7 @@ def original_hit_document(a, window, bounds, scope):
             or not contains(rect(window, a), x, y)):
         return "unusable", None
     current = window
+    checked_socket = False
     for _ in range(32):
         below = a.Component.get_accessible_at_point(current, x, y, a.CoordType.SCREEN)
         if below is None or below == current:
@@ -65,11 +85,22 @@ def original_hit_document(a, window, bounds, scope):
             if (list(rect(doc, a)) != slot or not doc.get_state_set().contains(a.StateType.SHOWING)):
                 return "absent", None
             return "owned", doc
+        # Only a component actually returned under the original point with
+        # checked ownership can be a bridge. The container alone is not a hit
+        # on a link and never supplies a coordinate. Do not clear any caches.
+        if socket_witness is not None and not checked_socket:
+            stage, child = original_socket_child(a, below, slot)
+            checked_socket = stage != "not-socket"
+            if stage == "unusable":
+                return "unusable", None
+            if child is not None:
+                socket_witness.append(below)
+                return "owned", child
         current = below
     return "unusable", None
 
 
-def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None):
+def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None, socket_child=False):
     def absent(stage, state="not-exposed"):
         if detail is not None:
             detail["stage"]=stage
@@ -118,6 +149,7 @@ def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None):
     found = []
     remaining, documents, collections, missing = 2048, 0, 0, False
     point_document = None
+    point_socket = []
     while queue:
         node, depth = queue.popleft()
         remaining -= 1
@@ -161,7 +193,8 @@ def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None):
         if role != a.Role.LINK:
             queue.extend((child, depth+1) for child in children(node))
         if not queue and not documents and hit_scope is not None and point_document is None:
-            stage, point_document = original_hit_document(a, window, bounds, hit_scope)
+            stage, point_document = original_hit_document(
+                a, window, bounds, hit_scope, socket_witness=point_socket if socket_child else None)
             if stage == "unusable":
                 return {"state": "unusable"}
             if point_document is not None:
@@ -188,10 +221,32 @@ def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None):
             detail["point_document"] = True
     if not contains(r, x, y) or not contains(bounds, x, y) or not contains(rect(window, a), x, y):
         return {"state": "unusable"}
+    crossed_socket = False
+    def exact():
+        if point_socket:
+            if not crossed_socket:
+                stage, document = original_socket_child(a, point_socket[0], hit_scope[:4])
+                if stage != "owned" or document != point_document:
+                    return {"state": "unusable"}
+            if detail is not None:
+                detail["socket_child"] = True
+        return {"state": "exact", "x": x, "y": y}
+
     hit = window
     for _ in range(32):
         if hit == node:
-            return {"state": "exact", "x": x, "y": y}
+            return exact()
+        if point_socket and hit == point_socket[0]:
+            # The WINDOW must independently return the same original component
+            # at the measured link center; an overlay or replacement cannot be
+            # skipped. Ask only its same, still-visible document for the hit.
+            if crossed_socket:
+                return {"state": "occluded"}
+            crossed_socket = True
+            stage, document = original_socket_child(a, hit, hit_scope[:4])
+            if stage != "owned" or document != point_document:
+                return {"state": "unusable"}
+            hit = document
         below = a.Component.get_accessible_at_point(hit, x, y, a.CoordType.SCREEN)
         if below is None or below == hit:
             break
@@ -199,7 +254,7 @@ def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None):
         ancestor = below
         for _ in range(32):
             if ancestor == node:
-                return {"state": "exact", "x": x, "y": y}
+                return exact()
             if ancestor is None or ancestor == window:
                 break
             ancestor = ancestor.get_parent()
@@ -220,7 +275,10 @@ def observe_publication(a, data, advance, *, now=time.monotonic):
         detail={}
         # Give the original enumerable document every earlier chance to publish.
         scope = data.get("originalSlotPoint") if n == 4 and first == "web-document-absent" else None
-        result=observe(a,data["pid"],data["title"],data["bounds"],data["anchor"],detail=detail,hit_scope=scope)
+        permit_socket = (scope is not None and data.get("socketChild") is True
+                         and data["anchor"] in {"671-03", "671-09", "671-11", "671-19"})
+        result=observe(a,data["pid"],data["title"],data["bounds"],data["anchor"],detail=detail,
+                       hit_scope=scope, socket_child=permit_socket)
         state=result["state"]
         window=detail.get("window")
         docs=detail.get("documents",[])
@@ -239,6 +297,8 @@ def observe_publication(a, data, advance, *, now=time.monotonic):
         if state!="not-exposed" or stage not in _PENDING_ORIGINAL or n==4 or left<=0:
             if state == "exact" and detail.get("point_document"):
                 result = {**result, "originalSlotDocument": True}
+                if detail.get("socket_child"):
+                    result["socketChild"] = True
             return {**result,"publication":{"first":first,"last":stage,"reads":n}}
         advance(min(.10,left))
 

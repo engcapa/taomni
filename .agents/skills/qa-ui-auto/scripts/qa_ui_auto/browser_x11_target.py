@@ -36,13 +36,15 @@ def original_slot_point(anchor, geometry, viewport, slot, x, y):
             round((top+height)*sy)-t, x, y]
 
 
-def lookup(pid, title, geometry, anchor, *, audit=None, slot_point=None):
+def lookup(pid, title, geometry, anchor, *, audit=None, slot_point=None, socket_child=False):
     if anchor is None:
         return "not-applicable", None
     data = {"pid": pid, "title": title, "anchor": anchor,
             "bounds": [geometry[k] for k in ("x", "y", "width", "height")]}
     if slot_point is not None:
         data["originalSlotPoint"] = slot_point
+        if socket_child is True and anchor in {"671-03", "671-09", "671-11", "671-19"}:
+            data["socketChild"] = True
     try:
         out = subprocess.run(["/usr/bin/python3", "-I", str(Path(__file__).with_name("browser_x11_atspi.py"))],
                              input=json.dumps(data).encode("ascii"), stdout=subprocess.PIPE,
@@ -84,6 +86,9 @@ def lookup(pid, title, geometry, anchor, *, audit=None, slot_point=None):
                     {"web-document-absent","collection-unpublished","partial-collection","fixed-link-absent"})):
             raise StepError("browser_site_click: invalid bounded X11 publication observation")
     via_slot = "originalSlotDocument" in reply
+    socket_hit = "socketChild" in reply
+    if socket_hit and (reply.pop("socketChild") is not True or not via_slot or data.get("socketChild") is not True):
+        raise StepError("browser_site_click: unverifiable original socket child observation")
     if via_slot:
         if (reply.pop("originalSlotDocument") is not True or state != "exact" or slot_point is None
                 or publication != {"first":"web-document-absent","last":"exact","reads":4}):
@@ -103,6 +108,8 @@ def lookup(pid, title, geometry, anchor, *, audit=None, slot_point=None):
         if not (left <= x < left+width and top <= y < top+height):
             raise StepError("browser_site_click: observed X11 anchor escaped its document slot")
         if audit is not None:
+            if socket_hit:
+                audit["native_anchor_original_socket_child"] = True
             audit["native_anchor_original_slot_document"] = True
     if publication is not None and audit is not None:
         audit["native_anchor_publication"]=publication
