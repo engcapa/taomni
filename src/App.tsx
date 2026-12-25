@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { VoiceSettingsDialog } from "./components/voice/VoiceSettingsDialog";
 import { installTooltips } from "./components/ui/Tooltip";
-import { MainLayout } from "./layouts/MainLayout";
 import {
   SftpDetachedWindow,
   detectDetachedSftpRoute,
@@ -47,16 +46,21 @@ import { useT } from "./lib/i18n";
 const BrowserDetachedWindow = lazy(() =>
   import("./components/browser/BrowserDetachedWindow").then((module) => ({ default: module.BrowserDetachedWindow })),
 );
+// Opening a browser window must not initialize the unrelated desktop
+// workspace before it can mount its own, time-bound transfer target.
+const MainLayout = lazy(() =>
+  import("./layouts/MainLayout").then((module) => ({ default: module.MainLayout })),
+);
 
-function BrowserWindowFallback() {
+function WindowContentFallback({ detachedBrowser = false }: { detachedBrowser?: boolean }) {
   const t = useT();
   return (
     <div
-      data-testid="browser-window-loading"
+      data-testid={detachedBrowser ? "browser-window-loading" : "main-workspace-loading"}
       role="status"
       className="flex h-full min-h-0 items-center justify-center text-ui-body text-[var(--taomni-text-muted)]"
     >
-      {t("browser.detached.loading")}
+      {t(detachedBrowser ? "browser.detached.loading" : "common.loading")}
     </div>
   );
 }
@@ -174,7 +178,7 @@ function App() {
   const detachedSftpId = browserRoute ? null : detectDetachedSftpRoute();
   if (browserRoute) {
     content = (
-      <Suspense fallback={<BrowserWindowFallback />}>
+      <Suspense fallback={<WindowContentFallback detachedBrowser />}>
         <BrowserDetachedWindow id={browserRoute.id} />
       </Suspense>
     );
@@ -191,7 +195,7 @@ function App() {
       content =
         detachedRoute && detachedRoute.kind !== "sftp"
           ? <DetachedSessionWindow kind={detachedRoute.kind} id={detachedRoute.id} />
-          : <MainLayout />;
+          : <Suspense fallback={<WindowContentFallback />}><MainLayout /></Suspense>;
     }
   }
 

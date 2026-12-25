@@ -160,7 +160,7 @@ steps:
 - assert_visible: '[data-testid="browser-window"]'
 - wait_for: '[data-testid="browser-tab"]'
 - assert_count:
-    selector: '[data-testid="browser-tab"]'
+    selector: '[data-testid="browser-window"] [data-testid="browser-workspace"][data-window-kind="detached"][data-status="ready"] [data-testid="browser-tab"]'
     equal: 2
 - record_browser_tabs:
     label: detached-2
