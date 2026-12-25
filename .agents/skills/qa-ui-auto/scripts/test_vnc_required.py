@@ -1,6 +1,8 @@
 """The per-case VNC fixture contract and the browser host-file verbs it relies on."""
 from pathlib import Path
 import socket
+import struct
+import sys
 import tempfile
 import threading
 import unittest
@@ -44,6 +46,25 @@ def context(root, cfg, env=None):
 
 
 class VncRequiredTest(unittest.TestCase):
+    def test_apple_scroll_wheel_parser_matches_wire_layout(self):
+        scripts = Path(__file__).resolve().parents[2] / "vnc-realvnc-task" / "scripts"
+        sys.path.insert(0, str(scripts))
+        try:
+            from vnc_apple_clipboard import parse_apple_scroll_wheel
+        finally:
+            sys.path.pop(0)
+        body = (
+            struct.pack(">hhhiii", 0, -1, 0, 0, -65536, 0)
+            + struct.pack(">iiiIIIIHH", 0, -10, 0, 0, 0, 0, 0, 640, 360)
+        )
+        parsed = parse_apple_scroll_wheel(body)
+        self.assertEqual(
+            (parsed["line_y"], parsed["fixed_line_y"], parsed["point_y"], parsed["x"], parsed["y"]),
+            (-1, -65536, -10, 640, 360),
+        )
+        with self.assertRaises(ValueError):
+            parse_apple_scroll_wheel(body[:-1])
+
     def test_skips_without_a_configured_fixture(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(FixtureSkip, "vnc.host"):

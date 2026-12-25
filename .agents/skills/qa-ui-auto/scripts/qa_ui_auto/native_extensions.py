@@ -190,6 +190,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_drawio_roundtrip")(assert_export)
     from .control_wheel import native as control_wheel
     register_verb("control_wheel")(control_wheel)
+    from .mouse_wheel import native as mouse_wheel
+    register_verb("mouse_wheel")(mouse_wheel)
     from .markdown_export_observation import run as assert_markdown_artifact
     from .terminal_file_link import native as terminal_file_link
     from .html_preview_observation import native_click, native_observe

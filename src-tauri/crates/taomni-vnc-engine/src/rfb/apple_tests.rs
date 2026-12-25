@@ -12,6 +12,98 @@ use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
 
+fn loopback_writer(apple_rfb: bool) -> (RfbWriter, TcpListener) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    let stream = TcpStream::connect(address).unwrap();
+    let mut connection = RfbConnection::new_stream(
+        stream,
+        Duration::from_secs(2),
+        DecodeLimits::default(),
+        VncSecurityPolicy::AllowNone,
+        8,
+        apple_rfb,
+        None,
+        None,
+    )
+    .unwrap();
+    connection.width = 100;
+    connection.height = 100;
+    let writer = connection.take_writer().unwrap();
+    (writer, listener)
+}
+
+#[test]
+fn apple_rfb_translates_pointer_buttons_and_wheel_to_apple_messages() {
+    let (mut writer, listener) = loopback_writer(true);
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+
+        // Left is unchanged in Apple numbering.
+        let mut msg = [0u8; 6];
+        stream.read_exact(&mut msg).unwrap();
+        assert_eq!(msg, [5, 1, 0, 10, 0, 20]);
+
+        // Standard right (bit 2) becomes Apple right (bit 1).
+        stream.read_exact(&mut msg).unwrap();
+        assert_eq!(msg, [5, 2, 0, 10, 0, 20]);
+
+        // Standard middle (bit 1) becomes Apple middle (bit 2).
+        stream.read_exact(&mut msg).unwrap();
+        assert_eq!(msg, [5, 4, 0, 10, 0, 20]);
+
+        // Wheel down carries no wheel bit in the pointer event; the notch
+        // arrives as an Apple 0x17 ScrollWheel message.
+        stream.read_exact(&mut msg).unwrap();
+        assert_eq!(msg, [5, 0, 0, 10, 0, 20]);
+        let mut wheel = [0u8; 58];
+        stream.read_exact(&mut wheel).unwrap();
+        assert_eq!(&wheel[0..8], &[0x17, 0, 0, 54, 0, 1, 0, 11]);
+        assert_eq!(i16::from_be_bytes([wheel[8], wheel[9]]), 0); // x line
+        assert_eq!(i16::from_be_bytes([wheel[10], wheel[11]]), -1); // y line
+        assert_eq!(
+            i32::from_be_bytes([wheel[30], wheel[31], wheel[32], wheel[33]]),
+            -10
+        ); // y points
+        assert_eq!(&wheel[38..54], &[0u8; 16]); // phases, count, flags
+        assert_eq!(&wheel[54..58], &[0, 10, 0, 20]);
+
+        // The release after the notch sends no second scroll.
+        stream.read_exact(&mut msg).unwrap();
+        assert_eq!(msg, [5, 0, 0, 10, 0, 20]);
+    });
+
+    writer.send_pointer_event(10, 20, 0x01).unwrap();
+    writer.send_pointer_event(10, 20, 0x04).unwrap();
+    writer.send_pointer_event(10, 20, 0x02).unwrap();
+    writer.send_pointer_event(10, 20, 0x10).unwrap();
+    writer.send_pointer_event(10, 20, 0x00).unwrap();
+    server.join().unwrap();
+}
+
+#[test]
+fn standard_rfb_keeps_raw_pointer_masks_and_wheel_bits() {
+    let (mut writer, listener) = loopback_writer(false);
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut msg = [0u8; 6];
+        stream.read_exact(&mut msg).unwrap();
+        assert_eq!(msg, [5, 4, 0, 10, 0, 20]); // standard right stays bit 2
+        stream.read_exact(&mut msg).unwrap();
+        assert_eq!(msg, [5, 0x10, 0, 10, 0, 20]); // standard wheel button
+    });
+
+    writer.send_pointer_event(10, 20, 0x04).unwrap();
+    writer.send_pointer_event(10, 20, 0x10).unwrap();
+    server.join().unwrap();
+}
+
 #[test]
 fn apple_rfb_bidirectional_clipboard_exchange() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
