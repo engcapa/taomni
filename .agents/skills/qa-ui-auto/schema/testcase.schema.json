@@ -780,6 +780,29 @@
         "hover": {
           "$ref": "#/$defs/hover_arg"
         },
+        "mouse_wheel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selector"
+          ],
+          "properties": {
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deltaX": {
+              "type": "integer",
+              "minimum": -1200,
+              "maximum": 1200
+            },
+            "deltaY": {
+              "type": "integer",
+              "minimum": -1200,
+              "maximum": 1200
+            }
+          }
+        },
         "control_wheel": {
           "type": "object",
           "additionalProperties": false,

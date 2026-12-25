@@ -10,6 +10,8 @@ MSG_APPLE_MISC_STATUS = 0x14
 MSG_APPLE_AUTO_PASTEBOARD = 0x15
 MSG_APPLE_CLIPBOARD_SEND = 0x1F
 MSG_APPLE_VIEWER_INFO = 0x21
+MSG_APPLE_EVENT2 = 0x17
+EVENT2_SCROLL_WHEEL = 11
 
 MISC_STATUS_CLIPBOARD_CHANGED = 2
 MISC_STATUS_HEARTBEAT = 4
@@ -32,6 +34,29 @@ def parse_viewer_info_mask(body: bytes) -> tuple[bool, bool]:
 def build_misc_status(cmd: int) -> bytes:
     """Build an 8-byte 0x14 MiscStatus message (flags=1, cmd=cmd)."""
     return struct.pack(">BBHHH", MSG_APPLE_MISC_STATUS, 0, 4, 1, cmd)
+
+
+def parse_apple_scroll_wheel(body: bytes) -> dict[str, int]:
+    """Parse the 50-byte body of an Apple 0x17 version 1 kind 11 ScrollWheel message.
+
+    Layout after the version and kind words: i16 line deltas x, y, z;
+    i32 16.16 line deltas x, y, z; i32 point deltas x, y, z; u32 scroll
+    phase; u32 momentum phase; u32 scroll count; u32 flags; u16 x; u16 y.
+    """
+    if len(body) != 50:
+        raise ValueError(f"Apple scroll wheel body must be 50 bytes, got {len(body)}")
+    line_x, line_y, line_z = struct.unpack_from(">hhh", body, 0)
+    fixed_x, fixed_y, fixed_z = struct.unpack_from(">iii", body, 6)
+    point_x, point_y, point_z = struct.unpack_from(">iii", body, 18)
+    phase, momentum, count, flags = struct.unpack_from(">IIII", body, 30)
+    x, y = struct.unpack_from(">HH", body, 46)
+    return {
+        "line_x": line_x, "line_y": line_y, "line_z": line_z,
+        "fixed_line_x": fixed_x, "fixed_line_y": fixed_y, "fixed_line_z": fixed_z,
+        "point_x": point_x, "point_y": point_y, "point_z": point_z,
+        "phase": phase, "momentum": momentum, "count": count, "flags": flags,
+        "x": x, "y": y,
+    }
 
 
 def build_apple_clipboard_send(text: str) -> bytes:

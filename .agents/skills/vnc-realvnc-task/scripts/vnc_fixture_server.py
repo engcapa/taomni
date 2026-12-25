@@ -53,15 +53,18 @@ except ImportError:  # JPEG sub-encoding is optional
     Image = None
 
 from vnc_apple_clipboard import (
+    EVENT2_SCROLL_WHEEL,
     MISC_STATUS_CLIPBOARD_CHANGED,
     MISC_STATUS_HEARTBEAT,
     MSG_APPLE_AUTO_PASTEBOARD,
     MSG_APPLE_CLIPBOARD_FETCH,
     MSG_APPLE_CLIPBOARD_SEND,
+    MSG_APPLE_EVENT2,
     MSG_APPLE_VIEWER_INFO,
     build_apple_clipboard_send,
     build_misc_status,
     parse_apple_clipboard_payload,
+    parse_apple_scroll_wheel,
     parse_viewer_info_mask,
 )
 from vnc_des import vnc_auth_response
@@ -475,6 +478,17 @@ class Client:
                 self.log.write(self.id, "apple_clipboard_recv", promise=promise, sync_flush=sync_flush,
                                uncomp_len=uncomp_len, text=values.get("text"),
                                html=values.get("html"), rtf=values.get("rtf"))
+            elif kind == MSG_APPLE_EVENT2 and self.apple_rfb:
+                _, rest_len, version, event_kind = struct.unpack(">BHHH", self.recv_exact(7))
+                if rest_len < 4 or rest_len > 4096:
+                    raise ConnectionError(f"invalid Apple event2 length {rest_len}")
+                body = self.recv_exact(rest_len - 4)
+                if version == 1 and event_kind == EVENT2_SCROLL_WHEEL:
+                    self.log.write(self.id, "apple_scroll", version=version, event_kind=event_kind,
+                                   **parse_apple_scroll_wheel(body))
+                else:
+                    self.log.write(self.id, "apple_event2", version=version, event_kind=event_kind,
+                                   rest_len=rest_len)
             else:
                 raise ConnectionError(f"unknown client message {kind}")
 

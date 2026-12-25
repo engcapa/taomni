@@ -6,6 +6,8 @@ mod security;
 
 mod writer;
 
+mod apple_input;
+
 pub use security::*;
 
 #[cfg(test)]
