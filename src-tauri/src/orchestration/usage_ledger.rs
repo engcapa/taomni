@@ -168,15 +168,16 @@ impl OrchestrationStore {
         input: &CanonicalUsageInput,
         now: i64,
     ) -> Result<(), OrchestrationError> {
-        // CR-17: When a confirmed transcript record arrives after a realtime_provisional row
-        // for the same session/request/turn, reconcile them into ONE confirmed row instead of
-        // double-counting both sources!
+        // R3-11 / CR-17: Reconcile realtime_provisional -> confirmed strictly within the same
+        // (provider_instance, account_scope, session_id, category) AND preserve `dispatch_id`
+        // attribution when deleting the superseded provisional row!
         let mut reconciled_provisional_key: Option<String> = None;
-        let mut existing: Option<(i64, i64, i64, i64, i64, i64, String, Option<String>)> = self
+        let mut inherited_dispatch_id: Option<String> = None;
+        let mut existing: Option<(i64, i64, i64, i64, i64, i64, String, Option<String>, Option<String>)> = self
             .conn
             .query_row(
                 "SELECT input_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
-                        output_tokens, reasoning_tokens, usage_quality, reported_cost_nano
+                        output_tokens, reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id
                  FROM usage_records WHERE record_key = ?1",
                 [&input.record_key],
                 |r| {
@@ -189,6 +190,7 @@ impl OrchestrationStore {
                         r.get(5)?,
                         r.get(6)?,
                         r.get(7)?,
+                        r.get(8)?,
                     ))
                 },
             )
@@ -199,131 +201,178 @@ impl OrchestrationStore {
             && input.usage_quality == "confirmed"
             && input.source_kind != "realtime_provisional"
         {
-            let prov: Option<(String, i64, i64, i64, i64, i64, i64, String, Option<String>)> =
-                if let Some(ref rid) = input.request_id {
-                    self.conn
-                        .query_row(
-                            "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
+            let prov: Option<(
+                String,
+                i64,
+                i64,
+                i64,
+                i64,
+                i64,
+                i64,
+                String,
+                Option<String>,
+                Option<String>,
+            )> = if let Some(ref rid) = input.request_id {
+                self.conn
+                    .query_row(
+                        "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
                                     cache_write_1h_tokens, output_tokens, reasoning_tokens,
-                                    usage_quality, reported_cost_nano
+                                    usage_quality, reported_cost_nano, dispatch_id
                              FROM usage_records
                              WHERE source_kind = 'realtime_provisional'
-                               AND session_id = ?1 AND category = ?2 AND request_id = ?3
+                               AND provider_instance = ?1 AND account_scope = ?2
+                               AND session_id = ?3 AND category = ?4 AND request_id = ?5
                              ORDER BY observed_at_ms DESC LIMIT 1",
-                            params![input.session_id, input.category, rid],
-                            |r| {
-                                Ok((
-                                    r.get(0)?,
-                                    r.get(1)?,
-                                    r.get(2)?,
-                                    r.get(3)?,
-                                    r.get(4)?,
-                                    r.get(5)?,
-                                    r.get(6)?,
-                                    r.get(7)?,
-                                    r.get(8)?,
-                                ))
-                            },
-                        )
-                        .optional()
-                        .map_err(|e| store_err("reconcile provisional usage by request_id", e))?
-                } else if let Some(ref tid) = input.turn_id {
-                    self.conn
-                        .query_row(
-                            "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
+                        params![
+                            input.provider_instance,
+                            input.account_scope,
+                            input.session_id,
+                            input.category,
+                            rid
+                        ],
+                        |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get(1)?,
+                                r.get(2)?,
+                                r.get(3)?,
+                                r.get(4)?,
+                                r.get(5)?,
+                                r.get(6)?,
+                                r.get(7)?,
+                                r.get(8)?,
+                                r.get(9)?,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(|e| store_err("reconcile provisional usage by request_id", e))?
+            } else if let Some(ref tid) = input.turn_id {
+                self.conn
+                    .query_row(
+                        "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
                                     cache_write_1h_tokens, output_tokens, reasoning_tokens,
-                                    usage_quality, reported_cost_nano
+                                    usage_quality, reported_cost_nano, dispatch_id
                              FROM usage_records
                              WHERE source_kind = 'realtime_provisional'
-                               AND session_id = ?1 AND category = ?2 AND turn_id = ?3
+                               AND provider_instance = ?1 AND account_scope = ?2
+                               AND session_id = ?3 AND category = ?4 AND turn_id = ?5
                              ORDER BY observed_at_ms DESC LIMIT 1",
-                            params![input.session_id, input.category, tid],
-                            |r| {
-                                Ok((
-                                    r.get(0)?,
-                                    r.get(1)?,
-                                    r.get(2)?,
-                                    r.get(3)?,
-                                    r.get(4)?,
-                                    r.get(5)?,
-                                    r.get(6)?,
-                                    r.get(7)?,
-                                    r.get(8)?,
-                                ))
-                            },
-                        )
-                        .optional()
-                        .map_err(|e| store_err("reconcile provisional usage by turn_id", e))?
-                } else {
-                    self.conn
-                        .query_row(
-                            "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
+                        params![
+                            input.provider_instance,
+                            input.account_scope,
+                            input.session_id,
+                            input.category,
+                            tid
+                        ],
+                        |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get(1)?,
+                                r.get(2)?,
+                                r.get(3)?,
+                                r.get(4)?,
+                                r.get(5)?,
+                                r.get(6)?,
+                                r.get(7)?,
+                                r.get(8)?,
+                                r.get(9)?,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(|e| store_err("reconcile provisional usage by turn_id", e))?
+            } else {
+                self.conn
+                    .query_row(
+                        "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
                                     cache_write_1h_tokens, output_tokens, reasoning_tokens,
-                                    usage_quality, reported_cost_nano
+                                    usage_quality, reported_cost_nano, dispatch_id
                              FROM usage_records
                              WHERE source_kind = 'realtime_provisional'
-                               AND session_id = ?1 AND category = ?2 AND model = ?3
-                               AND ABS(observed_at_ms - ?4) <= 120000
-                             ORDER BY ABS(observed_at_ms - ?4) ASC LIMIT 1",
-                            params![
-                                input.session_id,
-                                input.category,
-                                input.model,
-                                input.observed_at_ms
-                            ],
-                            |r| {
-                                Ok((
-                                    r.get(0)?,
-                                    r.get(1)?,
-                                    r.get(2)?,
-                                    r.get(3)?,
-                                    r.get(4)?,
-                                    r.get(5)?,
-                                    r.get(6)?,
-                                    r.get(7)?,
-                                    r.get(8)?,
-                                ))
-                            },
-                        )
-                        .optional()
-                        .map_err(|e| store_err("reconcile provisional usage by session", e))?
-                };
-            if let Some((pk, ei, ecr, ecw5, ecw1h, eo, er, eq, erep)) = prov {
+                               AND provider_instance = ?1 AND account_scope = ?2
+                               AND session_id = ?3 AND category = ?4 AND model = ?5
+                               AND ABS(observed_at_ms - ?6) <= 120000
+                             ORDER BY ABS(observed_at_ms - ?6) ASC LIMIT 1",
+                        params![
+                            input.provider_instance,
+                            input.account_scope,
+                            input.session_id,
+                            input.category,
+                            input.model,
+                            input.observed_at_ms
+                        ],
+                        |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get(1)?,
+                                r.get(2)?,
+                                r.get(3)?,
+                                r.get(4)?,
+                                r.get(5)?,
+                                r.get(6)?,
+                                r.get(7)?,
+                                r.get(8)?,
+                                r.get(9)?,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(|e| store_err("reconcile provisional usage by session", e))?
+            };
+            if let Some((pk, ei, ecr, ecw5, ecw1h, eo, er, eq, erep, edisp)) = prov {
                 reconciled_provisional_key = Some(pk);
-                existing = Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep));
+                inherited_dispatch_id = edisp.clone();
+                existing = Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep, edisp));
             }
         }
 
-        let (nc_in, c_read, cw_5m, cw_1h, out_tok, reas_tok, quality, reported_nano) =
-            if let Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep)) = existing {
-                let merged_quality = if eq == "confirmed" || input.usage_quality == "confirmed" {
-                    "confirmed".to_string()
-                } else {
-                    input.usage_quality.clone()
-                };
-                let merged_rep = input.reported_cost_nano.map(|v| v.to_string()).or(erep);
-                (
-                    (ei as u64).max(input.non_cached_input),
-                    (ecr as u64).max(input.cache_read),
-                    (ecw5 as u64).max(input.cache_write_5m),
-                    (ecw1h as u64).max(input.cache_write_1h),
-                    (eo as u64).max(input.output),
-                    (er as u64).max(input.reasoning),
-                    merged_quality,
-                    merged_rep,
-                )
+        let (
+            nc_in,
+            c_read,
+            cw_5m,
+            cw_1h,
+            out_tok,
+            reas_tok,
+            quality,
+            reported_nano,
+            effective_dispatch_id,
+        ) = if let Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep, edisp)) = existing {
+            let merged_quality = if eq == "confirmed" || input.usage_quality == "confirmed" {
+                "confirmed".to_string()
             } else {
-                (
-                    input.non_cached_input,
-                    input.cache_read,
-                    input.cache_write_5m,
-                    input.cache_write_1h,
-                    input.output,
-                    input.reasoning,
-                    input.usage_quality.clone(),
-                    input.reported_cost_nano.map(|v| v.to_string()),
-                )
+                input.usage_quality.clone()
             };
+            let merged_rep = input.reported_cost_nano.map(|v| v.to_string()).or(erep);
+            let merged_disp = input
+                .dispatch_id
+                .clone()
+                .or(inherited_dispatch_id)
+                .or(edisp);
+            (
+                (ei as u64).max(input.non_cached_input),
+                (ecr as u64).max(input.cache_read),
+                (ecw5 as u64).max(input.cache_write_5m),
+                (ecw1h as u64).max(input.cache_write_1h),
+                (eo as u64).max(input.output),
+                (er as u64).max(input.reasoning),
+                merged_quality,
+                merged_rep,
+                merged_disp,
+            )
+        } else {
+            (
+                input.non_cached_input,
+                input.cache_read,
+                input.cache_write_5m,
+                input.cache_write_1h,
+                input.output,
+                input.reasoning,
+                input.usage_quality.clone(),
+                input.reported_cost_nano.map(|v| v.to_string()),
+                input.dispatch_id.clone(),
+            )
+        };
 
         let (pricing_ver, _, rates) = self.load_latest_pricing(now);
         let tok = TokenUsage {
@@ -359,6 +408,7 @@ impl OrchestrationStore {
                  ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)
                  ON CONFLICT(record_key) DO UPDATE SET
                     source_kind = CASE WHEN excluded.usage_quality = 'confirmed' THEN excluded.source_kind ELSE usage_records.source_kind END,
+                    dispatch_id = COALESCE(excluded.dispatch_id, usage_records.dispatch_id),
                     input_tokens = excluded.input_tokens,
                     cache_read_tokens = excluded.cache_read_tokens,
                     cache_write_5m_tokens = excluded.cache_write_5m_tokens,
@@ -381,7 +431,7 @@ impl OrchestrationStore {
                     input.session_id,
                     input.turn_id,
                     input.request_id,
-                    input.dispatch_id,
+                    effective_dispatch_id,
                     input.category,
                     nc_in as i64,
                     c_read as i64,

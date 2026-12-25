@@ -79,7 +79,8 @@ pub struct OrchestrationService {
     vault_epoch: AtomicU64,
     vault_locked: AtomicBool,
     frozen: AtomicBool,
-    pub(crate) plugin_registry: Mutex<super::domain_gates::CorePluginCommandRegistry>,
+    pub(crate) plugin_registry: Arc<Mutex<super::domain_gates::CorePluginCommandRegistry>>,
+    live_plugin_registry: Mutex<Option<Arc<crate::plugin::PluginRegistry>>>,
     notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
     used_hotp_rounds: Arc<Mutex<std::collections::HashSet<String>>>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
@@ -104,7 +105,10 @@ impl OrchestrationService {
             vault_epoch: AtomicU64::new(1),
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
-            plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
+            plugin_registry: Arc::new(Mutex::new(
+                super::plugin_bridge::default_core_plugin_registry(),
+            )),
+            live_plugin_registry: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -130,7 +134,10 @@ impl OrchestrationService {
             vault_epoch: AtomicU64::new(1),
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
-            plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
+            plugin_registry: Arc::new(Mutex::new(
+                super::plugin_bridge::default_core_plugin_registry(),
+            )),
+            live_plugin_registry: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -153,7 +160,10 @@ impl OrchestrationService {
             vault_epoch: AtomicU64::new(1),
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
-            plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
+            plugin_registry: Arc::new(Mutex::new(
+                super::plugin_bridge::default_core_plugin_registry(),
+            )),
+            live_plugin_registry: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -175,6 +185,21 @@ impl OrchestrationService {
 
     pub fn on_vault_unlocked(&self) {
         self.vault_locked.store(false, Ordering::Release);
+    }
+
+    /// Attach the live `PluginRegistry` during bootstrap so production `domain.execute`
+    /// authorizes plugin-backed commands via `authorize_from_live_registry` (R3-06).
+    pub fn attach_live_plugin_registry(&self, registry: Arc<crate::plugin::PluginRegistry>) {
+        if let Ok(mut guard) = self.live_plugin_registry.lock() {
+            *guard = Some(registry);
+        }
+    }
+
+    pub fn live_plugin_registry(&self) -> Option<Arc<crate::plugin::PluginRegistry>> {
+        self.live_plugin_registry
+            .lock()
+            .ok()
+            .and_then(|g| g.clone())
     }
 
     /// Revoke open/unconsumed plugin approvals and disable the plugin in Core's allowlist
@@ -379,14 +404,14 @@ impl OrchestrationService {
         principal: &AuthenticatedPrincipal,
         request: OrchestrationRequest,
     ) -> OrchestrationResponse {
-        self.execute_with_settings_proxy(principal, request, None)
+        self.execute_with_settings_proxy(principal, request, Ok(None))
     }
 
     pub fn execute_with_settings_proxy(
         &self,
         principal: &AuthenticatedPrincipal,
         request: OrchestrationRequest,
-        resolved_settings_proxy: Option<String>,
+        resolved_settings_proxy: Result<Option<String>, String>,
     ) -> OrchestrationResponse {
         if !request.params.is_object()
             || request.request_id.trim().is_empty()
@@ -433,6 +458,8 @@ impl OrchestrationService {
                 resolved_settings_proxy: resolved_settings_proxy.clone(),
                 notification_limiter: self.notification_limiter.clone(),
                 used_hotp_rounds: self.used_hotp_rounds.clone(),
+                core_plugins: self.plugin_registry.clone(),
+                live_plugins: self.live_plugin_registry(),
             };
             let res = self.store_guard().and_then(|mut store| {
                 super::admission::authorize(&store, principal, &request)?;
@@ -498,6 +525,28 @@ impl OrchestrationService {
         #[cfg(not(target_os = "linux"))]
         let pin = None;
         let now = now_ms();
+        // R3-15: Persist validated pricing route before remote fetch & keep network I/O outside SQLite lock!
+        if request.command == "usage.pricing_refresh" {
+            if self.is_vault_locked() {
+                return OrchestrationResponse::failure(
+                    request.request_id,
+                    OrchestrationError::new(ErrorCode::VaultLocked, true, "orch.error.vaultLocked"),
+                    None,
+                );
+            }
+            return match super::usage_pricing_cmd::execute_pricing_refresh_service(
+                self,
+                principal,
+                &request,
+                &resolved_settings_proxy,
+                now,
+            ) {
+                Ok((seq, result, next)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, next)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
         let host_ctx = super::dispatch_cmd::DispatchHostContext {
             vault_locked: self.is_vault_locked(),
             vault_epoch: self.vault_epoch(),
@@ -505,6 +554,8 @@ impl OrchestrationService {
             resolved_settings_proxy,
             notification_limiter: self.notification_limiter.clone(),
             used_hotp_rounds: self.used_hotp_rounds.clone(),
+            core_plugins: self.plugin_registry.clone(),
+            live_plugins: self.live_plugin_registry(),
         };
         let result = self.commit(|store| {
             super::admission::authorize(store, principal, &request)?;

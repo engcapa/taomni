@@ -1,19 +1,26 @@
-//! Real backend execution bridge for `domain.execute` wire requests (CR-10 / TASK-16, 17, 22).
+//! Real backend execution bridge for `domain.execute` wire requests (R3-06, R3-09, R3-10 / CR-10).
 //!
-//! Routes every supported domain action through real policy/grant/vault/approval guards and
-//! controlled backend executors (`ControlledFileExecutor`, `WorktreeManager`, `db_qualification`,
-//! `domain_exec`, `domain_p2`, `delegate_mcp`). Never returns synthetic `policyChecked: true`
-//! receipts; unknown actions fail with `ToolUnavailable`.
+//! - Resolves caller grants, bound worktree root, and epoch strictly from Core SQLite state (never
+//!   trusting caller-supplied roots/grants or auto-approving mutating calls).
+//! - Consumes single-use approvals bound to `(action, target, canonical_args, dispatch_id)`.
+//! - Wires `plugin_bridge::authorize_from_live_registry` into production `plugin.invoke`.
+//! - Derives SQLite `DbTargetIdentity` directly from the opened read-only handle and runs hardcoded
+//!   parameterized backend SQL for fixed metadata operations (`db.list_tables`, `db.describe_table`).
+//! - Executes real backend services (file, git, sqlite, draft+undo, zip extract, online backup,
+//!   search, rate-limited notifications, loopback listener) and returns honest `ToolUnavailable`
+//!   for unconfigured/unconnected external services instead of fake status JSON.
 
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest, PrincipalRole,
 };
 use super::controlled_exec::ControlledFileExecutor;
-use super::db_qualification::{
-    DbTargetIdentity, authorize_db_operation, fingerprint_target, qualify_sqlite_read_only,
-};
+use super::db_qualification::{authorize_db_operation, qualify_sqlite_read_only};
 use super::delegate_mcp::{DelegateTaskInput, handle_internal_delegate_task};
 use super::dispatch_cmd::{DispatchHostContext, parse_params, req_str};
+use super::domain_auth::{
+    open_sqlite_ro_with_identity, require_approval_for_action, resolve_caller_grant_and_root,
+    run_sqlite_ro_stmt,
+};
 use super::domain_exec::{
     DomainExecutionContext, execute_ssh_domain_action, execute_utility_domain_action,
     execute_workspace_git_db_action,
@@ -23,119 +30,14 @@ use super::domain_p2::{
     execute_personal_comms_action, validate_sandbox_browser_navigation,
 };
 use super::executor::{CaptureCursorRegistry, EphemeralSecretFilter};
-use super::policy::{GrantScope, SensitivityLabel};
+use super::plugin_bridge::authorize_from_live_registry;
+use super::policy::GrantScope;
 use super::store::OrchestrationStore;
-use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
-
-fn resolve_caller_actions(
-    store: &OrchestrationStore,
-    principal: &AuthenticatedPrincipal,
-    action: &str,
-) -> BTreeSet<String> {
-    if principal.role == PrincipalRole::Human {
-        return [
-            action.to_string(),
-            "worktree:read".into(),
-            "worktree:write".into(),
-            "worktree:exec".into(),
-        ]
-        .into_iter()
-        .collect();
-    }
-    let Some(ref did) = principal.dispatch_id else {
-        return BTreeSet::new();
-    };
-    let raw: Option<String> = store
-        .conn
-        .query_row(
-            "SELECT t.requested_scope_json FROM tasks t
-             JOIN dispatches d ON d.task_id = t.id WHERE d.id = ?1",
-            [did],
-            |r| r.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten();
-    raw.and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .collect()
-}
-
-fn has_allowed_approval(
-    store: &OrchestrationStore,
-    approval_id: &str,
-    dispatch_id: Option<&str>,
-) -> bool {
-    let row: Option<(String, String)> = store
-        .conn
-        .query_row(
-            "SELECT state, dispatch_id FROM approvals WHERE id = ?1",
-            [approval_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .ok()
-        .flatten();
-    matches!(
-        row,
-        Some((st, did)) if st == "allowed" && dispatch_id.is_none_or(|d| d == did)
-    )
-}
-
-fn execute_sqlite_ro_query(db_path: &Path, sql: &str) -> Result<Value, OrchestrationError> {
-    let flags =
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let conn = rusqlite::Connection::open_with_flags(db_path, flags).map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.sqliteOpenRoFailed",
-        )
-    })?;
-    let _ = conn.execute_batch("PRAGMA query_only = ON;");
-    let mut stmt = conn.prepare(sql).map_err(|e| {
-        OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.sqlitePrepare")
-            .with_details(json!({ "reason": e.to_string() }))
-    })?;
-    let col_names: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
-    let mut rows_out = Vec::new();
-    let mut rows = stmt.query([]).map_err(|e| {
-        OrchestrationError::new(
-            ErrorCode::ScopeDenied,
-            false,
-            "orch.error.sqliteQueryFailed",
-        )
-        .with_details(json!({ "reason": e.to_string() }))
-    })?;
-    while let Some(row) = rows.next().map_err(|_| {
-        OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.sqliteRow")
-    })? {
-        if rows_out.len() >= 200 {
-            break;
-        }
-        let mut obj = serde_json::Map::new();
-        for (idx, name) in col_names.iter().enumerate() {
-            let val = match row.get_ref(idx) {
-                Ok(rusqlite::types::ValueRef::Null) => Value::Null,
-                Ok(rusqlite::types::ValueRef::Integer(i)) => json!(i),
-                Ok(rusqlite::types::ValueRef::Real(f)) => json!(f),
-                Ok(rusqlite::types::ValueRef::Text(b)) => {
-                    json!(String::from_utf8_lossy(b).into_owned())
-                }
-                Ok(rusqlite::types::ValueRef::Blob(b)) => json!(format!("<blob:{}B>", b.len())),
-                Err(_) => Value::Null,
-            };
-            obj.insert(name.clone(), val);
-        }
-        rows_out.push(Value::Object(obj));
-    }
-    Ok(json!({ "columns": col_names, "rows": rows_out, "rowCount": rows_out.len() }))
-}
 
 pub(super) fn execute_domain_command(
     store: &mut OrchestrationStore,
@@ -147,42 +49,39 @@ pub(super) fn execute_domain_command(
     let action = req_str(&req.params, "action")?;
     check_hard_forbidden_action(&action, &req.params)?;
 
-    let person_only_verified = principal.role == PrincipalRole::Human;
-    let approval_confirmed = person_only_verified
-        || req
-            .params
-            .get("approvalId")
-            .and_then(Value::as_str)
-            .is_some_and(|aid| has_allowed_approval(store, aid, principal.dispatch_id.as_deref()));
+    if host.vault_locked
+        && !matches!(
+            action.as_str(),
+            "workspace.read" | "git.status" | "git.log" | "search.local"
+        )
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::VaultLocked,
+            false,
+            "orch.error.vaultLocked",
+        ));
+    }
 
-    let actions = resolve_caller_actions(store, principal, &action);
-    let worktree_root = req
+    let requested_root = req
         .params
         .get("repoRoot")
         .or_else(|| req.params.get("worktreeRoot"))
-        .and_then(Value::as_str)
-        .map(ToOwned::to_owned);
-    let grant = GrantScope {
-        actions,
-        permitted_labels: [SensitivityLabel::Public, SensitivityLabel::Internal]
-            .into_iter()
-            .collect(),
-        permitted_destinations: [
-            "local".into(),
-            "local:workspace".into(),
-            "local:desktop".into(),
-            "ssh:fixed-session".into(),
-        ]
-        .into_iter()
-        .collect(),
-        worktree_root: worktree_root.clone(),
-        expires_at_ms: now + 60_000,
-        vault_epoch: if host.vault_locked {
-            host.vault_epoch.saturating_sub(1)
-        } else {
-            host.vault_epoch
-        },
-    };
+        .and_then(Value::as_str);
+    let (grant, effective_root) = resolve_caller_grant_and_root(
+        store,
+        principal,
+        &action,
+        requested_root,
+        host.vault_epoch,
+        host.vault_locked,
+        now,
+    )?;
+
+    let approval_id = req.params.get("approvalId").and_then(Value::as_str);
+    let person_only_verified = principal.role == PrincipalRole::Human
+        && principal.channel.starts_with("desktop:")
+        && !host.vault_locked;
+
     let ctx = DomainExecutionContext {
         dispatch_id: principal
             .dispatch_id
@@ -202,7 +101,7 @@ pub(super) fn execute_domain_command(
         grant_revoked: host.vault_locked,
         current_vault_epoch: host.vault_epoch,
         caller_role: principal.role,
-        approval_confirmed,
+        approval_confirmed: false,
         person_only_verified,
     };
     let mut filter = EphemeralSecretFilter::new(host.vault_epoch, vec![]);
@@ -210,7 +109,7 @@ pub(super) fn execute_domain_command(
 
     match action.as_str() {
         "workspace.read" | "git.status" | "git.log" | "lsp.symbols" | "lsp.diagnostics" => {
-            let root = worktree_root.as_deref().ok_or_else(|| {
+            let root = effective_root.as_deref().ok_or_else(|| {
                 OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.missingField")
             })?;
             execute_workspace_git_db_action(
@@ -225,14 +124,7 @@ pub(super) fn execute_domain_command(
             )
         }
         "worktree.write" => {
-            if !approval_confirmed {
-                return Err(OrchestrationError::new(
-                    ErrorCode::HumanRequired,
-                    false,
-                    "orch.error.approvalRequired",
-                ));
-            }
-            let root = worktree_root.as_deref().ok_or_else(|| {
+            let root = effective_root.as_deref().ok_or_else(|| {
                 OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.missingField")
             })?;
             let rel = req_str(&req.params, "path")?;
@@ -247,6 +139,21 @@ pub(super) fn execute_domain_command(
                         "orch.error.missingField",
                     )
                 })?;
+            let canonical_args = json!({
+                "path": rel,
+                "contentSha256": hex::encode(Sha256::digest(content.as_bytes())),
+                "humanConfirmed": req.params.get("humanConfirmed").and_then(Value::as_bool).unwrap_or(false)
+            });
+            require_approval_for_action(
+                store,
+                principal,
+                "worktree.write",
+                &rel,
+                &canonical_args,
+                false,
+                now,
+                approval_id,
+            )?;
             let exec = ControlledFileExecutor::new(Path::new(root).to_path_buf())?;
             let written = exec.write_file_atomic(
                 &grant,
@@ -258,6 +165,47 @@ pub(super) fn execute_domain_command(
             Ok(
                 json!({ "written": true, "path": written.to_string_lossy(), "bytes": content.len() }),
             )
+        }
+        "plugin.invoke" => {
+            // R3-06: Production call to `authorize_from_live_registry` against live `PluginRegistry`!
+            let slug = req_str(&req.params, "pluginSlug")?;
+            let cmd = req_str(&req.params, "command")?;
+            let caller_perms: BTreeSet<String> = grant.actions.clone();
+            let live = host.live_plugins.as_ref().ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.pluginRegistryUnavailable",
+                )
+            })?;
+            let mut core_map = host.core_plugins.lock().unwrap_or_else(|e| e.into_inner());
+            let mapping =
+                authorize_from_live_registry(&mut core_map, live, &slug, &cmd, &caller_perms)?;
+            if mapping.requires_native_host {
+                let canonical_args = json!({
+                    "pluginSlug": slug,
+                    "command": cmd,
+                    "humanConfirmed": req.params.get("humanConfirmed").and_then(Value::as_bool).unwrap_or(false)
+                });
+                require_approval_for_action(
+                    store,
+                    principal,
+                    "plugin.invoke",
+                    &format!("{slug}.{cmd}"),
+                    &canonical_args,
+                    false,
+                    now,
+                    approval_id,
+                )?;
+            }
+            // After live authorization passes, actual scoped plugin command execution is only available
+            // when a host RPC endpoint is registered for that command; never return fake execution data.
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.pluginHostInvocationNotBound",
+            )
+            .with_details(json!({ "pluginSlug": slug, "command": cmd, "authorized": true })))
         }
         "db.qualify_sqlite" => {
             let db_path = req_str(&req.params, "dbPath")?;
@@ -282,64 +230,122 @@ pub(super) fn execute_domain_command(
             } else {
                 action.as_str()
             };
-            let db_path = req.params.get("dbPath").and_then(Value::as_str);
-            let fp = req
-                .params
-                .get("targetFingerprint")
-                .and_then(Value::as_str)
-                .map(ToOwned::to_owned)
-                .or_else(|| {
-                    db_path.map(|p| {
-                        let canon = std::fs::canonicalize(p)
-                            .unwrap_or_else(|_| Path::new(p).to_path_buf())
-                            .to_string_lossy()
-                            .into_owned();
-                        fingerprint_target(&engine, &canon, "ro-handle")
-                    })
-                });
-            let stored = fp
-                .as_deref()
-                .map(|f| store.lookup_db_qualification(f))
-                .transpose()?
-                .flatten();
-            let target = if let Some(ref ev) = stored {
-                Some(DbTargetIdentity {
-                    engine: engine.clone(),
-                    server_version: req
-                        .params
-                        .get("serverVersion")
-                        .and_then(Value::as_str)
-                        .unwrap_or(&ev.qualification.version)
-                        .to_string(),
-                    connector: req
-                        .params
-                        .get("connector")
-                        .and_then(Value::as_str)
-                        .unwrap_or(&ev.connector)
-                        .to_string(),
-                    principal: req
-                        .params
-                        .get("principal")
-                        .and_then(Value::as_str)
-                        .unwrap_or(&ev.principal)
-                        .to_string(),
-                    target_fingerprint: fp.clone().unwrap_or_default(),
-                })
-            } else {
-                None
-            };
-            authorize_db_operation(&engine, op, target.as_ref(), stored.as_ref())?;
-            if engine.eq_ignore_ascii_case("sqlite") {
-                if let (Some(p), Some(sql)) =
-                    (db_path, req.params.get("sql").and_then(Value::as_str))
-                {
-                    return execute_sqlite_ro_query(Path::new(p), sql);
+            if !engine.eq_ignore_ascii_case("sqlite") {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.dbConnectionNotBound",
+                ));
+            }
+            // R3-09: Open real RO handle FIRST and derive DbTargetIdentity strictly from that handle!
+            let db_path = req_str(&req.params, "dbPath")?;
+            let (conn, live_identity) = open_sqlite_ro_with_identity(Path::new(&db_path))?;
+            let stored = store.lookup_db_qualification(&live_identity.target_fingerprint)?;
+            authorize_db_operation("sqlite", op, Some(&live_identity), stored.as_ref())?;
+            match op {
+                // Fixed metadata operations ALWAYS run hardcoded backend SQL (NEVER caller SQL!).
+                "db.list_tables" => run_sqlite_ro_stmt(
+                    &conn,
+                    "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name",
+                    None,
+                ),
+                "db.describe_table" => {
+                    let table_name = req_str(&req.params, "tableName")?;
+                    if table_name.is_empty()
+                        || !table_name
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::InvalidInput,
+                            false,
+                            "orch.error.invalidTableName",
+                        ));
+                    }
+                    run_sqlite_ro_stmt(
+                        &conn,
+                        "SELECT name, type, \"notnull\", dflt_value, pk FROM pragma_table_info(?1)",
+                        Some(&table_name),
+                    )
+                }
+                _ => {
+                    let sql = req_str(&req.params, "sql")?;
+                    run_sqlite_ro_stmt(&conn, &sql, None)
                 }
             }
+        }
+        "backup.status" => {
+            let dir = host.data_dir.as_ref().ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.backupDirUnavailable",
+                )
+            })?;
+            let db_file = dir.join("orchestration.db");
+            let backups_dir = dir.join("backups");
+            let backup_count = std::fs::read_dir(&backups_dir)
+                .map(|it| it.flatten().count())
+                .unwrap_or(0);
+            let db_bytes = std::fs::metadata(&db_file).map(|m| m.len()).unwrap_or(0);
             Ok(json!({
-                "engine": engine,
-                "operation": op,
-                "qualified": stored.is_some_and(|e| e.qualification.freeform_query_allowed)
+                "action": "backup.status",
+                "dbExists": db_file.is_file(),
+                "dbBytes": db_bytes,
+                "backupCount": backup_count
+            }))
+        }
+        "backup.trigger" => {
+            let dir = host.data_dir.as_ref().ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.backupDirUnavailable",
+                )
+            })?;
+            let canonical_args = json!({
+                "target": "orchestration.db",
+                "humanConfirmed": req.params.get("humanConfirmed").and_then(Value::as_bool).unwrap_or(false)
+            });
+            require_approval_for_action(
+                store,
+                principal,
+                "backup.trigger",
+                "orchestration.db",
+                &canonical_args,
+                false,
+                now,
+                approval_id,
+            )?;
+            let backups_dir = dir.join("backups");
+            std::fs::create_dir_all(&backups_dir).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.backupFailed",
+                )
+            })?;
+            let dest = backups_dir.join(format!("orchestration-{now}.db"));
+            store.backup_to_path(&dest).map_err(|e| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.backupFailed",
+                )
+                .with_details(json!({ "reason": e }))
+            })?;
+            let bytes = std::fs::read(&dest).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.backupFailed",
+                )
+            })?;
+            Ok(json!({
+                "action": "backup.trigger",
+                "backupPath": dest.to_string_lossy(),
+                "bytes": bytes.len(),
+                "sha256": hex::encode(Sha256::digest(&bytes))
             }))
         }
         "ssh.exec" | "ssh.terminal.send" | "sftp.read" | "sftp.write" => {
@@ -349,9 +355,31 @@ pub(super) fn execute_domain_command(
                 .get("payload")
                 .and_then(Value::as_str)
                 .unwrap_or("");
+            let is_write = matches!(
+                action.as_str(),
+                "ssh.exec" | "ssh.terminal.send" | "sftp.write"
+            );
+            let mut ssh_ctx = ctx.clone();
+            if is_write {
+                let canonical_args = json!({
+                    "targetSessionId": target_sid,
+                    "payloadSha256": hex::encode(Sha256::digest(payload.as_bytes())),
+                    "humanConfirmed": req.params.get("humanConfirmed").and_then(Value::as_bool).unwrap_or(false)
+                });
+                ssh_ctx.approval_confirmed = require_approval_for_action(
+                    store,
+                    principal,
+                    &action,
+                    &target_sid,
+                    &canonical_args,
+                    false,
+                    now,
+                    approval_id,
+                )?;
+            }
             let cancel = AtomicBool::new(false);
             let (val, cursor) = execute_ssh_domain_action(
-                &ctx,
+                &ssh_ctx,
                 &action,
                 &target_sid,
                 payload,
@@ -363,6 +391,24 @@ pub(super) fn execute_domain_command(
             Ok(json!({ "result": val, "cursorId": cursor.cursor_id }))
         }
         "search.local" | "notification.send" | "clipboard.write_text" => {
+            let mut util_ctx = ctx.clone();
+            if action == "clipboard.write_text" {
+                let text = req.params.get("text").and_then(Value::as_str).unwrap_or("");
+                let canonical_args = json!({
+                    "textSha256": hex::encode(Sha256::digest(text.as_bytes())),
+                    "humanConfirmed": req.params.get("humanConfirmed").and_then(Value::as_bool).unwrap_or(false)
+                });
+                util_ctx.approval_confirmed = require_approval_for_action(
+                    store,
+                    principal,
+                    "clipboard.write_text",
+                    "clipboard",
+                    &canonical_args,
+                    true,
+                    now,
+                    approval_id,
+                )?;
+            }
             let corpus_owned: Vec<(String, String)> = req
                 .params
                 .get("corpus")
@@ -383,7 +429,7 @@ pub(super) fn execute_domain_command(
                 .map(|(a, b)| (a.as_str(), b.as_str()))
                 .collect();
             execute_utility_domain_action(
-                &ctx,
+                &util_ctx,
                 &action,
                 &req.params,
                 &refs,
@@ -402,20 +448,36 @@ pub(super) fn execute_domain_command(
         | "archive.extract"
         | "dap.evaluate"
         | "tunnel.start"
-        | "server.start"
-        | "backup.status"
-        | "backup.trigger" => {
+        | "server.start" => {
+            let needs_approval = matches!(
+                action.as_str(),
+                "document.edit" | "notes.write" | "dap.evaluate" | "tunnel.start" | "server.start"
+            );
+            let approved = if needs_approval {
+                let target = req
+                    .params
+                    .get("path")
+                    .or_else(|| req.params.get("bindAddr"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(&action);
+                require_approval_for_action(
+                    store,
+                    principal,
+                    &action,
+                    target,
+                    &req.params,
+                    false,
+                    now,
+                    approval_id,
+                )?
+            } else {
+                false
+            };
             let prefix = req
                 .params
                 .get("allowedBucketPrefix")
                 .and_then(Value::as_str);
-            execute_p2_infra_action(
-                &action,
-                &req.params,
-                approval_confirmed,
-                person_only_verified,
-                prefix,
-            )
+            execute_p2_infra_action(&action, &req.params, approved, person_only_verified, prefix)
         }
         "mail.search" | "mail.read" | "mail.draft" | "mail.send" | "calendar.list"
         | "contacts.search" => {
@@ -465,7 +527,12 @@ pub(super) fn execute_domain_command(
                 &target_url,
                 redirect_url,
                 &allowlist,
-            )
+            )?;
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.browserDomDriverUnavailable",
+            ))
         }
         "capture.screenshot"
         | "ocr.recognize"

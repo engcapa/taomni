@@ -1,0 +1,358 @@
+//! Budget reservation, R3-08 storm-prevention, and R3-11 multi-scope/per-turn settlement tests.
+
+use super::*;
+use crate::orchestration::contract::{
+    CreateRunParams, CreateTaskParams, WorkerDoneParams, WorkerOutcome,
+};
+use crate::orchestration::usage_ledger::CanonicalUsageInput;
+
+#[test]
+fn persistent_budget_enforces_80_once_strict_unbounded_unknown_retention_and_reopen_idempotency() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("budget.db");
+    let scope = build_budget_scope_key("acct-1", "claude", "local", "run-1", Some(1_900_000_000));
+    {
+        let mut store = OrchestrationStore::open(&db, "gen-b").unwrap();
+        store
+            .set_budget_policy(&scope, 1_000, Some(1_900_000_000), 1_000)
+            .unwrap();
+
+        assert_eq!(
+            store
+                .reserve_budget_turn(&scope, "d1", "t0", None, true, 1_010)
+                .unwrap_err()
+                .code,
+            ErrorCode::ScopeDenied
+        );
+
+        let r1 = store
+            .reserve_budget_turn(&scope, "d1", "t1", Some(850), true, 1_020)
+            .unwrap();
+        assert!(r1.newly_warned_80);
+        assert!(!r1.idempotent_replay);
+
+        let r1_dup = store
+            .reserve_budget_turn(&scope, "d1", "t1", Some(850), true, 1_025)
+            .unwrap();
+        assert!(r1_dup.idempotent_replay);
+        assert!(!r1_dup.newly_warned_80);
+
+        assert_eq!(
+            store
+                .reserve_budget_turn(&scope, "d2", "t1", Some(200), true, 1_030)
+                .unwrap_err()
+                .code,
+            ErrorCode::ScopeDenied
+        );
+
+        assert!(
+            store
+                .settle_budget_turn(&scope, "d1", "t1", 0, "unknown", 1_040)
+                .unwrap()
+        );
+    }
+
+    let mut reopened = OrchestrationStore::open(&db, "gen-b").unwrap();
+    let st = reopened.query_budget_status(&scope).unwrap();
+    assert_eq!(st.unknown_nano, "850");
+    assert!(st.warned_80);
+
+    assert!(
+        reopened
+            .settle_budget_turn(&scope, "d1", "t1", 500, "settled", 2_000)
+            .unwrap()
+    );
+    assert!(
+        !reopened
+            .settle_budget_turn(&scope, "d1", "t1", 500, "settled", 2_010)
+            .unwrap()
+    );
+
+    let r2 = reopened
+        .reserve_budget_turn(&scope, "d2", "t1", Some(400), true, 2_020)
+        .unwrap();
+    assert!(!r2.newly_warned_80);
+
+    assert!(
+        reopened
+            .settle_budget_turn(&scope, "d2", "t1", 0, "cancelled", 2_030)
+            .unwrap()
+    );
+    let final_st = reopened.query_budget_status(&scope).unwrap();
+    assert_eq!(final_st.settled_nano, "500");
+    assert_eq!(final_st.reserved_nano, "0");
+}
+
+#[test]
+fn r3_08_budget_blocked_emits_once_no_feedback_storm_and_unblocks_only_on_budget_change() {
+    let mut store = OrchestrationStore::open_in_memory("gen-r308").unwrap();
+    let (run_tight, _) = store
+        .create_run(
+            "human",
+            &CreateRunParams {
+                project_id: "p1".into(),
+                base_ref: "main".into(),
+                objective: "Tight".into(),
+                lead_agent: "Claude Code".into(),
+                policy_ref: None,
+            },
+            1_000,
+        )
+        .unwrap();
+    let (run_ok, _) = store
+        .create_run(
+            "human",
+            &CreateRunParams {
+                project_id: "p2".into(),
+                base_ref: "main".into(),
+                objective: "Funded".into(),
+                lead_agent: "Claude Code".into(),
+                policy_ref: None,
+            },
+            1_001,
+        )
+        .unwrap();
+    store
+        .set_budget_policy(&format!("run:{run_tight}"), 100, None, 1_002)
+        .unwrap();
+    store
+        .set_budget_policy(&format!("run:{run_ok}"), 1_000, None, 1_002)
+        .unwrap();
+
+    let (t_over, _, _) = store
+        .create_task(
+            &CreateTaskParams {
+                run_id: run_tight.clone(),
+                title: "Over budget".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({ "estimatedTurnNano": "500", "strictBudget": true }),
+                requested_scope: vec!["worktree:read".into()],
+                branch: None,
+            },
+            1_010,
+        )
+        .unwrap();
+    let (t_ok, _, _) = store
+        .create_task(
+            &CreateTaskParams {
+                run_id: run_ok.clone(),
+                title: "Within budget".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({ "estimatedTurnNano": "300", "strictBudget": true }),
+                requested_scope: vec!["worktree:read".into()],
+                branch: None,
+            },
+            1_011,
+        )
+        .unwrap();
+
+    // First claim skips t_over (recording ONE budget.blocked transition) and claims funded t_ok!
+    let claimed = store.claim_next(1_020).unwrap().expect("funded run claims");
+    assert_eq!(claimed.task_id, t_ok);
+
+    // 50 repeated claim ticks while run_tight remains over budget MUST NOT emit more events!
+    for i in 0..50 {
+        assert!(store.claim_next(1_030 + i).unwrap().is_none());
+    }
+    let blocked_event_count: i64 = store
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM events WHERE event_type = 'budget.blocked'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        blocked_event_count, 1,
+        "budget.blocked must emit ONLY once on transition, never looping!"
+    );
+
+    // Increasing budget unblocks t_over so it claims cleanly!
+    store
+        .set_budget_policy(&format!("run:{run_tight}"), 1_000, None, 2_000)
+        .unwrap();
+    let now_claimed = store
+        .claim_next(2_010)
+        .unwrap()
+        .expect("unblocked task must claim after budget increase");
+    assert_eq!(now_claimed.task_id, t_over);
+}
+
+#[test]
+fn r3_11_simultaneous_account_and_run_budgets_strict_unbounded_and_per_turn_settlement() {
+    let mut store = OrchestrationStore::open_in_memory("gen-r311").unwrap();
+    let (run_id, _) = store
+        .create_run(
+            "human",
+            &CreateRunParams {
+                project_id: "p-multi".into(),
+                base_ref: "main".into(),
+                objective: "Multi-scope".into(),
+                lead_agent: "Claude Code".into(),
+                policy_ref: None,
+            },
+            1_000,
+        )
+        .unwrap();
+
+    // Account ceiling = 500, Run ceiling = 2000. Both must be checked simultaneously!
+    store
+        .set_budget_policy("account:acct-a", 500, None, 1_005)
+        .unwrap();
+    store
+        .set_budget_policy(&format!("run:{run_id}"), 2_000, None, 1_005)
+        .unwrap();
+
+    // Task missing estimatedTurnNano with budget configured MUST be rejected (not reserved as 1 nano!).
+    let (_t_no_est, _, _) = store
+        .create_task(
+            &CreateTaskParams {
+                run_id: run_id.clone(),
+                title: "Missing estimate".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({ "accountScope": "acct-a" }),
+                requested_scope: vec!["worktree:read".into()],
+                branch: None,
+            },
+            1_010,
+        )
+        .unwrap();
+    assert!(store.claim_next(1_015).unwrap().is_none());
+
+    // Task requesting 600 fits Run (2000) but exceeds Account (500) -> MUST reject BOTH cleanly (0 reserved on Run)!
+    let (_t_exceed_acct, _, _) = store
+        .create_task(
+            &CreateTaskParams {
+                run_id: run_id.clone(),
+                title: "Exceeds account".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({ "accountScope": "acct-a", "estimatedTurnNano": "600" }),
+                requested_scope: vec!["worktree:read".into()],
+                branch: None,
+            },
+            1_020,
+        )
+        .unwrap();
+    assert!(store.claim_next(1_025).unwrap().is_none());
+    assert_eq!(
+        store
+            .query_budget_status(&format!("run:{run_id}"))
+            .unwrap()
+            .reserved_nano,
+        "0"
+    );
+
+    // Task requesting 200 fits BOTH Account and Run; reserve 2 turns and settle per-turn accurately!
+    let (t_fit, _, _) = store
+        .create_task(
+            &CreateTaskParams {
+                run_id: run_id.clone(),
+                title: "Multi turn".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({ "accountScope": "acct-a", "estimatedTurnNano": "200" }),
+                requested_scope: vec!["worktree:read".into()],
+                branch: None,
+            },
+            1_030,
+        )
+        .unwrap();
+    let c = store.claim_next(1_035).unwrap().unwrap();
+    assert_eq!(c.task_id, t_fit);
+    // Reserve a second turn on the same dispatch across BOTH scopes.
+    assert!(
+        store
+            .reserve_dispatch_budget_if_configured(
+                &run_id,
+                &t_fit,
+                &c.dispatch_id,
+                "resume-2",
+                1_040
+            )
+            .unwrap()
+    );
+    assert_eq!(
+        store
+            .query_budget_status("account:acct-a")
+            .unwrap()
+            .reserved_nano,
+        "400"
+    );
+    assert_eq!(
+        store
+            .query_budget_status(&format!("run:{run_id}"))
+            .unwrap()
+            .reserved_nano,
+        "400"
+    );
+
+    // Record exact per-turn usage: turn-1 = 120, resume-2 = 180 (total 300, NOT 300 + 200!).
+    for (tid, cost) in [("turn-1", 120u128), ("resume-2", 180u128)] {
+        store
+            .upsert_canonical_usage(
+                &CanonicalUsageInput {
+                    record_key: format!("claude:acct-a:s1:{tid}"),
+                    source_kind: "claude_jsonl".into(),
+                    provider_instance: "Claude Code".into(),
+                    account_scope: "acct-a".into(),
+                    model: "claude-sonnet-4".into(),
+                    session_id: "s1".into(),
+                    turn_id: Some(tid.into()),
+                    request_id: Some(tid.into()),
+                    dispatch_id: Some(c.dispatch_id.clone()),
+                    category: "primary".into(),
+                    non_cached_input: 10,
+                    cache_read: 0,
+                    cache_write_5m: 0,
+                    cache_write_1h: 0,
+                    output: 5,
+                    reasoning: 0,
+                    usage_quality: "confirmed".into(),
+                    reported_cost_nano: Some(cost),
+                    observed_at_ms: 1_045,
+                    correction_reason: None,
+                },
+                1_045,
+            )
+            .unwrap();
+    }
+
+    store.mark_dispatch_active(&c.dispatch_id, 1_046).unwrap();
+    store
+        .worker_done(
+            &WorkerDoneParams {
+                task_id: t_fit,
+                dispatch_id: c.dispatch_id.clone(),
+                revision: "2".into(),
+                outcome: WorkerOutcome::Succeeded,
+                evidence_refs: vec![],
+            },
+            1_050,
+        )
+        .unwrap();
+    store.confirm_stop(&c.dispatch_id, 1_060).unwrap();
+
+    assert_eq!(
+        store
+            .query_budget_status("account:acct-a")
+            .unwrap()
+            .settled_nano,
+        "300"
+    );
+    assert_eq!(
+        store
+            .query_budget_status(&format!("run:{run_id}"))
+            .unwrap()
+            .settled_nano,
+        "300"
+    );
+}

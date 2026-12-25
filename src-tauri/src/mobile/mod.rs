@@ -13,6 +13,7 @@ pub mod headless;
 mod headless_ops;
 pub mod listener_policy;
 pub use listener_policy::ListenerConfig;
+mod orchestration_git;
 pub mod orchestration_routes;
 pub mod pty_broker;
 mod replay;
@@ -73,6 +74,9 @@ pub struct MobileRuntime {
     pub profile_data: Mutex<Option<PathBuf>>,
     pub file_roots: Mutex<std::collections::HashMap<String, PathBuf>>,
     pub workspace_roots: Mutex<Vec<PathBuf>>,
+    pub allowed_clone_origins: Mutex<Vec<String>>,
+    pub clone_proxy_override: Mutex<Option<String>>,
+    pub tls_verified_listener: std::sync::atomic::AtomicBool,
     pub roots_changed: tokio::sync::Notify,
     pub desktop_available: std::sync::atomic::AtomicBool,
     pub devices_changed: tokio::sync::Notify,
@@ -102,6 +106,9 @@ impl Default for MobileRuntime {
             tools: Mutex::new(Default::default()),
             file_roots: Mutex::new(Default::default()),
             workspace_roots: Mutex::new(Vec::new()),
+            allowed_clone_origins: Mutex::new(Vec::new()),
+            clone_proxy_override: Mutex::new(None),
+            tls_verified_listener: std::sync::atomic::AtomicBool::new(false),
             profile_data: Mutex::new(None),
             roots_changed: tokio::sync::Notify::new(),
             desktop_available: std::sync::atomic::AtomicBool::new(false),
@@ -117,6 +124,41 @@ impl MobileRuntime {
                 guard.push(root);
             }
         }
+    }
+
+    pub fn allow_clone_origin(&self, origin_prefix: String) {
+        let trimmed = origin_prefix.trim().trim_end_matches('/').to_string();
+        if trimmed.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.allowed_clone_origins.lock() {
+            if !guard.contains(&trimmed) {
+                guard.push(trimmed);
+            }
+        }
+    }
+
+    pub fn allowed_clone_origins(&self) -> Vec<String> {
+        self.allowed_clone_origins
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn set_clone_proxy(&self, proxy_url: Option<String>) {
+        if let Ok(mut guard) = self.clone_proxy_override.lock() {
+            *guard = proxy_url;
+        }
+    }
+
+    pub fn set_tls_verified_listener(&self, verified: bool) {
+        self.tls_verified_listener
+            .store(verified, std::sync::atomic::Ordering::Release);
+    }
+
+    pub fn is_tls_verified_listener(&self) -> bool {
+        self.tls_verified_listener
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 
     pub fn authorized_workspace_roots(

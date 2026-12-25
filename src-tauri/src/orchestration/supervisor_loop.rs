@@ -1,10 +1,10 @@
 //! Production continuous background supervisor loop wired into `ApplicationRuntime::try_start`
-//! (CR-02, CR-05 / TASK-01, TASK-05, TASK-09a).
+//! (R3-07, R3-08, CR-02, CR-05 / TASK-01, TASK-05, TASK-09a).
 //!
-//! Runs on a dedicated Tokio runtime thread so both Desktop and Headless/Windowless startups
-//! automatically claim eligible tasks, launch actors, bridge native permissions to SQLite
-//! approvals, relay decisions back to actors, deliver answers on resume, preserve artifacts,
-//! settle tasks/runs, and shut down cleanly without any manual test pumping.
+//! - Uses an explicit `CancellationToken` for every worker event pump so shutdown deterministically
+//!   aborts/joins all pumps within bounded time (never deadlocking on Actor-held broadcast senders!).
+//! - Logs/handles pump & approval relay errors instead of silently discarding them.
+//! - Filters wake events so `budget.blocked` NEVER triggers a self-feeding claim/WAL storm!
 
 use super::service::OrchestrationService;
 use super::supervisor::{OrchestrationSupervisor, SupervisorConfig};
@@ -14,10 +14,12 @@ use std::sync::{
 };
 use std::time::Duration;
 use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 
 pub struct RuntimeSupervisorHandle {
     stop: Arc<AtomicBool>,
     wake: Arc<Notify>,
+    cancel: CancellationToken,
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
@@ -30,8 +32,10 @@ impl RuntimeSupervisorHandle {
     ) -> Result<Self, String> {
         let stop = Arc::new(AtomicBool::new(false));
         let wake = Arc::new(Notify::new());
+        let cancel = CancellationToken::new();
         let stop_bg = stop.clone();
         let wake_bg = wake.clone();
+        let cancel_bg = cancel.clone();
         let supervisor = Arc::new(
             OrchestrationSupervisor::new(service.clone(), config)
                 .with_provider_binaries(codex_binary, acp_binary),
@@ -51,19 +55,23 @@ impl RuntimeSupervisorHandle {
                         return;
                     }
                 };
-                rt.block_on(run_supervisor_loop(service, supervisor, stop_bg, wake_bg));
+                rt.block_on(run_supervisor_loop(
+                    service, supervisor, stop_bg, wake_bg, cancel_bg,
+                ));
             })
             .map_err(|e| format!("failed to spawn fleet supervisor thread: {e}"))?;
 
         Ok(Self {
             stop,
             wake,
+            cancel,
             thread: Mutex::new(Some(handle)),
         })
     }
 
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Release);
+        self.cancel.cancel();
         self.wake.notify_waiters();
         if let Ok(mut guard) = self.thread.lock() {
             if let Some(handle) = guard.take() {
@@ -79,23 +87,53 @@ impl Drop for RuntimeSupervisorHandle {
     }
 }
 
+fn event_may_unblock_claims(event_type: &str) -> bool {
+    matches!(
+        event_type,
+        "run.approved"
+            | "task.created"
+            | "task.ready"
+            | "task.retried"
+            | "question.answered"
+            | "dispatch.settled"
+            | "dispatch.resumed"
+            | "gate.resolved"
+            | "budget.updated"
+            | "budget.turn_updated"
+            | "race.created"
+            | "run.created"
+    )
+}
+
 async fn run_supervisor_loop(
     service: Arc<OrchestrationService>,
     supervisor: Arc<OrchestrationSupervisor>,
     stop: Arc<AtomicBool>,
     wake: Arc<Notify>,
+    cancel: CancellationToken,
 ) {
     let mut events_rx = service.event_receiver();
     let mut sweep = tokio::time::interval(Duration::from_millis(80));
     sweep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut pump_handles: Vec<tokio::task::JoinHandle<()>> = Vec::new();
+    let mut should_claim = true;
 
     while !stop.load(Ordering::Acquire) && !service.is_frozen() {
-        drain_claims(&supervisor).await;
+        pump_handles.retain(|h| !h.is_finished());
+        if should_claim {
+            drain_claims(&supervisor, &cancel, &mut pump_handles).await;
+            should_claim = false;
+        }
         drain_stopping_workers(&service, &supervisor).await;
 
         tokio::select! {
-            _ = wake.notified() => {}
-            _ = sweep.tick() => {}
+            _ = cancel.cancelled() => break,
+            _ = wake.notified() => {
+                should_claim = true;
+            }
+            _ = sweep.tick() => {
+                should_claim = true;
+            }
             ev = events_rx.recv() => {
                 if let Ok(event) = ev {
                     match event.event_type.as_str() {
@@ -105,19 +143,32 @@ async fn run_supervisor_loop(
                             if let (Some(aid), Some(dec)) = (appr_id, decision) {
                                 if let Some(did) = supervisor.dispatch_id_for_approval(aid).await {
                                     let allow = dec == "allow";
-                                    let _ = supervisor.relay_approval_decision(&did, aid, allow).await;
+                                    if let Err(err) = supervisor.relay_approval_decision(&did, aid, allow).await {
+                                        tracing::warn!(dispatch_id = %did, approval_id = %aid, key = %err.message_key, "Failed to relay approval decision");
+                                    }
                                 }
                             }
                         }
                         "dispatch.stopping" => {
                             if let Some(did) = event.projection.get("dispatchId").and_then(|v| v.as_str()) {
-                                let _ = supervisor.stop_and_settle(did).await;
+                                if let Err(err) = supervisor.stop_and_settle(did).await {
+                                    tracing::warn!(dispatch_id = %did, key = %err.message_key, "stop_and_settle failed on dispatch.stopping");
+                                }
+                                should_claim = true;
                             }
                         }
                         "task.cancel_requested" => {
                             if let Some(did) = event.projection.get("activeDispatchId").and_then(|v| v.as_str()) {
-                                let _ = supervisor.stop_and_settle(did).await;
+                                if let Err(err) = supervisor.stop_and_settle(did).await {
+                                    tracing::warn!(dispatch_id = %did, key = %err.message_key, "stop_and_settle failed on cancel");
+                                }
+                                should_claim = true;
                             }
+                        }
+                        // R3-08: Never re-trigger claim loops on `budget.blocked`!
+                        "budget.blocked" => {}
+                        other if event_may_unblock_claims(other) => {
+                            should_claim = true;
                         }
                         _ => {}
                     }
@@ -126,14 +177,33 @@ async fn run_supervisor_loop(
         }
     }
 
+    // R3-07: Cancel all worker pumps first, stop all actors & process trees, then join pumps with bounded timeout!
+    cancel.cancel();
     supervisor.shutdown_all().await;
+    for handle in pump_handles {
+        if tokio::time::timeout(Duration::from_millis(500), handle)
+            .await
+            .is_err()
+        {
+            tracing::warn!("Timed out waiting for worker event pump exit during shutdown");
+        }
+    }
 }
 
-async fn drain_claims(supervisor: &Arc<OrchestrationSupervisor>) {
+async fn drain_claims(
+    supervisor: &Arc<OrchestrationSupervisor>,
+    cancel: &CancellationToken,
+    pump_handles: &mut Vec<tokio::task::JoinHandle<()>>,
+) {
     loop {
         match supervisor.tick_claim_and_launch().await {
             Ok(Some(claim)) => {
-                spawn_worker_pump(supervisor.clone(), claim.dispatch_id).await;
+                if let Some(handle) =
+                    spawn_worker_pump(supervisor.clone(), claim.dispatch_id, cancel.child_token())
+                        .await
+                {
+                    pump_handles.push(handle);
+                }
             }
             Ok(None) => break,
             Err(err) => {
@@ -160,39 +230,56 @@ async fn drain_stopping_workers(
             })
             .unwrap_or_default();
         if state == "stopping" {
-            let _ = supervisor.stop_and_settle(&did).await;
+            if let Err(err) = supervisor.stop_and_settle(&did).await {
+                tracing::warn!(dispatch_id = %did, key = %err.message_key, "drain_stopping_workers stop_and_settle failed");
+            }
         }
     }
 }
 
-async fn spawn_worker_pump(supervisor: Arc<OrchestrationSupervisor>, dispatch_id: String) {
-    let Some((actor, agent_id, mut rx)) = supervisor.take_unpumped_worker(&dispatch_id).await
-    else {
-        return;
-    };
-    tokio::spawn(async move {
-        // Also flush any permission that may have arrived before subscribing.
+async fn spawn_worker_pump(
+    supervisor: Arc<OrchestrationSupervisor>,
+    dispatch_id: String,
+    cancel: CancellationToken,
+) -> Option<tokio::task::JoinHandle<()>> {
+    let (actor, agent_id, mut rx) = supervisor.take_unpumped_worker(&dispatch_id).await?;
+    Some(tokio::spawn(async move {
         if !actor.pending_permissions().is_empty() {
-            let _ = supervisor
+            if let Err(err) = supervisor
                 .sync_pending_permissions(&dispatch_id, "main")
-                .await;
-        }
-        loop {
-            match rx.recv().await {
-                Ok(env) => {
-                    let _ = supervisor
-                        .handle_actor_event(&dispatch_id, &agent_id, &actor, env, "main")
-                        .await;
-                }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                    if !actor.pending_permissions().is_empty() {
-                        let _ = supervisor
-                            .sync_pending_permissions(&dispatch_id, "main")
-                            .await;
-                    }
-                }
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                .await
+            {
+                tracing::warn!(dispatch_id = %dispatch_id, key = %err.message_key, "Initial pending permission sync failed");
             }
         }
-    });
+        loop {
+            tokio::select! {
+                _ = cancel.cancelled() => break,
+                res = rx.recv() => {
+                    match res {
+                        Ok(env) => {
+                            match supervisor
+                                .handle_actor_event(&dispatch_id, &agent_id, &actor, env, "main")
+                                .await
+                            {
+                                Ok((true, _)) => break,
+                                Ok((false, _)) => {}
+                                Err(err) => {
+                                    tracing::warn!(dispatch_id = %dispatch_id, key = %err.message_key, "handle_actor_event returned error");
+                                }
+                            }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            if !actor.pending_permissions().is_empty() {
+                                let _ = supervisor
+                                    .sync_pending_permissions(&dispatch_id, "main")
+                                    .await;
+                            }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            }
+        }
+    }))
 }

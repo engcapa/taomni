@@ -98,6 +98,10 @@ fn construct(
     );
     // Optional malformed packages are disabled records, never startup failures.
     let _ = plugins.discover();
+    // Wire live PluginRegistry into OrchestrationService so domain.execute checks live state (R3-06).
+    core.orchestration
+        .service()
+        .attach_live_plugin_registry(plugins.clone());
     let download_service = crate::plugin::download::HttpDownloadService::new(
         &crate::plugin::download::ProxyRoute::NoProxy,
     )

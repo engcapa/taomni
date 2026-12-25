@@ -145,20 +145,43 @@ pub fn mobile_device_set_capabilities(
     Ok(capabilities)
 }
 
-/// Record a fresh human person-verification timestamp for a paired mobile device on the
-/// trusted desktop so `person_only` approvals are admitted within the 300s window (CR-14).
+/// Issue a single-use, 60-second desktop human verification challenge bound to `device_id` (R3-05).
+/// Requires Vault to be unlocked on the desktop host before issuing.
 #[tauri::command]
-pub fn mobile_device_verify_person(
+pub fn mobile_device_begin_person_verify(
     device_id: String,
     state: State<'_, AppState>,
-) -> Result<bool, String> {
+) -> Result<String, String> {
+    if state.core.orchestration.service().is_vault_locked() {
+        return Err("vault_locked".into());
+    }
     state
         .legacy
         .mobile
         .auth
         .lock()
         .map_err(|_| "auth_unavailable")?
-        .record_person_verification(&device_id)?;
+        .issue_person_verification_challenge(&device_id)
+}
+
+/// Complete explicit desktop human person verification by consuming the bound single-use challenge
+/// while Vault is unlocked so `person_only` approvals are admitted within the 300s window (R3-05).
+#[tauri::command]
+pub fn mobile_device_verify_person(
+    device_id: String,
+    challenge_code: String,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    if state.core.orchestration.service().is_vault_locked() {
+        return Err("vault_locked".into());
+    }
+    state
+        .legacy
+        .mobile
+        .auth
+        .lock()
+        .map_err(|_| "auth_unavailable")?
+        .confirm_person_verification(&device_id, &challenge_code)?;
     state.legacy.mobile.devices_changed.notify_waiters();
     Ok(true)
 }

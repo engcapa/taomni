@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 4;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 5;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (
@@ -521,6 +521,79 @@ CREATE TABLE IF NOT EXISTS worktree_artifacts (
 );
 "#;
 
+const SCHEMA_V5: &str = r#"
+CREATE TABLE IF NOT EXISTS budget_blocks (
+    task_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    scope_key TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    blocked_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS p3_ssh_environments (
+    env_id TEXT PRIMARY KEY,
+    host TEXT NOT NULL,
+    port INTEGER NOT NULL DEFAULT 22,
+    restricted_account TEXT NOT NULL,
+    host_fingerprint TEXT NOT NULL,
+    worktree_root TEXT NOT NULL,
+    frozen INTEGER NOT NULL DEFAULT 0,
+    freeze_reason TEXT,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS p3_ssh_executions (
+    remote_execution_id TEXT PRIMARY KEY,
+    env_id TEXT NOT NULL REFERENCES p3_ssh_environments(env_id),
+    run_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    dispatch_id TEXT NOT NULL,
+    lease_epoch INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    liveness TEXT NOT NULL,
+    exit_code INTEGER,
+    stop_proof_json TEXT,
+    expires_at_ms INTEGER NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS p3_im_policies (
+    id TEXT PRIMARY KEY,
+    platform TEXT NOT NULL,
+    allowed_channels_json TEXT NOT NULL,
+    allowed_senders_json TEXT NOT NULL,
+    approval_senders_json TEXT NOT NULL,
+    allowed_templates_json TEXT NOT NULL,
+    forward_body_and_attachments INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS p3_im_deliveries (
+    platform TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    sender_id TEXT NOT NULL,
+    action_kind TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    received_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (platform, channel_id, message_id)
+);
+
+CREATE TABLE IF NOT EXISTS p3_external_mcp_grants (
+    grant_id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    subject TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    resource_scope_json TEXT NOT NULL,
+    expires_at_ms INTEGER NOT NULL,
+    revoked_at_ms INTEGER,
+    created_at_ms INTEGER NOT NULL
+);
+"#;
+
 pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
@@ -570,6 +643,23 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         tx.execute_batch(SCHEMA_V4)
             .map_err(|e| format!("orchestration schema v4 migration failed: {e}"))?;
+        tx.pragma_update(None, "user_version", 4)
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 5 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(SCHEMA_V5)
+            .map_err(|e| format!("orchestration schema v5 migration failed: {e}"))?;
+        for alter in [
+            "ALTER TABLE worktree_artifacts ADD COLUMN completeness TEXT NOT NULL DEFAULT 'complete'",
+            "ALTER TABLE worktree_artifacts ADD COLUMN skipped_json TEXT NOT NULL DEFAULT '[]'",
+            "ALTER TABLE worktree_artifacts ADD COLUMN status_fingerprint TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE approvals ADD COLUMN action_binding_json TEXT",
+            "ALTER TABLE handoffs ADD COLUMN recipient_ack_at INTEGER",
+        ] {
+            let _ = tx.execute(alter, []);
+        }
         tx.pragma_update(None, "user_version", ORCHESTRATION_SCHEMA_VERSION)
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;

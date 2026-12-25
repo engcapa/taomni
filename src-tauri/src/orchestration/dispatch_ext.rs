@@ -1,6 +1,6 @@
 //! Extended command dispatch for P1 & P2 wire commands (§3.2 / TASK-16–23).
 
-use super::automation_rt::{PrPollSnapshot, TriggerRegistration};
+use super::automation_rt::TriggerRegistration;
 use super::checkpoints::{
     RestoreMode, capture_git_checkpoint, create_multi_model_race_in_store, load_race_contestants,
     select_race_winner,
@@ -94,6 +94,18 @@ pub(super) fn dispatch_extended_command(
                 handoff_id,
             ))
         }
+        "handoff.ack" => {
+            // R3-13: Explicit recipient confirmation transitioning `pending` -> `injected`.
+            let handoff_id = req_str(&req.params, "handoffId")?;
+            let recipient_thread = req_str(&req.params, "recipientThread")?;
+            let seq = store.acknowledge_handoff_delivery(&handoff_id, &recipient_thread, now)?;
+            Ok((
+                seq,
+                json!({ "handoffId": handoff_id, "deliveryState": "injected" }),
+                None,
+                handoff_id,
+            ))
+        }
         "checkpoint.capture" => {
             let repo_root = req_str(&req.params, "repoRoot")?;
             let thread_id = req_str(&req.params, "threadId")?;
@@ -131,6 +143,26 @@ pub(super) fn dispatch_extended_command(
                 .and_then(Value::as_str)
                 .filter(|s| !s.trim().is_empty())
                 .map(Path::new);
+            let dry_run = req
+                .params
+                .get("dryRun")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if dry_run {
+                let target = target_dir.unwrap_or_else(|| Path::new(&repo_root));
+                let preview = store.preview_git_checkpoint_restore(
+                    Path::new(&repo_root),
+                    &tree_oid,
+                    target,
+                )?;
+                let seq = store.watermark_seq().unwrap_or(0);
+                return Ok((
+                    seq,
+                    serde_json::to_value(preview).unwrap_or(Value::Null),
+                    None,
+                    tree_oid,
+                ));
+            }
             let mode = match req.params.get("mode").and_then(Value::as_str) {
                 Some("in_place") => RestoreMode::InPlace,
                 _ => RestoreMode::NewWorktree,
@@ -144,7 +176,6 @@ pub(super) fn dispatch_extended_command(
                 .as_ref()
                 .map(|d| d.join("checkpoint-restores"))
                 .unwrap_or_else(|| std::env::temp_dir().join("taomni-checkpoint-restores"));
-            // CR-04: Core verifies completeness, active processes, shared checkout & dirty edits authoritatively.
             let restored = store.restore_git_checkpoint_verified(
                 Path::new(&repo_root),
                 &tree_oid,
@@ -250,48 +281,45 @@ pub(super) fn dispatch_extended_command(
             ))
         }
         "pr.watch" => {
-            let pr_key = req_str(&req.params, "prKey")?;
+            // R3-12: Never accept caller-supplied `poll` snapshots on the wire; host automation_loop
+            // polls GitHub REST endpoints authoritatively!
             if req.params.get("poll").is_some() {
-                let poll: PrPollSnapshot = parse_params(&req.params["poll"])?;
-                let res = store.reduce_pr_watch_tick(&pr_key, &poll, now)?;
-                let seq = store.watermark_seq().unwrap_or(0);
-                Ok((
-                    seq,
-                    serde_json::to_value(res).unwrap_or(Value::Null),
-                    None,
-                    pr_key,
-                ))
-            } else {
-                let run_id = req_str(&req.params, "runId")?;
-                let task_id = req_str(&req.params, "taskId")?;
-                let host = req
-                    .params
-                    .get("host")
-                    .and_then(Value::as_str)
-                    .unwrap_or("github.com");
-                let repo_id = req_str(&req.params, "repoId")?;
-                let pr_number = req
-                    .params
-                    .get("prNumber")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(1);
-                let head_oid = req_str(&req.params, "headOid")?;
-                let base_ref = req
-                    .params
-                    .get("baseRef")
-                    .and_then(Value::as_str)
-                    .unwrap_or("main");
-                store.open_pr_watch(
-                    &pr_key, &run_id, &task_id, host, &repo_id, pr_number, &head_oid, base_ref, now,
-                )?;
-                let seq = store.watermark_seq().unwrap_or(0);
-                Ok((
-                    seq,
-                    json!({ "prKey": pr_key, "watching": true }),
-                    None,
-                    pr_key,
-                ))
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.clientPollInjectionDenied",
+                ));
             }
+            let pr_key = req_str(&req.params, "prKey")?;
+            let run_id = req_str(&req.params, "runId")?;
+            let task_id = req_str(&req.params, "taskId")?;
+            let host = req
+                .params
+                .get("host")
+                .and_then(Value::as_str)
+                .unwrap_or("github.com");
+            let repo_id = req_str(&req.params, "repoId")?;
+            let pr_number = req
+                .params
+                .get("prNumber")
+                .and_then(Value::as_i64)
+                .unwrap_or(1);
+            let head_oid = req_str(&req.params, "headOid")?;
+            let base_ref = req
+                .params
+                .get("baseRef")
+                .and_then(Value::as_str)
+                .unwrap_or("main");
+            store.open_pr_watch(
+                &pr_key, &run_id, &task_id, host, &repo_id, pr_number, &head_oid, base_ref, now,
+            )?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            Ok((
+                seq,
+                json!({ "prKey": pr_key, "watching": true }),
+                None,
+                pr_key,
+            ))
         }
         "race.create" => {
             if !matches!(

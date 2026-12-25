@@ -431,7 +431,7 @@ impl OrchestrationStore {
                     "originTaskId": settled_task_id,
                     "snapshotId": snapshot_id,
                     "batchId": batch_id,
-                    "planOnly": true
+                    "planOnly": false
                 }),
                 requested_scope: scope,
                 branch: Some(format!("{branch}-rev")),

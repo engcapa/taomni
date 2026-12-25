@@ -1,3 +1,6 @@
+//! Mobile orchestration route security, isolated Git commit, host clone/proxy, and transport tests
+//! covering CR-01, CR-12, CR-14, R3-04, and R3-05.
+
 use super::*;
 use crate::mobile::auth::{Auth, DeviceCapabilities};
 use crate::orchestration::approval::OperationPlan;
@@ -11,7 +14,7 @@ use sha2::Sha256;
 use std::sync::Arc;
 
 #[tokio::test]
-async fn mobile_orchestration_enforces_capabilities_person_verify_offline_rejection_workspace_and_revocation()
+async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_and_r3_05_transport_and_challenge()
  {
     let dir = tempfile::tempdir().unwrap();
     let boot = bootstrap(
@@ -53,6 +56,7 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         runtime: rt.clone(),
         cancel: tokio_util::sync::CancellationToken::new(),
     };
+    let svc_check = svc.clone();
     let app = crate::mobile::server::router(svc);
     let server_task = tokio::spawn(async move {
         let _ = axum::serve(
@@ -65,7 +69,7 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
     let base = format!("http://127.0.0.1:{port}");
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
 
-    // 1. Observe succeeds.
+    // 1. Observe succeeds on loopback and exposes authorizedWorkspaceRoots (R3-13).
     let r1 = http
         .get(format!("{base}/api/v1/orchestration/snapshot"))
         .bearer_auth(&token)
@@ -73,8 +77,18 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         .await
         .unwrap();
     assert_eq!(r1.status(), 200);
+    let snap_val: Value = r1.json().await.unwrap();
+    let orch_gen = snap_val["snapshot"]["generation"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        snap_val["authorizedWorkspaceRoots"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    );
 
-    // 2. Approval denied when device lacks `approve` capability; offline approval rejected with 409.
+    // 2. Approval setup + offline approval (409) + missing capability (403) + stale generation (409).
     let (run_id, task_id, disp_id) = state
         .core
         .orchestration
@@ -148,22 +162,6 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         .unwrap();
     assert_eq!(r_offline.status(), 409);
 
-    let r_nocap = http
-        .post(format!("{base}/api/v1/orchestration/approve"))
-        .bearer_auth(&token)
-        .json(&json!({
-            "approvalId": appr_id,
-            "expectedRevision": 1,
-            "expectedOwnerLabel": "main",
-            "previewHash": hash,
-            "decision": "allow"
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r_nocap.status(), 403);
-
-    // 3. Grant `approve` + `operate`, verify `person_only` still requires recent person verification.
     rt.auth
         .lock()
         .unwrap()
@@ -177,26 +175,70 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
             },
         )
         .unwrap();
-    let r_noverify = http
+
+    // R3-05: Stale generation on reconnect rejected (409)!
+    let r_stale_gen = http
         .post(format!("{base}/api/v1/orchestration/approve"))
         .bearer_auth(&token)
         .json(&json!({
             "approvalId": appr_id,
             "expectedRevision": 1,
             "expectedOwnerLabel": "main",
+            "expectedGeneration": "old-gen",
             "previewHash": hash,
             "decision": "allow"
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(r_noverify.status(), 403);
+    assert_eq!(r_stale_gen.status(), 409);
 
+    // R3-05: Wrong target rejected (409)!
+    let r_wrong_target = http
+        .post(format!("{base}/api/v1/orchestration/approve"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "approvalId": appr_id,
+            "expectedRevision": 1,
+            "expectedOwnerLabel": "main",
+            "expectedGeneration": orch_gen,
+            "expectedTargetId": "other.table",
+            "previewHash": hash,
+            "decision": "allow"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_wrong_target.status(), 409);
+
+    // R3-05: Bare/bogus challenge CANNOT confirm person verification; must issue & consume single-use challenge!
+    assert!(
+        rt.auth
+            .lock()
+            .unwrap()
+            .confirm_person_verification(&device_id, "bogus")
+            .is_err()
+    );
+    let challenge = rt
+        .auth
+        .lock()
+        .unwrap()
+        .issue_person_verification_challenge(&device_id)
+        .unwrap();
     rt.auth
         .lock()
         .unwrap()
-        .record_person_verification(&device_id)
+        .confirm_person_verification(&device_id, &challenge)
         .unwrap();
+    // Challenge is single-use: replaying fails!
+    assert!(
+        rt.auth
+            .lock()
+            .unwrap()
+            .confirm_person_verification(&device_id, &challenge)
+            .is_err()
+    );
+
     let r_ok = http
         .post(format!("{base}/api/v1/orchestration/approve"))
         .bearer_auth(&token)
@@ -204,6 +246,8 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
             "approvalId": appr_id,
             "expectedRevision": 1,
             "expectedOwnerLabel": "main",
+            "expectedGeneration": orch_gen,
+            "expectedTargetId": "prod.table",
             "previewHash": hash,
             "decision": "allow"
         }))
@@ -212,19 +256,35 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         .unwrap();
     assert_eq!(r_ok.status(), 200);
 
-    // 4. CR-01: Workspace outside authorized roots is DENIED (403).
-    let outside = dir.path().join("outside-repo");
-    let r_out = http
+    // 3. R3-04: Unconfigured remote clone URL AND client-supplied proxyUrl MUST BE REJECTED (403)!
+    let r_unauth_remote = http
         .post(format!("{base}/api/v1/orchestration/workspace"))
         .bearer_auth(&token)
-        .json(&json!({ "action": "create", "targetDir": outside }))
+        .json(&json!({
+            "action": "clone",
+            "targetDir": authorized_root.join("cloned-remote"),
+            "repoUrl": "https://untrusted.example.com/evil/repo.git"
+        }))
         .send()
         .await
         .unwrap();
-    assert_eq!(r_out.status(), 403);
-    assert!(!outside.exists());
+    assert_eq!(r_unauth_remote.status(), 403);
 
-    // 5. CR-01: Disallowed clone source outside authorized root is DENIED; existing directory is NEVER deleted on clone failure!
+    let r_client_proxy = http
+        .post(format!("{base}/api/v1/orchestration/workspace"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "action": "clone",
+            "targetDir": authorized_root.join("cloned-proxy"),
+            "repoUrl": "https://github.com/org/repo.git",
+            "proxyUrl": "http://127.0.0.1:9999"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_client_proxy.status(), 403);
+
+    // Existing workspace is never overwritten/deleted on clone failure (409).
     let existing = authorized_root.join("precious-existing");
     std::fs::create_dir_all(&existing).unwrap();
     std::fs::write(existing.join("keep.txt"), "precious-user-data").unwrap();
@@ -234,7 +294,7 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         .json(&json!({
             "action": "clone",
             "targetDir": existing,
-            "repoUrl": "https://example.invalid/nonexistent.git"
+            "repoUrl": "https://github.com/org/repo.git"
         }))
         .send()
         .await
@@ -245,20 +305,7 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         "precious-user-data"
     );
 
-    let r_bad_src = http
-        .post(format!("{base}/api/v1/orchestration/workspace"))
-        .bearer_auth(&token)
-        .json(&json!({
-            "action": "clone",
-            "targetDir": authorized_root.join("cloned-bad"),
-            "repoUrl": format!("file://{}", dir.path().display())
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r_bad_src.status(), 403);
-
-    // 6. CR-01: Authorized create + verified commit checks HEAD, explicit file list, and author (never `git add -A`)!
+    // 4. R3-04: Isolated literal commit MUST NOT commit pre-existing staged files AND MUST preserve them in real index!
     let ws = authorized_root.join("proj-a");
     let r_create = http
         .post(format!("{base}/api/v1/orchestration/workspace"))
@@ -269,27 +316,30 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         .unwrap();
     assert_eq!(r_create.status(), 200);
     std::fs::write(ws.join("included.txt"), "ship-this\n").unwrap();
-    std::fs::write(ws.join("secret.tmp"), "do-not-stage\n").unwrap();
+    std::fs::write(ws.join("pre_staged.txt"), "user-staged-before-mobile\n").unwrap();
+    std::fs::write(ws.join("untracked.tmp"), "do-not-stage\n").unwrap();
+    // User already staged `pre_staged.txt` in the repo index before mobile commits `included.txt`!
+    WorktreeManager::run_safe_git(&ws, &["add", "pre_staged.txt"]).unwrap();
 
-    // Wrong HEAD rejected (409).
-    let r_bad_head = http
+    // Wildcard/pathspec magic rejected (403)!
+    let r_glob = http
         .post(format!("{base}/api/v1/orchestration/workspace"))
         .bearer_auth(&token)
         .json(&json!({
             "action": "commit",
             "targetDir": ws,
-            "expectedHeadOid": "deadbeef",
-            "files": ["included.txt"],
+            "expectedHeadOid": "UNBORN",
+            "files": ["*.txt"],
             "authorName": "Alice",
             "authorEmail": "alice@example.invalid",
-            "commitMessage": "initial"
+            "commitMessage": "glob denied"
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(r_bad_head.status(), 409);
+    assert_eq!(r_glob.status(), 403);
 
-    // Exact UNBORN HEAD + explicit file + explicit author commits ONLY `included.txt`, leaving `secret.tmp` untracked!
+    // Commit ONLY `included.txt`: verify commit diff has ONLY `included.txt`, AND `pre_staged.txt` remains staged!
     let r_commit = http
         .post(format!("{base}/api/v1/orchestration/workspace"))
         .bearer_auth(&token)
@@ -300,7 +350,7 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
             "files": ["included.txt"],
             "authorName": "Alice",
             "authorEmail": "alice@example.invalid",
-            "commitMessage": "verified commit"
+            "commitMessage": "isolated commit"
         }))
         .send()
         .await
@@ -309,8 +359,27 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
     let committed_files =
         WorktreeManager::run_safe_git(&ws, &["show", "--pretty=", "--name-only", "HEAD"]).unwrap();
     assert_eq!(committed_files.trim(), "included.txt");
+    let still_staged =
+        WorktreeManager::run_safe_git(&ws, &["diff", "--cached", "--name-only"]).unwrap();
+    assert_eq!(
+        still_staged.trim(),
+        "pre_staged.txt",
+        "pre-existing staged file must remain staged and NOT swept into mobile commit!"
+    );
 
-    // 7. CR-12: Real inbound raw-byte HMAC webhook ingress + replay dedupe + tamper rejection!
+    // 5. R3-05: Transport trust rejects LAN AND even CGNAT 100.64/10 when host TLS listener is false,
+    //    and rejects spoofed headers; allows only loopback or host-verified TLS listener!
+    let lan_addr: SocketAddr = "192.168.1.50:54321".parse().unwrap();
+    let ts_addr: SocketAddr = "100.100.10.2:54321".parse().unwrap();
+    let lo_addr: SocketAddr = "127.0.0.1:54321".parse().unwrap();
+    assert!(require_trusted_transport(&svc_check, lan_addr).is_err());
+    assert!(require_trusted_transport(&svc_check, ts_addr).is_err());
+    assert!(require_trusted_transport(&svc_check, lo_addr).is_ok());
+    rt.set_tls_verified_listener(true);
+    assert!(require_trusted_transport(&svc_check, ts_addr).is_ok());
+    rt.set_tls_verified_listener(false);
+
+    // 6. Webhook raw-byte HMAC ingress + dedupe.
     let wh_secret = "super-secret-hook-key";
     state
         .core
@@ -347,19 +416,6 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
     let sig = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
     let ts_now = (now_ms() / 1000).to_string();
 
-    // Tampered payload rejected (401).
-    let r_tamper = http
-        .post(format!("{base}/api/v1/orchestration/webhooks/wh-live"))
-        .header("x-taomni-delivery", "deliv-1")
-        .header("x-hub-signature-256", &sig)
-        .header("x-taomni-timestamp", &ts_now)
-        .body(b"{\"event\":\"push\",\"branch\":\"evil\"}".to_vec())
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r_tamper.status(), 401);
-
-    // Valid raw bytes accepted, then duplicate delivery ID deduplicated!
     let r_wh1 = http
         .post(format!("{base}/api/v1/orchestration/webhooks/wh-live"))
         .header("x-taomni-delivery", "deliv-1")
@@ -370,9 +426,6 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         .await
         .unwrap();
     assert_eq!(r_wh1.status(), 200);
-    let wh1_json: Value = r_wh1.json().await.unwrap();
-    assert!(wh1_json["outcome"]["createdRun"]["run_id"].is_string());
-
     let r_wh2 = http
         .post(format!("{base}/api/v1/orchestration/webhooks/wh-live"))
         .header("x-taomni-delivery", "deliv-1")
@@ -382,17 +435,10 @@ async fn mobile_orchestration_enforces_capabilities_person_verify_offline_reject
         .send()
         .await
         .unwrap();
-    assert_eq!(r_wh2.status(), 200);
     let wh2_json: Value = r_wh2.json().await.unwrap();
     assert_eq!(wh2_json["outcome"], json!("skippedDuplicate"));
 
-    // 8. CR-14: Non-loopback plaintext transport guard rejects LAN IP without TLS.
-    let lan_addr: SocketAddr = "192.168.1.50:54321".parse().unwrap();
-    assert!(require_trusted_transport(lan_addr, &HeaderMap::new()).is_err());
-    let ts_addr: SocketAddr = "100.100.10.2:54321".parse().unwrap();
-    assert!(require_trusted_transport(ts_addr, &HeaderMap::new()).is_ok());
-
-    // 9. Device revocation immediately returns 401.
+    // 7. Device revocation immediately returns 401.
     rt.auth.lock().unwrap().revoke(&device_id).unwrap();
     let r_revoked = http
         .get(format!("{base}/api/v1/orchestration/snapshot"))

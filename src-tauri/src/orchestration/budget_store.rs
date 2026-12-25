@@ -60,7 +60,8 @@ fn parse_nano(s: &str) -> u128 {
 }
 
 impl OrchestrationStore {
-    /// Persist or update the budget ceiling for a `scope_key`.
+    /// Persist or update the budget ceiling for a `scope_key` and clear any `budget_blocks`
+    /// waiting on that scope so the supervisor wakes once to re-evaluate (R3-08).
     pub fn set_budget_policy(
         &mut self,
         scope_key: &str,
@@ -80,6 +81,23 @@ impl OrchestrationStore {
                 params![scope_key, POLICY_KEY, limit_nano.to_string(), reset_at_ms, now],
             )
             .map_err(|e| store_err("set budget policy", e))?;
+        let cleared = self
+            .conn
+            .execute(
+                "DELETE FROM budget_blocks WHERE scope_key = ?1",
+                [scope_key],
+            )
+            .unwrap_or(0);
+        if cleared > 0 {
+            let _ = self.append_event(
+                None,
+                scope_key,
+                1,
+                "budget.updated",
+                &json!({ "scopeKey": scope_key, "unblockedTasks": cleared }),
+                now,
+            );
+        }
         Ok(())
     }
 
@@ -329,6 +347,12 @@ impl OrchestrationStore {
                 ],
             )
             .map_err(|e| store_err("update budget turn", e))?;
+        if matches!(next_state, "settled" | "released") {
+            let _ = self.conn.execute(
+                "DELETE FROM budget_blocks WHERE scope_key = ?1",
+                [scope_key],
+            );
+        }
         let _ = self
             .append_event(
                 None,
@@ -342,9 +366,13 @@ impl OrchestrationStore {
         Ok(true)
     }
 
-    /// Check if a persistent budget policy covers `(run_id, task_id)` and reserve for `(dispatch_id, turn_id)`
-    /// inside the dispatch claim/resume transaction (CR-11 / TASK-21a).
-    /// Returns `Ok(true)` if admitted (or no budget policy exists), `Ok(false)` if blocked by budget.
+    /// Enforce ALL matching budget policies (explicit scope, account scope, run scope, environment
+    /// scope) simultaneously inside the dispatch claim/resume transaction (R3-08, R3-11 / CR-11).
+    /// - Under strict budget OR missing turn estimate when configured, rejects unbounded turns
+    ///   (never reserving a fake 1 nano).
+    /// - Rolls back partial reservations atomically if ANY matching scope rejects.
+    /// - Records transition in `budget_blocks` and emits `budget.blocked` ONLY on transition
+    ///   (`unblocked -> blocked`), eliminating infinite write/WAL/CPU feedback loops!
     pub fn reserve_dispatch_budget_if_configured(
         &mut self,
         run_id: &str,
@@ -367,35 +395,31 @@ impl OrchestrationStore {
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_else(|| json!({}));
 
-        let explicit_scope = spec
+        let mut candidate_scopes = Vec::new();
+        if let Some(s) = spec
             .get("budgetScopeKey")
             .and_then(|v| v.as_str())
             .filter(|s| !s.trim().is_empty())
-            .map(ToOwned::to_owned);
+        {
+            candidate_scopes.push(s.to_string());
+        }
+        if let Some(acct) = spec
+            .get("accountScope")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+        {
+            let acct_scope = format!("account:{acct}");
+            if !candidate_scopes.contains(&acct_scope) {
+                candidate_scopes.push(acct_scope);
+            }
+        }
         let run_scope = format!("run:{run_id}");
-        let mut scopes = Vec::new();
-        if let Some(s) = explicit_scope {
-            scopes.push(s);
-        }
-        if !scopes.contains(&run_scope) {
-            scopes.push(run_scope);
+        if !candidate_scopes.contains(&run_scope) {
+            candidate_scopes.push(run_scope);
         }
 
-        let strict = spec
-            .get("strictBudget")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let est_nano: Option<u128> = spec
-            .get("estimatedTurnNano")
-            .and_then(|v| {
-                v.as_str()
-                    .and_then(|s| s.parse::<u128>().ok())
-                    .or_else(|| v.as_u64().map(u128::from))
-            })
-            .or_else(|| if strict { None } else { Some(1) });
-
-        let mut active_scope = None;
-        for candidate in scopes {
+        let mut active_scopes = Vec::new();
+        for candidate in candidate_scopes {
             let exists: bool = self
                 .conn
                 .query_row(
@@ -405,42 +429,91 @@ impl OrchestrationStore {
                 )
                 .unwrap_or(false);
             if exists {
-                active_scope = Some(candidate);
-                break;
+                active_scopes.push(candidate);
             }
         }
-        let Some(scope_key) = active_scope else {
+        if active_scopes.is_empty() {
+            let _ = self
+                .conn
+                .execute("DELETE FROM budget_blocks WHERE task_id = ?1", [task_id]);
             return Ok(true);
-        };
-
-        match self.reserve_budget_turn(&scope_key, dispatch_id, turn_id, est_nano, strict, now) {
-            Ok(_) => Ok(true),
-            Err(err)
-                if matches!(
-                    err.message_key.as_str(),
-                    "orch.error.budgetExceeded" | "orch.error.strictBudgetUnbounded"
-                ) =>
-            {
-                let _ = self.append_event(
-                    Some(run_id),
-                    task_id,
-                    1,
-                    "budget.blocked",
-                    &json!({
-                        "scopeKey": scope_key,
-                        "taskId": task_id,
-                        "reason": err.message_key
-                    }),
-                    now,
-                );
-                Ok(false)
-            }
-            Err(err) => Err(err),
         }
+
+        let explicit_strict = spec.get("strictBudget").and_then(|v| v.as_bool());
+        let est_nano: Option<u128> = spec
+            .get("estimatedTurnNano")
+            .or_else(|| spec.get("estimatedCostNano"))
+            .and_then(|v| {
+                v.as_str()
+                    .and_then(|s| s.parse::<u128>().ok())
+                    .or_else(|| v.as_u64().map(u128::from))
+            });
+        // R3-11: Default to strict when a budget policy is configured and estimate is missing
+        // unless caller explicitly opted into `strictBudget: false` with a known non-zero estimate!
+        let strict = explicit_strict.unwrap_or(true);
+
+        let mut reserved_scopes = Vec::new();
+        for scope_key in &active_scopes {
+            match self.reserve_budget_turn(scope_key, dispatch_id, turn_id, est_nano, strict, now) {
+                Ok(_) => reserved_scopes.push(scope_key.clone()),
+                Err(err)
+                    if matches!(
+                        err.message_key.as_str(),
+                        "orch.error.budgetExceeded" | "orch.error.strictBudgetUnbounded"
+                    ) =>
+                {
+                    // Roll back earlier reservations in this multi-scope check atomically!
+                    for prev in reserved_scopes {
+                        let _ = self.conn.execute(
+                            "DELETE FROM budget_reservations WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?3",
+                            params![prev, dispatch_id, turn_id],
+                        );
+                    }
+                    // R3-08: Record block state & emit `budget.blocked` ONLY on unblocked -> blocked transition!
+                    let inserted = self
+                        .conn
+                        .execute(
+                            "INSERT OR IGNORE INTO budget_blocks (task_id, run_id, scope_key, reason, blocked_at_ms)
+                             VALUES (?1, ?2, ?3, ?4, ?5)",
+                            params![task_id, run_id, scope_key, err.message_key, now],
+                        )
+                        .unwrap_or(0);
+                    if inserted == 1 {
+                        let _ = self.append_event(
+                            Some(run_id),
+                            task_id,
+                            1,
+                            "budget.blocked",
+                            &json!({
+                                "scopeKey": scope_key,
+                                "taskId": task_id,
+                                "reason": err.message_key
+                            }),
+                            now,
+                        );
+                    }
+                    return Ok(false);
+                }
+                Err(err) => {
+                    for prev in reserved_scopes {
+                        let _ = self.conn.execute(
+                            "DELETE FROM budget_reservations WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?3",
+                            params![prev, dispatch_id, turn_id],
+                        );
+                    }
+                    return Err(err);
+                }
+            }
+        }
+        let _ = self
+            .conn
+            .execute("DELETE FROM budget_blocks WHERE task_id = ?1", [task_id]);
+        Ok(true)
     }
 
-    /// Idempotently settle, freeze (`unknown`), or release (`cancelled`) all open budget reservations
-    /// associated with `dispatch_id` (CR-11).
+    /// Idempotently settle, freeze (`unknown`), or release (`cancelled`) open budget reservations
+    /// per `(scope_key, turn_id)` using per-turn metered usage (never dumping the entire dispatch
+    /// cost onto the first reservation while double-charging remaining turns; R3-11 / CR-11).
     pub fn settle_dispatch_budgets(
         &mut self,
         dispatch_id: &str,
@@ -451,7 +524,8 @@ impl OrchestrationStore {
             .conn
             .prepare(
                 "SELECT scope_key, turn_id, reserved_nano, state FROM budget_reservations
-                 WHERE dispatch_id = ?1 AND state IN ('reserved', 'unknown')",
+                 WHERE dispatch_id = ?1 AND state IN ('reserved', 'unknown')
+                 ORDER BY scope_key ASC, turn_id ASC",
             )
             .map_err(|e| store_err("list dispatch budget turns", e))?;
         let rows: Vec<(String, String, String, String)> = stmt
@@ -465,229 +539,77 @@ impl OrchestrationStore {
         if rows.is_empty() {
             return Ok(());
         }
-        // Compute metered cost from usage_records for this dispatch if available.
-        let metered_nano: u128 = self
-            .conn
-            .prepare(
-                "SELECT COALESCE(reported_cost_nano, estimated_cost_nano, '0') FROM usage_records WHERE dispatch_id = ?1",
-            )
-            .ok()
-            .and_then(|mut s| {
-                s.query_map([dispatch_id], |r| r.get::<_, String>(0))
-                    .ok()
-                    .map(|it| it.filter_map(Result::ok).map(|v| parse_nano(&v)).sum())
-            })
-            .unwrap_or(0);
 
-        for (idx, (scope_key, turn_id, reserved_s, cur_state)) in rows.into_iter().enumerate() {
-            if cur_state == "unknown" && outcome == "unknown" {
-                continue;
+        // Load per-turn metered costs for this dispatch; track turns without explicit turn_id separately.
+        let mut per_turn_cost: std::collections::HashMap<String, u128> =
+            std::collections::HashMap::new();
+        let mut untagged_cost: u128 = 0;
+        if let Ok(mut ustmt) = self.conn.prepare(
+            "SELECT turn_id, COALESCE(reported_cost_nano, estimated_cost_nano, '0')
+             FROM usage_records WHERE dispatch_id = ?1",
+        ) {
+            if let Ok(iter) = ustmt.query_map([dispatch_id], |r| {
+                Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))
+            }) {
+                for item in iter.flatten() {
+                    let cost = parse_nano(&item.1);
+                    if let Some(tid) = item.0.filter(|s| !s.trim().is_empty()) {
+                        *per_turn_cost.entry(tid).or_insert(0) += cost;
+                    } else {
+                        untagged_cost = untagged_cost.saturating_add(cost);
+                    }
+                }
             }
-            let actual = if idx == 0 && metered_nano > 0 {
-                metered_nano
-            } else {
-                parse_nano(&reserved_s)
-            };
-            let _ =
-                self.settle_budget_turn(&scope_key, dispatch_id, &turn_id, actual, outcome, now);
+        }
+
+        // Group turns by scope_key so each scope settles each turn accurately once!
+        let mut by_scope: std::collections::BTreeMap<String, Vec<(String, String, String)>> =
+            std::collections::BTreeMap::new();
+        for (scope_key, turn_id, reserved_s, cur_state) in rows {
+            by_scope
+                .entry(scope_key)
+                .or_default()
+                .push((turn_id, reserved_s, cur_state));
+        }
+        for (scope_key, scope_turns) in by_scope {
+            let turn_count = scope_turns.len() as u128;
+            let mut rem_untagged = untagged_cost;
+            for (idx, (turn_id, reserved_s, cur_state)) in scope_turns.into_iter().enumerate() {
+                if cur_state == "unknown" && outcome == "unknown" {
+                    continue;
+                }
+                let actual = if let Some(&turn_metered) = per_turn_cost.get(&turn_id) {
+                    turn_metered
+                } else if untagged_cost > 0 {
+                    // Split untagged dispatch cost evenly across turns with exact remainder on last turn (zero double-count!).
+                    let share = if (idx as u128) + 1 == turn_count {
+                        rem_untagged
+                    } else {
+                        let part = untagged_cost / turn_count;
+                        rem_untagged = rem_untagged.saturating_sub(part);
+                        part
+                    };
+                    share
+                } else if !per_turn_cost.is_empty() {
+                    // Other turns in this dispatch already have metered usage; don't phantom-charge estimate on an empty turn!
+                    0
+                } else {
+                    parse_nano(&reserved_s)
+                };
+                let _ = self.settle_budget_turn(
+                    &scope_key,
+                    dispatch_id,
+                    &turn_id,
+                    actual,
+                    outcome,
+                    now,
+                );
+            }
         }
         Ok(())
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn persistent_budget_enforces_80_once_strict_unbounded_unknown_retention_and_reopen_idempotency()
-     {
-        let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("budget.db");
-        let scope =
-            build_budget_scope_key("acct-1", "claude", "local", "run-1", Some(1_900_000_000));
-        {
-            let mut store = OrchestrationStore::open(&db, "gen-b").unwrap();
-            store
-                .set_budget_policy(&scope, 1_000, Some(1_900_000_000), 1_000)
-                .unwrap();
-
-            // Strict unbounded turn rejected immediately!
-            assert_eq!(
-                store
-                    .reserve_budget_turn(&scope, "d1", "t0", None, true, 1_010)
-                    .unwrap_err()
-                    .code,
-                ErrorCode::ScopeDenied
-            );
-
-            // Reserve 850 -> triggers 80% warning ONCE.
-            let r1 = store
-                .reserve_budget_turn(&scope, "d1", "t1", Some(850), true, 1_020)
-                .unwrap();
-            assert!(r1.newly_warned_80);
-            assert!(!r1.idempotent_replay);
-
-            // Re-reserving same (dispatch, turn) is idempotent replay — never double-charges!
-            let r1_dup = store
-                .reserve_budget_turn(&scope, "d1", "t1", Some(850), true, 1_025)
-                .unwrap();
-            assert!(r1_dup.idempotent_replay);
-            assert!(!r1_dup.newly_warned_80);
-
-            // Exceeding ceiling (850 + 200 > 1000) blocked!
-            assert_eq!(
-                store
-                    .reserve_budget_turn(&scope, "d2", "t1", Some(200), true, 1_030)
-                    .unwrap_err()
-                    .code,
-                ErrorCode::ScopeDenied
-            );
-
-            // Unknown outcome retains reservation across restart!
-            assert!(
-                store
-                    .settle_budget_turn(&scope, "d1", "t1", 0, "unknown", 1_040)
-                    .unwrap()
-            );
-        }
-
-        // Reopen DB from disk: unknown 850 still held, warned_80 still true!
-        let mut reopened = OrchestrationStore::open(&db, "gen-b").unwrap();
-        let st = reopened.query_budget_status(&scope).unwrap();
-        assert_eq!(st.unknown_nano, "850");
-        assert!(st.warned_80);
-
-        // Reconcile unknown -> settled at 500; duplicate settle is no-op!
-        assert!(
-            reopened
-                .settle_budget_turn(&scope, "d1", "t1", 500, "settled", 2_000)
-                .unwrap()
-        );
-        assert!(
-            !reopened
-                .settle_budget_turn(&scope, "d1", "t1", 500, "settled", 2_010)
-                .unwrap()
-        );
-
-        // Now 400 more fits (500 + 400 = 900 <= 1000), and warned_80 does NOT re-fire!
-        let r2 = reopened
-            .reserve_budget_turn(&scope, "d2", "t1", Some(400), true, 2_020)
-            .unwrap();
-        assert!(!r2.newly_warned_80);
-
-        // Cancel d2 releases its 400 reservation cleanly.
-        assert!(
-            reopened
-                .settle_budget_turn(&scope, "d2", "t1", 0, "cancelled", 2_030)
-                .unwrap()
-        );
-        let final_st = reopened.query_budget_status(&scope).unwrap();
-        assert_eq!(final_st.settled_nano, "500");
-        assert_eq!(final_st.reserved_nano, "0");
-    }
-
-    #[test]
-    fn cr11_claim_next_enforces_budget_skips_over_limit_and_settles_on_terminal() {
-        use crate::orchestration::contract::{
-            CreateRunParams, CreateTaskParams, WorkerDoneParams, WorkerOutcome,
-        };
-        let mut store = OrchestrationStore::open_in_memory("gen-cr11").unwrap();
-        let (run_tight, _) = store
-            .create_run(
-                "human",
-                &CreateRunParams {
-                    project_id: "p1".into(),
-                    base_ref: "main".into(),
-                    objective: "Tight".into(),
-                    lead_agent: "Claude Code".into(),
-                    policy_ref: None,
-                },
-                1_000,
-            )
-            .unwrap();
-        let (run_ok, _) = store
-            .create_run(
-                "human",
-                &CreateRunParams {
-                    project_id: "p2".into(),
-                    base_ref: "main".into(),
-                    objective: "Funded".into(),
-                    lead_agent: "Claude Code".into(),
-                    policy_ref: None,
-                },
-                1_001,
-            )
-            .unwrap();
-        store
-            .set_budget_policy(&format!("run:{run_tight}"), 100, None, 1_002)
-            .unwrap();
-        store
-            .set_budget_policy(&format!("run:{run_ok}"), 1_000, None, 1_002)
-            .unwrap();
-
-        // Task 1 asks for 500 > 100 -> blocked; Task 2 asks for 300 <= 1000 -> admitted!
-        let (_t_over, _, _) = store
-            .create_task(
-                &CreateTaskParams {
-                    run_id: run_tight.clone(),
-                    title: "Over budget".into(),
-                    agent_id: "Claude Code".into(),
-                    parent_task_id: None,
-                    depends_on: vec![],
-                    spec: json!({ "estimatedTurnNano": "500", "strictBudget": true }),
-                    requested_scope: vec!["worktree:read".into()],
-                    branch: None,
-                },
-                1_010,
-            )
-            .unwrap();
-        let (t_ok, _, _) = store
-            .create_task(
-                &CreateTaskParams {
-                    run_id: run_ok.clone(),
-                    title: "Within budget".into(),
-                    agent_id: "Claude Code".into(),
-                    parent_task_id: None,
-                    depends_on: vec![],
-                    spec: json!({ "estimatedTurnNano": "300", "strictBudget": true }),
-                    requested_scope: vec!["worktree:read".into()],
-                    branch: None,
-                },
-                1_011,
-            )
-            .unwrap();
-
-        let claimed = store
-            .claim_next(1_020)
-            .unwrap()
-            .expect("funded run must claim");
-        assert_eq!(claimed.task_id, t_ok);
-        let st_mid = store.query_budget_status(&format!("run:{run_ok}")).unwrap();
-        assert_eq!(st_mid.reserved_nano, "300");
-
-        // Second claim sees no remaining funded tasks (run_tight is still blocked).
-        assert!(store.claim_next(1_025).unwrap().is_none());
-
-        // Settle funded dispatch -> budget transitions reserved -> settled once!
-        store
-            .mark_dispatch_active(&claimed.dispatch_id, 1_030)
-            .unwrap();
-        store
-            .worker_done(
-                &WorkerDoneParams {
-                    task_id: t_ok,
-                    dispatch_id: claimed.dispatch_id.clone(),
-                    revision: "2".into(),
-                    outcome: WorkerOutcome::Succeeded,
-                    evidence_refs: vec![],
-                },
-                1_040,
-            )
-            .unwrap();
-        store.confirm_stop(&claimed.dispatch_id, 1_050).unwrap();
-        let st_done = store.query_budget_status(&format!("run:{run_ok}")).unwrap();
-        assert_eq!(st_done.reserved_nano, "0");
-        assert_eq!(st_done.settled_nano, "300");
-    }
-}
+#[path = "budget_store_tests.rs"]
+mod tests;

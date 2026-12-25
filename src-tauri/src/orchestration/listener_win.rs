@@ -92,9 +92,59 @@ pub fn remove_owned_pipe_discovery(record: &Path, instance_id: &str) {
     }
 }
 
+/// Maximum per-frame read/write deadline so a stalled/half-frame client can NEVER block the pipe server (R3-14).
+pub const WINDOWS_PIPE_FRAME_IO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Portable async frame exchange helper with bounded read/write deadlines and cancellation support
+/// shared by Windows Named Pipe transport AND portable half-frame/shutdown unit tests (R3-14).
+pub async fn handle_framed_stream_with_cancel<S>(
+    service: &std::sync::Arc<OrchestrationService>,
+    stream: &mut S,
+    cancel: &tokio_util::sync::CancellationToken,
+    io_timeout: std::time::Duration,
+) -> bool
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut hdr = [0u8; 4];
+    let hdr_ok = tokio::select! {
+        _ = cancel.cancelled() => return false,
+        res = tokio::time::timeout(io_timeout, stream.read_exact(&mut hdr)) => matches!(res, Ok(Ok(_))),
+    };
+    if !hdr_ok {
+        return false;
+    }
+    let size = u32::from_be_bytes(hdr) as usize;
+    if !(1..=MAX_IPC_FRAME_BYTES).contains(&size) {
+        return false;
+    }
+    let mut buf = zeroize::Zeroizing::new(vec![0u8; size]);
+    let body_ok = tokio::select! {
+        _ = cancel.cancelled() => return false,
+        res = tokio::time::timeout(io_timeout, stream.read_exact(&mut buf)) => matches!(res, Ok(Ok(_))),
+    };
+    if !body_ok {
+        return false;
+    }
+    let Some(resp) = process_ipc_frame_bytes(service, &buf) else {
+        return false;
+    };
+    let len_bytes = (resp.len() as u32).to_be_bytes();
+    let write_ok = tokio::select! {
+        _ = cancel.cancelled() => return false,
+        res = tokio::time::timeout(io_timeout, async {
+            stream.write_all(&len_bytes).await?;
+            stream.write_all(&resp).await?;
+            stream.flush().await
+        }) => matches!(res, Ok(Ok(()))),
+    };
+    write_ok
+}
+
 #[cfg(windows)]
 pub(crate) struct WindowsPipeListener {
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    cancel: tokio_util::sync::CancellationToken,
     handle: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
     record: PathBuf,
     endpoint: PathBuf,
@@ -104,7 +154,6 @@ pub(crate) struct WindowsPipeListener {
 #[cfg(windows)]
 impl WindowsPipeListener {
     pub fn start(service: &std::sync::Arc<OrchestrationService>) -> Result<Self, String> {
-        use std::sync::atomic::{AtomicBool, Ordering};
         if service.is_frozen() {
             return Err("orchestration service is frozen".into());
         }
@@ -114,8 +163,8 @@ impl WindowsPipeListener {
         let record =
             write_named_pipe_discovery(root, service.generation(), &instance_id, &pipe_name)?;
 
-        let stop = std::sync::Arc::new(AtomicBool::new(false));
-        let stopped = stop.clone();
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let cancel_bg = cancel.clone();
         let weak = std::sync::Arc::downgrade(service);
         let pipe_bg = pipe_name.clone();
         let handle = std::thread::Builder::new()
@@ -128,10 +177,9 @@ impl WindowsPipeListener {
                     return;
                 };
                 rt.block_on(async move {
-                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
                     use tokio::net::windows::named_pipe::ServerOptions;
                     let mut first = true;
-                    while !stopped.load(Ordering::Acquire) {
+                    while !cancel_bg.is_cancelled() {
                         let Some(svc) = weak.upgrade() else { break };
                         if svc.is_frozen() {
                             break;
@@ -143,29 +191,22 @@ impl WindowsPipeListener {
                             Ok(s) => s,
                             Err(_) => break,
                         };
-                        let connected = tokio::time::timeout(
-                            std::time::Duration::from_millis(120),
-                            server.connect(),
-                        )
-                        .await;
+                        let connected = tokio::select! {
+                            _ = cancel_bg.cancelled() => break,
+                            res = tokio::time::timeout(
+                                std::time::Duration::from_millis(120),
+                                server.connect(),
+                            ) => res,
+                        };
                         if let Ok(Ok(())) = connected {
                             let mut s = server;
-                            let mut hdr = [0u8; 4];
-                            if s.read_exact(&mut hdr).await.is_ok() {
-                                let size = u32::from_be_bytes(hdr) as usize;
-                                if (1..=MAX_IPC_FRAME_BYTES).contains(&size) {
-                                    let mut buf = zeroize::Zeroizing::new(vec![0u8; size]);
-                                    if s.read_exact(&mut buf).await.is_ok() {
-                                        if let Some(resp) = process_ipc_frame_bytes(&svc, &buf) {
-                                            let _ = s
-                                                .write_all(&(resp.len() as u32).to_be_bytes())
-                                                .await;
-                                            let _ = s.write_all(&resp).await;
-                                            let _ = s.flush().await;
-                                        }
-                                    }
-                                }
-                            }
+                            let _ = handle_framed_stream_with_cancel(
+                                &svc,
+                                &mut s,
+                                &cancel_bg,
+                                WINDOWS_PIPE_FRAME_IO_TIMEOUT,
+                            )
+                            .await;
                         }
                     }
                 });
@@ -173,7 +214,7 @@ impl WindowsPipeListener {
             .map_err(|e| e.to_string())?;
 
         Ok(Self {
-            stop,
+            cancel,
             handle: std::sync::Mutex::new(Some(handle)),
             record,
             endpoint: PathBuf::from(pipe_name),
@@ -186,11 +227,18 @@ impl WindowsPipeListener {
     }
 
     pub fn stop(&self) {
-        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        self.cancel.cancel();
+        remove_owned_pipe_discovery(&self.record, &self.instance_id);
         if let Ok(mut guard) = self.handle.lock() {
             if let Some(h) = guard.take() {
-                let _ = h.join();
-                remove_owned_pipe_discovery(&self.record, &self.instance_id);
+                // Bounded wait: cancellation aborts in-flight connect/read/write within <=150ms.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                while !h.is_finished() && std::time::Instant::now() < deadline {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                if h.is_finished() {
+                    let _ = h.join();
+                }
             }
         }
     }
@@ -398,5 +446,47 @@ mod tests {
         assert!(disc.exists());
         remove_owned_pipe_discovery(&disc, svc.instance_id());
         assert!(!disc.exists());
+    }
+
+    #[tokio::test]
+    async fn r3_14_framed_stream_aborts_half_frame_on_timeout_and_cancels_cleanly_on_shutdown() {
+        use tokio::io::AsyncWriteExt;
+        let dir = tempfile::tempdir().unwrap();
+        let svc =
+            Arc::new(OrchestrationService::open_persistent(dir.path(), "gen-win-io").unwrap());
+        let cancel = tokio_util::sync::CancellationToken::new();
+
+        // 1. Half-frame header followed by stalled client times out cleanly without hanging!
+        let (mut client, mut server) = tokio::io::duplex(64);
+        client.write_all(&[0, 0, 0, 100, b'{']).await.unwrap();
+        let started = std::time::Instant::now();
+        let ok = handle_framed_stream_with_cancel(
+            &svc,
+            &mut server,
+            &cancel,
+            std::time::Duration::from_millis(40),
+        )
+        .await;
+        assert!(!ok);
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        drop(client);
+
+        // 2. Shutdown cancellation interrupts an idle connected client immediately!
+        let (_client2, mut server2) = tokio::io::duplex(64);
+        let cancel2 = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            cancel2.cancel();
+        });
+        let started2 = std::time::Instant::now();
+        let ok2 = handle_framed_stream_with_cancel(
+            &svc,
+            &mut server2,
+            &cancel,
+            std::time::Duration::from_secs(30),
+        )
+        .await;
+        assert!(!ok2);
+        assert!(started2.elapsed() < std::time::Duration::from_secs(1));
     }
 }

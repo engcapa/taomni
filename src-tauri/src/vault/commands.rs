@@ -78,12 +78,17 @@ pub async fn vault_unlock(
 #[tauri::command]
 pub async fn vault_lock(state: State<'_, AppState>) -> Result<(), String> {
     transition(&state, |plugins, vault| plugins.lock_vault(vault)).await?;
-    // Immediately revoke orchestration leases, bump vault epoch, and expire unconsumed approvals (CR-07).
+    // Immediately revoke orchestration leases, bump vault epoch, expire unconsumed approvals,
+    // and clear mobile person-verification timestamps (CR-07, R3-05).
     let _ = state
         .core
         .orchestration
         .service()
         .on_vault_locked(crate::orchestration::store::now_ms());
+    if let Ok(mut auth) = state.legacy.mobile.auth.lock() {
+        auth.clear_all_person_verifications();
+    }
+    state.legacy.mobile.devices_changed.notify_waiters();
     crate::deepseek_app::cancel_all();
     // Cover browser pages immediately and abort credential-dependent work;
     // the user retries after unlocking.

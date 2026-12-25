@@ -65,6 +65,7 @@ pub struct Auth {
     failures: HashMap<String, (Instant, u32)>,
     pub failed_attempts: u64,
     tickets: HashMap<String, (String, Option<String>, Instant)>,
+    person_challenges: HashMap<String, (String, Instant)>,
 }
 
 pub fn secret() -> String {
@@ -87,6 +88,7 @@ impl Default for Auth {
             failures: HashMap::new(),
             failed_attempts: 0,
             tickets: HashMap::new(),
+            person_challenges: HashMap::new(),
         }
     }
 }
@@ -94,6 +96,7 @@ impl Auth {
     pub fn clear_ephemeral(&mut self) {
         self.code = None;
         self.tickets.clear();
+        self.person_challenges.clear();
     }
     pub fn load(&mut self, path: PathBuf) -> Result<(), String> {
         self.clear_ephemeral();
@@ -304,8 +307,39 @@ impl Auth {
         }
     }
 
-    pub fn record_person_verification(&mut self, id: &str) -> Result<(), String> {
+    /// Issue a single-use, 60-second desktop human verification challenge bound to `id` (R3-05).
+    pub fn issue_person_verification_challenge(&mut self, id: &str) -> Result<String, String> {
         self.synchronize_revocation();
+        if !self.exists(id) {
+            return Err("device_not_found".into());
+        }
+        let now = Instant::now();
+        self.person_challenges.retain(|_, (_, until)| *until > now);
+        let challenge = Uuid::new_v4().simple().to_string();
+        self.person_challenges.insert(
+            id.to_string(),
+            (hash(&challenge), now + Duration::from_secs(60)),
+        );
+        Ok(challenge)
+    }
+
+    /// Confirm explicit human person verification by consuming the bound single-use challenge (R3-05).
+    pub fn confirm_person_verification(
+        &mut self,
+        id: &str,
+        challenge_code: &str,
+    ) -> Result<(), String> {
+        self.synchronize_revocation();
+        let trimmed = challenge_code.trim();
+        if trimmed.is_empty() {
+            return Err("person_verification_challenge_required".into());
+        }
+        let Some((expected_hash, until)) = self.person_challenges.remove(id) else {
+            return Err("person_verification_challenge_required".into());
+        };
+        if until <= Instant::now() || !equal(&expected_hash, &hash(trimmed)) {
+            return Err("invalid_person_verification_challenge".into());
+        }
         let dev = self
             .devices
             .iter_mut()
@@ -313,6 +347,15 @@ impl Auth {
             .ok_or_else(|| "device_not_found".to_string())?;
         dev.person_verified_at = Some(chrono::Utc::now().timestamp());
         self.save()
+    }
+
+    /// Clear all mobile `person_verified_at` timestamps immediately (e.g. on Vault lock; R3-05).
+    pub fn clear_all_person_verifications(&mut self) {
+        self.person_challenges.clear();
+        for d in &mut self.devices {
+            d.person_verified_at = None;
+        }
+        let _ = self.save();
     }
 
     pub fn has_recent_person_verification(&self, id: &str, max_age_secs: i64) -> bool {

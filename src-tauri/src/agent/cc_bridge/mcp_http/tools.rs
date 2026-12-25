@@ -311,74 +311,149 @@ impl CcHandler {
 
     #[tool(
         name = "delegate_task",
-        description = "Internal-only sub-task delegation reusing orchestration parent-child depth, attenuated scope, and budget reservation (CR-16 / TASK-21c)."
+        description = "Internal-only sub-task delegation resolving coordinator identity, run, parent task, epoch, and effective grants strictly from Core SQLite state (R3-06 / CR-16 / TASK-21c)."
     )]
     pub(super) async fn delegate_task(
         &self,
         Parameters(p): Parameters<DelegateTaskParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
-        // Requires a valid internal CC bridge Bearer token (external MCP callers rejected).
         let scope = self.scope(&ctx)?;
         let now = crate::orchestration::store::now_ms();
-        let principal = crate::orchestration::contract::AuthenticatedPrincipal {
-            subject: format!("internal-mcp:{}", scope.thread_id),
-            role: crate::orchestration::contract::PrincipalRole::Coordinator,
-            channel: "internal-mcp".into(),
-            device_id: None,
-            run_id: Some(p.run_id.clone()),
-            dispatch_id: None,
-            epoch: Some(self.app_state().core.orchestration.service().vault_epoch()),
-            audience: "internal-mcp".into(),
-            authenticated_at_ms: now,
-        };
         let state = self.app_state();
         let service = state.core.orchestration.service().clone();
+        if service.is_vault_locked() {
+            return Err(ErrorData::invalid_params("vault_locked", None));
+        }
+        let vault_epoch = service.vault_epoch();
         let est_nano = p
             .estimated_nano
             .as_deref()
             .and_then(|s| s.parse::<u128>().ok());
-        let input = crate::orchestration::delegate_mcp::DelegateTaskInput {
-            run_id: p.run_id,
-            parent_task_id: p.parent_task_id.clone(),
-            title: p.title,
-            agent_id: p.agent_id,
-            requested_scope: p.requested_scope.clone(),
-            spec: p.spec,
-            budget_scope_key: p.budget_scope_key,
-            estimated_nano: est_nano,
-            strict_budget: p.strict_budget,
-        };
-        let vault_epoch = service.vault_epoch();
+
+        // R3-06: Resolve active dispatch, run, parent task, coordinator role, epoch, and persisted
+        // parent grant strictly from Core SQLite session binding (`sessions.native_session_ref == scope.thread_id`).
+        // NEVER trust caller-supplied run_id, parent_task_id, role, or requested_scope as parent authority!
         let receipt = service
             .with_store(|store| {
-                // Derive parent grant strictly from the persisted parent task's requested scope!
-                let parent_scope_raw: String = store
+                use rusqlite::OptionalExtension;
+                let binding: Option<(String, String, String, i64, String, String, Option<String>)> = store
                     .conn
                     .query_row(
-                        "SELECT requested_scope_json FROM tasks WHERE id = ?1",
-                        [&input.parent_task_id],
-                        |r| r.get(0),
+                        "SELECT d.id, t.id, t.run_id, d.epoch,
+                                COALESCE(json_extract(t.spec_json, '$.role'), 'worker'),
+                                t.requested_scope_json,
+                                (SELECT w.worktree_path FROM worktrees w WHERE w.owner_dispatch_id = d.id LIMIT 1)
+                         FROM sessions s
+                         JOIN dispatches d ON d.id = s.dispatch_id
+                         JOIN tasks t ON t.id = d.task_id AND t.active_dispatch_id = d.id
+                         JOIN runs r ON r.id = t.run_id
+                         WHERE s.native_session_ref = ?1
+                           AND d.state = 'active' AND d.fenced_at IS NULL
+                           AND r.state = 'active'
+                         ORDER BY s.updated_at DESC LIMIT 1",
+                        [&scope.thread_id],
+                        |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get(1)?,
+                                r.get(2)?,
+                                r.get(3)?,
+                                r.get(4)?,
+                                r.get(5)?,
+                                r.get(6)?,
+                            ))
+                        },
                     )
-                    .map_err(|_| "parent task not found".to_string())?;
-                let parent_actions: std::collections::BTreeSet<String> =
-                    serde_json::from_str::<Vec<String>>(&parent_scope_raw)
+                    .optional()
+                    .map_err(|e| format!("binding lookup failed: {e}"))?;
+                let Some((
+                    bound_dispatch_id,
+                    bound_task_id,
+                    bound_run_id,
+                    bound_epoch,
+                    bound_role,
+                    task_scope_raw,
+                    bound_wt_root,
+                )) = binding
+                else {
+                    return Err("Unauthorized: bridge session is not bound to an active orchestration dispatch".into());
+                };
+                if bound_role != "coordinator" {
+                    return Err("Unauthorized: only an active coordinator dispatch may invoke delegate_task".into());
+                }
+                if (!p.run_id.trim().is_empty() && p.run_id != bound_run_id)
+                    || (!p.parent_task_id.trim().is_empty() && p.parent_task_id != bound_task_id)
+                {
+                    return Err("ScopeDenied: cross-run or cross-task delegation denied".into());
+                }
+
+                // Resolve effective parent grant from `grants` table if present, intersected with task approved scope.
+                let mut parent_actions: std::collections::BTreeSet<String> =
+                    serde_json::from_str::<Vec<String>>(&task_scope_raw)
                         .unwrap_or_default()
                         .into_iter()
                         .collect();
+                let grant_row: Option<(String, i64, Option<i64>)> = store
+                    .conn
+                    .query_row(
+                        "SELECT actions_json, expires_at, revoked_at FROM grants
+                         WHERE dispatch_id = ?1 AND run_id = ?2
+                         ORDER BY created_at DESC LIMIT 1",
+                        rusqlite::params![bound_dispatch_id, bound_run_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()
+                    .map_err(|e| format!("grant lookup failed: {e}"))?;
+                let mut grant_expires_at = now + 60_000;
+                if let Some((g_actions_raw, g_exp, g_revoked)) = grant_row {
+                    if g_revoked.is_some() || g_exp <= now {
+                        return Err("Unauthorized: parent dispatch grant expired or revoked".into());
+                    }
+                    let g_actions: std::collections::BTreeSet<String> =
+                        serde_json::from_str::<Vec<String>>(&g_actions_raw)
+                            .unwrap_or_default()
+                            .into_iter()
+                            .collect();
+                    parent_actions = parent_actions.intersection(&g_actions).cloned().collect();
+                    grant_expires_at = g_exp;
+                }
+
+                let principal = crate::orchestration::contract::AuthenticatedPrincipal {
+                    subject: format!("coordinator:{bound_task_id}"),
+                    role: crate::orchestration::contract::PrincipalRole::Coordinator,
+                    channel: "internal-mcp".into(),
+                    device_id: None,
+                    run_id: Some(bound_run_id.clone()),
+                    dispatch_id: Some(bound_dispatch_id.clone()),
+                    epoch: Some(bound_epoch as u64),
+                    audience: "internal-mcp".into(),
+                    authenticated_at_ms: now,
+                };
                 let parent_grant = crate::orchestration::policy::GrantScope {
                     actions: parent_actions,
                     permitted_labels: [crate::orchestration::policy::SensitivityLabel::Public]
                         .into_iter()
                         .collect(),
                     permitted_destinations: ["local".into()].into_iter().collect(),
-                    worktree_root: None,
-                    expires_at_ms: now + 60_000,
+                    worktree_root: bound_wt_root,
+                    expires_at_ms: grant_expires_at,
                     vault_epoch,
                 };
                 let child_grant = crate::orchestration::policy::GrantScope {
-                    actions: input.requested_scope.iter().cloned().collect(),
+                    actions: p.requested_scope.iter().cloned().collect(),
                     ..parent_grant.clone()
+                };
+                let input = crate::orchestration::delegate_mcp::DelegateTaskInput {
+                    run_id: bound_run_id,
+                    parent_task_id: bound_task_id,
+                    title: p.title,
+                    agent_id: p.agent_id,
+                    requested_scope: p.requested_scope,
+                    spec: p.spec,
+                    budget_scope_key: p.budget_scope_key,
+                    estimated_nano: est_nano,
+                    strict_budget: p.strict_budget,
                 };
                 crate::orchestration::delegate_mcp::handle_internal_delegate_task(
                     store,

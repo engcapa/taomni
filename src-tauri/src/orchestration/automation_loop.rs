@@ -32,22 +32,23 @@ impl OrchestrationStore {
         trigger_id: &str,
         vault_locked: bool,
     ) -> Result<HostTriggerConditions, OrchestrationError> {
-        let project_id: Option<String> = self
+        let row: Option<(String, String, String)> = self
             .conn
             .query_row(
-                "SELECT project_id FROM automation_triggers WHERE id = ?1",
+                "SELECT project_id, kind, config_json FROM automation_triggers WHERE id = ?1",
                 [trigger_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(|e| super::scheduler::store_err("lookup trigger project", e))?;
-        let Some(project_id) = project_id else {
+        let Some((project_id, kind, cfg_raw)) = row else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
                 "orch.error.triggerNotFound",
             ));
         };
+        let cfg: Value = serde_json::from_str(&cfg_raw).unwrap_or(Value::Null);
         let active_run_exists: bool = self
             .conn
             .query_row(
@@ -61,9 +62,30 @@ impl OrchestrationStore {
             Ok(st) => !st.blocked,
             Err(_) => true,
         };
+        // R3-12: Verify real credential availability instead of merely checking `!vault_locked`!
+        let mut credentials_ok = !vault_locked;
+        if credentials_ok && kind == "webhook" {
+            credentials_ok = cfg
+                .get("secret")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty());
+        }
+        if credentials_ok {
+            if let Some(req_cred) = cfg.get("requiredCredentialKey").and_then(Value::as_str) {
+                let configured: bool = self
+                    .conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1 AND length(value_json) > 2)",
+                        [format!("cred:{req_cred}")],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(false);
+                credentials_ok = configured;
+            }
+        }
         Ok(HostTriggerConditions {
             active_run_exists,
-            credentials_ok: !vault_locked,
+            credentials_ok,
             budget_ok,
         })
     }
@@ -246,33 +268,91 @@ pub async fn poll_github_pr_snapshot(
     } else {
         None
     };
-    let checks_pending = body
-        .get("checks_pending")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let checks_changed = body
-        .get("checks_changed")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
     let conflict_changed = body
         .get("mergeable_state")
         .and_then(Value::as_str)
         .is_some_and(|s| s == "dirty");
-    let new_comments = body
-        .get("new_comments")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as usize;
-    let review_cursor = body
-        .get("review_cursor")
-        .and_then(Value::as_str)
-        .map(ToOwned::to_owned)
-        .or_else(|| prev_review_cursor.map(ToOwned::to_owned));
+
+    // R3-12: Query REAL GitHub Checks (`/commits/{sha}/check-runs`) and Reviews
+    // (`/pulls/{n}/reviews`) endpoints instead of reading custom synthetic delta fields!
+    let mut checks_pending = false;
+    let mut checks_changed = false;
+    let mut check_event_head_oid = head_oid.clone();
+    let mut review_cursor = prev_review_cursor.map(ToOwned::to_owned);
+    let mut new_comments: usize = 0;
+
+    if merged_or_closed.is_none() {
+        let mut checks_req = client
+            .get(format!(
+                "{base}/repos/{repo_id}/commits/{head_oid}/check-runs"
+            ))
+            .header("User-Agent", "taomni-orchestrator/1.0")
+            .header("Accept", "application/vnd.github+json");
+        if let Some(tok) = bearer_token {
+            checks_req = checks_req.bearer_auth(tok);
+        }
+        if let Ok(cr) = checks_req.send().await {
+            if cr.status().is_success() {
+                if let Ok(cj) = cr.json::<Value>().await {
+                    if let Some(runs) = cj.get("check_runs").and_then(Value::as_array) {
+                        for run in runs {
+                            let status = run.get("status").and_then(Value::as_str).unwrap_or("");
+                            let concl = run.get("conclusion").and_then(Value::as_str).unwrap_or("");
+                            if let Some(sha) = run.get("head_sha").and_then(Value::as_str) {
+                                check_event_head_oid = sha.to_string();
+                            }
+                            if matches!(status, "queued" | "in_progress") {
+                                checks_pending = true;
+                            } else if matches!(
+                                concl,
+                                "failure" | "timed_out" | "action_required" | "cancelled"
+                            ) {
+                                checks_changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut rev_req = client
+            .get(format!("{base}/repos/{repo_id}/pulls/{pr_number}/reviews"))
+            .header("User-Agent", "taomni-orchestrator/1.0")
+            .header("Accept", "application/vnd.github+json");
+        if let Some(tok) = bearer_token {
+            rev_req = rev_req.bearer_auth(tok);
+        }
+        if let Ok(rr) = rev_req.send().await {
+            if rr.status().is_success() {
+                if let Ok(rj) = rr.json::<Value>().await {
+                    if let Some(reviews) = rj.as_array() {
+                        let prev_id: i64 = prev_review_cursor
+                            .and_then(|c| c.parse::<i64>().ok())
+                            .unwrap_or(0);
+                        let mut max_id = prev_id;
+                        for rev in reviews {
+                            let id = rev.get("id").and_then(Value::as_i64).unwrap_or(0);
+                            if id > prev_id {
+                                new_comments += 1;
+                                if id > max_id {
+                                    max_id = id;
+                                }
+                            }
+                        }
+                        if max_id > prev_id {
+                            review_cursor = Some(max_id.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     PrPollSnapshot {
-        head_oid: head_oid.clone(),
+        head_oid,
         checks_pending,
         checks_changed,
-        check_event_head_oid: head_oid,
+        check_event_head_oid,
         conflict_changed,
         merge_queue_changed: false,
         review_cursor,
@@ -501,27 +581,69 @@ mod tests {
         let (fired_locked, _) = run_automation_sweep_once(&svc, &http, None, now).await;
         assert_eq!(fired_locked[0].1, TriggerFireOutcome::BlockedCredentials);
 
-        // Unlock vault -> host fires cron slot once; immediate second sweep deduplicates!
+        // Unlock vault -> host fires cron slot once AND creates an executable Task (not an empty Run!);
+        // immediate second sweep deduplicates!
         svc.on_vault_unlocked();
         let (fired_ok, _) = run_automation_sweep_once(&svc, &http, None, now).await;
-        assert!(matches!(
-            fired_ok[0].1,
-            TriggerFireOutcome::CreatedRun { .. }
-        ));
+        let created_run_id = match &fired_ok[0].1 {
+            TriggerFireOutcome::CreatedRun { run_id } => run_id.clone(),
+            other => panic!("expected CreatedRun, got {other:?}"),
+        };
+        let task_count: i64 = svc
+            .with_store(|s| {
+                s.conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM tasks WHERE run_id = ?1 AND state = 'ready' AND COALESCE(json_extract(spec_json, '$.planOnly'), 0) = 0",
+                        [&created_run_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        assert_eq!(
+            task_count, 1,
+            "cron trigger must create an executable ready Task!"
+        );
         let (fired_dup, _) = run_automation_sweep_once(&svc, &http, None, now).await;
         assert_eq!(fired_dup[0].1, TriggerFireOutcome::SkippedDuplicate);
 
-        // Start a real loopback HTTP PR endpoint and verify active PR Watch polling!
-        let app = Router::new().route(
-            "/repos/org/repo/pulls/42",
-            get(|| async {
-                Json(json!({
-                    "state": "closed",
-                    "merged": true,
-                    "head": { "sha": "new-head-42" }
-                }))
-            }),
-        );
+        // Start a real loopback HTTP GitHub REST API mock serving standard pulls, check-runs, and reviews!
+        let app = Router::new()
+            .route(
+                "/repos/org/repo/pulls/42",
+                get(|| async {
+                    Json(json!({
+                        "state": "open",
+                        "merged": false,
+                        "head": { "sha": "head-42-v2" },
+                        "mergeable_state": "clean"
+                    }))
+                }),
+            )
+            .route(
+                "/repos/org/repo/commits/head-42-v2/check-runs",
+                get(|| async {
+                    Json(json!({
+                        "total_count": 1,
+                        "check_runs": [{
+                            "id": 1001,
+                            "head_sha": "head-42-v2",
+                            "status": "completed",
+                            "conclusion": "failure"
+                        }]
+                    }))
+                }),
+            )
+            .route(
+                "/repos/org/repo/pulls/42/reviews",
+                get(|| async {
+                    Json(json!([{
+                        "id": 5001,
+                        "state": "COMMENTED",
+                        "submitted_at": "2026-01-01T00:00:05Z"
+                    }]))
+                }),
+            );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let srv = tokio::spawn(async move {
@@ -573,18 +695,19 @@ mod tests {
         let base = format!("http://127.0.0.1:{port}");
         let (_, polled) = run_automation_sweep_once(&svc, &http, Some(&base), now + 1000).await;
         assert_eq!(polled, 1);
-        let terminated: i64 = svc
+        let (head_after, cursor_after): (String, Option<String>) = svc
             .with_store(|s| {
                 s.conn
                     .query_row(
-                        "SELECT terminated FROM pr_watches WHERE pr_key = 'org/repo#42'",
+                        "SELECT head_oid, review_cursor FROM pr_watches WHERE pr_key = 'org/repo#42'",
                         [],
-                        |r| r.get(0),
+                        |r| Ok((r.get(0)?, r.get(1)?)),
                     )
                     .map_err(|e| e.to_string())
             })
             .unwrap();
-        assert_eq!(terminated, 1);
+        assert_eq!(head_after, "head-42-v2");
+        assert_eq!(cursor_after.as_deref(), Some("5001"));
         srv.abort();
     }
 }

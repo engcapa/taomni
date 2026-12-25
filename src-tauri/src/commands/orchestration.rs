@@ -14,14 +14,13 @@ pub async fn orchestration_request(
     request: OrchestrationRequest,
 ) -> Result<OrchestrationResponse, String> {
     let principal = AuthenticatedPrincipal::desktop_human(window.label(), now_ms());
-    let resolved_settings_proxy = if request.command == "usage.pricing_refresh" {
-        crate::proxy::resolve_default(&state)
-            .ok()
-            .flatten()
-            .map(|p| p.to_url())
-    } else {
-        None
-    };
+    // R3-15: Preserve Settings proxy resolution errors instead of swallowing them with `.ok()`!
+    let resolved_settings_proxy: Result<Option<String>, String> =
+        if request.command == "usage.pricing_refresh" {
+            crate::proxy::resolve_default(&state).map(|opt| opt.map(|p| p.to_url()))
+        } else {
+            Ok(None)
+        };
     let service = state.core.orchestration.service().clone();
     let response = tauri::async_runtime::spawn_blocking(move || {
         service.execute_with_settings_proxy(&principal, request, resolved_settings_proxy)

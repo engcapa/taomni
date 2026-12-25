@@ -131,6 +131,7 @@ pub(crate) fn authorize(
         {
             Ok(())
         }
+        "handoff.ack" => Ok(()),
         _ => Err(denied()),
     }
 }

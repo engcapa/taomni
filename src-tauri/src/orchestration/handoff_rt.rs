@@ -298,17 +298,19 @@ impl OrchestrationStore {
             ));
         }
 
-        let final_state = if delivery_mode == "inline" {
+        // R3-13: Native delivery transitions to `pending` upon mailbox enqueue and ONLY becomes
+        // `injected` once the recipient confirms consumption via `acknowledge_handoff_delivery`!
+        let next_state = if delivery_mode == "inline" {
             "inline"
         } else {
-            "injected"
+            "pending"
         };
         let updated = self
             .conn
             .execute(
                 "UPDATE handoffs SET delivery_state = ?2, updated_at = ?3
                  WHERE id = ?1 AND delivery_state = 'awaiting_confirmation'",
-                params![handoff_id, final_state, now],
+                params![handoff_id, next_state, now],
             )
             .map_err(|e| store_err("commit handoff delivery", e))?;
         if updated != 1 {
@@ -319,14 +321,14 @@ impl OrchestrationStore {
             ));
         }
 
-        // Deliver ONLY sanitized items to the independent target thread mailbox.
         let envelope = json!({
             "handoffId": handoff_id,
             "sourceTaskId": source_task_id,
-            "deliveryMode": final_state,
+            "deliveryMode": delivery_mode,
+            "deliveryState": next_state,
             "items": payload["selectedItems"]
         });
-        let (msg_id, _, _) = self.send_mail(
+        let (msg_id, delivery_ids, _) = self.send_mail(
             subject,
             &SendMailParams {
                 run_id: run_id.to_string(),
@@ -338,22 +340,98 @@ impl OrchestrationStore {
             },
             now,
         )?;
+        let event_name = if next_state == "pending" {
+            "handoff.pending"
+        } else {
+            "handoff.delivered"
+        };
         let seq = self
             .append_event(
                 Some(run_id),
                 handoff_id,
                 2,
-                "handoff.delivered",
+                event_name,
                 &json!({
                     "handoffId": handoff_id,
                     "targetThread": target_thread,
-                    "deliveryState": final_state,
-                    "messageId": msg_id
+                    "deliveryState": next_state,
+                    "messageId": msg_id,
+                    "deliveryIds": delivery_ids
                 }),
                 now,
             )
             .map_err(|e| store_msg_err(&e))?;
-        Ok((final_state.to_string(), seq))
+        Ok((next_state.to_string(), seq))
+    }
+
+    /// Explicit recipient acknowledgment transitioning a `pending` native handoff to `injected` (R3-13).
+    pub fn acknowledge_handoff_delivery(
+        &mut self,
+        handoff_id: &str,
+        recipient_thread: &str,
+        now: i64,
+    ) -> Result<u64, OrchestrationError> {
+        let row: Option<(String, String)> = self
+            .conn
+            .query_row(
+                "SELECT target_thread, delivery_state FROM handoffs WHERE id = ?1",
+                [handoff_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| store_err("lookup handoff for ack", e))?;
+        let Some((target_thread, state)) = row else {
+            return Err(OrchestrationError::new(
+                ErrorCode::NotFound,
+                false,
+                "orch.error.handoffNotFound",
+            ));
+        };
+        if target_thread != recipient_thread {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.handoffRecipientMismatch",
+            ));
+        }
+        if state == "injected" {
+            return self.watermark_seq().map_err(|e| store_msg_err(&e));
+        }
+        if state != "pending" {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.handoffInvalidTransition",
+            ));
+        }
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE handoffs SET delivery_state = 'injected', recipient_ack_at = ?2, updated_at = ?2
+                 WHERE id = ?1 AND delivery_state = 'pending'",
+                params![handoff_id, now],
+            )
+            .map_err(|e| store_err("ack handoff delivery", e))?;
+        if updated != 1 {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.handoffInvalidTransition",
+            ));
+        }
+        self.append_event(
+            None,
+            handoff_id,
+            3,
+            "handoff.injected",
+            &json!({
+                "handoffId": handoff_id,
+                "targetThread": recipient_thread,
+                "deliveryState": "injected"
+            }),
+            now,
+        )
+        .map_err(|e| store_msg_err(&e))
     }
 }
 
@@ -455,7 +533,8 @@ mod tests {
                 .code,
             ErrorCode::PreviewStale
         );
-        // Valid human confirm delivers ONCE into independent target mailbox.
+        // R3-13: Valid human confirm enqueues native handoff as `pending` (NOT yet `injected`!)
+        // until the recipient explicitly acknowledges consumption!
         let (state, _) = store
             .confirm_and_deliver_handoff(
                 PrincipalRole::Human,
@@ -468,8 +547,37 @@ mod tests {
                 1_130,
             )
             .unwrap();
-        assert_eq!(state, "injected");
-        // Second delivery rejected with Conflict.
+        assert_eq!(state, "pending");
+        // Reconnect attempt while `pending` MUST return EffectUnknown (never double-injects or falls back to inline!).
+        assert_eq!(
+            store
+                .confirm_and_deliver_handoff(
+                    PrincipalRole::Human,
+                    "human",
+                    &preview.handoff_id,
+                    "codex-code-task",
+                    &preview.preview_hash,
+                    "inline",
+                    &run_id,
+                    1_135,
+                )
+                .unwrap_err()
+                .code,
+            ErrorCode::EffectUnknown
+        );
+        // Wrong recipient cannot acknowledge!
+        assert_eq!(
+            store
+                .acknowledge_handoff_delivery(&preview.handoff_id, "wrong-thread", 1_136)
+                .unwrap_err()
+                .code,
+            ErrorCode::Unauthorized
+        );
+        // Exact recipient acknowledges -> transitions `pending` -> `injected`!
+        store
+            .acknowledge_handoff_delivery(&preview.handoff_id, "codex-code-task", 1_138)
+            .unwrap();
+        // Second delivery after `injected` rejected with Conflict.
         assert_eq!(
             store
                 .confirm_and_deliver_handoff(

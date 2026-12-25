@@ -449,6 +449,7 @@
     "command": {
       "enum": [
         "run.plan",
+        "run.approve",
         "run.create",
         "run.list",
         "run.archive",
@@ -480,6 +481,7 @@
         "usage.pricing_refresh",
         "handoff.prepare",
         "handoff.confirm",
+        "handoff.ack",
         "checkpoint.capture",
         "checkpoint.restore",
         "race.create",

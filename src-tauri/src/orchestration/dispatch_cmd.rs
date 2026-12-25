@@ -21,6 +21,7 @@ pub(super) fn is_read_only_command(cmd: &str) -> bool {
             | "usage.summary"
             | "budget.status"
             | "domain.probe"
+            | "p3.settings_get"
     )
 }
 
@@ -29,9 +30,12 @@ pub(super) struct DispatchHostContext {
     pub vault_locked: bool,
     pub vault_epoch: u64,
     pub data_dir: Option<std::path::PathBuf>,
-    pub resolved_settings_proxy: Option<String>,
+    pub resolved_settings_proxy: Result<Option<String>, String>,
     pub notification_limiter: std::sync::Arc<super::domain_exec::NotificationRateLimiter>,
     pub used_hotp_rounds: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    pub core_plugins:
+        std::sync::Arc<std::sync::Mutex<super::domain_gates::CorePluginCommandRegistry>>,
+    pub live_plugins: Option<std::sync::Arc<crate::plugin::PluginRegistry>>,
 }
 
 pub(super) fn dispatch_command(
@@ -43,6 +47,21 @@ pub(super) fn dispatch_command(
     host: &DispatchHostContext,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
     let mutating = !is_read_only_command(&req.command);
+    // R3-06: Vault lock blocks mutating creation/approval/execution commands with zero side effects,
+    // while still permitting read-only queries and emergency safety stops/revocations.
+    if host.vault_locked
+        && mutating
+        && !matches!(
+            req.command.as_str(),
+            "worker.stop" | "worker.abandon" | "run.archive"
+        )
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::VaultLocked,
+            true,
+            "orch.error.vaultLocked",
+        ));
+    }
     if mutating {
         match store.idempotency_check(
             &format!("{}:{}", principal.channel, principal.subject),
@@ -83,6 +102,56 @@ pub(super) fn dispatch_command(
                     .map_err(|e| super::scheduler::store_err("pin inspection", e))?;
             }
             (seq, json!({"runId":run_id,"taskId":task_id}), None, run_id)
+        }
+        "run.approve" => {
+            if principal.role != PrincipalRole::Human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            let run_id = req_str(&req.params, "runId")?;
+            let decision = req
+                .params
+                .get("decision")
+                .and_then(Value::as_str)
+                .unwrap_or("approve");
+            let expected_project = req.params.get("expectedProjectId").and_then(Value::as_str);
+            let expected_base = req.params.get("expectedBaseRef").and_then(Value::as_str);
+            let approved_scope: Option<Vec<String>> = req
+                .params
+                .get("approvedScope")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(ToOwned::to_owned)
+                        .collect()
+                });
+            let (count, seq) = store.approve_or_cancel_plan(
+                &run_id,
+                &principal.subject,
+                decision,
+                expected_project,
+                expected_base,
+                approved_scope.as_deref(),
+                now,
+            )?;
+            (
+                seq,
+                json!({
+                    "runId": run_id,
+                    "decision": decision,
+                    "affectedTasks": count
+                }),
+                Some(if decision == "approve" {
+                    "observe_run"
+                } else {
+                    "plan_cancelled"
+                }),
+                run_id,
+            )
         }
         "review.annotate" | "review.send" | "review.resolve" | "review.discard" => {
             let (task_id, seq) =
@@ -505,119 +574,9 @@ pub(super) fn dispatch_command(
                 "usage-scan".to_string(),
             )
         }
-        "usage.pricing_refresh" => {
-            if principal.role != PrincipalRole::Human {
-                return Err(OrchestrationError::new(
-                    ErrorCode::HumanRequired,
-                    false,
-                    "orch.error.humanRequired",
-                ));
-            }
-            let raw_mode = req
-                .params
-                .get("proxyMode")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
-            let direct_flag = req
-                .params
-                .get("directMode")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let proxy_mode = match raw_mode {
-                Some("direct") => "direct",
-                Some("custom") => "custom",
-                Some("settings") => "settings",
-                Some(_) => {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::InvalidInput,
-                        false,
-                        "orch.error.invalidProxyMode",
-                    ));
-                }
-                None if direct_flag => "direct",
-                None => "settings",
-            };
-            let custom_proxy = req
-                .params
-                .get("proxyUrl")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
-            let direct = proxy_mode == "direct";
-            let effective_proxy: Option<&str> = match proxy_mode {
-                "direct" => None,
-                "custom" => {
-                    let p = custom_proxy.ok_or_else(|| {
-                        OrchestrationError::new(
-                            ErrorCode::InvalidInput,
-                            false,
-                            "orch.error.missingCustomProxyUrl",
-                        )
-                    })?;
-                    reqwest::Proxy::all(p).map_err(|_| {
-                        OrchestrationError::new(
-                            ErrorCode::InvalidInput,
-                            false,
-                            "orch.error.invalidProxy",
-                        )
-                    })?;
-                    Some(p)
-                }
-                _ => host.resolved_settings_proxy.as_deref().or(custom_proxy),
-            };
-            let endpoint = req
-                .params
-                .get("endpointUrl")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
-
-            // Persist selected pricing proxy route (never storing credentials in error logs).
-            let _ = store.conn.execute(
-                "INSERT INTO settings(key, value_json, updated_at) VALUES('usage_pricing_route', ?1, ?2)
-                 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
-                rusqlite::params![
-                    json!({
-                        "proxyMode": proxy_mode,
-                        "hasCustomProxy": custom_proxy.is_some(),
-                        "endpointUrl": endpoint
-                    })
-                    .to_string(),
-                    now
-                ],
-            );
-
-            let (version, rates) = if let Some(url) = endpoint {
-                // Real HTTP fetch through selected route; errors preserve last trusted pricing table!
-                let fetched =
-                    super::usage_ledger::refresh_pricing_via_route(effective_proxy, direct, url)?;
-                let ver = fetched
-                    .first()
-                    .map(|r| r.pricing_version.clone())
-                    .unwrap_or_else(|| format!("remote-{now}"));
-                (ver, fetched)
-            } else {
-                (
-                    super::usage_ledger::DEFAULT_PRICING_VERSION.to_string(),
-                    super::usage_ledger::default_pricing_rates(),
-                )
-            };
-            store.save_pricing_table(&version, &rates, now)?;
-            let seq = store.watermark_seq().unwrap_or(0);
-            (
-                seq,
-                json!({
-                    "pricingVersion": version,
-                    "modelCount": rates.len(),
-                    "proxyMode": proxy_mode,
-                    "directMode": direct,
-                    "remoteFetched": endpoint.is_some()
-                }),
-                None,
-                "pricing".to_string(),
-            )
-        }
+        "usage.pricing_refresh" => super::usage_pricing_cmd::handle_usage_pricing_refresh(
+            store, principal, req, now, host,
+        )?,
         "events.since" => {
             let generation = req_str(&req.params, "generation")?;
             let after_seq: u64 = req

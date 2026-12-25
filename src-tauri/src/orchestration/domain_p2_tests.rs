@@ -57,7 +57,7 @@ fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
         .code,
         ErrorCode::ScopeDenied
     );
-    assert!(
+    assert_eq!(
         execute_p2_infra_action(
             "storage.presign",
             &json!({"method":"GET","ttlSecs":300,"objectKey":"reports/a.csv"}),
@@ -65,13 +65,80 @@ fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
             true,
             Some("reports/")
         )
-        .is_ok()
+        .unwrap_err()
+        .code,
+        ErrorCode::ToolUnavailable
+    );
+    // Real on-disk document.edit draft + undo backup AND real zip extraction with zip-slip rejection!
+    let tmp = tempfile::tempdir().unwrap();
+    let doc_path = tmp.path().join("notes.md");
+    std::fs::write(&doc_path, "v1-content").unwrap();
+    let edit_res = execute_p2_infra_action(
+        "document.edit",
+        &json!({
+            "worktreeRoot": tmp.path().to_string_lossy(),
+            "path": "notes.md",
+            "content": "v2-updated"
+        }),
+        true,
+        true,
+        None,
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&doc_path).unwrap(), "v2-updated");
+    let undo_p = edit_res["undoBackupPath"].as_str().unwrap();
+    assert_eq!(std::fs::read_to_string(undo_p).unwrap(), "v1-content");
+
+    // Real zip archive extraction + zip-slip rejection!
+    let zip_path = tmp.path().join("sample.zip");
+    {
+        let f = std::fs::File::create(&zip_path).unwrap();
+        let mut zw = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        zw.start_file("sub/ok.txt", opts).unwrap();
+        std::io::Write::write_all(&mut zw, b"extracted-ok").unwrap();
+        zw.finish().unwrap();
+    }
+    let out_dir = tmp.path().join("out");
+    let ext_res = execute_p2_infra_action(
+        "archive.extract",
+        &json!({
+            "archivePath": zip_path.to_string_lossy(),
+            "destDir": out_dir.to_string_lossy()
+        }),
+        true,
+        true,
+        None,
+    )
+    .unwrap();
+    assert_eq!(ext_res["extractedFiles"], json!(["sub/ok.txt"]));
+    assert_eq!(
+        std::fs::read_to_string(out_dir.join("sub/ok.txt")).unwrap(),
+        "extracted-ok"
+    );
+    assert_eq!(
+        execute_p2_infra_action(
+            "archive.extract",
+            &json!({"entryPath": "../escape.txt"}),
+            true,
+            true,
+            None
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::ScopeDenied
     );
     assert_eq!(
         execute_p2_infra_action("dap.evaluate", &json!({}), false, false, None)
             .unwrap_err()
             .code,
         ErrorCode::HumanRequired
+    );
+    assert_eq!(
+        execute_p2_infra_action("dap.evaluate", &json!({}), true, false, None)
+            .unwrap_err()
+            .code,
+        ErrorCode::ToolUnavailable
     );
 
     assert_eq!(
@@ -93,7 +160,7 @@ fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
         .code,
         ErrorCode::EffectUnknown
     );
-    assert!(
+    assert_eq!(
         execute_personal_comms_action(
             "mail.send",
             &json!({"draftId":"dr-1"}),
@@ -102,7 +169,9 @@ fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
             true,
             false
         )
-        .is_ok()
+        .unwrap_err()
+        .code,
+        ErrorCode::ToolUnavailable
     );
 
     let allow: HashSet<String> = ["docs.example.com".into()].into_iter().collect();

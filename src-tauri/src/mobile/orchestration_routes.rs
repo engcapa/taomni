@@ -1,9 +1,14 @@
-//! Mobile orchestration API routes: fine-grained device capabilities (`observe`, `reply`,
-//! `approve`, `operate`), recent person verification for `person_only`, plaintext-transport guard,
-//! offline approval rejection, authorized-root atomic workspace create/clone/commit/handover,
-//! immediate revocation, and raw-byte HMAC webhook ingress (CR-01, CR-12, CR-14 / TASK-19, 21b).
+//! Mobile orchestration API routes: host-verified transport security on ALL sensitive reads/writes,
+//! fine-grained device capabilities (`observe`, `reply`, `approve`, `operate`), single-use desktop
+//! person verification for `person_only`, reconnect generation/target checks, isolated literal-file
+//! Git commits, host-authorized clone sources & proxy, immediate revocation, and raw-byte HMAC
+//! webhook ingress (R3-04, R3-05, CR-01, CR-12, CR-14 / TASK-19, 21b).
 
 use super::auth::DeviceCapability;
+use super::orchestration_git::{
+    isolated_literal_commit, resolve_authorized_workspace_target, resolve_host_clone_proxy,
+    validate_clone_source, validate_commit_files,
+};
 use super::server::{ApiError, ApiResult, Service, authenticated};
 use crate::orchestration::automation_rt::{
     WEBHOOK_FRESHNESS_WINDOW_SECS, verify_webhook_hmac_sha256,
@@ -21,34 +26,16 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::net::{IpAddr, SocketAddr};
-use std::path::{Component, Path as StdPath, PathBuf};
+use std::net::SocketAddr;
 
 const PERSON_VERIFY_MAX_AGE_SECS: i64 = 300;
 
-fn is_tailscale_cgnat(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, _, _] = v4.octets();
-            a == 100 && (64..=127).contains(&b)
-        }
-        IpAddr::V6(v6) => {
-            let segs = v6.segments();
-            segs[0] == 0xfd7a && segs[1] == 0x115c && segs[2] == 0xa1e0
-        }
-    }
-}
-
-/// Reject plaintext non-loopback/non-Tailscale transport on sensitive approvals and workspace mutations (CR-14).
-fn require_trusted_transport(remote: SocketAddr, headers: &HeaderMap) -> Result<(), ApiError> {
-    if remote.ip().is_loopback() || is_tailscale_cgnat(remote.ip()) {
-        return Ok(());
-    }
-    if headers
-        .get("x-taomni-tls-verified")
-        .and_then(|v| v.to_str().ok())
-        == Some("1")
-    {
+/// Host-authoritative encrypted-transport gate (R3-05):
+/// NEVER trusts spoofable HTTP headers (`X-Forwarded-Proto`, `X-Taomni-Tls-Verified`) or raw IP
+/// address ranges (even CGNAT 100.64.0.0/10) without host-verified TLS termination!
+/// Permits ONLY loopback peers OR connections accepted by a host-verified TLS listener.
+pub(crate) fn require_trusted_transport(s: &Service, remote: SocketAddr) -> Result<(), ApiError> {
+    if remote.ip().is_loopback() || s.runtime.is_tls_verified_listener() {
         return Ok(());
     }
     Err("plaintext_transport_denied".into())
@@ -86,122 +73,22 @@ fn mobile_principal(device_id: &str, role: PrincipalRole) -> AuthenticatedPrinci
     }
 }
 
-/// Resolve `raw_target` strictly inside one of the host-authorized workspace roots (CR-01).
-/// Rejects relative paths, `..`, symlink escapes, and the root directory itself.
-fn resolve_authorized_workspace_target(
-    raw_target: &str,
-    authorized_roots: &[PathBuf],
-) -> Result<PathBuf, ApiError> {
-    if authorized_roots.is_empty() {
-        return Err("path_denied".into());
-    }
-    let target = PathBuf::from(raw_target);
-    if !target.is_absolute()
-        || target
-            .components()
-            .any(|c| matches!(c, Component::ParentDir))
-    {
-        return Err("path_denied".into());
-    }
-    // Walk up to deepest existing ancestor so we can canonicalize symlinks before target exists.
-    let mut existing = target.clone();
-    let mut tail = Vec::new();
-    while !existing.exists() {
-        let Some(name) = existing.file_name().map(ToOwned::to_owned) else {
-            return Err("path_denied".into());
-        };
-        tail.push(name);
-        let Some(parent) = existing.parent() else {
-            return Err("path_denied".into());
-        };
-        existing = parent.to_path_buf();
-    }
-    let canon_existing = std::fs::canonicalize(&existing).map_err(|_| "path_denied")?;
-    let mut resolved = canon_existing;
-    for part in tail.into_iter().rev() {
-        resolved.push(part);
-    }
-
-    for root in authorized_roots {
-        let _ = std::fs::create_dir_all(root);
-        let Ok(canon_root) = std::fs::canonicalize(root) else {
-            continue;
-        };
-        if resolved.starts_with(&canon_root) && resolved != canon_root {
-            return Ok(resolved);
+fn check_generation(s: &Service, expected: Option<&str>) -> Result<(), ApiError> {
+    if let Some(exp) = expected {
+        let cur = s.core.state().core.orchestration.service().generation();
+        if exp != cur {
+            return Err("generation_mismatch".into());
         }
     }
-    Err("path_denied".into())
+    Ok(())
 }
 
-/// Validate clone source URL against explicit allowlist (CR-01):
-/// `https://`, `ssh://`, `git@...`, or local repo strictly inside authorized workspace roots.
-fn validate_clone_source(url: &str, authorized_roots: &[PathBuf]) -> Result<String, ApiError> {
-    let trimmed = url.trim();
-    if trimmed.is_empty() || trimmed.starts_with('-') || trimmed.contains('\0') {
-        return Err("repo_source_denied".into());
-    }
-    if trimmed.starts_with("https://")
-        || trimmed.starts_with("ssh://")
-        || (trimmed.starts_with("git@") && trimmed.contains(':'))
-    {
-        return Ok(trimmed.to_string());
-    }
-    // Local repo source: strip optional `file://`, then strictly verify it sits inside an authorized root.
-    let local_raw = trimmed.strip_prefix("file://").unwrap_or(trimmed);
-    let local_path = StdPath::new(local_raw);
-    if !local_path.is_absolute() {
-        return Err("repo_source_denied".into());
-    }
-    let canon = std::fs::canonicalize(local_path).map_err(|_| "repo_source_denied")?;
-    for root in authorized_roots {
-        if let Ok(canon_root) = std::fs::canonicalize(root) {
-            if canon.starts_with(&canon_root) {
-                return Ok(canon.to_string_lossy().into_owned());
-            }
-        }
-    }
-    Err("repo_source_denied".into())
-}
-
-/// Validate explicit relative file paths to stage on commit (CR-01: never blind `git add -A`).
-fn validate_commit_files(repo_root: &StdPath, files: &[String]) -> Result<Vec<String>, ApiError> {
-    if files.is_empty() {
-        return Err("missing_commit_files".into());
-    }
-    let canon_repo = std::fs::canonicalize(repo_root).map_err(|_| "path_denied")?;
-    let mut verified = Vec::with_capacity(files.len());
-    for raw in files {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed.starts_with('-') {
-            return Err("path_denied".into());
-        }
-        let rel = StdPath::new(trimmed);
-        if rel.is_absolute() {
-            return Err("path_denied".into());
-        }
-        for comp in rel.components() {
-            match comp {
-                Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                    return Err("path_denied".into());
-                }
-                Component::Normal(name) if name == ".git" => return Err("path_denied".into()),
-                _ => {}
-            }
-        }
-        let full = canon_repo.join(rel);
-        if full.exists() {
-            let canon_file = std::fs::canonicalize(&full).map_err(|_| "path_denied")?;
-            if !canon_file.starts_with(&canon_repo) {
-                return Err("path_denied".into());
-            }
-        }
-        verified.push(trimmed.to_string());
-    }
-    Ok(verified)
-}
-
-pub async fn snapshot(State(s): State<Service>, headers: HeaderMap) -> ApiResult {
+pub async fn snapshot(
+    State(s): State<Service>,
+    ConnectInfo(remote): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> ApiResult {
+    require_trusted_transport(&s, remote)?;
     let device_id = require_capability(&s, &headers, DeviceCapability::Observe)?;
     let snap = s
         .core
@@ -216,9 +103,18 @@ pub async fn snapshot(State(s): State<Service>, headers: HeaderMap) -> ApiResult
         .lock()
         .ok()
         .and_then(|a| a.capabilities_for(&device_id));
+    let data_dir = s.core.state().core.orchestration.service().data_dir();
+    let roots: Vec<String> = s
+        .runtime
+        .authorized_workspace_roots(data_dir)
+        .into_iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
     Ok(Json(json!({
         "snapshot": snap,
-        "deviceCapabilities": caps
+        "deviceCapabilities": caps,
+        "authorizedWorkspaceRoots": roots,
+        "allowedCloneOrigins": s.runtime.allowed_clone_origins()
     })))
 }
 
@@ -230,9 +126,11 @@ pub struct EventsQuery {
 
 pub async fn events(
     State(s): State<Service>,
+    ConnectInfo(remote): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(q): Query<EventsQuery>,
 ) -> ApiResult {
+    require_trusted_transport(&s, remote)?;
     let device_id = require_capability(&s, &headers, DeviceCapability::Observe)?;
     let req = OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
@@ -267,15 +165,20 @@ pub struct AnswerBody {
     pub revision: String,
     pub body: String,
     #[serde(default)]
+    pub expected_generation: Option<String>,
+    #[serde(default)]
     pub request_id: Option<String>,
 }
 
 pub async fn answer(
     State(s): State<Service>,
+    ConnectInfo(remote): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(body): Json<AnswerBody>,
 ) -> ApiResult {
+    require_trusted_transport(&s, remote)?;
     let device_id = require_capability(&s, &headers, DeviceCapability::Reply)?;
+    check_generation(&s, body.expected_generation.as_deref())?;
     let req = OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
         request_id: body
@@ -314,6 +217,10 @@ pub struct ApproveBody {
     pub preview_hash: String,
     pub decision: String,
     #[serde(default)]
+    pub expected_generation: Option<String>,
+    #[serde(default)]
+    pub expected_target_id: Option<String>,
+    #[serde(default)]
     pub cached_offline: bool,
     #[serde(default)]
     pub request_id: Option<String>,
@@ -325,39 +232,60 @@ pub async fn approve(
     headers: HeaderMap,
     Json(body): Json<ApproveBody>,
 ) -> ApiResult {
-    require_trusted_transport(remote, &headers)?;
-    // Offline cached approvals are strictly forbidden on reconnect (AC-13 / TASK-19a).
+    require_trusted_transport(&s, remote)?;
     if body.cached_offline {
         return Err("offline_approval_rejected".into());
     }
     let device_id = require_capability(&s, &headers, DeviceCapability::Approve)?;
-    let is_person_only: bool = s
+    check_generation(&s, body.expected_generation.as_deref())?;
+
+    let appr_meta: Option<(bool, String)> = s
         .core
         .state()
         .core
         .orchestration
         .service()
         .with_store(|st| {
+            use rusqlite::OptionalExtension;
             st.conn
                 .query_row(
-                    "SELECT person_only FROM approvals WHERE id = ?1",
+                    "SELECT person_only, target_id FROM approvals WHERE id = ?1",
                     [&body.approval_id],
-                    |r| r.get::<_, i64>(0).map(|v| v != 0),
+                    |r| Ok((r.get::<_, i64>(0)? != 0, r.get::<_, String>(1)?)),
                 )
+                .optional()
                 .map_err(|e| e.to_string())
         })
-        .unwrap_or(false);
-    if is_person_only {
-        let verified = s
-            .runtime
-            .auth
-            .lock()
-            .map_err(|_| "auth_unavailable")?
-            .has_recent_person_verification(&device_id, PERSON_VERIFY_MAX_AGE_SECS);
-        if !verified {
-            return Err("person_verification_required".into());
+        .ok()
+        .flatten();
+    if let Some((is_person_only, actual_target)) = appr_meta {
+        if let Some(ref exp_target) = body.expected_target_id {
+            if exp_target != &actual_target {
+                return Err("target_mismatch".into());
+            }
+        }
+        if is_person_only {
+            if s.core
+                .state()
+                .core
+                .orchestration
+                .service()
+                .is_vault_locked()
+            {
+                return Err("person_verification_required".into());
+            }
+            let verified = s
+                .runtime
+                .auth
+                .lock()
+                .map_err(|_| "auth_unavailable")?
+                .has_recent_person_verification(&device_id, PERSON_VERIFY_MAX_AGE_SECS);
+            if !verified {
+                return Err("person_verification_required".into());
+            }
         }
     }
+
     let req = OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
         request_id: body
@@ -408,6 +336,8 @@ pub struct WorkspaceOpBody {
     #[serde(default)]
     pub run_id: Option<String>,
     #[serde(default)]
+    pub expected_generation: Option<String>,
+    #[serde(default)]
     pub proxy_url: Option<String>,
 }
 
@@ -417,8 +347,9 @@ pub async fn workspace_op(
     headers: HeaderMap,
     Json(body): Json<WorkspaceOpBody>,
 ) -> ApiResult {
-    require_trusted_transport(remote, &headers)?;
+    require_trusted_transport(&s, remote)?;
     let device_id = require_capability(&s, &headers, DeviceCapability::Operate)?;
+    check_generation(&s, body.expected_generation.as_deref())?;
     let data_dir = s.core.state().core.orchestration.service().data_dir();
     let authorized_roots = s.runtime.authorized_workspace_roots(data_dir);
     let target = resolve_authorized_workspace_target(&body.target_dir, &authorized_roots)?;
@@ -446,12 +377,17 @@ pub async fn workspace_op(
             })))
         }
         "clone" => {
+            if body.proxy_url.is_some() {
+                // R3-04: Never honor client-supplied proxy URLs; clone uses host proxy policy only!
+                return Err("client_proxy_denied".into());
+            }
             if target.exists() {
-                // Never delete or overwrite an existing workspace directory (CR-01)!
                 return Err("workspace_already_exists".into());
             }
             let raw_url = body.repo_url.as_deref().ok_or("missing_repo_url")?;
-            let safe_url = validate_clone_source(raw_url, &authorized_roots)?;
+            let allowed_origins = s.runtime.allowed_clone_origins();
+            let safe_url = validate_clone_source(raw_url, &authorized_roots, &allowed_origins)?;
+            let host_proxy = resolve_host_clone_proxy(&s)?;
             let parent = target.parent().ok_or("path_denied")?;
             std::fs::create_dir_all(parent).map_err(|_| "workspace_create_failed")?;
             let tmp = tempfile::Builder::new()
@@ -461,7 +397,9 @@ pub async fn workspace_op(
             let staged = tmp.path().join("repo");
 
             let mut cmd = std::process::Command::new("git");
-            cmd.env("GIT_TERMINAL_PROMPT", "0")
+            cmd.env_clear()
+                .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+                .env("GIT_TERMINAL_PROMPT", "0")
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .args([
                     "-c",
@@ -476,12 +414,11 @@ pub async fn workspace_op(
                     &safe_url,
                     &staged.to_string_lossy(),
                 ]);
-            if let Some(ref p) = body.proxy_url {
+            if let Some(ref p) = host_proxy {
                 cmd.env("HTTPS_PROXY", p).env("HTTP_PROXY", p);
             }
             let status = cmd.status().map_err(|_| "git_clone_failed")?;
             if !status.success() {
-                // Temp dir drops automatically; existing files outside tmp are untouched (CR-01).
                 return Err("git_clone_failed".into());
             }
             if target.exists() {
@@ -491,7 +428,8 @@ pub async fn workspace_op(
             Ok(Json(json!({
                 "action": "clone",
                 "targetDir": target,
-                "setupScriptsExecuted": false
+                "setupScriptsExecuted": false,
+                "hostProxyUsed": host_proxy.is_some()
             })))
         }
         "commit" => {
@@ -519,30 +457,19 @@ pub async fn workspace_op(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .ok_or("missing_commit_author")?;
-            let current_head = WorktreeManager::run_safe_git(&target, &["rev-parse", "HEAD"])
-                .unwrap_or_else(|_| "UNBORN".into());
-            if current_head != expected_head {
-                return Err("head_mismatch".into());
-            }
             let verified_files = validate_commit_files(&target, &body.files)?;
-            let mut add_args: Vec<&str> = vec!["add", "--"];
-            for f in &verified_files {
-                add_args.push(f.as_str());
-            }
-            WorktreeManager::run_safe_git(&target, &add_args).map_err(|_| "git_add_failed")?;
-            let name_cfg = format!("user.name={author_name}");
-            let email_cfg = format!("user.email={author_email}");
-            WorktreeManager::run_safe_git(
+            let (head, committed_files) = isolated_literal_commit(
                 &target,
-                &["-c", &name_cfg, "-c", &email_cfg, "commit", "-qm", msg],
-            )
-            .map_err(|_| "git_commit_failed")?;
-            let head = WorktreeManager::run_safe_git(&target, &["rev-parse", "HEAD"])
-                .map_err(|_| "git_head_failed")?;
+                expected_head,
+                &verified_files,
+                msg,
+                author_name,
+                author_email,
+            )?;
             Ok(Json(json!({
                 "action": "commit",
                 "headOid": head,
-                "committedFiles": verified_files,
+                "committedFiles": committed_files,
                 "authorName": author_name,
                 "authorEmail": author_email
             })))
@@ -553,7 +480,8 @@ pub async fn workspace_op(
                 "type": "orchestration_handover",
                 "deviceId": device_id,
                 "runId": run_id,
-                "targetDir": target
+                "targetDir": target,
+                "generation": s.core.state().core.orchestration.service().generation()
             }));
             Ok(Json(json!({
                 "action": "handover",

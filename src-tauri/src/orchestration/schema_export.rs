@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 /// Wire commands. Per-platform availability and caller authority further restrict this list.
 pub const COMMANDS: &[&str] = &[
     "run.plan",
+    "run.approve",
     "run.create",
     "run.list",
     "run.archive",
@@ -42,6 +43,7 @@ pub const COMMANDS: &[&str] = &[
     "usage.pricing_refresh",
     "handoff.prepare",
     "handoff.confirm",
+    "handoff.ack",
     "checkpoint.capture",
     "checkpoint.restore",
     "race.create",

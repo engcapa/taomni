@@ -128,10 +128,32 @@ impl OrchestrationSupervisor {
                 }
                 Ok((true, None))
             }
-            AdapterEvent::Disconnected { .. } | AdapterEvent::ProcessExited { .. } => {
+            AdapterEvent::Disconnected { reason } => {
                 let state = self.dispatch_state(dispatch_id);
                 let proof = if state == "stopping" {
                     Some(self.stop_and_settle(dispatch_id).await?)
+                } else if matches!(state.as_str(), "active" | "starting") {
+                    Some(
+                        self.handle_abnormal_disconnect(dispatch_id, &reason)
+                            .await?,
+                    )
+                } else {
+                    None
+                };
+                Ok((true, proof))
+            }
+            AdapterEvent::ProcessExited { code, .. } => {
+                let state = self.dispatch_state(dispatch_id);
+                let proof = if state == "stopping" {
+                    Some(self.stop_and_settle(dispatch_id).await?)
+                } else if matches!(state.as_str(), "active" | "starting") {
+                    Some(
+                        self.handle_abnormal_disconnect(
+                            dispatch_id,
+                            &format!("unexpected_exit:{code:?}"),
+                        )
+                        .await?,
+                    )
                 } else {
                     None
                 };

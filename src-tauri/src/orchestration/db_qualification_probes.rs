@@ -1,4 +1,5 @@
-//! Live database read-only qualification probes (SQLite, Redis, MySQL/MariaDB, PostgreSQL) (CR-08).
+//! Live database read-only qualification probes with real server-side cancellation & confirmation
+//! (SQLite, Redis, MySQL/MariaDB, PostgreSQL) (R3-09, CR-08).
 
 use super::contract::{ErrorCode, OrchestrationError};
 use super::db_qualification::{
@@ -9,7 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 
 /// Live SQLite read-only qualification on a real database file, including real `interrupt_handle`
-/// query cancellation and fresh-reopen read-only re-verification (CR-08).
+/// engine-level query cancellation (`SQLITE_INTERRUPT`) and fresh-reopen read-only re-verification.
 pub fn qualify_sqlite_read_only(
     db_path: &Path,
     read_sql: &str,
@@ -42,7 +43,7 @@ pub fn qualify_sqlite_read_only(
         .unwrap_or(-1);
     let unchanged = before == after;
 
-    // Real cancel probe: interrupt a heavy recursive CTE via SQLite interrupt handle.
+    // Real engine-level cancel probe: interrupt a heavy recursive CTE via SQLite interrupt handle.
     let interrupt = conn.get_interrupt_handle();
     let stopper = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(10));
@@ -100,7 +101,11 @@ pub fn qualify_sqlite_read_only(
     })
 }
 
-/// Live Redis ACL read-only qualification with real cancellation & fresh-reconnect probes (CR-08).
+/// Live Redis ACL read-only qualification (§6.4, R3-09):
+/// Verifies restricted ACL principal, `GET` read, `SET` NOPERM denial, before/after snapshot,
+/// and fresh-connection ACL re-verification. Because Redis read-only ACL accounts do NOT have
+/// server-side `CLIENT KILL` / query-cancel proof, `cancel_verified` stays `false` and
+/// `freeform_query_allowed` remains CLOSED (`false`), permitting ONLY typed read commands!
 pub async fn qualify_redis_read_only(
     redis_url: &str,
     read_key: &str,
@@ -160,27 +165,12 @@ pub async fn qualify_redis_read_only(
         .await
         .unwrap_or(None);
     let unchanged = before_val == after_val && check_forbidden.is_none();
-
-    // Real cancel probe: abort a long-running in-flight read task cleanly and confirm server remains responsive.
-    let cancel_con = client.get_multiplexed_async_connection().await;
-    let cancel_verified = if let Ok(mut cc) = cancel_con {
-        let key_owned = read_key.to_string();
-        let handle = tokio::spawn(async move {
-            loop {
-                let _: redis::RedisResult<Option<String>> =
-                    redis::cmd("GET").arg(&key_owned).query_async(&mut cc).await;
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        });
-        tokio::time::sleep(Duration::from_millis(15)).await;
-        handle.abort();
-        matches!(handle.await, Err(e) if e.is_cancelled())
-    } else {
-        false
-    };
     drop(con);
 
-    // Real reconnect probe: fresh connection confirms same ACL principal and continued SET NOPERM.
+    // R3-09: Client task abort does NOT prove Redis server-side command cancellation; keep
+    // `cancel_verified = false` so Redis general/freeform exec stays locked off (§6.4).
+    let cancel_verified = false;
+
     let reconnect_verified = match client.get_multiplexed_async_connection().await {
         Ok(mut fresh) => {
             let who: String = redis::cmd("ACL")
@@ -222,7 +212,7 @@ pub async fn qualify_redis_read_only(
     })
 }
 
-/// Helper shared by MySQL & PostgreSQL live RO qualifiers for target identity & evidence assembly.
+#[allow(clippy::too_many_arguments)]
 fn finalize_sql_evidence(
     engine: &str,
     connector: &str,
@@ -261,7 +251,8 @@ fn finalize_sql_evidence(
     }
 }
 
-/// Live MySQL/MariaDB dedicated read-only session qualification with real cancel & reconnect probes (CR-08).
+/// Live MySQL/MariaDB dedicated read-only session qualification with REAL server-side `KILL QUERY`
+/// cancellation and server `INFORMATION_SCHEMA.PROCESSLIST` confirmation (R3-09 / CR-08).
 pub async fn qualify_mysql_read_only(
     mysql_url: &str,
     read_sql: &str,
@@ -301,6 +292,16 @@ pub async fn qualify_mysql_read_only(
         .ok()
         .and_then(|r| r.try_get::<String, _>(0).ok())
         .unwrap_or_else(|| "unknown".into());
+    let conn_id: Option<u64> = sqlx_core::query::query("SELECT CONNECTION_ID()")
+        .fetch_one(&mut conn)
+        .await
+        .ok()
+        .and_then(|r| {
+            r.try_get::<u64, _>(0)
+                .ok()
+                .or_else(|| r.try_get::<i64, _>(0).ok().map(|v| v as u64))
+        });
+
     let before = sqlx_core::query::query(sqlx_core::sql_str::AssertSqlSafe(read_sql.to_string()))
         .fetch_all(&mut conn)
         .await
@@ -320,13 +321,53 @@ pub async fn qualify_mysql_read_only(
         .await
         .map(|r| r.len())
         .unwrap_or(usize::MAX);
-    let cancel_verified = tokio::time::timeout(
-        Duration::from_millis(120),
-        sqlx_core::query::query("SELECT SLEEP(3)").fetch_one(&mut conn),
-    )
-    .await
-    .is_err();
+
+    // R3-09: Real server-side `KILL QUERY <conn_id>` + PROCESSLIST confirmation!
+    let mut cancel_verified = false;
+    if let Some(cid) = conn_id {
+        if let Ok(mut ctrl) = sqlx_mysql::MySqlConnection::connect(mysql_url).await {
+            let started = std::time::Instant::now();
+            let killer = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(80)).await;
+                let kill_ok = ctrl
+                    .execute(sqlx_core::sql_str::AssertSqlSafe(format!(
+                        "KILL QUERY {cid}"
+                    )))
+                    .await
+                    .is_ok();
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                let active_sleep: i64 = sqlx_core::query::query(
+                    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE ID = ? AND INFO LIKE '%SLEEP%'",
+                )
+                .bind(cid)
+                .fetch_one(&mut ctrl)
+                .await
+                .ok()
+                .and_then(|r| r.try_get::<i64, _>(0).ok())
+                .unwrap_or(-1);
+                let _ = ctrl.close().await;
+                (kill_ok, active_sleep == 0)
+            });
+            let sleep_res = sqlx_core::query::query("SELECT SLEEP(10)")
+                .fetch_one(&mut conn)
+                .await;
+            let elapsed = started.elapsed();
+            let (kill_ok, server_stopped) = killer.await.unwrap_or((false, false));
+            // MySQL/MariaDB returns `SLEEP() == 1` (interrupted) or error 1317 well before 10s!
+            let query_interrupted = match sleep_res {
+                Ok(row) => row
+                    .try_get::<i64, _>(0)
+                    .map(|v| v == 1)
+                    .or_else(|_| row.try_get::<u64, _>(0).map(|v| v == 1))
+                    .unwrap_or(false),
+                Err(_) => true,
+            };
+            cancel_verified =
+                kill_ok && server_stopped && query_interrupted && elapsed < Duration::from_secs(5);
+        }
+    }
     let _ = conn.close().await;
+
     let reconnect_verified = match sqlx_mysql::MySqlConnection::connect(mysql_url).await {
         Ok(mut fresh) => {
             let ro_ok = fresh
@@ -365,8 +406,9 @@ pub async fn qualify_mysql_read_only(
     ))
 }
 
-/// Live PostgreSQL dedicated read-only session qualification via `sqlx_postgres` with real
-/// server-side `READ ONLY`, `pg_sleep` cancellation, and fresh-reconnect verification (CR-08).
+/// Live PostgreSQL dedicated read-only session qualification with REAL server-side
+/// `pg_cancel_backend(pid)` cancellation, SQLSTATE `57014` verification, and `pg_stat_activity`
+/// server-side stop confirmation (R3-09 / CR-08).
 pub async fn qualify_postgres_read_only(
     pg_url: &str,
     read_sql: &str,
@@ -406,6 +448,12 @@ pub async fn qualify_postgres_read_only(
         .ok()
         .and_then(|r| r.try_get::<String, _>(0).ok())
         .unwrap_or_else(|| "unknown".into());
+    let backend_pid: Option<i32> = sqlx_core::query::query("SELECT pg_backend_pid()")
+        .fetch_one(&mut conn)
+        .await
+        .ok()
+        .and_then(|r| r.try_get::<i32, _>(0).ok());
+
     let before = sqlx_core::query::query(sqlx_core::sql_str::AssertSqlSafe(read_sql.to_string()))
         .fetch_all(&mut conn)
         .await
@@ -425,13 +473,51 @@ pub async fn qualify_postgres_read_only(
         .await
         .map(|r| r.len())
         .unwrap_or(usize::MAX);
-    let cancel_verified = tokio::time::timeout(
-        Duration::from_millis(120),
-        sqlx_core::query::query("SELECT pg_sleep(3)").fetch_one(&mut conn),
-    )
-    .await
-    .is_err();
+
+    // R3-09: Real server-side `pg_cancel_backend(pid)` + SQLSTATE 57014 + `pg_stat_activity` check!
+    let mut cancel_verified = false;
+    if let Some(pid) = backend_pid {
+        if let Ok(mut ctrl) = sqlx_postgres::PgConnection::connect(pg_url).await {
+            let started = std::time::Instant::now();
+            let canceller = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(80)).await;
+                let signaled = sqlx_core::query::query("SELECT pg_cancel_backend($1)")
+                    .bind(pid)
+                    .fetch_one(&mut ctrl)
+                    .await
+                    .ok()
+                    .and_then(|r| r.try_get::<bool, _>(0).ok())
+                    .unwrap_or(false);
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                let still_running: i64 = sqlx_core::query::query(
+                    "SELECT COUNT(*) FROM pg_stat_activity WHERE pid = $1 AND state = 'active' AND query LIKE '%pg_sleep%'",
+                )
+                .bind(pid)
+                .fetch_one(&mut ctrl)
+                .await
+                .ok()
+                .and_then(|r| r.try_get::<i64, _>(0).ok())
+                .unwrap_or(-1);
+                let _ = ctrl.close().await;
+                (signaled, still_running == 0)
+            });
+            let sleep_res = sqlx_core::query::query("SELECT pg_sleep(10)")
+                .fetch_one(&mut conn)
+                .await;
+            let elapsed = started.elapsed();
+            let (signaled, server_stopped) = canceller.await.unwrap_or((false, false));
+            let cancelled_err = match sleep_res {
+                Err(sqlx_core::Error::Database(db_err)) => {
+                    db_err.code().as_deref() == Some("57014")
+                }
+                _ => false,
+            };
+            cancel_verified =
+                signaled && server_stopped && cancelled_err && elapsed < Duration::from_secs(5);
+        }
+    }
     let _ = conn.close().await;
+
     let reconnect_verified = match sqlx_postgres::PgConnection::connect(pg_url).await {
         Ok(mut fresh) => {
             let ro_ok = fresh

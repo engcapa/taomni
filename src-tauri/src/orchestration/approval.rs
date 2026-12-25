@@ -91,13 +91,20 @@ impl OrchestrationStore {
             .map_err(|e| store_err("bind approval", e))?
             .ok_or_else(stale_dispatch)?;
         let binding = epoch.to_string();
+        let args_hash = hex::encode(Sha256::digest(plan.canonical_args.to_string().as_bytes()));
+        let action_binding = json!({
+            "command": plan.command,
+            "targetId": plan.target_id,
+            "argsHash": args_hash
+        })
+        .to_string();
         self.conn
             .execute(
                 "INSERT INTO approvals
                  (id, run_id, task_id, dispatch_id, target_id, version, state, person_only,
                   owner_label, owner_revision, expires_at, preview_json, preview_hash,
-                  request_binding, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 'open', ?6, ?7, 1, ?8, ?9, ?10, ?11, ?12)",
+                  request_binding, action_binding_json, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 'open', ?6, ?7, 1, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
                     approval_id,
                     plan.run_id,
@@ -110,6 +117,7 @@ impl OrchestrationStore {
                     plan.preview.to_string(),
                     preview_hash,
                     binding,
+                    action_binding,
                     now
                 ],
             )
@@ -228,7 +236,12 @@ impl OrchestrationStore {
         }
         let authorized_mobile =
             principal.channel.starts_with("mobile:") && principal.device_id.is_some();
-        if (!authorized_mobile && principal.channel != format!("desktop:{owner_label}"))
+        let authorized_im_ordinary = person_only == 0
+            && principal.role == PrincipalRole::ImBot
+            && principal.channel.starts_with("im:");
+        if (!authorized_mobile
+            && !authorized_im_ordinary
+            && principal.channel != format!("desktop:{owner_label}"))
             || owner_label != input.expected_owner_label
         {
             return Err(OrchestrationError::new(
@@ -334,6 +347,104 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("consume approval failed", e))?;
         if changed == 0 {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.approvalNotConsumable",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Single-use consumption bound strictly to `(action, target, canonical_args, dispatch_id)` (R3-06).
+    /// Prevents reusing an approval across different targets, actions, arguments, or dispatches.
+    pub fn consume_approval_bound(
+        &mut self,
+        approval_id: &str,
+        expected_action: &str,
+        expected_target: &str,
+        canonical_args: &Value,
+        expected_dispatch_id: Option<&str>,
+        require_person_only_human: bool,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        self.verify_attempt(approval_id)?;
+        let row: Option<(String, String, Option<String>, Option<String>, i64)> = self
+            .conn
+            .query_row(
+                "SELECT dispatch_id, target_id, action_binding_json, principal_ref, person_only
+                 FROM approvals WHERE id = ?1 AND state = 'allowed' AND consumed_at IS NULL
+                   AND (expires_at IS NULL OR expires_at > ?2)",
+                params![approval_id, now],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()
+            .map_err(|e| store_err("lookup bound approval", e))?;
+        let Some((dispatch_id, target_id, binding_raw, principal_ref, _person_only)) = row else {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.approvalNotConsumable",
+            ));
+        };
+        if let Some(exp_did) = expected_dispatch_id {
+            if dispatch_id != exp_did {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.approvalDispatchMismatch",
+                ));
+            }
+        }
+        if target_id != expected_target {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.approvalTargetMismatch",
+            ));
+        }
+        let expected_args_hash = hex::encode(Sha256::digest(canonical_args.to_string().as_bytes()));
+        if let Some(raw) = binding_raw {
+            let parsed: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+            let cmd_ok = parsed["command"].as_str() == Some(expected_action);
+            let tgt_ok = parsed["targetId"].as_str() == Some(expected_target);
+            let args_ok = parsed["argsHash"].as_str() == Some(expected_args_hash.as_str());
+            if !cmd_ok || !tgt_ok || !args_ok {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.approvalBindingMismatch",
+                ));
+            }
+        } else {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.approvalBindingMissing",
+            ));
+        }
+        if require_person_only_human {
+            let decided_by_human = principal_ref.as_deref().is_some_and(|p| {
+                p.starts_with("human") || p.starts_with("desktop:") || p.starts_with("mobile:")
+            });
+            if !decided_by_human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+        }
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE approvals SET consumed_at = ?2
+                 WHERE id = ?1 AND state = 'allowed' AND consumed_at IS NULL
+                   AND (expires_at IS NULL OR expires_at > ?2)",
+                params![approval_id, now],
+            )
+            .map_err(|e| store_err("consume bound approval", e))?;
+        if changed != 1 {
             return Err(OrchestrationError::new(
                 ErrorCode::Conflict,
                 false,

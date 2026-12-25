@@ -48,6 +48,7 @@ impl OrchestrationStore {
                  WHERE ?1 IS NULL AND r.state = 'active' AND d.state = 'active' AND d.slot_held = 0
                    AND t.state IN ('running', 'waiting_input') AND t.active_dispatch_id=d.id
                    AND NOT EXISTS (SELECT 1 FROM gates g WHERE g.target_id=t.id AND g.state!='approved')
+                   AND NOT EXISTS (SELECT 1 FROM budget_blocks bb WHERE bb.task_id=t.id)
                  ORDER BY rq.id ASC",
             )
             .and_then(|mut s| {
@@ -76,6 +77,9 @@ impl OrchestrationStore {
                  WHERE r.state = 'active' AND t.state = 'ready'
                    AND NOT EXISTS (
                        SELECT 1 FROM gates g WHERE g.target_id = t.id AND g.state != 'approved'
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM budget_blocks bb WHERE bb.task_id = t.id
                    )
                    AND t.updated_at <= ?1
                    AND (?2 IS NOT NULL OR COALESCE(json_extract(t.spec_json, '$.planOnly'), 0) != 1)

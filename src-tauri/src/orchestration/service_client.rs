@@ -270,7 +270,7 @@ impl OrchestrationClient {
         &self,
         principal: &AuthenticatedPrincipal,
         request: OrchestrationRequest,
-        resolved_settings_proxy: Option<String>,
+        resolved_settings_proxy: Result<Option<String>, String>,
     ) -> OrchestrationResponse {
         self.service
             .execute_with_settings_proxy(principal, request, resolved_settings_proxy)

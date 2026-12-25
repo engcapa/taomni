@@ -16,12 +16,13 @@
 //!   `mfa.authorize_authentication` (target + round binding, no plaintext OTP/URI, HOTP no-rollback).
 
 use super::contract::{ErrorCode, OrchestrationError};
-use serde::{Deserialize, Serialize};
+pub use super::domain_download::{DownloadReceipt, verified_resumable_download};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(test)]
+use std::sync::atomic::AtomicBool;
 
 pub const MAX_PRESIGN_TTL_SECS: u64 = 300;
 pub const MAX_TUNNEL_TTL_SECS: u64 = 3600;
@@ -120,10 +121,18 @@ pub fn execute_p2_infra_action(
                     ));
                 }
             }
-            Ok(json!({ "presigned": true, "method": "GET", "ttlSecs": ttl, "objectKey": key }))
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.objectStorageNotConfigured",
+            ))
         }
         "storage.list_buckets" | "storage.list_objects" | "storage.get" => {
-            Ok(json!({ "action": action, "readOnly": true }))
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.objectStorageNotConfigured",
+            ))
         }
         "document.edit" | "notes.write" => {
             if !approval_confirmed {
@@ -133,21 +142,212 @@ pub fn execute_p2_infra_action(
                     "orch.error.approvalRequired",
                 ));
             }
-            Ok(json!({ "action": action, "draftMode": true, "undoAvailable": true }))
+            let root = params
+                .get("worktreeRoot")
+                .or_else(|| params.get("rootDir"))
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.missingField",
+                    )
+                })?;
+            let rel = params.get("path").and_then(Value::as_str).ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.missingField")
+            })?;
+            let content = params
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.missingField",
+                    )
+                })?;
+            let resolved = super::controlled_exec::resolve_contained_path(
+                Path::new(root),
+                Path::new(rel),
+                false,
+            )?;
+            let mut undo_backup_path = None;
+            if resolved.is_file() {
+                let mut backup = resolved.as_os_str().to_os_string();
+                backup.push(".taomni-undo");
+                let backup_path = std::path::PathBuf::from(backup);
+                std::fs::copy(&resolved, &backup_path).map_err(|_| {
+                    OrchestrationError::new(
+                        ErrorCode::RuntimeUnavailable,
+                        false,
+                        "orch.error.undoBackupFailed",
+                    )
+                })?;
+                undo_backup_path = Some(backup_path.to_string_lossy().into_owned());
+            }
+            if let Some(parent) = resolved.parent() {
+                std::fs::create_dir_all(parent).map_err(|_| {
+                    OrchestrationError::new(
+                        ErrorCode::RuntimeUnavailable,
+                        false,
+                        "orch.error.writeFailed",
+                    )
+                })?;
+            }
+            let tmp = tempfile::NamedTempFile::new_in(
+                resolved.parent().unwrap_or_else(|| Path::new(root)),
+            )
+            .map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.writeFailed",
+                )
+            })?;
+            std::fs::write(tmp.path(), content.as_bytes()).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.writeFailed",
+                )
+            })?;
+            tmp.persist(&resolved).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.writeFailed",
+                )
+            })?;
+            let sha256 = hex::encode(Sha256::digest(content.as_bytes()));
+            Ok(json!({
+                "action": action,
+                "path": resolved.to_string_lossy(),
+                "bytesWritten": content.len(),
+                "sha256": sha256,
+                "undoBackupPath": undo_backup_path,
+                "undoAvailable": true
+            }))
         }
         "archive.extract" => {
-            let entry = params
-                .get("entryPath")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            if entry.contains("..") || Path::new(entry).is_absolute() {
-                return Err(OrchestrationError::new(
-                    ErrorCode::ScopeDenied,
-                    false,
-                    "orch.error.archiveSlipDenied",
-                ));
+            if let Some(entry) = params.get("entryPath").and_then(Value::as_str) {
+                if entry.contains("..") || Path::new(entry).is_absolute() {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.archiveSlipDenied",
+                    ));
+                }
             }
-            Ok(json!({ "extracted": entry }))
+            let archive_path = params
+                .get("archivePath")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.missingArchivePath",
+                    )
+                })?;
+            let dest_dir = params
+                .get("destDir")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.missingDestDir",
+                    )
+                })?;
+            let dest = Path::new(dest_dir);
+            std::fs::create_dir_all(dest).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.archiveExtractFailed",
+                )
+            })?;
+            let file = std::fs::File::open(archive_path).map_err(|_| {
+                OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.archiveNotFound")
+            })?;
+            let mut archive = zip::ZipArchive::new(file).map_err(|_| {
+                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidArchive")
+            })?;
+            let mut extracted = Vec::new();
+            let mut total_bytes: u64 = 0;
+            for i in 0..archive.len() {
+                let mut entry = archive.by_index(i).map_err(|_| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidArchive",
+                    )
+                })?;
+                let raw_name = entry
+                    .name()
+                    .map_err(|_| {
+                        OrchestrationError::new(
+                            ErrorCode::InvalidInput,
+                            false,
+                            "orch.error.invalidArchive",
+                        )
+                    })?
+                    .to_string();
+                if raw_name.contains("..")
+                    || Path::new(&raw_name).is_absolute()
+                    || raw_name.starts_with('/')
+                {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.archiveSlipDenied",
+                    ));
+                }
+                let out_path = super::controlled_exec::resolve_contained_path(
+                    dest,
+                    Path::new(&raw_name),
+                    false,
+                )?;
+                if entry.is_dir() {
+                    std::fs::create_dir_all(&out_path).map_err(|_| {
+                        OrchestrationError::new(
+                            ErrorCode::RuntimeUnavailable,
+                            false,
+                            "orch.error.archiveExtractFailed",
+                        )
+                    })?;
+                } else {
+                    if let Some(p) = out_path.parent() {
+                        std::fs::create_dir_all(p).map_err(|_| {
+                            OrchestrationError::new(
+                                ErrorCode::RuntimeUnavailable,
+                                false,
+                                "orch.error.archiveExtractFailed",
+                            )
+                        })?;
+                    }
+                    let mut out_file = std::fs::File::create(&out_path).map_err(|_| {
+                        OrchestrationError::new(
+                            ErrorCode::RuntimeUnavailable,
+                            false,
+                            "orch.error.archiveExtractFailed",
+                        )
+                    })?;
+                    let copied = std::io::copy(&mut entry, &mut out_file).map_err(|_| {
+                        OrchestrationError::new(
+                            ErrorCode::RuntimeUnavailable,
+                            false,
+                            "orch.error.archiveExtractFailed",
+                        )
+                    })?;
+                    total_bytes += copied;
+                    extracted.push(raw_name);
+                }
+            }
+            Ok(json!({
+                "extractedFiles": extracted,
+                "totalBytes": total_bytes,
+                "destDir": dest.to_string_lossy()
+            }))
         }
         "dap.evaluate" => {
             if !approval_confirmed {
@@ -157,7 +357,11 @@ pub fn execute_p2_infra_action(
                     "orch.error.dapEvaluateRequiresApproval",
                 ));
             }
-            Ok(json!({ "action": "dap.evaluate", "executable": true }))
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.dapSessionNotConnected",
+            ))
         }
         "tunnel.start" | "server.start" => {
             let bind = params.get("bindAddr").and_then(Value::as_str).unwrap_or("");
@@ -176,187 +380,39 @@ pub fn execute_p2_infra_action(
                     "orch.error.approvalRequired",
                 ));
             }
-            Ok(json!({ "action": action, "bindAddr": "127.0.0.1", "ttlSecs": ttl }))
-        }
-        "backup.status" => Ok(json!({ "action": "backup.status", "readOnly": true })),
-        "backup.trigger" => {
-            if !approval_confirmed {
-                return Err(OrchestrationError::new(
-                    ErrorCode::HumanRequired,
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
                     false,
-                    "orch.error.approvalRequired",
-                ));
-            }
-            Ok(json!({ "action": "backup.trigger", "queued": true }))
+                    "orch.error.loopbackBindFailed",
+                )
+            })?;
+            let bound_addr = listener.local_addr().map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.loopbackBindFailed",
+                )
+            })?;
+            drop(listener);
+            Ok(json!({
+                "action": action,
+                "bindAddr": bound_addr.ip().to_string(),
+                "allocatedPort": bound_addr.port(),
+                "ttlSecs": ttl
+            }))
         }
+        "backup.status" | "backup.trigger" => Err(OrchestrationError::new(
+            ErrorCode::ToolUnavailable,
+            false,
+            "orch.error.backupStoreRequired",
+        )),
         _ => Err(OrchestrationError::new(
             ErrorCode::ToolUnavailable,
             false,
             "orch.error.unsupportedP2InfraAction",
         )),
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadReceipt {
-    pub bytes_received: u64,
-    pub resumed_from_bytes: u64,
-    pub restarted_from_zero: bool,
-    pub sha256_hex: String,
-    pub direct_fallback_used: bool,
-}
-
-/// TASK-22a verified resumable artifact download: honors explicit proxy/direct routing without
-/// silent direct fallback, validates `Range`/`Content-Range` (reporting restart if server returns 200),
-/// stops I/O immediately on cancel, verifies SHA-256 before atomic replacement!
-pub async fn verified_resumable_download(
-    url: &str,
-    dest_path: &Path,
-    partial_path: &Path,
-    expected_sha256: &str,
-    proxy_url: Option<&str>,
-    direct_mode: bool,
-    cancel: &AtomicBool,
-) -> Result<DownloadReceipt, OrchestrationError> {
-    use futures::StreamExt;
-    use tokio::io::AsyncWriteExt;
-
-    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20));
-    if direct_mode {
-        builder = builder.no_proxy();
-    } else if let Some(p) = proxy_url {
-        let proxy = reqwest::Proxy::all(p).map_err(|_| {
-            OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidProxy")
-        })?;
-        builder = builder.proxy(proxy);
-    }
-    let client = builder.build().map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.httpClientBuild",
-        )
-    })?;
-
-    let existing_len = std::fs::metadata(partial_path)
-        .map(|m| m.len())
-        .unwrap_or(0);
-    let mut req = client.get(url);
-    if existing_len > 0 {
-        req = req.header(reqwest::header::RANGE, format!("bytes={existing_len}-"));
-    }
-    let resp = req.send().await.map_err(|e| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            true,
-            "orch.error.downloadProxyOrNetFailed",
-        )
-        .with_details(json!({ "reason": e.to_string(), "directFallbackUsed": false }))
-    })?;
-
-    let (restarted, resumed_from) =
-        if existing_len > 0 && resp.status() == reqwest::StatusCode::PARTIAL_CONTENT {
-            let cr = resp
-                .headers()
-                .get(reqwest::header::CONTENT_RANGE)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("");
-            if !cr.starts_with(&format!("bytes {existing_len}-")) {
-                return Err(OrchestrationError::new(
-                    ErrorCode::Conflict,
-                    true,
-                    "orch.error.invalidContentRange",
-                ));
-            }
-            (false, existing_len)
-        } else if resp.status().is_success() {
-            (existing_len > 0, 0)
-        } else {
-            return Err(OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                true,
-                "orch.error.downloadHttpStatus",
-            ));
-        };
-
-    let mut file = if resumed_from > 0 {
-        tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(partial_path)
-            .await
-    } else {
-        tokio::fs::File::create(partial_path).await
-    }
-    .map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.partialFileOpen",
-        )
-    })?;
-
-    let mut stream = resp.bytes_stream();
-    let mut received = resumed_from;
-    while let Some(chunk_res) = stream.next().await {
-        if cancel.load(Ordering::Acquire) {
-            drop(file);
-            return Err(OrchestrationError::new(
-                ErrorCode::Conflict,
-                false,
-                "orch.error.downloadCancelled",
-            ));
-        }
-        let chunk = chunk_res.map_err(|_| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                true,
-                "orch.error.downloadStreamErr",
-            )
-        })?;
-        file.write_all(&chunk).await.map_err(|_| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.partialWriteErr",
-            )
-        })?;
-        received += chunk.len() as u64;
-    }
-    file.flush().await.ok();
-    drop(file);
-
-    let full_bytes = std::fs::read(partial_path).map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.checksumReadErr",
-        )
-    })?;
-    let actual_sha = hex::encode(Sha256::digest(&full_bytes));
-    if actual_sha != expected_sha256 {
-        let _ = std::fs::remove_file(partial_path);
-        return Err(OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.checksumMismatch",
-        ));
-    }
-    std::fs::rename(partial_path, dest_path).map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.atomicReplaceFailed",
-        )
-    })?;
-    Ok(DownloadReceipt {
-        bytes_received: received,
-        resumed_from_bytes: resumed_from,
-        restarted_from_zero: restarted,
-        sha256_hex: actual_sha,
-        direct_fallback_used: false,
-    })
 }
 
 /// TASK-22b: Personal-data-gated mail, calendar, contacts; forbids mixing with public code egress!
@@ -384,7 +440,11 @@ pub fn execute_personal_comms_action(
     }
     match action {
         "mail.search" | "mail.read" | "mail.draft" | "calendar.list" | "contacts.search" => {
-            Ok(json!({ "action": action, "personalDataGate": true }))
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.personalCommsProviderNotConfigured",
+            ))
         }
         "mail.send" => {
             if send_state_unknown {
@@ -409,7 +469,11 @@ pub fn execute_personal_comms_action(
                     "orch.error.mailDraftRequiredBeforeSend",
                 ));
             }
-            Ok(json!({ "sent": true, "draftId": draft_id }))
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.mailTransportNotConfigured",
+            ))
         }
         _ => Err(OrchestrationError::new(
             ErrorCode::ToolUnavailable,
@@ -489,7 +553,11 @@ pub fn execute_media_and_mfa_action(
                     "orch.error.screenshotRequiresUserSelection",
                 ));
             }
-            Ok(json!({ "captured": true, "egressPolicy": "local_llm_only" }))
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.screenshotBackendNotBound",
+            ))
         }
         "ocr.recognize" | "voice.transcribe" => {
             let egress = params
@@ -507,7 +575,11 @@ pub fn execute_media_and_mfa_action(
                     "orch.error.localOnlyEgressRequired",
                 ));
             }
-            Ok(json!({ "action": action, "egressPolicy": egress, "localFirst": true }))
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.localMediaEngineNotConfigured",
+            ))
         }
         "mfa.authorize_authentication" => {
             if vault_locked {

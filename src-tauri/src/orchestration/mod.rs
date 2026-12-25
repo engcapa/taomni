@@ -11,6 +11,7 @@ pub mod automation_rt;
 pub mod budget_store;
 pub mod cc_actor;
 mod cc_frame;
+mod checkpoint_git;
 pub mod checkpoints;
 pub mod cli_install;
 #[cfg(all(test, target_os = "linux"))]
@@ -28,7 +29,9 @@ mod dispatch_all_commands_tests;
 mod dispatch_cmd;
 mod dispatch_ext;
 mod dispatch_recovery;
+pub mod domain_auth;
 pub mod domain_dispatch;
+mod domain_download;
 pub mod domain_exec;
 pub mod domain_gates;
 pub mod domain_p2;
@@ -52,6 +55,9 @@ pub mod plugin_bridge;
 pub mod policy;
 #[cfg(test)]
 mod protocol_vectors_tests;
+#[cfg(test)]
+mod r3_regression_tests;
+pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;
 pub mod reviews;
@@ -64,10 +70,14 @@ pub mod store;
 pub mod supervisor;
 mod supervisor_actors;
 mod supervisor_events;
+mod supervisor_launch;
 pub mod supervisor_loop;
 pub mod usage;
 pub mod usage_ledger;
+mod usage_pricing_cmd;
 pub mod usage_scanner;
+#[cfg(test)]
+mod wire_flows_tests;
 pub mod worktree_mgr;
 pub mod worktrees;
 

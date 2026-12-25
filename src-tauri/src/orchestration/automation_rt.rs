@@ -250,17 +250,44 @@ impl OrchestrationStore {
             return Ok(TriggerFireOutcome::BlockedBudget);
         }
         let cfg: Value = serde_json::from_str(&cfg_raw).unwrap_or(Value::Null);
+        let objective = cfg["templateObjective"]
+            .as_str()
+            .unwrap_or("Scheduled run")
+            .to_string();
+        let lead_agent = cfg["leadAgent"]
+            .as_str()
+            .unwrap_or("Claude Code")
+            .to_string();
+        let base_ref = cfg["baseRef"].as_str().unwrap_or("main").to_string();
         let (run_id, _) = self.create_run(
             &owner,
             &CreateRunParams {
-                project_id,
-                base_ref: cfg["baseRef"].as_str().unwrap_or("main").into(),
-                objective: cfg["templateObjective"]
-                    .as_str()
-                    .unwrap_or("Scheduled run")
-                    .into(),
-                lead_agent: cfg["leadAgent"].as_str().unwrap_or("Claude Code").into(),
+                project_id: project_id.clone(),
+                base_ref: base_ref.clone(),
+                objective: objective.clone(),
+                lead_agent: lead_agent.clone(),
                 policy_ref: None,
+            },
+            now,
+        )?;
+        // R3-12: Atomically create the executable Task alongside the Run so the supervisor
+        // claims, executes, and settles it (never stranding an empty active Run!).
+        let _ = self.create_task(
+            &super::contract::CreateTaskParams {
+                run_id: run_id.clone(),
+                title: format!("[Cron] {objective}"),
+                agent_id: lead_agent,
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({
+                    "kind": "cron",
+                    "triggerId": trigger_id,
+                    "slotSec": canonical_utc_slot_sec,
+                    "objective": objective,
+                    "planOnly": false
+                }),
+                requested_scope: vec!["worktree:read".into(), "worktree:write".into()],
+                branch: Some(format!("cron/{trigger_id}/{canonical_utc_slot_sec}")),
             },
             now,
         )?;
@@ -354,18 +381,45 @@ impl OrchestrationStore {
         let template_ref = parsed
             .get("ref")
             .and_then(Value::as_str)
-            .unwrap_or(cfg["baseRef"].as_str().unwrap_or("main"));
+            .unwrap_or(cfg["baseRef"].as_str().unwrap_or("main"))
+            .to_string();
+        let objective = cfg["templateObjective"]
+            .as_str()
+            .unwrap_or("Webhook run")
+            .to_string();
+        let lead_agent = cfg["leadAgent"]
+            .as_str()
+            .unwrap_or("Claude Code")
+            .to_string();
         let (run_id, _) = self.create_run(
             &owner,
             &CreateRunParams {
-                project_id,
-                base_ref: template_ref.into(),
-                objective: cfg["templateObjective"]
-                    .as_str()
-                    .unwrap_or("Webhook run")
-                    .into(),
-                lead_agent: cfg["leadAgent"].as_str().unwrap_or("Claude Code").into(),
+                project_id: project_id.clone(),
+                base_ref: template_ref.clone(),
+                objective: objective.clone(),
+                lead_agent: lead_agent.clone(),
                 policy_ref: None,
+            },
+            now_ms,
+        )?;
+        // R3-12: Atomically create the executable Task alongside the Webhook Run!
+        let _ = self.create_task(
+            &super::contract::CreateTaskParams {
+                run_id: run_id.clone(),
+                title: format!("[Webhook] {objective}"),
+                agent_id: lead_agent,
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({
+                    "kind": "webhook",
+                    "triggerId": trigger_id,
+                    "deliveryId": delivery_id,
+                    "ref": template_ref,
+                    "objective": objective,
+                    "planOnly": false
+                }),
+                requested_scope: vec!["worktree:read".into(), "worktree:write".into()],
+                branch: Some(format!("webhook/{trigger_id}/{delivery_id}")),
             },
             now_ms,
         )?;

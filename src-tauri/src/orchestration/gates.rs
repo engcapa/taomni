@@ -206,9 +206,11 @@ impl OrchestrationStore {
             annotations,
             capabilities: vec![
                 "run.plan".into(),
+                "run.approve".into(),
                 "plan-review".into(),
                 "diff-review".into(),
                 "usage-ledger".into(),
+                "p3.controls".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
             ],
@@ -263,7 +265,16 @@ impl OrchestrationStore {
              t.requested_scope_json, (SELECT json_group_array(depends_on_task_id) FROM task_deps WHERE task_id=t.id),
              d.slot_held, d.state,
              COALESCE((SELECT base_commit FROM worktrees w WHERE w.task_id=t.id ORDER BY w.created_at DESC, w.rowid DESC LIMIT 1),
-                      (SELECT base_commit FROM inspection_pins p WHERE p.run_id=t.run_id))
+                      (SELECT base_commit FROM inspection_pins p WHERE p.run_id=t.run_id)),
+             COALESCE(json_extract(t.spec_json, '$.planOnly'), 0),
+             (SELECT json_object(
+                 'handoffId', h.id,
+                 'recipient', h.target_thread,
+                 'deliveryState', h.delivery_state,
+                 'previewHash', json_extract(h.allowed_item_ids_json, '$.previewHash'),
+                 'fields', json(COALESCE((SELECT json_group_array(json_extract(value, '$.itemId')) FROM json_each(json_extract(h.allowed_item_ids_json, '$.selectedItems'))), '[]')),
+                 'omittedCount', COALESCE(json_array_length(h.omitted_ranges_json), 0)
+              ) FROM handoffs h WHERE h.source_task_id = t.id ORDER BY h.updated_at DESC LIMIT 1)
              FROM tasks t LEFT JOIN dispatches d ON d.id=t.active_dispatch_id
              WHERE ?1 IS NULL OR t.run_id = ?1 ORDER BY t.created_at DESC, t.rowid";
         let mut stmt = self
@@ -272,6 +283,12 @@ impl OrchestrationStore {
             .map_err(|e| store_err("list tasks prepare failed", e))?;
         let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
             let rev: i64 = r.get(12)?;
+            let plan_only: i64 = r.get(22)?;
+            let handoff_raw: Option<String> = r.get(23)?;
+            let handoff: Value = handoff_raw
+                .as_deref()
+                .and_then(|s| serde_json::from_str(s).ok())
+                .unwrap_or(Value::Null);
             Ok(json!({
                 "id": r.get::<_, String>(0)?,
                 "runId": r.get::<_, String>(1)?,
@@ -286,6 +303,8 @@ impl OrchestrationStore {
                 "slotHeld": r.get::<_, Option<bool>>(19)?,
                 "dispatchState": r.get::<_, Option<String>>(20)?,
                 "baseCommit": r.get::<_, Option<String>>(21)?,
+                "planOnly": plan_only != 0,
+                "handoff": handoff,
                 "attemptCount": r.get::<_, i64>(8)?,
                 "retryFailureStreak": r.get::<_, i64>(9)?,
                 "failureReason": r.get::<_, Option<String>>(10)?,

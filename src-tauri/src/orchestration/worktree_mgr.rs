@@ -1,5 +1,6 @@
 //! Per-attempt isolated Git worktree provisioning, `.taomni/worktree.json` setup approval gate,
-//! allowlisted ignored-file copying, and quarantine-safe cleanup (§7 / TASK-08).
+//! allowlisted ignored-file copying, integrity-verified artifact preservation, and quarantine-safe
+//! cleanup (§7 / TASK-08, CR-06, R3-02).
 
 use super::actor_io::ProcessExitProof;
 use super::contract::{ErrorCode, OrchestrationError};
@@ -8,11 +9,13 @@ use super::scheduler::store_err;
 use super::service::OrchestrationService;
 use super::store::now_ms;
 use super::worktrees::{
-    SetupApprovalBinding, WorktreeConfig, parse_and_validate_worktree_config, verify_setup_trust,
+    CheckpointCompleteness, SetupApprovalBinding, WorktreeConfig,
+    parse_and_validate_worktree_config, verify_setup_trust,
 };
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -37,6 +40,10 @@ pub struct PreservedWorktreeArtifact {
     pub artifact_ref: String,
     pub tree_oid: String,
     pub dirty_preserved: bool,
+    pub completeness: CheckpointCompleteness,
+    pub skipped_files: Vec<String>,
+    pub status_fingerprint: String,
+    pub fully_preserved: bool,
     pub snapshot_ids: Vec<String>,
 }
 
@@ -52,6 +59,123 @@ fn sanitize_branch_part(raw: &str) -> String {
         })
         .collect();
     cleaned.trim_matches('/').trim_matches('-').to_string()
+}
+
+/// Compute a deterministic content fingerprint of a Git worktree covering HEAD, exact porcelain
+/// status, and every non-ignored regular file's relative path, length, and SHA-256 bytes (R3-02).
+/// Fails immediately if Git status fails or any non-ignored file/dir is unreadable.
+pub fn compute_worktree_content_fingerprint(wt: &Path) -> Result<String, OrchestrationError> {
+    let head = WorktreeManager::run_safe_git(wt, &["rev-parse", "--verify", "HEAD"])?;
+    let status =
+        WorktreeManager::run_safe_git_raw(wt, &["status", "--porcelain", "--untracked-files=all"])?;
+    let mut entries = Vec::<(String, u64, String)>::new();
+    collect_fingerprint_entries(wt, wt, &mut entries)?;
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut hasher = Sha256::new();
+    hasher.update(head.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(status.as_bytes());
+    hasher.update(b"\0");
+    for (rel, len, digest) in entries {
+        hasher.update(rel.as_bytes());
+        hasher.update(b":");
+        hasher.update(len.to_le_bytes());
+        hasher.update(b":");
+        hasher.update(digest.as_bytes());
+        hasher.update(b"\n");
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
+fn collect_fingerprint_entries(
+    root: &Path,
+    cur: &Path,
+    out: &mut Vec<(String, u64, String)>,
+) -> Result<(), OrchestrationError> {
+    let read_dir = std::fs::read_dir(cur).map_err(|_| {
+        OrchestrationError::new(
+            ErrorCode::Conflict,
+            false,
+            "orch.error.worktreeUnreadableFile",
+        )
+    })?;
+    for entry_res in read_dir {
+        let entry = entry_res.map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.worktreeUnreadableFile",
+            )
+        })?;
+        let path = entry.path();
+        if entry.file_name() == ".git" {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.worktreeUnreadableFile",
+                )
+            })?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let meta = std::fs::symlink_metadata(&path).map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.worktreeUnreadableFile",
+            )
+        })?;
+        if meta.file_type().is_symlink() {
+            let link_target = std::fs::read_link(&path)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            out.push((
+                rel,
+                0,
+                format!(
+                    "symlink:{}",
+                    hex::encode(Sha256::digest(link_target.as_bytes()))
+                ),
+            ));
+            continue;
+        }
+        if meta.is_dir() {
+            if path.join(".git").exists() {
+                out.push((rel, 0, "submodule".into()));
+                continue;
+            }
+            collect_fingerprint_entries(root, &path, out)?;
+        } else if meta.is_file() {
+            // Skip untracked ignored files so build caches don't spuriously drift fingerprints.
+            let ignored =
+                WorktreeManager::run_safe_git(root, &["check-ignore", "-q", "--", &rel]).is_ok();
+            if ignored {
+                let tracked = WorktreeManager::run_safe_git(
+                    root,
+                    &["ls-tree", "--name-only", "HEAD", "--", &rel],
+                )
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+                if !tracked {
+                    continue;
+                }
+            }
+            let bytes = std::fs::read(&path).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.worktreeUnreadableFile",
+                )
+            })?;
+            out.push((rel, meta.len(), hex::encode(Sha256::digest(&bytes))));
+        }
+    }
+    Ok(())
 }
 
 /// Serializes git worktree add/remove per repository root to avoid lockfile contention (§7).
@@ -115,8 +239,8 @@ impl WorktreeManager {
     }
 
     /// Resolve and pin `base_ref` to an immutable 40-char commit OID, create a fresh isolated
-    /// linked worktree for `dispatch_id`, inspect `.taomni/worktree.json`, and record it in SQLite.
-    /// Never modifies the user's source checkout or index; never executes setup without approval.
+    /// named-branch linked worktree for `dispatch_id`, inspect `.taomni/worktree.json`, and record it in SQLite.
+    #[allow(clippy::too_many_arguments)]
     pub fn provision_attempt(
         &self,
         service: &OrchestrationService,
@@ -179,7 +303,6 @@ impl WorktreeManager {
         } else {
             format!("taomni/{clean_branch}/{disp_short}")
         };
-        // Create an explicit named attempt branch instead of detached HEAD (CR-06).
         Self::run_safe_git(
             &canon_repo,
             &[
@@ -194,7 +317,6 @@ impl WorktreeManager {
             ],
         )?;
 
-        // Inspect `.taomni/worktree.json` if present (O8).
         let cfg_path = wt_dir.join(".taomni/worktree.json");
         let mut setup_config = None;
         let mut copied_ignored = Vec::new();
@@ -216,8 +338,6 @@ impl WorktreeManager {
                         &digest,
                         "local",
                     )?;
-                } else {
-                    // Directory is created & recorded, but setup is NOT executed until approved.
                 }
             }
             for rel in &cfg.copy_ignored {
@@ -276,7 +396,7 @@ impl WorktreeManager {
     }
 
     /// Persist uncommitted worktree edits and real Git diffs to immutable refs & `review_snapshots`
-    /// BEFORE worktree cleanup so settled tasks remain reviewable (CR-06).
+    /// BEFORE cleanup, recording completeness, skipped files, and content fingerprint (R3-02 / CR-06).
     pub fn preserve_attempt_artifacts(
         &self,
         service: &OrchestrationService,
@@ -285,14 +405,13 @@ impl WorktreeManager {
         dispatch_id: &str,
         now: i64,
     ) -> Result<PreservedWorktreeArtifact, OrchestrationError> {
+        // Never ignore git status failures (R3-02)!
         let status = Self::run_safe_git_raw(
             &worktree.worktree_path,
             &["status", "--porcelain", "--untracked-files=all"],
-        )
-        .unwrap_or_default();
+        )?;
         let dirty = !status.trim().is_empty();
 
-        // Always snapshot the worktree tree using a temporary index (never alters user's `.git/index`).
         let cp = super::checkpoints::capture_git_checkpoint(
             &worktree.worktree_path,
             &format!("artifacts-{task_id}"),
@@ -305,7 +424,20 @@ impl WorktreeManager {
             &["update-ref", &artifact_ref, &cp.tree_oid],
         )?;
 
-        // Capture durable review snapshots for changed regular files against `base_commit`.
+        // Compute content fingerprint; if unreadable files prevent fingerprinting, preserve as Partial.
+        let (status_fingerprint, fp_complete) =
+            match compute_worktree_content_fingerprint(&worktree.worktree_path) {
+                Ok(fp) => (fp, true),
+                Err(_) => (String::new(), false),
+            };
+        let completeness = if fp_complete && cp.completeness == CheckpointCompleteness::Complete {
+            CheckpointCompleteness::Complete
+        } else {
+            CheckpointCompleteness::Partial
+        };
+        let fully_preserved =
+            completeness == CheckpointCompleteness::Complete && cp.skipped_files.is_empty();
+
         let mut changed_files = Vec::new();
         for line in status.lines() {
             if line.len() < 4 {
@@ -320,7 +452,6 @@ impl WorktreeManager {
                 changed_files.push(path.to_string());
             }
         }
-        // Also include files changed in commits ahead of `base_commit`.
         if let Ok(diff_names) = Self::run_safe_git(
             &worktree.worktree_path,
             &["diff", "--name-only", &worktree.base_commit, "HEAD"],
@@ -351,18 +482,29 @@ impl WorktreeManager {
         }
 
         let first_snap = snapshot_ids.first().cloned();
+        let comp_str = match completeness {
+            CheckpointCompleteness::Complete => "complete",
+            CheckpointCompleteness::Partial => "partial",
+            CheckpointCompleteness::Inconsistent => "inconsistent",
+            CheckpointCompleteness::Unavailable => "unavailable",
+        };
+        let skipped_json = serde_json::to_string(&cp.skipped_files).unwrap_or_else(|_| "[]".into());
         service.commit(|s| {
             s.conn
                 .execute(
                     "INSERT INTO worktree_artifacts
-                     (worktree_id, task_id, dispatch_id, artifact_ref, tree_oid, dirty_preserved, snapshot_id, preserved_at_ms)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                     (worktree_id, task_id, dispatch_id, artifact_ref, tree_oid, dirty_preserved,
+                      snapshot_id, preserved_at_ms, completeness, skipped_json, status_fingerprint)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                      ON CONFLICT(worktree_id) DO UPDATE SET
                        artifact_ref = excluded.artifact_ref,
                        tree_oid = excluded.tree_oid,
                        dirty_preserved = excluded.dirty_preserved,
                        snapshot_id = COALESCE(excluded.snapshot_id, worktree_artifacts.snapshot_id),
-                       preserved_at_ms = excluded.preserved_at_ms",
+                       preserved_at_ms = excluded.preserved_at_ms,
+                       completeness = excluded.completeness,
+                       skipped_json = excluded.skipped_json,
+                       status_fingerprint = excluded.status_fingerprint",
                     params![
                         worktree.worktree_id,
                         task_id,
@@ -371,10 +513,21 @@ impl WorktreeManager {
                         cp.tree_oid,
                         if dirty { 1 } else { 0 },
                         first_snap,
-                        now
+                        now,
+                        comp_str,
+                        skipped_json,
+                        status_fingerprint
                     ],
                 )
                 .map_err(|e| store_err("record preserved worktree artifact", e))?;
+            if !fully_preserved {
+                s.conn
+                    .execute(
+                        "UPDATE worktrees SET quarantined = 1 WHERE id = ?1",
+                        [&worktree.worktree_id],
+                    )
+                    .map_err(|e| store_err("quarantine partial worktree", e))?;
+            }
             Ok(())
         })?;
 
@@ -383,13 +536,20 @@ impl WorktreeManager {
             artifact_ref,
             tree_oid: cp.tree_oid,
             dirty_preserved: dirty,
+            completeness,
+            skipped_files: cp.skipped_files,
+            status_fingerprint,
+            fully_preserved,
             snapshot_ids,
         })
     }
 
-    /// Clean up an isolated attempt worktree ONLY when OS exit is confirmed, not quarantined,
-    /// owner dispatch is terminal, and any dirty/committed artifacts are durably preserved (CR-06 / TASK-08).
-    /// Never removes or modifies the user's source checkout.
+    /// Clean up an isolated attempt worktree ONLY when:
+    /// - OS exit is confirmed, worktree is not quarantined, owning dispatch is terminal
+    /// - Git status & HEAD queries succeed (never silently falling back to clean!)
+    /// - Any dirty/ahead worktree has a `complete` artifact with ZERO skipped files AND matching
+    ///   post-capture content fingerprint (blocking cleanup on post-capture edits or unreadable files!)
+    /// - `git worktree remove` succeeds (NEVER blind `remove_dir_all` on Git failure!) (R3-02 / CR-06).
     pub fn safe_cleanup(
         &self,
         service: &OrchestrationService,
@@ -430,11 +590,9 @@ impl WorktreeManager {
                 "orch.error.worktreeQuarantined",
             ));
         }
-        // Verify owning dispatch is no longer live before tearing down its worktree.
         if let Some(ref disp_id) = owner_dispatch {
             let disp_state: Option<String> = service
                 .with_store(|s| {
-                    use rusqlite::OptionalExtension;
                     s.conn
                         .query_row(
                             "SELECT state FROM dispatches WHERE id = ?1",
@@ -468,262 +626,113 @@ impl WorktreeManager {
                 "orch.error.cannotRemoveSourceRepo",
             ));
         }
-        // If uncommitted edits or new commits exist, refuse cleanup unless durably preserved (CR-06)!
+
         if wt.exists() {
-            let dirty = !Self::run_safe_git(&wt, &["status", "--porcelain"])
-                .unwrap_or_default()
-                .trim()
-                .is_empty();
-            let head = Self::run_safe_git(&wt, &["rev-parse", "HEAD"]).unwrap_or_default();
-            let ahead = !head.is_empty() && head != base_commit;
+            // R3-02: Status, HEAD, and readability failures ALWAYS block auto-deletion and preserve directory!
+            let status =
+                Self::run_safe_git_raw(&wt, &["status", "--porcelain", "--untracked-files=all"])
+                    .map_err(|_| {
+                        self.quarantine_worktree(service, worktree_id);
+                        OrchestrationError::new(
+                            ErrorCode::Conflict,
+                            false,
+                            "orch.error.worktreeStatusCheckFailed",
+                        )
+                    })?;
+            let head =
+                Self::run_safe_git(&wt, &["rev-parse", "--verify", "HEAD"]).map_err(|_| {
+                    self.quarantine_worktree(service, worktree_id);
+                    OrchestrationError::new(
+                        ErrorCode::Conflict,
+                        false,
+                        "orch.error.worktreeStatusCheckFailed",
+                    )
+                })?;
+            let current_fp = compute_worktree_content_fingerprint(&wt).map_err(|e| {
+                self.quarantine_worktree(service, worktree_id);
+                e
+            })?;
+            let dirty = !status.trim().is_empty();
+            let ahead = head != base_commit;
             if dirty || ahead {
-                let preserved: bool = service
+                let art: Option<(String, String, String, String)> = service
                     .with_store(|s| {
                         s.conn
                             .query_row(
-                                "SELECT EXISTS(SELECT 1 FROM worktree_artifacts WHERE worktree_id = ?1)",
+                                "SELECT completeness, skipped_json, status_fingerprint, artifact_ref
+                                 FROM worktree_artifacts WHERE worktree_id = ?1",
                                 [worktree_id],
-                                |r| r.get(0),
+                                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                             )
+                            .optional()
                             .map_err(|e| e.to_string())
                     })
-                    .unwrap_or(false);
-                if !preserved {
+                    .unwrap_or(None);
+                let Some((completeness, skipped_json, saved_fp, artifact_ref)) = art else {
+                    self.quarantine_worktree(service, worktree_id);
                     return Err(OrchestrationError::new(
                         ErrorCode::Conflict,
                         false,
                         "orch.error.worktreeArtifactsNotPreserved",
                     ));
+                };
+                let skipped: Vec<String> = serde_json::from_str(&skipped_json).unwrap_or_default();
+                let ref_exists =
+                    Self::run_safe_git(&canon_repo, &["rev-parse", "--verify", &artifact_ref])
+                        .is_ok();
+                if completeness != "complete" || !skipped.is_empty() || !ref_exists {
+                    self.quarantine_worktree(service, worktree_id);
+                    return Err(OrchestrationError::new(
+                        ErrorCode::Conflict,
+                        false,
+                        "orch.error.worktreeArtifactIncomplete",
+                    ));
+                }
+                if saved_fp.is_empty() || saved_fp != current_fp {
+                    self.quarantine_worktree(service, worktree_id);
+                    return Err(OrchestrationError::new(
+                        ErrorCode::Conflict,
+                        false,
+                        "orch.error.worktreeModifiedAfterCapture",
+                    ));
                 }
             }
         }
+
         let repo_lock = self.lock_for_repo(&canon_repo);
         let _guard = repo_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = Self::run_safe_git(
-            &canon_repo,
-            &["worktree", "remove", "--force", "--", &wt_path],
-        );
+        // R3-02: Never fall back to blind `remove_dir_all` if `git worktree remove` fails!
         if wt.exists() {
-            let _ = std::fs::remove_dir_all(&wt);
+            if let Err(err) = Self::run_safe_git(
+                &canon_repo,
+                &["worktree", "remove", "--force", "--", &wt_path],
+            ) {
+                self.quarantine_worktree(service, worktree_id);
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.worktreeRemoveFailed",
+                )
+                .with_details(json!({ "cause": err.details })));
+            }
         }
         let _ = Self::run_safe_git(&canon_repo, &["worktree", "prune"]);
         Ok(())
     }
+
+    fn quarantine_worktree(&self, service: &OrchestrationService, worktree_id: &str) {
+        let _ = service.commit(|s| {
+            s.conn
+                .execute(
+                    "UPDATE worktrees SET quarantined = 1 WHERE id = ?1",
+                    [worktree_id],
+                )
+                .map_err(|e| store_err("quarantine worktree", e))?;
+            Ok(())
+        });
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
-    use crate::orchestration::adapters::LivenessState;
-    use crate::orchestration::contract::{CreateRunParams, CreateTaskParams};
-
-    fn init_git_repo(dir: &Path) {
-        for args in [
-            vec!["init", "-q", "-b", "main"],
-            vec!["config", "user.name", "QA"],
-            vec!["config", "user.email", "qa@example.invalid"],
-        ] {
-            assert!(
-                Command::new("git")
-                    .current_dir(dir)
-                    .args(args)
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-        }
-        std::fs::write(dir.join("app.txt"), "v1\n").unwrap();
-        std::fs::create_dir_all(dir.join(".taomni")).unwrap();
-        std::fs::write(
-            dir.join(".taomni/worktree.json"),
-            r#"{"setup":[{"program":"echo","args":["hi"],"relativeCwd":"."}],"copyIgnored":["local.sample"]}"#,
-        )
-        .unwrap();
-        std::fs::write(dir.join(".gitignore"), "local.sample\n").unwrap();
-        std::fs::write(dir.join("local.sample"), "safe-config").unwrap();
-        assert!(
-            Command::new("git")
-                .current_dir(dir)
-                .args(["add", "app.txt", ".gitignore", ".taomni/worktree.json"])
-                .status()
-                .unwrap()
-                .success()
-        );
-        assert!(
-            Command::new("git")
-                .current_dir(dir)
-                .args(["commit", "-qm", "init"])
-                .status()
-                .unwrap()
-                .success()
-        );
-        // Leave dirty uncommitted edit in user repo to verify isolation!
-        std::fs::write(dir.join("app.txt"), "user-uncommitted-draft\n").unwrap();
-    }
-
-    #[test]
-    fn provision_isolated_worktree_enforces_setup_digest_and_safe_cleanup() {
-        let tmp = tempfile::tempdir().unwrap();
-        let repo = tmp.path().join("repo");
-        let wt_root = tmp.path().join("worktrees");
-        std::fs::create_dir_all(&repo).unwrap();
-        init_git_repo(&repo);
-
-        let svc = OrchestrationService::open_in_memory("gen-wt").unwrap();
-        let (run_id, task_id, disp_id) = svc
-            .commit(|s| {
-                let (r, _) = s.create_run(
-                    "human",
-                    &CreateRunParams {
-                        project_id: repo.to_string_lossy().into_owned(),
-                        base_ref: "main".into(),
-                        objective: "Worktree test".into(),
-                        lead_agent: "Claude Code".into(),
-                        policy_ref: None,
-                    },
-                    now_ms(),
-                )?;
-                let (t, _, _) = s.create_task(
-                    &CreateTaskParams {
-                        run_id: r.clone(),
-                        title: "T1".into(),
-                        agent_id: "Claude Code".into(),
-                        parent_task_id: None,
-                        depends_on: vec![],
-                        spec: json!({}),
-                        requested_scope: vec!["worktree:read".into()],
-                        branch: Some("task/t1".into()),
-                    },
-                    now_ms(),
-                )?;
-                let c = s.claim_next(now_ms())?.unwrap();
-                Ok((r, t, c.dispatch_id))
-            })
-            .unwrap();
-
-        let mgr = WorktreeManager::default();
-        // Wrong setup digest fails trust verification.
-        let bad_binding = SetupApprovalBinding {
-            repo_root: std::fs::canonicalize(&repo)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned(),
-            base_commit: "0000000000000000000000000000000000000000".into(),
-            config_digest: "deadbeef".into(),
-            environment_id: "local".into(),
-        };
-        assert_eq!(
-            mgr.provision_attempt(
-                &svc,
-                &wt_root,
-                &repo,
-                "main",
-                &run_id,
-                &task_id,
-                "d-bad",
-                "b",
-                Some(&bad_binding)
-            )
-            .unwrap_err()
-            .code,
-            ErrorCode::PreviewStale
-        );
-
-        let prov = mgr
-            .provision_attempt(
-                &svc, &wt_root, &repo, "main", &run_id, &task_id, &disp_id, "task/t1", None,
-            )
-            .unwrap();
-        // Verify named attempt branch (CR-06: never detached HEAD).
-        assert!(prov.branch.starts_with("taomni/"));
-        let sym = WorktreeManager::run_safe_git(
-            &prov.worktree_path,
-            &["symbolic-ref", "--short", "HEAD"],
-        )
-        .unwrap();
-        assert_eq!(sym, prov.branch);
-        assert_eq!(
-            std::fs::read_to_string(prov.worktree_path.join("app.txt")).unwrap(),
-            "v1\n"
-        );
-        assert_eq!(
-            std::fs::read_to_string(prov.worktree_path.join("local.sample")).unwrap(),
-            "safe-config"
-        );
-        assert_eq!(
-            std::fs::read_to_string(repo.join("app.txt")).unwrap(),
-            "user-uncommitted-draft\n"
-        );
-
-        // Simulate uncommitted work produced by the worker inside the isolated worktree.
-        std::fs::write(prov.worktree_path.join("app.txt"), "v1\nworker-change\n").unwrap();
-
-        // Cleanup refused without confirmed exit proof.
-        let unconfirmed = ProcessExitProof {
-            pid: Some(1),
-            exit_code: None,
-            confirmed_exited: false,
-            liveness: LivenessState::Unverifiable,
-        };
-        assert_eq!(
-            mgr.safe_cleanup(&svc, &prov.worktree_id, &unconfirmed)
-                .unwrap_err()
-                .code,
-            ErrorCode::Conflict
-        );
-
-        // Cleanup refused while owning dispatch is still live (CR-06).
-        let confirmed = ProcessExitProof {
-            pid: Some(1),
-            exit_code: Some(0),
-            confirmed_exited: true,
-            liveness: LivenessState::ExitedReclaimed,
-        };
-        assert_eq!(
-            mgr.safe_cleanup(&svc, &prov.worktree_id, &confirmed)
-                .unwrap_err()
-                .message_key,
-            "orch.error.worktreeStillOwned"
-        );
-
-        // Mark dispatch settled, then verify dirty worktree is STILL refused cleanup until preserved!
-        svc.commit(|s| {
-            s.conn
-                .execute(
-                    "UPDATE dispatches SET state = 'settled', slot_held = 0 WHERE id = ?1",
-                    [&disp_id],
-                )
-                .map_err(|e| store_err("settle test disp", e))?;
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(
-            mgr.safe_cleanup(&svc, &prov.worktree_id, &confirmed)
-                .unwrap_err()
-                .message_key,
-            "orch.error.worktreeArtifactsNotPreserved"
-        );
-
-        // Preserve uncommitted artifacts & Git diffs, then verify safe cleanup succeeds while
-        // the diff snapshot & immutable Git ref remain reviewable and source repo stays untouched!
-        let preserved = mgr
-            .preserve_attempt_artifacts(&svc, &prov, &task_id, &disp_id, now_ms())
-            .unwrap();
-        assert!(preserved.dirty_preserved);
-        assert!(!preserved.snapshot_ids.is_empty());
-        let saved_tree = WorktreeManager::run_safe_git(
-            &repo,
-            &["rev-parse", "--verify", &preserved.artifact_ref],
-        )
-        .unwrap();
-        assert_eq!(saved_tree, preserved.tree_oid);
-
-        mgr.safe_cleanup(&svc, &prov.worktree_id, &confirmed)
-            .unwrap();
-        assert!(!prov.worktree_path.exists());
-        assert_eq!(
-            std::fs::read_to_string(repo.join("app.txt")).unwrap(),
-            "user-uncommitted-draft\n"
-        );
-    }
-}
+#[path = "worktree_mgr_tests.rs"]
+mod tests;

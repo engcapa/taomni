@@ -147,24 +147,13 @@ pub fn execute_ssh_domain_action(
         "ssh:fixed-session",
         now_ms,
     )?;
-    let sanitized = filter.redact(payload);
-    let cursor = cursors.open(
-        &ctx.dispatch_id,
-        format!("ssh:{target_session_id}"),
-        1,
-        4096,
-        300_000,
-        now_ms,
-    );
-    Ok((
-        json!({
-            "action": action,
-            "boundSessionId": target_session_id,
-            "ignoredUiTab": ctx.active_ui_tab_session_id,
-            "sanitizedPreview": sanitized.chars().take(256).collect::<String>(),
-            "totalBytes": sanitized.len()
-        }),
-        cursor,
+    let _ = (payload, filter, cursors);
+    // R3-10: Never fake SSH/SFTP execution with preview/cursor JSON when no live SSH/SFTP
+    // backend transport handle is attached; return ToolUnavailable explicitly!
+    Err(OrchestrationError::new(
+        ErrorCode::ToolUnavailable,
+        false,
+        "orch.error.sshSessionNotConnected",
     ))
 }
 
@@ -216,11 +205,11 @@ pub fn execute_workspace_git_db_action(
             let out = WorktreeManager::run_safe_git(repo_root, &["log", "-n", "10", "--oneline"])?;
             Ok(json!({ "log": filter.redact(&out) }))
         }
-        "lsp.symbols" | "lsp.diagnostics" => Ok(json!({
-            "action": action,
-            "readOnly": true,
-            "workspace": repo_root.to_string_lossy()
-        })),
+        "lsp.symbols" | "lsp.diagnostics" => Err(OrchestrationError::new(
+            ErrorCode::ToolUnavailable,
+            false,
+            "orch.error.lspServerNotConnected",
+        )),
         "db.query" | "db.list_tables" | "db.describe_table" | "db.freeform_query" => {
             let engine = params["engine"].as_str().unwrap_or("");
             let op = if action == "db.query" {
@@ -229,11 +218,11 @@ pub fn execute_workspace_git_db_action(
                 action
             };
             authorize_db_operation(engine, op, db_target, db_evidence)?;
-            Ok(json!({
-                "engine": engine,
-                "operation": op,
-                "qualified": db_evidence.is_some_and(|e| e.qualification.freeform_query_allowed)
-            }))
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.dbConnectionNotBound",
+            ))
         }
         _ => Err(OrchestrationError::new(
             ErrorCode::ScopeDenied,
@@ -318,6 +307,20 @@ pub fn execute_utility_domain_action(
                 ));
             }
             let sanitized = filter.redact(text);
+            let mut board = arboard::Clipboard::new().map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.clipboardUnavailable",
+                )
+            })?;
+            board.set_text(sanitized.clone()).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.clipboardWriteFailed",
+                )
+            })?;
             Ok(json!({
                 "written": true,
                 "bytes": sanitized.len(),
@@ -388,24 +391,24 @@ mod tests {
             .code,
             ErrorCode::ScopeDenied
         );
-        // Bound session succeeds and redacts secrets.
-        let (val, cursor) = execute_ssh_domain_action(
-            &ctx,
-            "ssh.exec",
-            "ssh-prod-1",
-            "echo SUPER_SECRET_SSH_PW",
-            &filter,
-            &cursors,
-            &cancel,
-            1_000,
-        )
-        .unwrap();
-        assert!(
-            !val["sanitizedPreview"]
-                .as_str()
-                .unwrap()
-                .contains("SUPER_SECRET_SSH_PW")
+        // Bound session passes security gates and honestly returns ToolUnavailable when no live
+        // SSH transport handle is connected (never faking execution with preview JSON; R3-10!).
+        assert_eq!(
+            execute_ssh_domain_action(
+                &ctx,
+                "ssh.exec",
+                "ssh-prod-1",
+                "echo SUPER_SECRET_SSH_PW",
+                &filter,
+                &cursors,
+                &cancel,
+                1_000,
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::ToolUnavailable
         );
+        let cursor = cursors.open("d-1", "ssh:ssh-prod-1", 1, 4096, 300_000, 1_000);
         assert!(
             cursors
                 .advance(&cursor.cursor_id, "d-1", b"echo [REDACTED]", 16, 1_100)

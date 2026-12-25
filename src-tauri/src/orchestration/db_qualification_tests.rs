@@ -111,11 +111,14 @@ fn engine_policy_matrix_covers_all_engines_and_enforces_exact_target_binding() {
 
 #[cfg(target_os = "linux")]
 #[tokio::test]
+#[ignore = "requires local disposable redis-server binary (/data/dev/redis/src/redis-server)"]
 async fn real_disposable_redis_server_acl_ro_qualification() {
     let redis_bin = Path::new("/data/dev/redis/src/redis-server");
-    if !redis_bin.is_file() {
-        return;
-    }
+    assert!(
+        redis_bin.is_file(),
+        "BLOCKED/UNEXECUTED: missing required local redis-server binary at {}",
+        redis_bin.display()
+    );
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
@@ -176,25 +179,37 @@ async fn real_disposable_redis_server_acl_ro_qualification() {
     assert_eq!(ev.principal, "taomni_ro");
     assert!(ev.read_succeeded);
     assert!(ev.write_rejected);
-    assert!(ev.cancel_verified);
+    // R3-09 / §6.4: Redis RO ACL has no server-side query-cancel proof -> keep freeform/generic exec CLOSED!
+    assert!(!ev.cancel_verified);
     assert!(ev.reconnect_verified);
     assert!(
         ev.write_error.to_ascii_uppercase().contains("NOPERM"),
         "got: {}",
         ev.write_error
     );
-    assert!(ev.qualification.freeform_query_allowed);
+    assert!(!ev.qualification.freeform_query_allowed);
+    let id = ev.identity();
+    assert!(authorize_db_operation("redis", "redis.get", Some(&id), Some(&ev)).is_ok());
+    assert_eq!(
+        authorize_db_operation("redis", "db.freeform_query", Some(&id), Some(&ev))
+            .unwrap_err()
+            .code,
+        ErrorCode::ScopeDenied
+    );
 }
 
 #[cfg(target_os = "linux")]
 #[tokio::test]
+#[ignore = "requires local disposable MariaDB server binaries (/bigdata/dbms/mariadb-bin)"]
 async fn real_disposable_mariadb_server_ro_qualification_allows_select_rejects_insert() {
     let base = Path::new("/bigdata/dbms/mariadb-bin");
     let install_db = base.join("scripts/mariadb-install-db");
     let mariadbd = base.join("bin/mariadbd");
-    if !install_db.is_file() || !mariadbd.is_file() {
-        return;
-    }
+    assert!(
+        install_db.is_file() && mariadbd.is_file(),
+        "BLOCKED/UNEXECUTED: missing required local MariaDB binaries under {}",
+        base.display()
+    );
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
@@ -281,11 +296,14 @@ async fn real_disposable_mariadb_server_ro_qualification_allows_select_rejects_i
 
 #[cfg(target_os = "linux")]
 #[tokio::test]
+#[ignore = "requires local disposable PostgreSQL binaries (/bigdata/dbms/postgresql-10.0-2-linux-x64-binaries.tar.gz)"]
 async fn real_disposable_postgres_server_ro_qualification_allows_select_rejects_insert() {
     let tarball = Path::new("/bigdata/dbms/postgresql-10.0-2-linux-x64-binaries.tar.gz");
-    if !tarball.is_file() {
-        return;
-    }
+    assert!(
+        tarball.is_file(),
+        "BLOCKED/UNEXECUTED: missing required local PostgreSQL archive at {}",
+        tarball.display()
+    );
     let dir = tempfile::tempdir().unwrap();
     let extract_ok = std::process::Command::new("tar")
         .args(["-xzf"])

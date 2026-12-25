@@ -60,7 +60,8 @@ impl OrchestrationStore {
         }
         let (run_id, mut seq) = self.create_run(subject, input, now)?;
         let mut ids = Vec::<String>::new();
-        let objective: String = input.objective.trim().chars().take(48).collect();
+        let full_objective = input.objective.trim().to_string();
+        let objective: String = full_objective.chars().take(48).collect();
         let steps = if input.lead_agent == "Taomni Built-in" {
             [
                 ("analyze", format!("Inspect tree: {objective}")),
@@ -77,6 +78,11 @@ impl OrchestrationStore {
                 ("verify", "Verify tests & diff review".to_owned()),
             ]
         };
+        let base_scope = if input.lead_agent == "Taomni Built-in" {
+            vec!["worktree:read".into()]
+        } else {
+            vec!["worktree:read".into(), "worktree:write".into()]
+        };
         for (phase, title) in steps {
             let params = CreateTaskParams {
                 run_id: run_id.clone(),
@@ -89,14 +95,197 @@ impl OrchestrationStore {
                 parent_task_id: None,
                 depends_on: ids.last().cloned().into_iter().collect(),
                 branch: Some(format!("task/{run_id}/{phase}")),
-                spec: json!({"phase": phase, "planOnly": true}),
-                requested_scope: vec!["worktree:read".into()],
+                spec: json!({
+                    "phase": phase,
+                    "planOnly": true,
+                    "objective": full_objective,
+                    "projectId": input.project_id.trim(),
+                    "baseRef": input.base_ref.trim(),
+                }),
+                requested_scope: base_scope.clone(),
             };
             let (id, _, watermark) = self.create_task(&params, now)?;
             ids.push(id);
             seq = watermark;
         }
         Ok((run_id, ids.remove(0), seq))
+    }
+
+    /// Atomically approve (unlocking `planOnly` tasks for production supervisor claiming) OR cancel
+    /// a previewed Run created by `run.plan` (R3-01). Verifies bound project/baseRef and prevents double approval.
+    pub(crate) fn approve_or_cancel_plan(
+        &mut self,
+        run_id: &str,
+        subject: &str,
+        decision: &str,
+        expected_project_id: Option<&str>,
+        expected_base_ref: Option<&str>,
+        approved_scope: Option<&[String]>,
+        now: i64,
+    ) -> Result<(usize, u64)> {
+        use rusqlite::OptionalExtension;
+        let run_row: Option<(String, String, String)> = self
+            .conn
+            .query_row(
+                "SELECT state, project_id, base_ref FROM runs WHERE id = ?1",
+                [run_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| store_err("lookup run for plan approval", e))?;
+        let Some((run_state, project_id, base_ref)) = run_row else {
+            return Err(OrchestrationError::new(
+                ErrorCode::NotFound,
+                false,
+                "orch.error.runNotFound",
+            ));
+        };
+        if run_state != "active" {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.runNotActive",
+            ));
+        }
+        if let Some(exp_proj) = expected_project_id {
+            if exp_proj.trim() != project_id {
+                return Err(OrchestrationError::new(
+                    ErrorCode::PreviewStale,
+                    false,
+                    "orch.error.previewStale",
+                ));
+            }
+        }
+        if let Some(exp_base) = expected_base_ref {
+            if exp_base.trim() != base_ref {
+                return Err(OrchestrationError::new(
+                    ErrorCode::PreviewStale,
+                    false,
+                    "orch.error.previewStale",
+                ));
+            }
+        }
+
+        let planned_ids: Vec<String> = self
+            .conn
+            .prepare(
+                "SELECT id FROM tasks
+                 WHERE run_id = ?1
+                   AND COALESCE(json_extract(spec_json, '$.planOnly'), 0) = 1
+                   AND state IN ('pending', 'ready')
+                 ORDER BY created_at ASC, rowid ASC",
+            )
+            .and_then(|mut s| {
+                s.query_map([run_id], |r| r.get(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(|e| store_err("query planned tasks", e))?;
+        if planned_ids.is_empty() {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.planAlreadyDecided",
+            ));
+        }
+
+        match decision {
+            "approve" => {
+                if let Some(scope) = approved_scope {
+                    let allowed_set = ["worktree:read", "worktree:write", "worktree:exec"];
+                    if scope.is_empty() || scope.iter().any(|a| !allowed_set.contains(&a.as_str()))
+                    {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::ScopeDenied,
+                            false,
+                            "orch.error.invalidApprovedScope",
+                        ));
+                    }
+                    let scope_json = serde_json::to_string(scope)
+                        .unwrap_or_else(|_| "[\"worktree:read\"]".into());
+                    for tid in &planned_ids {
+                        self.conn
+                            .execute(
+                                "UPDATE tasks SET requested_scope_json = ?2 WHERE id = ?1",
+                                params![tid, scope_json],
+                            )
+                            .map_err(|e| store_err("update approved scope", e))?;
+                    }
+                }
+                for tid in &planned_ids {
+                    self.conn
+                        .execute(
+                            "UPDATE tasks
+                             SET spec_json = json_set(spec_json, '$.planOnly', json('false'), '$.approvedBy', ?2, '$.approvedAtMs', ?3),
+                                 revision = revision + 1,
+                                 updated_at = ?3
+                             WHERE id = ?1 AND COALESCE(json_extract(spec_json, '$.planOnly'), 0) = 1",
+                            params![tid, subject, now],
+                        )
+                        .map_err(|e| store_err("unlock planned task", e))?;
+                }
+                let seq = self
+                    .append_event(
+                        Some(run_id),
+                        run_id,
+                        2,
+                        "run.approved",
+                        &json!({
+                            "runId": run_id,
+                            "approvedBy": subject,
+                            "projectId": project_id,
+                            "baseRef": base_ref,
+                            "unlockedTaskCount": planned_ids.len()
+                        }),
+                        now,
+                    )
+                    .map_err(|e| store_msg_err(&e))?;
+                Ok((planned_ids.len(), seq))
+            }
+            "cancel" => {
+                for tid in &planned_ids {
+                    self.conn
+                        .execute(
+                            "UPDATE tasks
+                             SET state = 'cancelled',
+                                 spec_json = json_set(spec_json, '$.planOnly', json('false'), '$.cancelledBy', ?2),
+                                 revision = revision + 1,
+                                 updated_at = ?3
+                             WHERE id = ?1",
+                            params![tid, subject, now],
+                        )
+                        .map_err(|e| store_err("cancel planned task", e))?;
+                }
+                let _ = self
+                    .conn
+                    .execute(
+                        "UPDATE runs SET state = 'settled', settled_at = ?2
+                         WHERE id = ?1 AND state = 'active'
+                           AND NOT EXISTS(SELECT 1 FROM tasks WHERE run_id = ?1 AND state NOT IN ('completed','failed','cancelled','circuit_broken'))",
+                        params![run_id, now],
+                    )
+                    .map_err(|e| store_err("settle cancelled plan run", e))?;
+                let seq = self
+                    .append_event(
+                        Some(run_id),
+                        run_id,
+                        2,
+                        "run.plan_cancelled",
+                        &json!({
+                            "runId": run_id,
+                            "cancelledBy": subject,
+                            "cancelledTaskCount": planned_ids.len()
+                        }),
+                        now,
+                    )
+                    .map_err(|e| store_msg_err(&e))?;
+                Ok((planned_ids.len(), seq))
+            }
+            _ => Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.invalidPlanDecision",
+            )),
+        }
     }
 
     pub(crate) fn project_reviews(&self, tasks: &mut Value) -> Result<Value> {
