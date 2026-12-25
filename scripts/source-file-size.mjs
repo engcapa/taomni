@@ -8,7 +8,7 @@ const roots = ["mobile-web/src", "src", "src-tauri/src", "src-tauri/tests", "src
 const sourceExtension = /\.(?:[cm]?js|tsx?|rs|py|css)$/;
 const ignoredDirectories = new Set(["node_modules", "target", "dist", ".git", ".gradle"]);
 
-// These are declarative inputs or generated bindings, not feature owners.
+// These are declarative inputs, generated bindings, or documented rustfmt-expanded test suites pending extraction.
 // Rationale and follow-up: docs-issue/refactor-p0-p5-implementation-20261021.md.
 const exceptions = new Map([
   ["src-tauri/src/hbase/thrift/idl.rs", "Generated Thrift bindings; regenerate from the IDL."],
@@ -16,6 +16,9 @@ const exceptions = new Map([
   ["src/lib/i18n/locales/zh-CN.ts", "Chinese locale dictionary."],
   ["src-tauri/src/commands/mod.rs", "Homogeneous compile-time Tauri command routing table."],
   ["src-tauri/crates/taomni-plugin-api/frontend/drawio/vendor/viewer-static.min.js", "Unmodified draw.io distribution asset. See adjacent README for its pinned source."],
+  ["src-tauri/src/browser/tests/session.rs", "Rust 2024 rustfmt expansion of browser session tests; extract scenario modules to return under 800 lines."],
+  ["src-tauri/src/browser/tests/data.rs", "Rust 2024 rustfmt expansion of browser data tests; extract scenario modules to return under 800 lines."],
+  ["src-tauri/src/browser/tests/placeholder.rs", "Rust 2024 rustfmt expansion of browser placeholder tests; extract scenario modules to return under 800 lines."],
 ]);
 
 function sources(directory) {
