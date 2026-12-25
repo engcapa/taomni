@@ -19,7 +19,7 @@ impl OrchestrationSupervisor {
         actor: &WorkerActor,
         env: AdapterEventEnvelope,
         owner_label: &str,
-    ) -> Result<bool, OrchestrationError> {
+    ) -> Result<(bool, Option<ProcessExitProof>), OrchestrationError> {
         match env.event {
             AdapterEvent::Initialized { version, .. } => {
                 let provider = agent_id.to_string();
@@ -49,13 +49,13 @@ impl OrchestrationSupervisor {
                         .map_err(|e| super::scheduler::store_err("upsert session ref", e))?;
                     Ok(())
                 });
-                Ok(false)
+                Ok((false, None))
             }
             AdapterEvent::RequiresAction { .. } => {
                 let _ = self
                     .sync_pending_permissions(dispatch_id, owner_label)
                     .await;
-                Ok(false)
+                Ok((false, None))
             }
             AdapterEvent::UsageObserved {
                 input,
@@ -97,7 +97,7 @@ impl OrchestrationSupervisor {
                 let _ = self
                     .service()
                     .commit(|s| s.upsert_canonical_usage(&rec, now_ms()).map(|_| ()));
-                Ok(false)
+                Ok((false, None))
             }
             AdapterEvent::ForegroundEnded { .. } => {
                 // Never release the execution slot while any native approval is pending (CR-05)!
@@ -114,28 +114,30 @@ impl OrchestrationSupervisor {
                     })
                     .unwrap_or(0);
                 if !actor.pending_permissions().is_empty() || open_approvals > 0 {
-                    return Ok(false);
+                    return Ok((false, None));
                 }
                 let state = self.dispatch_state(dispatch_id);
                 if state == "stopping" {
-                    let _ = self.stop_and_settle(dispatch_id).await?;
-                    return Ok(true);
+                    let proof = self.stop_and_settle(dispatch_id).await?;
+                    return Ok((true, Some(proof)));
                 }
                 if state == "active" {
                     let _ = self
                         .service()
                         .commit(|s| s.on_provider_idle(dispatch_id, now_ms()).map(|_| ()));
                 }
-                Ok(true)
+                Ok((true, None))
             }
             AdapterEvent::Disconnected { .. } | AdapterEvent::ProcessExited { .. } => {
                 let state = self.dispatch_state(dispatch_id);
-                if state == "stopping" {
-                    let _ = self.stop_and_settle(dispatch_id).await?;
-                }
-                Ok(true)
+                let proof = if state == "stopping" {
+                    Some(self.stop_and_settle(dispatch_id).await?)
+                } else {
+                    None
+                };
+                Ok((true, proof))
             }
-            _ => Ok(false),
+            _ => Ok((false, None)),
         }
     }
 
@@ -145,22 +147,31 @@ impl OrchestrationSupervisor {
         &self,
         dispatch_id: &str,
     ) -> Result<Option<ProcessExitProof>, OrchestrationError> {
-        let (actor, agent_id) =
-            self.worker_actor_and_agent(dispatch_id)
-                .await
-                .ok_or_else(|| {
-                    OrchestrationError::new(
-                        ErrorCode::NotFound,
-                        false,
-                        "orch.error.dispatchNotFound",
-                    )
-                })?;
-        let mut rx = actor.subscribe();
+        let (actor, agent_id, mut rx) =
+            if let Some(triple) = self.take_unpumped_worker(dispatch_id).await {
+                triple
+            } else {
+                let (a, ag) = self
+                    .worker_actor_and_agent(dispatch_id)
+                    .await
+                    .ok_or_else(|| {
+                        OrchestrationError::new(
+                            ErrorCode::NotFound,
+                            false,
+                            "orch.error.dispatchNotFound",
+                        )
+                    })?;
+                let r = a.subscribe();
+                (a, ag, r)
+            };
         while let Ok(env) = rx.recv().await {
-            if self
+            let (done, proof) = self
                 .handle_actor_event(dispatch_id, &agent_id, &actor, env, "main")
-                .await?
-            {
+                .await?;
+            if done {
+                if proof.is_some() {
+                    return Ok(proof);
+                }
                 break;
             }
         }

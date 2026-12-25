@@ -1,30 +1,96 @@
-//! Integration tests & 1/3/5-worker performance benchmark for Taomni Agent Orchestration Platform
-//! (TASK-25 / AC-01–15, AC-17–19).
+//! Integration tests & production-supervisor-driven 1/3/5-worker performance benchmark for
+//! Taomni Agent Orchestration Platform (TASK-25 / AC-01–15, AC-17–19, CR-02/05/06/17).
 
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
-use std::time::Instant;
-use taomni_lib::orchestration::actor_io::PermissionDecision;
-use taomni_lib::orchestration::adapters::AdapterEvent;
-use taomni_lib::orchestration::approval::OperationPlan;
-use taomni_lib::orchestration::cc_actor::{CcActor, CcLaunchPlan};
+use std::time::{Duration, Instant};
 use taomni_lib::orchestration::contract::{
-    AuthenticatedPrincipal, CreateRunParams, CreateTaskParams, ErrorCode,
-    ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest, WorkerDoneParams, WorkerOutcome,
+    AuthenticatedPrincipal, ErrorCode, ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest,
 };
-use taomni_lib::orchestration::service::OrchestrationService;
+use taomni_lib::orchestration::service::{OrchestrationClient, OrchestrationService};
 use taomni_lib::orchestration::store::now_ms;
-use taomni_lib::orchestration::worktree_mgr::WorktreeManager;
+use taomni_lib::orchestration::supervisor::SupervisorConfig;
 
-fn req(id: &str, command: &str, params: serde_json::Value) -> OrchestrationRequest {
+#[cfg(target_os = "linux")]
+#[path = "orchestration_perf.rs"]
+mod orchestration_perf;
+
+pub(crate) fn req(id: &str, command: &str, params: Value) -> OrchestrationRequest {
     OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
         request_id: id.into(),
         command: command.into(),
         params,
     }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn init_disposable_git_repo(repo: &Path) {
+    std::fs::create_dir_all(repo).unwrap();
+    for args in [
+        vec!["init", "-q", "-b", "main"],
+        vec!["config", "user.name", "Taomni Integration"],
+        vec!["config", "user.email", "qa@taomni.invalid"],
+    ] {
+        assert!(
+            Command::new("git")
+                .current_dir(repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    std::fs::write(repo.join("app.txt"), "v0-initial\n").unwrap();
+    assert!(
+        Command::new("git")
+            .current_dir(repo)
+            .args(["add", "app.txt"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        Command::new("git")
+            .current_dir(repo)
+            .args(["commit", "-qm", "init"])
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn ensure_taomni_cli_binary() -> PathBuf {
+    if let Ok(raw) = std::env::var("TAOMNI_QA_CLI") {
+        let p = PathBuf::from(raw);
+        if p.is_file() {
+            return p;
+        }
+    }
+    // Check sibling target directory next to this integration test executable.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(target_profile_dir) = exe.parent().and_then(Path::parent) {
+            let candidate = target_profile_dir.join("taomni-cli");
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut cmd = Command::new("cargo");
+    cmd.args(["build", "--locked", "-p", "taomni-cli"])
+        .current_dir(&manifest_dir);
+    let status = cmd.status().expect("cargo build taomni-cli");
+    assert!(status.success(), "building taomni-cli failed");
+    let target_dir = std::env::var("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| manifest_dir.join("target"));
+    let built = target_dir.join("debug/taomni-cli");
+    assert!(built.is_file(), "built taomni-cli missing at {built:?}");
+    built
 }
 
 #[test]
@@ -35,7 +101,6 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
     {
         let orch = OrchestrationService::open_persistent(dir.path(), "int-gen-1").unwrap();
 
-        // P0: Create run + task via real persistent service execute.
         let r1 = orch.execute(
             &human,
             req(
@@ -62,7 +127,7 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
                     "title": "Root task",
                     "agentId": "Claude Code",
                     "dependsOn": [],
-                    "spec": {},
+                    "spec": { "planOnly": true },
                     "requestedScope": ["worktree:read"]
                 }),
             ),
@@ -196,7 +261,6 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
         assert_eq!(forbid.error.unwrap().code, ErrorCode::ScopeDenied);
     }
 
-    // Reopen fresh persistent instance and confirm persistence survived drop/restart!
     let orch2 = OrchestrationService::open_persistent(dir.path(), "int-gen-2").unwrap();
     let runs = orch2.execute(&human, req("int-list", "run.list", json!({})));
     assert!(runs.ok);
@@ -205,23 +269,103 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
 }
 
 #[cfg(target_os = "linux")]
-fn write_fast_worker_script(dir: &Path) -> PathBuf {
-    let p = dir.join("bench_worker.py");
+fn write_e2e_worker_script(dir: &Path) -> PathBuf {
+    let p = dir.join("e2e_worker.py");
     let code = r#"#!/usr/bin/env python3
-import json, sys
+import json, os, subprocess, sys, time
+
 def emit(o):
     sys.stdout.write(json.dumps(o) + "\n")
     sys.stdout.flush()
+
+def run_cli(args):
+    cli = os.environ["TAOMNI_CLI_BIN"]
+    prof = os.environ["TAOMNI_PROFILE_DIR"]
+    lease_path = os.environ["TAOMNI_LEASE_FILE"]
+    with open(lease_path, "r") as fh:
+        token = fh.read()
+    proc = subprocess.run(
+        [cli, "orchestration"] + args + ["--profile-dir", prof, "--lease-stdin", "--json"],
+        input=token,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"cli {args} failed rc={proc.returncode}: {proc.stderr} {proc.stdout}")
+    return json.loads(proc.stdout)
+
+def current_task_revision(run_id, task_id):
+    resp = run_cli(["task-list", "--run-id", run_id])
+    for t in resp["result"]["tasks"]:
+        if t["id"] == task_id:
+            return str(t["revision"])
+    raise RuntimeError(f"task {task_id} missing")
+
+task_id = os.environ["TAOMNI_TASK_ID"]
+dispatch_id = os.environ["TAOMNI_DISPATCH_ID"]
+run_id = os.environ["TAOMNI_RUN_ID"]
+sid = f"e2e-sid-{task_id}"
+answers_seen = 0
+
 for raw in sys.stdin:
     if not raw.strip():
         continue
     msg = json.loads(raw)
-    if msg.get("type") == "user":
-        emit({"type":"system","subtype":"init","session_id":"bench-sid","tools":["Write"]})
-        emit({"type":"control_request","request_id":"req-1","request":{"subtype":"can_use_tool","tool_name":"Write","tool_use_id":"tu-1","input":{"path":"ok.txt"}}})
+    if msg.get("type") != "user":
+        continue
+    text = msg["message"]["content"]
+    if "Task A" in text:
+        emit({"type":"system","subtype":"init","session_id":sid,"tools":["Write"]})
+        emit({
+            "type":"control_request",
+            "request_id":"req-write-a",
+            "request":{"subtype":"can_use_tool","tool_name":"Write","tool_use_id":"tu-a","input":{"path":"app.txt"}}
+        })
         resp = json.loads(sys.stdin.readline())
         assert resp["response"]["response"]["behavior"] == "allow"
-        emit({"type":"result","subtype":"success","session_id":"bench-sid","is_error":False,"usage":{"input_tokens":100,"output_tokens":50}})
+        with open("app.txt", "w") as fh:
+            fh.write("v1-draft-by-task-a\n")
+        run_cli(["ask", "--dispatch-id", dispatch_id, "--body", "Confirm target release tag?"])
+        emit({
+            "type":"result",
+            "subtype":"success",
+            "session_id":sid,
+            "is_error":False,
+            "usage":{"input_tokens":120,"cache_read_input_tokens":20,"output_tokens":30}
+        })
+    elif text.startswith("ANSWER:"):
+        answers_seen += 1
+        assert answers_seen == 1, f"answer delivered twice: {answers_seen}"
+        assert "release-v2" in text, f"unexpected answer: {text}"
+        with open("app.txt", "w") as fh:
+            fh.write("v2-release-v2\n")
+        emit({
+            "type":"result",
+            "subtype":"success",
+            "session_id":sid,
+            "is_error":False,
+            "usage":{"input_tokens":80,"output_tokens":20}
+        })
+        time.sleep(0.03)
+        rev = current_task_revision(run_id, task_id)
+        run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", rev, "--outcome", "succeeded"])
+        break
+    else:
+        emit({"type":"system","subtype":"init","session_id":sid,"tools":["Write"]})
+        with open("task_b.txt", "w") as fh:
+            fh.write("task-b-finished\n")
+        emit({
+            "type":"result",
+            "subtype":"success",
+            "session_id":sid,
+            "is_error":False,
+            "usage":{"input_tokens":60,"output_tokens":15}
+        })
+        time.sleep(0.03)
+        rev = current_task_revision(run_id, task_id)
+        run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", rev, "--outcome", "succeeded"])
+        break
 "#;
     std::fs::write(&p, code).unwrap();
     use std::os::unix::fs::PermissionsExt;
@@ -229,287 +373,325 @@ for raw in sys.stdin:
     p
 }
 
-#[cfg(target_os = "linux")]
-fn read_rss_kb() -> u64 {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|s| {
-            s.lines()
-                .find(|l| l.starts_with("VmRSS:"))
-                .and_then(|l| l.split_whitespace().nth(1))
-                .and_then(|v| v.parse::<u64>().ok())
-        })
-        .unwrap_or(0)
-}
-
-#[cfg(target_os = "linux")]
-fn percentile(sorted: &[f64], p: f64) -> f64 {
-    if sorted.is_empty() {
-        return 0.0;
-    }
-    let idx = ((sorted.len() as f64 - 1.0) * p).round() as usize;
-    sorted[idx.min(sorted.len() - 1)]
-}
-
-/// Real 1 / 3 / 5 isolated worktree worker performance benchmark on a disposable Git repository.
+/// Full production-entry E2E regression (CR-02, CR-05, CR-06, CR-11, CR-17):
+/// Run creation -> automatic production supervisor claim -> isolated named-branch worktree ->
+/// native permission bridged to SQLite approval -> human approval.decide -> real file edit ->
+/// real `taomni-cli ask` + single-slot A/B rotation with early answer -> once-only resume ->
+/// real `taomni-cli worker-done` -> preserved Git artifact & real `review_snapshots` diff ->
+/// settled review follow-up -> clean shutdown -> restart & reconciled usage ledger verification!
 #[cfg(target_os = "linux")]
 #[tokio::test]
-async fn orchestration_perf_benchmark_1_3_5_workers() {
+async fn orchestration_production_entry_full_lifecycle_e2e() {
     let dir = tempfile::tempdir().unwrap();
-    let repo = dir.path().join("bench-repo");
-    std::fs::create_dir_all(&repo).unwrap();
-    for args in [
-        vec!["init", "-q", "-b", "main"],
-        vec!["config", "user.name", "Bench"],
-        vec!["config", "user.email", "bench@example.invalid"],
-    ] {
-        assert!(
-            Command::new("git")
-                .current_dir(&repo)
-                .args(args)
-                .status()
-                .unwrap()
-                .success()
+    let repo = dir.path().join("repo");
+    init_disposable_git_repo(&repo);
+    let data_dir = dir.path().join("profile");
+    let wt_base = dir.path().join("worktrees");
+    let cli_bin = ensure_taomni_cli_binary();
+    let worker_bin = write_e2e_worker_script(dir.path());
+    let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
+
+    let run_id: String;
+    let task_a_id: String;
+    let task_b_id: String;
+    let mut peak_active_slots = 0usize;
+
+    {
+        let svc = Arc::new(OrchestrationService::open_persistent(&data_dir, "e2e-gen-1").unwrap());
+        let client = OrchestrationClient::new(svc.clone());
+        client.configure_supervisor(
+            SupervisorConfig {
+                claude_binary: worker_bin.to_string_lossy().into_owned(),
+                cli_binary: Some(cli_bin.clone()),
+                worktree_base_dir: wt_base.clone(),
+                default_repo_root: Some(repo.clone()),
+                proxy_url: None,
+            },
+            None,
+            None,
         );
-    }
-    std::fs::write(repo.join("README.md"), "bench repo\n").unwrap();
-    assert!(
-        Command::new("git")
-            .current_dir(&repo)
-            .args(["add", "README.md"])
-            .status()
-            .unwrap()
-            .success()
-    );
-    assert!(
-        Command::new("git")
-            .current_dir(&repo)
-            .args(["commit", "-qm", "init"])
-            .status()
-            .unwrap()
-            .success()
-    );
-    let worker_bin = write_fast_worker_script(dir.path());
+        assert!(client.start_listener().unwrap());
+        client.start_background_loops().unwrap();
+        assert!(client.is_supervisor_running());
 
-    let mut summary = Vec::new();
-    for workers in [1usize, 3, 5] {
-        let data_dir = dir.path().join(format!("data-{workers}"));
-        let wt_base = dir.path().join(format!("wts-{workers}"));
-        let svc = Arc::new(
-            OrchestrationService::open_persistent(&data_dir, format!("gen-{workers}")).unwrap(),
+        // Single-slot concurrency limit via real settings.update command.
+        let s_upd = client.execute(
+            &human,
+            req(
+                "e2e-slots",
+                "settings.update",
+                json!({ "maxConcurrentSlots": 1 }),
+            ),
         );
-        svc.with_store(|s| {
-            s.save_max_concurrent_slots(workers)
-                .map_err(|e| e.to_string())
-        })
-        .unwrap();
-        let mgr = Arc::new(WorktreeManager::default());
-        let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
+        assert!(s_upd.ok, "{s_upd:?}");
 
-        let t_total = Instant::now();
-        let (run_id, _) = svc
-            .with_store(|s| {
-                s.create_run(
-                    "human",
-                    &CreateRunParams {
-                        project_id: repo.to_string_lossy().into_owned(),
-                        base_ref: "main".into(),
-                        objective: format!("Bench {workers} workers"),
-                        lead_agent: "Claude Code".into(),
-                        policy_ref: None,
-                    },
-                    now_ms(),
-                )
-                .map_err(|e| format!("{e:?}"))
-            })
-            .unwrap();
-        for i in 0..workers {
-            svc.with_store(|s| {
-                s.create_task(
-                    &CreateTaskParams {
-                        run_id: run_id.clone(),
-                        title: format!("Worker task {i}"),
-                        agent_id: "Claude Code".into(),
-                        parent_task_id: None,
-                        depends_on: vec![],
-                        spec: json!({}),
-                        requested_scope: vec!["worktree:write".into()],
-                        branch: Some(format!("bench/w{workers}-{i}")),
-                    },
-                    now_ms(),
-                )
-                .map_err(|e| format!("{e:?}"))
-            })
-            .unwrap();
-        }
+        let r_resp = client.execute(
+            &human,
+            req(
+                "e2e-run",
+                "run.create",
+                json!({
+                    "projectId": repo.to_string_lossy(),
+                    "baseRef": "main",
+                    "objective": "Full production supervisor E2E",
+                    "leadAgent": "Claude Code"
+                }),
+            ),
+        );
+        assert!(r_resp.ok, "{r_resp:?}");
+        run_id = r_resp.result.unwrap()["runId"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
-        let mut wt_ms = Vec::new();
-        let mut appr_ms = Vec::new();
-        let mut settle_ms = Vec::new();
-        let mut provisioned = Vec::new();
-        let mut actors = Vec::new();
+        let ta = client.execute(
+            &human,
+            req(
+                "e2e-task-a",
+                "task.create",
+                json!({
+                    "runId": run_id,
+                    "title": "Task A edit and ask",
+                    "agentId": "Claude Code",
+                    "requestedScope": ["worktree:read", "worktree:write"],
+                    "branch": "feat/task-a"
+                }),
+            ),
+        );
+        assert!(ta.ok, "{ta:?}");
+        task_a_id = ta.result.unwrap()["taskId"].as_str().unwrap().to_string();
 
-        for i in 0..workers {
-            let claim = svc
-                .with_store(|s| s.claim_next(now_ms()).map_err(|e| format!("{e:?}")))
-                .unwrap()
-                .unwrap();
-            let t_wt = Instant::now();
-            let wt = mgr
-                .provision_attempt(
-                    &svc,
-                    &wt_base,
-                    &repo,
-                    "main",
-                    &run_id,
-                    &claim.task_id,
-                    &claim.dispatch_id,
-                    &format!("bench/w{workers}-{i}"),
-                    None,
-                )
-                .unwrap();
-            wt_ms.push(t_wt.elapsed().as_secs_f64() * 1000.0);
-            svc.with_store(|s| {
-                s.mark_dispatch_active(&claim.dispatch_id, now_ms())
-                    .map_err(|e| format!("{e:?}"))
-            })
-            .unwrap();
-            let actor = Arc::new(
-                CcActor::spawn(CcLaunchPlan {
-                    binary: worker_bin.to_string_lossy().into_owned(),
-                    worktree_cwd: wt.worktree_path.clone(),
-                    attempt_epoch: claim.epoch as u64,
-                    context_generation: 1,
-                    resume_session_id: None,
-                    permission_prompts_host: true,
-                    restricted: true,
-                    extra_args: vec![],
-                    proxy_url: None,
-                    extra_env: vec![],
-                })
-                .await
-                .unwrap(),
+        let tb = client.execute(
+            &human,
+            req(
+                "e2e-task-b",
+                "task.create",
+                json!({
+                    "runId": run_id,
+                    "title": "Task B single-slot neighbor",
+                    "agentId": "Claude Code",
+                    "requestedScope": ["worktree:read", "worktree:write"],
+                    "branch": "feat/task-b"
+                }),
+            ),
+        );
+        assert!(tb.ok, "{tb:?}");
+        task_b_id = tb.result.unwrap()["taskId"].as_str().unwrap().to_string();
+
+        // Wait for production supervisor to automatically claim Task A and open native Write approval.
+        let mut approved_a = false;
+        let mut answered_a = false;
+        let mut saw_b_running_while_a_waited = false;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            let snap = client.subscribe("main").unwrap();
+            client.unsubscribe(&snap.subscription_id);
+            let active_slots = snap.settings["activeSlots"].as_u64().unwrap_or(0) as usize;
+            peak_active_slots = peak_active_slots.max(active_slots);
+            assert!(
+                active_slots <= 1,
+                "single-slot violation: active_slots={active_slots}"
             );
-            actor.submit_prompt("bench").await.unwrap();
-            provisioned.push((claim, wt));
-            actors.push(actor);
-        }
+            let approvals = snap.approvals.as_array().cloned().unwrap_or_default();
+            let questions = snap.questions.as_array().cloned().unwrap_or_default();
+            let tasks = snap.tasks.as_array().cloned().unwrap_or_default();
+            let runs = snap.runs.as_array().cloned().unwrap_or_default();
 
-        let mut wal_peak_bytes = 0u64;
-        for idx in 0..workers {
-            let (claim, wt) = &provisioned[idx];
-            let actor = &actors[idx];
-            let mut rx = actor.subscribe();
-            let t_appr = Instant::now();
-            while actor.pending_permissions().is_empty() {
-                let _ = rx.recv().await;
-            }
-            let key = actor.pending_permissions()[0].key.clone();
-            let (aid, hash, _) = svc
-                .with_store(|s| {
-                    s.create_approval(
-                        &OperationPlan {
-                            run_id: run_id.clone(),
-                            task_id: claim.task_id.clone(),
-                            dispatch_id: claim.dispatch_id.clone(),
-                            target_id: "ok.txt".into(),
-                            command: "provider.Write".into(),
-                            canonical_args: json!({"path":"ok.txt"}),
-                            person_only: false,
-                            owner_label: "main".into(),
-                            preview: json!({"target":"ok.txt","branch":"main","summary":"write"}),
-                            expires_at_ms: Some(now_ms() + 60_000),
-                        },
-                        now_ms(),
-                    )
-                    .map_err(|e| format!("{e:?}"))
-                })
-                .unwrap();
-            let dec = svc.execute(
-                &human,
-                req(
-                    &format!("b-appr-{workers}-{idx}"),
-                    "approval.decide",
-                    json!({
-                        "approvalId": aid,
-                        "expectedRevision": 1,
-                        "expectedOwnerLabel": "main",
-                        "previewHash": hash,
-                        "decision": "allow"
-                    }),
-                ),
-            );
-            assert!(dec.ok, "{dec:?}");
-            actor
-                .answer_permission(
-                    &key,
-                    PermissionDecision::AllowOnce {
-                        updated_input: None,
-                    },
-                )
-                .await
-                .unwrap();
-            loop {
-                if matches!(rx.recv().await, Ok(e) if matches!(e.event, AdapterEvent::ForegroundEnded { .. }))
+            if !approved_a {
+                if let Some(appr) = approvals
+                    .iter()
+                    .find(|a| a["taskId"].as_str() == Some(&task_a_id) && a["state"] == "open")
                 {
-                    break;
+                    let dec = client.execute(
+                        &human,
+                        req(
+                            "e2e-appr-a",
+                            "approval.decide",
+                            json!({
+                                "approvalId": appr["id"],
+                                "expectedRevision": appr["revision"].as_str().and_then(|s| s.parse::<i64>().ok()).unwrap_or(1),
+                                "expectedOwnerLabel": appr["ownerLabel"],
+                                "previewHash": appr["previewHash"],
+                                "decision": "allow"
+                            }),
+                        ),
+                    );
+                    assert!(dec.ok, "approval.decide failed: {dec:?}");
+                    approved_a = true;
                 }
             }
-            appr_ms.push(t_appr.elapsed().as_secs_f64() * 1000.0);
 
-            let t_set = Instant::now();
-            svc.with_store(|s| {
-                s.worker_done(
-                    &WorkerDoneParams {
-                        task_id: claim.task_id.clone(),
-                        dispatch_id: claim.dispatch_id.clone(),
-                        revision: "2".into(),
-                        outcome: WorkerOutcome::Succeeded,
-                        evidence_refs: vec![],
-                    },
-                    now_ms(),
-                )
-                .map_err(|e| format!("{e:?}"))
-            })
-            .unwrap();
-            let proof = actor.stop().await;
-            assert!(proof.confirmed_exited);
-            svc.with_store(|s| {
-                s.confirm_stop(&claim.dispatch_id, now_ms())
-                    .map_err(|e| format!("{e:?}"))
-            })
-            .unwrap();
-            mgr.safe_cleanup(&svc, &wt.worktree_id, &proof).unwrap();
-            assert!(!wt.worktree_path.exists());
-            settle_ms.push(t_set.elapsed().as_secs_f64() * 1000.0);
+            if !answered_a {
+                let ta_disp = tasks
+                    .iter()
+                    .find(|t| t["id"].as_str() == Some(&task_a_id))
+                    .and_then(|t| t["activeDispatchId"].as_str());
+                if let Some(q) = questions.iter().find(|q| {
+                    q["status"] == "open"
+                        && ta_disp.is_some_and(|d| q["dispatchId"].as_str() == Some(d))
+                }) {
+                    let ta_state = tasks
+                        .iter()
+                        .find(|t| t["id"].as_str() == Some(&task_a_id))
+                        .and_then(|t| t["state"].as_str())
+                        .unwrap_or("");
+                    let tb_state = tasks
+                        .iter()
+                        .find(|t| t["id"].as_str() == Some(&task_b_id))
+                        .and_then(|t| t["state"].as_str())
+                        .unwrap_or("");
+                    if tb_state == "running" {
+                        saw_b_running_while_a_waited = true;
+                    }
+                    if ta_state == "waiting_input"
+                        || tb_state == "running"
+                        || tb_state == "completed"
+                    {
+                        let ans = client.execute(
+                            &human,
+                            req(
+                                "e2e-ans-a",
+                                "question.answer",
+                                json!({
+                                    "questionId": q["id"],
+                                    "dispatchId": q["dispatchId"],
+                                    "revision": q["revision"],
+                                    "body": "release-v2"
+                                }),
+                            ),
+                        );
+                        assert!(ans.ok, "question.answer failed: {ans:?}");
+                        answered_a = true;
+                    }
+                }
+            }
 
-            let wal = std::fs::metadata(data_dir.join("orchestration.db-wal"))
-                .map(|m| m.len())
-                .unwrap_or(0);
-            wal_peak_bytes = wal_peak_bytes.max(wal);
+            let tb_done = tasks
+                .iter()
+                .any(|t| t["id"].as_str() == Some(&task_b_id) && t["state"] == "completed");
+            let ta_done = tasks
+                .iter()
+                .any(|t| t["id"].as_str() == Some(&task_a_id) && t["state"] == "completed");
+            if tb_done && !ta_done {
+                saw_b_running_while_a_waited = true;
+            }
+            if runs
+                .iter()
+                .any(|r| r["id"].as_str() == Some(&run_id) && r["state"] == "settled")
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
         }
 
-        wt_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        appr_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        settle_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let total_ms = t_total.elapsed().as_secs_f64() * 1000.0;
-        let rss_kb = read_rss_kb();
-        summary.push(json!({
-            "workers": workers,
-            "totalWallMs": (total_ms * 10.0).round() / 10.0,
-            "worktreeP50Ms": (percentile(&wt_ms, 0.5) * 10.0).round() / 10.0,
-            "worktreeP95Ms": (percentile(&wt_ms, 0.95) * 10.0).round() / 10.0,
-            "approvalRoundtripP50Ms": (percentile(&appr_ms, 0.5) * 10.0).round() / 10.0,
-            "approvalRoundtripP95Ms": (percentile(&appr_ms, 0.95) * 10.0).round() / 10.0,
-            "settleCleanupP50Ms": (percentile(&settle_ms, 0.5) * 10.0).round() / 10.0,
-            "settleCleanupP95Ms": (percentile(&settle_ms, 0.95) * 10.0).round() / 10.0,
-            "rssKb": rss_kb,
-            "walPeakBytes": wal_peak_bytes,
-            "leftoverWorktrees": 0
-        }));
+        assert!(
+            approved_a,
+            "production supervisor never bridged Task A approval"
+        );
+        assert!(
+            answered_a,
+            "Task A never opened question or accepted answer"
+        );
+        assert!(
+            saw_b_running_while_a_waited,
+            "single-slot rotation never ran Task B while Task A waited"
+        );
+        assert_eq!(peak_active_slots, 1);
+
+        // Verify durable artifacts & real diff snapshot were preserved BEFORE worktree cleanup (CR-06)!
+        let ro_db = rusqlite::Connection::open_with_flags(
+            data_dir.join("orchestration.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .unwrap();
+        let art_count: i64 = ro_db
+            .query_row("SELECT COUNT(*) FROM worktree_artifacts", [], |r| r.get(0))
+            .unwrap();
+        let diff_json: String = ro_db
+            .query_row(
+                "SELECT diff_lines_json FROM review_snapshots WHERE task_id = ?1 AND file_path = 'app.txt' ORDER BY created_at DESC LIMIT 1",
+                [&task_a_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(
+            art_count >= 2,
+            "expected durable artifacts for Task A & B, got {art_count}"
+        );
+        assert!(
+            diff_json.contains("v2-release-v2"),
+            "real preserved diff missing Task A final edit: {diff_json}"
+        );
+
+        // Verify git artifact refs exist!
+        let refs_out = Command::new("git")
+            .current_dir(&repo)
+            .args(["for-each-ref", "refs/taomni/artifacts/"])
+            .output()
+            .unwrap();
+        let refs_str = String::from_utf8_lossy(&refs_out.stdout);
+        assert!(
+            refs_str.contains(&task_a_id) && refs_str.contains(&task_b_id),
+            "missing durable git artifact refs: {refs_str}"
+        );
+
+        // Verify settled review follow-up creates a linked revision task cleanly.
+        let snap_id: String = ro_db
+            .query_row(
+                "SELECT snapshot_id FROM review_snapshots WHERE task_id = ?1 ORDER BY created_at DESC LIMIT 1",
+                [&task_a_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        drop(ro_db);
+        let ann = client.execute(
+            &human,
+            req(
+                "e2e-rev-ann",
+                "review.annotate",
+                json!({
+                    "id": "ann-e2e-1",
+                    "taskId": task_a_id,
+                    "snapshotId": snap_id,
+                    "startLine": 1,
+                    "endLine": 1,
+                    "body": "Add changelog note"
+                }),
+            ),
+        );
+        assert!(ann.ok, "{ann:?}");
+        let sent = client.execute(
+            &human,
+            req(
+                "e2e-rev-send",
+                "review.send",
+                json!({
+                    "taskId": task_a_id,
+                    "snapshotId": snap_id,
+                    "ids": ["ann-e2e-1"]
+                }),
+            ),
+        );
+        assert!(sent.ok, "{sent:?}");
+
+        client.shutdown();
     }
-    println!(
-        "ORCH_PERF_METRICS={}",
-        serde_json::to_string(&summary).unwrap()
+
+    // Restart & Reopen fresh persistent instance -> verify persisted runs, preserved diffs,
+    // and real usage ledger totals!
+    let reopened = OrchestrationService::open_persistent(&data_dir, "e2e-gen-2").unwrap();
+    let runs = reopened.execute(&human, req("e2e-reopen-runs", "run.list", json!({})));
+    assert!(runs.ok);
+    assert!(
+        runs.result.unwrap()["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == run_id && r["state"] == "settled")
     );
+    let usage = reopened.execute(&human, req("e2e-reopen-usage", "usage.summary", json!({})));
+    assert!(usage.ok, "{usage:?}");
+    let u = usage.result.unwrap();
+    // Task A turn1 (120+20+30=170) + Task A turn2 (80+20=100) + Task B (60+15=75) = 345 tokens!
+    assert_eq!(u["totalTokens"].as_u64().unwrap_or(0), 345, "usage: {u}");
 }

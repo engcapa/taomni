@@ -208,6 +208,18 @@ impl OrchestrationStore {
                 || rec.source_revision.trim().is_empty()
                 || rec.title.trim().is_empty()
             {
+                let already_quarantined: Option<i64> = tx
+                    .query_row(
+                        "SELECT 1 FROM migration_quarantine WHERE source_kind = ?1 AND source_id = ?2 LIMIT 1",
+                        params![rec.source_kind, rec.source_id],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(|e| format!("failed to check quarantine duplicate: {e}"))?;
+                if already_quarantined.is_some() {
+                    report.skipped_duplicates += 1;
+                    continue;
+                }
                 tx.execute(
                     "INSERT INTO migration_quarantine(source_kind, source_id, reason, quarantined_at)
                      VALUES (?1, ?2, ?3, ?4)",

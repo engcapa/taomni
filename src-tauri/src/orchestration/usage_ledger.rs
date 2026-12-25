@@ -168,7 +168,11 @@ impl OrchestrationStore {
         input: &CanonicalUsageInput,
         now: i64,
     ) -> Result<(), OrchestrationError> {
-        let existing: Option<(i64, i64, i64, i64, i64, i64, String, Option<String>)> = self
+        // CR-17: When a confirmed transcript record arrives after a realtime_provisional row
+        // for the same session/request/turn, reconcile them into ONE confirmed row instead of
+        // double-counting both sources!
+        let mut reconciled_provisional_key: Option<String> = None;
+        let mut existing: Option<(i64, i64, i64, i64, i64, i64, String, Option<String>)> = self
             .conn
             .query_row(
                 "SELECT input_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
@@ -190,6 +194,105 @@ impl OrchestrationStore {
             )
             .optional()
             .map_err(|e| store_err("lookup usage record failed", e))?;
+
+        if existing.is_none()
+            && input.usage_quality == "confirmed"
+            && input.source_kind != "realtime_provisional"
+        {
+            let prov: Option<(String, i64, i64, i64, i64, i64, i64, String, Option<String>)> =
+                if let Some(ref rid) = input.request_id {
+                    self.conn
+                        .query_row(
+                            "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
+                                    cache_write_1h_tokens, output_tokens, reasoning_tokens,
+                                    usage_quality, reported_cost_nano
+                             FROM usage_records
+                             WHERE source_kind = 'realtime_provisional'
+                               AND session_id = ?1 AND category = ?2 AND request_id = ?3
+                             ORDER BY observed_at_ms DESC LIMIT 1",
+                            params![input.session_id, input.category, rid],
+                            |r| {
+                                Ok((
+                                    r.get(0)?,
+                                    r.get(1)?,
+                                    r.get(2)?,
+                                    r.get(3)?,
+                                    r.get(4)?,
+                                    r.get(5)?,
+                                    r.get(6)?,
+                                    r.get(7)?,
+                                    r.get(8)?,
+                                ))
+                            },
+                        )
+                        .optional()
+                        .map_err(|e| store_err("reconcile provisional usage by request_id", e))?
+                } else if let Some(ref tid) = input.turn_id {
+                    self.conn
+                        .query_row(
+                            "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
+                                    cache_write_1h_tokens, output_tokens, reasoning_tokens,
+                                    usage_quality, reported_cost_nano
+                             FROM usage_records
+                             WHERE source_kind = 'realtime_provisional'
+                               AND session_id = ?1 AND category = ?2 AND turn_id = ?3
+                             ORDER BY observed_at_ms DESC LIMIT 1",
+                            params![input.session_id, input.category, tid],
+                            |r| {
+                                Ok((
+                                    r.get(0)?,
+                                    r.get(1)?,
+                                    r.get(2)?,
+                                    r.get(3)?,
+                                    r.get(4)?,
+                                    r.get(5)?,
+                                    r.get(6)?,
+                                    r.get(7)?,
+                                    r.get(8)?,
+                                ))
+                            },
+                        )
+                        .optional()
+                        .map_err(|e| store_err("reconcile provisional usage by turn_id", e))?
+                } else {
+                    self.conn
+                        .query_row(
+                            "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
+                                    cache_write_1h_tokens, output_tokens, reasoning_tokens,
+                                    usage_quality, reported_cost_nano
+                             FROM usage_records
+                             WHERE source_kind = 'realtime_provisional'
+                               AND session_id = ?1 AND category = ?2 AND model = ?3
+                               AND ABS(observed_at_ms - ?4) <= 120000
+                             ORDER BY ABS(observed_at_ms - ?4) ASC LIMIT 1",
+                            params![
+                                input.session_id,
+                                input.category,
+                                input.model,
+                                input.observed_at_ms
+                            ],
+                            |r| {
+                                Ok((
+                                    r.get(0)?,
+                                    r.get(1)?,
+                                    r.get(2)?,
+                                    r.get(3)?,
+                                    r.get(4)?,
+                                    r.get(5)?,
+                                    r.get(6)?,
+                                    r.get(7)?,
+                                    r.get(8)?,
+                                ))
+                            },
+                        )
+                        .optional()
+                        .map_err(|e| store_err("reconcile provisional usage by session", e))?
+                };
+            if let Some((pk, ei, ecr, ecw5, ecw1h, eo, er, eq, erep)) = prov {
+                reconciled_provisional_key = Some(pk);
+                existing = Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep));
+            }
+        }
 
         let (nc_in, c_read, cw_5m, cw_1h, out_tok, reas_tok, quality, reported_nano) =
             if let Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep)) = existing {
@@ -297,6 +400,16 @@ impl OrchestrationStore {
                 ],
             )
             .map_err(|e| store_err("upsert canonical usage failed", e))?;
+        if let Some(prov_key) = reconciled_provisional_key {
+            if prov_key != input.record_key {
+                self.conn
+                    .execute(
+                        "DELETE FROM usage_records WHERE record_key = ?1",
+                        [&prov_key],
+                    )
+                    .map_err(|e| store_err("delete superseded provisional usage failed", e))?;
+            }
+        }
         Ok(())
     }
 

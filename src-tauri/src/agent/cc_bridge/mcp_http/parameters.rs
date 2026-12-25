@@ -114,6 +114,24 @@ pub(crate) struct PermissionParams {
     pub(crate) tool_input: serde_json::Value,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(super) struct DelegateTaskParams {
+    pub(super) run_id: String,
+    pub(super) parent_task_id: String,
+    pub(super) title: String,
+    pub(super) agent_id: String,
+    #[serde(default)]
+    pub(super) requested_scope: Vec<String>,
+    #[serde(default)]
+    pub(super) spec: serde_json::Value,
+    #[serde(default)]
+    pub(super) budget_scope_key: Option<String>,
+    #[serde(default)]
+    pub(super) estimated_nano: Option<String>,
+    #[serde(default)]
+    pub(super) strict_budget: bool,
+}
+
 pub(crate) fn as_value<T: serde::Serialize>(p: &T) -> serde_json::Value {
     serde_json::to_value(p).unwrap_or(serde_json::Value::Null)
 }

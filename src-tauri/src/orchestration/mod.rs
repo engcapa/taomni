@@ -19,12 +19,16 @@ pub mod codex_actor;
 pub mod contract;
 pub mod controlled_exec;
 pub mod db_qualification;
+pub mod db_qualification_probes;
 pub mod delegate_mcp;
 pub mod diff_review;
 pub mod dispatch;
+#[cfg(test)]
+mod dispatch_all_commands_tests;
 mod dispatch_cmd;
 mod dispatch_ext;
 mod dispatch_recovery;
+pub mod domain_dispatch;
 pub mod domain_exec;
 pub mod domain_gates;
 pub mod domain_p2;
@@ -37,6 +41,7 @@ pub mod handoff_rt;
 pub mod ipc;
 #[cfg(unix)]
 mod listener;
+pub mod listener_win;
 #[cfg(target_os = "linux")]
 mod local;
 pub mod mailbox;
@@ -53,6 +58,7 @@ pub mod reviews;
 pub mod scheduler;
 pub mod schema_export;
 pub mod service;
+pub mod service_client;
 pub mod spike;
 pub mod store;
 pub mod supervisor;

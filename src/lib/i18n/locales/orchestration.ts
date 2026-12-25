@@ -188,7 +188,10 @@ const en = {
   usageScanDone: "Scanned {files} files ({records} records imported)",
   usageProxyMode: "Pricing Refresh Route",
   usageProxySettings: "Settings proxy (default)",
+  usageProxyCustom: "Custom feature proxy",
   usageProxyDirect: "Direct (bypass system proxy)",
+  usageProxyUrlPlaceholder: "http://127.0.0.1:7890 or socks5://127.0.0.1:1080",
+  usageEndpointPlaceholder: "Optional remote pricing JSON endpoint (blank = built-in)",
 };
 
 const zhCN: typeof en = {
@@ -381,7 +384,10 @@ const zhCN: typeof en = {
   usageScanDone: "已扫描 {files} 个文件（导入 {records} 条记录）",
   usageProxyMode: "价格表刷新路由",
   usageProxySettings: "沿用设置代理（默认）",
+  usageProxyCustom: "独立功能代理",
   usageProxyDirect: "直连（绕过系统代理）",
+  usageProxyUrlPlaceholder: "http://127.0.0.1:7890 或 socks5://127.0.0.1:1080",
+  usageEndpointPlaceholder: "可选远端价格表 JSON 地址（留空使用内置表）",
 };
 
 export { en as orchestrationEn, zhCN as orchestrationZhCN };

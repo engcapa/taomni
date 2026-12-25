@@ -80,6 +80,8 @@ pub struct OrchestrationService {
     vault_locked: AtomicBool,
     frozen: AtomicBool,
     pub(crate) plugin_registry: Mutex<super::domain_gates::CorePluginCommandRegistry>,
+    notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
+    used_hotp_rounds: Arc<Mutex<std::collections::HashSet<String>>>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
     subscriptions: Mutex<HashMap<String, SubscriptionHandle>>,
 }
@@ -103,6 +105,8 @@ impl OrchestrationService {
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
             plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
+            notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
+            used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -127,6 +131,8 @@ impl OrchestrationService {
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
             plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
+            notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
+            used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -148,6 +154,8 @@ impl OrchestrationService {
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
             plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
+            notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
+            used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -167,6 +175,30 @@ impl OrchestrationService {
 
     pub fn on_vault_unlocked(&self) {
         self.vault_locked.store(false, Ordering::Release);
+    }
+
+    /// Revoke open/unconsumed plugin approvals and disable the plugin in Core's allowlist
+    /// whenever a module is disabled, upgraded, rolled back, or uninstalled (CR-16 / AC-15).
+    pub fn on_plugin_disable_or_upgrade(
+        &self,
+        plugin_slug: &str,
+        now: i64,
+    ) -> Result<super::plugin_bridge::PluginLifecycleDrainReport, OrchestrationError> {
+        let mut reg = self
+            .plugin_registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if self.read_only {
+            reg.set_plugin_enabled(plugin_slug, false);
+            return Ok(super::plugin_bridge::PluginLifecycleDrainReport {
+                plugin_slug: plugin_slug.into(),
+                expired_approvals: 0,
+                data_preserved: true,
+            });
+        }
+        self.commit(|store| {
+            super::plugin_bridge::on_plugin_disable_or_upgrade(&mut reg, store, plugin_slug, now)
+        })
     }
 
     /// Revoke open/unconsumed approvals and bump Vault epoch when Vault locks (§6.3 / TASK-07b / CR-07).
@@ -347,6 +379,15 @@ impl OrchestrationService {
         principal: &AuthenticatedPrincipal,
         request: OrchestrationRequest,
     ) -> OrchestrationResponse {
+        self.execute_with_settings_proxy(principal, request, None)
+    }
+
+    pub fn execute_with_settings_proxy(
+        &self,
+        principal: &AuthenticatedPrincipal,
+        request: OrchestrationRequest,
+        resolved_settings_proxy: Option<String>,
+    ) -> OrchestrationResponse {
         if !request.params.is_object()
             || request.request_id.trim().is_empty()
             || request.request_id.chars().count() > 256
@@ -389,6 +430,9 @@ impl OrchestrationService {
                 vault_locked: self.is_vault_locked(),
                 vault_epoch: self.vault_epoch(),
                 data_dir: self.data_dir.clone(),
+                resolved_settings_proxy: resolved_settings_proxy.clone(),
+                notification_limiter: self.notification_limiter.clone(),
+                used_hotp_rounds: self.used_hotp_rounds.clone(),
             };
             let res = self.store_guard().and_then(|mut store| {
                 super::admission::authorize(&store, principal, &request)?;
@@ -458,6 +502,9 @@ impl OrchestrationService {
             vault_locked: self.is_vault_locked(),
             vault_epoch: self.vault_epoch(),
             data_dir: self.data_dir.clone(),
+            resolved_settings_proxy,
+            notification_limiter: self.notification_limiter.clone(),
+            used_hotp_rounds: self.used_hotp_rounds.clone(),
         };
         let result = self.commit(|store| {
             super::admission::authorize(store, principal, &request)?;
@@ -503,234 +550,4 @@ impl OrchestrationService {
     }
 }
 
-/// Thin client held by `CoreState` and `ApplicationRuntime` — never holds a strong reference back to `AppState` (§2.1).
-/// Construction starts NO background threads and publishes NO discovery records; call `start_listener()` and
-/// `start_background_loops()` at runtime start.
-#[derive(Clone)]
-pub struct OrchestrationClient {
-    #[cfg(unix)]
-    listener: Arc<Mutex<Option<Arc<super::listener::Listener>>>>,
-    supervisor_config: Arc<
-        Mutex<
-            Option<(
-                super::supervisor::SupervisorConfig,
-                Option<String>,
-                Option<String>,
-            )>,
-        >,
-    >,
-    supervisor: Arc<Mutex<Option<Arc<super::supervisor_loop::RuntimeSupervisorHandle>>>>,
-    automation: Arc<Mutex<Option<Arc<super::automation_loop::AutomationLoopHandle>>>>,
-    service: Arc<OrchestrationService>,
-}
-
-impl OrchestrationClient {
-    pub fn new(service: Arc<OrchestrationService>) -> Self {
-        Self {
-            service,
-            #[cfg(unix)]
-            listener: Arc::new(Mutex::new(None)),
-            supervisor_config: Arc::new(Mutex::new(None)),
-            supervisor: Arc::new(Mutex::new(None)),
-            automation: Arc::new(Mutex::new(None)),
-        }
-    }
-
-    pub fn service(&self) -> &Arc<OrchestrationService> {
-        &self.service
-    }
-
-    /// Override default provider binaries / worktree directory for the production supervisor
-    /// before `ApplicationRuntime::try_start()` starts the loop (CR-02).
-    pub fn configure_supervisor(
-        &self,
-        config: super::supervisor::SupervisorConfig,
-        codex_binary: Option<String>,
-        acp_binary: Option<String>,
-    ) {
-        if let Ok(mut guard) = self.supervisor_config.lock() {
-            *guard = Some((config, codex_binary, acp_binary));
-        }
-    }
-
-    /// Start the production supervisor loop, automation loop, and idempotent read-only legacy
-    /// chat migration at `ApplicationRuntime::try_start()` (CR-02, CR-09, CR-12).
-    pub fn start_background_loops(&self) -> Result<(), String> {
-        if self.service.is_frozen() {
-            return Err("orchestration service is frozen".into());
-        }
-        if !self.service.has_writer_lease() || self.service.data_dir().is_none() {
-            return Ok(());
-        }
-        // Idempotent read-only import of legacy `ai_chat_threads` from `taomni.db` (CR-09).
-        if let Some(data_dir) = self.service.data_dir() {
-            for candidate in [
-                data_dir.join("taomni.db"),
-                data_dir.join("databases/taomni.db"),
-            ] {
-                if candidate.is_file() {
-                    let _ = self.service.with_store(|s| {
-                        s.import_legacy_chat_from_taomni_db(&candidate, now_ms())
-                            .map(|_| ())
-                    });
-                    break;
-                }
-            }
-        }
-        {
-            let mut sup_guard = self
-                .supervisor
-                .lock()
-                .map_err(|_| "supervisor lock poisoned".to_string())?;
-            if sup_guard.is_none() {
-                let (cfg, codex_bin, acp_bin) = self
-                    .supervisor_config
-                    .lock()
-                    .ok()
-                    .and_then(|g| g.clone())
-                    .unwrap_or_else(|| {
-                        let wt_dir = self
-                            .service
-                            .data_dir()
-                            .map(|d| d.join("worktrees"))
-                            .unwrap_or_else(|| std::env::temp_dir().join("taomni-worktrees"));
-                        (
-                            super::supervisor::SupervisorConfig {
-                                claude_binary: std::env::var("TAOMNI_ORCH_CLAUDE_BIN")
-                                    .unwrap_or_else(|_| "claude".into()),
-                                cli_binary: std::env::var("TAOMNI_QA_CLI").ok().map(PathBuf::from),
-                                worktree_base_dir: wt_dir,
-                                default_repo_root: None,
-                                proxy_url: None,
-                            },
-                            std::env::var("TAOMNI_ORCH_CODEX_BIN").ok(),
-                            std::env::var("TAOMNI_ORCH_ACP_BIN").ok(),
-                        )
-                    });
-                let started = super::supervisor_loop::RuntimeSupervisorHandle::start(
-                    self.service.clone(),
-                    cfg,
-                    codex_bin,
-                    acp_bin,
-                )?;
-                *sup_guard = Some(Arc::new(started));
-            }
-        }
-        {
-            let mut auto_guard = self
-                .automation
-                .lock()
-                .map_err(|_| "automation lock poisoned".to_string())?;
-            if auto_guard.is_none() {
-                let started =
-                    super::automation_loop::AutomationLoopHandle::start(self.service.clone())?;
-                *auto_guard = Some(Arc::new(started));
-            }
-        }
-        Ok(())
-    }
-
-    pub fn is_supervisor_running(&self) -> bool {
-        self.supervisor.lock().map(|g| g.is_some()).unwrap_or(false)
-    }
-
-    pub fn stop_background_loops(&self) {
-        if let Some(auto) = self.automation.lock().ok().and_then(|mut g| g.take()) {
-            auto.stop();
-        }
-        if let Some(sup) = self.supervisor.lock().ok().and_then(|mut g| g.take()) {
-            sup.stop();
-        }
-    }
-
-    /// Explicitly bind the local IPC listener and publish discovery at runtime start (§2.2 / TASK-01).
-    /// Idempotent when already started; fails cleanly without side effects if frozen or unable to publish.
-    pub fn start_listener(&self) -> Result<bool, String> {
-        if self.service.is_frozen() {
-            return Err("orchestration service is frozen".into());
-        }
-        if !self.service.has_writer_lease() || self.service.data_dir().is_none() {
-            return Ok(false);
-        }
-        #[cfg(unix)]
-        {
-            let mut guard = self
-                .listener
-                .lock()
-                .map_err(|_| "orchestration listener lock poisoned".to_string())?;
-            if guard.is_some() {
-                return Ok(false);
-            }
-            let started = super::listener::Listener::start(&self.service)?;
-            *guard = Some(Arc::new(started));
-            Ok(true)
-        }
-        #[cfg(not(unix))]
-        {
-            Ok(false)
-        }
-    }
-
-    pub fn is_listening(&self) -> bool {
-        #[cfg(unix)]
-        {
-            self.listener
-                .lock()
-                .map(|guard| guard.is_some())
-                .unwrap_or(false)
-        }
-        #[cfg(not(unix))]
-        {
-            false
-        }
-    }
-
-    pub fn listener_endpoint(&self) -> Option<PathBuf> {
-        #[cfg(unix)]
-        {
-            self.listener
-                .lock()
-                .ok()
-                .and_then(|guard| guard.as_ref().map(|l| l.endpoint().to_path_buf()))
-        }
-        #[cfg(not(unix))]
-        {
-            None
-        }
-    }
-
-    pub fn stop_listener(&self) {
-        #[cfg(unix)]
-        {
-            let listener = self.listener.lock().ok().and_then(|mut guard| guard.take());
-            if let Some(listener) = listener {
-                listener.stop();
-            }
-        }
-    }
-
-    pub fn execute(
-        &self,
-        principal: &AuthenticatedPrincipal,
-        request: OrchestrationRequest,
-    ) -> OrchestrationResponse {
-        self.service.execute(principal, request)
-    }
-
-    pub fn subscribe(
-        &self,
-        window_label: impl Into<String>,
-    ) -> Result<SubscriptionSnapshot, OrchestrationError> {
-        self.service.subscribe(window_label)
-    }
-
-    pub fn unsubscribe(&self, subscription_id: &str) -> bool {
-        self.service.unsubscribe(subscription_id)
-    }
-
-    pub fn shutdown(&self) {
-        self.service.shutdown();
-        self.stop_background_loops();
-        self.stop_listener();
-    }
-}
+pub use super::service_client::OrchestrationClient;

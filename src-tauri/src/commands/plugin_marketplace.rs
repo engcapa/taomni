@@ -156,6 +156,16 @@ pub async fn plugin_marketplace_install(
     })
     .await
     .map_err(|error| error.to_string())?;
+    if let Ok(ref rec) = result {
+        let _ = state
+            .core
+            .orchestration
+            .service()
+            .on_plugin_disable_or_upgrade(
+                &rec.manifest.slug,
+                crate::orchestration::store::now_ms(),
+            );
+    }
     super::plugin::publish_registry_change(&app, &result);
     result
 }
@@ -224,6 +234,14 @@ pub async fn plugin_marketplace_provision(
     .await
     .map_err(|error| error.to_string())??;
     if let ProvisionOutcome::Record(Some(record)) = &outcome {
+        let _ = state
+            .core
+            .orchestration
+            .service()
+            .on_plugin_disable_or_upgrade(
+                &record.manifest.slug,
+                crate::orchestration::store::now_ms(),
+            );
         super::plugin::publish_registry_change(&app, &Ok(record.clone()));
     }
     Ok(outcome)

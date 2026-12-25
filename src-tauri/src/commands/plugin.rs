@@ -73,6 +73,7 @@ pub async fn plugin_set_enabled(
         None
     };
     let registry = state.plugins.clone();
+    let orch_slug = slug.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "macos")]
         let _sockscap_disable = _sockscap_disable;
@@ -82,6 +83,13 @@ pub async fn plugin_set_enabled(
     })
     .await
     .map_err(|error| error.to_string())?;
+    if !enabled {
+        let _ = state
+            .core
+            .orchestration
+            .service()
+            .on_plugin_disable_or_upgrade(&orch_slug, crate::orchestration::store::now_ms());
+    }
     publish_registry_change(&app, &result);
     result
 }
@@ -95,6 +103,11 @@ pub fn plugin_install_staged(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<PluginRecord, String> {
+    let _ = state
+        .core
+        .orchestration
+        .service()
+        .on_plugin_disable_or_upgrade(&slug, crate::orchestration::store::now_ms());
     let result = state
         .plugins
         .install_staged(&slug, &version, &PathBuf::from(package_dir))
@@ -140,6 +153,16 @@ pub async fn plugin_install_archive(
     })
     .await
     .map_err(|error| error.to_string())?;
+    if let Ok(ref rec) = result {
+        let _ = state
+            .core
+            .orchestration
+            .service()
+            .on_plugin_disable_or_upgrade(
+                &rec.manifest.slug,
+                crate::orchestration::store::now_ms(),
+            );
+    }
     publish_registry_change(&app, &result);
     result
 }
@@ -151,6 +174,11 @@ pub async fn plugin_rollback(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<PluginRecord, String> {
+    let _ = state
+        .core
+        .orchestration
+        .service()
+        .on_plugin_disable_or_upgrade(&slug, crate::orchestration::store::now_ms());
     let registry = state.plugins.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         registry
@@ -170,6 +198,11 @@ pub async fn plugin_uninstall(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<PluginRecord, String> {
+    let _ = state
+        .core
+        .orchestration
+        .service()
+        .on_plugin_disable_or_upgrade(&slug, crate::orchestration::store::now_ms());
     let _rates = if slug == super::plugin_rates::CALCULATOR {
         Some(state.rate_updates.quiesce(true).await?)
     } else {

@@ -43,6 +43,16 @@ steps:
     value: /tmp/qa-authorized-logs
 - click: '[data-testid="fleet-settings-scan-run"]'
 - wait_for: '[data-testid="fleet-settings-scan-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-status"]'
+    contains: '2 records imported'
+- select_option:
+    selector: '[data-testid="fleet-settings-pricing-route"]'
+    value: custom
+- wait_for: '[data-testid="fleet-settings-pricing-proxy-url"]'
+- fill:
+    selector: '[data-testid="fleet-settings-pricing-proxy-url"]'
+    value: http://127.0.0.1:7890
 - select_option:
     selector: '[data-testid="fleet-settings-pricing-route"]'
     value: direct
@@ -75,7 +85,7 @@ verification:
     - 14
     - 16
   - id: R2
-    requirement: Opt-in usage directory scan and proxy/direct routing selector work inside Runtime Settings.
+    requirement: Opt-in usage directory scan reports recordsUpserted accurately and Settings/Custom/Direct proxy routing controls work inside Runtime Settings.
     ui_standard:
     - UI-DLG-04
     - UI-INP-03
@@ -84,19 +94,24 @@ verification:
     - 17
     - 19
     - 20
-    - 22
     - 23
+    - 25
+    - 26
+    - 27
     checkpoints:
     - step: 18
       expectation: Settings dialog opens with scan and route controls.
-    - step: 21
-      expectation: Directory scan reports imported file and record count.
-    - step: 25
+    - step: 22
+      expectation: Directory scan reports 2 records imported matching Rust recordsUpserted.
+    - step: 24
+      expectation: Selecting custom proxy mode reveals the feature-specific proxy URL input.
+    - step: 29
       expectation: No uncaught renderer or promise errors occurred.
     results:
     - 18
-    - 21
-    - 25
+    - 22
+    - 24
+    - 29
   visual:
   - check: Layout, contrast and clipping
     method: manual

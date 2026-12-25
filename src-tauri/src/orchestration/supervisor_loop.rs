@@ -166,10 +166,10 @@ async fn drain_stopping_workers(
 }
 
 async fn spawn_worker_pump(supervisor: Arc<OrchestrationSupervisor>, dispatch_id: String) {
-    let Some((actor, agent_id)) = supervisor.take_unpumped_worker(&dispatch_id).await else {
+    let Some((actor, agent_id, mut rx)) = supervisor.take_unpumped_worker(&dispatch_id).await
+    else {
         return;
     };
-    let mut rx = actor.subscribe();
     tokio::spawn(async move {
         // Also flush any permission that may have arrived before subscribing.
         if !actor.pending_permissions().is_empty() {

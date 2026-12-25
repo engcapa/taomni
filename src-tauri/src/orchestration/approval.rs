@@ -351,8 +351,8 @@ mod tests {
     #[test]
     fn approval_enforces_owner_preview_expiry_person_only_and_single_consume() {
         let mut store = OrchestrationStore::open_in_memory("gen-appr").unwrap();
-        let (run_id, _, _) = store
-            .create_plan(
+        let (run_id, _) = store
+            .create_run(
                 "human",
                 &super::super::contract::CreateRunParams {
                     project_id: "billing-api".into(),
@@ -362,6 +362,21 @@ mod tests {
                     policy_ref: None,
                 },
                 100,
+            )
+            .unwrap();
+        let _ = store
+            .create_task(
+                &super::super::contract::CreateTaskParams {
+                    run_id: run_id.clone(),
+                    title: "Edit callback".into(),
+                    agent_id: "Codex".into(),
+                    parent_task_id: None,
+                    depends_on: vec![],
+                    spec: json!({}),
+                    requested_scope: vec!["worktree:write".into()],
+                    branch: None,
+                },
+                110,
             )
             .unwrap();
         let claimed = store.claim_next(500).unwrap().unwrap();

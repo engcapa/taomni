@@ -1,13 +1,15 @@
 //! Extended command dispatch for P1 & P2 wire commands (§3.2 / TASK-16–23).
 
 use super::automation_rt::{PrPollSnapshot, TriggerRegistration};
-use super::checkpoints::{RestoreMode, capture_git_checkpoint};
+use super::checkpoints::{
+    RestoreMode, capture_git_checkpoint, create_multi_model_race_in_store, load_race_contestants,
+    select_race_winner,
+};
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest, PrincipalRole,
 };
 use super::db_qualification::engine_ro_policies;
 use super::dispatch_cmd::{DispatchHostContext, parse_params, req_str};
-use super::domain_p2::check_hard_forbidden_action;
 use super::executor::EphemeralSecretFilter;
 use super::github_pr::{guard_pr_action, preview_manual_pr_plan};
 use super::handoff::HandoffItem;
@@ -64,58 +66,33 @@ pub(super) fn dispatch_extended_command(
             ))
         }
         "handoff.confirm" => {
-            if let Some(handoff_id) = req.params.get("handoffId").and_then(Value::as_str) {
-                let target = req_str(&req.params, "targetThread")?;
-                let preview_hash = req_str(&req.params, "previewHash")?;
-                let run_id = req_str(&req.params, "runId")?;
-                let mode = req
-                    .params
-                    .get("deliveryMode")
-                    .and_then(Value::as_str)
-                    .unwrap_or("native");
-                let (state, seq) = store.confirm_and_deliver_handoff(
-                    principal.role,
-                    &principal.subject,
-                    handoff_id,
-                    &target,
-                    &preview_hash,
-                    mode,
-                    &run_id,
-                    now,
-                )?;
-                Ok((
-                    seq,
-                    json!({ "handoffId": handoff_id, "deliveryState": state }),
-                    None,
-                    handoff_id.to_string(),
-                ))
-            } else {
-                // Simple task-level handoff confirmation fallback for desktop UI card.
-                if principal.role != PrincipalRole::Human {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::HumanRequired,
-                        false,
-                        "orch.error.humanRequired",
-                    ));
-                }
-                let task_id = req_str(&req.params, "taskId")?;
-                let seq = store
-                    .append_event(
-                        None,
-                        &task_id,
-                        1,
-                        "handoff.confirmed",
-                        &json!({ "taskId": task_id }),
-                        now,
-                    )
-                    .map_err(|e| super::scheduler::store_msg_err(&e))?;
-                Ok((
-                    seq,
-                    json!({ "taskId": task_id, "state": "confirmed" }),
-                    None,
-                    task_id,
-                ))
-            }
+            // CR-13: Always require full prepared handoff verification (handoffId + targetThread
+            // + previewHash + runId); never allow unverified `{ taskId }` bypass!
+            let handoff_id = req_str(&req.params, "handoffId")?;
+            let target = req_str(&req.params, "targetThread")?;
+            let preview_hash = req_str(&req.params, "previewHash")?;
+            let run_id = req_str(&req.params, "runId")?;
+            let mode = req
+                .params
+                .get("deliveryMode")
+                .and_then(Value::as_str)
+                .unwrap_or("native");
+            let (state, seq) = store.confirm_and_deliver_handoff(
+                principal.role,
+                &principal.subject,
+                &handoff_id,
+                &target,
+                &preview_hash,
+                mode,
+                &run_id,
+                now,
+            )?;
+            Ok((
+                seq,
+                json!({ "handoffId": handoff_id, "deliveryState": state }),
+                None,
+                handoff_id,
+            ))
         }
         "checkpoint.capture" => {
             let repo_root = req_str(&req.params, "repoRoot")?;
@@ -316,16 +293,105 @@ pub(super) fn dispatch_extended_command(
                 ))
             }
         }
-        "domain.execute" => {
-            let action = req_str(&req.params, "action")?;
-            check_hard_forbidden_action(&action, &req.params)?;
+        "race.create" => {
+            if !matches!(
+                principal.role,
+                PrincipalRole::Human | PrincipalRole::Coordinator
+            ) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Unauthorized,
+                    false,
+                    "orch.error.roleDenied",
+                ));
+            }
+            let run_id = req_str(&req.params, "runId")?;
+            let repo_root = req_str(&req.params, "repoRoot")?;
+            let base_ref = req
+                .params
+                .get("baseRef")
+                .and_then(Value::as_str)
+                .unwrap_or("main");
+            let objective = req_str(&req.params, "objective")?;
+            let models: Vec<String> = req
+                .params
+                .get("models")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(ToOwned::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let budget_nano: u128 = req
+                .params
+                .get("perModelBudgetNano")
+                .and_then(Value::as_str)
+                .unwrap_or("1000000000")
+                .parse()
+                .map_err(|_| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidBudget",
+                    )
+                })?;
+            let wt_base = host
+                .data_dir
+                .as_ref()
+                .map(|d| d.join("race-worktrees"))
+                .unwrap_or_else(|| std::env::temp_dir().join("taomni-race-worktrees"));
+            let race = create_multi_model_race_in_store(
+                store,
+                &wt_base,
+                Path::new(&repo_root),
+                &run_id,
+                base_ref,
+                &objective,
+                &models,
+                budget_nano,
+                now,
+            )?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            let rid = race.race_id.clone();
+            Ok((
+                seq,
+                serde_json::to_value(race).unwrap_or(Value::Null),
+                None,
+                rid,
+            ))
+        }
+        "race.select" => {
+            if principal.role != PrincipalRole::Human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            let race_id = req_str(&req.params, "raceId")?;
+            let winner_task_id = req_str(&req.params, "winnerTaskId")?;
+            let contestants = load_race_contestants(store, &race_id)?;
+            let receipt = select_race_winner(store, &race_id, &winner_task_id, &contestants, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
                 seq,
-                json!({ "action": action, "policyChecked": true }),
+                serde_json::to_value(receipt).unwrap_or(Value::Null),
                 None,
-                action,
+                race_id,
             ))
+        }
+        "domain.execute" => {
+            let result =
+                super::domain_dispatch::execute_domain_command(store, principal, req, now, host)?;
+            let action = req
+                .params
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("domain")
+                .to_string();
+            let seq = store.watermark_seq().unwrap_or(0);
+            Ok((seq, result, None, action))
         }
         "domain.probe" => {
             let seq = store.watermark_seq().unwrap_or(0);

@@ -116,6 +116,7 @@ pub(crate) fn build_worker_env(
     extra_env
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn spawn_and_submit_actor(
     config: &SupervisorConfig,
     codex_binary: Option<&str>,
@@ -126,7 +127,7 @@ pub(crate) async fn spawn_and_submit_actor(
     resume_session_id: Option<String>,
     prompt: &str,
     extra_env: Vec<(String, String)>,
-) -> Result<WorkerActor, OrchestrationError> {
+) -> Result<(WorkerActor, broadcast::Receiver<AdapterEventEnvelope>), OrchestrationError> {
     let lower_agent = agent_id.to_lowercase();
     if lower_agent.contains("codex") {
         let bin = codex_binary.unwrap_or("codex").to_string();
@@ -147,6 +148,7 @@ pub(crate) async fn spawn_and_submit_actor(
             })
             .await?,
         );
+        let rx = a.subscribe();
         if let Err(e) = a
             .start_or_resume_thread(
                 resume_session_id.as_deref(),
@@ -163,7 +165,7 @@ pub(crate) async fn spawn_and_submit_actor(
             let _ = a.stop().await;
             return Err(e);
         }
-        Ok(WorkerActor::Codex(a))
+        Ok((WorkerActor::Codex(a), rx))
     } else if lower_agent.starts_with("acp") || lower_agent.contains("gemini") {
         let bin = acp_binary.unwrap_or("gemini").to_string();
         let cwd_str = cwd.to_string_lossy().into_owned();
@@ -180,6 +182,7 @@ pub(crate) async fn spawn_and_submit_actor(
             })
             .await?,
         );
+        let rx = a.subscribe();
         if let Err(e) = a
             .ensure_session(resume_session_id.as_deref(), &cwd_str)
             .await
@@ -192,7 +195,7 @@ pub(crate) async fn spawn_and_submit_actor(
         tokio::spawn(async move {
             let _ = a_bg.prompt(&prompt_bg).await;
         });
-        Ok(WorkerActor::Acp(a))
+        Ok((WorkerActor::Acp(a), rx))
     } else {
         let a = Arc::new(
             CcActor::spawn(CcLaunchPlan {
@@ -209,11 +212,12 @@ pub(crate) async fn spawn_and_submit_actor(
             })
             .await?,
         );
+        let rx = a.subscribe();
         if let Err(e) = a.submit_prompt(prompt).await {
             let _ = a.stop().await;
             return Err(e);
         }
-        Ok(WorkerActor::Claude(a))
+        Ok((WorkerActor::Claude(a), rx))
     }
 }
 

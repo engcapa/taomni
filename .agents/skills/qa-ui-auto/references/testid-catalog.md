@@ -3953,6 +3953,8 @@
 - `[data-testid="fleet-settings-scan-run"]` — interactive — F-WS-6.fleet-settings-scan-run
 - `[data-testid="fleet-settings-scan-status"]` — display — F-WS-6.fleet-settings-scan-status
 - `[data-testid="fleet-settings-pricing-route"]` — interactive — F-WS-6.fleet-settings-pricing-route
+- `[data-testid="fleet-settings-pricing-proxy-url"]` — interactive — F-WS-6.fleet-settings-pricing-proxy-url
+- `[data-testid="fleet-settings-pricing-endpoint"]` — interactive [optional] — F-WS-6.fleet-settings-pricing-endpoint
 - `[data-testid="fleet-settings-pricing-refresh"]` — interactive — F-WS-6.fleet-settings-pricing-refresh
 - `[data-testid^="fleet-task-item-"]` — interactive — F-WS-6.fleet-task-item
   ↳ `[data-testid="fleet-task-item-T-141"]` — alias

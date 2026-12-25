@@ -55,10 +55,29 @@ for (const cmd of new Set(cliCmdMatches)) {
   }
 }
 
+// CR-20: Verify EVERY wire command in schema_export.rs::COMMANDS has an explicit Rust dispatch handler
+// across dispatch_cmd.rs, dispatch_ext.rs, and service.rs (no unimplemented/ghost wire commands!).
+const dispatchSources = [
+  read("src-tauri/src/orchestration/dispatch_cmd.rs"),
+  read("src-tauri/src/orchestration/dispatch_ext.rs"),
+  read("src-tauri/src/orchestration/service.rs"),
+].join("\n");
+const implemented = new Set();
+for (const m of dispatchSources.matchAll(/(?:"([a-z]+\.[a-z_]+)"(?:\s*\|\s*"([a-z]+\.[a-z_]+)")*\s*=>|request\.command\s*==\s*"([a-z]+\.[a-z_]+)")/g)) {
+  for (const raw of m[0].matchAll(/"([a-z]+\.[a-z_]+)"/g)) {
+    implemented.add(raw[1]);
+  }
+}
+for (const cmd of schemaCommands) {
+  if (!implemented.has(cmd)) {
+    errors.push(`Wire command '${cmd}' in schema_export.rs::COMMANDS has NO Rust dispatch match arm!`);
+  }
+}
+
 if (errors.length > 0) {
   for (const err of errors) console.error(`CONTRACT DRIFT: ${err}`);
   process.exit(1);
 }
 console.log(
-  `Orchestration contract checks passed: ${schemaCommands.length} wire commands synced across schema, Rust, TS IPC, and taomni-cli.`,
+  `Orchestration contract checks passed: ${schemaCommands.length} wire commands synced & dispatched across schema, Rust, TS IPC, and taomni-cli.`,
 );

@@ -4,6 +4,42 @@ import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
+const PRICING_ROUTE_STORAGE_KEY = "taomni.fleet.pricingRoute";
+type PricingProxyMode = "settings" | "custom" | "direct";
+
+interface SavedPricingRoute {
+  proxyMode: PricingProxyMode;
+  proxyUrl: string;
+  endpointUrl: string;
+}
+
+function loadSavedPricingRoute(): SavedPricingRoute {
+  try {
+    const raw = window.localStorage.getItem(PRICING_ROUTE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SavedPricingRoute>;
+      const mode: PricingProxyMode =
+        parsed.proxyMode === "custom" || parsed.proxyMode === "direct" ? parsed.proxyMode : "settings";
+      return {
+        proxyMode: mode,
+        proxyUrl: typeof parsed.proxyUrl === "string" ? parsed.proxyUrl : "",
+        endpointUrl: typeof parsed.endpointUrl === "string" ? parsed.endpointUrl : "",
+      };
+    }
+  } catch {
+    // Ignore storage read errors in restricted environments.
+  }
+  return { proxyMode: "settings", proxyUrl: "", endpointUrl: "" };
+}
+
+function savePricingRoute(route: SavedPricingRoute): void {
+  try {
+    window.localStorage.setItem(PRICING_ROUTE_STORAGE_KEY, JSON.stringify(route));
+  } catch {
+    // Ignore storage write errors in restricted environments.
+  }
+}
+
 interface FleetSettingsModalProps {
   maxConcurrentSlots: number;
   onClose: () => void;
@@ -12,18 +48,23 @@ interface FleetSettingsModalProps {
 
 export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: FleetSettingsModalProps) {
   const t = useT();
+  const initialRoute = loadSavedPricingRoute();
   const [slotsText, setSlotsText] = useState(String(maxConcurrentSlots));
   const [saving, setSaving] = useState(false);
   const [scanDir, setScanDir] = useState("");
   const [scanStatus, setScanStatus] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [directPricing, setDirectPricing] = useState(false);
+  const [proxyMode, setProxyMode] = useState<PricingProxyMode>(initialRoute.proxyMode);
+  const [customProxyUrl, setCustomProxyUrl] = useState(initialRoute.proxyUrl);
+  const [endpointUrl, setEndpointUrl] = useState(initialRoute.endpointUrl);
+  const [refreshingPricing, setRefreshingPricing] = useState(false);
 
   const connected = useOrchestrationStore((s) => s.connected);
   const scanUsageDirectory = useOrchestrationStore((s) => s.scanUsageDirectory);
   const refreshUsagePricing = useOrchestrationStore((s) => s.refreshUsagePricing);
   const parsedSlots = Number(slotsText);
   const valid = Number.isInteger(parsedSlots) && parsedSlots >= 1 && parsedSlots <= 16;
+  const customProxyInvalid = proxyMode === "custom" && !customProxyUrl.trim();
 
   const handleSave = async () => {
     if (!valid || saving || !connected) return;
@@ -45,12 +86,27 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
         setScanStatus(
           t("orchestration.usageScanDone", {
             files: report.filesScanned,
-            records: report.recordsImported,
+            records: report.recordsUpserted,
           }),
         );
       }
     } finally {
       setScanning(false);
+    }
+  };
+
+  const handleRefreshPricing = async () => {
+    if (!connected || refreshingPricing || customProxyInvalid) return;
+    savePricingRoute({ proxyMode, proxyUrl: customProxyUrl.trim(), endpointUrl: endpointUrl.trim() });
+    setRefreshingPricing(true);
+    try {
+      await refreshUsagePricing({
+        proxyMode,
+        proxyUrl: proxyMode === "custom" ? customProxyUrl.trim() : undefined,
+        endpointUrl: endpointUrl.trim() || undefined,
+      });
+    } finally {
+      setRefreshingPricing(false);
     }
   };
 
@@ -132,21 +188,53 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
             <select
               aria-label={t("orchestration.usageProxyMode")}
               data-testid="fleet-settings-pricing-route"
-              value={directPricing ? "direct" : "settings"}
-              onChange={(e) => setDirectPricing(e.target.value === "direct")}
+              value={proxyMode}
+              onChange={(e) => {
+                const next = e.target.value as PricingProxyMode;
+                setProxyMode(next);
+                savePricingRoute({ proxyMode: next, proxyUrl: customProxyUrl, endpointUrl });
+              }}
               className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1 text-xs text-[var(--taomni-text)]"
             >
               <option value="settings">{t("orchestration.usageProxySettings")}</option>
+              <option value="custom">{t("orchestration.usageProxyCustom")}</option>
               <option value="direct">{t("orchestration.usageProxyDirect")}</option>
             </select>
             <Button
               data-testid="fleet-settings-pricing-refresh"
-              disabled={!connected}
-              onClick={() => void refreshUsagePricing({ directMode: directPricing })}
+              busy={refreshingPricing}
+              disabled={!connected || customProxyInvalid}
+              onClick={() => void handleRefreshPricing()}
             >
               {t("orchestration.usagePricingRefresh")}
             </Button>
           </div>
+          {proxyMode === "custom" && (
+            <input
+              data-testid="fleet-settings-pricing-proxy-url"
+              type="text"
+              value={customProxyUrl}
+              onChange={(e) => {
+                setCustomProxyUrl(e.target.value);
+                savePricingRoute({ proxyMode, proxyUrl: e.target.value, endpointUrl });
+              }}
+              placeholder={t("orchestration.usageProxyUrlPlaceholder")}
+              aria-label={t("orchestration.usageProxyCustom")}
+              className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
+            />
+          )}
+          <input
+            data-testid="fleet-settings-pricing-endpoint"
+            type="text"
+            value={endpointUrl}
+            onChange={(e) => {
+              setEndpointUrl(e.target.value);
+              savePricingRoute({ proxyMode, proxyUrl: customProxyUrl, endpointUrl: e.target.value });
+            }}
+            placeholder={t("orchestration.usageEndpointPlaceholder")}
+            aria-label={t("orchestration.usageEndpointPlaceholder")}
+            className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
+          />
         </div>
       </div>
     </Modal>

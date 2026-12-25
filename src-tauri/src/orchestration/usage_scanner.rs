@@ -33,12 +33,31 @@ struct CodexCumulativeCursor {
     last_output: u64,
     last_reasoning: u64,
     initialized: bool,
+    #[serde(default)]
+    line_no: usize,
 }
 
-fn sha256_prefix(bytes: &[u8]) -> String {
+fn sha256_prefix_tagged(bytes: &[u8]) -> String {
+    let slice = &bytes[..bytes.len().min(256)];
     let mut h = Sha256::new();
-    h.update(&bytes[..bytes.len().min(256)]);
-    hex::encode(h.finalize())
+    h.update(slice);
+    format!("{}:{}", slice.len(), hex::encode(h.finalize()))
+}
+
+fn prefix_matches_previous(current_prefix_bytes: &[u8], stored_tag: &str) -> bool {
+    if let Some((len_str, hex_hash)) = stored_tag.split_once(':') {
+        if let Ok(prev_len) = len_str.parse::<usize>() {
+            if current_prefix_bytes.len() < prev_len {
+                return false;
+            }
+            let mut h = Sha256::new();
+            h.update(&current_prefix_bytes[..prev_len]);
+            return hex::encode(h.finalize()) == hex_hash;
+        }
+    }
+    let mut h = Sha256::new();
+    h.update(current_prefix_bytes);
+    hex::encode(h.finalize()) == stored_tag
 }
 
 fn file_identity(path: &Path) -> Result<String, String> {
@@ -133,7 +152,7 @@ fn scan_single_jsonl(
     if !prefix_buf.is_empty() {
         let _ = file.read_exact(&mut prefix_buf);
     }
-    let current_prefix = sha256_prefix(&prefix_buf);
+    let current_prefix = sha256_prefix_tagged(&prefix_buf);
 
     let prev: Option<(i64, i64, String, Option<String>)> = store
         .conn
@@ -148,7 +167,8 @@ fn scan_single_jsonl(
 
     let (mut generation, mut offset, mut codex_cur) = match prev {
         Some((gen_n, off, pref, cum_json))
-            if (off as u64) <= file_len && (pref == current_prefix || off == 0) =>
+            if (off as u64) <= file_len
+                && (off == 0 || prefix_matches_previous(&prefix_buf, &pref)) =>
         {
             let cur = cum_json
                 .as_deref()
@@ -174,7 +194,7 @@ fn scan_single_jsonl(
     report.files_scanned += 1;
 
     let mut pos = 0usize;
-    let mut line_no = 0usize;
+    let mut line_no = codex_cur.line_no;
     while pos < remaining.len() {
         if cancel.load(Ordering::Acquire) {
             report.cancelled = true;
@@ -189,6 +209,7 @@ fn scan_single_jsonl(
         pos += rel_nl + 1;
         offset += (rel_nl + 1) as u64;
         line_no += 1;
+        codex_cur.line_no = line_no;
 
         if line_bytes.is_empty() {
             continue;
@@ -205,9 +226,17 @@ fn scan_single_jsonl(
         let parsed = if provider_hint == "claude"
             || (provider_hint == "auto" && val.get("message").is_some())
         {
-            parse_claude_jsonl_entry(&val, account_scope, &fid, now)
+            parse_claude_jsonl_entry(&val, account_scope, &fid, generation, line_no, now)
         } else {
-            parse_codex_jsonl_entry(&val, account_scope, &fid, line_no, &mut codex_cur, now)
+            parse_codex_jsonl_entry(
+                &val,
+                account_scope,
+                &fid,
+                generation,
+                line_no,
+                &mut codex_cur,
+                now,
+            )
         };
 
         for item in parsed {
@@ -253,6 +282,8 @@ fn parse_claude_jsonl_entry(
     val: &Value,
     account_scope: &str,
     file_id: &str,
+    generation: i64,
+    line_no: usize,
     fallback_ts: i64,
 ) -> Vec<CanonicalUsageInput> {
     let mut out = Vec::new();
@@ -281,7 +312,7 @@ fn parse_claude_jsonl_entry(
         format!("claude:{account_scope}:{session_id}:{msg_id}:{req_id}")
     } else {
         format!(
-            "claude:{account_scope}:{file_id}:{}",
+            "claude:{account_scope}:{file_id}:g{generation}:l{line_no}:{}",
             val.get("uuid").and_then(Value::as_str).unwrap_or("anon")
         )
     };
@@ -391,6 +422,7 @@ fn parse_codex_jsonl_entry(
     val: &Value,
     account_scope: &str,
     file_id: &str,
+    generation: i64,
     line_no: usize,
     cur: &mut CodexCumulativeCursor,
     fallback_ts: i64,
@@ -510,7 +542,7 @@ fn parse_codex_jsonl_entry(
         };
 
         return vec![CanonicalUsageInput {
-            record_key: format!("codex-cum:{account_scope}:{file_id}:{line_no}"),
+            record_key: format!("codex-cum:{account_scope}:{file_id}:g{generation}:{line_no}"),
             source_kind: "codex_jsonl".into(),
             provider_instance: "codex".into(),
             account_scope: account_scope.to_string(),
@@ -623,5 +655,141 @@ mod tests {
         assert_eq!(summary.total_reasoning, 45);
         assert_eq!(summary.total_tokens, 910 + 270 + 5 + 147);
         assert_eq!(summary.advisor_record_count, 1);
+    }
+
+    #[test]
+    fn cr17_persists_codex_line_no_across_incremental_scans_rotation_and_reconciles_provisional() {
+        let dir = tempfile::tempdir().unwrap();
+        let scan_dir = dir.path().join("inc");
+        std::fs::create_dir_all(&scan_dir).unwrap();
+        let codex_log = scan_dir.join("codex-inc.jsonl");
+        let claude_log = scan_dir.join("claude-reconcile.jsonl");
+
+        // Pass 1: 1st cumulative line.
+        std::fs::write(
+            &codex_log,
+            concat!(
+                r#"{"type":"token_count","session_id":"cx-inc","timestamp_ms":1700000001000,"info":{"total_token_usage":{"input_tokens":100,"cached_input_tokens":20,"output_tokens":10,"reasoning_output_tokens":0}}}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        let mut store = OrchestrationStore::open_in_memory("gen-cr17").unwrap();
+        let cancel = AtomicBool::new(false);
+        let p1 = scan_authorized_directory(
+            &mut store,
+            &scan_dir,
+            "acct",
+            "codex",
+            &cancel,
+            1_700_000_002_000,
+        )
+        .unwrap();
+        assert_eq!(p1.records_upserted, 1);
+
+        // Pass 2: incremental append — line_no MUST continue at 2 (not reset to 1 and overwrite line 1!).
+        let mut fh = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&codex_log)
+            .unwrap();
+        writeln!(
+            fh,
+            r#"{{"type":"token_count","session_id":"cx-inc","timestamp_ms":1700000003000,"info":{{"total_token_usage":{{"input_tokens":250,"cached_input_tokens":50,"output_tokens":30,"reasoning_output_tokens":5}}}}}}"#
+        )
+        .unwrap();
+        drop(fh);
+        let p2 = scan_authorized_directory(
+            &mut store,
+            &scan_dir,
+            "acct",
+            "codex",
+            &cancel,
+            1_700_000_004_000,
+        )
+        .unwrap();
+        assert_eq!(p2.records_upserted, 1);
+
+        // Pass 3: file truncated/rotated with different prefix -> generation increments to 2, no collision!
+        std::fs::write(
+            &codex_log,
+            concat!(
+                r#"{"type":"token_count","session_id":"cx-rot","timestamp_ms":1700000005000,"info":{"total_token_usage":{"input_tokens":50,"cached_input_tokens":0,"output_tokens":10,"reasoning_output_tokens":0}}}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        let p3 = scan_authorized_directory(
+            &mut store,
+            &scan_dir,
+            "acct",
+            "codex",
+            &cancel,
+            1_700_000_006_000,
+        )
+        .unwrap();
+        assert_eq!(p3.records_upserted, 1);
+
+        // Realtime provisional row followed by confirmed Claude JSONL for same (session, request_id)
+        // MUST reconcile into ONE confirmed row (zero double-counting!).
+        store
+            .upsert_canonical_usage(
+                &CanonicalUsageInput {
+                    record_key: "rt:s-rec:req-99".into(),
+                    source_kind: "realtime_provisional".into(),
+                    provider_instance: "claude-code".into(),
+                    account_scope: "acct".into(),
+                    model: "claude-sonnet-4".into(),
+                    session_id: "s-rec".into(),
+                    turn_id: None,
+                    request_id: Some("req-99".into()),
+                    dispatch_id: Some("d-1".into()),
+                    category: "primary".into(),
+                    non_cached_input: 100,
+                    cache_read: 10,
+                    cache_write_5m: 0,
+                    cache_write_1h: 0,
+                    output: 20,
+                    reasoning: 0,
+                    usage_quality: "provisional".into(),
+                    reported_cost_nano: None,
+                    observed_at_ms: 1_700_000_007_000,
+                    correction_reason: None,
+                },
+                1_700_000_007_000,
+            )
+            .unwrap();
+        std::fs::write(
+            &claude_log,
+            concat!(
+                r#"{"sessionId":"s-rec","requestId":"req-99","timestampMs":1700000007500,"message":{"id":"m99","model":"claude-sonnet-4","usage":{"input_tokens":120,"cache_read_input_tokens":15,"output_tokens":25}}}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        scan_authorized_directory(
+            &mut store,
+            &scan_dir,
+            "acct",
+            "auto",
+            &cancel,
+            1_700_000_008_000,
+        )
+        .unwrap();
+
+        let summary = store
+            .query_usage_summary(None, None, None, 0, 1_700_000_009_000)
+            .unwrap();
+        // Codex pass1 (80+20+10=110) + pass2 delta (120+30+20=170) + pass3 rotated (50+10=60) = 340
+        // Reconciled Claude (120+15+25=160) counted ONCE (NOT 130+160=290!)
+        assert_eq!(summary.total_tokens, 340 + 160);
+        let rt_remaining: i64 = store
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM usage_records WHERE source_kind = 'realtime_provisional'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(rt_remaining, 0);
     }
 }

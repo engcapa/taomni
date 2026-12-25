@@ -1,4 +1,5 @@
 use super::handler::CcHandler;
+use super::parameters::DelegateTaskParams;
 use super::parameters::ListSessionsParams;
 use super::parameters::OpenSessionEditorParams;
 use super::parameters::PermissionParams;
@@ -306,6 +307,92 @@ impl CcHandler {
                 .unwrap_or(false);
 
         Ok(decide_permission(&self.app, &scope, &p.tool_name, &p.tool_input, is_readonly).await)
+    }
+
+    #[tool(
+        name = "delegate_task",
+        description = "Internal-only sub-task delegation reusing orchestration parent-child depth, attenuated scope, and budget reservation (CR-16 / TASK-21c)."
+    )]
+    pub(super) async fn delegate_task(
+        &self,
+        Parameters(p): Parameters<DelegateTaskParams>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        // Requires a valid internal CC bridge Bearer token (external MCP callers rejected).
+        let scope = self.scope(&ctx)?;
+        let now = crate::orchestration::store::now_ms();
+        let principal = crate::orchestration::contract::AuthenticatedPrincipal {
+            subject: format!("internal-mcp:{}", scope.thread_id),
+            role: crate::orchestration::contract::PrincipalRole::Coordinator,
+            channel: "internal-mcp".into(),
+            device_id: None,
+            run_id: Some(p.run_id.clone()),
+            dispatch_id: None,
+            epoch: Some(self.app_state().core.orchestration.service().vault_epoch()),
+            audience: "internal-mcp".into(),
+            authenticated_at_ms: now,
+        };
+        let state = self.app_state();
+        let service = state.core.orchestration.service().clone();
+        let est_nano = p
+            .estimated_nano
+            .as_deref()
+            .and_then(|s| s.parse::<u128>().ok());
+        let input = crate::orchestration::delegate_mcp::DelegateTaskInput {
+            run_id: p.run_id,
+            parent_task_id: p.parent_task_id.clone(),
+            title: p.title,
+            agent_id: p.agent_id,
+            requested_scope: p.requested_scope.clone(),
+            spec: p.spec,
+            budget_scope_key: p.budget_scope_key,
+            estimated_nano: est_nano,
+            strict_budget: p.strict_budget,
+        };
+        let vault_epoch = service.vault_epoch();
+        let receipt = service
+            .with_store(|store| {
+                // Derive parent grant strictly from the persisted parent task's requested scope!
+                let parent_scope_raw: String = store
+                    .conn
+                    .query_row(
+                        "SELECT requested_scope_json FROM tasks WHERE id = ?1",
+                        [&input.parent_task_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|_| "parent task not found".to_string())?;
+                let parent_actions: std::collections::BTreeSet<String> =
+                    serde_json::from_str::<Vec<String>>(&parent_scope_raw)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .collect();
+                let parent_grant = crate::orchestration::policy::GrantScope {
+                    actions: parent_actions,
+                    permitted_labels: [crate::orchestration::policy::SensitivityLabel::Public]
+                        .into_iter()
+                        .collect(),
+                    permitted_destinations: ["local".into()].into_iter().collect(),
+                    worktree_root: None,
+                    expires_at_ms: now + 60_000,
+                    vault_epoch,
+                };
+                let child_grant = crate::orchestration::policy::GrantScope {
+                    actions: input.requested_scope.iter().cloned().collect(),
+                    ..parent_grant.clone()
+                };
+                crate::orchestration::delegate_mcp::handle_internal_delegate_task(
+                    store,
+                    &principal,
+                    &parent_grant,
+                    &child_grant,
+                    &input,
+                    now,
+                )
+                .map_err(|e| format!("{:?}: {}", e.code, e.message_key))
+            })
+            .map_err(|e| ErrorData::invalid_params(e, None))?;
+        let text = serde_json::to_string(&receipt).unwrap_or_else(|_| "{}".into());
+        Ok(CallToolResult::success(vec![Content::text(text)]))
     }
 }
 

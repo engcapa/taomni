@@ -82,7 +82,7 @@ fn scoped_cli_pipe_status_question_and_revocation() {
 
     let attempt = service
         .commit(|store| {
-            store.create_plan(
+            let (rid, _) = store.create_run(
                 "qa",
                 &CreateRunParams {
                     project_id: "p".into(),
@@ -90,6 +90,19 @@ fn scoped_cli_pipe_status_question_and_revocation() {
                     base_ref: "main".into(),
                     lead_agent: "Codex".into(),
                     policy_ref: None,
+                },
+                now_ms(),
+            )?;
+            store.create_task(
+                &super::contract::CreateTaskParams {
+                    run_id: rid,
+                    title: "Check files".into(),
+                    agent_id: "Codex".into(),
+                    parent_task_id: None,
+                    depends_on: vec![],
+                    spec: serde_json::json!({}),
+                    requested_scope: vec!["worktree:read".into()],
+                    branch: None,
                 },
                 now_ms(),
             )?;
@@ -178,7 +191,7 @@ fn d6_cli_negative_matrix_rejects_wrong_profile_generation_epoch_audience_and_ar
 
     let claim_a = svc_a
         .commit(|store| {
-            store.create_plan(
+            let (rid, _) = store.create_run(
                 "qa",
                 &CreateRunParams {
                     project_id: "proj-a".into(),
@@ -186,6 +199,19 @@ fn d6_cli_negative_matrix_rejects_wrong_profile_generation_epoch_audience_and_ar
                     base_ref: "main".into(),
                     lead_agent: "Claude Code".into(),
                     policy_ref: None,
+                },
+                now_ms(),
+            )?;
+            store.create_task(
+                &super::contract::CreateTaskParams {
+                    run_id: rid,
+                    title: "D6 negative matrix".into(),
+                    agent_id: "Claude Code".into(),
+                    parent_task_id: None,
+                    depends_on: vec![],
+                    spec: serde_json::json!({}),
+                    requested_scope: vec!["worktree:read".into()],
+                    branch: None,
                 },
                 now_ms(),
             )?;

@@ -7,8 +7,9 @@
 
 use super::contract::{ErrorCode, OrchestrationError, PrincipalRole};
 use super::controlled_exec::ControlledFileExecutor;
-use super::db_qualification::authorize_db_operation;
-use super::domain_gates::DatabaseQualification;
+use super::db_qualification::{
+    DbTargetIdentity, LiveQualificationEvidence, authorize_db_operation,
+};
 use super::executor::{CaptureCursor, CaptureCursorRegistry, EphemeralSecretFilter};
 use super::policy::{GrantScope, SensitivityLabel};
 use super::worktree_mgr::WorktreeManager;
@@ -173,7 +174,8 @@ pub fn execute_workspace_git_db_action(
     action: &str,
     repo_root: &Path,
     params: &Value,
-    db_qual: Option<&DatabaseQualification>,
+    db_target: Option<&DbTargetIdentity>,
+    db_evidence: Option<&LiveQualificationEvidence>,
     filter: &mut EphemeralSecretFilter,
     now_ms: i64,
 ) -> Result<Value, OrchestrationError> {
@@ -226,11 +228,11 @@ pub fn execute_workspace_git_db_action(
             } else {
                 action
             };
-            authorize_db_operation(engine, op, db_qual)?;
+            authorize_db_operation(engine, op, db_target, db_evidence)?;
             Ok(json!({
                 "engine": engine,
                 "operation": op,
-                "qualified": db_qual.is_some_and(|q| q.freeform_query_allowed)
+                "qualified": db_evidence.is_some_and(|e| e.qualification.freeform_query_allowed)
             }))
         }
         _ => Err(OrchestrationError::new(

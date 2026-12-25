@@ -94,8 +94,13 @@ export interface OrchestrationUiState {
   discardAnnotation: (annotationId: string) => void;
   markReviewViewed: (snapshotId: string, reviewedBlob: string) => Promise<boolean>;
   fetchUsageSummary: (range?: UsageRange, source?: string) => Promise<UsageSummaryReport | null>;
-  scanUsageDirectory: (directory: string, provider?: string) => Promise<{ filesScanned: number; recordsImported: number } | null>;
-  refreshUsagePricing: (opts?: { directMode?: boolean }) => Promise<boolean>;
+  scanUsageDirectory: (directory: string, provider?: string) => Promise<{ filesScanned: number; recordsUpserted: number } | null>;
+  refreshUsagePricing: (opts?: {
+    proxyMode?: "settings" | "custom" | "direct";
+    proxyUrl?: string;
+    endpointUrl?: string;
+    directMode?: boolean;
+  }) => Promise<boolean>;
 }
 
 let refreshVersion = 0;
@@ -363,11 +368,46 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   },
 
   confirmHandoff: async (taskId) => {
-    const generation = get().generation;
-    const response = await orchestrationRequest("handoff.confirm", { taskId });
+    const state = get();
+    const generation = state.generation;
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task?.handoff?.recipient || !task.handoff.fields.length) {
+      set({ error: "orch.error.handoffPreviewMissing" });
+      return;
+    }
+    // CR-13: Prepare frozen sanitized handoff preview first, then confirm with exact hash & target!
+    const prep = await orchestrationRequest<{
+      handoffId: string;
+      targetThread: string;
+      previewHash: string;
+    }>("handoff.prepare", {
+      sourceTaskId: task.id,
+      sourceRevision: Number(task.revision) || 1,
+      targetThread: task.handoff.recipient,
+      budgetBytes: 16_384,
+      items: task.handoff.fields.map((field, idx) => ({
+        itemId: `${task.id}-field-${idx}`,
+        kind: "diagnostic_field",
+        label: "internal",
+        content: `${field}: ${task.summary ?? task.title}`,
+        priority: Math.max(1, 10 - idx),
+      })),
+    });
+    if (generation !== get().generation) return;
+    if (!prep.ok || !prep.result?.handoffId || !prep.result?.previewHash) {
+      set({ error: prep.error?.messageKey ?? "orch.error.handoffPrepareFailed" });
+      return;
+    }
+    const response = await orchestrationRequest("handoff.confirm", {
+      handoffId: prep.result.handoffId,
+      targetThread: prep.result.targetThread,
+      previewHash: prep.result.previewHash,
+      runId: task.runId,
+      deliveryMode: "native",
+    });
     if (generation !== get().generation) return;
     if (!response.ok) return set({ error: response.error?.messageKey });
-    set((state) => ({ handoffConfirmedIds: [...state.handoffConfirmedIds, taskId] }));
+    set((s) => ({ handoffConfirmedIds: [...s.handoffConfirmedIds, taskId] }));
     await get().refresh();
   },
 
@@ -507,7 +547,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   scanUsageDirectory: async (directory, provider = "auto") => {
     const trimmed = directory.trim();
     if (!trimmed || !get().connected) return null;
-    const resp = await orchestrationRequest<{ filesScanned?: number; recordsImported?: number }>("usage.scan", {
+    const resp = await orchestrationRequest<{ filesScanned?: number; recordsUpserted?: number }>("usage.scan", {
       directory: trimmed,
       provider,
     });
@@ -518,15 +558,24 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     await get().fetchUsageSummary();
     return {
       filesScanned: Number(resp.result.filesScanned ?? 0),
-      recordsImported: Number(resp.result.recordsImported ?? 0),
+      recordsUpserted: Number(resp.result.recordsUpserted ?? 0),
     };
   },
 
   refreshUsagePricing: async (opts) => {
     if (!get().connected) return false;
-    const resp = await orchestrationRequest("usage.pricing_refresh", {
-      directMode: Boolean(opts?.directMode),
-    });
+    const proxyMode = opts?.proxyMode ?? (opts?.directMode ? "direct" : "settings");
+    const params: Record<string, unknown> = {
+      proxyMode,
+      directMode: proxyMode === "direct",
+    };
+    if (proxyMode === "custom" && opts?.proxyUrl?.trim()) {
+      params.proxyUrl = opts.proxyUrl.trim();
+    }
+    if (opts?.endpointUrl?.trim()) {
+      params.endpointUrl = opts.endpointUrl.trim();
+    }
+    const resp = await orchestrationRequest("usage.pricing_refresh", params);
     if (!resp.ok) {
       set({ error: resp.error?.messageKey ?? "Pricing refresh failed" });
       return false;

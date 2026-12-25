@@ -581,6 +581,150 @@ pub fn create_multi_model_race(
     })
 }
 
+/// Store-level multi-model race creation invoked directly from `race.create` wire dispatch (CR-20).
+#[allow(clippy::too_many_arguments)]
+pub fn create_multi_model_race_in_store(
+    store: &mut OrchestrationStore,
+    worktree_base: &Path,
+    repo_root: &Path,
+    run_id: &str,
+    base_ref: &str,
+    objective: &str,
+    models: &[String],
+    per_model_budget_nano: u128,
+    now: i64,
+) -> Result<CreatedRace, OrchestrationError> {
+    if models.len() < 2 {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.raceNeedsMultipleModels",
+        ));
+    }
+    std::fs::create_dir_all(worktree_base).map_err(|_| {
+        OrchestrationError::new(
+            ErrorCode::RuntimeUnavailable,
+            false,
+            "orch.error.worktreeBaseCreate",
+        )
+    })?;
+    let base_commit = WorktreeManager::run_safe_git(repo_root, &["rev-parse", base_ref])?;
+    let race_id = format!("race-{}", uuid::Uuid::new_v4().simple());
+    let mut contestants = Vec::new();
+    for (idx, model) in models.iter().enumerate() {
+        let slug = model
+            .to_ascii_lowercase()
+            .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        let branch = format!("race/{}/{}-{}", &race_id[5..11], idx + 1, slug);
+        let budget_scope_key = format!("race:{race_id}:{slug}");
+        store.set_budget_policy(&budget_scope_key, per_model_budget_nano, None, now)?;
+        let (task_id, _, _) = store.create_task(
+            &CreateTaskParams {
+                run_id: run_id.to_string(),
+                title: format!("[Race {}] {objective}", model),
+                agent_id: model.clone(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({
+                    "raceId": race_id,
+                    "modelId": model,
+                    "budgetScopeKey": budget_scope_key,
+                    "budgetLimitNano": per_model_budget_nano.to_string(),
+                    "planOnly": true
+                }),
+                requested_scope: vec!["worktree:read".into(), "worktree:write".into()],
+                branch: Some(branch.clone()),
+            },
+            now,
+        )?;
+        let wt_id = format!("wt-race-{}-{}", &race_id[5..11], idx + 1);
+        let wt_path = worktree_base.join(&wt_id);
+        let wt_str = wt_path.to_string_lossy().into_owned();
+        WorktreeManager::run_safe_git(
+            repo_root,
+            &["worktree", "add", "-b", &branch, &wt_str, &base_commit],
+        )?;
+        store
+            .conn
+            .execute(
+                "INSERT INTO worktrees
+                 (id, run_id, task_id, repo_root, worktree_path, branch, base_commit, owner_dispatch_id, setup_digest, quarantined, created_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,NULL,NULL,0,?8)",
+                params![
+                    wt_id,
+                    run_id,
+                    task_id,
+                    repo_root.to_string_lossy().as_ref(),
+                    wt_str,
+                    branch,
+                    base_commit,
+                    now
+                ],
+            )
+            .map_err(|e| store_err("insert race worktree", e))?;
+        contestants.push(RaceContestant {
+            task_id,
+            model_id: model.clone(),
+            branch,
+            worktree_path: wt_path,
+            budget_scope_key,
+            budget_limit_nano: per_model_budget_nano.to_string(),
+        });
+    }
+    let contestants_json = serde_json::to_string(&contestants).unwrap_or_else(|_| "[]".into());
+    store
+        .conn
+        .execute(
+            "INSERT INTO races (race_id, run_id, objective, winner_task_id, contestants_json, created_at, settled_at)
+             VALUES (?1, ?2, ?3, NULL, ?4, ?5, NULL)",
+            params![race_id, run_id, objective, contestants_json, now],
+        )
+        .map_err(|e| store_err("persist race", e))?;
+    let _ = store.append_event(
+        Some(run_id),
+        &race_id,
+        1,
+        "race.created",
+        &json!({ "raceId": race_id, "contestantCount": contestants.len() }),
+        now,
+    );
+    Ok(CreatedRace {
+        race_id,
+        run_id: run_id.to_string(),
+        contestants,
+    })
+}
+
+/// Load a persisted race's contestants from SQLite so `race.select` operates on durable host state.
+pub fn load_race_contestants(
+    store: &OrchestrationStore,
+    race_id: &str,
+) -> Result<Vec<RaceContestant>, OrchestrationError> {
+    let raw: Option<String> = store
+        .conn
+        .query_row(
+            "SELECT contestants_json FROM races WHERE race_id = ?1",
+            [race_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| store_err("load race", e))?;
+    let Some(json_str) = raw else {
+        return Err(OrchestrationError::new(
+            ErrorCode::NotFound,
+            false,
+            "orch.error.raceNotFound",
+        ));
+    };
+    serde_json::from_str(&json_str).map_err(|_| {
+        OrchestrationError::new(
+            ErrorCode::RuntimeUnavailable,
+            false,
+            "orch.error.raceCorrupt",
+        )
+    })
+}
+
 /// Human selects one race winner while explicitly preserving every losing dirty worktree (T5 / TASK-20b, CR-20).
 pub fn select_race_winner(
     store: &mut OrchestrationStore,

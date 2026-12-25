@@ -16248,6 +16248,13 @@ controls:
 - id: fleet-settings-pricing-route
   selector: '[data-testid="fleet-settings-pricing-route"]'
   kind: interactive
+- id: fleet-settings-pricing-proxy-url
+  selector: '[data-testid="fleet-settings-pricing-proxy-url"]'
+  kind: interactive
+- id: fleet-settings-pricing-endpoint
+  selector: '[data-testid="fleet-settings-pricing-endpoint"]'
+  kind: interactive
+  optional: true
 - id: fleet-settings-pricing-refresh
   selector: '[data-testid="fleet-settings-pricing-refresh"]'
   kind: interactive

@@ -22,6 +22,14 @@ const SAMPLE_DIFF_LINES = [
   { line: 46, kind: "ctx" as const, text: "}" },
 ];
 
+interface StubHandoff {
+  handoffId: string;
+  sourceTaskId: string;
+  targetThread: string;
+  previewHash: string;
+  delivered: boolean;
+}
+
 interface StubState {
   generation: string;
   seq: number;
@@ -30,6 +38,7 @@ interface StubState {
   tasks: OrchestrationTask[];
   approvals: OrchestrationApproval[];
   questions: OrchestrationQuestion[];
+  handoffs: StubHandoff[];
 }
 
 function createSeedState(): StubState {
@@ -181,6 +190,7 @@ function createSeedState(): StubState {
         createdAtMs: now - 180_000,
       },
     ],
+    handoffs: [],
   };
 }
 
@@ -440,16 +450,110 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         ok: true,
         requestId,
         seq: String(state.seq),
-        result: { filesScanned: 1, recordsImported: 2 },
+        result: { filesScanned: 1, recordsUpserted: 2 },
       } as unknown as T;
     }
 
     if (command === "usage.pricing_refresh") {
+      const proxyMode = String(params.proxyMode ?? (params.directMode ? "direct" : "settings"));
+      if (proxyMode === "custom" && !String(params.proxyUrl ?? "").trim()) {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "INVALID_INPUT", retryable: false, messageKey: "orch.error.missingCustomProxyUrl" },
+        } as unknown as T;
+      }
       return {
         ok: true,
         requestId,
         seq: String(state.seq),
-        result: { pricingVersion: "taomni-builtin-2026-12-25", modelCount: 4 },
+        result: {
+          pricingVersion: "taomni-builtin-2026-12-25",
+          modelCount: 4,
+          proxyMode,
+          directMode: proxyMode === "direct",
+        },
+      } as unknown as T;
+    }
+
+    if (command === "handoff.prepare") {
+      const sourceTaskId = String(params.sourceTaskId ?? "");
+      const targetThread = String(params.targetThread ?? "");
+      if (!sourceTaskId || !targetThread) {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "INVALID_INPUT", retryable: false, messageKey: "orch.error.missingField" },
+        } as unknown as T;
+      }
+      const handoffId = `ho-stub-${state.seq}`;
+      const previewHash = `sha256-stub-${sourceTaskId}-${targetThread}-${state.seq}`;
+      state.handoffs.push({ handoffId, sourceTaskId, targetThread, previewHash, delivered: false });
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: {
+          handoffId,
+          sourceTaskId,
+          sourceRevision: Number(params.sourceRevision ?? 1),
+          targetThread,
+          previewHash,
+          selectedItems: Array.isArray(params.items) ? params.items : [],
+          omittedRanges: [],
+          totalBytes: 128,
+          budgetBytes: Number(params.budgetBytes ?? 16_384),
+          deliveryState: "awaiting_confirmation",
+        },
+      } as unknown as T;
+    }
+
+    if (command === "handoff.confirm") {
+      const handoffId = String(params.handoffId ?? "");
+      const targetThread = String(params.targetThread ?? "");
+      const previewHash = String(params.previewHash ?? "");
+      const runId = String(params.runId ?? "");
+      if (!handoffId || !targetThread || !previewHash || !runId) {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "INVALID_INPUT", retryable: false, messageKey: "orch.error.missingField" },
+        } as unknown as T;
+      }
+      const entry = state.handoffs.find((h) => h.handoffId === handoffId);
+      if (!entry) {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "NOT_FOUND", retryable: false, messageKey: "orch.error.handoffNotFound" },
+        } as unknown as T;
+      }
+      if (entry.delivered) {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.handoffAlreadyDelivered" },
+        } as unknown as T;
+      }
+      if (entry.targetThread !== targetThread || entry.previewHash !== previewHash) {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "PREVIEW_STALE", retryable: false, messageKey: "orch.error.previewStale" },
+        } as unknown as T;
+      }
+      entry.delivered = true;
+      const srcTask = state.tasks.find((row) => row.id === entry.sourceTaskId);
+      if (srcTask) {
+        srcTask.state = "completed";
+        srcTask.uiKind = "done";
+        srcTask.revision = String(Number(srcTask.revision) + 1);
+      }
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { handoffId, deliveryState: "injected" },
       } as unknown as T;
     }
 
@@ -475,9 +579,6 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       task.uiKind = params.confirmed ? "done" : "work";
       task.failureReason = null;
       task.activeDispatchId = null;
-    } else if (task && (command === "handoff.confirm" || command === "handoff.deliver") && task.uiKind === "handoff") {
-      task.state = "completed";
-      task.uiKind = "done";
     } else {
       return { ok: false, requestId, error: { code: "CONFLICT", messageKey: "orch.error.unavailable" } } as T;
     }

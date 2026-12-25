@@ -37,6 +37,7 @@ struct ActiveWorker {
     claim: ClaimedDispatch,
     agent_id: String,
     actor: WorkerActor,
+    initial_rx: Option<tokio::sync::broadcast::Receiver<super::adapters::AdapterEventEnvelope>>,
     worktree: Option<ProvisionedWorktree>,
     lease_file: Option<PathBuf>,
     approval_keys: HashMap<String, PermissionKey>,
@@ -294,13 +295,14 @@ impl OrchestrationSupervisor {
         )
         .await
         {
-            Ok(actor) => {
+            Ok((actor, rx)) => {
                 self.workers.lock().await.insert(
                     claim.dispatch_id.clone(),
                     ActiveWorker {
                         claim: claim.clone(),
                         agent_id,
                         actor,
+                        initial_rx: Some(rx),
                         worktree: provisioned,
                         lease_file: Some(lease_file),
                         approval_keys: HashMap::new(),
@@ -429,7 +431,7 @@ impl OrchestrationSupervisor {
             build_worker_env(&self.service, &self.config, &claim, &agent_id, &lease_file);
         let brief = format!("TASK:{}:{}:{}", claim.task_id, claim.dispatch_id, title);
 
-        let actor = match spawn_and_submit_actor(
+        let (actor, rx) = match spawn_and_submit_actor(
             &self.config,
             self.codex_binary.as_deref(),
             self.acp_binary.as_deref(),
@@ -442,7 +444,7 @@ impl OrchestrationSupervisor {
         )
         .await
         {
-            Ok(a) => a,
+            Ok(pair) => pair,
             Err(err) => {
                 self.cleanup_failed_start(&claim, &lease_file, provisioned.as_ref(), None, &err)
                     .await;
@@ -471,6 +473,7 @@ impl OrchestrationSupervisor {
                 claim: claim.clone(),
                 agent_id,
                 actor,
+                initial_rx: Some(rx),
                 worktree: provisioned,
                 lease_file: Some(lease_file),
                 approval_keys: HashMap::new(),
@@ -527,14 +530,19 @@ impl OrchestrationSupervisor {
     pub(crate) async fn take_unpumped_worker(
         &self,
         dispatch_id: &str,
-    ) -> Option<(WorkerActor, String)> {
+    ) -> Option<(
+        WorkerActor,
+        String,
+        tokio::sync::broadcast::Receiver<super::adapters::AdapterEventEnvelope>,
+    )> {
         let mut workers = self.workers.lock().await;
         let w = workers.get_mut(dispatch_id)?;
         if w.pump_spawned {
             return None;
         }
         w.pump_spawned = true;
-        Some((w.actor.clone(), w.agent_id.clone()))
+        let rx = w.initial_rx.take().unwrap_or_else(|| w.actor.subscribe());
+        Some((w.actor.clone(), w.agent_id.clone(), rx))
     }
 
     pub(crate) async fn dispatch_id_for_approval(&self, approval_id: &str) -> Option<String> {

@@ -423,10 +423,11 @@ mod tests {
         let r1 = store.migrate_legacy_threads(&records, 2_000).unwrap();
         assert_eq!(r1.imported, 1);
         assert_eq!(r1.quarantined, 1);
-        // Re-running migration does not duplicate imported threads (AC-17).
+        // Re-running migration does not duplicate imported or quarantined threads (AC-17).
         let r2 = store.migrate_legacy_threads(&records, 2_100).unwrap();
         assert_eq!(r2.imported, 0);
-        assert_eq!(r2.skipped_duplicates, 1);
+        assert_eq!(r2.quarantined, 0);
+        assert_eq!(r2.skipped_duplicates, 2);
 
         let backup_path = dir.path().join("backup/orch.bak.db");
         store.backup_to_path(&backup_path).unwrap();

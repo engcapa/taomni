@@ -305,20 +305,44 @@ impl OrchestrationStore {
                         return Err(stale());
                     }
                 }
-                self.send_mail(
-                    subject,
-                    &SendMailParams {
-                        run_id: run.into(),
-                        mailbox_id: task_id.into(),
-                        recipients: vec![task_id.into()],
-                        message_type: "plan.review".into(),
-                        body: json!({"batchId":batch,"snapshotId":snapshot,"ids":ids}).to_string(),
-                        reply_to: None,
-                    },
-                    now,
-                )?;
                 if task_state == "completed" {
-                    let _ = self.create_followup_revision_task(task_id, &snapshot, &batch, now)?;
+                    let (followup_id, _) =
+                        self.create_followup_revision_task(task_id, &snapshot, &batch, now)?;
+                    let followup_run: String = self
+                        .conn
+                        .query_row(
+                            "SELECT run_id FROM tasks WHERE id = ?1",
+                            [&followup_id],
+                            |r| r.get(0),
+                        )
+                        .map_err(|e| store_err("lookup followup run", e))?;
+                    self.send_mail(
+                        subject,
+                        &SendMailParams {
+                            run_id: followup_run,
+                            mailbox_id: followup_id.clone(),
+                            recipients: vec![followup_id],
+                            message_type: "plan.review".into(),
+                            body: json!({"batchId":batch,"snapshotId":snapshot,"ids":ids})
+                                .to_string(),
+                            reply_to: None,
+                        },
+                        now,
+                    )?;
+                } else {
+                    self.send_mail(
+                        subject,
+                        &SendMailParams {
+                            run_id: run.into(),
+                            mailbox_id: task_id.into(),
+                            recipients: vec![task_id.into()],
+                            message_type: "plan.review".into(),
+                            body: json!({"batchId":batch,"snapshotId":snapshot,"ids":ids})
+                                .to_string(),
+                            reply_to: None,
+                        },
+                        now,
+                    )?;
                 }
             }
             "review.discard" => {

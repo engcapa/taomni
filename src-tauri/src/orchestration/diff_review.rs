@@ -393,18 +393,45 @@ impl OrchestrationStore {
             ));
         }
         let scope: Vec<String> = serde_json::from_str(&scope_json).unwrap_or_default();
+        let (run_state, project_id, base_ref, lead_agent): (String, String, String, String) = self
+            .conn
+            .query_row(
+                "SELECT state, project_id, base_ref, lead_agent FROM runs WHERE id = ?1",
+                [&run_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .map_err(|e| store_err("lookup run for followup", e))?;
+        let (target_run_id, parent_task_id) = if run_state == "active" {
+            (run_id.clone(), Some(settled_task_id.to_string()))
+        } else {
+            // Preserve the original settled Run as immutable; open a linked follow-up Run.
+            let (new_rid, _) = self.create_run(
+                "human",
+                &super::contract::CreateRunParams {
+                    project_id,
+                    base_ref,
+                    objective: format!("Revision: {title}"),
+                    lead_agent,
+                    policy_ref: None,
+                },
+                now,
+            )?;
+            (new_rid, None)
+        };
         let (followup_id, _, seq) = self.create_task(
             &CreateTaskParams {
-                run_id,
+                run_id: target_run_id,
                 title: format!("Revision: {title}"),
                 agent_id,
-                parent_task_id: Some(settled_task_id.to_string()),
+                parent_task_id,
                 depends_on: vec![],
                 spec: json!({
                     "kind": "review_revision",
+                    "originRunId": run_id,
                     "originTaskId": settled_task_id,
                     "snapshotId": snapshot_id,
-                    "batchId": batch_id
+                    "batchId": batch_id,
+                    "planOnly": true
                 }),
                 requested_scope: scope,
                 branch: Some(format!("{branch}-rev")),

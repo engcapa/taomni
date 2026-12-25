@@ -167,10 +167,50 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
       target: { value: "/tmp/authorized-claude-logs" },
     });
     fireEvent.click(screen.getByTestId("fleet-settings-scan-run"));
-    await screen.findByTestId("fleet-settings-scan-status");
+    const scanBanner = await screen.findByTestId("fleet-settings-scan-status");
+    // CR-18: must surface Rust `recordsUpserted` (2), never fall back to 0!
+    expect(scanBanner).toHaveTextContent("Scanned 1 files (2 records imported)");
     expect(requests("usage.scan")).toEqual([
       { directory: "/tmp/authorized-claude-logs", provider: "auto" },
     ]);
+
+    // CR-19: custom feature proxy mode requires proxyUrl and sends explicit route + endpoint.
+    fireEvent.change(screen.getByTestId("fleet-settings-pricing-route"), { target: { value: "custom" } });
+    expect(screen.getByTestId("fleet-settings-pricing-refresh")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("fleet-settings-pricing-proxy-url"), {
+      target: { value: "http://127.0.0.1:7890" },
+    });
+    fireEvent.change(screen.getByTestId("fleet-settings-pricing-endpoint"), {
+      target: { value: "https://pricing.example.test/v1.json" },
+    });
+    expect(screen.getByTestId("fleet-settings-pricing-refresh")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("fleet-settings-pricing-refresh"));
+    await waitFor(() =>
+      expect(requests("usage.pricing_refresh").some((p) =>
+        p.proxyMode === "custom"
+        && p.proxyUrl === "http://127.0.0.1:7890"
+        && p.endpointUrl === "https://pricing.example.test/v1.json",
+      )).toBe(true),
+    );
+  });
+
+  it("CR-13: handoff confirmation performs strict prepare -> confirm with frozen previewHash and targetThread", async () => {
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-task-item-T-145");
+    fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
+    await screen.findByTestId("fleet-handoff-approve");
+    fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
+    await screen.findByTestId("fleet-handoff-confirmed");
+    expect(requests("handoff.prepare")).toHaveLength(1);
+    const confirmCalls = requests("handoff.confirm");
+    expect(confirmCalls).toHaveLength(1);
+    expect(confirmCalls[0]).toEqual(expect.objectContaining({
+      handoffId: expect.stringMatching(/^ho-stub-/),
+      targetThread: "Codex · checkout",
+      previewHash: expect.stringMatching(/^sha256-stub-/),
+      runId: "run-checkout-2",
+      deliveryMode: "native",
+    }));
   });
 
   it("resyncs full snapshot when events.since returns RESYNC_REQUIRED", async () => {
