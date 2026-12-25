@@ -14,10 +14,14 @@ pub async fn orchestration_request(
     request: OrchestrationRequest,
 ) -> Result<OrchestrationResponse, String> {
     let principal = AuthenticatedPrincipal::desktop_human(window.label(), now_ms());
-    let response = state.core.orchestration.execute(&principal, request);
+    let service = state.core.orchestration.service().clone();
+    let response =
+        tauri::async_runtime::spawn_blocking(move || service.execute(&principal, request))
+            .await
+            .map_err(|e| e.to_string())?;
     if response.ok {
-        if let Some(ref result) = response.result {
-            let _ = window.emit("orchestration:event", result);
+        if let Some(ref seq) = response.seq {
+            let _ = window.emit("orchestration:event", seq);
         }
     }
     Ok(response)
@@ -37,10 +41,15 @@ pub async fn orchestration_subscribe(
 
 #[tauri::command]
 pub async fn orchestration_unsubscribe(
+    window: WebviewWindow,
     state: State<'_, AppState>,
     subscription_id: String,
 ) -> Result<bool, String> {
-    Ok(state.core.orchestration.unsubscribe(&subscription_id))
+    Ok(state
+        .core
+        .orchestration
+        .service()
+        .unsubscribe_window(&subscription_id, window.label()))
 }
 
 pub(super) fn handles(command: &str) -> bool {

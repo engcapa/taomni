@@ -1,0 +1,169 @@
+id: TC-AGENT-020
+title: Native Fleet creates all three tasks and keeps the selected sibling on refresh
+description: Exercise a fresh profile without preview fixtures or a remote provider. Verify the three distinct row
+  titles and coordinator.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-020
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Marigold reconciliation
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: marigold-service
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Marigold reconciliation
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 3
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: marigold-service
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- click: '[data-testid^="fleet-task-item-"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Implement changes for marigold-service
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Codex
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: ''
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"][data-selected="true"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid^="fleet-task-item-"][data-selected="true"]'
+    contains: marigold-service
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: Verify tests
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- click: '[data-testid^="fleet-task-item-"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Verify tests & diff review
+- click: '[data-testid="fleet-tab-usage"]'
+- click: '[data-testid="fleet-tab-feed"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Verify tests & diff review
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- screenshot: tc-agent-020.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The submitted plan has three separately addressable tasks.
+    ui_standard:
+    - UI-PAT-01
+    - UI-PAT-06
+    - UI-LST-06
+    actions:
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 18
+    - 20
+    checkpoints:
+    - step: 16
+      expectation: The first task matches the submitted goal.
+    - step: 17
+      expectation: Exactly three tasks were created on the fresh profile.
+    - step: 19
+      expectation: The implementation is independently searchable.
+    - step: 21
+      expectation: The detail changes to the implementation.
+    - step: 22
+      expectation: The selected agent is retained on the implementation.
+    results:
+    - 16
+    - 17
+    - 19
+    - 21
+    - 22
+  - id: R2
+    requirement: Refresh, search and page changes keep the task identity.
+    ui_standard:
+    - UI-LST-06
+    - UI-PAT-05
+    - UI-PAT-06
+    actions:
+    - 23
+    - 24
+    - 27
+    - 29
+    - 31
+    - 32
+    checkpoints:
+    - step: 25
+      expectation: Exactly one choice remains after refresh.
+    - step: 26
+      expectation: The implementation is still selected.
+    - step: 28
+      expectation: There is exactly one verification step.
+    - step: 30
+      expectation: The verification detail is independently addressable.
+    - step: 33
+      expectation: Page changes retain the selected task.
+    - step: 34
+      expectation: Search remains in force after returning from Usage.
+    - step: 36
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 25
+    - 26
+    - 28
+    - 30
+    - 33
+    - 34
+    - 36
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Native runtime boundary
+    method: automated
+    reason: Only a native snapshot can verify the Rust projection of the planned rows.
+ui_standard:
+- UI-LST-06
+- UI-PAT-01
+- UI-PAT-05
+- UI-PAT-06

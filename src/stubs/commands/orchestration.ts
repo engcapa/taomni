@@ -12,6 +12,16 @@ import type {
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
 
+const SAMPLE_DIFF_LINES = [
+  { line: 40, kind: "ctx" as const, text: "export async function handleCallback(event: PaymentEvent) {" },
+  { line: 41, kind: "ctx" as const, text: "  const merchantId = event.merchantId;" },
+  { line: 42, kind: "del" as const, text: "  const key = event.id;" },
+  { line: 43, kind: "add" as const, text: "  const key = `${merchantId}:${event.provider}:${event.id}`;" },
+  { line: 44, kind: "add" as const, text: "  if (await ledger.hasCommitted(key)) return { duplicate: true };" },
+  { line: 45, kind: "ctx" as const, text: "  return ledger.writeIdempotent(key, event.amountCents);" },
+  { line: 46, kind: "ctx" as const, text: "}" },
+];
+
 interface StubState {
   generation: string;
   seq: number;
@@ -53,6 +63,7 @@ function createSeedState(): StubState {
     tasks: [
       {
         id: "T-141",
+        requestedScope: ["worktree:read", "worktree:write"],
         runId: "run-billing-1",
         title: "Fix duplicate payment callback ledger write",
         agentId: "Claude Code",
@@ -101,6 +112,7 @@ function createSeedState(): StubState {
       },
       {
         id: "T-145",
+        handoff: { recipient: "Codex · checkout", fields: ["operation", "durationBucket", "errorCategory"] },
         runId: "run-checkout-2",
         title: "Verify sanitized diagnostic handoff summary",
         agentId: "Local Analyzer",
@@ -117,6 +129,7 @@ function createSeedState(): StubState {
       },
       {
         id: "T-146",
+        usage: { input: 27300, cached: 12000, cacheWrite: 3800, output: 4800, nanoUsd: "640000000", observedAtMs: now },
         runId: "run-checkout-2",
         title: "Reconcile external release outcome",
         agentId: "Claude Code",
@@ -149,7 +162,8 @@ function createSeedState(): StubState {
         preview: {
           target: "src/payments/callback.ts",
           branch: "task/fix-callback",
-          summary: "+4 -1 lines (idempotency guard)",
+          summary: "+2 −1 · idempotency guard",
+          scope: "file.edit.once",
         },
         previewHash: "stub-hash-141-v1",
         createdAtMs: now - 60_000,
@@ -184,9 +198,11 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       generation: state.generation,
       watermarkSeq: String(state.seq),
       runs: state.runs.slice(),
-      tasks: state.tasks.slice(),
-      approvals: state.approvals.slice(),
-      questions: state.questions.slice(),
+      tasks: state.tasks.map((task) => ({
+        ...task, slotHeld: task.state === "running", review: task.review ?? { id: task.id, path: "src/payments/callback.ts", lines: SAMPLE_DIFF_LINES },
+      })),
+      approvals: structuredClone(state.approvals),
+      questions: structuredClone(state.questions),
       settings: {
         maxConcurrentSlots: state.maxConcurrentSlots,
         activeSlots,
@@ -232,7 +248,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     }
 
     if (command === "task.create") {
-      const taskId = `T-${140 + state.tasks.length + 1}`;
+      const taskId = `T-${1 + Math.max(140, ...state.tasks.map((task) => Number(task.id.slice(2))))}`;
       const deps = Array.isArray(params.dependsOn) ? params.dependsOn : [];
       const task: OrchestrationTask = {
         id: taskId,
@@ -240,6 +256,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         title: String(params.title ?? "Untitled task"),
         agentId: String(params.agentId ?? "Claude Code"),
         branch: String(params.branch ?? `task/${taskId.toLowerCase()}`),
+        dependsOn: deps.map(String),
+        requestedScope: ["worktree:read"],
         state: deps.length > 0 ? "pending" : "ready",
         attemptCount: 0,
         retryFailureStreak: 0,
@@ -248,7 +266,15 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         updatedAtMs: now,
         uiKind: deps.length > 0 ? "dependency" : "work",
       };
-      state.tasks.unshift(task);
+      const document = JSON.stringify({
+        agent: task.agentId, branch: task.branch, run: task.runId, task: task.id, title: task.title,
+      }, null, 2);
+      task.review = {
+        id: `plan-${task.id}`, path: "plan.json",
+        lines: document.split("\n").map((text, index) => ({ line: index + 1, text, kind: "ctx" })),
+      };
+      const end = state.tasks.map((row) => row.runId).lastIndexOf(task.runId);
+      state.tasks.splice(end + 1, 0, task);
       const resp: OrchestrationResponse = {
         ok: true,
         requestId,
@@ -273,7 +299,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       item.decision = decision;
       const task = state.tasks.find((t) => t.id === item.taskId);
       if (task) {
-        task.uiKind = decision === "allow" ? "work" : "unknown";
+        task.uiKind = "work";
         task.state = decision === "allow" ? "running" : "failed";
       }
       return {
@@ -316,12 +342,27 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       } as unknown as T;
     }
 
-    return {
-      ok: true,
-      requestId,
-      seq: String(state.seq),
-      result: {},
-    } as unknown as T;
+    const task = state.tasks.find((row) => row.id === params.taskId);
+    if (task && command === "worker.stop" && ["running", "waiting_input"].includes(task.state)) {
+      task.state = "cancelled";
+      task.uiKind = "done";
+      task.activeDispatchId = null;
+    } else if (task && command === "worker.retry" && ["failed", "cancelled"].includes(task.state) && !task.failureReason) {
+      task.state = "ready";
+      task.uiKind = "work";
+    } else if (task && command === "effect.reconcile" && task.failureReason === "EFFECT_UNKNOWN") {
+      task.state = params.confirmed ? "completed" : "failed";
+      task.uiKind = params.confirmed ? "done" : "work";
+      task.failureReason = null;
+      task.activeDispatchId = null;
+    } else if (task && command === "handoff.deliver" && task.uiKind === "handoff") {
+      task.state = "completed";
+      task.uiKind = "done";
+    } else {
+      return { ok: false, requestId, error: { code: "CONFLICT", messageKey: "orch.error.unavailable" } } as T;
+    }
+    task.revision = String(Number(task.revision) + 1);
+    return { ok: true, requestId, seq: String(state.seq), result: { state: task.state } } as T;
   }
   throw new Error(`Unhandled orchestration stub command: ${cmd}`);
 }

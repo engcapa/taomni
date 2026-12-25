@@ -1,0 +1,173 @@
+id: TC-AGENT-023
+title: Linux built-in inspection checks a real isolated Git worktree for each planned task
+description: Use the native Git fixture and pinned HEAD. Validate completion, slot release and absence of duplicate
+  starts.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+- git_diff_repo
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-023
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Validate isolated checkout
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: ${fixture.git_diff_repo}
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: HEAD
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Taomni Built-in
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: Verify the isolated checkout
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Validate isolated checkout
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 3
+- assert_visible: '[data-testid="fleet-local-inspect"]'
+- assert_visible: '[data-testid="fleet-pinned-commit"]'
+- click: '[data-testid="fleet-local-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Git · analyze ·
+- assert_not_visible: '[data-testid="fleet-local-inspect"]'
+- click: '[data-testid="fleet-filter-done"]'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 3
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: 0 / 3
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: Verify checkout integrity
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- click: '[data-testid^="fleet-task-item-"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Git · verify ·
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Git · verify ·
+- assert_visible: '[data-testid="fleet-pinned-commit"]'
+- assert_text:
+    selector: '[data-testid="fleet-dependencies"]'
+    contains: Compare index with pinned commit
+- screenshot: tc-agent-023.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choosing the built-in inspector exposes three local checks.
+    ui_standard:
+    - UI-PAT-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 6
+    - 8
+    - 9
+    - 10
+    - 11
+    - 13
+    checkpoints:
+    - step: 12
+      expectation: Preview describes the built-in check.
+    - step: 15
+      expectation: The requested tree check is selected.
+    - step: 16
+      expectation: The run has one task per phase.
+    - step: 17
+      expectation: Execution is a separate, explicit action.
+    - step: 18
+      expectation: The immutable base commit is shown before the user starts any checkout.
+    results:
+    - 12
+    - 15
+    - 16
+    - 17
+    - 18
+  - id: R2
+    requirement: The worker executes all phases, persists evidence and cannot be launched again.
+    ui_standard:
+    - UI-PAT-09
+    - UI-LST-06
+    actions:
+    - 19
+    - 22
+    - 25
+    - 27
+    - 29
+    checkpoints:
+    - step: 20
+      expectation: The first check returns commit evidence.
+    - step: 21
+      expectation: A completed plan cannot launch twice.
+    - step: 23
+      expectation: All three checks settled.
+    - step: 24
+      expectation: The inspector released every slot.
+    - step: 26
+      expectation: Exactly one verification task is present.
+    - step: 28
+      expectation: The final verification returned a commit reference.
+    - step: 30
+      expectation: The completed result survives native refresh.
+    - step: 31
+      expectation: The pinned commit is visible on the selected task.
+    - step: 32
+      expectation: The verification task lists the correct prerequisite.
+    - step: 34
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 20
+    - 21
+    - 23
+    - 24
+    - 26
+    - 28
+    - 30
+    - 31
+    - 32
+    - 34
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Native runtime boundary
+    method: automated
+    reason: Exercises disk, Git subprocesses and persisted tasks in the Linux QA app.
+native_platforms:
+- Linux
+ui_standard:
+- UI-LST-06
+- UI-PAT-01
+- UI-PAT-06
+- UI-PAT-09
+- UI-SEL-01

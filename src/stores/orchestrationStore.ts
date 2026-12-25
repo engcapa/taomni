@@ -13,12 +13,13 @@ import {
   type OrchestrationTask,
 } from "../lib/orchestration/ipc";
 
-export type FeedFilter = "all" | "action" | "running" | "done";
+export type FeedFilter = "all" | "action" | "running" | "blocked" | "done";
 export type FleetPage = "feed" | "usage";
 
 export interface DiffAnnotation {
   id: string;
   taskId: string;
+  snapshotId?: string;
   filePath: string;
   startLine: number;
   endLine: number;
@@ -27,6 +28,10 @@ export interface DiffAnnotation {
 }
 
 export interface OrchestrationUiState {
+  syncedAt: number | null;
+  capabilities: string[];
+  windowLabel: string;
+  drafts: Record<string, { text: string; start: number; end: number }>;
   loading: boolean;
   connected: boolean;
   error: string | null;
@@ -39,6 +44,7 @@ export interface OrchestrationUiState {
   questions: OrchestrationQuestion[];
   maxConcurrentSlots: number;
   activeSlots: number;
+  compactDetail: boolean;
   selectedTaskId: string | null;
   filter: FeedFilter;
   page: FleetPage;
@@ -71,14 +77,37 @@ export interface OrchestrationUiState {
   stopTask: (taskId: string) => Promise<void>;
   retryTask: (taskId: string) => Promise<void>;
   updateMaxSlots: (slots: number) => Promise<boolean>;
-  addDiffAnnotation: (taskId: string, filePath: string, startLine: number, endLine: number, body: string) => void;
+  addDiffAnnotation: (taskId: string, filePath: string, startLine: number, endLine: number, body: string) => boolean | Promise<boolean>;
   sendDraftAnnotations: (taskId: string) => void;
   resolveAnnotation: (annotationId: string) => void;
+  discardAnnotation: (annotationId: string) => void;
 }
 
+let refreshVersion = 0;
+async function saveReview(command: string, params: Record<string, unknown>): Promise<boolean> {
+  const store = useOrchestrationStore.getState();
+  if (!store.connected) return false;
+  const result = await orchestrationRequest(command, params);
+  if (store.generation !== useOrchestrationStore.getState().generation) return false;
+  if (!result.ok) {
+    useOrchestrationStore.setState({ error: result.error?.messageKey ?? "Review failed" });
+    return false;
+  }
+  await store.refresh();
+  return true;
+}
+
+const release = async (id: string | null) => {
+  if (id) await orchestrationUnsubscribe(id).catch(() => false);
+};
+
 export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => ({
+  syncedAt: null,
+  capabilities: [],
+  windowLabel: "main",
+  drafts: {},
   loading: false,
-  connected: true,
+  connected: false,
   error: null,
   subscriptionId: null,
   generation: "",
@@ -89,6 +118,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   questions: [],
   maxConcurrentSlots: 3,
   activeSlots: 0,
+  compactDetail: false,
   selectedTaskId: null,
   filter: "all",
   page: "feed",
@@ -99,18 +129,25 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   handoffConfirmedIds: [],
   reconciledTaskIds: [],
 
-  init: async () => {
-    if (get().subscriptionId) {
-      await get().refresh();
-      return;
-    }
-    await get().refresh();
-  },
+  init: () => get().refresh(),
 
   refresh: async () => {
+    const version = ++refreshVersion;
     set({ loading: true, error: null });
     try {
       const snap = await orchestrationSubscribe();
+      const previous = get();
+      const changed = !!previous.generation && previous.generation !== snap.generation;
+      if (version !== refreshVersion || (!changed && BigInt(snap.watermarkSeq) < BigInt(previous.watermarkSeq))) {
+        if (version === refreshVersion) set({ loading: false, connected: false, error: "orch.error.resyncRequired" });
+        if (snap.subscriptionId !== previous.subscriptionId) await release(snap.subscriptionId);
+        return;
+      }
+      if (changed) set({
+        annotations: [], drafts: {}, handoffConfirmedIds: [], reconciledTaskIds: [], compactDetail: false,
+        selectedTaskId: null, newRunOpen: false, settingsOpen: false, searchQuery: "", page: "feed", filter: "all",
+      });
+      if (previous.subscriptionId !== snap.subscriptionId) void release(previous.subscriptionId);
       const prevSelected = get().selectedTaskId;
       const nextSelected =
         prevSelected && snap.tasks.some((t) => t.id === prevSelected)
@@ -119,11 +156,20 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       set({
         loading: false,
         connected: true,
+        syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
+        capabilities: snap.capabilities ?? [],
+        windowLabel: snap.windowLabel ?? "main",
+        annotations: snap.annotations ?? get().annotations,
         generation: snap.generation,
         watermarkSeq: snap.watermarkSeq,
         runs: snap.runs,
-        tasks: snap.tasks,
+        tasks: snap.tasks.map((task) => {
+          const open = snap.approvals.some((a) => a.taskId === task.id && a.dispatchId === task.activeDispatchId && a.state === "open");
+          const ask = snap.questions.some((q) => q.dispatchId === task.activeDispatchId && q.status === "open");
+          return { ...task, uiKind: open ? "approve" : ask ? "ask" :
+            task.operationId || task.failureReason === "EFFECT_UNKNOWN" ? "unknown" : task.uiKind };
+        }),
         approvals: snap.approvals,
         questions: snap.questions,
         maxConcurrentSlots: snap.settings.maxConcurrentSlots,
@@ -131,6 +177,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         selectedTaskId: nextSelected,
       });
     } catch (err) {
+      if (version !== refreshVersion) return;
       set({
         loading: false,
         connected: false,
@@ -140,18 +187,13 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   },
 
   dispose: async () => {
+    ++refreshVersion;
     const subId = get().subscriptionId;
-    if (subId) {
-      try {
-        await orchestrationUnsubscribe(subId);
-      } catch {
-        // Ignore teardown errors.
-      }
-      set({ subscriptionId: null });
-    }
+    set({ subscriptionId: null, loading: false });
+    await release(subId);
   },
 
-  selectTask: (taskId) => set({ selectedTaskId: taskId, page: "feed" }),
+  selectTask: (taskId) => set({ selectedTaskId: taskId, page: "feed", compactDetail: !!taskId }),
   setFilter: (filter) => set({ filter }),
   setPage: (page) => set({ page }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
@@ -160,18 +202,27 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
 
   createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent }) => {
     const trimmed = objective.trim();
-    if (!trimmed) return false;
-    const runResp = await orchestrationRequest<{ runId: string }>("run.create", {
+    if (!trimmed || !get().connected || !get().subscriptionId) return false;
+    const generation = get().generation;
+    const atomic = get().capabilities.includes("run.plan");
+    const runResp = await orchestrationRequest<{ runId: string; taskId?: string }>(atomic ? "run.plan" : "run.create", {
       projectId: projectId.trim() || "workspace",
       baseRef: baseRef.trim() || "main",
       objective: trimmed,
       leadAgent: leadAgent.trim() || "Claude Code",
     });
+    if (generation !== get().generation) return false;
     if (!runResp.ok || !runResp.result?.runId) {
       set({ error: runResp.error?.messageKey ?? "Failed to create run" });
       return false;
     }
     const runId = runResp.result.runId;
+    if (atomic) {
+      await get().refresh();
+      if (generation !== get().generation) return false;
+      set({ compactDetail: true, selectedTaskId: runResp.result.taskId ?? null, page: "feed", filter: "all", searchQuery: "", newRunOpen: false });
+      return true;
+    }
     const t1 = await orchestrationRequest<{ taskId: string }>("task.create", {
       runId,
       title: `Analyze & scope: ${trimmed.slice(0, 48)}`,
@@ -180,27 +231,39 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       spec: { phase: "analyze" },
       requestedScope: ["worktree:read"],
     });
-    const firstId = t1.result?.taskId;
+    if (!t1.ok || !t1.result?.taskId) {
+      set({ error: t1.error?.messageKey ?? "Failed to create task" });
+      return false;
+    }
+    const firstId = t1.result.taskId;
     const t2 = await orchestrationRequest<{ taskId: string }>("task.create", {
       runId,
       title: `Implement changes for ${projectId || "workspace"}`,
       agentId: leadAgent,
-      dependsOn: firstId ? [firstId] : [],
+      dependsOn: [firstId],
       spec: { phase: "implement" },
-      requestedScope: ["worktree:read", "worktree:write"],
+      requestedScope: ["worktree:read"],
     });
-    const secondId = t2.result?.taskId;
-    await orchestrationRequest("task.create", {
+    if (!t2.ok || !t2.result?.taskId) {
+      set({ error: t2.error?.messageKey ?? "Failed to create task" });
+      return false;
+    }
+    const secondId = t2.result.taskId;
+    const t3 = await orchestrationRequest<{ taskId: string }>("task.create", {
       runId,
       title: "Verify tests & diff review",
       agentId: "Codex",
-      dependsOn: secondId ? [secondId] : [],
+      dependsOn: [secondId],
       spec: { phase: "verify" },
       requestedScope: ["worktree:read"],
     });
-    set({ newRunOpen: false });
+    if (!t3.ok || !t3.result?.taskId) {
+      set({ error: t3.error?.messageKey ?? "Failed to create task" });
+      return false;
+    }
+    set({ newRunOpen: false, filter: "all", searchQuery: "" });
     await get().refresh();
-    if (firstId) set({ selectedTaskId: firstId, page: "feed" });
+    if (firstId) set({ compactDetail: true, selectedTaskId: firstId, page: "feed" });
     return true;
   },
 
@@ -237,53 +300,57 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return true;
   },
 
-  confirmHandoff: (taskId) => {
-    set((state) => ({
-      handoffConfirmedIds: state.handoffConfirmedIds.includes(taskId)
-        ? state.handoffConfirmedIds
-        : [...state.handoffConfirmedIds, taskId],
-      tasks: state.tasks.map((t) =>
-        t.id === taskId ? { ...t, state: "completed", uiKind: "done" } : t,
-      ),
-    }));
+  confirmHandoff: async (taskId) => {
+    const generation = get().generation;
+    const response = await orchestrationRequest("handoff.deliver", { taskId });
+    if (generation !== get().generation) return;
+    if (!response.ok) return set({ error: response.error?.messageKey });
+    set((state) => ({ handoffConfirmedIds: [...state.handoffConfirmedIds, taskId] }));
+    await get().refresh();
   },
 
   reconcileUnknownEffect: async (taskId, confirmed) => {
-    set((state) => ({
-      reconciledTaskIds: state.reconciledTaskIds.includes(taskId)
-        ? state.reconciledTaskIds
-        : [...state.reconciledTaskIds, taskId],
-      tasks: state.tasks.map((t) =>
-        t.id === taskId
-          ? { ...t, state: confirmed ? "completed" : "failed", uiKind: confirmed ? "done" : "unknown" }
-          : t,
-      ),
-    }));
+    const operationId = get().tasks.find((t) => t.id === taskId)?.operationId;
+    const generation = get().generation;
+    const response = await orchestrationRequest("effect.reconcile", { taskId, operationId, confirmed });
+    if (generation !== get().generation) return;
+    if (!response.ok) return set({ error: response.error?.messageKey });
+    set((state) => ({ reconciledTaskIds: [...state.reconciledTaskIds, taskId] }));
+    await get().refresh();
   },
 
   stopTask: async (taskId) => {
-    await orchestrationRequest("worker.stop", { taskId });
+    const response = await orchestrationRequest("worker.stop", { taskId });
+    if (!response.ok) return set({ error: response.error?.messageKey });
     await get().refresh();
   },
 
   retryTask: async (taskId) => {
-    await orchestrationRequest("worker.retry", { taskId });
+    const response = await orchestrationRequest("worker.retry", { taskId });
+    if (!response.ok) return set({ error: response.error?.messageKey });
     await get().refresh();
   },
 
   updateMaxSlots: async (slots) => {
-    const clamped = Math.max(1, Math.min(16, Math.round(slots)));
-    const resp = await orchestrationRequest("settings.update", { maxConcurrentSlots: clamped });
-    if (!resp.ok) return false;
-    set({ maxConcurrentSlots: clamped, settingsOpen: false });
+    const generation = get().generation;
+    if (!get().connected || !Number.isInteger(slots) || slots < 1 || slots > 16) return false;
+    const resp = await orchestrationRequest("settings.update", { maxConcurrentSlots: slots });
+    if (generation !== get().generation) return false;
+    if (!resp.ok || !Number.isInteger(resp.result?.maxConcurrentSlots)) {
+      set({ error: resp.error?.messageKey ?? "Settings update failed" });
+      return false;
+    }
+    set({ maxConcurrentSlots: Number(resp.result?.maxConcurrentSlots), settingsOpen: false });
     return true;
   },
 
   addDiffAnnotation: (taskId, filePath, startLine, endLine, body) => {
     const trimmed = body.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
+    const snapshotId = get().tasks.find((task) => task.id === taskId)?.review?.id;
     const ann: DiffAnnotation = {
-      id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: crypto.randomUUID(),
+      snapshotId,
       taskId,
       filePath,
       startLine: Math.min(startLine, endLine),
@@ -291,10 +358,21 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       body: trimmed,
       status: "draft",
     };
+    if (get().capabilities.includes("plan-review")) {
+      const { id, startLine, endLine, body } = ann;
+      return saveReview("review.annotate", { id, taskId, snapshotId, startLine, endLine, body });
+    }
     set((state) => ({ annotations: [...state.annotations, ann] }));
+    return true;
   },
 
   sendDraftAnnotations: (taskId) => {
+    if (get().capabilities.includes("plan-review")) {
+      const snapshotId = get().tasks.find((task) => task.id === taskId)?.review?.id;
+      const ids = get().annotations.filter((a) => a.taskId === taskId && a.snapshotId === snapshotId && a.status === "draft").map((a) => a.id);
+      void saveReview("review.send", { taskId, snapshotId, ids });
+      return;
+    }
     set((state) => ({
       annotations: state.annotations.map((a) =>
         a.taskId === taskId && a.status === "draft" ? { ...a, status: "sent" } : a,
@@ -302,7 +380,22 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     }));
   },
 
+  discardAnnotation: (annotationId) => {
+    const note = get().annotations.find((a) => a.id === annotationId && a.status === "draft");
+    if (!note || !get().connected) return;
+    if (get().capabilities.includes("plan-review")) {
+      void saveReview("review.discard", { id: note.id, taskId: note.taskId, snapshotId: note.snapshotId });
+    } else {
+      set((state) => ({ annotations: state.annotations.filter((a) => a.id !== annotationId) }));
+    }
+  },
+
   resolveAnnotation: (annotationId) => {
+    if (get().capabilities.includes("plan-review")) {
+      const note = get().annotations.find((a) => a.id === annotationId);
+      if (note) void saveReview("review.resolve", { id: note.id, taskId: note.taskId, snapshotId: note.snapshotId });
+      return;
+    }
     set((state) => ({
       annotations: state.annotations.map((a) =>
         a.id === annotationId ? { ...a, status: "resolved" } : a,

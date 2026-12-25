@@ -41,11 +41,40 @@ impl OrchestrationStore {
         let conn = Connection::open(path)
             .map_err(|e| format!("failed to open orchestration store: {e}"))?;
         schema::initialize_connection(&conn)?;
-        Ok(Self {
+        let slots: i64 = conn.query_row(
+            "SELECT COALESCE((SELECT CAST(value_json AS INTEGER) FROM settings WHERE key='max_concurrent_slots'),3)", [], |row| row.get(0)
+        ).map_err(|e| e.to_string())?;
+        if !(1..=16).contains(&slots) {
+            return Err("invalid orchestration slot setting".into());
+        }
+        let mut store = Self {
             conn,
             generation: generation.into(),
-            max_concurrent_slots: 3,
-        })
+            max_concurrent_slots: slots as usize,
+        };
+        store
+            .atomic(|store| {
+                let now = now_ms();
+                store.recover_unsettled_effects(now)?;
+                // No surviving process identity can be proved by this writer. Keep
+                // its slot reserved and revoke the old authorization before serving.
+                let orphaned = store
+                    .conn
+                    .prepare(
+                        "SELECT id FROM dispatches WHERE state IN ('starting','active','stopping')",
+                    )
+                    .and_then(|mut stmt| {
+                        stmt.query_map([], |row| row.get::<_, String>(0))?
+                            .collect::<rusqlite::Result<Vec<_>>>()
+                    })
+                    .map_err(|e| super::scheduler::store_err("recover orphaned dispatches", e))?;
+                for id in orphaned {
+                    store.abandon_dispatch(&id, now)?;
+                }
+                Ok(())
+            })
+            .map_err(|e| e.message_key)?;
+        Ok(store)
     }
 
     pub fn open_in_memory(generation: impl Into<String>) -> Result<Self, String> {
@@ -67,15 +96,21 @@ impl OrchestrationStore {
         self.max_concurrent_slots
     }
 
+    #[cfg(test)]
     pub fn set_max_concurrent_slots(&mut self, slots: usize) -> usize {
+        self.save_max_concurrent_slots(slots)
+            .expect("initialize slot limit")
+    }
+
+    pub fn save_max_concurrent_slots(&mut self, slots: usize) -> rusqlite::Result<usize> {
         let clamped = slots.clamp(1, 16);
-        self.max_concurrent_slots = clamped;
-        let _ = self.conn.execute(
+        self.conn.execute(
             "INSERT INTO settings(key, value_json, updated_at) VALUES('max_concurrent_slots', ?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
             params![json!(clamped).to_string(), now_ms()],
-        );
-        clamped
+        )?;
+        self.max_concurrent_slots = clamped;
+        Ok(clamped)
     }
 
     pub fn append_event(

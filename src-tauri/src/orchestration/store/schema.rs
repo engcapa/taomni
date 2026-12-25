@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 1;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 2;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (
@@ -367,10 +367,21 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
     if version < 1 {
         conn.execute_batch(SCHEMA_V1)
             .map_err(|e| format!("orchestration schema v1 migration failed: {e}"))?;
-        conn.execute_batch(&format!(
-            "PRAGMA user_version = {ORCHESTRATION_SCHEMA_VERSION};"
-        ))
-        .map_err(|e| format!("failed to set user_version: {e}"))?;
+    }
+    if version < 2 {
+        // Older plans lack a verified baseline. Do not infer it from the current HEAD.
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS inspection_pins (
+                run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+                repo_root TEXT NOT NULL,
+                base_commit TEXT NOT NULL
+            );",
+        )
+        .map_err(|e| format!("orchestration schema v2 migration failed: {e}"))?;
+        tx.pragma_update(None, "user_version", ORCHESTRATION_SCHEMA_VERSION)
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
     }
     Ok(())
 }

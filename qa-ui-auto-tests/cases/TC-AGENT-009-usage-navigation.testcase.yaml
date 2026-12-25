@@ -1,0 +1,207 @@
+id: TC-AGENT-009
+title: Fleet keyboard tab navigation retains the task, filter and search context
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-009
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-filter-action"]'
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: retry-window
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    name: data-selected
+    equals: 'true'
+- click: '[data-testid="fleet-tab-feed"]'
+- press: ArrowRight
+- assert_focus_on: '[data-testid="fleet-tab-usage"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-tab-usage"]'
+    name: aria-selected
+    equals: 'true'
+- assert_visible: '[data-testid="fleet-usage-view"]'
+- assert_not_visible: '[data-testid="fleet-feed-list"]'
+- assert_visible: '[data-testid="usage-input-tokens"]'
+- assert_visible: '[data-testid="usage-cached-tokens"]'
+- assert_visible: '[data-testid="usage-cache-write"]'
+- assert_visible: '[data-testid="usage-output-tokens"]'
+- assert_visible: '[data-testid="usage-total-usd"]'
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"] tbody'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"] tbody'
+    contains: Codex
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"] tbody'
+    contains: ACP · Gemini
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"] tbody'
+    contains: Local Analyzer
+- assert_count:
+    selector: '[data-testid="usage-week"] li'
+    equal: 7
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: 47,900
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: $0.6400
+- screenshot: tc-agent-009-week.png
+- press: ArrowLeft
+- assert_focus_on: '[data-testid="fleet-tab-feed"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-filter-action"]'
+    name: aria-selected
+    equals: 'true'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-142
+- assert_visible: '[data-testid="fleet-question-card"]'
+- click: '[data-testid="fleet-feed-list"] button[aria-label="Clear search"]'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+- screenshot: tc-agent-009.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The usage table covers the whole seeded workspace.
+    ui_standard:
+    - UI-TAB-02
+    - UI-PAT-06
+    actions:
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    checkpoints:
+    - step: 13
+      expectation: The retry task is selected.
+    - step: 16
+      expectation: Usage tab owns focus after keyboard navigation.
+    - step: 17
+      expectation: Usage is selected.
+    - step: 18
+      expectation: The usage view replaces the feed.
+    - step: 19
+      expectation: No second active feed remains.
+    - step: 20
+      expectation: The usage-input-tokens metric is available.
+    - step: 21
+      expectation: The usage-cached-tokens metric is available.
+    - step: 22
+      expectation: The usage-cache-write metric is available.
+    - step: 23
+      expectation: The usage-output-tokens metric is available.
+    - step: 24
+      expectation: The usage-total-usd metric is available.
+    - step: 25
+      expectation: The usage table includes Claude Code outside the current filter.
+    - step: 26
+      expectation: The usage table includes Codex outside the current filter.
+    - step: 27
+      expectation: The usage table includes ACP · Gemini outside the current filter.
+    - step: 28
+      expectation: The usage table includes Local Analyzer outside the current filter.
+    - step: 29
+      expectation: The usage strip covers seven local calendar days.
+    - step: 30
+      expectation: Non-cached input, both cache channels and output match the design vector.
+    - step: 31
+      expectation: Unknown prices prevent a misleading grand total.
+    - step: 32
+      expectation: Known estimates remain visible even when other tasks have missing prices.
+    results:
+    - 13
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+  - id: R2
+    requirement: Returning to the feed preserves selection and search until explicitly cleared.
+    ui_standard:
+    - UI-TAB-02
+    - UI-LST-06
+    - UI-PAT-05
+    actions:
+    - 34
+    - 39
+    checkpoints:
+    - step: 35
+      expectation: Keyboard focus returns to the feed tab.
+    - step: 36
+      expectation: The active status filter survives.
+    - step: 37
+      expectation: The search still restricts the feed to one task.
+    - step: 38
+      expectation: The original question is selected.
+    - step: 40
+      expectation: Clearing search preserves the status filter.
+    - step: 42
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    - 42
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-LST-06
+- UI-PAT-05
+- UI-PAT-06
+- UI-TAB-02

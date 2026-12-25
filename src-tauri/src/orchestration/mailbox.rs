@@ -31,6 +31,13 @@ impl OrchestrationStore {
         params: &AskQuestionParams,
         now: i64,
     ) -> Result<(String, u64), OrchestrationError> {
+        if params.body.trim().is_empty() || params.deadline_ms.is_some_and(|ms| ms <= now) {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.invalidQuestion",
+            ));
+        }
         let disp: Option<(String, String, String)> = self
             .conn
             .query_row(
@@ -143,6 +150,13 @@ impl OrchestrationStore {
         params: &AnswerQuestionParams,
         now: i64,
     ) -> Result<(Value, u64), OrchestrationError> {
+        if params.body.trim().is_empty() {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.invalidAnswer",
+            ));
+        }
         let expected_rev: i64 = params.revision.parse().map_err(|_| {
             OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRevision")
         })?;
@@ -153,8 +167,9 @@ impl OrchestrationStore {
                  FROM questions q
                  JOIN dispatches d ON d.id = q.dispatch_id
                  JOIN tasks t ON t.id = d.task_id
-                 WHERE q.id = ?1 AND q.dispatch_id = ?2",
-                params![params.question_id, params.dispatch_id],
+                 WHERE q.id = ?1 AND q.dispatch_id = ?2 AND t.active_dispatch_id=d.id
+                 AND (q.deadline_at IS NULL OR q.deadline_at > ?3)",
+                params![params.question_id, params.dispatch_id, now],
                 |r| {
                     Ok((
                         r.get(0)?,
@@ -190,7 +205,13 @@ impl OrchestrationStore {
                 "orch.error.staleRevision",
             ));
         }
-        let allowed: Vec<String> = serde_json::from_str(&allowed_json).unwrap_or_default();
+        let allowed: Vec<String> = serde_json::from_str(&allowed_json).map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.invalidResponders",
+            )
+        })?;
         if !allowed.is_empty() && !allowed.iter().any(|r| r == responder) {
             return Err(OrchestrationError::new(
                 ErrorCode::Unauthorized,

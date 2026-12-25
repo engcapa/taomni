@@ -1,0 +1,193 @@
+id: TC-AGENT-007
+title: Fleet review normalizes backward selection and sends only drafts on the selected task
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-007
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-diff-line-45"]'
+- click:
+    selector: '[data-testid="fleet-diff-line-43"]'
+    modifiers:
+    - Shift
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: '   '
+- assert_disabled: '[data-testid="fleet-diff-add-note"]'
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: Review the transaction boundary
+- click: '[data-testid="fleet-diff-add-note"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: L43–L45
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: Review the transaction boundary
+- assert_disabled: '[data-testid="fleet-diff-add-note"]'
+- click: '[data-testid="fleet-diff-line-41"]'
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: Validate merchant
+- click: '[data-testid="fleet-diff-add-note"]'
+- assert_count:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    equal: 2
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-diff-annotation-draft"]'
+- click: '[data-testid="fleet-diff-line-44"]'
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: Separate task note
+- click: '[data-testid="fleet-diff-add-note"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: L44–L44
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-diff-send-batch"]'
+- assert_count:
+    selector: '[data-testid="fleet-diff-annotation-sent"]'
+    equal: 2
+- assert_not_visible: '[data-testid="fleet-diff-send-batch"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: Separate task note
+- assert_not_visible: '[data-testid="fleet-diff-annotation-sent"]'
+- click: '[data-testid="fleet-diff-send-batch"]'
+- click: '[data-testid="fleet-diff-resolve-note"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-resolved"]'
+    contains: Separate task note
+- assert_not_visible: '[data-testid="fleet-diff-resolve-note"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_count:
+    selector: '[data-testid="fleet-diff-annotation-sent"]'
+    equal: 2
+- assert_not_visible: '[data-testid="fleet-diff-annotation-resolved"]'
+- screenshot: tc-agent-007.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Shift selection binds the review to a normalized inclusive range.
+    ui_standard:
+    - UI-LST-01
+    - UI-BTN-03
+    actions:
+    - 10
+    - 11
+    - 12
+    - 13
+    - 15
+    - 16
+    checkpoints:
+    - step: 14
+      expectation: Blank review notes cannot be added.
+    - step: 17
+      expectation: Backward selection is normalized and both endpoints are included.
+    - step: 18
+      expectation: The first comment is preserved.
+    - step: 19
+      expectation: Adding the note clears the input.
+    results:
+    - 14
+    - 17
+    - 18
+    - 19
+  - id: R2
+    requirement: Two independent review batches preserve scope.
+    ui_standard:
+    - UI-PAT-06
+    - UI-LST-06
+    actions:
+    - 20
+    - 21
+    - 22
+    - 24
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 34
+    checkpoints:
+    - step: 23
+      expectation: Two notes are ready for the first task.
+    - step: 25
+      expectation: The second task starts with no saved comments.
+    - step: 29
+      expectation: A plain click resets the previous range.
+    - step: 32
+      expectation: Only the two original notes transition to sent in this renderer.
+    - step: 33
+      expectation: Nothing can be re-sent without a new draft.
+    - step: 35
+      expectation: Sending another task’s batch did not send this draft.
+    - step: 36
+      expectation: The second task has no sent comments.
+    results:
+    - 23
+    - 25
+    - 29
+    - 32
+    - 33
+    - 35
+    - 36
+  - id: R3
+    requirement: Resolution only affects the chosen annotation.
+    ui_standard:
+    - UI-PAT-06
+    actions:
+    - 37
+    - 38
+    - 41
+    checkpoints:
+    - step: 39
+      expectation: The draft remains readable after resolution.
+    - step: 40
+      expectation: A resolved annotation cannot be resolved again.
+    - step: 42
+      expectation: Resolving the sibling note did not alter the first pair.
+    - step: 43
+      expectation: The first task has no resolved notes.
+    - step: 45
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 39
+    - 40
+    - 42
+    - 43
+    - 45
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-BTN-03
+- UI-LST-01
+- UI-LST-06
+- UI-PAT-06

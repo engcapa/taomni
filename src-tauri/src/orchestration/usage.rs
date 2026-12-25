@@ -2,7 +2,7 @@
 
 use super::contract::{ErrorCode, OrchestrationError};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Token channels tracked with exact integer equality (T6 / §8).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -127,7 +127,7 @@ pub fn calculate_cost(tokens: &TokenUsage, rate: &ModelPriceRate) -> CostEstimat
 
 /// Half-up rounding to 4 decimal places (0.0001 USD = 100_000 nano-USD).
 pub fn format_nano_usd_4dp(nano_usd: u128) -> String {
-    let scaled = (nano_usd + 50_000) / 100_000;
+    let scaled = nano_usd / 100_000 + u128::from(nano_usd % 100_000 >= 50_000);
     let whole = scaled / 10_000;
     let frac = scaled % 10_000;
     format!("{whole}.{frac:04}")
@@ -139,6 +139,7 @@ pub struct BudgetLedger {
     limit_nano_usd: u128,
     spent_nano_usd: u128,
     reservations: HashMap<(String, String), u128>,
+    settled: HashSet<(String, String)>,
     warned_80_pct: bool,
 }
 
@@ -154,6 +155,7 @@ impl BudgetLedger {
             limit_nano_usd,
             spent_nano_usd: 0,
             reservations: HashMap::new(),
+            settled: HashSet::new(),
             warned_80_pct: false,
         }
     }
@@ -178,6 +180,18 @@ impl BudgetLedger {
             ));
         }
         let key = (dispatch_id.to_string(), turn_id.to_string());
+        if self.settled.contains(&key)
+            || self
+                .reservations
+                .get(&key)
+                .is_some_and(|&value| value != estimated_max_nano_usd)
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.budgetConflict",
+            ));
+        }
         if let Some(&existing) = self.reservations.get(&key) {
             return Ok(ReservationOutcome {
                 reserved_nano_usd: existing,
@@ -186,7 +200,10 @@ impl BudgetLedger {
         }
         let projected = self
             .committed_total()
-            .saturating_add(estimated_max_nano_usd);
+            .checked_add(estimated_max_nano_usd)
+            .ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::ScopeDenied, false, "orch.error.budgetExceeded")
+            })?;
         if self.limit_nano_usd > 0 && projected > self.limit_nano_usd {
             return Err(OrchestrationError::new(
                 ErrorCode::ScopeDenied,
@@ -197,7 +214,7 @@ impl BudgetLedger {
         self.reservations.insert(key, estimated_max_nano_usd);
         let crossed = self.limit_nano_usd > 0
             && !self.warned_80_pct
-            && projected * 100 >= self.limit_nano_usd * 80;
+            && projected >= self.limit_nano_usd - self.limit_nano_usd / 5;
         if crossed {
             self.warned_80_pct = true;
         }
@@ -211,7 +228,10 @@ impl BudgetLedger {
     pub fn settle(&mut self, dispatch_id: &str, turn_id: &str, actual_nano_usd: Option<u128>) {
         let key = (dispatch_id.to_string(), turn_id.to_string());
         if let Some(actual) = actual_nano_usd {
-            self.reservations.remove(&key);
+            if self.reservations.remove(&key).is_none() {
+                return;
+            }
+            self.settled.insert(key);
             self.spent_nano_usd = self.spent_nano_usd.saturating_add(actual);
         }
     }
@@ -255,6 +275,28 @@ mod tests {
         let est2 = calculate_cost(&usage, &fallback_rate);
         assert!(est2.used_cache_fallback);
         assert!(!est2.cache_savings_known);
+    }
+
+    #[test]
+    fn retry_and_duplicate_receipts_cannot_reopen_or_charge_the_same_turn() {
+        let mut ledger = BudgetLedger::new(u128::MAX);
+        ledger.reserve("d", "a", 5).unwrap();
+        ledger.reserve("d", "a", 5).unwrap();
+        assert!(ledger.reserve("d", "a", 7).is_err());
+        assert!(ledger.reserve("d", "b", u128::MAX).is_err());
+        ledger.settle("d", "b", Some(19));
+        ledger.settle("d", "a", None);
+        assert_eq!(ledger.committed_total(), 5);
+        ledger.settle("d", "a", Some(3));
+        ledger.settle("d", "a", Some(3));
+        assert_eq!(ledger.committed_total(), 3);
+        assert!(ledger.reserve("d", "a", 5).is_err());
+        assert!(
+            ledger
+                .reserve("d", "b", u128::MAX - 3)
+                .unwrap()
+                .crossed_80_pct_now
+        );
     }
 
     #[test]

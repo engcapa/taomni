@@ -1,0 +1,117 @@
+id: TC-AGENT-012
+title: Fleet external outcome fail is scoped to the original task
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-012
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-146"]'
+- wait_for: '[data-testid="fleet-unknown-card"]'
+- assert_text:
+    selector: '[data-testid="fleet-unknown-card"]'
+    contains: verify the remote outcome
+- assert_visible: '[data-testid="fleet-unknown-confirm"]'
+- assert_visible: '[data-testid="fleet-unknown-fail"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- assert_not_visible: '[data-testid="fleet-unknown-card"]'
+- click: '[data-testid="fleet-task-item-T-146"]'
+- assert_not_visible: '[data-testid="fleet-unknown-resolved"]'
+- click: '[data-testid="fleet-unknown-fail"]'
+- assert_visible: '[data-testid="fleet-unknown-resolved"]'
+- assert_not_visible: '[data-testid="fleet-unknown-confirm"]'
+- assert_not_visible: '[data-testid="fleet-unknown-fail"]'
+- assert_visible: '[data-testid="fleet-task-retry"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- click: '[data-testid="fleet-task-item-T-146"]'
+- assert_visible: '[data-testid="fleet-unknown-resolved"]'
+- screenshot: tc-agent-012.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Pending outcomes require an explicit decision.
+    ui_standard:
+    - UI-PAT-06
+    actions:
+    - 10
+    - 15
+    - 17
+    checkpoints:
+    - step: 12
+      expectation: The task explains why reconciliation is required.
+    - step: 13
+      expectation: The user can confirm an independently verified result.
+    - step: 14
+      expectation: The user can mark a verified failure.
+    - step: 16
+      expectation: Changing the target removes its decision buttons.
+    - step: 18
+      expectation: Navigation alone cannot reconcile an operation.
+    results:
+    - 12
+    - 13
+    - 14
+    - 16
+    - 18
+  - id: R2
+    requirement: Rendering a fail decision removes both contrary actions.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-03
+    actions:
+    - 19
+    - 24
+    - 26
+    checkpoints:
+    - step: 20
+      expectation: The local preview shows the result.
+    - step: 21
+      expectation: Confirmation cannot be submitted twice.
+    - step: 22
+      expectation: A contradictory second decision is unavailable.
+    - step: 23
+      expectation: A verified failure offers a separate retry decision.
+    - step: 25
+      expectation: File approval on the other task remains untouched.
+    - step: 27
+      expectation: The local decision follows the same task.
+    - step: 29
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 20
+    - 21
+    - 22
+    - 23
+    - 25
+    - 27
+    - 29
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-BTN-03
+- UI-PAT-06

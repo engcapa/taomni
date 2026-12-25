@@ -38,25 +38,7 @@ const session: SessionConfig = {
 beforeEach(() => {
   window.localStorage.clear();
   resetOrchestrationStub();
-  useOrchestrationStore.setState({
-    loading: false,
-    connected: true,
-    error: null,
-    subscriptionId: null,
-    runs: [],
-    tasks: [],
-    approvals: [],
-    questions: [],
-    selectedTaskId: null,
-    filter: "all",
-    page: "feed",
-    searchQuery: "",
-    newRunOpen: false,
-    settingsOpen: false,
-    annotations: [],
-    handoffConfirmedIds: [],
-    reconciledTaskIds: [],
-  });
+  useOrchestrationStore.setState(useOrchestrationStore.getInitialState(), true);
   useAgentsStore.setState({ tasks: [], selectedTaskId: null });
   useWorkspacePlatformStore.getState().reloadFromStorage();
   useWorkspacePlatformStore.getState().addRootFolder(DEFAULT_WORKSPACE_ID, { path: "/preview", name: "preview" });
@@ -111,7 +93,7 @@ describe("Agents platform mode & Fleet Feed", () => {
     fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
     await waitFor(() => expect(screen.getByTestId("fleet-handoff-card")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
-    expect(screen.getByTestId("fleet-handoff-confirmed")).toBeInTheDocument();
+    expect(await screen.findByTestId("fleet-handoff-confirmed")).toBeInTheDocument();
 
     // Select T-146 -> unknown external effect reconciliation.
     fireEvent.click(screen.getByTestId("fleet-task-item-T-146"));
@@ -129,6 +111,7 @@ describe("Agents platform mode & Fleet Feed", () => {
     render(<AgentsPlatformView />);
     await waitFor(() => expect(screen.getByTestId("agents-dispatch-open")).toBeInTheDocument());
 
+    await waitFor(() => expect(screen.getByTestId("agents-dispatch-open")).toBeEnabled());
     fireEvent.click(screen.getByTestId("agents-dispatch-open"));
     expect(screen.getByTestId("fleet-new-run-modal")).toBeInTheDocument();
     fireEvent.change(screen.getByTestId("fleet-new-run-objective"), {

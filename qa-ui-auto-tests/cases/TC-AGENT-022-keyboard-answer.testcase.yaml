@@ -1,0 +1,88 @@
+id: TC-AGENT-022
+title: Keyboard submission applies once to the active question only
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-022
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- fill:
+    selector: '[data-testid="fleet-question-input"]'
+    value: Keep receipt retention
+- press: Enter
+- assert_visible: '[data-testid="fleet-question-input"]'
+- assert_not_visible: '[data-testid="fleet-question-answered"]'
+- press: Mod+Enter
+- wait_for: '[data-testid="fleet-question-answered"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-question-answered"]'
+    equals: 'Answered — queued for scheduling: Keep receipt retention'
+- assert_count:
+    selector: '[data-testid="fleet-question-answered"]'
+    equal: 1
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_visible: '[data-testid="fleet-approval-allow"]'
+- screenshot: tc-agent-022.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The submit chord belongs only to the question editor.
+    ui_standard:
+    - UI-INP-02
+    - UI-PAT-06
+    actions:
+    - 10
+    - 11
+    - 12
+    - 15
+    - 19
+    checkpoints:
+    - step: 13
+      expectation: Plain Enter stays in the multiline editor.
+    - step: 14
+      expectation: A newline did not submit.
+    - step: 17
+      expectation: The explicit chord sends one trimmed answer.
+    - step: 18
+      expectation: One answer receipt appears.
+    - step: 20
+      expectation: The unrelated approval remains pending.
+    - step: 22
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 13
+    - 14
+    - 17
+    - 18
+    - 20
+    - 22
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-INP-02
+- UI-PAT-06

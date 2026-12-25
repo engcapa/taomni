@@ -1,0 +1,128 @@
+id: TC-AGENT-017
+title: Creating a run cannot shadow an existing task or reuse its decisions
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-017
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-146"]'
+- assert_visible: '[data-testid="fleet-unknown-card"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Silver identity check
+- click: '[data-testid="fleet-new-run-submit"]'
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Silver identity check
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 8
+- assert_count:
+    selector: '[data-testid="fleet-task-item-T-146"]'
+    equal: 1
+- assert_not_visible: '[data-testid="fleet-unknown-card"]'
+- click: '[data-testid="fleet-task-item-T-146"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Reconcile external release outcome
+- assert_visible: '[data-testid="fleet-unknown-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: Silver identity check
+- click: '[data-testid^="fleet-task-item-"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Silver identity check
+- assert_not_visible: '[data-testid="fleet-unknown-confirm"]'
+- screenshot: tc-agent-017.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: New tasks have fresh identifiers.
+    ui_standard:
+    - UI-PAT-01
+    - UI-LST-06
+    actions:
+    - 10
+    - 12
+    - 13
+    - 14
+    checkpoints:
+    - step: 11
+      expectation: The original release is unresolved.
+    - step: 15
+      expectation: Creation finishes.
+    - step: 16
+      expectation: The new analysis is selected.
+    - step: 17
+      expectation: The five existing and three proposed tasks coexist.
+    - step: 18
+      expectation: The release still has exactly one stable identity.
+    - step: 19
+      expectation: The new analysis has no external release decision.
+    results:
+    - 11
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+  - id: R2
+    requirement: Selecting either task displays only its own decision.
+    ui_standard:
+    - UI-PAT-06
+    - UI-LST-06
+    actions:
+    - 20
+    - 23
+    - 24
+    checkpoints:
+    - step: 21
+      expectation: The original task can still be selected.
+    - step: 22
+      expectation: Its external decision remains pending.
+    - step: 25
+      expectation: The two tasks remain independently addressable.
+    - step: 26
+      expectation: The new analysis cannot reconcile the old operation.
+    - step: 28
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 21
+    - 22
+    - 25
+    - 26
+    - 28
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-LST-06
+- UI-PAT-01
+- UI-PAT-06

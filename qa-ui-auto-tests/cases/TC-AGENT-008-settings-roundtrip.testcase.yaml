@@ -1,0 +1,140 @@
+id: TC-AGENT-008
+title: Fleet settings preserve the old limit on cancel and reload the accepted value
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-008
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-slots-input"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '1'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: 2 / 3
+- click: '[data-testid="fleet-settings-btn"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: ''
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '2'
+- click: '[data-testid="fleet-settings-save"]'
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: 2 / 2
+- click: '[data-testid="fleet-refresh-btn"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    name: value
+    equals: '2'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '1'
+- click: '[data-testid="fleet-settings-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: 2 / 1
+- assert_visible: '[data-testid="fleet-task-item-T-143"]'
+- screenshot: tc-agent-008.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Cancelling does not update the runtime.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    actions:
+    - 10
+    - 13
+    - 14
+    checkpoints:
+    - step: 12
+      expectation: The slot limit receives initial focus.
+    - step: 15
+      expectation: The unsaved settings are dismissed.
+    - step: 16
+      expectation: Focus is restored to the settings trigger.
+    - step: 17
+      expectation: Cancelling leaves the original execution limit unchanged.
+    results:
+    - 12
+    - 15
+    - 16
+    - 17
+  - id: R2
+    requirement: Save, refresh, reopen and lower the limit without terminating running tasks.
+    ui_standard:
+    - UI-INP-05
+    - UI-PAT-09
+    actions:
+    - 18
+    - 19
+    - 20
+    - 21
+    - 24
+    - 25
+    - 28
+    - 29
+    checkpoints:
+    - step: 22
+      expectation: The save closes the dialog.
+    - step: 23
+      expectation: Clearing then typing 2 does not produce 12.
+    - step: 27
+      expectation: Reopening after refresh shows the saved limit.
+    - step: 30
+      expectation: Reducing the limit does not discard the two running tasks.
+    - step: 31
+      expectation: The running sibling stays visible.
+    - step: 33
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 22
+    - 23
+    - 27
+    - 30
+    - 31
+    - 33
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-INP-05
+- UI-PAT-09

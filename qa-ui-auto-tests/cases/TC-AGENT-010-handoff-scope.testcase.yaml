@@ -1,0 +1,109 @@
+id: TC-AGENT-010
+title: Fleet handoff confirmation stays scoped to the previewed task
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-010
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- wait_for: '[data-testid="fleet-handoff-card"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Read-only production analysis complete
+- assert_text:
+    selector: '[data-testid="fleet-handoff-card"]'
+    contains: raw rows, logs, and credentials stay local
+- assert_not_visible: '[data-testid="fleet-approval-allow"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-handoff-card"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- assert_visible: '[data-testid="fleet-handoff-approve"]'
+- click: '[data-testid="fleet-handoff-approve"]'
+- assert_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- click: '[data-testid="fleet-task-item-T-146"]'
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_visible: '[data-testid="fleet-unknown-card"]'
+- screenshot: tc-agent-010.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Handoff has a distinct confirmation and survives navigation while pending.
+    ui_standard:
+    - UI-PAT-06
+    actions:
+    - 10
+    - 15
+    - 17
+    checkpoints:
+    - step: 12
+      expectation: The selected task explains the origin of the summary.
+    - step: 13
+      expectation: The preview warns which information is excluded.
+    - step: 14
+      expectation: A normal file approval cannot be used for a handoff.
+    - step: 16
+      expectation: Leaving the task hides its confirmation.
+    - step: 18
+      expectation: Leaving and returning does not implicitly approve.
+    results:
+    - 12
+    - 13
+    - 14
+    - 16
+    - 18
+  - id: R2
+    requirement: Only the handoff task changes its visible confirmation.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-03
+    actions:
+    - 19
+    - 22
+    checkpoints:
+    - step: 20
+      expectation: An explicit click updates this local preview.
+    - step: 21
+      expectation: No duplicate approval remains on the card.
+    - step: 23
+      expectation: The confirmation does not cross tasks.
+    - step: 24
+      expectation: The unrelated outcome remains unresolved.
+    - step: 26
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 20
+    - 21
+    - 23
+    - 24
+    - 26
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-BTN-03
+- UI-PAT-06

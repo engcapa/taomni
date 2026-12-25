@@ -1,9 +1,6 @@
 //! Single-writer serialized orchestration state machine (§4.1–§4.5, O1–O2, T1).
 
-use super::contract::{
-    CreateRunParams, CreateTaskParams, ErrorCode, OrchestrationError, SubmissionState,
-    WorkerDoneParams, WorkerOutcome,
-};
+use super::contract::{CreateRunParams, CreateTaskParams, ErrorCode, OrchestrationError};
 use super::store::OrchestrationStore;
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
@@ -260,16 +257,16 @@ impl OrchestrationStore {
         }
 
         let depth = if let Some(parent_id) = params.parent_task_id.as_deref() {
-            let parent_row: Option<(String, i64)> = self
+            let parent_row: Option<(String, i64, String)> = self
                 .conn
                 .query_row(
-                    "SELECT run_id, depth FROM tasks WHERE id = ?1",
+                    "SELECT run_id, depth, requested_scope_json FROM tasks WHERE id = ?1",
                     params![parent_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .optional()
                 .map_err(|e| store_err("lookup parent task failed", e))?;
-            let Some((parent_run, parent_depth)) = parent_row else {
+            let Some((parent_run, parent_depth, parent_scope)) = parent_row else {
                 return Err(OrchestrationError::new(
                     ErrorCode::NotFound,
                     false,
@@ -281,6 +278,24 @@ impl OrchestrationStore {
                     ErrorCode::InvalidInput,
                     false,
                     "orch.error.crossRunParent",
+                ));
+            }
+            let scope: Vec<String> = serde_json::from_str(&parent_scope).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.invalidParentScope",
+                )
+            })?;
+            if params
+                .requested_scope
+                .iter()
+                .any(|action| !scope.contains(action))
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.exceedsParentScope",
                 ));
             }
             if parent_depth + 1 > MAX_PARENT_DEPTH {

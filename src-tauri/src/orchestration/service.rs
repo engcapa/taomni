@@ -4,7 +4,7 @@ use super::contract::{
     AckMailParams, AnswerQuestionParams, AskQuestionParams, AuthenticatedPrincipal,
     CreateRunParams, CreateTaskParams, ErrorCode, HandshakeRequest, HandshakeResponse,
     ORCHESTRATION_PROTOCOL_V1, OrchestrationError, OrchestrationEvent, OrchestrationRequest,
-    OrchestrationResponse, PrincipalRole, SendMailParams, SubscriptionSnapshot, WorkerDoneParams,
+    OrchestrationResponse, PrincipalRole, SubscriptionSnapshot, WorkerDoneParams,
 };
 use super::scheduler::IdempotencyCheck;
 use super::store::{OrchestrationStore, now_ms};
@@ -17,16 +17,8 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-#[cfg(unix)]
 fn try_lock_exclusive(file: &File) -> bool {
-    use std::os::unix::io::AsRawFd;
-    // SAFETY: valid open file descriptor.
-    unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
-}
-
-#[cfg(not(unix))]
-fn try_lock_exclusive(_file: &File) -> bool {
-    true
+    file.try_lock().is_ok()
 }
 
 pub struct WriterLease {
@@ -78,6 +70,7 @@ pub struct SubscriptionHandle {
 }
 
 pub struct OrchestrationService {
+    pub(crate) leases: super::ipc::ProxyLeaseRegistry,
     store: Mutex<OrchestrationStore>,
     instance_id: String,
     generation: String,
@@ -96,6 +89,7 @@ impl OrchestrationService {
         let store = OrchestrationStore::open(&db_path, generation.clone())?;
         let (events_tx, _) = broadcast::channel(512);
         Ok(Self {
+            leases: Default::default(),
             store: Mutex::new(store),
             instance_id: format!("inst-{}", Uuid::new_v4().simple()),
             generation,
@@ -112,6 +106,7 @@ impl OrchestrationService {
         let store = OrchestrationStore::open_in_memory(generation.clone())?;
         let (events_tx, _) = broadcast::channel(512);
         Ok(Self {
+            leases: Default::default(),
             store: Mutex::new(store),
             instance_id: format!("inst-{}", Uuid::new_v4().simple()),
             generation,
@@ -133,6 +128,14 @@ impl OrchestrationService {
 
     pub fn data_dir(&self) -> Option<&Path> {
         self.data_dir.as_deref()
+    }
+
+    pub(crate) fn store_guard(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, OrchestrationStore>, OrchestrationError> {
+        self.store.lock().map_err(|_| {
+            OrchestrationError::new(ErrorCode::StoreBusy, true, "orch.error.storePoisoned")
+        })
     }
 
     pub fn is_frozen(&self) -> bool {
@@ -159,7 +162,7 @@ impl OrchestrationService {
             )
             .with_details(json!({ "supported": ORCHESTRATION_PROTOCOL_V1 })));
         }
-        if req.generation != self.generation {
+        if req.generation != self.generation || req.instance_id != self.instance_id {
             return Err(OrchestrationError::new(
                 ErrorCode::ProfileChanged,
                 false,
@@ -177,8 +180,7 @@ impl OrchestrationService {
                 "questions".into(),
                 "mailbox".into(),
                 "approvals".into(),
-                "reviews".into(),
-                "usage".into(),
+                "plan-review".into(),
             ],
             writer_role: "primary".to_string(),
         })
@@ -188,12 +190,20 @@ impl OrchestrationService {
         &self,
         window_label: impl Into<String>,
     ) -> Result<SubscriptionSnapshot, OrchestrationError> {
+        if self.is_frozen() {
+            return Err(OrchestrationError::new(
+                ErrorCode::RuntimeUnavailable,
+                false,
+                "orch.error.runtimeUnavailable",
+            ));
+        }
         let sub_id = format!("sub-{}", Uuid::new_v4().simple());
         let label = window_label.into();
         let store = self.store.lock().map_err(|_| {
             OrchestrationError::new(ErrorCode::StoreBusy, true, "orch.error.storePoisoned")
         })?;
-        let snapshot = store.build_snapshot(sub_id.clone())?;
+        let mut snapshot = store.build_snapshot(sub_id.clone())?;
+        snapshot.window_label = label.clone();
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(
                 sub_id.clone(),
@@ -205,6 +215,18 @@ impl OrchestrationService {
             );
         }
         Ok(snapshot)
+    }
+
+    pub fn unsubscribe_window(&self, id: &str, window: &str) -> bool {
+        let Ok(mut subs) = self.subscriptions.lock() else {
+            return false;
+        };
+        if subs.get(id).is_some_and(|s| s.window_label == window) {
+            subs.remove(id);
+            true
+        } else {
+            false
+        }
     }
 
     pub fn unsubscribe(&self, subscription_id: &str) -> bool {
@@ -223,6 +245,20 @@ impl OrchestrationService {
         principal: &AuthenticatedPrincipal,
         request: OrchestrationRequest,
     ) -> OrchestrationResponse {
+        if !request.params.is_object()
+            || request.request_id.trim().is_empty()
+            || request.request_id.chars().count() > 256
+        {
+            return OrchestrationResponse::failure(
+                request.request_id,
+                OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidRequest",
+                ),
+                None,
+            );
+        }
         if request.protocol != ORCHESTRATION_PROTOCOL_V1 {
             return OrchestrationResponse::failure(
                 request.request_id,
@@ -261,26 +297,62 @@ impl OrchestrationService {
                 }
             }
         }
-        let now = now_ms();
-        let mut store = match self.store.lock() {
-            Ok(guard) => guard,
-            Err(_) => {
-                return OrchestrationResponse::failure(
+        #[cfg(target_os = "linux")]
+        if request.command == "local.inspect"
+            && principal.role == PrincipalRole::Human
+            && principal.channel == "desktop:main"
+        {
+            return match req_str(&request.params, "runId").and_then(|run| self.inspect(&run)) {
+                Ok(seq) => OrchestrationResponse::success(
                     request.request_id,
-                    OrchestrationError::new(ErrorCode::StoreBusy, true, "orch.error.storePoisoned"),
+                    seq,
+                    json!({"inspected":true}),
                     None,
-                );
-            }
-        };
-        match dispatch_command(&mut store, principal, &request, now) {
-            Ok((seq, result, next, emitted)) => {
-                if let Some(evt) = emitted {
-                    let _ = self.events_tx.send(evt);
-                }
+                ),
+                Err(error) => OrchestrationResponse::failure(request.request_id, error, None),
+            };
+        }
+        // Resolve Git outside the SQLite writer. Only a main-window user may
+        // request local reads. A cached run remains replayable if the repo moved.
+        #[cfg(target_os = "linux")]
+        let pin = (request.command == "run.plan"
+            && request.params["leadAgent"] == "Taomni Built-in"
+            && principal.role == PrincipalRole::Human
+            && principal.channel == "desktop:main")
+            .then(|| self.prepare_inspection(&request.params));
+        #[cfg(not(target_os = "linux"))]
+        let pin = None;
+        let now = now_ms();
+        let result = self.commit(|store| {
+            super::admission::authorize(store, principal, &request)?;
+            dispatch_command(store, principal, &request, now, pin)
+        });
+        match result {
+            Ok((seq, result, next)) => {
                 OrchestrationResponse::success(request.request_id, seq, result, next)
             }
             Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
         }
+    }
+
+    /// Publish the stored projections, in commit order, while still holding the writer.
+    pub(crate) fn commit<T>(
+        &self,
+        write: impl FnOnce(&mut OrchestrationStore) -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        let mut store = self.store_guard()?;
+        let (value, events) = store.atomic(|store| {
+            let before = store
+                .watermark_seq()
+                .map_err(|e| super::scheduler::store_msg_err(&e))?;
+            let value = write(store)?;
+            let events = store.events_since(store.generation(), before, 500)?;
+            Ok((value, events))
+        })?;
+        for event in events {
+            let _ = self.events_tx.send(event);
+        }
+        Ok(value)
     }
 
     pub fn with_store<F, R>(&self, f: F) -> Result<R, String>
@@ -298,12 +370,25 @@ impl OrchestrationService {
 /// Thin client held by `CoreState` — never holds a strong reference back to `AppState` (§2.1).
 #[derive(Clone)]
 pub struct OrchestrationClient {
+    #[cfg(target_os = "linux")]
+    listener: Option<Arc<super::listener::Listener>>,
     service: Arc<OrchestrationService>,
 }
 
 impl OrchestrationClient {
     pub fn new(service: Arc<OrchestrationService>) -> Self {
-        Self { service }
+        #[cfg(target_os = "linux")]
+        let listener = service.data_dir().and_then(|_| {
+            super::listener::Listener::start(&service)
+                .map(Arc::new)
+                .map_err(|_| eprintln!("Fleet CLI listener unavailable"))
+                .ok()
+        });
+        Self {
+            service,
+            #[cfg(target_os = "linux")]
+            listener,
+        }
     }
 
     pub fn service(&self) -> &Arc<OrchestrationService> {
@@ -331,17 +416,19 @@ impl OrchestrationClient {
 
     pub fn shutdown(&self) {
         self.service.shutdown();
+        #[cfg(target_os = "linux")]
+        if let Some(listener) = &self.listener {
+            listener.stop();
+        }
     }
 }
 
 fn is_read_only_command(cmd: &str) -> bool {
     matches!(
         cmd,
-        "run.show"
-            | "run.list"
+        "run.list"
             | "task.list"
             | "events.since"
-            | "usage.summary"
             | "settings.get"
             | "agent.catalog"
             | "platform.probe"
@@ -353,11 +440,12 @@ fn dispatch_command(
     principal: &AuthenticatedPrincipal,
     req: &OrchestrationRequest,
     now: i64,
-) -> Result<(u64, Value, Option<&'static str>, Option<OrchestrationEvent>), OrchestrationError> {
+    pin: Option<Result<(String, String), OrchestrationError>>,
+) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
     let mutating = !is_read_only_command(&req.command);
     if mutating {
         match store.idempotency_check(
-            &principal.subject,
+            &format!("{}:{}", principal.channel, principal.subject),
             &req.command,
             &req.request_id,
             &req.params,
@@ -365,7 +453,7 @@ fn dispatch_command(
         )? {
             IdempotencyCheck::Cached(val) => {
                 let seq = store.watermark_seq().unwrap_or(0);
-                return Ok((seq, val, Some("idempotent_replay"), None));
+                return Ok((seq, val, Some("idempotent_replay")));
             }
             IdempotencyCheck::InFlight => {
                 return Err(OrchestrationError::new(
@@ -379,6 +467,24 @@ fn dispatch_command(
     }
 
     let (seq, result, next, entity_ref) = match req.command.as_str() {
+        "run.plan" => {
+            let input: CreateRunParams = parse_params(&req.params)?;
+            let (run_id, task_id, seq) = store.create_plan(&principal.subject, &input, now)?;
+            if input.lead_agent == "Taomni Built-in" {
+                let (root, oid) = pin.ok_or_else(|| {
+                    OrchestrationError::new(ErrorCode::Unauthorized, false, "orch.error.roleDenied")
+                })??;
+                store.conn.execute("INSERT INTO inspection_pins(run_id,repo_root,base_commit) VALUES (?1,?2,?3)",
+                    rusqlite::params![run_id,root,oid])
+                    .map_err(|e|super::scheduler::store_err("pin inspection",e))?;
+            }
+            (seq, json!({"runId":run_id,"taskId":task_id}), None, run_id)
+        }
+        "review.annotate" | "review.send" | "review.resolve" | "review.discard" => {
+            let (task_id, seq) =
+                store.review_command(&req.command, &req.params, &principal.subject, now)?;
+            (seq, json!({"taskId":task_id}), None, task_id)
+        }
         "run.create" => {
             if !matches!(
                 principal.role,
@@ -432,23 +538,6 @@ fn dispatch_command(
             let seq = store.watermark_seq().unwrap_or(0);
             (seq, json!({ "tasks": tasks }), None, "tasks".to_string())
         }
-        "worker.claim" => {
-            let claimed = store.claim_next(now)?;
-            let seq = store.watermark_seq().unwrap_or(0);
-            let res = match claimed {
-                Some(c) => json!({
-                    "claimed": true,
-                    "dispatchId": c.dispatch_id,
-                    "taskId": c.task_id,
-                    "runId": c.run_id,
-                    "attemptSeq": c.attempt_seq,
-                    "epoch": c.epoch,
-                    "resumed": c.resumed
-                }),
-                None => json!({ "claimed": false }),
-            };
-            (seq, res, None, "scheduler".to_string())
-        }
         "worker.done" => {
             let p: WorkerDoneParams = parse_params(&req.params)?;
             let (receipt, seq) = store.worker_done(&p, now)?;
@@ -473,6 +562,15 @@ fn dispatch_command(
                 None,
                 dispatch_id,
             )
+        }
+        "effect.reconcile" => {
+            let task = req_str(&req.params, "taskId")?;
+            let operation = req_str(&req.params, "operationId")?;
+            let confirmed = req.params["confirmed"].as_bool().ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidEffect")
+            })?;
+            let seq = store.reconcile(&task, &operation, confirmed, &principal.channel, now)?;
+            (seq, json!({"operationId":operation}), None, task)
         }
         "worker.retry" => {
             let task_id = req_str(&req.params, "taskId")?;
@@ -504,23 +602,14 @@ fn dispatch_command(
             let (res, seq) = store.answer_question(role_str, &p, now)?;
             (seq, res, Some("observe_dispatch"), p.question_id)
         }
-        "mail.send" => {
-            let p: SendMailParams = parse_params(&req.params)?;
-            let (msg_id, deliveries, seq) = store.send_mail(&principal.subject, &p, now)?;
-            (
-                seq,
-                json!({ "messageId": msg_id, "deliveryIds": deliveries }),
-                None,
-                msg_id,
-            )
-        }
         "mail.check" => {
             let mailbox_id = req_str(&req.params, "mailboxId")?;
             let lease_ms = req
                 .params
                 .get("leaseMs")
                 .and_then(Value::as_i64)
-                .unwrap_or(30_000);
+                .unwrap_or(30_000)
+                .clamp(1000, 300_000);
             let deliveries = store.check_mail(&mailbox_id, lease_ms, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             (seq, json!({ "deliveries": deliveries }), None, mailbox_id)
@@ -565,8 +654,19 @@ fn dispatch_command(
                         "orch.error.invalidSlots",
                     )
                 })? as usize;
-            let applied = store.set_max_concurrent_slots(slots);
-            let seq = store.watermark_seq().unwrap_or(0);
+            let applied = store
+                .save_max_concurrent_slots(slots)
+                .map_err(|e| super::scheduler::store_err("save slot limit", e))?;
+            let seq = store
+                .append_event(
+                    None,
+                    "settings",
+                    1,
+                    "settings.updated",
+                    &json!({"maxConcurrentSlots": applied}),
+                    now,
+                )
+                .map_err(|e| super::scheduler::store_msg_err(&e))?;
             (
                 seq,
                 json!({ "maxConcurrentSlots": applied }),
@@ -591,7 +691,13 @@ fn dispatch_command(
                 .get("revision")
                 .and_then(Value::as_str)
                 .and_then(|s| s.parse::<i64>().ok())
-                .unwrap_or(1);
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidRevision",
+                    )
+                })?;
             let decision = req_str(&req.params, "decision")?;
             let reason = req.params.get("reason").and_then(Value::as_str);
             let seq = store.resolve_gate(
@@ -647,28 +753,14 @@ fn dispatch_command(
 
     if mutating {
         store.idempotency_commit(
-            &principal.subject,
+            &format!("{}:{}", principal.channel, principal.subject),
             &req.command,
             &req.request_id,
             &entity_ref,
             &result,
         )?;
     }
-    let emitted = if mutating {
-        Some(OrchestrationEvent {
-            seq: seq.to_string(),
-            generation: store.generation().to_string(),
-            run_id: None,
-            entity_id: entity_ref,
-            revision: "1".to_string(),
-            event_type: req.command.clone(),
-            projection: result.clone(),
-            created_at_ms: now,
-        })
-    } else {
-        None
-    };
-    Ok((seq, result, next, emitted))
+    Ok((seq, result, next))
 }
 
 fn parse_params<T: serde::de::DeserializeOwned>(val: &Value) -> Result<T, OrchestrationError> {

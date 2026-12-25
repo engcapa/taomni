@@ -1,5 +1,6 @@
 import { taoText as tr } from "../i18n";
-import { ChevronUp, FolderOpen, History, MoreHorizontal, Plus, Terminal } from "lucide-react";
+import { openFleetFeed } from "../../../lib/orchestration/ipc";
+import { Bot, ChevronUp, FolderOpen, History, MoreHorizontal, Plus, Terminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { ThemedSelect } from "../../ThemedSelect";
@@ -83,6 +84,9 @@ export function DockRow(props: Props) {
       </div></TaoPopover>
       {hasWsl ? <button type="button" className="tao-home-dock-button" data-testid="tao-home-wsl" onClick={() => void props.onStartLocalTerminal({ id: "wsl.exe", name: `WSL: ${shells.wslDistros[0].name}`, args: ["-d", shells.wslDistros[0].name] })}>WSL</button> : null}
       <button type="button" className="tao-home-dock-button" data-testid="tao-home-new-session" onClick={props.onNewSession}><Plus size={14} />{tr("新会话")}</button>
+      <button type="button" className="tao-home-dock-button" data-testid="home-open-agents" onClick={() => openFleetFeed()}>
+        <Bot size={14} />{t("platform.agents")}
+      </button>
       <button type="button" className="tao-home-dock-button" data-testid="tao-home-new-workspace" onClick={props.onOpenNewWorkspace}><FolderOpen size={14} />{tr("新工作区")}</button>
       <BrowseModulesButton onOpenSettings={props.onOpenSettings} className="tao-home-dock-button" />
       <button ref={more.triggerRef} type="button" className="tao-home-dock-button" data-testid="tao-home-dock-more" aria-expanded={more.open} onClick={() => more.setOpen(!more.open)}><MoreHorizontal size={14} />{tr("更多")}</button>

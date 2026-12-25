@@ -1,0 +1,104 @@
+id: TC-AGENT-016
+title: A pending review draft cannot be added to a different task by switching rows
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-016
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-diff-line-45"]'
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: Private comment for callback only
+- assert_enabled: '[data-testid="fleet-diff-add-note"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Verify event consumer ordering
+- assert_disabled: '[data-testid="fleet-diff-add-note"]'
+- assert_not_visible: '[data-testid="fleet-diff-annotation-draft"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-diff-add-note"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: L45–L45
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: Private comment for callback only
+- screenshot: tc-agent-016.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Unsubmitted review text is scoped to the original task.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-03
+    actions:
+    - 10
+    - 11
+    - 12
+    - 14
+    checkpoints:
+    - step: 13
+      expectation: The comment can be attached to the callback.
+    - step: 15
+      expectation: The detail now belongs to the sibling.
+    - step: 16
+      expectation: The sibling cannot submit the callback draft.
+    - step: 17
+      expectation: Changing tasks did not commit a draft on the sibling.
+    results:
+    - 13
+    - 15
+    - 16
+    - 17
+  - id: R2
+    requirement: Returning restores both the draft body and its line anchor.
+    ui_standard:
+    - UI-LST-06
+    - UI-PAT-06
+    actions:
+    - 18
+    - 19
+    checkpoints:
+    - step: 20
+      expectation: The callback still has the original single line.
+    - step: 21
+      expectation: The original draft can be restored on the intended task.
+    - step: 23
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 20
+    - 21
+    - 23
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-BTN-03
+- UI-LST-06
+- UI-PAT-06

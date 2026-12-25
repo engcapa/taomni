@@ -3,33 +3,89 @@
 use super::contract::{
     AnswerQuestionParams, AskQuestionParams, CreateRunParams, CreateTaskParams, HandshakeRequest,
     HandshakeResponse, OrchestrationError, OrchestrationEvent, OrchestrationRequest,
-    OrchestrationResponse, SendMailParams, SubscriptionSnapshot, WorkerDoneParams,
+    OrchestrationResponse, SubscriptionSnapshot, WorkerDoneParams,
 };
-use schemars::schema_for;
+use schemars::SchemaGenerator;
 use serde_json::{Value, json};
 
+/// Wire commands. Per-platform availability and caller authority further restrict this list.
+pub const COMMANDS: &[&str] = &[
+    "run.plan",
+    "run.create",
+    "run.list",
+    "run.archive",
+    "task.create",
+    "task.list",
+    "local.inspect",
+    "worker.done",
+    "worker.stop",
+    "worker.abandon",
+    "worker.retry",
+    "mail.check",
+    "mail.ack",
+    "question.ask",
+    "question.answer",
+    "gate.resolve",
+    "approval.decide",
+    "effect.reconcile",
+    "review.annotate",
+    "review.send",
+    "review.resolve",
+    "review.discard",
+    "events.since",
+    "settings.get",
+    "settings.update",
+    "agent.catalog",
+    "platform.probe",
+];
+
 pub fn orchestration_v1_schema() -> Value {
-    json!({
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://taomni.dev/contracts/orchestration.v1.schema.json",
-        "title": "Taomni Orchestration Contract v1",
-        "protocol": "taomni.orchestration.contract.v1",
-        "$defs": {
-            "OrchestrationRequest": schema_for!(OrchestrationRequest),
-            "OrchestrationResponse": schema_for!(OrchestrationResponse),
-            "OrchestrationError": schema_for!(OrchestrationError),
-            "HandshakeRequest": schema_for!(HandshakeRequest),
-            "HandshakeResponse": schema_for!(HandshakeResponse),
-            "CreateRunParams": schema_for!(CreateRunParams),
-            "CreateTaskParams": schema_for!(CreateTaskParams),
-            "WorkerDoneParams": schema_for!(WorkerDoneParams),
-            "AskQuestionParams": schema_for!(AskQuestionParams),
-            "AnswerQuestionParams": schema_for!(AnswerQuestionParams),
-            "SendMailParams": schema_for!(SendMailParams),
-            "OrchestrationEvent": schema_for!(OrchestrationEvent),
-            "SubscriptionSnapshot": schema_for!(SubscriptionSnapshot)
-        }
-    })
+    let mut generator = SchemaGenerator::default();
+    macro_rules! register {
+        ($($ty:ty),*) => { $(let _ = generator.subschema_for::<$ty>();)* };
+    }
+    register!(
+        OrchestrationResponse,
+        OrchestrationError,
+        HandshakeRequest,
+        HandshakeResponse,
+        CreateRunParams,
+        CreateTaskParams,
+        WorkerDoneParams,
+        AskQuestionParams,
+        AnswerQuestionParams,
+        super::contract::AckMailParams,
+        OrchestrationEvent,
+        SubscriptionSnapshot
+    );
+    let mut root =
+        serde_json::to_value(generator.into_root_schema_for::<OrchestrationRequest>()).unwrap();
+    let protocol = super::contract::ORCHESTRATION_PROTOCOL_V1;
+    root["$id"] = json!("https://taomni.dev/contracts/orchestration.v1.schema.json");
+    root["title"] = json!("Taomni Orchestration Contract v1");
+    root["protocol"] = json!(protocol);
+    let props = &mut root["properties"];
+    props["protocol"] = json!({"const":protocol});
+    props["requestId"] = json!({"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"});
+    props["params"] = json!({"type":"object","default":{}});
+    props["command"] = json!({"type":"string","enum":COMMANDS});
+    root
+}
+
+#[test]
+fn checked_contracts_match_exporter() {
+    for (schema, file) in [
+        (
+            orchestration_v1_schema(),
+            include_str!("../../../contracts/orchestration.v1.schema.json"),
+        ),
+        (
+            capability_v1_schema(),
+            include_str!("../../../contracts/capability.v1.schema.json"),
+        ),
+    ] {
+        assert_eq!(schema, serde_json::from_str::<Value>(file).unwrap());
+    }
 }
 
 pub fn capability_v1_schema() -> Value {

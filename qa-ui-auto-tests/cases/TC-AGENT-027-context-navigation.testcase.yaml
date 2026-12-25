@@ -1,0 +1,101 @@
+id: TC-AGENT-027
+title: Fleet context switches task and opens usage without losing the selected question
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-027
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_visible: '[data-testid="fleet-approval-impact"]'
+- click: '[data-testid="fleet-context-task-T-142"]'
+- assert_visible: '[data-testid="fleet-question-input"]'
+- assert_not_visible: '[data-testid="fleet-approval-card"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    name: data-selected
+    equals: 'true'
+- fill:
+    selector: '[data-testid="fleet-question-input"]'
+    value: Keep 24 hours
+- click: '[data-testid="fleet-context-usage"]'
+- assert_visible: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="fleet-tab-feed"]'
+- assert_visible: '[data-testid="fleet-question-input"]'
+- assert_enabled: '[data-testid="fleet-question-submit"]'
+- click: '[data-testid="fleet-question-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-question-answered"]'
+    contains: Keep 24 hours
+- screenshot: tc-agent-027.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Sibling selection, usage navigation and draft restore remain consistent.
+    ui_standard:
+    - UI-PAT-06
+    - UI-TAB-02
+    - UI-LST-06
+    actions:
+    - 7
+    - 9
+    - 13
+    - 14
+    - 16
+    - 19
+    checkpoints:
+    - step: 8
+      expectation: Review is initially scoped to the selected payment task.
+    - step: 10
+      expectation: The related question is selected.
+    - step: 11
+      expectation: The previous ticket is not attached to the question.
+    - step: 12
+      expectation: The list reflects context navigation.
+    - step: 15
+      expectation: The usage link opens usage.
+    - step: 17
+      expectation: The same question is selected.
+    - step: 18
+      expectation: The unsubmitted answer remains available.
+    - step: 20
+      expectation: The pending text was restored exactly.
+    - step: 22
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 8
+    - 10
+    - 11
+    - 12
+    - 15
+    - 17
+    - 18
+    - 20
+    - 22
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-LST-06
+- UI-PAT-06
+- UI-TAB-02

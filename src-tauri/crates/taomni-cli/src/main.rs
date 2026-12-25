@@ -16,7 +16,10 @@ const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
 const ORCHESTRATION_SKILL_DOC: &str = r#"# Taomni Orchestration CLI Skill (v1)
 
+Pass --lease-stdin and supply the scoped lease on an inherited private pipe. Never place credentials on the command line.
+
 Commands:
+- `taomni-cli orchestration status --lease-stdin --json`
 - `taomni-cli orchestration check --mailbox-id <id> --json`
 - `taomni-cli orchestration ask --dispatch-id <id> --body-file <path> --json`
 - `taomni-cli orchestration worker-done --task-id <id> --dispatch-id <id> --revision <rev> --outcome succeeded|failed --json`
@@ -164,7 +167,31 @@ fn run_cli(args: &[String]) -> ExitCode {
     let subcmd = args[1].as_str();
     let profile_dir = flag_value(args, "--profile-dir");
     let request_id = flag_value(args, "--request-id").unwrap_or_else(|| Uuid::new_v4().to_string());
-    let lease_token = flag_value(args, "--lease-token");
+    if args.iter().any(|arg| arg == "--lease-token") {
+        return emit_json_and_exit(
+            &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.useLeaseStdin"}}),
+            2,
+        );
+    }
+    let lease_token = if args.iter().any(|arg| arg == "--lease-stdin") {
+        use std::io::BufRead;
+        let mut token = String::new();
+        if std::io::stdin()
+            .lock()
+            .take(257)
+            .read_line(&mut token)
+            .is_err()
+            || token.len() > 256
+        {
+            return emit_json_and_exit(
+                &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.invalidLease"}}),
+                2,
+            );
+        }
+        Some(token.trim().to_owned())
+    } else {
+        None
+    };
 
     let (command, params) = match subcmd {
         "check" => {

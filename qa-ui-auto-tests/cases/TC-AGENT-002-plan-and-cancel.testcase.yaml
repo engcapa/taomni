@@ -1,0 +1,176 @@
+id: TC-AGENT-002
+title: Fleet run preview reflects edited inputs and cancellation keeps the original feed
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-002
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-sidebar-new-run"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="fleet-new-run-objective"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: '   '
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_not_visible: '[data-testid="fleet-new-run-modal"] ol'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Confirm refund ordering
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: refund-service
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: release/canary
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: ACP · Gemini
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- assert_count:
+    selector: '[data-testid="fleet-new-run-modal"] ol li'
+    equal: 3
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"] ol li:first-child'
+    contains: Confirm refund ordering
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"] ol li:first-child'
+    contains: ACP · Gemini
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"] ol li:nth-child(2)'
+    contains: refund-service @ release/canary
+- screenshot: agent-002-plan.png
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="agents-sidebar-new-run"]'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-143
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="agents-dispatch-open"]'
+- screenshot: tc-agent-002.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The Home launch card and sidebar reach a validated run form.
+    ui_standard:
+    - UI-PAT-01
+    - UI-DLG-06
+    - UI-BTN-03
+    actions:
+    - 7
+    - 11
+    checkpoints:
+    - step: 9
+      expectation: The objective receives focus from the sidebar entry.
+    - step: 10
+      expectation: Empty goals cannot be submitted.
+    - step: 12
+      expectation: A whitespace-only goal remains invalid.
+    - step: 13
+      expectation: No plan is shown until a goal is present.
+    results:
+    - 9
+    - 10
+    - 12
+    - 13
+  - id: R2
+    requirement: Project, base and coordinator selections propagate to the preview.
+    ui_standard:
+    - UI-SEL-01
+    - UI-PAT-01
+    actions:
+    - 14
+    - 15
+    - 16
+    - 17
+    checkpoints:
+    - step: 18
+      expectation: A non-empty objective enables dispatch.
+    - step: 19
+      expectation: There are three proposed tasks.
+    - step: 20
+      expectation: The goal is retained after editing the other controls.
+    - step: 21
+      expectation: The preview follows the selected lead.
+    - step: 22
+      expectation: The preview binds the edited project and ref.
+    results:
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+  - id: R3
+    requirement: Each entry returns focus to its own opener and cancels without dispatch.
+    ui_standard:
+    - UI-DLG-04
+    - UI-FOC-02
+    actions:
+    - 24
+    - 28
+    - 31
+    checkpoints:
+    - step: 25
+      expectation: Cancellation closes the form.
+    - step: 26
+      expectation: Focus returns to the sidebar opener.
+    - step: 27
+      expectation: Cancelling creates no new task and preserves every original row.
+    - step: 30
+      expectation: Opening again has no previously cancelled objective.
+    - step: 32
+      expectation: Toolbar form closes without submitting.
+    - step: 33
+      expectation: Focus returns to the toolbar opener.
+    - step: 35
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 25
+    - 26
+    - 27
+    - 30
+    - 32
+    - 33
+    - 35
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-BTN-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-PAT-01
+- UI-SEL-01

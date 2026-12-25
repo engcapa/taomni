@@ -432,4 +432,305 @@ mod tests {
         store.backup_to_path(&backup_path).unwrap();
         assert!(backup_path.exists());
     }
+
+    fn review_ticket(
+        store: &mut OrchestrationStore,
+    ) -> crate::orchestration::approval::ApprovalDecisionInput {
+        use crate::orchestration::approval::{ApprovalDecisionInput, OperationPlan};
+
+        let run_id = make_run(store);
+        let task_id = make_task(store, &run_id, "Review file edit", vec![]);
+        let dispatch = store.claim_next(1_100).unwrap().unwrap();
+        store
+            .mark_dispatch_active(&dispatch.dispatch_id, 1_200)
+            .unwrap();
+        let plan = OperationPlan {
+            run_id,
+            task_id,
+            dispatch_id: dispatch.dispatch_id,
+            target_id: "src/feature.rs".into(),
+            command: "worktree.write".into(),
+            canonical_args: json!({"path": "src/feature.rs"}),
+            person_only: true,
+            owner_label: "main".into(),
+            preview: json!({"diff": "+1 -1"}),
+            expires_at_ms: Some(5_000),
+        };
+        let (approval_id, preview_hash, _) = store.create_approval(&plan, 1_300).unwrap();
+        ApprovalDecisionInput {
+            approval_id,
+            expected_revision: 1,
+            expected_owner_label: "main".into(),
+            preview_hash,
+            decision: "allow".into(),
+            reason: None,
+        }
+    }
+
+    #[test]
+    fn review_read_only_window_cannot_decide_from_shared_snapshot() {
+        let mut store = OrchestrationStore::open_in_memory("profile").unwrap();
+        let input = review_ticket(&mut store);
+        let observer = AuthenticatedPrincipal::desktop_human("detached", 1_400);
+        let owner = AuthenticatedPrincipal::desktop_human("main", 1_400);
+        let snapshot = store.build_snapshot("observer".into()).unwrap();
+        assert_eq!(
+            snapshot.approvals[0]["ownerLabel"],
+            input.expected_owner_label
+        );
+        let result = store.decide_approval(&observer, &input, 1_500);
+        assert!(result.is_err(), "A read-only observer committed {result:?}");
+        assert_eq!(
+            store.decide_approval(&owner, &input, 1_600).unwrap().0,
+            "allowed"
+        );
+    }
+
+    #[test]
+    fn review_approval_expiring_between_decision_and_execution_is_not_consumable() {
+        let mut store = OrchestrationStore::open_in_memory("profile").unwrap();
+        let input = review_ticket(&mut store);
+        let owner = AuthenticatedPrincipal::desktop_human("main", 1_400);
+        store.decide_approval(&owner, &input, 4_999).unwrap();
+        assert!(store.consume_approval(&input.approval_id, 5_001).is_err());
+    }
+
+    fn review_gated_task() -> (OrchestrationStore, String) {
+        let mut store = OrchestrationStore::open_in_memory("profile").unwrap();
+        let run = make_run(&mut store);
+        let task = make_task(&mut store, &run, "Gated edit", vec![]);
+        let (gate, _) = store.create_gate(&run, &task, Some(2_000), 1_100).unwrap();
+        assert!(store.claim_next(1_200).unwrap().is_none());
+        (store, gate)
+    }
+
+    #[test]
+    fn review_explicit_gate_approval_admits_one_dispatch() {
+        let (mut store, gate) = review_gated_task();
+        store
+            .resolve_gate(&gate, 1, "allow", "human", None, 1_500)
+            .unwrap();
+        assert!(store.claim_next(1_501).unwrap().is_some());
+        assert!(store.claim_next(1_502).unwrap().is_none());
+    }
+
+    #[test]
+    fn review_denied_gate_keeps_the_task_out_of_the_ready_queue() {
+        let (mut store, gate) = review_gated_task();
+        store
+            .resolve_gate(&gate, 1, "deny", "human", None, 1_500)
+            .unwrap();
+        assert!(store.claim_next(1_501).unwrap().is_none());
+    }
+
+    #[test]
+    fn review_late_gate_click_does_not_unblock_dispatch() {
+        let (mut store, gate) = review_gated_task();
+        let error = store
+            .resolve_gate(&gate, 1, "allow", "human", None, 2_001)
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Expired);
+        assert!(store.claim_next(2_002).unwrap().is_none());
+    }
+
+    #[test]
+    fn review_slot_limit_survives_database_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("orchestration.db");
+        {
+            let mut store = OrchestrationStore::open(&path, "profile").unwrap();
+            assert_eq!(store.set_max_concurrent_slots(2), 2);
+        }
+        let reopened = OrchestrationStore::open(&path, "profile").unwrap();
+        let snap = reopened.build_snapshot("reopened".into()).unwrap();
+        assert_eq!(snap.settings["maxConcurrentSlots"], 2);
+    }
+
+    #[test]
+    fn reopen_fences_lost_worker_without_replaying_or_forgiving_its_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("orch.db");
+        let mut store = OrchestrationStore::open(&db, "first").unwrap();
+        let ticket = review_ticket(&mut store);
+        store
+            .decide_approval(
+                &AuthenticatedPrincipal::desktop_human("main", 1400),
+                &ticket,
+                1500,
+            )
+            .unwrap();
+        drop(store);
+        let mut store = OrchestrationStore::open(&db, "second").unwrap();
+        let snapshot = store.build_snapshot("after".into()).unwrap();
+        assert_eq!(snapshot.tasks[0]["dispatchState"], "fenced");
+        assert_eq!(snapshot.tasks[0]["failureReason"], "EXIT_UNVERIFIED");
+        assert_eq!(snapshot.approvals[0]["state"], "expired");
+        assert!(store.consume_approval(&ticket.approval_id, 1600).is_err());
+        assert!(
+            store
+                .retry_task(snapshot.tasks[0]["id"].as_str().unwrap(), 1700)
+                .is_err()
+        );
+        assert_eq!(store.active_slot_count().unwrap(), 1);
+        let seq = store.watermark_seq().unwrap();
+        drop(store);
+        let reopened = OrchestrationStore::open(&db, "third").unwrap();
+        assert_eq!(reopened.watermark_seq().unwrap(), seq);
+        assert!(reopened.events_since("third", 0, 100).unwrap().is_empty());
+    }
+
+    #[test]
+    fn approval_cannot_cross_a_resume_epoch_and_late_answers_do_not_queue() {
+        let mut store = OrchestrationStore::open_in_memory("qa").unwrap();
+        let ticket = review_ticket(&mut store);
+        let snapshot = store.build_snapshot("main".into()).unwrap();
+        let dispatch = snapshot.tasks[0]["activeDispatchId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (qid, _) = store
+            .ask_question(
+                &AskQuestionParams {
+                    dispatch_id: dispatch.clone(),
+                    question_id: None,
+                    body: "Which branch?".into(),
+                    allowed_responders: vec!["human".into()],
+                    deadline_ms: Some(2000),
+                },
+                1400,
+            )
+            .unwrap();
+        let answer = AnswerQuestionParams {
+            question_id: qid,
+            dispatch_id: dispatch.clone(),
+            revision: "1".into(),
+            body: "main".into(),
+        };
+        assert!(store.answer_question("human", &answer, 2000).is_err());
+        let mut blank = answer.clone();
+        blank.body = "  ".into();
+        assert!(store.answer_question("human", &blank, 1500).is_err());
+        store.answer_question("human", &answer, 1600).unwrap();
+        store.on_provider_idle(&dispatch, 1700).unwrap();
+        let claimed = store.claim_next(1800).unwrap().unwrap();
+        assert!(claimed.resumed);
+        assert!(
+            store
+                .decide_approval(
+                    &AuthenticatedPrincipal::desktop_human("main", 1800),
+                    &ticket,
+                    1900
+                )
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn atomic_plan_events_match_replay_and_a_stale_batch_rolls_back() {
+        let service = OrchestrationService::open_in_memory("p").unwrap();
+        let human = AuthenticatedPrincipal::desktop_human("main", 0);
+        let mut feed = service.event_receiver();
+        let send = |command: &str, id: &str, params| {
+            service.execute(
+                &human,
+                OrchestrationRequest {
+                    protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+                    command: command.into(),
+                    request_id: id.into(),
+                    params,
+                },
+            )
+        };
+        let params =
+            json!({"projectId":"p","baseRef":"main","objective":"Check","leadAgent":"Codex"});
+        let created = send("run.plan", "create", params.clone());
+        assert!(created.ok);
+        let replay = send(
+            "events.since",
+            "read",
+            json!({"generation":"p","afterSeq":"0"}),
+        );
+        let replay = replay.result.unwrap();
+        let events = replay["events"].as_array().unwrap();
+        assert!(events.len() >= 4);
+        for event in events {
+            assert_eq!(&json!(feed.try_recv().unwrap()), event);
+        }
+        assert_eq!(send("run.plan", "create", params).result, created.result);
+        assert!(feed.try_recv().is_err());
+        let snap = service.subscribe("main").unwrap();
+        let task = &snap.tasks[0];
+        assert_eq!(snap.tasks[1]["dependsOn"], json!([task["id"]]));
+        let mut p = json!({"taskId":task["id"],"snapshotId":task["review"]["id"]});
+        let mut note = p.clone();
+        note["id"] = json!("note");
+        note["body"] = json!("Check the base");
+        note["startLine"] = json!(1);
+        note["endLine"] = json!(1);
+        assert!(send("review.annotate", "draft", note).ok);
+        p["ids"] = json!(["note", "missing"]);
+        assert!(!send("review.send", "batch", p.clone()).ok);
+        assert_eq!(
+            service.subscribe("main").unwrap().annotations[0]["status"],
+            "draft"
+        );
+        p["id"] = json!("note");
+        assert!(send("review.discard", "undo", p).ok);
+        assert_eq!(service.subscribe("main").unwrap().annotations, json!([]));
+    }
+
+    #[test]
+    fn delegated_scope_cannot_exceed_any_ancestor() {
+        let mut store = OrchestrationStore::open_in_memory("p").unwrap();
+        let run_id = make_run(&mut store);
+        let parent = make_task(&mut store, &run_id, "Inspect", vec![]);
+        let mut child = CreateTaskParams {
+            run_id,
+            title: "delegate".into(),
+            agent_id: "Codex".into(),
+            parent_task_id: Some(parent),
+            depends_on: vec![],
+            branch: None,
+            spec: json!({}),
+            requested_scope: vec!["worktree:write".into()],
+        };
+        assert_eq!(
+            store.create_task(&child, 1020).unwrap_err().code,
+            ErrorCode::ScopeDenied
+        );
+        child.requested_scope.clear();
+        let (id, _, _) = store.create_task(&child, 1030).unwrap();
+        child.parent_task_id = Some(id);
+        child.requested_scope.push("worktree:read".into());
+        assert_eq!(
+            store.create_task(&child, 1040).unwrap_err().code,
+            ErrorCode::ScopeDenied
+        );
+        assert_eq!(
+            store
+                .list_tasks_json(None)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn review_failed_validation_does_not_leave_a_request_in_flight() {
+        let service = OrchestrationService::open_in_memory("profile").unwrap();
+        let principal = AuthenticatedPrincipal::desktop_human("main", 1_000);
+        let request = OrchestrationRequest {
+            protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+            command: "run.create".into(),
+            request_id: "invalid-run".into(),
+            params: json!({}),
+        };
+        let first = service.execute(&principal, request.clone()).error.unwrap();
+        assert_eq!(first.code, ErrorCode::InvalidInput);
+        let repeated = service.execute(&principal, request).error.unwrap();
+        assert_eq!(repeated.code, first.code);
+        assert_eq!(service.subscribe("main").unwrap().runs, json!([]));
+    }
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -14,9 +15,12 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
   const [slotsText, setSlotsText] = useState(String(maxConcurrentSlots));
   const [saving, setSaving] = useState(false);
 
-  const parsedSlots = Math.max(1, Math.min(16, Number.parseInt(slotsText, 10) || maxConcurrentSlots));
+  const connected = useOrchestrationStore((s) => s.connected);
+  const parsedSlots = Number(slotsText);
+  const valid = Number.isInteger(parsedSlots) && parsedSlots >= 1 && parsedSlots <= 16;
 
   const handleSave = async () => {
+    if (!valid || saving || !connected) return;
     setSaving(true);
     try {
       await onSave(parsedSlots);
@@ -31,14 +35,15 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
       testId="fleet-settings-modal"
       initialFocus='[data-testid="fleet-settings-slots-input"]'
       closeLabel={t("orchestration.settingsClose")}
-      onCancel={onClose}
+      onCancel={() => { if (!saving) onClose(); }}
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{t("orchestration.settingsClose")}</Button>
+          <Button disabled={saving} onClick={onClose}>{t("orchestration.settingsClose")}</Button>
           <Button
             variant="primary"
             data-testid="fleet-settings-save"
             busy={saving}
+            disabled={!valid || !connected}
             onClick={() => void handleSave()}
           >
             {t("orchestration.settingsSave")}
@@ -57,10 +62,13 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
             type="number"
             min={1}
             max={16}
+            aria-invalid={!valid}
+            disabled={saving}
             value={slotsText}
             onChange={(e) => setSlotsText(e.target.value)}
             className="w-28 rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
           />
+          {!valid && <p role="alert">{t("orchestration.invalidSlots")}</p>}
           <p className="mt-1.5 text-[var(--taomni-text-muted)]">{t("orchestration.settingsSlotsHint")}</p>
         </div>
       </div>

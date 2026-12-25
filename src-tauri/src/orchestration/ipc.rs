@@ -1,15 +1,14 @@
 //! Local IPC transport, proxy leases, discovery files, and peer credential checks (§3.3 / TASK-06).
 
 use super::contract::{
-    AuthenticatedPrincipal, ErrorCode, HandshakeRequest, ORCHESTRATION_PROTOCOL_V1,
-    OrchestrationError, OrchestrationRequest, OrchestrationResponse, PrincipalRole,
+    AuthenticatedPrincipal, ErrorCode, HandshakeRequest, OrchestrationError, OrchestrationRequest,
+    OrchestrationResponse, PrincipalRole,
 };
 use super::service::OrchestrationService;
 use super::store::now_ms;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -113,7 +112,7 @@ impl ProxyLeaseRegistry {
                 "orch.error.leaseRevoked",
             ));
         }
-        if now > lease.expires_at_ms {
+        if now >= lease.expires_at_ms {
             return Err(OrchestrationError::new(
                 ErrorCode::Expired,
                 false,
@@ -169,40 +168,6 @@ impl ProxyLeaseRegistry {
         }
         count
     }
-}
-
-/// Compute a safe Unix socket path (falling back to a short private dir if > 96 bytes).
-#[cfg(unix)]
-pub fn resolve_unix_socket_path(profile_dir: &Path, instance_id: &str) -> Result<PathBuf, String> {
-    use std::os::unix::fs::PermissionsExt;
-    let candidate_dir = profile_dir.join("ipc");
-    let candidate = candidate_dir.join("orch.sock");
-    let target = if candidate.to_string_lossy().len() <= 96 {
-        std::fs::create_dir_all(&candidate_dir).map_err(|e| e.to_string())?;
-        std::fs::set_permissions(&candidate_dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|e| e.to_string())?;
-        candidate
-    } else {
-        let short_dir = std::env::temp_dir().join(format!(
-            "taomni-{}",
-            &instance_id[..8.min(instance_id.len())]
-        ));
-        std::fs::create_dir_all(&short_dir).map_err(|e| e.to_string())?;
-        std::fs::set_permissions(&short_dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|e| e.to_string())?;
-        short_dir.join("o.sock")
-    };
-    Ok(target)
-}
-
-pub fn write_discovery_file(
-    profile_dir: &Path,
-    record: &DiscoveryRecord,
-) -> Result<PathBuf, String> {
-    let path = profile_dir.join("orchestration.discovery.json");
-    let payload = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
-    std::fs::write(&path, payload).map_err(|e| format!("write discovery file failed: {e}"))?;
-    Ok(path)
 }
 
 #[cfg(target_os = "linux")]
@@ -454,14 +419,14 @@ mod tests {
             .unwrap();
         let env = json!({
             "handshake": {
-                "protocol": ORCHESTRATION_PROTOCOL_V1,
+                "protocol": crate::orchestration::contract::ORCHESTRATION_PROTOCOL_V1,
                 "capabilities": ["cli"],
                 "generation": svc.generation(),
                 "instanceId": svc.instance_id(),
                 "leaseToken": lease.token
             },
             "request": {
-                "protocol": ORCHESTRATION_PROTOCOL_V1,
+                "protocol": crate::orchestration::contract::ORCHESTRATION_PROTOCOL_V1,
                 "requestId": "req-ipc-1",
                 "command": "run.create",
                 "params": {

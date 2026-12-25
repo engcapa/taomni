@@ -61,6 +61,17 @@ export interface OrchestrationTask {
   /** Optional UI projection metadata */
   uiKind?: "approve" | "ask" | "handoff" | "unknown" | "work" | "done" | "dependency";
   summary?: string;
+  review?: { id: string; path: string; lines: { line: number; kind: "add" | "del" | "ctx"; text: string }[] };
+  /** Disjoint normalized channels. Only single-day usage may carry observedAtMs. */
+  usage?: { input: number; cached: number; cacheWrite: number; output: number; nanoUsd?: string; observedAtMs?: number };
+  operationId?: string | null;
+  retryBlocked?: boolean;
+  handoff?: { recipient: string; fields: string[] };
+  baseCommit?: string | null;
+  dependsOn?: string[];
+  requestedScope?: string[];
+  slotHeld?: boolean | null;
+  dispatchState?: string | null;
 }
 
 export interface OrchestrationApproval {
@@ -97,6 +108,9 @@ export interface OrchestrationQuestion {
 
 export interface OrchestrationSubscriptionSnapshot {
   subscriptionId: string;
+  annotations?: import("../../stores/orchestrationStore").DiffAnnotation[];
+  capabilities?: string[];
+  windowLabel?: string;
   generation: string;
   watermarkSeq: string;
   runs: OrchestrationRun[];
@@ -109,10 +123,8 @@ export interface OrchestrationSubscriptionSnapshot {
   };
 }
 
-let reqCounter = 0;
 function nextRequestId(prefix: string): string {
-  reqCounter += 1;
-  return `${prefix}-${Date.now()}-${reqCounter}`;
+  return `${prefix}-${crypto.randomUUID()}`;
 }
 
 export async function orchestrationRequest<T = Record<string, unknown>>(
@@ -127,7 +139,7 @@ export async function orchestrationRequest<T = Record<string, unknown>>(
       command,
       params,
     },
-  });
+  }).catch((err: unknown) => ({ ok: false, requestId: requestId ?? "", error: { code: "IPC", retryable: true, messageKey: String(err) } }));
 }
 
 export async function orchestrationSubscribe(): Promise<OrchestrationSubscriptionSnapshot> {

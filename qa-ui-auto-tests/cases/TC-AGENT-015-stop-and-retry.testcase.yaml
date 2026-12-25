@@ -1,0 +1,110 @@
+id: TC-AGENT-015
+title: Fleet stops and retries the selected worker without changing its sibling
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-015
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_visible: '[data-testid="fleet-task-stop"]'
+- click: '[data-testid="fleet-task-stop"]'
+- wait_for: '[data-testid="fleet-task-retry"]'
+- assert_not_visible: '[data-testid="fleet-task-stop"]'
+- click: '[data-testid="fleet-filter-done"]'
+- assert_visible: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-retry"]'
+- click: '[data-testid="fleet-filter-running"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- assert_count:
+    selector: '[data-testid="fleet-task-item-T-143"]'
+    equal: 1
+- assert_visible: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- screenshot: tc-agent-015.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Stopping affects the intended task only.
+    ui_standard:
+    - UI-PAT-09
+    - UI-PAT-06
+    actions:
+    - 10
+    - 12
+    - 15
+    checkpoints:
+    - step: 11
+      expectation: The running task offers Stop.
+    - step: 14
+      expectation: A stopped worker cannot be stopped twice.
+    - step: 16
+      expectation: The cancelled task appears in Settled.
+    - step: 17
+      expectation: A sibling in the same run was not cancelled.
+    results:
+    - 11
+    - 14
+    - 16
+    - 17
+  - id: R2
+    requirement: Explicit retry restores one attempt without deciding another ticket.
+    ui_standard:
+    - UI-PAT-09
+    - UI-LST-06
+    actions:
+    - 18
+    - 19
+    - 23
+    - 25
+    checkpoints:
+    - step: 21
+      expectation: Retry makes the same task ready or running exactly once.
+    - step: 22
+      expectation: The original running task remains visible.
+    - step: 24
+      expectation: There is no second retry on the new attempt.
+    - step: 26
+      expectation: The other task still awaits approval.
+    - step: 28
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 21
+    - 22
+    - 24
+    - 26
+    - 28
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-LST-06
+- UI-PAT-06
+- UI-PAT-09

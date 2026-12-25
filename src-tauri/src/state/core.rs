@@ -49,9 +49,13 @@ impl CoreState {
             profile.generation.as_str(),
         )
         .unwrap_or_else(|error| {
-            tracing::warn!(%error, "Falling back to in-memory orchestration store");
-            crate::orchestration::OrchestrationService::open_in_memory(profile.generation.as_str())
-                .expect("in-memory orchestration store")
+            tracing::error!(%error, "Persistent orchestration unavailable, disabling Fleet");
+            let disabled = crate::orchestration::OrchestrationService::open_in_memory(
+                profile.generation.as_str(),
+            )
+            .expect("disabled orchestration service");
+            disabled.shutdown();
+            disabled
         });
         let orchestration = crate::orchestration::OrchestrationClient::new(Arc::new(orch_service));
         Self {

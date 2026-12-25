@@ -24,24 +24,33 @@ impl OrchestrationStore {
 
     /// Claim next eligible resume or ready task respecting `max_concurrent_slots` and Run fairness.
     pub fn claim_next(&mut self, now: i64) -> Result<Option<ClaimedDispatch>, OrchestrationError> {
+        self.claim_in_run(now, None)
+    }
+
+    pub(crate) fn claim_in_run(
+        &mut self,
+        now: i64,
+        run: Option<&str>,
+    ) -> Result<Option<ClaimedDispatch>, OrchestrationError> {
         if self.active_slot_count()? >= self.max_concurrent_slots {
             return Ok(None);
         }
 
         // Prefer ready tasks vs resume queue fairly by earliest enqueue/ready order.
-        let resume_candidate: Option<(i64, String, String, String)> = self
+        let resume_candidate: Option<(i64, String, String, String, i64)> = self
             .conn
             .query_row(
-                "SELECT rq.id, rq.run_id, rq.task_id, rq.dispatch_id
+                "SELECT rq.id, rq.run_id, rq.task_id, rq.dispatch_id, rq.enqueued_at
                  FROM resume_queue rq
                  JOIN dispatches d ON d.id = rq.dispatch_id
                  JOIN tasks t ON t.id = rq.task_id
                  JOIN runs r ON r.id = rq.run_id
-                 WHERE r.state = 'active' AND d.state = 'active' AND d.slot_held = 0
-                   AND t.state IN ('running', 'waiting_input')
+                 WHERE ?1 IS NULL AND r.state = 'active' AND d.state = 'active' AND d.slot_held = 0
+                   AND t.state IN ('running', 'waiting_input') AND t.active_dispatch_id=d.id
+                   AND NOT EXISTS (SELECT 1 FROM gates g WHERE g.target_id=t.id AND g.state!='approved')
                  ORDER BY rq.id ASC LIMIT 1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                [run],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )
             .optional()
             .map_err(|e| store_err("query resume queue failed", e))?;
@@ -54,10 +63,11 @@ impl OrchestrationStore {
                  JOIN runs r ON r.id = t.run_id
                  WHERE r.state = 'active' AND t.state = 'ready'
                    AND NOT EXISTS (
-                       SELECT 1 FROM gates g WHERE g.target_id = t.id AND g.state = 'open'
+                       SELECT 1 FROM gates g WHERE g.target_id = t.id AND g.state != 'approved'
                    )
+                   AND t.updated_at <= ?1 AND (?2 IS NULL OR (t.run_id=?2 AND t.agent_id='Taomni Built-in'))
                  ORDER BY t.ready_seq ASC, t.created_at ASC LIMIT 1",
-                [],
+                params![resume_candidate.as_ref().map_or(i64::MAX, |row| row.4),run],
                 |row| {
                     Ok((
                         row.get(0)?,
@@ -108,7 +118,7 @@ impl OrchestrationStore {
                     ],
                 )
                 .map_err(|e| store_err("insert dispatch failed", e))?;
-            let _ = self.append_event(
+            self.append_event(
                 Some(&run_id),
                 &dispatch_id,
                 revision + 1,
@@ -121,7 +131,8 @@ impl OrchestrationStore {
                     "slotHeld": true
                 }),
                 now,
-            );
+            )
+            .map_err(|e| store_msg_err(&e))?;
             return Ok(Some(ClaimedDispatch {
                 dispatch_id,
                 task_id,
@@ -132,7 +143,7 @@ impl OrchestrationStore {
             }));
         }
 
-        if let Some((rq_id, run_id, task_id, dispatch_id)) = resume_candidate {
+        if let Some((rq_id, run_id, task_id, dispatch_id, _)) = resume_candidate {
             self.conn
                 .execute("DELETE FROM resume_queue WHERE id = ?1", params![rq_id])
                 .map_err(|e| store_err("dequeue resume failed", e))?;
@@ -160,14 +171,15 @@ impl OrchestrationStore {
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .map_err(|e| store_err("read resumed dispatch failed", e))?;
-            let _ = self.append_event(
+            self.append_event(
                 Some(&run_id),
                 &dispatch_id,
                 epoch,
                 "dispatch.resumed",
                 &json!({ "dispatchId": dispatch_id, "taskId": task_id, "epoch": epoch }),
                 now,
-            );
+            )
+            .map_err(|e| store_msg_err(&e))?;
             return Ok(Some(ClaimedDispatch {
                 dispatch_id,
                 task_id,
@@ -311,7 +323,7 @@ impl OrchestrationStore {
                 ],
             )
             .map_err(|e| store_err("update task after start failure", e))?;
-        let _ = self.append_event(
+        self.append_event(
             Some(&run_id),
             &task_id,
             next_streak,
@@ -322,7 +334,7 @@ impl OrchestrationStore {
             },
             &json!({ "taskId": task_id, "dispatchId": dispatch_id, "streak": next_streak, "reason": reason }),
             now,
-        );
+        ).map_err(|e| store_msg_err(&e))?;
         Ok(next_task_state.to_string())
     }
 
@@ -486,7 +498,7 @@ impl OrchestrationStore {
                 .prepare(
                     "SELECT DISTINCT td.task_id FROM task_deps td
                      JOIN tasks t ON t.id = td.task_id
-                     WHERE td.depends_on_task_id = ?1 AND t.state = 'pending'",
+                     WHERE td.depends_on_task_id = ?1 AND t.state IN ('pending','blocked_dependency')",
                 )
                 .map_err(|e| store_err("prepare dependent lookup", e))?;
             let candidates: Vec<String> = stmt
@@ -511,18 +523,19 @@ impl OrchestrationStore {
                     self.conn
                         .execute(
                             "UPDATE tasks SET state = 'ready', ready_seq = ?2, revision = revision + 1, updated_at = ?3
-                             WHERE id = ?1 AND state = 'pending'",
+                             WHERE id = ?1 AND state IN ('pending','blocked_dependency')",
                             params![cand, ready_seq, now],
                         )
                         .map_err(|e| store_err("promote dependent task failed", e))?;
-                    let _ = self.append_event(
+                    self.append_event(
                         Some(&run_id),
                         &cand,
                         1,
                         "task.ready",
                         &json!({ "taskId": cand, "unlockedBy": task_id }),
                         now,
-                    );
+                    )
+                    .map_err(|e| store_msg_err(&e))?;
                     promoted.push(cand);
                 }
             }
@@ -578,6 +591,14 @@ impl OrchestrationStore {
                 "orch.error.taskAlreadyTerminal",
             ));
         }
+        let children = self.conn.prepare("SELECT id FROM tasks WHERE parent_task_id=?1 AND state NOT IN ('completed','cancelled')")
+            .and_then(|mut s| s.query_map([task_id], |r| r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>())
+            .map_err(|e| store_err("cancel children",e))?;
+        for child in children {
+            self.cancel_task(&child, now)?;
+        }
+        self.conn.execute("UPDATE approvals SET state='expired', version=version+1 WHERE task_id=?1 AND consumed_at IS NULL AND state IN ('open','allowed')",[task_id])
+            .map_err(|e| store_err("cancel approvals",e))?;
         // Cancel open questions & pending wakes so no wake fires after cancel.
         if let Some(disp_id) = active_disp.as_deref() {
             self.conn
@@ -608,8 +629,9 @@ impl OrchestrationStore {
         }
         self.conn
             .execute(
-                "UPDATE grants SET revoked_at = ?2 WHERE run_id = ?1 AND revoked_at IS NULL",
-                params![run_id, now],
+                "UPDATE grants SET revoked_at = ?2 WHERE dispatch_id IN
+                 (SELECT id FROM dispatches WHERE task_id = ?1) AND revoked_at IS NULL",
+                params![task_id, now],
             )
             .map_err(|e| store_err("revoke grants on cancel", e))?;
         self.append_event(
@@ -660,6 +682,17 @@ impl OrchestrationStore {
                 params![dispatch_id],
             )
             .map_err(|e| store_err("clear resume queue on abandon", e))?;
+        self.conn
+            .execute(
+                "UPDATE approvals SET state='expired',version=version+1 WHERE dispatch_id=?1
+             AND state IN ('open','allowed') AND consumed_at IS NULL",
+                [dispatch_id],
+            )
+            .map_err(|e| store_err("revoke fenced approvals", e))?;
+        self.conn.execute(
+            "UPDATE tasks SET state='failed',failure_reason='EXIT_UNVERIFIED',revision=revision+1,
+             updated_at=?2 WHERE active_dispatch_id=?1",params![dispatch_id,now]
+        ).map_err(|e|store_err("record unverified exit",e))?;
         self.append_event(
             None,
             dispatch_id,
@@ -691,10 +724,24 @@ impl OrchestrationStore {
                 "orch.error.taskNotRetryable",
             ));
         }
+        let unsafe_retry:bool=self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM effects WHERE task_id=?1 AND state IN ('unknown','dispatched','prepared','confirmed'))
+             OR EXISTS(SELECT 1 FROM dispatches WHERE task_id=?1 AND (state IN ('starting','active','stopping','fenced') OR submission='sent_unobserved' AND settled_at IS NULL))
+             OR EXISTS(SELECT 1 FROM worktrees WHERE task_id=?1 AND quarantined=1)
+             OR EXISTS(SELECT 1 FROM tasks WHERE id=?1 AND failure_reason='EFFECT_UNKNOWN')
+             OR EXISTS(SELECT 1 FROM task_deps td JOIN tasks t ON t.id=td.depends_on_task_id WHERE td.task_id=?1 AND t.state!='completed')",
+            [task_id], |r|r.get(0)).map_err(|e|store_err("retry eligibility",e))?;
+        if unsafe_retry {
+            return Err(OrchestrationError::new(
+                ErrorCode::EffectUnknown,
+                false,
+                "orch.error.retryBlocked",
+            ));
+        }
         let ready_seq = self.next_ready_seq()?;
         self.conn
             .execute(
-                "UPDATE tasks SET state = 'ready', active_dispatch_id = NULL, retry_failure_streak = 0,
+                "UPDATE tasks SET state = 'ready', active_dispatch_id = NULL, failure_reason=NULL,
                  ready_seq = ?2, revision = revision + 1, updated_at = ?3 WHERE id = ?1",
                 params![task_id, ready_seq, now],
             )

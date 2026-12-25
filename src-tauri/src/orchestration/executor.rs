@@ -35,7 +35,12 @@ impl EphemeralSecretFilter {
             .into_iter()
             .filter(|s| s.len() >= 12)
             .collect();
-        let max_tail_len = patterns.iter().map(String::len).max().unwrap_or(0).min(256);
+        let max_tail_len = patterns
+            .iter()
+            .map(String::len)
+            .max()
+            .unwrap_or(0)
+            .max("-----BEGIN OPENSSH PRIVATE KEY-----".len());
         Self {
             epoch,
             patterns,
@@ -50,11 +55,11 @@ impl EphemeralSecretFilter {
 
     /// Inspect an incoming chunk; returns `OUTPUT_BLOCKED` if any secret spans this chunk or tail.
     pub fn inspect_chunk(&mut self, chunk: &str) -> Result<(), OrchestrationError> {
-        let combined = if self.tail.is_empty() {
+        let combined = zeroize::Zeroizing::new(if self.tail.is_empty() {
             chunk.to_string()
         } else {
             format!("{}{}", self.tail, chunk)
-        };
+        });
         for secret in &self.patterns {
             if combined.contains(secret.as_str()) {
                 return Err(OrchestrationError::new(
@@ -81,15 +86,23 @@ impl EphemeralSecretFilter {
             while start < combined.len() && !combined.is_char_boundary(start) {
                 start += 1;
             }
-            self.tail = combined[start..].to_string();
+            zeroize::Zeroize::zeroize(&mut self.tail);
+            self.tail.push_str(&combined[start..]);
         }
         Ok(())
     }
 
     /// Clear ephemeral state on Vault lock, cancel, or exit.
     pub fn clear(&mut self) {
-        self.patterns.clear();
-        self.tail.clear();
+        use zeroize::Zeroize;
+        self.patterns.zeroize();
+        self.tail.zeroize();
+    }
+}
+
+impl Drop for EphemeralSecretFilter {
+    fn drop(&mut self) {
+        self.clear();
     }
 }
 
@@ -174,6 +187,20 @@ impl CaptureCursorRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_builtin_marker_detection_is_independent_of_chunk_boundaries() {
+        let marker = "-----BEGIN PRIVATE KEY-----";
+        for i in 0..marker.len() {
+            let mut filter = EphemeralSecretFilter::new(1, vec![]);
+            filter.inspect_chunk(&marker[..i]).unwrap();
+            assert_eq!(
+                filter.inspect_chunk(&marker[i..]).unwrap_err().code,
+                ErrorCode::OutputBlocked,
+                "split at byte {i}"
+            );
+        }
+    }
 
     #[test]
     fn secret_filter_catches_cross_chunk_token_and_ignores_short_words() {

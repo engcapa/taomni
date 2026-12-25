@@ -37,18 +37,40 @@ pub struct ApprovalDecisionInput {
 
 pub fn compute_preview_hash(plan: &OperationPlan) -> String {
     let material = json!({
+        "dispatchId":plan.dispatch_id,"taskId":plan.task_id,"runId":plan.run_id,
         "targetId": plan.target_id,
         "command": plan.command,
         "canonicalArgs": plan.canonical_args,
         "preview": plan.preview,
-        "personOnly": plan.person_only
+        "personOnly": plan.person_only,
+        "expiresAtMs": plan.expires_at_ms
     });
     let mut hasher = Sha256::new();
     hasher.update(material.to_string().as_bytes());
     hex::encode(hasher.finalize())
 }
 
+fn stale_dispatch() -> OrchestrationError {
+    OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.staleDispatch")
+}
+
 impl OrchestrationStore {
+    fn verify_attempt(&self, id: &str) -> Result<(), OrchestrationError> {
+        let valid: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM approvals a JOIN dispatches d ON d.id=a.dispatch_id
+             JOIN tasks t ON t.id=a.task_id AND t.active_dispatch_id=d.id AND t.id=d.task_id
+             JOIN runs r ON r.id=t.run_id AND r.id=a.run_id WHERE a.id=?1
+             AND d.state='active' AND d.fenced_at IS NULL AND r.state='active'
+             AND a.request_binding=CAST(d.epoch AS TEXT))",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(|e| store_err("check approval attempt", e))?;
+        if valid { Ok(()) } else { Err(stale_dispatch()) }
+    }
+
     pub fn create_approval(
         &mut self,
         plan: &OperationPlan,
@@ -56,7 +78,19 @@ impl OrchestrationStore {
     ) -> Result<(String, String, u64), OrchestrationError> {
         let approval_id = format!("appr-{}", Uuid::new_v4().simple());
         let preview_hash = compute_preview_hash(plan);
-        let binding = format!("{}:{}:{}", plan.dispatch_id, plan.target_id, plan.command);
+        let epoch: i64 = self
+            .conn
+            .query_row(
+                "SELECT d.epoch FROM dispatches d JOIN tasks t ON t.active_dispatch_id=d.id
+             JOIN runs r ON r.id=t.run_id WHERE d.id=?1 AND d.task_id=?2 AND t.id=?2 AND t.run_id=?3
+             AND d.state='active' AND d.fenced_at IS NULL AND r.state='active'",
+                params![plan.dispatch_id, plan.task_id, plan.run_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| store_err("bind approval", e))?
+            .ok_or_else(stale_dispatch)?;
+        let binding = epoch.to_string();
         self.conn
             .execute(
                 "INSERT INTO approvals
@@ -109,7 +143,7 @@ impl OrchestrationStore {
         let updated = self
             .conn
             .execute(
-                "UPDATE approvals SET owner_label = ?2, owner_revision = owner_revision + 1
+                "UPDATE approvals SET owner_label = ?2, owner_revision = owner_revision + 1, version = version + 1
                  WHERE id = ?1 AND state = 'open'",
                 params![approval_id, new_owner_label],
             )
@@ -192,6 +226,15 @@ impl OrchestrationStore {
                 "orch.error.humanRequired",
             ));
         }
+        if principal.channel != format!("desktop:{owner_label}")
+            || owner_label != input.expected_owner_label
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::OwnerChanged,
+                false,
+                "orch.error.ownerChanged",
+            ));
+        }
         if state != "open" {
             if prev_dec.as_deref() == Some(input.decision.as_str()) {
                 let seq = self.watermark_seq().map_err(|e| store_msg_err(&e))?;
@@ -203,13 +246,7 @@ impl OrchestrationStore {
                 "orch.error.approvalAlreadyDecided",
             ));
         }
-        if owner_label != input.expected_owner_label {
-            return Err(OrchestrationError::new(
-                ErrorCode::OwnerChanged,
-                false,
-                "orch.error.ownerChanged",
-            ));
-        }
+        self.verify_attempt(&input.approval_id)?;
         if version != input.expected_revision {
             return Err(OrchestrationError::new(
                 ErrorCode::StaleRevision,
@@ -225,7 +262,7 @@ impl OrchestrationStore {
             ));
         }
         if let Some(exp) = expires_at {
-            if now > exp {
+            if now >= exp {
                 self.conn
                     .execute(
                         "UPDATE approvals SET state = 'expired', version = version + 1 WHERE id = ?1",
@@ -286,10 +323,11 @@ impl OrchestrationStore {
         approval_id: &str,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        self.verify_attempt(approval_id)?;
         let changed = self
             .conn
             .execute(
-                "UPDATE approvals SET consumed_at = ?2 WHERE id = ?1 AND state = 'allowed' AND consumed_at IS NULL",
+                "UPDATE approvals SET consumed_at = ?2 WHERE id = ?1 AND state = 'allowed' AND consumed_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)",
                 params![approval_id, now],
             )
             .map_err(|e| store_err("consume approval failed", e))?;
@@ -311,10 +349,27 @@ mod tests {
     #[test]
     fn approval_enforces_owner_preview_expiry_person_only_and_single_consume() {
         let mut store = OrchestrationStore::open_in_memory("gen-appr").unwrap();
+        let (run_id, _, _) = store
+            .create_plan(
+                "human",
+                &super::super::contract::CreateRunParams {
+                    project_id: "billing-api".into(),
+                    base_ref: "main".into(),
+                    objective: "Check callback".into(),
+                    lead_agent: "Codex".into(),
+                    policy_ref: None,
+                },
+                100,
+            )
+            .unwrap();
+        let claimed = store.claim_next(500).unwrap().unwrap();
+        store
+            .mark_dispatch_active(&claimed.dispatch_id, 600)
+            .unwrap();
         let plan = OperationPlan {
-            run_id: "run-1".into(),
-            task_id: "task-1".into(),
-            dispatch_id: "disp-1".into(),
+            run_id,
+            task_id: claimed.task_id,
+            dispatch_id: claimed.dispatch_id,
             target_id: "src/payments/callback.ts".into(),
             command: "worktree.write".into(),
             canonical_args: json!({ "path": "src/payments/callback.ts" }),
@@ -374,13 +429,14 @@ mod tests {
             .unwrap_err();
         assert_eq!(err_owner.code, ErrorCode::OwnerChanged);
 
-        // Stale preview hash rejected.
+        // The new owner must use the post-transfer revision.
+        let human = AuthenticatedPrincipal::desktop_human("detached-1", 2_200);
         let err_hash = store
             .decide_approval(
                 &human,
                 &ApprovalDecisionInput {
                     approval_id: id.clone(),
-                    expected_revision: 1,
+                    expected_revision: 2,
                     expected_owner_label: "detached-1".into(),
                     preview_hash: "wrong-hash".into(),
                     decision: "allow".into(),
@@ -397,7 +453,7 @@ mod tests {
                 &human,
                 &ApprovalDecisionInput {
                     approval_id: id.clone(),
-                    expected_revision: 1,
+                    expected_revision: 2,
                     expected_owner_label: "detached-1".into(),
                     preview_hash: hash,
                     decision: "allow".into(),

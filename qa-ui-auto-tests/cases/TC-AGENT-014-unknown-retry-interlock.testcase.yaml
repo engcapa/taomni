@@ -1,0 +1,74 @@
+id: TC-AGENT-014
+title: An unknown external outcome cannot be retried before verification
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-014
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-146"]'
+- wait_for: '[data-testid="fleet-unknown-card"]'
+- assert_visible: '[data-testid="fleet-unknown-fail"]'
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- click: '[data-testid="fleet-filter-action"]'
+- assert_visible: '[data-testid="fleet-task-item-T-146"]'
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- screenshot: tc-agent-014.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Unresolved remote effects remain blocked across refresh.
+    ui_standard:
+    - UI-PAT-09
+    - UI-LST-06
+    actions:
+    - 10
+    - 14
+    - 15
+    checkpoints:
+    - step: 12
+      expectation: The user can record a verified failure.
+    - step: 13
+      expectation: There is no route to retry the unresolved release.
+    - step: 16
+      expectation: Refresh preserves the unresolved task in Needs Action.
+    - step: 17
+      expectation: A refresh cannot lift the retry interlock.
+    - step: 19
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 12
+    - 13
+    - 16
+    - 17
+    - 19
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-LST-06
+- UI-PAT-09

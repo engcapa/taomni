@@ -16002,6 +16002,28 @@ files:
 - src/components/agents/FleetSettingsModal.tsx
 - src/stores/orchestrationStore.ts
 - src/lib/orchestration/ipc.ts
+- src/components/sidebar/AgentsSidebar.tsx
+- src/stubs/commands/orchestration.ts
+- src/lib/i18n/locales/orchestration.ts
+- src-tauri/src/commands/orchestration.rs
+- src-tauri/src/orchestration/service.rs
+- src-tauri/src/orchestration/approval.rs
+- src-tauri/src/orchestration/dispatch.rs
+- src-tauri/src/orchestration/store/mod.rs
+- src/components/agents/FleetRunContext.tsx
+- src/components/tao/home/DockRow.tsx
+- src-tauri/src/orchestration/local.rs
+- src-tauri/src/orchestration/plans.rs
+- src-tauri/src/orchestration/admission.rs
+- src-tauri/src/orchestration/listener.rs
+- src/components/agents/FleetApproval.tsx
+- src/layouts/main/MainLayoutView.tsx
+- src-tauri/src/orchestration/gates.rs
+- src-tauri/src/orchestration/mailbox.rs
+- src-tauri/src/orchestration/effects.rs
+- src-tauri/src/orchestration/store/schema.rs
+- src-tauri/src/orchestration/usage.rs
+- src/components/agents/usageTokens.ts
 controls:
 - id: global-search-input
   selector: '[data-testid="global-search-input"]'
@@ -16066,6 +16088,15 @@ controls:
 - id: fleet-settings-save
   selector: '[data-testid="fleet-settings-save"]'
   kind: interactive
+- id: fleet-diff-review
+  selector: '[data-testid="fleet-diff-review"]'
+  kind: display
+- id: fleet-diff-line-2
+  selector: '[data-testid="fleet-diff-line-2"]'
+  kind: interactive
+- id: fleet-diff-line-3
+  selector: '[data-testid="fleet-diff-line-3"]'
+  kind: interactive
 - id: fleet-diff-note-input
   selector: '[data-testid="fleet-diff-note-input"]'
   kind: interactive
@@ -16086,6 +16117,182 @@ controls:
   kind: display
 - id: fleet-diff-annotation-resolved
   selector: '[data-testid="fleet-diff-annotation-resolved"]'
+  kind: display
+- id: agents-sidebar
+  selector: '[data-testid="agents-sidebar"]'
+  kind: display
+- id: agents-sidebar-new-run
+  selector: '[data-testid="agents-sidebar-new-run"]'
+  kind: interactive
+- id: fleet-approval-allow
+  selector: '[data-testid="fleet-approval-allow"]'
+  kind: interactive
+- id: fleet-approval-card
+  selector: '[data-testid="fleet-approval-card"]'
+  kind: display
+- id: fleet-approval-deny
+  selector: '[data-testid="fleet-approval-deny"]'
+  kind: interactive
+- id: fleet-approval-status
+  selector: '[data-testid="fleet-approval-status"]'
+  kind: display
+- id: fleet-feed-empty
+  selector: '[data-testid="fleet-feed-empty"]'
+  kind: display
+- id: fleet-feed-search
+  selector: '[data-testid="fleet-feed-search"]'
+  kind: interactive
+- id: fleet-filter-action
+  selector: '[data-testid="fleet-filter-action"]'
+  kind: interactive
+- id: fleet-filter-all
+  selector: '[data-testid="fleet-filter-all"]'
+  kind: interactive
+- id: fleet-filter-done
+  selector: '[data-testid="fleet-filter-done"]'
+  kind: interactive
+- id: fleet-filter-running
+  selector: '[data-testid="fleet-filter-running"]'
+  kind: interactive
+- id: fleet-handoff-approve
+  selector: '[data-testid="fleet-handoff-approve"]'
+  kind: interactive
+- id: fleet-handoff-card
+  selector: '[data-testid="fleet-handoff-card"]'
+  kind: display
+- id: fleet-handoff-confirmed
+  selector: '[data-testid="fleet-handoff-confirmed"]'
+  kind: display
+- id: fleet-new-run-agent
+  selector: '[data-testid="fleet-new-run-agent"]'
+  kind: interactive
+- id: fleet-new-run-base
+  selector: '[data-testid="fleet-new-run-base"]'
+  kind: interactive
+- id: fleet-new-run-project
+  selector: '[data-testid="fleet-new-run-project"]'
+  kind: interactive
+- id: fleet-question-answered
+  selector: '[data-testid="fleet-question-answered"]'
+  kind: display
+- id: fleet-question-card
+  selector: '[data-testid="fleet-question-card"]'
+  kind: display
+- id: fleet-question-input
+  selector: '[data-testid="fleet-question-input"]'
+  kind: interactive
+- id: fleet-question-submit
+  selector: '[data-testid="fleet-question-submit"]'
+  kind: interactive
+- id: fleet-refresh-btn
+  selector: '[data-testid="fleet-refresh-btn"]'
+  kind: interactive
+- id: fleet-task-retry
+  selector: '[data-testid="fleet-task-retry"]'
+  kind: interactive
+- id: fleet-task-stop
+  selector: '[data-testid="fleet-task-stop"]'
+  kind: interactive
+- id: fleet-unknown-card
+  selector: '[data-testid="fleet-unknown-card"]'
+  kind: display
+- id: fleet-unknown-confirm
+  selector: '[data-testid="fleet-unknown-confirm"]'
+  kind: interactive
+- id: fleet-unknown-fail
+  selector: '[data-testid="fleet-unknown-fail"]'
+  kind: interactive
+- id: fleet-unknown-resolved
+  selector: '[data-testid="fleet-unknown-resolved"]'
+  kind: display
+- id: usage-cache-write
+  selector: '[data-testid="usage-cache-write"]'
+  kind: display
+- id: usage-cached-tokens
+  selector: '[data-testid="usage-cached-tokens"]'
+  kind: display
+- id: usage-week
+  selector: '[data-testid="usage-week"]'
+  kind: display
+- id: usage-input-tokens
+  selector: '[data-testid="usage-input-tokens"]'
+  kind: display
+- id: usage-output-tokens
+  selector: '[data-testid="usage-output-tokens"]'
+  kind: display
+- id: fleet-task-item
+  selector: '[data-testid^="fleet-task-item-"]'
+  kind: interactive
+  aliases:
+  - '[data-testid="fleet-task-item-T-141"]'
+  - '[data-testid="fleet-task-item-T-142"]'
+  - '[data-testid="fleet-task-item-T-143"]'
+  - '[data-testid="fleet-task-item-T-145"]'
+  - '[data-testid="fleet-task-item-T-146"]'
+- id: fleet-diff-line
+  selector: '[data-testid^="fleet-diff-line-"]'
+  kind: interactive
+  aliases:
+  - '[data-testid="fleet-diff-line-41"]'
+  - '[data-testid="fleet-diff-line-43"]'
+  - '[data-testid="fleet-diff-line-44"]'
+  - '[data-testid="fleet-diff-line-45"]'
+- id: agents-sidebar-run
+  selector: '[data-testid="agents-sidebar"] > div:last-child > button:nth-of-type(2)'
+  kind: interactive
+- id: fleet-clear-search
+  selector: '[data-testid="fleet-feed-list"] button[aria-label="Clear search"]'
+  kind: interactive
+- id: fleet-local-inspect
+  selector: '[data-testid="fleet-local-inspect"]'
+  kind: interactive
+- id: fleet-run-context
+  selector: '[data-testid="fleet-run-context"]'
+  kind: display
+- id: fleet-run-details
+  selector: '[data-testid="fleet-run-details"]'
+  kind: interactive
+- id: fleet-run-modal
+  selector: '[data-testid="fleet-run-modal"]'
+  kind: display
+- id: fleet-run-close
+  selector: '[data-testid="fleet-run-close"]'
+  kind: interactive
+- id: fleet-back-to-list
+  selector: '[data-testid="fleet-back-to-list"]'
+  kind: interactive
+- id: fleet-group
+  selector: '[data-testid="fleet-group"]'
+  kind: display
+- id: fleet-filter-blocked
+  selector: '[data-testid="fleet-filter-blocked"]'
+  kind: interactive
+- id: fleet-plan-scope
+  selector: '[data-testid="fleet-plan-scope"]'
+  kind: display
+- id: fleet-approval-impact
+  selector: '[data-testid="fleet-approval-impact"]'
+  kind: display
+- id: fleet-changes
+  selector: '[data-testid="fleet-changes"]'
+  kind: interactive
+- id: fleet-thread
+  selector: '[data-testid="fleet-thread"]'
+  kind: interactive
+- id: fleet-diff-discard
+  selector: '[data-testid="fleet-diff-discard"]'
+  kind: interactive
+- id: fleet-context-task-T-142
+  selector: '[data-testid="fleet-context-task-T-142"]'
+  kind: interactive
+- id: fleet-context-usage
+  selector: '[data-testid="fleet-context-usage"]'
+  kind: interactive
+- id: fleet-pinned-commit
+  selector: '[data-testid="fleet-pinned-commit"]'
+  kind: display
+- id: fleet-dependencies
+  selector: '[data-testid="fleet-dependencies"]'
   kind: display
 -->
 

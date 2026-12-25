@@ -1,0 +1,158 @@
+id: TC-AGENT-003
+title: Compose task search with state filters and keyboard tab navigation
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-003
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-filter-all"]'
+- press: ArrowRight
+- assert_focus_on: '[data-testid="fleet-filter-action"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-filter-action"]'
+    name: aria-selected
+    equals: 'true'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: '  cOdEX  '
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-142
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: task/diagnose
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-145
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: NoSuchBranch
+- assert_visible: '[data-testid="fleet-feed-empty"]'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 0
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: ''
+- click: '[data-testid="fleet-filter-running"]'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-143
+- press: End
+- assert_focus_on: '[data-testid="fleet-filter-done"]'
+- press: Home
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-143
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+- screenshot: tc-agent-003.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Filter by status and search inside the results.
+    ui_standard:
+    - UI-PAT-05
+    - UI-TAB-02
+    actions:
+    - 10
+    - 11
+    - 15
+    - 17
+    checkpoints:
+    - step: 12
+      expectation: ArrowRight moves keyboard focus to Needs Action.
+    - step: 13
+      expectation: Focus and selection agree.
+    - step: 14
+      expectation: The question, approval, handoff and unknown outcome need attention.
+    - step: 16
+      expectation: Combined filter trims and folds case for the agent name.
+    - step: 18
+      expectation: The branch identifies the handoff task.
+    results:
+    - 12
+    - 13
+    - 14
+    - 16
+    - 18
+  - id: R2
+    requirement: Empty results recover and status tabs remain keyboard accessible.
+    ui_standard:
+    - UI-PAT-05
+    - UI-TAB-02
+    actions:
+    - 19
+    - 22
+    - 23
+    - 25
+    - 27
+    checkpoints:
+    - step: 20
+      expectation: A no-match explanation replaces feed rows.
+    - step: 21
+      expectation: No hidden stale result remains in the list.
+    - step: 24
+      expectation: Only running rows remain after clearing search.
+    - step: 26
+      expectation: End reaches the last status tab.
+    - step: 28
+      expectation: Home restores all original tasks without duplicates.
+    - step: 30
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 20
+    - 21
+    - 24
+    - 26
+    - 28
+    - 30
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-PAT-05
+- UI-TAB-02

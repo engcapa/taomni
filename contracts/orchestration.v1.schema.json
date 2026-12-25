@@ -1,30 +1,503 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://taomni.dev/contracts/orchestration.v1.schema.json",
-  "title": "Taomni Orchestration Contract v1",
-  "protocol": "taomni.orchestration.contract.v1",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["protocol", "requestId", "command"],
-  "properties": {
-    "protocol": { "const": "taomni.orchestration.contract.v1" },
-    "requestId": { "type": "string", "minLength": 1 },
-    "command": {
-      "type": "string",
-      "enum": [
-        "run.create", "run.list", "run.show", "run.archive",
-        "task.create", "task.update", "task.list",
-        "worker.claim", "worker.start", "worker.done", "worker.stop", "worker.abandon", "worker.retry",
-        "mail.send", "mail.check", "mail.ack",
-        "question.ask", "question.answer",
-        "gate.resolve", "approval.decide",
-        "review.annotate", "review.send",
-        "usage.summary", "events.since", "events.subscribe",
-        "capability.invoke", "capability.cancel",
-        "handoff.create", "handoff.deliver",
-        "settings.get", "settings.update"
-      ]
+  "$defs": {
+    "AckMailParams": {
+      "additionalProperties": false,
+      "properties": {
+        "consumerGeneration": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deliveryId": {
+          "type": "string"
+        },
+        "mailboxId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mailboxId",
+        "deliveryId",
+        "consumerGeneration"
+      ],
+      "type": "object"
     },
-    "params": { "type": "object" }
-  }
+    "AnswerQuestionParams": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "dispatchId": {
+          "type": "string"
+        },
+        "questionId": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "questionId",
+        "dispatchId",
+        "revision",
+        "body"
+      ],
+      "type": "object"
+    },
+    "AskQuestionParams": {
+      "additionalProperties": false,
+      "properties": {
+        "allowedResponders": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "body": {
+          "type": "string"
+        },
+        "deadlineMs": {
+          "default": null,
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "dispatchId": {
+          "type": "string"
+        },
+        "questionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "dispatchId",
+        "body"
+      ],
+      "type": "object"
+    },
+    "CreateRunParams": {
+      "additionalProperties": false,
+      "properties": {
+        "baseRef": {
+          "type": "string"
+        },
+        "leadAgent": {
+          "type": "string"
+        },
+        "objective": {
+          "type": "string"
+        },
+        "policyRef": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "projectId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "baseRef",
+        "objective",
+        "leadAgent"
+      ],
+      "type": "object"
+    },
+    "CreateTaskParams": {
+      "additionalProperties": false,
+      "properties": {
+        "agentId": {
+          "type": "string"
+        },
+        "branch": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dependsOn": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "parentTaskId": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requestedScope": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "spec": {
+          "default": null
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId",
+        "title",
+        "agentId"
+      ],
+      "type": "object"
+    },
+    "ErrorCode": {
+      "enum": [
+        "INVALID_INPUT",
+        "UNAUTHORIZED",
+        "NOT_FOUND",
+        "RUN_BUSY",
+        "DAG_CYCLE",
+        "SCOPE_DENIED",
+        "TASK_NOT_READY",
+        "DISPATCH_FENCED",
+        "EFFECT_UNKNOWN",
+        "STALE_REVISION",
+        "IDEMPOTENCY_PARAM_MISMATCH",
+        "CONFLICT",
+        "EXPIRED",
+        "OWNER_CHANGED",
+        "PREVIEW_STALE",
+        "HUMAN_REQUIRED",
+        "ANCHOR_OUTDATED",
+        "RESYNC_REQUIRED",
+        "PROFILE_CHANGED",
+        "VAULT_LOCKED",
+        "INTERACTIVE_REQUIRED",
+        "TOOL_UNAVAILABLE",
+        "OUTPUT_BLOCKED",
+        "STORE_BUSY",
+        "RUNTIME_UNAVAILABLE"
+      ],
+      "type": "string"
+    },
+    "HandshakeRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "generation": {
+          "type": "string"
+        },
+        "instanceId": {
+          "type": "string"
+        },
+        "leaseToken": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "protocol": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol",
+        "capabilities",
+        "generation",
+        "instanceId"
+      ],
+      "type": "object"
+    },
+    "HandshakeResponse": {
+      "properties": {
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "generation": {
+          "type": "string"
+        },
+        "instanceId": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "writerRole": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok",
+        "protocol",
+        "generation",
+        "instanceId",
+        "capabilities",
+        "writerRole"
+      ],
+      "type": "object"
+    },
+    "OrchestrationError": {
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "details": true,
+        "messageKey": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "retryable",
+        "messageKey"
+      ],
+      "type": "object"
+    },
+    "OrchestrationEvent": {
+      "properties": {
+        "createdAtMs": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "entityId": {
+          "type": "string"
+        },
+        "eventType": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "string"
+        },
+        "projection": true,
+        "revision": {
+          "type": "string"
+        },
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "generation",
+        "entityId",
+        "revision",
+        "eventType",
+        "projection",
+        "createdAtMs"
+      ],
+      "type": "object"
+    },
+    "OrchestrationResponse": {
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OrchestrationError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "result": true,
+        "seq": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "ok",
+        "requestId"
+      ],
+      "type": "object"
+    },
+    "SubscriptionSnapshot": {
+      "properties": {
+        "annotations": true,
+        "approvals": true,
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "generation": {
+          "type": "string"
+        },
+        "questions": true,
+        "runs": true,
+        "settings": true,
+        "subscriptionId": {
+          "type": "string"
+        },
+        "tasks": true,
+        "watermarkSeq": {
+          "type": "string"
+        },
+        "windowLabel": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subscriptionId",
+        "windowLabel",
+        "annotations",
+        "capabilities",
+        "generation",
+        "watermarkSeq",
+        "runs",
+        "tasks",
+        "approvals",
+        "questions",
+        "settings"
+      ],
+      "type": "object"
+    },
+    "WorkerDoneParams": {
+      "additionalProperties": false,
+      "properties": {
+        "dispatchId": {
+          "type": "string"
+        },
+        "evidenceRefs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "outcome": {
+          "$ref": "#/$defs/WorkerOutcome"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "taskId",
+        "dispatchId",
+        "revision",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "WorkerOutcome": {
+      "enum": [
+        "succeeded",
+        "failed"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "https://taomni.dev/contracts/orchestration.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "command": {
+      "enum": [
+        "run.plan",
+        "run.create",
+        "run.list",
+        "run.archive",
+        "task.create",
+        "task.list",
+        "local.inspect",
+        "worker.done",
+        "worker.stop",
+        "worker.abandon",
+        "worker.retry",
+        "mail.check",
+        "mail.ack",
+        "question.ask",
+        "question.answer",
+        "gate.resolve",
+        "approval.decide",
+        "effect.reconcile",
+        "review.annotate",
+        "review.send",
+        "review.resolve",
+        "review.discard",
+        "events.since",
+        "settings.get",
+        "settings.update",
+        "agent.catalog",
+        "platform.probe"
+      ],
+      "type": "string"
+    },
+    "params": {
+      "default": {},
+      "type": "object"
+    },
+    "protocol": {
+      "const": "taomni.orchestration.contract.v1"
+    },
+    "requestId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "protocol": "taomni.orchestration.contract.v1",
+  "required": [
+    "protocol",
+    "requestId",
+    "command"
+  ],
+  "title": "Taomni Orchestration Contract v1",
+  "type": "object"
 }

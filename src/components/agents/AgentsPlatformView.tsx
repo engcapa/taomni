@@ -5,39 +5,52 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
-import { FleetFeedList } from "./FleetFeedList";
+import { FleetRunContext } from "./FleetRunContext";
+import { FleetInbox } from "./FleetFeedList";
 import { FleetNewRunModal } from "./FleetNewRunModal";
 import { FleetSettingsModal } from "./FleetSettingsModal";
 import { FleetTaskDetail } from "./FleetTaskDetail";
 import { FleetUsageView } from "./FleetUsageView";
 
 /** Taomni Agent Platform — Fleet Feed & Usage Workbench (§9). */
-export function AgentsPlatformView() {
+export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}) {
   const t = useT();
   const store = useOrchestrationStore();
+  const showDetail = store.compactDetail;
 
   useEffect(() => {
     void useOrchestrationStore.getState().init();
     const onSelectEvent = (evt: Event) => {
-      const detail = (evt as CustomEvent<{ taskId?: string }>).detail;
-      if (detail?.taskId) {
-        useOrchestrationStore.getState().selectTask(detail.taskId);
+      const detail = (evt as CustomEvent<{ taskId?: string; runId?: string }>).detail;
+      const current = useOrchestrationStore.getState();
+      const task = current.tasks.find((row) => detail?.taskId ? row.id === detail.taskId : row.runId === detail?.runId);
+      if (task) {
+        current.setSearchQuery("");
+        current.setFilter("all");
+        current.selectTask(task.id);
       }
     };
+    const poll = window.setInterval(() => {
+      const state = useOrchestrationStore.getState();
+      if (state.capabilities.includes("run.plan") && !state.loading && !state.error && !document.hidden) void state.refresh();
+    }, 4000);
     window.addEventListener("taomni:fleet-feed-select", onSelectEvent);
     return () => {
+      window.clearInterval(poll);
+      void useOrchestrationStore.getState().dispose();
       window.removeEventListener("taomni:fleet-feed-select", onSelectEvent);
     };
   }, []);
 
   const selectedTask = store.tasks.find((item) => item.id === store.selectedTaskId);
   const selectedApproval = selectedTask
-    ? store.approvals.find((a) => a.taskId === selectedTask.id)
+    ? store.approvals.filter((a) => a.taskId === selectedTask.id && a.dispatchId === selectedTask.activeDispatchId)
+      .sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || b.createdAtMs - a.createdAtMs)[0]
     : undefined;
   const selectedQuestion = selectedTask
-    ? store.questions.find(
-        (q) => q.taskId === selectedTask.id || q.dispatchId === selectedTask.activeDispatchId,
-      )
+    ? store.questions.filter(
+        (q) => q.dispatchId === selectedTask.activeDispatchId && (!q.taskId || q.taskId === selectedTask.id),
+      ).sort((a, b) => Number(b.status === "open") - Number(a.status === "open") || b.createdAtMs - a.createdAtMs)[0]
     : undefined;
 
   return (
@@ -45,13 +58,13 @@ export function AgentsPlatformView() {
       data-testid="agents-platform-view"
       className="flex h-full w-full min-h-0 flex-col bg-[var(--taomni-bg)] text-[var(--taomni-text)]"
     >
-      <header className="flex items-center justify-between gap-3 border-b border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] px-4 py-2.5">
         <div className="flex items-center gap-3">
           <div className="inline-flex items-center gap-2">
             <Bot className="size-4 text-[var(--taomni-accent)]" />
             <span className="text-sm font-semibold">{t("orchestration.title")}</span>
           </div>
-          <SectionTabs className="flex items-center gap-1" aria-label="Fleet workspace views">
+          <SectionTabs className="flex items-center gap-1" aria-label={t("orchestration.title")}>
             <button
               type="button"
               data-testid="fleet-tab-feed"
@@ -90,6 +103,7 @@ export function AgentsPlatformView() {
           >
             <Radio className={`size-3 ${store.connected ? "text-[var(--taomni-success-text)]" : "text-[var(--taomni-danger-text)]"}`} />
             <span>
+              {store.generation.startsWith("browser-stub") && <span>{t("orchestration.sample")} · </span>}
               {store.connected ? t("orchestration.connected") : t("orchestration.disconnected")}
             </span>
             <span className="text-[var(--taomni-text-muted)]">·</span>
@@ -104,6 +118,7 @@ export function AgentsPlatformView() {
           <Button
             variant="primary"
             data-testid="agents-dispatch-open"
+            disabled={!store.connected || !store.subscriptionId}
             onClick={() => store.setNewRunOpen(true)}
             className="inline-flex items-center gap-1 px-2.5 py-1 text-xs"
           >
@@ -123,6 +138,7 @@ export function AgentsPlatformView() {
           <IconButton
             label={t("orchestration.settings")}
             data-testid="fleet-settings-btn"
+            disabled={!store.connected}
             onClick={() => store.setSettingsOpen(true)}
             className="taomni-btn px-1.5 py-1"
           >
@@ -137,32 +153,37 @@ export function AgentsPlatformView() {
           data-testid="fleet-error-banner"
           className="flex items-center justify-between border-b border-[var(--taomni-danger-border)] bg-[var(--taomni-danger-bg)] px-4 py-1.5 text-xs text-[var(--taomni-danger-text)]"
         >
-          <span>{store.error}</span>
+          <span>{store.error} {store.syncedAt && !store.connected && t("orchestration.lastSync", {
+            time: new Date(store.syncedAt).toLocaleTimeString(), seq: store.watermarkSeq,
+          })}</span>
           <Button onClick={() => void store.refresh()} className="px-2 py-0.5 text-xs">
             {t("orchestration.reconnect")}
           </Button>
         </div>
       )}
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      {store.page === "feed" && showDetail && (
+        <div className="min-[701px]:hidden">
+          <Button data-testid="fleet-back-to-list" onClick={() => useOrchestrationStore.setState({ compactDetail: false })}>{t("orchestration.backToList")}</Button>
+        </div>
+      )}
+      <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden pb-11">
         {store.page === "feed" ? (
           <>
-            <FleetFeedList
-              tasks={store.tasks}
-              selectedTaskId={store.selectedTaskId}
-              filter={store.filter}
-              searchQuery={store.searchQuery}
-              onSelectTask={store.selectTask}
-              onFilterChange={store.setFilter}
-              onSearchChange={store.setSearchQuery}
-            />
+            {!docked && (
+              <div className={showDetail ? "max-[701px]:hidden" : "max-[701px]:w-full"}>
+                <FleetInbox />
+              </div>
+            )}
+            <div className={`flex flex-1 min-w-0 ${showDetail ? "" : "max-[701px]:hidden"}`}>
             <FleetTaskDetail
+              key={JSON.stringify([store.generation, selectedTask?.id, selectedTask?.activeDispatchId])}
               task={selectedTask}
               approval={selectedApproval}
               question={selectedQuestion}
               annotations={store.annotations}
               handoffConfirmed={selectedTask ? store.handoffConfirmedIds.includes(selectedTask.id) : false}
-              reconciled={selectedTask ? store.reconciledTaskIds.includes(selectedTask.id) : false}
+              reconciled={selectedTask ? !selectedTask.operationId && store.reconciledTaskIds.includes(selectedTask.id) : false}
               onDecideApproval={store.decideApproval}
               onAnswerQuestion={store.answerQuestion}
               onConfirmHandoff={store.confirmHandoff}
@@ -173,6 +194,8 @@ export function AgentsPlatformView() {
               onSendAnnotations={store.sendDraftAnnotations}
               onResolveAnnotation={store.resolveAnnotation}
             />
+            </div>
+            <FleetRunContext />
           </>
         ) : (
           <FleetUsageView tasks={store.tasks} />

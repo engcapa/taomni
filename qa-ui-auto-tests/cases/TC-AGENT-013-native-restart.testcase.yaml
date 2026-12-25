@@ -1,0 +1,179 @@
+id: TC-AGENT-013
+title: Fleet native process restart retains planned tasks and concurrency settings
+description: Create a uniquely named run and change its slot limit. Restart the isolated app on the same QA profile.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-013
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Orchid restart acceptance
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: orchid-persistence
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: release/orchid
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Orchid restart acceptance
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Codex
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: Orchid restart acceptance
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- click: '[data-testid="fleet-settings-btn"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '2'
+- click: '[data-testid="fleet-settings-save"]'
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: / 2
+- screenshot: agent-013-before.png
+- assert_no_runtime_errors: null
+- native_restart_app: null
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-feed-list"]'
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: Orchid restart acceptance
+- wait_for: '[data-testid^="fleet-task-item-"]'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- click: '[data-testid^="fleet-task-item-"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Orchid restart acceptance
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Codex
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: orchid-persistence
+- wait_for: '[data-testid^="fleet-task-item-"]'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: / 2
+- screenshot: tc-agent-013.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Native run creation selects the requested analysis once.
+    ui_standard:
+    - UI-PAT-01
+    - UI-LST-06
+    actions:
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 19
+    checkpoints:
+    - step: 17
+      expectation: The new analysis is selected.
+    - step: 18
+      expectation: The chosen lead appears on the created task.
+    - step: 20
+      expectation: One matching task exists before process exit.
+    results:
+    - 17
+    - 18
+    - 20
+  - id: R2
+    requirement: The limit is two immediately before the restart.
+    ui_standard:
+    - UI-INP-05
+    actions:
+    - 21
+    - 22
+    - 23
+    checkpoints:
+    - step: 24
+      expectation: Save returned successfully.
+    - step: 25
+      expectation: The runtime reports limit 2 before shutdown.
+    results:
+    - 24
+    - 25
+  - id: R3
+    requirement: A fresh process restores both planned tasks and the saved limit.
+    ui_standard:
+    - UI-LST-06
+    - UI-INP-05
+    actions:
+    - 28
+    - 30
+    - 32
+    - 35
+    - 38
+    checkpoints:
+    - step: 34
+      expectation: The same profile reopens exactly one matching analysis.
+    - step: 36
+      expectation: The persisted analysis can be selected.
+    - step: 37
+      expectation: The lead survives reconstruction of the store.
+    - step: 40
+      expectation: The dependent implementation task is also restored.
+    - step: 41
+      expectation: The runtime loads the saved value rather than resetting to 3.
+    - step: 43
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 34
+    - 36
+    - 37
+    - 40
+    - 41
+    - 43
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Native runtime boundary
+    method: automated
+    reason: Process restart exercises the persistent Rust store and its settings loader. A browser reload cannot establish
+      either.
+ui_standard:
+- UI-INP-05
+- UI-LST-06
+- UI-PAT-01

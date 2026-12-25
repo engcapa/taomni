@@ -1,0 +1,168 @@
+id: TC-AGENT-025
+title: Fleet groups tasks and keeps the preview and draft on their original task
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-025
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: repo:checkout
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+- assert_count:
+    selector: '[data-testid="fleet-group"]'
+    equal: 1
+- press: Escape
+- assert_count:
+    selector: '[data-testid="fleet-group"]'
+    equal: 2
+- click: '[data-testid="fleet-filter-blocked"]'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-146
+- click: '[data-testid="fleet-filter-all"]'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-143
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-approval-impact"]'
+    contains: No commit, push or network access
+- assert_text:
+    selector: '[data-testid="fleet-approval-impact"]'
+    contains: Expires
+- click: '[data-testid="fleet-changes"]'
+- assert_not_visible: '[data-testid="fleet-approval-card"]'
+- click: '[data-testid="fleet-diff-line-44"]'
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: Confirm this assignment
+- click: '[data-testid="fleet-diff-add-note"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: L44–L44
+- click: '[data-testid="fleet-thread"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: Confirm this assignment
+- click: '[data-testid="fleet-diff-discard"]'
+- assert_not_visible: '[data-testid="fleet-diff-annotation-draft"]'
+- assert_not_visible: '[data-testid="fleet-diff-send-batch"]'
+- assert_enabled: '[data-testid="fleet-approval-allow"]'
+- screenshot: tc-agent-025.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Repository search, Escape and blocked status compose in the grouped inbox.
+    ui_standard:
+    - UI-LST-06
+    - UI-TAB-02
+    actions:
+    - 7
+    - 10
+    - 12
+    - 14
+    checkpoints:
+    - step: 8
+      expectation: Repository filtering includes the two checkout tasks.
+    - step: 9
+      expectation: Only one run remains.
+    - step: 11
+      expectation: Escape clears search without leaving Fleet.
+    - step: 13
+      expectation: An unresolved effect requires reconciliation.
+    - step: 15
+      expectation: Both groups are restored in the same order.
+    results:
+    - 8
+    - 9
+    - 11
+    - 13
+    - 15
+  - id: R2
+    requirement: Inspecting changes and discarding a note leaves the original ticket pending.
+    ui_standard:
+    - UI-PAT-06
+    - UI-TAB-02
+    actions:
+    - 16
+    - 19
+    - 21
+    - 22
+    - 23
+    - 25
+    - 28
+    checkpoints:
+    - step: 17
+      expectation: Only one scoped file edit is requested.
+    - step: 18
+      expectation: Expiration is visible before deciding.
+    - step: 20
+      expectation: Changes view hides pending approval controls.
+    - step: 24
+      expectation: The draft is anchored at the selected line.
+    - step: 26
+      expectation: The same pending decision returns.
+    - step: 27
+      expectation: The annotation survives switching views.
+    - step: 29
+      expectation: Discard removes the draft.
+    - step: 30
+      expectation: The empty batch cannot be sent.
+    - step: 31
+      expectation: Review did not implicitly grant permission.
+    - step: 33
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 17
+    - 18
+    - 20
+    - 24
+    - 26
+    - 27
+    - 29
+    - 30
+    - 31
+    - 33
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-LST-06
+- UI-PAT-06
+- UI-TAB-02

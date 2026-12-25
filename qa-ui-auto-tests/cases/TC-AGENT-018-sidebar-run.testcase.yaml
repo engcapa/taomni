@@ -1,0 +1,86 @@
+id: TC-AGENT-018
+title: Selecting a different sidebar run returns from usage to the correct task group
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-018
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- assert_visible: '[data-testid="fleet-usage-view"]'
+- assert_text:
+    selector: '[data-testid="agents-sidebar"] > div:last-child > button:nth-of-type(2)'
+    contains: checkout
+- click: '[data-testid="agents-sidebar"] > div:last-child > button:nth-of-type(2)'
+- wait_for: '[data-testid="fleet-feed-list"]'
+- assert_not_visible: '[data-testid="fleet-usage-view"]'
+- assert_not_visible: '[data-testid="fleet-approval-card"]'
+- assert_count:
+    selector: '[data-testid="fleet-task-item-T-145"][data-selected="true"], [data-testid="fleet-task-item-T-146"][data-selected="true"]'
+    equal: 1
+- screenshot: tc-agent-018.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A run selection updates both the tab and detail target.
+    ui_standard:
+    - UI-LST-06
+    - UI-PAT-06
+    actions:
+    - 10
+    - 12
+    - 15
+    checkpoints:
+    - step: 11
+      expectation: The current ticket belongs to billing.
+    - step: 13
+      expectation: Usage is open before switching runs.
+    - step: 14
+      expectation: The target is the checkout run.
+    - step: 17
+      expectation: Selecting a run returns to the feed.
+    - step: 18
+      expectation: The previous billing ticket is no longer actionable.
+    - step: 19
+      expectation: One checkout task is selected.
+    - step: 21
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 11
+    - 13
+    - 14
+    - 17
+    - 18
+    - 19
+    - 21
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-LST-06
+- UI-PAT-06

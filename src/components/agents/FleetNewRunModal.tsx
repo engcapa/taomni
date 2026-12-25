@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -18,13 +19,18 @@ const LEAD_AGENTS = ["Claude Code", "Codex", "ACP · Gemini", "Taomni Built-in"]
 export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
   const t = useT();
   const [objective, setObjective] = useState("");
-  const [projectId, setProjectId] = useState("billing-api");
+  const [projectId, setProjectId] = useState("workspace");
   const [baseRef, setBaseRef] = useState("main");
   const [leadAgent, setLeadAgent] = useState(LEAD_AGENTS[0]);
+  const builtIn = leadAgent === "Taomni Built-in";
+  const { connected, capabilities, error } = useOrchestrationStore();
+  const canInspect = capabilities.includes("local.inspect");
+  const valid = connected && !!objective.trim() && !!projectId.trim() && !!baseRef.trim() &&
+    (!builtIn || (canInspect && projectId.trim().startsWith("/")));
   const [submitting, setSubmitting] = useState(false);
 
   const handleDispatch = async () => {
-    if (!objective.trim() || submitting) return;
+    if (!valid || submitting) return;
     setSubmitting(true);
     try {
       await onSubmit({ objective, projectId, baseRef, leadAgent });
@@ -40,15 +46,15 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
       initialFocus='[data-testid="fleet-new-run-objective"]'
       closeLabel={t("orchestration.newRunCancel")}
       size="wide"
-      onCancel={onClose}
+      onCancel={() => { if (!submitting) onClose(); }}
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{t("orchestration.newRunCancel")}</Button>
+          <Button disabled={submitting} onClick={onClose}>{t("orchestration.newRunCancel")}</Button>
           <Button
             variant="primary"
             data-testid="fleet-new-run-submit"
             busy={submitting}
-            disabled={!objective.trim()}
+            disabled={!valid}
             onClick={() => void handleDispatch()}
           >
             {t("orchestration.newRunConfirm")}
@@ -57,6 +63,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
       }
     >
       <div className="space-y-3 text-xs">
+        <p className="text-[var(--taomni-text-muted)]">{t("orchestration.localHint")}</p>
         <div>
           <label className="block mb-1 font-medium text-[var(--taomni-text)]" htmlFor="fleet-run-objective">
             {t("orchestration.newRunObjective")}
@@ -107,20 +114,31 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
               onChange={(e) => setLeadAgent(e.target.value)}
               className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
             >
-              {LEAD_AGENTS.map((a) => (
+              {LEAD_AGENTS.filter((name) => name !== "Taomni Built-in" || canInspect).map((a) => (
                 <option key={a} value={a}>{a}</option>
               ))}
             </select>
           </div>
         </div>
+        {error && <p role="alert">{builtIn && /^orch\.error\.(invalidPath|git|invalidCommit)/.test(error) ? t("orchestration.gitUnavailable") : error}</p>}
+        {builtIn && !projectId.trim().startsWith("/") && <p>{t("orchestration.localPath")}</p>}
         {objective.trim() && (
           <div className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5">
             <div className="font-medium text-[var(--taomni-text)] mb-1.5">{t("orchestration.newRunPreviewTitle")}</div>
             <ol className="list-decimal pl-4 space-y-1 text-[var(--taomni-text-muted)]">
-              <li>Analyze &amp; scope: {objective.trim().slice(0, 60)} ({leadAgent})</li>
-              <li>Implement changes in isolated worktree ({projectId} @ {baseRef})</li>
-              <li>Verify tests &amp; diff review (Codex · unlocks after step 2)</li>
+              {builtIn ? <>
+                <li>{t("orchestration.inspectTree")} · {objective.trim().slice(0, 48)}</li>
+                <li>{t("orchestration.inspectIndex")} · {projectId} @ {baseRef}</li>
+                <li>{t("orchestration.inspectWorktree")}</li>
+              </> : <>
+              <li>{t("orchestration.planStep1")}: {objective.trim().slice(0, 48)} ({leadAgent})</li>
+              <li>{t("orchestration.planStep2")} ({projectId} @ {baseRef}) · {t("orchestration.unlocks", { step: 1 })}</li>
+              <li>{t("orchestration.planStep3")} (Codex · {t("orchestration.unlocks", { step: 2 })})</li>
+              </>}
             </ol>
+            <p data-testid="fleet-plan-scope" className="mt-2">
+              {t(builtIn ? "orchestration.limited" : "orchestration.scopeNote")}
+            </p>
           </div>
         )}
       </div>

@@ -158,6 +158,40 @@ impl OrchestrationStore {
     }
 
     /// Crash recovery scan (§4.3): `prepared` can be voided/failed; `dispatched` becomes `unknown` (never replayed!).
+    pub fn reconcile(
+        &mut self,
+        task: &str,
+        operation: &str,
+        confirmed: bool,
+        actor: &str,
+        now: i64,
+    ) -> Result<u64, OrchestrationError> {
+        let valid:bool=self.conn.query_row("SELECT EXISTS(SELECT 1 FROM effects WHERE task_id=?1 AND operation_id=?2 AND state='unknown')",
+            params![task,operation],|r|r.get(0)).map_err(|e|store_err("effect target",e))?;
+        if !valid {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.staleEffect",
+            ));
+        }
+        let seq = self.settle_effect(
+            operation,
+            if confirmed {
+                EffectState::Confirmed
+            } else {
+                EffectState::Failed
+            },
+            None,
+            None,
+            Some(actor),
+            now,
+        )?;
+        self.conn.execute("UPDATE tasks SET failure_reason=NULL, revision=revision+1,updated_at=?2 WHERE id=?1 AND failure_reason='EFFECT_UNKNOWN' AND NOT EXISTS(SELECT 1 FROM effects WHERE task_id=?1 AND state='unknown')",params![task,now])
+            .map_err(|e|store_err("effect reconciled",e))?;
+        Ok(seq)
+    }
+
     pub fn recover_unsettled_effects(
         &mut self,
         now: i64,

@@ -1,0 +1,118 @@
+id: TC-AGENT-021
+title: Native Fleet cancellation preserves an empty profile via both launchers
+description: A cleared or cancelled form must not leave a partial plan on the next desktop snapshot.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-021
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="agents-sidebar-new-run"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: '   '
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Never submit this plan
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_visible: '[data-testid="fleet-feed-empty"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Second cancelled plan
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 0
+- assert_visible: '[data-testid="fleet-feed-empty"]'
+- screenshot: tc-agent-021.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The sidebar draft can be dismissed before submission.
+    ui_standard:
+    - UI-PAT-01
+    - UI-DLG-04
+    - UI-BTN-03
+    actions:
+    - 9
+    - 11
+    - 13
+    - 15
+    checkpoints:
+    - step: 12
+      expectation: No dispatch is possible for spaces alone.
+    - step: 14
+      expectation: A valid draft can still be cancelled.
+    - step: 16
+      expectation: The sidebar form is dismissed.
+    - step: 17
+      expectation: The feed remains empty.
+    results:
+    - 12
+    - 14
+    - 16
+    - 17
+  - id: R2
+    requirement: New forms start empty and cancelled forms leave no tasks.
+    ui_standard:
+    - UI-PAT-01
+    - UI-DLG-04
+    actions:
+    - 18
+    - 21
+    - 22
+    - 24
+    checkpoints:
+    - step: 20
+      expectation: No stale objective survived dismissal.
+    - step: 23
+      expectation: The toolbar form is also dismissed.
+    - step: 25
+      expectation: Neither cancellation created a task.
+    - step: 26
+      expectation: The native feed is still empty.
+    - step: 28
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 20
+    - 23
+    - 25
+    - 26
+    - 28
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Native runtime boundary
+    method: automated
+    reason: Read the native projection before and after two cancelled forms.
+ui_standard:
+- UI-BTN-03
+- UI-DLG-04
+- UI-PAT-01

@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const ORCHESTRATION_PROTOCOL_V1: &str = "taomni.orchestration.contract.v1";
+fn empty_params() -> Value {
+    serde_json::json!({})
+}
+
 pub const CAPABILITY_PROTOCOL_V1: &str = "taomni.capability.contract.v1";
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -14,7 +18,7 @@ pub struct OrchestrationRequest {
     pub protocol: String,
     pub request_id: String,
     pub command: String,
-    #[serde(default)]
+    #[serde(default = "empty_params")]
     pub params: Value,
 }
 
@@ -365,6 +369,9 @@ pub struct OrchestrationEvent {
 #[serde(rename_all = "camelCase")]
 pub struct SubscriptionSnapshot {
     pub subscription_id: String,
+    pub window_label: String,
+    pub annotations: Value,
+    pub capabilities: Vec<String>,
     pub generation: String,
     pub watermark_seq: String,
     pub runs: Value,

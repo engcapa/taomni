@@ -1,0 +1,134 @@
+id: TC-AGENT-005
+title: Fleet approval deny is reflected once on the selected ticket
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-005
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-approval-card"]'
+- assert_text:
+    selector: '[data-testid="fleet-approval-card"]'
+    contains: Human confirmation required
+- assert_text:
+    selector: '[data-testid="fleet-approval-card"]'
+    contains: src/payments/callback.ts
+- assert_text:
+    selector: '[data-testid="fleet-approval-card"]'
+    contains: task/fix-callback
+- assert_text:
+    selector: '[data-testid="fleet-approval-card"]'
+    contains: main
+- assert_enabled: '[data-testid="fleet-approval-allow"]'
+- assert_enabled: '[data-testid="fleet-approval-deny"]'
+- click: '[data-testid="fleet-approval-deny"]'
+- wait_for: '[data-testid="fleet-approval-status"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-approval-status"]'
+    equals: Denied
+- assert_not_visible: '[data-testid="fleet-approval-allow"]'
+- assert_not_visible: '[data-testid="fleet-approval-deny"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_not_visible: '[data-testid="fleet-approval-card"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-approval-status"]'
+    equals: Denied
+- assert_count:
+    selector: '[data-testid="fleet-approval-card"]'
+    equal: 1
+- screenshot: tc-agent-005.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the target, branch, owner and human-only restriction.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-03
+    actions:
+    - 10
+    checkpoints:
+    - step: 12
+      expectation: Approval includes Human confirmation required.
+    - step: 13
+      expectation: Approval includes src/payments/callback.ts.
+    - step: 14
+      expectation: Approval includes task/fix-callback.
+    - step: 15
+      expectation: Approval includes main.
+    - step: 16
+      expectation: The owner can approve the pending ticket.
+    - step: 17
+      expectation: The owner can refuse the same ticket.
+    results:
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+  - id: R2
+    requirement: A terminal decision remains visible only on its task after navigation.
+    ui_standard:
+    - UI-PAT-06
+    - UI-LST-06
+    actions:
+    - 18
+    - 23
+    - 25
+    - 26
+    checkpoints:
+    - step: 20
+      expectation: The displayed decision matches the action.
+    - step: 21
+      expectation: A decided ticket has no allow button.
+    - step: 22
+      expectation: A decided ticket has no deny button.
+    - step: 24
+      expectation: Switching tasks removes the previous ticket.
+    - step: 27
+      expectation: Returning after refresh retains the same decision.
+    - step: 28
+      expectation: A decision never duplicates the ticket.
+    - step: 30
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 20
+    - 21
+    - 22
+    - 24
+    - 27
+    - 28
+    - 30
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-BTN-03
+- UI-LST-06
+- UI-PAT-06

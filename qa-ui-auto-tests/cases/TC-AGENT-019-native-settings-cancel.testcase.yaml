@@ -1,0 +1,121 @@
+id: TC-AGENT-019
+title: Native Fleet settings cancel and refresh preserve the acknowledged limit
+description: Read settings from the native service after cancel, accept and a second cancel.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-019
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-slots-input"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '16'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: / 3
+- click: '[data-testid="fleet-settings-btn"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: ''
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '2'
+- click: '[data-testid="fleet-settings-save"]'
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-slots-input"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    name: value
+    equals: '2'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '1'
+- press: Escape
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: / 2
+- screenshot: tc-agent-019.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Cancelled edits cannot mutate the live service.
+    ui_standard:
+    - UI-DLG-04
+    - UI-INP-05
+    actions:
+    - 9
+    - 11
+    - 12
+    - 14
+    checkpoints:
+    - step: 13
+      expectation: Escape dismisses settings.
+    - step: 15
+      expectation: Cancel leaves the fresh profile at three slots.
+    results:
+    - 13
+    - 15
+  - id: R2
+    requirement: Save and cancel maintain independent values within this process.
+    ui_standard:
+    - UI-DLG-04
+    - UI-INP-05
+    actions:
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 25
+    - 26
+    - 27
+    checkpoints:
+    - step: 20
+      expectation: A successful save closes settings.
+    - step: 24
+      expectation: Reopening after refresh preserves the two-slot setting.
+    - step: 28
+      expectation: A later cancellation does not restore the factory default.
+    - step: 30
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 20
+    - 24
+    - 28
+    - 30
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Native runtime boundary
+    method: automated
+    reason: The refreshed snapshot must come from the desktop orchestration service.
+ui_standard:
+- UI-DLG-04
+- UI-INP-05

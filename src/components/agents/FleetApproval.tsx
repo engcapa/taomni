@@ -1,0 +1,87 @@
+import { useEffect, useState } from "react";
+import { CheckCircle2, ShieldAlert } from "lucide-react";
+import { useT } from "../../lib/i18n";
+import type { OrchestrationApproval } from "../../lib/orchestration/ipc";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { Button } from "../ui/Button";
+
+export function useDeadline(deadline?: number | null) {
+  const [, tick] = useState(0);
+  const expired = deadline != null && deadline <= Date.now();
+  useEffect(() => {
+    if (deadline == null || expired) return;
+    const timer = window.setTimeout(() => tick((n) => n + 1),
+      Math.min(2_147_483_647, Math.max(1, deadline - Date.now() + 1)));
+    return () => window.clearTimeout(timer);
+  });
+  return expired;
+}
+
+export function FleetApproval({ approval, branch, busy, decide }: {
+  approval: OrchestrationApproval;
+  branch: string;
+  busy: string | null;
+  decide: (decision: "allow" | "deny") => Promise<void>;
+}) {
+  const t = useT();
+  const owner = useOrchestrationStore((s) => s.windowLabel) === approval.ownerLabel;
+  const elapsed = useDeadline(approval.expiresAtMs);
+  const open = approval.state === "open";
+  const expired = approval.state === "expired" || (open && elapsed);
+  const preview = approval.preview;
+  const valid = !!approval.previewHash && !!preview && typeof preview.summary === "string" &&
+    !!preview.summary.trim() && preview.target === approval.targetId && preview.branch === branch;
+  return (
+    <section data-testid="fleet-approval-card"
+      className="space-y-3 overflow-hidden rounded border border-[var(--taomni-warning-border)] bg-[var(--taomni-panel-bg)] text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--taomni-warning-bg)] px-4 py-2.5 text-[var(--taomni-warning-text)]">
+        <span className="inline-flex items-center gap-1.5 font-semibold">
+          <ShieldAlert className="size-4" />
+          {t(open && !expired ? "orchestration.approvalTitle" : "orchestration.badgeApprove")}
+        </span>
+        {approval.personOnly && <span>{t("orchestration.approvalPersonOnly")}</span>}
+      </div>
+      <dl className="grid gap-2 px-4 min-[900px]:grid-cols-3">
+        {[
+          [t("orchestration.approvalTarget"), approval.targetId],
+          [t("orchestration.approvalBranch"), branch],
+          [t("orchestration.approvalOwner"), approval.ownerLabel],
+        ].map(([key, value]) => (
+          <div key={key}>
+            <dt className="text-ui-small text-[var(--taomni-text-muted)]">{key}</dt>
+            <dd className="break-all font-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="space-y-2 px-4 pb-3" data-testid="fleet-approval-impact">
+        {valid ? <>
+          <p className="font-medium">{String(preview.summary)}</p>
+          {preview.scope === "file.edit.once" && <p>{t("orchestration.approvalScope")}</p>}
+        </> : <p>{t("orchestration.noPreview")}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--taomni-text-muted)]">
+          <span className="break-all">{t("orchestration.previewId")} {approval.id} · v{approval.revision}</span>
+          {approval.expiresAtMs != null && <time>{t("orchestration.expires")} {new Date(approval.expiresAtMs).toLocaleString()}</time>}
+        </div>
+        {expired ? <p role="status">{t("orchestration.expired")}</p> : open ? <>
+          {!owner && <p role="status">{t("orchestration.ownerOnly", { label: approval.ownerLabel })}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="danger" data-testid="fleet-approval-deny" busy={busy === "deny"}
+              disabled={busy !== null || !owner} onClick={() => void decide("deny")}>
+              {t("orchestration.approvalDeny")}
+            </Button>
+            <Button variant="primary" data-testid="fleet-approval-allow" busy={busy === "allow"}
+              disabled={busy !== null || !owner || !valid} onClick={() => void decide("allow")}>
+              {t("orchestration.approvalAllowOnce")}
+            </Button>
+          </div>
+        </> : <div role="status">
+          <span data-testid="fleet-approval-status" className="inline-flex items-center gap-1.5 font-medium">
+            <CheckCircle2 className="size-3.5" />
+            {t(approval.state === "allowed" ? "orchestration.approvalAllowed" : "orchestration.approvalDenied")}
+          </span>
+          {approval.state === "allowed" && <p>{t("orchestration.noReceipt")}</p>}
+        </div>}
+      </div>
+    </section>
+  );
+}

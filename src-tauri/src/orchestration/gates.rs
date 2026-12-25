@@ -76,7 +76,7 @@ impl OrchestrationStore {
             ));
         }
         if let Some(exp) = expires_at {
-            if now > exp {
+            if now >= exp {
                 self.conn
                     .execute(
                         "UPDATE gates SET state = 'expired', version = version + 1, resolved_at = ?2 WHERE id = ?1",
@@ -142,7 +142,9 @@ impl OrchestrationStore {
             .query_row("SELECT MIN(seq) FROM events", [], |r| r.get(0))
             .map_err(|e| store_err("min event seq failed", e))?;
         if let Some(min_s) = min_seq {
-            if after_seq > 0 && (after_seq as i64) + 1 < min_s {
+            if after_seq > i64::MAX as u64
+                || (after_seq > 0 && after_seq.saturating_add(1) < min_s as u64)
+            {
                 return Err(OrchestrationError::new(
                     ErrorCode::ResyncRequired,
                     true,
@@ -154,29 +156,36 @@ impl OrchestrationStore {
             .conn
             .prepare(
                 "SELECT seq, generation, run_id, entity_id, revision, event_type, projection_json, created_at
-                 FROM events WHERE seq > ?1 ORDER BY seq ASC LIMIT ?2",
+                 FROM events WHERE seq > ?1 AND generation=?3 ORDER BY seq ASC LIMIT ?2",
             )
             .map_err(|e| store_err("prepare events_since failed", e))?;
         let rows = stmt
-            .query_map(params![after_seq as i64, limit.clamp(1, 500) as i64], |r| {
-                let raw: String = r.get(6)?;
-                let projection: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
-                let seq: i64 = r.get(0)?;
-                let rev: i64 = r.get(4)?;
-                Ok(OrchestrationEvent {
-                    seq: seq.to_string(),
-                    generation: r.get(1)?,
-                    run_id: r.get(2)?,
-                    entity_id: r.get(3)?,
-                    revision: rev.to_string(),
-                    event_type: r.get(5)?,
-                    projection,
-                    created_at_ms: r.get(7)?,
-                })
-            })
+            .query_map(
+                params![
+                    after_seq as i64,
+                    limit.clamp(1, 500) as i64,
+                    expected_generation
+                ],
+                |r| {
+                    let raw: String = r.get(6)?;
+                    let projection: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+                    let seq: i64 = r.get(0)?;
+                    let rev: i64 = r.get(4)?;
+                    Ok(OrchestrationEvent {
+                        seq: seq.to_string(),
+                        generation: r.get(1)?,
+                        run_id: r.get(2)?,
+                        entity_id: r.get(3)?,
+                        revision: rev.to_string(),
+                        event_type: r.get(5)?,
+                        projection,
+                        created_at_ms: r.get(7)?,
+                    })
+                },
+            )
             .map_err(|e| store_err("query events_since failed", e))?
-            .filter_map(Result::ok)
-            .collect();
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| store_err("read projection", e))?;
         Ok(rows)
     }
 
@@ -186,12 +195,21 @@ impl OrchestrationStore {
     ) -> Result<SubscriptionSnapshot, OrchestrationError> {
         let watermark = self.watermark_seq().map_err(|e| store_msg_err(&e))?;
         let runs = self.list_runs_json()?;
-        let tasks = self.list_tasks_json(None)?;
+        let mut tasks = self.list_tasks_json(None)?;
+        let annotations = self.project_reviews(&mut tasks)?;
         let approvals = self.list_approvals_json()?;
         let questions = self.list_questions_json()?;
         let active_slots = self.active_slot_count()?;
         Ok(SubscriptionSnapshot {
             subscription_id,
+            window_label: String::new(),
+            annotations,
+            capabilities: vec![
+                "run.plan".into(),
+                "plan-review".into(),
+                #[cfg(target_os = "linux")]
+                "local.inspect".into(),
+            ],
             generation: self.generation.clone(),
             watermark_seq: watermark.to_string(),
             runs,
@@ -227,21 +245,25 @@ impl OrchestrationStore {
                 }))
             })
             .map_err(|e| store_err("list runs query failed", e))?
-            .filter_map(Result::ok)
-            .collect();
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| store_err("read projection", e))?;
         Ok(Value::Array(items))
     }
 
     pub fn list_tasks_json(&self, run_id: Option<&str>) -> Result<Value, OrchestrationError> {
-        let sql = if run_id.is_some() {
-            "SELECT id, run_id, parent_task_id, title, agent_id, branch, state, active_dispatch_id,
-             attempt_count, retry_failure_streak, failure_reason, progress_note, revision, created_at, updated_at
-             FROM tasks WHERE run_id = ?1 ORDER BY created_at DESC"
-        } else {
-            "SELECT id, run_id, parent_task_id, title, agent_id, branch, state, active_dispatch_id,
-             attempt_count, retry_failure_streak, failure_reason, progress_note, revision, created_at, updated_at
-             FROM tasks ORDER BY created_at DESC"
-        };
+        let sql = "SELECT t.id, t.run_id, t.parent_task_id, t.title, t.agent_id, t.branch, t.state, t.active_dispatch_id,
+             t.attempt_count, t.retry_failure_streak, t.failure_reason, t.progress_note, t.revision, t.created_at, t.updated_at,
+             (SELECT operation_id FROM effects WHERE task_id=t.id AND state='unknown' ORDER BY created_at LIMIT 1),
+             EXISTS(SELECT 1 FROM worktrees WHERE task_id=t.id AND quarantined=1)
+               OR EXISTS(SELECT 1 FROM dispatches WHERE task_id=t.id AND state IN ('active','starting','stopping','fenced'))
+               OR EXISTS(SELECT 1 FROM effects WHERE task_id=t.id AND state IN ('confirmed','unknown','prepared','dispatched'))
+               OR EXISTS(SELECT 1 FROM task_deps td JOIN tasks dep ON dep.id=td.depends_on_task_id WHERE td.task_id=t.id AND dep.state!='completed'),
+             t.requested_scope_json, (SELECT json_group_array(depends_on_task_id) FROM task_deps WHERE task_id=t.id),
+             d.slot_held, d.state,
+             COALESCE((SELECT base_commit FROM worktrees w WHERE w.task_id=t.id ORDER BY w.created_at DESC, w.rowid DESC LIMIT 1),
+                      (SELECT base_commit FROM inspection_pins p WHERE p.run_id=t.run_id))
+             FROM tasks t LEFT JOIN dispatches d ON d.id=t.active_dispatch_id
+             WHERE ?1 IS NULL OR t.run_id = ?1 ORDER BY t.created_at DESC, t.rowid";
         let mut stmt = self
             .conn
             .prepare(sql)
@@ -257,26 +279,27 @@ impl OrchestrationStore {
                 "branch": r.get::<_, String>(5)?,
                 "state": r.get::<_, String>(6)?,
                 "activeDispatchId": r.get::<_, Option<String>>(7)?,
+                "requestedScope": serde_json::from_str::<Vec<String>>(&r.get::<_, String>(17)?).unwrap_or_default(),
+                "dependsOn": serde_json::from_str::<Vec<String>>(&r.get::<_, String>(18)?).unwrap_or_default(),
+                "slotHeld": r.get::<_, Option<bool>>(19)?,
+                "dispatchState": r.get::<_, Option<String>>(20)?,
+                "baseCommit": r.get::<_, Option<String>>(21)?,
                 "attemptCount": r.get::<_, i64>(8)?,
                 "retryFailureStreak": r.get::<_, i64>(9)?,
                 "failureReason": r.get::<_, Option<String>>(10)?,
                 "progressNote": r.get::<_, Option<String>>(11)?,
                 "revision": rev.to_string(),
                 "createdAtMs": r.get::<_, i64>(13)?,
-                "updatedAtMs": r.get::<_, i64>(14)?
+                "updatedAtMs": r.get::<_, i64>(14)?,
+                "operationId": r.get::<_,Option<String>>(15)?,
+                "retryBlocked":r.get::<_,bool>(16)?
             }))
         };
-        let items: Vec<Value> = if let Some(rid) = run_id {
-            stmt.query_map(params![rid], map_row)
-                .map_err(|e| store_err("list tasks by run failed", e))?
-                .filter_map(Result::ok)
-                .collect()
-        } else {
-            stmt.query_map([], map_row)
-                .map_err(|e| store_err("list all tasks failed", e))?
-                .filter_map(Result::ok)
-                .collect()
-        };
+        let items = stmt
+            .query_map([run_id], map_row)
+            .map_err(|e| store_err("list tasks", e))?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| store_err("read task", e))?;
         Ok(Value::Array(items))
     }
 
@@ -314,8 +337,8 @@ impl OrchestrationStore {
                 }))
             })
             .map_err(|e| store_err("list approvals query failed", e))?
-            .filter_map(Result::ok)
-            .collect();
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| store_err("read projection", e))?;
         Ok(Value::Array(items))
     }
 
@@ -345,8 +368,8 @@ impl OrchestrationStore {
                 }))
             })
             .map_err(|e| store_err("list questions query failed", e))?
-            .filter_map(Result::ok)
-            .collect();
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| store_err("read projection", e))?;
         Ok(Value::Array(items))
     }
 }

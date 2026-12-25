@@ -1,7 +1,7 @@
 import { readWindowTab } from "../../lib/pluginTabs";
 import { toolWorkspace } from "../../stores/app/tabSurface";
 import { ExplorerTabStrip } from "../../components/explorer/ExplorerTabStrip";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle, type PanelSize } from "react-resizable-panels";
 import { AboutDialog } from "../../components/AboutDialog";
@@ -76,7 +76,16 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   // draggable divider, so no gesture can pull the retired panel back open.
   const documentWorkspace = isDocumentWorkspace(activeSideTab) ? activeSideTab : undefined;
   const media = activeSideTab === "tools" ? toolWorkspace(layout.activeTab) : undefined;
-  const railOnlyExplorer = activeSideTab === "explorer" || activeSideTab === "browser" || !!documentWorkspace;
+  const [compactFleet, setCompactFleet] = useState(() => window.innerWidth <= 700);
+  useEffect(() => {
+    if (activeSideTab !== "agents") return;
+    const query = window.matchMedia("(width < 701px)");
+    const update = () => setCompactFleet(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, [activeSideTab]);
+  const railOnlyExplorer = (activeSideTab === "agents" && compactFleet) || activeSideTab === "explorer" || activeSideTab === "browser" || !!documentWorkspace;
   const setForceRailMerge = useWorkspaceRailStore((s) => s.setForceMerge);
   const openGlobalSearch = useWorkspaceUiStore((s) => s.openGlobalSearch);
   usePlatformShortcuts();
@@ -297,7 +306,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                   <div className="flex min-h-0 flex-1 flex-col" style={{ display: activeSideTab === "workspaces" ? "flex" : "none" }}>
                     <WorkspaceMainPanel onEditSession={sessionActions.handleEditSessionById} visible={activeSideTab === "workspaces"} onCommandsChange={layout.handleWorkspaceCommandsChange} />
                   </div>
-                  {activeSideTab === "agents" && <AgentsPlatformView />}
+                  {activeSideTab === "agents" && <AgentsPlatformView docked={!compactFleet && !sidebarCollapsed} />}
                   <ExplorerPlatformView visible={activeSideTab === "explorer"} onOpenTerminal={(path) => { void sessionActions.openLocalTab(undefined, undefined, undefined, undefined, path); }} />
                   {media && <ExplorerTabStrip key={media} workspace={media} />}
                   <DocumentWorkspacesView workspace={documentWorkspace ?? media} />

@@ -1,0 +1,187 @@
+id: TC-AGENT-026
+title: Fleet restores a sent plan note and excludes a discarded one across process restart
+description: Use only the saved plan projection and the local task mailbox. Verify the exact task, text and note state.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-026
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Recheck plan revisions
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: read-only
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-review"]'
+    contains: plan.json
+- click: '[data-testid="fleet-diff-line-2"]'
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: Remove before delivery
+- click: '[data-testid="fleet-diff-add-note"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: Remove before delivery
+- click: '[data-testid="fleet-diff-discard"]'
+- assert_not_visible: '[data-testid="fleet-diff-annotation-draft"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_not_visible: '[data-testid="fleet-diff-annotation-draft"]'
+- click: '[data-testid="fleet-diff-line-3"]'
+- fill:
+    selector: '[data-testid="fleet-diff-note-input"]'
+    value: Preserve the pinned base
+- click: '[data-testid="fleet-diff-add-note"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-draft"]'
+    contains: L3–L3
+- click: '[data-testid="fleet-diff-send-batch"]'
+- wait_for: '[data-testid="fleet-diff-annotation-sent"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-sent"]'
+    contains: Preserve the pinned base
+- assert_not_visible: '[data-testid="fleet-diff-discard"]'
+- assert_no_runtime_errors: null
+- native_restart_app: null
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-feed-search"]'
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: Recheck plan revisions
+- wait_for: '[data-testid^="fleet-task-item-"]'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- click: '[data-testid^="fleet-task-item-"]'
+- assert_count:
+    selector: '[data-testid="fleet-diff-annotation-sent"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-sent"]'
+    contains: Preserve the pinned base
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-sent"]'
+    contains: L3–L3
+- assert_not_visible: '[data-testid="fleet-diff-annotation-draft"]'
+- click: '[data-testid="fleet-diff-resolve-note"]'
+- wait_for: '[data-testid="fleet-diff-annotation-resolved"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_text:
+    selector: '[data-testid="fleet-diff-annotation-resolved"]'
+    contains: Preserve the pinned base
+- assert_not_visible: '[data-testid="fleet-diff-annotation-sent"]'
+- screenshot: tc-agent-026.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Plan review has a persisted, reversible draft phase.
+    ui_standard:
+    - UI-PAT-06
+    - UI-LST-06
+    actions:
+    - 6
+    - 8
+    - 10
+    - 13
+    - 14
+    - 15
+    - 17
+    - 19
+    checkpoints:
+    - step: 9
+      expectation: No implicit file mutation is granted.
+    - step: 12
+      expectation: The native renderer binds to the actual plan.
+    - step: 16
+      expectation: Draft stored on the selected plan.
+    - step: 18
+      expectation: Discard receipt removes the note.
+    - step: 20
+      expectation: Refresh does not restore the discarded note.
+    results:
+    - 9
+    - 12
+    - 16
+    - 18
+    - 20
+  - id: R2
+    requirement: Restart restores only the delivered note and allows durable resolution.
+    ui_standard:
+    - UI-PAT-06
+    - UI-LST-06
+    actions:
+    - 21
+    - 22
+    - 23
+    - 25
+    - 30
+    - 32
+    - 34
+    - 37
+    - 42
+    - 44
+    checkpoints:
+    - step: 24
+      expectation: The remaining note has a new anchor.
+    - step: 27
+      expectation: Mailbox accepted the expected body.
+    - step: 28
+      expectation: Sent notes cannot be silently discarded.
+    - step: 36
+      expectation: The original plan exists once.
+    - step: 38
+      expectation: One queued note survived restart.
+    - step: 39
+      expectation: The exact surviving note is restored.
+    - step: 40
+      expectation: The restored note retains its location.
+    - step: 41
+      expectation: The earlier draft is absent.
+    - step: 45
+      expectation: The resolved annotation survives refresh.
+    - step: 46
+      expectation: Resolved notes leave the outstanding group.
+    - step: 48
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 24
+    - 27
+    - 28
+    - 36
+    - 38
+    - 39
+    - 40
+    - 41
+    - 45
+    - 46
+    - 48
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Native runtime boundary
+    method: automated
+    reason: The original app process is closed. A second process reopens the same disposable database.
+ui_standard:
+- UI-LST-06
+- UI-PAT-06

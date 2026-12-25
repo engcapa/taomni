@@ -41,12 +41,9 @@ impl PlatformIsolationProbe {
             let has_bwrap = which::which("bwrap").is_ok();
             let user_ns = std::fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone")
                 .map(|s| s.trim() == "1")
-                .unwrap_or(true);
-            let fs_level = if has_bwrap && user_ns {
-                CapabilityLevel::Supported
-            } else {
-                CapabilityLevel::Unverified
-            };
+                .unwrap_or(false);
+            // Installed tools alone do not prove that this process can enforce a sandbox.
+            let fs_level = CapabilityLevel::Unverified;
             let mut notes = Vec::new();
             if !has_bwrap {
                 notes
@@ -56,14 +53,10 @@ impl PlatformIsolationProbe {
                 notes.push("unprivileged user namespaces disabled".into());
             }
             Self {
-                platform: "linux-x86_64".into(),
+                platform: format!("linux-{}", std::env::consts::ARCH),
                 process_tree_control: CapabilityLevel::Supported,
                 filesystem_sandbox: fs_level,
-                network_isolation: if has_bwrap && user_ns {
-                    CapabilityLevel::Supported
-                } else {
-                    CapabilityLevel::Unverified
-                },
+                network_isolation: CapabilityLevel::Unverified,
                 evidence_version: "probe.v1".into(),
                 notes,
             }
@@ -112,7 +105,8 @@ impl GrantScope {
     /// Compute `effective = requested ∩ parent ∩ run_policy ∩ executor_capability` (§6.1).
     /// Expiry is `min(...)`. Never allows privilege escalation.
     pub fn intersect(&self, other: &GrantScope) -> GrantScope {
-        let actions = self.actions.intersection(&other.actions).cloned().collect();
+        let mut actions: BTreeSet<String> =
+            self.actions.intersection(&other.actions).cloned().collect();
         let permitted_labels = self
             .permitted_labels
             .intersection(&other.permitted_labels)
@@ -127,15 +121,22 @@ impl GrantScope {
             (Some(a), Some(b)) if a == b => Some(a.clone()),
             (Some(a), None) => Some(a.clone()),
             (None, Some(b)) => Some(b.clone()),
-            _ => None,
+            (None, None) => None,
+            _ => {
+                actions.clear();
+                None
+            }
         };
+        if self.vault_epoch != other.vault_epoch {
+            actions.clear();
+        }
         GrantScope {
             actions,
             permitted_labels,
             permitted_destinations,
             worktree_root,
             expires_at_ms: self.expires_at_ms.min(other.expires_at_ms),
-            vault_epoch: self.vault_epoch.max(other.vault_epoch),
+            vault_epoch: self.vault_epoch,
         }
     }
 
@@ -149,7 +150,7 @@ impl GrantScope {
         now_ms: i64,
         target_path: Option<&Path>,
     ) -> Result<(), OrchestrationError> {
-        if now_ms > self.expires_at_ms {
+        if now_ms >= self.expires_at_ms {
             return Err(OrchestrationError::new(
                 ErrorCode::Expired,
                 false,
@@ -185,6 +186,15 @@ impl GrantScope {
                     "orch.error.sensitivityLabelDenied",
                 ));
             }
+        }
+        if action.starts_with("worktree:")
+            && (self.worktree_root.is_none() || target_path.is_none())
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.missingPathScope",
+            ));
         }
         if let (Some(root), Some(path)) = (&self.worktree_root, target_path) {
             if !path_within_root(Path::new(root), path) {
@@ -241,6 +251,51 @@ mod tests {
             expires_at_ms: exp,
             vault_epoch: 1,
         }
+    }
+
+    fn review_local_read(grant: &GrantScope, epoch: u64, path: &str) -> bool {
+        grant
+            .authorize(
+                "worktree:read",
+                &[SensitivityLabel::Public],
+                "local",
+                epoch,
+                2_000,
+                Some(Path::new(path)),
+            )
+            .is_ok()
+    }
+
+    #[test]
+    fn review_disjoint_worktree_roots_have_no_shared_read_permission() {
+        let parent = scope(
+            &["worktree:read"],
+            &[SensitivityLabel::Public],
+            &["local"],
+            5_000,
+        );
+        let mut child = parent.clone();
+        child.worktree_root = Some("/repo/.worktrees/t2".into());
+        let target = "/repo/.worktrees/t2/README.md";
+        assert!(review_local_read(&child, 1, target));
+        assert!(!review_local_read(&parent, 1, target));
+        assert!(!review_local_read(&child.intersect(&parent), 1, target));
+    }
+
+    #[test]
+    fn review_intersection_cannot_renew_an_expired_vault_generation() {
+        let parent = scope(
+            &["worktree:read"],
+            &[SensitivityLabel::Public],
+            &["local"],
+            5_000,
+        );
+        let mut child = parent.clone();
+        child.vault_epoch = 2;
+        let target = "/repo/.worktrees/t1/README.md";
+        assert!(!review_local_read(&parent, 2, target));
+        assert!(review_local_read(&child, 2, target));
+        assert!(!review_local_read(&child.intersect(&parent), 2, target));
     }
 
     #[test]

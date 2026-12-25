@@ -1,3 +1,4 @@
+import { FleetInbox } from "../agents/FleetFeedList";
 import { Bot, Plus } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { openFleetFeed } from "../../lib/orchestration/ipc";
@@ -6,6 +7,8 @@ import { Button } from "../ui/Button";
 
 export function AgentsSidebar() {
   const t = useT();
+  const connected = useOrchestrationStore((s) => s.connected);
+  const feed = useOrchestrationStore((s) => s.page === "feed");
   const runs = useOrchestrationStore((s) => s.runs);
   const setNewRunOpen = useOrchestrationStore((s) => s.setNewRunOpen);
 
@@ -17,7 +20,8 @@ export function AgentsSidebar() {
           {t("orchestration.title")}
         </span>
         <Button
-          variant="primary"
+          variant="default"
+          disabled={!connected}
           data-testid="agents-sidebar-new-run"
           onClick={() => {
             openFleetFeed();
@@ -30,7 +34,7 @@ export function AgentsSidebar() {
         </Button>
       </div>
 
-      <div className="space-y-1.5">
+      {feed ? <div className="-mx-3 min-h-0 flex-1"><FleetInbox docked /></div> : <div className="space-y-1.5 overflow-y-auto">
         <div className="text-ui-small font-medium text-[var(--taomni-text-muted)]">
           {t("orchestration.runsSection")}
         </div>
@@ -55,7 +59,7 @@ export function AgentsSidebar() {
             </button>
           ))
         )}
-      </div>
+      </div>}
     </div>
   );
 }

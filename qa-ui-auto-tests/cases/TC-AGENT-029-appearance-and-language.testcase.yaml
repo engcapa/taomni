@@ -1,0 +1,78 @@
+id: TC-AGENT-029
+title: The approval target remains readable when language, theme and UI font change
+covers: [F-WS-6]
+fixtures: [reset_db]
+modes: [browser]
+tags: [agents, regression, ui-contract]
+ui_standard: [UI-FND-03a, UI-FND-13, UI-I18N-01, UI-PAT-06]
+timeout_sec: 140
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-029
+- wait_for: '[data-testid="welcome-panel"]'
+- set_viewport: {width: 1280, height: 800}
+- click: '[data-testid="theme-cycle"]'
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- press: {selector: '#ui-font-size-slider', key: Home}
+- assert_localstorage: {key: taomni.uiFontSize, equals: '10'}
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_text: {selector: '[data-testid="fleet-approval-allow"]', contains: Allow Once}
+- assert_text: {selector: '[data-testid="fleet-approval-card"]', contains: src/payments/callback.ts}
+- assert_solid_text_contrast: {selector: '[data-testid="fleet-run-context"] h3', minimum: 4.5, composite_ancestors: true}
+- screenshot: approval-light-en-small.png
+- click: '[data-testid="theme-cycle"]'
+- click: '[data-testid="ribbon-settings"]'
+- press: {selector: '#ui-font-size-slider', key: End}
+- assert_localstorage: {key: taomni.uiFontSize, equals: '18'}
+- click: '[data-testid="settings-language-zh-CN"]'
+- assert_attribute: {selector: html, name: lang, equals: zh-CN}
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_text: {selector: '[data-testid="fleet-approval-allow"]', contains: 允许本次}
+- assert_text: {selector: '[data-testid="fleet-approval-deny"]', contains: 拒绝}
+- assert_text: {selector: '[data-testid="fleet-approval-card"]', contains: src/payments/callback.ts}
+- assert_solid_text_contrast: {selector: '[data-testid="fleet-run-context"] h3', minimum: 4.5, composite_ancestors: true}
+- assert_visible: '[data-testid="fleet-run-context"]'
+- assert_enabled: '[data-testid="fleet-approval-allow"]'
+- screenshot: approval-dark-zh-large.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The minimum UI font and light palette show the English approval with the expected target.
+    ui_standard: [UI-FND-03a, UI-FND-13, UI-I18N-01]
+    actions: [4, 5, 6, 7, 8, 10, 11, 12]
+    checkpoints:
+    - {step: 9, expectation: Smallest UI font was persisted.}
+    - {step: 13, expectation: Light theme is active.}
+    - {step: 14, expectation: The one-time approval label is in English.}
+    - {step: 15, expectation: The exact requested path is visible.}
+    - {step: 16, expectation: The context title has at least 4.5 to 1 contrast.}
+    results: [9, 13, 14, 15, 16]
+  - id: R2
+    requirement: Changing to Chinese and the maximum font preserves the approval in dark mode.
+    ui_standard: [UI-FND-03a, UI-FND-13, UI-I18N-01, UI-PAT-06]
+    actions: [18, 19, 20, 22, 24, 25, 26]
+    checkpoints:
+    - {step: 21, expectation: Maximum UI font was persisted.}
+    - {step: 23, expectation: Simplified Chinese is active.}
+    - {step: 27, expectation: Dark theme is active.}
+    - {step: 28, expectation: One-time approval label is translated.}
+    - {step: 29, expectation: Denial label is translated.}
+    - {step: 30, expectation: The same path is shown.}
+    - {step: 31, expectation: Dark title contrast stays above the threshold.}
+    - {step: 32, expectation: The run context remains visible.}
+    - {step: 33, expectation: Theme changes did not consume the approval.}
+    - {step: 35, expectation: No runtime errors during either transition.}
+    results: [21, 23, 27, 28, 29, 30, 31, 32, 33, 35]
+  visual:
+  - {check: Approval text wrapping, method: manual, reason: Compare the two retained screenshots.}
+  native:
+  - {check: Native font rendering, method: external, reason: This scenario covers the browser renderer.}

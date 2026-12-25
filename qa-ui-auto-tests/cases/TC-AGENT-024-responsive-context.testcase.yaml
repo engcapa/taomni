@@ -1,0 +1,197 @@
+id: TC-AGENT-024
+title: Fleet keeps approval context at 1280 and preserves selection across narrow layouts
+description: Browser preview with seeded tasks. This checks renderer behavior only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-024
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- set_viewport:
+    width: 1280
+    height: 800
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- assert_visible: '[data-testid="fleet-run-context"]'
+- assert_not_visible: '[data-testid="fleet-run-details"]'
+- assert_text:
+    selector: '[data-testid="fleet-run-context"]'
+    contains: billing-api
+- assert_text:
+    selector: '[data-testid="fleet-run-context"]'
+    contains: Claude Code
+- screenshot: approval-context-1280.png
+- set_viewport:
+    width: 1100
+    height: 800
+- assert_not_visible: '[data-testid="fleet-run-context"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- click: '[data-testid="fleet-run-details"]'
+- wait_for: '[data-testid="fleet-run-modal"]'
+- assert_focus_on: '[data-testid="fleet-run-close"]'
+- assert_text:
+    selector: '[data-testid="fleet-run-modal"]'
+    contains: Fix payment callback idempotency
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-run-modal"]'
+- assert_focus_on: '[data-testid="fleet-run-details"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- click: '[data-testid="fleet-run-details"]'
+- assert_text:
+    selector: '[data-testid="fleet-run-modal"]'
+    contains: Investigate settlement latency
+- click: '[data-testid="fleet-run-close"]'
+- assert_not_visible: '[data-testid="fleet-run-modal"]'
+- set_viewport:
+    width: 680
+    height: 800
+- assert_visible: '[data-testid="fleet-back-to-list"]'
+- assert_not_visible: '[data-testid="fleet-feed-search"]'
+- click: '[data-testid="fleet-back-to-list"]'
+- assert_visible: '[data-testid="fleet-feed-search"]'
+- assert_not_visible: '[data-testid="fleet-task-detail"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- assert_not_visible: '[data-testid="fleet-feed-search"]'
+- screenshot: approval-context-680.png
+- set_viewport:
+    width: 1280
+    height: 800
+- assert_not_visible: '[data-testid="fleet-back-to-list"]'
+- assert_visible: '[data-testid="fleet-feed-search"]'
+- assert_text:
+    selector: '[data-testid="fleet-run-context"]'
+    contains: billing-api
+- screenshot: tc-agent-024.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Approval remains side by side with its project at 1280 by 800.
+    ui_standard:
+    - UI-PAT-01
+    - UI-LST-06
+    actions:
+    - 7
+    - 8
+    checkpoints:
+    - step: 9
+      expectation: The approval is visible.
+    - step: 10
+      expectation: The context is visible.
+    - step: 11
+      expectation: The redundant modal trigger is hidden.
+    - step: 12
+      expectation: The project matches the selected task.
+    - step: 13
+      expectation: The lead is visible.
+    results:
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+  - id: R2
+    requirement: Narrow details follow the selected run and restore keyboard focus.
+    ui_standard:
+    - UI-PAT-01
+    - UI-LST-06
+    actions:
+    - 15
+    - 18
+    - 22
+    - 25
+    - 26
+    - 28
+    checkpoints:
+    - step: 16
+      expectation: The inline context collapses.
+    - step: 17
+      expectation: The approval remains available.
+    - step: 20
+      expectation: The close action is focused.
+    - step: 21
+      expectation: The dialog is bound to the current run.
+    - step: 23
+      expectation: Escape closes details.
+    - step: 24
+      expectation: Focus returns to the opener.
+    - step: 27
+      expectation: Switching runs replaces the previous context.
+    - step: 29
+      expectation: The footer dismisses the details.
+    results:
+    - 16
+    - 17
+    - 20
+    - 21
+    - 23
+    - 24
+    - 27
+    - 29
+  - id: R3
+    requirement: Compact navigation preserves the selected task.
+    ui_standard:
+    - UI-LST-06
+    - UI-PAT-01
+    actions:
+    - 30
+    - 33
+    - 36
+    - 40
+    checkpoints:
+    - step: 31
+      expectation: Back replaces inline navigation.
+    - step: 32
+      expectation: The list does not overlap task details.
+    - step: 34
+      expectation: Back restores list search.
+    - step: 35
+      expectation: The old detail is out of view.
+    - step: 37
+      expectation: The chosen approval reopens.
+    - step: 38
+      expectation: The list is hidden again.
+    - step: 41
+      expectation: Back disappears on desktop.
+    - step: 42
+      expectation: Desktop navigation is restored.
+    - step: 43
+      expectation: The selected project survived resizing.
+    - step: 45
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 31
+    - 32
+    - 34
+    - 35
+    - 37
+    - 38
+    - 41
+    - 42
+    - 43
+    - 45
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review the retained screenshot in the selected window and theme.
+  native:
+  - check: Packaged desktop behavior
+    method: external
+    reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+ui_standard:
+- UI-LST-06
+- UI-PAT-01
