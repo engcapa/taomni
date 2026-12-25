@@ -4,6 +4,7 @@ import { useDocumentStore } from "../../../stores/documentStore";
 import { useExplorerStore } from "../../../stores/explorerStore";
 import { useNotepadStore } from "../../../stores/notepadStore";
 import { createDefaultWorkspace, useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
+import { keepViewerDrafts } from "../../openFile/closeGuard";
 import { notepadBackupWrite } from "../ipc";
 import { viewerTabHost } from "./viewerTabHost";
 
@@ -66,7 +67,7 @@ describe("viewerTabHost adapter (V-46)", () => {
     expect(viewerTabHost.listOpenDocs({ host: "workspace", workspaceId: ws.id })).toHaveLength(0);
   });
 
-  it("routes legacy New to Tao Notepad and keeps draft text and formatting on batch close", async () => {
+  it("routes legacy New to Tao Notepad and prompts before keeping draft text and formatting on batch close", async () => {
     const ws = useWorkspacePlatformStore.getState().workspaces[0];
     const u1 = viewerTabHost.openUntitled({ host: "workspace", workspaceId: ws.id }, "unsaved", {
       title: "Restored.txt",
@@ -79,8 +80,13 @@ describe("viewerTabHost adapter (V-46)", () => {
     expect(useDocumentStore.getState().documents[u1]).toMatchObject({ encoding: "GBK", eol: "CRLF" });
 
     viewerTabHost.closeMany([u1, u2], { host: "notepad" });
-    expect(useDocumentStore.getState().closeRequest).toBeUndefined();
-    await vi.waitFor(() => expect(viewerTabHost.listOpenDocs({ host: "notepad" })).toHaveLength(0));
+    const request = useDocumentStore.getState().closeRequest;
+    expect(request?.paths).toEqual([u1, u2]);
+    expect(viewerTabHost.listOpenDocs({ host: "notepad" })).toHaveLength(2);
+    await expect(keepViewerDrafts(request!.paths)).resolves.toBe(true);
+    useDocumentStore.setState({ closeRequest: undefined });
+    request!.proceed();
+    expect(viewerTabHost.listOpenDocs({ host: "notepad" })).toHaveLength(0);
     expect(notepadBackupWrite).toHaveBeenCalledWith(expect.objectContaining({
       docId: u1, name: "Restored.txt", content: "unsaved", encoding: "GBK", eol: "CRLF",
     }));

@@ -1,11 +1,11 @@
 id: TC-FILE-OPEN-050
-title: Explorer prompts when closing an untitled draft and restores kept text
+title: Explorer and Tao Notepad prompt when closing an untitled draft and restore kept text
 ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05]
 covers: [F-EXPLORER-1, F-FILEOPEN-1, F-NOTEPAD-1]
 tags: [p0, file-open, notepad, draft, recovery, regression]
 modes: [browser]
-fixtures: [reset_db]
-timeout_sec: 100
+fixtures: [reset_db, file_open_files]
+timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
 - click: '[data-testid="side-tab-explorer"]'
@@ -44,6 +44,40 @@ steps:
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}
 - assert_count: {selector: '[data-testid="viewer-draft-restored"]', equal: 0}
 - assert_no_runtime_errors: null
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-cancel"]'
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-discard"]'
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"]', state: detached}
+- assert_no_runtime_errors: null
+- wait_for: '[data-testid="explorer-tab-new-notepad"]'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-path^="untitled:"]'
+- fill: {selector: '[data-testid="document-workspace"][data-workspace="notepad"] .file-workspace-pane:not([hidden]) [data-testid="viewer-editor"] .cm-content', value: "notepad local draft"}
+- click: '[data-testid="document-workspace"][data-workspace="notepad"] .file-workspace-pane:not([hidden]) [data-testid="viewer-save"]'
+- wait_for: '[data-testid="notepad-save-as-dialog"]'
+- fill: {selector: '[data-testid="notepad-save-as-input"]', value: '${fixture.file_open_root}/notepad-local-draft.txt'}
+- click: '[data-testid="notepad-save-as-confirm"]'
+- wait_for: '[data-testid="file-viewer"][data-path$="notepad-local-draft.txt"][data-dirty="false"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/notepad-local-draft.txt', equals: "notepad local draft"}
+- fill: {selector: '[data-testid="document-workspace"][data-workspace="notepad"] .file-workspace-pane:not([hidden]) [data-testid="viewer-editor"] .cm-content', value: "notepad local edited"}
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-path$="notepad-local-draft.txt"]', name: data-dirty, equals: 'true'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-cancel"]'
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- assert_visible: '[data-testid="file-viewer"][data-path$="notepad-local-draft.txt"][data-dirty="true"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-discard"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-path$="notepad-local-draft.txt"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/notepad-local-draft.txt', equals: "notepad local draft"}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -76,6 +110,34 @@ verification:
     - {step: 36, expectation: No disk-file recovery notice appears above the restored untitled editor.}
     - {step: 37, expectation: Closing and recovering the draft raised no runtime errors.}
     results: [22, 24, 25, 29, 31, 32, 34, 35, 36, 37]
+  - id: R3
+    ui_standard: [UI-TAB-03, UI-DST-05]
+    requirement: Closing an untitled draft in the Tao Notepad workspace opens the close confirmation dialog; Cancel keeps it open and Discard closes it.
+    actions: [39, 41, 44, 46]
+    checkpoints:
+    - {step: 40, expectation: Closing the dirty untitled draft in Tao Notepad opens the close confirmation dialog.}
+    - {step: 42, expectation: Canceling dismisses the close confirmation dialog.}
+    - {step: 43, expectation: Canceling keeps the Tao Notepad untitled draft open and dirty.}
+    - {step: 45, expectation: Re-closing opens the close confirmation dialog again.}
+    - {step: 47, expectation: Choosing Discard closes the Tao Notepad untitled draft tab.}
+    - {step: 48, expectation: The Tao Notepad close prompt workflow raised no runtime errors.}
+    results: [40, 42, 43, 45, 47, 48]
+  - id: R4
+    ui_standard: [UI-TAB-03, UI-DST-05]
+    requirement: Closing a dirty local file opened in Tao Notepad workspace prompts; Cancel keeps it open, and Discard closes the tab without changing disk bytes.
+    actions: [50, 52, 53, 55, 56, 59, 61, 63, 66, 68]
+    checkpoints:
+    - {step: 57, expectation: Save As writes the draft and marks the Tao Notepad local document clean.}
+    - {step: 58, expectation: The saved local file contains the entered text.}
+    - {step: 60, expectation: Editing marks the local document dirty.}
+    - {step: 62, expectation: Closing the dirty local document in Tao Notepad opens the close confirmation dialog.}
+    - {step: 64, expectation: Canceling dismisses the close confirmation dialog.}
+    - {step: 65, expectation: Canceling keeps the dirty local document open in Tao Notepad.}
+    - {step: 67, expectation: Re-closing opens the close confirmation dialog again.}
+    - {step: 69, expectation: Choosing Discard closes the local document tab.}
+    - {step: 70, expectation: Discarding leaves the saved disk bytes unchanged.}
+    - {step: 71, expectation: The Tao Notepad local close workflow raised no runtime errors.}
+    results: [57, 58, 60, 62, 64, 65, 67, 69, 70, 71]
   visual:
   - {check: Draft editor and tab status, method: automated, reason: The recovered content and the active tab's unsaved indicator are asserted together.}
   native:

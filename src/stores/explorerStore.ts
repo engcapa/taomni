@@ -91,10 +91,10 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
   closeTabs: (ids, returnFocus) => {
     const requested = new Set(ids);
     const targets = () => get().tabs.filter((tab) => requested.has(tab.id));
-    // File Explorer tabs (without a dedicated document workspace) prompt before
-    // closing unsaved drafts; Tao Notepad workspace tabs retain EXC-NOTEPAD-DRAFT.
+    // File Explorer and Tao Notepad workspace tabs prompt before closing unsaved
+    // drafts; application exit and Code Workspace tabs retain EXC-NOTEPAD-DRAFT.
     const closeTargets = () => targets().flatMap((tab) => tab.fileViewer
-      ? [{ viewer: tab.fileViewer, promptDraft: !tab.fileWorkspace }]
+      ? [{ viewer: tab.fileViewer, promptDraft: !tab.fileWorkspace || tab.fileWorkspace === "notepad" }]
       : []);
     if (!targets().length) return;
     const proceed = () => set((state) => {

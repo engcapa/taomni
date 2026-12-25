@@ -20371,7 +20371,7 @@ controls:
   - id: viewer-close-dialog
     selector: '[data-testid="viewer-close-dialog"]'
     kind: display
-    note: Viewers with explicit save or discard decisions (including File Explorer dirty and untitled drafts) use this confirmation. Tao Notepad workspace drafts close after recovery storage succeeds.
+    note: Viewers with explicit save or discard decisions (including File Explorer and Tao Notepad workspace dirty and untitled drafts) use this confirmation. Application exit and Code Workspace Notepad drafts close after recovery storage succeeds.
   - id: viewer-close-save
     selector: '[data-testid="viewer-close-save"]'
     kind: interactive
