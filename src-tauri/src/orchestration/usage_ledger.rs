@@ -112,6 +112,44 @@ fn find_rate<'a>(rates: &'a [ModelPriceRate], model: &str) -> Option<&'a ModelPr
     })
 }
 
+/// R4-09: Normalize provider instance identifiers across realtime actors ("Claude Code", "Codex",
+/// "ACP · Gemini") and JSONL scanners ("claude-code", "codex", "acp") so cross-source reconciliation
+/// matches deterministically without double-counting.
+pub(crate) fn canonical_provider_instance(raw: &str) -> String {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower == "claude code"
+        || lower == "claude-code"
+        || lower == "claude"
+        || lower.starts_with("claude-")
+        || lower.starts_with("claude:")
+    {
+        "claude-code".into()
+    } else if lower == "codex"
+        || lower == "openai codex"
+        || lower == "openai-codex"
+        || lower.starts_with("codex-")
+        || lower.starts_with("codex:")
+        || lower.starts_with("gpt-5")
+        || lower.starts_with("o3")
+        || lower.starts_with("o4")
+    {
+        "codex".into()
+    } else if lower == "acp"
+        || lower.starts_with("acp ")
+        || lower.starts_with("acp-")
+        || lower.starts_with("acp:")
+        || lower.starts_with("acp ·")
+        || lower == "gemini"
+        || lower.starts_with("gemini-")
+    {
+        "acp".into()
+    } else if lower.is_empty() {
+        "unknown".into()
+    } else {
+        lower
+    }
+}
+
 impl OrchestrationStore {
     pub fn save_pricing_table(
         &mut self,
@@ -168,18 +206,37 @@ impl OrchestrationStore {
         input: &CanonicalUsageInput,
         now: i64,
     ) -> Result<(), OrchestrationError> {
-        // R3-11 / CR-17: Reconcile realtime_provisional -> confirmed strictly within the same
-        // (provider_instance, account_scope, session_id, category) AND preserve `dispatch_id`
-        // attribution when deleting the superseded provisional row!
+        let mut normalized = input.clone();
+        normalized.provider_instance = canonical_provider_instance(&input.provider_instance);
+        let input = &normalized;
+
+        // R3-11 / CR-17 / R4-09: Reconcile realtime_provisional <-> confirmed strictly within the
+        // canonical (provider_instance, account_scope, session_id, category) AND preserve `dispatch_id`,
+        // `turn_id`, and `request_id` attribution across both arrival orders!
         let mut reconciled_provisional_key: Option<String> = None;
         let mut target_record_key = input.record_key.clone();
         let mut target_source_kind = input.source_kind.clone();
         let mut inherited_dispatch_id: Option<String> = None;
-        let mut existing: Option<(i64, i64, i64, i64, i64, i64, String, Option<String>, Option<String>)> = self
+        let mut inherited_turn_id: Option<String> = None;
+        let mut inherited_request_id: Option<String> = None;
+        let mut existing: Option<(
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )> = self
             .conn
             .query_row(
                 "SELECT input_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
-                        output_tokens, reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id
+                        output_tokens, reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id,
+                        turn_id, request_id
                  FROM usage_records WHERE record_key = ?1",
                 [&input.record_key],
                 |r| {
@@ -193,6 +250,8 @@ impl OrchestrationStore {
                         r.get(6)?,
                         r.get(7)?,
                         r.get(8)?,
+                        r.get(9)?,
+                        r.get(10)?,
                     ))
                 },
             )
@@ -204,6 +263,8 @@ impl OrchestrationStore {
                 target_record_key = ck;
                 target_source_kind = csrc;
                 inherited_dispatch_id = row.8.clone();
+                inherited_turn_id = row.9.clone();
+                inherited_request_id = row.10.clone();
                 existing = Some(row);
             }
         } else if existing.is_none()
@@ -213,6 +274,8 @@ impl OrchestrationStore {
             if let Some((pk, _, row)) = self.find_cross_source_usage_match(input, false)? {
                 reconciled_provisional_key = Some(pk);
                 inherited_dispatch_id = row.8.clone();
+                inherited_turn_id = row.9.clone();
+                inherited_request_id = row.10.clone();
                 existing = Some(row);
             }
         }
@@ -227,7 +290,9 @@ impl OrchestrationStore {
             quality,
             reported_nano,
             effective_dispatch_id,
-        ) = if let Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep, edisp)) = existing {
+            effective_turn_id,
+            effective_request_id,
+        ) = if let Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep, edisp, eturn, ereq)) = existing {
             let merged_quality = if eq == "confirmed" || input.usage_quality == "confirmed" {
                 "confirmed".to_string()
             } else {
@@ -239,6 +304,8 @@ impl OrchestrationStore {
                 .clone()
                 .or(inherited_dispatch_id)
                 .or(edisp);
+            let merged_turn = input.turn_id.clone().or(inherited_turn_id).or(eturn);
+            let merged_req = input.request_id.clone().or(inherited_request_id).or(ereq);
             (
                 (ei as u64).max(input.non_cached_input),
                 (ecr as u64).max(input.cache_read),
@@ -249,6 +316,8 @@ impl OrchestrationStore {
                 merged_quality,
                 merged_rep,
                 merged_disp,
+                merged_turn,
+                merged_req,
             )
         } else {
             (
@@ -261,6 +330,8 @@ impl OrchestrationStore {
                 input.usage_quality.clone(),
                 input.reported_cost_nano.map(|v| v.to_string()),
                 input.dispatch_id.clone(),
+                input.turn_id.clone(),
+                input.request_id.clone(),
             )
         };
 
@@ -299,6 +370,8 @@ impl OrchestrationStore {
                  ON CONFLICT(record_key) DO UPDATE SET
                     source_kind = CASE WHEN excluded.usage_quality = 'confirmed' THEN excluded.source_kind ELSE usage_records.source_kind END,
                     dispatch_id = COALESCE(excluded.dispatch_id, usage_records.dispatch_id),
+                    turn_id = COALESCE(excluded.turn_id, usage_records.turn_id),
+                    request_id = COALESCE(excluded.request_id, usage_records.request_id),
                     input_tokens = excluded.input_tokens,
                     cache_read_tokens = excluded.cache_read_tokens,
                     cache_write_5m_tokens = excluded.cache_write_5m_tokens,
@@ -319,8 +392,8 @@ impl OrchestrationStore {
                     input.account_scope,
                     input.model,
                     input.session_id,
-                    input.turn_id,
-                    input.request_id,
+                    effective_turn_id,
+                    effective_request_id,
                     effective_dispatch_id,
                     input.category,
                     nc_in as i64,
@@ -350,6 +423,9 @@ impl OrchestrationStore {
                     .map_err(|e| store_err("delete superseded provisional usage failed", e))?;
             }
         }
+        if let Some(ref did) = effective_dispatch_id {
+            let _ = self.reconcile_dispatch_budgets_from_ledger(did, now);
+        }
         Ok(())
     }
 
@@ -369,6 +445,8 @@ impl OrchestrationStore {
                 i64,
                 i64,
                 String,
+                Option<String>,
+                Option<String>,
                 Option<String>,
                 Option<String>,
             ),
@@ -394,6 +472,8 @@ impl OrchestrationStore {
                     r.get(8)?,
                     r.get(9)?,
                     r.get(10)?,
+                    r.get(11)?,
+                    r.get(12)?,
                 ),
             ))
         };
@@ -401,7 +481,8 @@ impl OrchestrationStore {
             let sql = format!(
                 "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
-                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id
+                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id,
+                        turn_id, request_id
                  FROM usage_records
                  WHERE {source_filter}
                    AND provider_instance = ?1 AND account_scope = ?2
@@ -428,7 +509,8 @@ impl OrchestrationStore {
             let sql = format!(
                 "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
-                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id
+                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id,
+                        turn_id, request_id
                  FROM usage_records
                  WHERE {source_filter}
                    AND provider_instance = ?1 AND account_scope = ?2
@@ -454,7 +536,8 @@ impl OrchestrationStore {
         let sql = format!(
             "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
                     cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
-                    reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id
+                    reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id,
+                    turn_id, request_id
              FROM usage_records
              WHERE {source_filter}
                AND provider_instance = ?1 AND account_scope = ?2

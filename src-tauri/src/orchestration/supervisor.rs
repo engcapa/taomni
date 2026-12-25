@@ -276,6 +276,7 @@ impl OrchestrationSupervisor {
                     [&wt.worktree_id],
                 );
             }
+            let _ = s.settle_dispatch_budgets(dispatch_id, "unknown", now_ms());
             let _ = s.abandon_dispatch(dispatch_id, now_ms());
             let _ = s.append_event(
                 run_id.as_deref(),
@@ -291,6 +292,223 @@ impl OrchestrationSupervisor {
             );
             Ok(())
         });
+        Ok(proof)
+    }
+
+    /// Snapshot current worktree artifacts when a resident actor finishes a turn without `worker.done`
+    /// so user/agent edits remain preserved on disk and in `worktree_artifacts` (R4-08).
+    pub(crate) async fn preserve_resident_checkpoint(&self, dispatch_id: &str) {
+        let wt_and_task = {
+            let workers = self.workers.lock().await;
+            workers
+                .get(dispatch_id)
+                .and_then(|w| w.worktree.clone().map(|wt| (wt, w.claim.task_id.clone())))
+        };
+        if let Some((wt, task_id)) = wt_and_task {
+            if wt.worktree_path.exists() {
+                let _ = self.worktrees.preserve_attempt_artifacts(
+                    &self.service,
+                    &wt,
+                    &task_id,
+                    dispatch_id,
+                    now_ms(),
+                );
+            }
+        }
+    }
+
+    /// Remove a resident actor handle after clean hibernation exit while preserving worktree & session
+    /// so a future wake can resume via Path B (`--resume` / `thread/resume`, R4-08).
+    pub(crate) async fn detach_hibernated_worker(&self, dispatch_id: &str, exit_code: Option<i32>) {
+        self.preserve_resident_checkpoint(dispatch_id).await;
+        if let Some(w) = self.workers.lock().await.remove(dispatch_id) {
+            if let Some(ref f) = w.lease_file {
+                let _ = std::fs::remove_file(f);
+            }
+            let _ = w.actor.stop().await;
+        }
+        let liveness = if exit_code.unwrap_or(0) == 0 {
+            "exited_recoverable"
+        } else {
+            "unverifiable"
+        };
+        let _ = self.service.commit(|s| {
+            let _ = s.conn.execute(
+                "UPDATE sessions SET liveness = ?2, foreground_state = 'hibernated', updated_at = ?3
+                 WHERE dispatch_id = ?1",
+                params![dispatch_id, liveness, now_ms()],
+            );
+            Ok(())
+        });
+    }
+
+    /// R4-08: Handle classified actor terminal outcomes (`auth_required`, `failed`, `cancelled`,
+    /// `exited_without_done`): preserve worktree artifacts (never losing edits!), revoke leases,
+    /// stop resident actor cleanly, settle/freeze budgets, release foreground slot, and record
+    /// recoverable failure/cancellation state on dispatch & task.
+    pub(crate) async fn handle_actor_terminal_outcome(
+        &self,
+        dispatch_id: &str,
+        outcome_kind: &str,
+        stop_reason: &str,
+    ) -> Result<ProcessExitProof, OrchestrationError> {
+        self.service.leases.revoke_for_dispatch(dispatch_id);
+        let worker = self.workers.lock().await.remove(dispatch_id);
+        let (proof, run_id, task_id, wt_opt) = if let Some(w) = worker {
+            if let Some(ref f) = w.lease_file {
+                let _ = std::fs::remove_file(f);
+            }
+            let p = w.actor.stop().await;
+            (p, Some(w.claim.run_id), Some(w.claim.task_id), w.worktree)
+        } else {
+            (
+                ProcessExitProof {
+                    pid: None,
+                    confirmed_exited: true,
+                    exit_code: None,
+                    liveness: LivenessState::ExitedReclaimed,
+                },
+                None,
+                None,
+                None,
+            )
+        };
+
+        let mut fully_preserved = true;
+        if let (Some(wt), Some(tid)) = (wt_opt.as_ref(), task_id.as_deref()) {
+            if wt.worktree_path.exists() {
+                match self.worktrees.preserve_attempt_artifacts(
+                    &self.service,
+                    wt,
+                    tid,
+                    dispatch_id,
+                    now_ms(),
+                ) {
+                    Ok(art) => fully_preserved = art.fully_preserved,
+                    Err(_) => {
+                        fully_preserved = false;
+                        let _ = self.service.commit(|s| {
+                            let _ = s.conn.execute(
+                                "UPDATE worktrees SET quarantined = 1 WHERE id = ?1",
+                                [&wt.worktree_id],
+                            );
+                            Ok(())
+                        });
+                    }
+                }
+            }
+        }
+
+        let now = now_ms();
+        let (disp_outcome, task_state, failure_reason, event_name, budget_outcome) =
+            match outcome_kind {
+                "auth_required" => (
+                    "failed",
+                    "failed",
+                    "AUTH_REQUIRED",
+                    "dispatch.auth_required",
+                    if proof.confirmed_exited {
+                        "settled"
+                    } else {
+                        "unknown"
+                    },
+                ),
+                "cancelled" => (
+                    "cancelled",
+                    "cancelled",
+                    "INTERRUPTED",
+                    "dispatch.interrupted",
+                    if proof.confirmed_exited {
+                        "settled"
+                    } else {
+                        "unknown"
+                    },
+                ),
+                "exited_without_done" => (
+                    "failed",
+                    "failed",
+                    "ACTOR_EXITED_WITHOUT_WORKER_DONE",
+                    "dispatch.exited_without_done",
+                    "unknown",
+                ),
+                _ => (
+                    "failed",
+                    "failed",
+                    stop_reason,
+                    "dispatch.failed",
+                    if proof.confirmed_exited {
+                        "settled"
+                    } else {
+                        "unknown"
+                    },
+                ),
+            };
+        let disp_state = if proof.confirmed_exited {
+            "settled"
+        } else {
+            "fenced"
+        };
+        let sess_liveness = if proof.confirmed_exited {
+            "exited_reclaimed"
+        } else {
+            "unverifiable"
+        };
+
+        let _ = self.service.commit(|s| {
+            let _ = s.conn.execute(
+                "UPDATE sessions SET liveness = ?2, foreground_state = ?3, updated_at = ?4
+                 WHERE dispatch_id = ?1",
+                params![dispatch_id, sess_liveness, outcome_kind, now],
+            );
+            let _ = s.conn.execute(
+                "UPDATE approvals SET state = 'expired', version = version + 1
+                 WHERE dispatch_id = ?1 AND state IN ('open', 'allowed') AND consumed_at IS NULL",
+                [dispatch_id],
+            );
+            let _ = s.conn.execute(
+                "UPDATE dispatches SET state = ?2, outcome = ?3, slot_held = 0,
+                 settled_at = CASE WHEN ?2 = 'settled' THEN ?4 ELSE settled_at END,
+                 fenced_at = CASE WHEN ?2 = 'fenced' THEN ?4 ELSE fenced_at END
+                 WHERE id = ?1 AND state IN ('starting', 'active', 'stopping')",
+                params![dispatch_id, disp_state, disp_outcome, now],
+            );
+            if let Some(ref tid) = task_id {
+                let _ = s.conn.execute(
+                    "UPDATE tasks SET state = ?2, active_dispatch_id = NULL, failure_reason = ?3,
+                     revision = revision + 1, updated_at = ?4
+                     WHERE id = ?1 AND state IN ('running', 'waiting_input')",
+                    params![tid, task_state, failure_reason, now],
+                );
+            }
+            let _ = s.settle_dispatch_budgets(dispatch_id, budget_outcome, now);
+            let _ = s.append_event(
+                run_id.as_deref(),
+                dispatch_id,
+                1,
+                event_name,
+                &json!({
+                    "dispatchId": dispatch_id,
+                    "taskId": task_id,
+                    "outcome": disp_outcome,
+                    "stopReason": stop_reason,
+                    "failureReason": failure_reason,
+                    "confirmedExited": proof.confirmed_exited,
+                    "fullyPreserved": fully_preserved
+                }),
+                now,
+            );
+            Ok(())
+        });
+
+        // Clean up worktree ONLY on explicit cancellation when artifacts are 100% preserved;
+        // preserve on disk for failure/auth/unexpected-exit recovery!
+        if outcome_kind == "cancelled" && fully_preserved && proof.confirmed_exited {
+            if let Some(ref wt) = wt_opt {
+                let _ = self
+                    .worktrees
+                    .safe_cleanup(&self.service, &wt.worktree_id, &proof);
+            }
+        }
         Ok(proof)
     }
 

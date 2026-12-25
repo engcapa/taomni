@@ -114,8 +114,13 @@ describe("Agents platform mode & Fleet Feed", () => {
     await waitFor(() => expect(screen.getByTestId("agents-dispatch-open")).toBeEnabled());
     fireEvent.click(screen.getByTestId("agents-dispatch-open"));
     expect(screen.getByTestId("fleet-new-run-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("fleet-new-run-project")).toHaveValue("");
     fireEvent.change(screen.getByTestId("fleet-new-run-objective"), {
       target: { value: "Add retry metrics to payment callback" },
+    });
+    expect(screen.getByTestId("fleet-new-run-submit")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("fleet-new-run-project"), {
+      target: { value: "/srv/taomni/payments-repo" },
     });
     fireEvent.click(screen.getByTestId("fleet-new-run-submit"));
     await waitFor(() => expect(screen.queryByTestId("fleet-new-run-modal")).not.toBeInTheDocument());

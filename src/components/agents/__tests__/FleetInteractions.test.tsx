@@ -206,6 +206,7 @@ describe("Fleet creation, refresh and recovery", () => {
     await mount();
     click("agents-dispatch-open");
     edit("fleet-new-run-objective", "Check distinct IDs");
+    edit("fleet-new-run-project", "/srv/repos/distinct-ids");
     await act(async () => { click("fleet-new-run-submit"); });
     const ids = fleet.getState().tasks.map((t) => t.id);
     expect(ids).toHaveLength(8);
@@ -224,6 +225,7 @@ describe("Fleet creation, refresh and recovery", () => {
     });
     click("agents-dispatch-open");
     edit("fleet-new-run-objective", "Recover this plan");
+    edit("fleet-new-run-project", "/srv/repos/recover-plan");
     await act(async () => { click("fleet-new-run-submit"); });
     expect.soft(requests("task.create")).toHaveLength(n);
     expect.soft(screen.queryByTestId("fleet-new-run-objective")).toHaveValue("Recover this plan");
@@ -381,6 +383,7 @@ describe("Fleet v1.2 decision and review contracts", () => {
     await mount();
     click("agents-dispatch-open");
     edit("fleet-new-run-objective", "Atomic write");
+    edit("fleet-new-run-project", "/srv/repos/atomic");
     invoke.mockResolvedValueOnce(denied);
     await act(async () => { click("fleet-new-run-submit"); });
     expect(requests("run.plan")).toHaveLength(1);

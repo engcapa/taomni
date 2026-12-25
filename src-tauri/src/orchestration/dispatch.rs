@@ -365,8 +365,18 @@ impl OrchestrationStore {
                     "orch.error.cannotFailUnobservedOrActive",
                 )
             })?;
+        let permanent_block = matches!(
+            reason,
+            "orch.error.invalidRepoRoot"
+                | "orch.error.pinnedRepoUnavailable"
+                | "orch.error.pinnedCommitMissing"
+                | "orch.error.unsupportedAgent"
+                | "orch.error.builtInCannotSpawnExternalActor"
+        );
         let next_streak = streak + 1;
-        let next_task_state = if next_streak >= CIRCUIT_BREAKER_STREAK {
+        let next_task_state = if permanent_block {
+            "failed"
+        } else if next_streak >= CIRCUIT_BREAKER_STREAK {
             "circuit_broken"
         } else {
             "ready"

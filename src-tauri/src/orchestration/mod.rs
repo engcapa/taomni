@@ -9,6 +9,7 @@ mod authority;
 pub mod automation;
 pub mod automation_loop;
 pub mod automation_rt;
+pub mod budget_reconcile;
 pub mod budget_store;
 pub mod cc_actor;
 mod cc_frame;
@@ -74,6 +75,10 @@ mod r4_p0_tests;
 mod r4_p0_worktree_ssh_tests;
 #[cfg(test)]
 mod r4_p0_worktree_tests;
+#[cfg(test)]
+mod r4_p1_exec_tests;
+#[cfg(test)]
+mod r4_p1_usage_race_tests;
 pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;
@@ -86,6 +91,7 @@ pub mod spike;
 pub mod store;
 pub mod supervisor;
 mod supervisor_actors;
+mod supervisor_context;
 mod supervisor_events;
 mod supervisor_launch;
 pub mod supervisor_loop;

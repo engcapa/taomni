@@ -243,6 +243,81 @@ pub(crate) fn resolve_provider_model(
     ))
 }
 
+/// R4-08: Single shared production launch-plan builder for Claude Code used by BOTH the
+/// production supervisor AND real-binary handshake tests (`permission_prompts_host: true`,
+/// `restricted: true`, explicit model, and read-only tool restriction when `read_only == true`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_claude_launch_plan(
+    binary: String,
+    cwd: PathBuf,
+    attempt_epoch: u64,
+    context_generation: u64,
+    resume_session_id: Option<String>,
+    model: Option<&str>,
+    read_only: bool,
+    proxy_url: Option<String>,
+    mut extra_env: Vec<(String, String)>,
+) -> CcLaunchPlan {
+    let mut extra_args = vec![];
+    if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
+        extra_args.push("--model".into());
+        extra_args.push(m.to_string());
+    }
+    if read_only {
+        extra_args.push("--disallowedTools".into());
+        extra_args.push("Edit,Write,NotebookEdit".into());
+        extra_env.push(("TAOMNI_WORKTREE_READ_ONLY".into(), "1".into()));
+    }
+    CcLaunchPlan {
+        binary,
+        worktree_cwd: cwd,
+        attempt_epoch,
+        context_generation,
+        resume_session_id,
+        permission_prompts_host: true,
+        restricted: true,
+        extra_args,
+        proxy_url,
+        extra_env,
+    }
+}
+
+/// R4-08 & R4-10: Single shared production launch-plan builder for Codex enforcing
+/// `sandbox: "read-only"` whenever the task lacks `worktree:write` and forwarding `model`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_codex_launch_plan(
+    binary: String,
+    cwd: PathBuf,
+    attempt_epoch: u64,
+    context_generation: u64,
+    resume_thread_id: Option<String>,
+    model: Option<String>,
+    read_only: bool,
+    proxy_url: Option<String>,
+    mut extra_env: Vec<(String, String)>,
+) -> CodexLaunchPlan {
+    if read_only {
+        extra_env.push(("TAOMNI_WORKTREE_READ_ONLY".into(), "1".into()));
+    }
+    CodexLaunchPlan {
+        binary,
+        worktree_cwd: cwd,
+        attempt_epoch,
+        context_generation,
+        resume_thread_id,
+        model,
+        approval_policy: "on-request".into(),
+        sandbox: if read_only {
+            "read-only".into()
+        } else {
+            "workspace-write".into()
+        },
+        proxy_url,
+        extra_args: vec![],
+        extra_env,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn spawn_and_submit_actor(
     config: &SupervisorConfig,
@@ -250,39 +325,46 @@ pub(crate) async fn spawn_and_submit_actor(
     acp_binary: Option<&str>,
     claim: &ClaimedDispatch,
     agent_id: &str,
+    explicit_model: Option<&str>,
+    read_only: bool,
     cwd: PathBuf,
     resume_session_id: Option<String>,
     prompt: &str,
     extra_env: Vec<(String, String)>,
-) -> Result<(WorkerActor, broadcast::Receiver<AdapterEventEnvelope>), OrchestrationError> {
-    let resolved = resolve_provider_model(agent_id, None)?;
+) -> Result<
+    (
+        WorkerActor,
+        broadcast::Receiver<AdapterEventEnvelope>,
+        ResolvedProviderModel,
+    ),
+    OrchestrationError,
+> {
+    let resolved = resolve_provider_model(agent_id, explicit_model)?;
     match resolved.adapter {
         ResolvedAdapter::Codex => {
             let bin = codex_binary.unwrap_or("codex").to_string();
             let cwd_str = cwd.to_string_lossy().into_owned();
-            let a = Arc::new(
-                CodexActor::spawn(CodexLaunchPlan {
-                    binary: bin,
-                    worktree_cwd: cwd,
-                    attempt_epoch: claim.epoch as u64,
-                    context_generation: claim.attempt_seq as u64,
-                    resume_thread_id: resume_session_id.clone(),
-                    model: resolved.model.clone(),
-                    approval_policy: "on-request".into(),
-                    sandbox: "workspace-write".into(),
-                    proxy_url: config.proxy_url.clone(),
-                    extra_args: vec![],
-                    extra_env,
-                })
-                .await?,
+            let plan = build_codex_launch_plan(
+                bin,
+                cwd,
+                claim.epoch as u64,
+                claim.attempt_seq as u64,
+                resume_session_id.clone(),
+                resolved.model.clone(),
+                read_only,
+                config.proxy_url.clone(),
+                extra_env,
             );
+            let approval_policy = plan.approval_policy.clone();
+            let sandbox = plan.sandbox.clone();
+            let a = Arc::new(CodexActor::spawn(plan).await?);
             let rx = a.subscribe();
             if let Err(e) = a
                 .start_or_resume_thread(
                     resume_session_id.as_deref(),
                     &cwd_str,
-                    "on-request",
-                    "workspace-write",
+                    &approval_policy,
+                    &sandbox,
                 )
                 .await
             {
@@ -293,7 +375,7 @@ pub(crate) async fn spawn_and_submit_actor(
                 let _ = a.stop().await;
                 return Err(e);
             }
-            Ok((WorkerActor::Codex(a), rx))
+            Ok((WorkerActor::Codex(a), rx, resolved))
         }
         ResolvedAdapter::Acp => {
             let bin = acp_binary.unwrap_or("gemini").to_string();
@@ -302,6 +384,10 @@ pub(crate) async fn spawn_and_submit_actor(
             if let Some(ref m) = resolved.model {
                 args.push("--model".into());
                 args.push(m.clone());
+            }
+            let mut acp_env = extra_env;
+            if read_only {
+                acp_env.push(("TAOMNI_WORKTREE_READ_ONLY".into(), "1".into()));
             }
             let a = Arc::new(
                 AcpActor::spawn(AcpLaunchPlan {
@@ -312,7 +398,7 @@ pub(crate) async fn spawn_and_submit_actor(
                     attempt_epoch: claim.epoch as u64,
                     context_generation: claim.attempt_seq as u64,
                     proxy_url: config.proxy_url.clone(),
-                    extra_env,
+                    extra_env: acp_env,
                 })
                 .await?,
             );
@@ -329,35 +415,27 @@ pub(crate) async fn spawn_and_submit_actor(
             tokio::spawn(async move {
                 let _ = a_bg.prompt(&prompt_bg).await;
             });
-            Ok((WorkerActor::Acp(a), rx))
+            Ok((WorkerActor::Acp(a), rx, resolved))
         }
         ResolvedAdapter::ClaudeCode => {
-            let mut extra_args = vec![];
-            if let Some(ref m) = resolved.model {
-                extra_args.push("--model".into());
-                extra_args.push(m.clone());
-            }
-            let a = Arc::new(
-                CcActor::spawn(CcLaunchPlan {
-                    binary: config.claude_binary.clone(),
-                    worktree_cwd: cwd,
-                    attempt_epoch: claim.epoch as u64,
-                    context_generation: claim.attempt_seq as u64,
-                    resume_session_id,
-                    permission_prompts_host: true,
-                    restricted: true,
-                    extra_args,
-                    proxy_url: config.proxy_url.clone(),
-                    extra_env,
-                })
-                .await?,
+            let plan = build_claude_launch_plan(
+                config.claude_binary.clone(),
+                cwd,
+                claim.epoch as u64,
+                claim.attempt_seq as u64,
+                resume_session_id,
+                resolved.model.as_deref(),
+                read_only,
+                config.proxy_url.clone(),
+                extra_env,
             );
+            let a = Arc::new(CcActor::spawn(plan).await?);
             let rx = a.subscribe();
             if let Err(e) = a.submit_prompt(prompt).await {
                 let _ = a.stop().await;
                 return Err(e);
             }
-            Ok((WorkerActor::Claude(a), rx))
+            Ok((WorkerActor::Claude(a), rx, resolved))
         }
     }
 }

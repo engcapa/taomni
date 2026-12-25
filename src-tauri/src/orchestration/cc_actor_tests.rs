@@ -361,20 +361,20 @@ async fn real_claude_binary_handshake_and_auth_classification() {
         return;
     };
     let wt = tempfile::tempdir().unwrap();
-    let actor = CcActor::spawn(CcLaunchPlan {
-        binary: claude_bin,
-        worktree_cwd: wt.path().to_path_buf(),
-        attempt_epoch: 1,
-        context_generation: 1,
-        resume_session_id: None,
-        permission_prompts_host: false,
-        restricted: false,
-        extra_args: vec![],
-        proxy_url: None,
-        extra_env: vec![],
-    })
-    .await
-    .unwrap();
+    // R4-08: Use the EXACT shared production launch plan (`permission_prompts_host: true`, `restricted: true`).
+    let plan = crate::orchestration::supervisor_actors::build_claude_launch_plan(
+        claude_bin,
+        wt.path().to_path_buf(),
+        1,
+        1,
+        None,
+        None,
+        true,
+        None,
+        vec![],
+    );
+    assert!(plan.permission_prompts_host && plan.restricted);
+    let actor = CcActor::spawn(plan).await.unwrap();
     let mut rx = actor.subscribe();
     actor.submit_prompt("Reply with OK").await.unwrap();
     let init = recv_until(&mut rx, |e| matches!(e, AdapterEvent::Initialized { .. })).await;

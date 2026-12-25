@@ -4,6 +4,7 @@ use super::contract::{CreateTaskParams, ErrorCode, OrchestrationError};
 use super::scheduler::store_err;
 use super::service::OrchestrationService;
 use super::store::OrchestrationStore;
+use super::supervisor_actors::resolve_provider_model;
 use super::worktree_mgr::{ProvisionedWorktree, WorktreeManager};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -14,11 +15,27 @@ use std::path::{Path, PathBuf};
 #[serde(rename_all = "camelCase")]
 pub struct RaceContestant {
     pub task_id: String,
+    #[serde(default)]
+    pub provider_instance: String,
     pub model_id: String,
     pub branch: String,
     pub worktree_path: PathBuf,
     pub budget_scope_key: String,
     pub budget_limit_nano: String,
+}
+
+fn rollback_created_race_git(canon_repo: &Path, created: &[(PathBuf, String)]) {
+    // R4-10: Roll back ONLY newly created worktrees & branches from THIS failed call in reverse order,
+    // leaving all pre-existing worktrees & branches 100% untouched!
+    for (wt_path, branch) in created.iter().rev() {
+        let wt_str = wt_path.to_string_lossy().into_owned();
+        let _ =
+            WorktreeManager::run_safe_git(canon_repo, &["worktree", "remove", "--force", &wt_str]);
+        if wt_path.exists() {
+            let _ = std::fs::remove_dir_all(wt_path);
+        }
+        let _ = WorktreeManager::run_safe_git(canon_repo, &["branch", "-D", branch]);
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,27 +77,35 @@ pub fn create_multi_model_race(
             "orch.error.raceNeedsMultipleModels",
         ));
     }
+    // R4-10: Pre-validate every contestant via explicit provider/model resolver BEFORE side effects!
+    let mut resolved_models = Vec::with_capacity(models.len());
+    for model in models {
+        resolved_models.push((*model, resolve_provider_model(model, None)?));
+    }
     let race_id = format!("race-{}", uuid::Uuid::new_v4().simple());
     let mut contestants = Vec::new();
-    for (idx, model) in models.iter().enumerate() {
-        let slug = model
+    let mut created_git: Vec<(PathBuf, String)> = Vec::new();
+    for (idx, (model, resolved)) in resolved_models.into_iter().enumerate() {
+        let actual_model = resolved.model.unwrap_or_else(|| model.to_string());
+        let slug = actual_model
             .to_ascii_lowercase()
             .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
         let branch = format!("race/{}/{}-{}", &race_id[5..11], idx + 1, slug);
-        let budget_scope_key = format!("race:{race_id}:{slug}");
+        let budget_scope_key = format!("race:{race_id}:{}-{slug}", idx + 1);
         let est_turn_nano = per_model_budget_nano.min(100_000_000).max(1);
-        let (task_id, _, _) = service.commit(|s| {
+        let (task_id, _, _) = match service.commit(|s| {
             s.set_budget_policy(&budget_scope_key, per_model_budget_nano, None, now)?;
             s.create_task(
                 &CreateTaskParams {
                     run_id: run_id.to_string(),
-                    title: format!("[Race {}] {objective}", model),
-                    agent_id: (*model).to_string(),
+                    title: format!("[Race {}] {objective}", actual_model),
+                    agent_id: resolved.provider_instance.to_string(),
                     parent_task_id: None,
                     depends_on: vec![],
                     spec: json!({
                         "raceId": race_id,
-                        "modelId": model,
+                        "providerInstance": resolved.provider_instance,
+                        "modelId": actual_model,
                         "objective": objective,
                         "budgetScopeKey": budget_scope_key,
                         "budgetLimitNano": per_model_budget_nano.to_string(),
@@ -92,8 +117,14 @@ pub fn create_multi_model_race(
                 },
                 now,
             )
-        })?;
-        let prov: ProvisionedWorktree = worktrees.provision_attempt(
+        }) {
+            Ok(v) => v,
+            Err(err) => {
+                rollback_created_race_git(repo_root, &created_git);
+                return Err(err);
+            }
+        };
+        let prov: ProvisionedWorktree = match worktrees.provision_attempt(
             service,
             worktree_base,
             repo_root,
@@ -103,7 +134,14 @@ pub fn create_multi_model_race(
             &format!("race-disp-{}-{}", &race_id[5..11], idx + 1),
             &branch,
             None,
-        )?;
+        ) {
+            Ok(p) => p,
+            Err(err) => {
+                rollback_created_race_git(repo_root, &created_git);
+                return Err(err);
+            }
+        };
+        created_git.push((prov.worktree_path.clone(), prov.branch.clone()));
         // Leave pre-provisioned race worktree unowned until supervisor claims the task.
         let _ = service.commit(|s| {
             s.conn
@@ -116,7 +154,8 @@ pub fn create_multi_model_race(
         });
         contestants.push(RaceContestant {
             task_id,
-            model_id: (*model).to_string(),
+            provider_instance: resolved.provider_instance.to_string(),
+            model_id: actual_model,
             branch: prov.branch,
             worktree_path: prov.worktree_path,
             budget_scope_key,
@@ -141,9 +180,10 @@ pub fn create_multi_model_race(
     })
 }
 
-/// Store-level multi-model race creation invoked directly from `race.create` wire dispatch (R3-01 / CR-20).
-/// Creates real claimable tasks (`planOnly: false`) with isolated branches, worktrees, and budget scopes
-/// so the production supervisor actually runs every contestant.
+/// Store-level multi-model race creation invoked directly from `race.create` wire dispatch (R3-01 / CR-20 / R4-10).
+/// Pre-validates all contestants via `resolve_provider_model`, creates real claimable tasks (`planOnly: false`)
+/// with explicit `providerInstance` + `modelId`, isolated branches/worktrees/budgets, and rolls back ONLY
+/// newly created Git objects on any mid-way failure!
 #[allow(clippy::too_many_arguments)]
 pub fn create_multi_model_race_in_store(
     store: &mut OrchestrationStore,
@@ -155,6 +195,33 @@ pub fn create_multi_model_race_in_store(
     models: &[String],
     per_model_budget_nano: u128,
     now: i64,
+) -> Result<CreatedRace, OrchestrationError> {
+    create_multi_model_race_in_store_with_hook(
+        store,
+        worktree_base,
+        repo_root,
+        run_id,
+        base_ref,
+        objective,
+        models,
+        per_model_budget_nano,
+        now,
+        &|_| Ok(()),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn create_multi_model_race_in_store_with_hook(
+    store: &mut OrchestrationStore,
+    worktree_base: &Path,
+    repo_root: &Path,
+    run_id: &str,
+    base_ref: &str,
+    objective: &str,
+    models: &[String],
+    per_model_budget_nano: u128,
+    now: i64,
+    before_contestant_git: &dyn Fn(usize) -> Result<(), OrchestrationError>,
 ) -> Result<CreatedRace, OrchestrationError> {
     if models.len() < 2 {
         return Err(OrchestrationError::new(
@@ -169,6 +236,11 @@ pub fn create_multi_model_race_in_store(
             false,
             "orch.error.invalidRunInput",
         ));
+    }
+    // R4-10: Pre-validate ALL models BEFORE creating any SQLite or Git state!
+    let mut resolved_models = Vec::with_capacity(models.len());
+    for model in models {
+        resolved_models.push((model.clone(), resolve_provider_model(model, None)?));
     }
     let canon_repo = std::fs::canonicalize(repo_root).map_err(|_| {
         OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRepoRoot")
@@ -186,86 +258,101 @@ pub fn create_multi_model_race_in_store(
     )?;
     let race_id = format!("race-{}", uuid::Uuid::new_v4().simple());
     let mut contestants = Vec::new();
-    for (idx, model) in models.iter().enumerate() {
-        let slug = model
-            .to_ascii_lowercase()
-            .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-        let branch = format!("race/{}/{}-{}", &race_id[5..11], idx + 1, slug);
-        let budget_scope_key = format!("race:{race_id}:{slug}");
-        let est_turn_nano = per_model_budget_nano.min(100_000_000).max(1);
-        store.set_budget_policy(&budget_scope_key, per_model_budget_nano, None, now)?;
-        let (task_id, _, _) = store.create_task(
-            &CreateTaskParams {
-                run_id: run_id.to_string(),
-                title: format!("[Race {}] {objective}", model),
-                agent_id: model.clone(),
-                parent_task_id: None,
-                depends_on: vec![],
-                spec: json!({
-                    "raceId": race_id,
-                    "modelId": model,
-                    "objective": objective,
-                    "budgetScopeKey": budget_scope_key,
-                    "budgetLimitNano": per_model_budget_nano.to_string(),
-                    "estimatedTurnNano": est_turn_nano.to_string(),
-                    "planOnly": false
-                }),
-                requested_scope: vec!["worktree:read".into(), "worktree:write".into()],
-                branch: Some(branch.clone()),
-            },
-            now,
-        )?;
-        let wt_id = format!("wt-race-{}-{}", &race_id[5..11], idx + 1);
-        let wt_path = worktree_base.join(&wt_id);
-        let wt_str = wt_path.to_string_lossy().into_owned();
-        WorktreeManager::run_safe_git(
-            &canon_repo,
-            &["worktree", "add", "-b", &branch, &wt_str, &base_commit],
-        )?;
+    let mut created_git: Vec<(PathBuf, String)> = Vec::new();
+
+    let build_res: Result<(), OrchestrationError> = (|| {
+        for (idx, (raw_model, resolved)) in resolved_models.into_iter().enumerate() {
+            let actual_model = resolved.model.unwrap_or(raw_model);
+            let slug = actual_model
+                .to_ascii_lowercase()
+                .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+            let branch = format!("race/{}/{}-{}", &race_id[5..11], idx + 1, slug);
+            let budget_scope_key = format!("race:{race_id}:{}-{slug}", idx + 1);
+            let est_turn_nano = per_model_budget_nano.min(100_000_000).max(1);
+            store.set_budget_policy(&budget_scope_key, per_model_budget_nano, None, now)?;
+            let (task_id, _, _) = store.create_task(
+                &CreateTaskParams {
+                    run_id: run_id.to_string(),
+                    title: format!("[Race {}] {objective}", actual_model),
+                    agent_id: resolved.provider_instance.to_string(),
+                    parent_task_id: None,
+                    depends_on: vec![],
+                    spec: json!({
+                        "raceId": race_id,
+                        "providerInstance": resolved.provider_instance,
+                        "modelId": actual_model,
+                        "objective": objective,
+                        "budgetScopeKey": budget_scope_key,
+                        "budgetLimitNano": per_model_budget_nano.to_string(),
+                        "estimatedTurnNano": est_turn_nano.to_string(),
+                        "planOnly": false
+                    }),
+                    requested_scope: vec!["worktree:read".into(), "worktree:write".into()],
+                    branch: Some(branch.clone()),
+                },
+                now,
+            )?;
+            before_contestant_git(idx)?;
+            let wt_id = format!("wt-race-{}-{}", &race_id[5..11], idx + 1);
+            let wt_path = worktree_base.join(&wt_id);
+            let wt_str = wt_path.to_string_lossy().into_owned();
+            WorktreeManager::run_safe_git(
+                &canon_repo,
+                &["worktree", "add", "-b", &branch, &wt_str, &base_commit],
+            )?;
+            created_git.push((wt_path.clone(), branch.clone()));
+            store
+                .conn
+                .execute(
+                    "INSERT INTO worktrees
+                     (id, run_id, task_id, repo_root, worktree_path, branch, base_commit, owner_dispatch_id, setup_digest, quarantined, created_at)
+                     VALUES (?1,?2,?3,?4,?5,?6,?7,NULL,NULL,0,?8)",
+                    params![
+                        wt_id,
+                        run_id,
+                        task_id,
+                        canon_repo.to_string_lossy().as_ref(),
+                        wt_str,
+                        branch,
+                        base_commit,
+                        now
+                    ],
+                )
+                .map_err(|e| store_err("insert race worktree", e))?;
+            contestants.push(RaceContestant {
+                task_id,
+                provider_instance: resolved.provider_instance.to_string(),
+                model_id: actual_model,
+                branch,
+                worktree_path: wt_path,
+                budget_scope_key,
+                budget_limit_nano: per_model_budget_nano.to_string(),
+            });
+        }
+        let contestants_json = serde_json::to_string(&contestants).unwrap_or_else(|_| "[]".into());
         store
             .conn
             .execute(
-                "INSERT INTO worktrees
-                 (id, run_id, task_id, repo_root, worktree_path, branch, base_commit, owner_dispatch_id, setup_digest, quarantined, created_at)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,NULL,NULL,0,?8)",
-                params![
-                    wt_id,
-                    run_id,
-                    task_id,
-                    canon_repo.to_string_lossy().as_ref(),
-                    wt_str,
-                    branch,
-                    base_commit,
-                    now
-                ],
+                "INSERT INTO races (race_id, run_id, objective, winner_task_id, contestants_json, created_at, settled_at)
+                 VALUES (?1, ?2, ?3, NULL, ?4, ?5, NULL)",
+                params![race_id, run_id, objective, contestants_json, now],
             )
-            .map_err(|e| store_err("insert race worktree", e))?;
-        contestants.push(RaceContestant {
-            task_id,
-            model_id: model.clone(),
-            branch,
-            worktree_path: wt_path,
-            budget_scope_key,
-            budget_limit_nano: per_model_budget_nano.to_string(),
-        });
+            .map_err(|e| store_err("persist race", e))?;
+        let _ = store.append_event(
+            Some(run_id),
+            &race_id,
+            1,
+            "race.created",
+            &json!({ "raceId": race_id, "contestantCount": contestants.len() }),
+            now,
+        );
+        Ok(())
+    })();
+
+    if let Err(err) = build_res {
+        rollback_created_race_git(&canon_repo, &created_git);
+        return Err(err);
     }
-    let contestants_json = serde_json::to_string(&contestants).unwrap_or_else(|_| "[]".into());
-    store
-        .conn
-        .execute(
-            "INSERT INTO races (race_id, run_id, objective, winner_task_id, contestants_json, created_at, settled_at)
-             VALUES (?1, ?2, ?3, NULL, ?4, ?5, NULL)",
-            params![race_id, run_id, objective, contestants_json, now],
-        )
-        .map_err(|e| store_err("persist race", e))?;
-    let _ = store.append_event(
-        Some(run_id),
-        &race_id,
-        1,
-        "race.created",
-        &json!({ "raceId": race_id, "contestantCount": contestants.len() }),
-        now,
-    );
     Ok(CreatedRace {
         race_id,
         run_id: run_id.to_string(),

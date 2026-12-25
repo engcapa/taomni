@@ -64,6 +64,7 @@ impl SharedCodex {
 pub struct CodexActor {
     attempt_epoch: u64,
     context_generation: u64,
+    model: Option<String>,
     pid: Option<u32>,
     child: Arc<Mutex<Option<Child>>>,
     control_tx: mpsc::UnboundedSender<OutboundFrame>,
@@ -196,11 +197,36 @@ impl CodexActor {
                         match frame {
                             CodexRpcFrame::Response { id, result, error } => {
                                 if let Some(num_id) = id.as_u64() {
-                                    let tx = r_shared
-                                        .lock()
-                                        .unwrap_or_else(|e| e.into_inner())
-                                        .pending_rpc
-                                        .remove(&num_id);
+                                    let tx = {
+                                        let mut st =
+                                            r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                                        // R4-09: Update thread_id & active_turn_id synchronously BEFORE reading the
+                                        // next stdout notification line so `thread/tokenUsage/updated` and
+                                        // `turn/completed` ALWAYS carry authoritative session_ref & turn_ref!
+                                        if error.is_none() {
+                                            if let Some(ref val) = result {
+                                                if let Some(tid) = val
+                                                    .pointer("/thread/id")
+                                                    .and_then(Value::as_str)
+                                                {
+                                                    if !tid.is_empty() {
+                                                        st.thread_id = Some(tid.to_string());
+                                                    }
+                                                }
+                                                if let Some(turn_id) = val
+                                                    .pointer("/turn/id")
+                                                    .or_else(|| val.get("turnId"))
+                                                    .and_then(Value::as_str)
+                                                {
+                                                    if !turn_id.is_empty() {
+                                                        st.active_turn_id =
+                                                            Some(turn_id.to_string());
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        st.pending_rpc.remove(&num_id)
+                                    };
                                     if let Some(tx) = tx {
                                         let res = if let Some(err) = error {
                                             Err(err.to_string())
@@ -288,22 +314,34 @@ impl CodexActor {
                 }
                 u
             };
-            if unfinished && !r_stopped.load(Ordering::Acquire) {
-                emit_codex(
-                    &r_shared,
-                    &r_events,
-                    epoch,
-                    gen_id,
-                    AdapterEvent::Disconnected {
-                        reason: "codex_eof_before_completed".into(),
-                    },
-                );
+            if !r_stopped.load(Ordering::Acquire) {
+                if unfinished {
+                    emit_codex(
+                        &r_shared,
+                        &r_events,
+                        epoch,
+                        gen_id,
+                        AdapterEvent::Disconnected {
+                            reason: "codex_eof_before_completed".into(),
+                        },
+                    );
+                } else {
+                    // R4-08: Notify supervisor when resident Codex process later exits!
+                    emit_codex(
+                        &r_shared,
+                        &r_events,
+                        epoch,
+                        gen_id,
+                        AdapterEvent::ProcessExited { code: None },
+                    );
+                }
             }
         });
 
         let actor = Self {
             attempt_epoch: plan.attempt_epoch,
             context_generation: plan.context_generation,
+            model: plan.model.clone(),
             pid,
             child: Arc::new(Mutex::new(Some(child))),
             control_tx,
@@ -396,17 +434,16 @@ impl CodexActor {
         sandbox: &str,
     ) -> Result<(String, ResumeOutcome), OrchestrationError> {
         if let Some(resume) = resume_thread_id.map(str::trim).filter(|s| !s.is_empty()) {
-            let res = self
-                .send_rpc(
-                    "thread/resume",
-                    json!({
-                        "threadId": resume,
-                        "cwd": cwd,
-                        "approvalPolicy": approval_policy,
-                        "sandbox": sandbox
-                    }),
-                )
-                .await;
+            let mut params = json!({
+                "threadId": resume,
+                "cwd": cwd,
+                "approvalPolicy": approval_policy,
+                "sandbox": sandbox
+            });
+            if let Some(ref m) = self.model {
+                params["model"] = json!(m);
+            }
+            let res = self.send_rpc("thread/resume", params).await;
             return match res {
                 Ok(val) => {
                     let tid = val
@@ -426,16 +463,15 @@ impl CodexActor {
                 Err(_) => Ok((String::new(), ResumeOutcome::ContextMissing)),
             };
         }
-        let val = self
-            .send_rpc(
-                "thread/start",
-                json!({
-                    "cwd": cwd,
-                    "approvalPolicy": approval_policy,
-                    "sandbox": sandbox
-                }),
-            )
-            .await?;
+        let mut start_params = json!({
+            "cwd": cwd,
+            "approvalPolicy": approval_policy,
+            "sandbox": sandbox
+        });
+        if let Some(ref m) = self.model {
+            start_params["model"] = json!(m);
+        }
+        let val = self.send_rpc("thread/start", start_params).await?;
         let tid = val
             .pointer("/thread/id")
             .and_then(Value::as_str)

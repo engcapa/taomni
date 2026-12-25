@@ -266,11 +266,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
 
   createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent }) => {
     const trimmed = objective.trim();
-    if (!trimmed || !get().connected || !get().subscriptionId) return false;
+    const trimmedProject = projectId.trim();
+    if (!trimmed || !trimmedProject || !get().connected || !get().subscriptionId) return false;
     const generation = get().generation;
     const atomic = get().capabilities.includes("run.plan");
     const runResp = await orchestrationRequest<{ runId: string; taskId?: string }>(atomic ? "run.plan" : "run.create", {
-      projectId: projectId.trim() || "workspace",
+      projectId: trimmedProject,
       baseRef: baseRef.trim() || "main",
       objective: trimmed,
       leadAgent: leadAgent.trim() || "Claude Code",

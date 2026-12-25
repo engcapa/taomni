@@ -393,29 +393,57 @@ impl OrchestrationStore {
             ));
         }
         let scope: Vec<String> = serde_json::from_str(&scope_json).unwrap_or_default();
-        let (run_state, project_id, base_ref, lead_agent): (String, String, String, String) = self
+        let (run_state, project_id, base_ref, lead_agent, run_objective, pinned_root, pinned_commit): (
+            String,
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+        ) = self
             .conn
             .query_row(
-                "SELECT state, project_id, base_ref, lead_agent FROM runs WHERE id = ?1",
+                "SELECT state, project_id, base_ref, lead_agent, objective, pinned_repo_root, pinned_base_commit
+                 FROM runs WHERE id = ?1",
                 [&run_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                },
             )
             .map_err(|e| store_err("lookup run for followup", e))?;
         let (target_run_id, parent_task_id) = if run_state == "active" {
             (run_id.clone(), Some(settled_task_id.to_string()))
         } else {
-            // Preserve the original settled Run as immutable; open a linked follow-up Run.
+            // Preserve the original settled Run as immutable; open a linked follow-up Run
+            // preserving the original full objective and pinned repo/commit (R4-07).
             let (new_rid, _) = self.create_run(
                 "human",
                 &super::contract::CreateRunParams {
                     project_id,
                     base_ref,
-                    objective: format!("Revision: {title}"),
+                    objective: format!("Revision ({title}): {run_objective}"),
                     lead_agent,
                     policy_ref: None,
                 },
                 now,
             )?;
+            if pinned_root.is_some() || pinned_commit.is_some() {
+                self.conn
+                    .execute(
+                        "UPDATE runs SET pinned_repo_root = ?2, pinned_base_commit = ?3 WHERE id = ?1",
+                        params![new_rid, pinned_root, pinned_commit],
+                    )
+                    .map_err(|e| store_err("copy pinned repo to followup run", e))?;
+            }
             (new_rid, None)
         };
         let (followup_id, _, seq) = self.create_task(
@@ -429,6 +457,7 @@ impl OrchestrationStore {
                     "kind": "review_revision",
                     "originRunId": run_id,
                     "originTaskId": settled_task_id,
+                    "objective": run_objective,
                     "snapshotId": snapshot_id,
                     "batchId": batch_id,
                     "planOnly": false

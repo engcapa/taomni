@@ -9,10 +9,20 @@ use super::supervisor::{ActiveWorker, OrchestrationSupervisor};
 use super::supervisor_actors::{
     WorkerActor, build_worker_env, spawn_and_submit_actor, write_private_lease_file,
 };
+use super::supervisor_context::{
+    build_structured_launch_brief, load_upstream_artifacts, materialize_upstream_artifact_tree,
+    resolve_launch_repo_and_base, task_requires_git_repo,
+};
 use super::worktree_mgr::ProvisionedWorktree;
 use rusqlite::{OptionalExtension, params};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+fn is_scope_read_only(requested_scope_raw: &str) -> bool {
+    let scopes: Vec<String> = serde_json::from_str(requested_scope_raw).unwrap_or_default();
+    !scopes.iter().any(|s| s == "worktree:write")
+}
 
 impl OrchestrationSupervisor {
     /// Transition wake rows `delivering` -> `delivered` (confirmed) OR `delivery_unknown` (R3-07).
@@ -39,15 +49,16 @@ impl OrchestrationSupervisor {
     ) -> Result<Option<ClaimedDispatch>, OrchestrationError> {
         // R3-07: Transition queued wakes to `delivering` (NOT `delivered`!) BEFORE sending so
         // failure/crash leaves them reconcilable without duplicate delivery!
-        let (wake_ids, answer_prompt, role, agent_id) = match self.service.commit(|s| {
-            let (agent_id, role): (String, String) = s
-                .conn
-                .query_row(
-                    "SELECT t.agent_id, t.role FROM tasks t WHERE t.id = ?1",
-                    [&claim.task_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .map_err(|e| super::scheduler::store_err("resume lookup task", e))?;
+        let (wake_ids, answer_prompt, role, agent_id, spec_raw, scope_raw) =
+            match self.service.commit(|s| {
+                let (agent_id, role, spec_raw, scope_raw): (String, String, String, String) = s
+                    .conn
+                    .query_row(
+                        "SELECT t.agent_id, t.role, t.spec_json, t.requested_scope_json FROM tasks t WHERE t.id = ?1",
+                        [&claim.task_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .map_err(|e| super::scheduler::store_err("resume lookup task", e))?;
             let mut stmt = s
                 .conn
                 .prepare(
@@ -85,7 +96,7 @@ impl OrchestrationSupervisor {
             } else {
                 parts.join("\n")
             };
-            Ok((ids, prompt, role, agent_id))
+            Ok((ids, prompt, role, agent_id, spec_raw, scope_raw))
         }) {
             Ok(v) => v,
             Err(err) => {
@@ -264,12 +275,21 @@ impl OrchestrationSupervisor {
 
         let extra_env =
             build_worker_env(&self.service, &self.config, &claim, &agent_id, &lease_file);
+        let resume_spec: Value =
+            serde_json::from_str(&spec_raw).unwrap_or_else(|_| serde_json::json!({}));
+        let explicit_model = resume_spec
+            .get("modelId")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned);
+        let read_only = is_scope_read_only(&scope_raw);
         match spawn_and_submit_actor(
             &self.config,
             self.codex_binary.as_deref(),
             self.acp_binary.as_deref(),
             &claim,
             &agent_id,
+            explicit_model.as_deref(),
+            read_only,
             cwd,
             Some(resume_sid),
             &answer_prompt,
@@ -277,7 +297,7 @@ impl OrchestrationSupervisor {
         )
         .await
         {
-            Ok((actor, rx)) => {
+            Ok((actor, rx, _resolved)) => {
                 self.finalize_wake_delivery(&wake_ids, "delivered");
                 self.workers.lock().await.insert(
                     claim.dispatch_id.clone(),
@@ -313,7 +333,7 @@ impl OrchestrationSupervisor {
         let lookup = self.service.with_store(|s| {
             s.conn
                 .query_row(
-                    "SELECT r.project_id, r.base_ref, t.title, t.agent_id, t.branch, t.role
+                    "SELECT r.project_id, r.base_ref, r.objective, t.title, t.agent_id, t.branch, t.role, t.parent_task_id, t.spec_json, t.requested_scope_json
                      FROM tasks t JOIN runs r ON r.id = t.run_id WHERE t.id = ?1",
                     [&claim.task_id],
                     |r| {
@@ -324,12 +344,27 @@ impl OrchestrationSupervisor {
                             r.get::<_, String>(3)?,
                             r.get::<_, String>(4)?,
                             r.get::<_, String>(5)?,
+                            r.get::<_, String>(6)?,
+                            r.get::<_, Option<String>>(7)?,
+                            r.get::<_, String>(8)?,
+                            r.get::<_, String>(9)?,
                         ))
                     },
                 )
                 .map_err(|e| e.to_string())
         });
-        let (project_id, base_ref, title, agent_id, branch, role) = match lookup {
+        let (
+            project_id,
+            base_ref,
+            objective,
+            title,
+            agent_id,
+            branch,
+            role,
+            parent_task_id,
+            spec_raw,
+            scope_raw,
+        ) = match lookup {
             Ok(v) => v,
             Err(_) => {
                 let err =
@@ -339,6 +374,14 @@ impl OrchestrationSupervisor {
                 return Err(err);
             }
         };
+        let spec_val: Value =
+            serde_json::from_str(&spec_raw).unwrap_or_else(|_| serde_json::json!({}));
+        let explicit_model = spec_val
+            .get("modelId")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned);
+        let read_only = is_scope_read_only(&scope_raw);
+        let is_code_task = task_requires_git_repo(&spec_val, &scope_raw);
 
         let principal_role = if role == "coordinator" {
             PrincipalRole::Coordinator
@@ -387,54 +430,73 @@ impl OrchestrationSupervisor {
             .ok()
             .flatten();
 
-        // R3-07: ANY worktree, directory, or lease creation failure MUST clean up & record_start_failure!
+        // R4-07: Resolve pinned/authorized Git repo & base commit; NEVER silently fall back to an
+        // empty directory when a code task's repository or pinned OID is missing!
         let provisioned = if let Some(adopted) = pre_provisioned {
             Some(adopted)
         } else {
-            let repo_candidate = PathBuf::from(&project_id);
-            let prov_res = if repo_candidate.join(".git").exists() {
-                self.worktrees
-                    .provision_attempt(
-                        &self.service,
-                        &self.config.worktree_base_dir,
-                        &repo_candidate,
-                        &base_ref,
-                        &claim.run_id,
-                        &claim.task_id,
-                        &claim.dispatch_id,
-                        &branch,
-                        None,
-                    )
-                    .map(Some)
-            } else if let Some(ref fallback_repo) = self.config.default_repo_root {
-                if fallback_repo.join(".git").exists() {
-                    self.worktrees
-                        .provision_attempt(
-                            &self.service,
-                            &self.config.worktree_base_dir,
-                            fallback_repo,
-                            &base_ref,
-                            &claim.run_id,
-                            &claim.task_id,
-                            &claim.dispatch_id,
-                            &branch,
-                            None,
-                        )
-                        .map(Some)
-                } else {
-                    Ok(None)
-                }
-            } else {
-                Ok(None)
-            };
-            match prov_res {
-                Ok(wt) => wt,
+            let resolved_repo = match resolve_launch_repo_and_base(
+                &self.service,
+                &self.config,
+                &claim.run_id,
+                &project_id,
+                &base_ref,
+                is_code_task,
+            ) {
+                Ok(v) => v,
                 Err(err) => {
                     self.cleanup_failed_start(&claim, None, None, None, &err)
                         .await;
                     return Err(err);
                 }
+            };
+            match resolved_repo {
+                Some((repo_root, resolved_commit)) => match self.worktrees.provision_attempt(
+                    &self.service,
+                    &self.config.worktree_base_dir,
+                    &repo_root,
+                    &resolved_commit,
+                    &claim.run_id,
+                    &claim.task_id,
+                    &claim.dispatch_id,
+                    &branch,
+                    None,
+                ) {
+                    Ok(wt) => Some(wt),
+                    Err(err) => {
+                        self.cleanup_failed_start(&claim, None, None, None, &err)
+                            .await;
+                        return Err(err);
+                    }
+                },
+                None => None,
             }
+        };
+
+        // R4-07: Load upstream completed DAG / revision artifacts and materialize the latest
+        // preserved upstream tree into this worktree so verify/revision sees upstream edits!
+        let upstreams = self
+            .service
+            .with_store(|s| {
+                Ok(load_upstream_artifacts(
+                    s,
+                    &claim.task_id,
+                    parent_task_id.as_deref(),
+                    &spec_val,
+                ))
+            })
+            .unwrap_or_default();
+        let materialized_tree = if let Some(ref p) = provisioned {
+            match materialize_upstream_artifact_tree(&p.worktree_path, &upstreams) {
+                Ok(oid) => oid,
+                Err(err) => {
+                    self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)
+                        .await;
+                    return Err(err);
+                }
+            }
+        } else {
+            None
         };
 
         let cwd = if let Some(ref p) = provisioned {
@@ -491,14 +553,36 @@ impl OrchestrationSupervisor {
         };
         let extra_env =
             build_worker_env(&self.service, &self.config, &claim, &agent_id, &lease_file);
-        let brief = format!("TASK:{}:{}:{}", claim.task_id, claim.dispatch_id, title);
+        let brief = self
+            .service
+            .with_store(|s| {
+                Ok(build_structured_launch_brief(
+                    s,
+                    &claim.task_id,
+                    &claim.dispatch_id,
+                    &title,
+                    &objective,
+                    &spec_raw,
+                    &spec_val,
+                    &upstreams,
+                    materialized_tree.as_deref(),
+                ))
+            })
+            .unwrap_or_else(|_| {
+                format!(
+                    "TASK:{}:{}:{}\nRUN_OBJECTIVE: {}",
+                    claim.task_id, claim.dispatch_id, title, objective
+                )
+            });
 
-        let (actor, rx) = match spawn_and_submit_actor(
+        let (actor, rx, resolved_model) = match spawn_and_submit_actor(
             &self.config,
             self.codex_binary.as_deref(),
             self.acp_binary.as_deref(),
             &claim,
             &agent_id,
+            explicit_model.as_deref(),
+            read_only,
             cwd,
             None,
             &brief,
@@ -506,7 +590,7 @@ impl OrchestrationSupervisor {
         )
         .await
         {
-            Ok(pair) => pair,
+            Ok(triple) => triple,
             Err(err) => {
                 self.cleanup_failed_start(
                     &claim,
@@ -519,6 +603,16 @@ impl OrchestrationSupervisor {
                 return Err(err);
             }
         };
+        if let Some(ref actual_model) = resolved_model.model {
+            let _ = self.service.commit(|s| {
+                let _ = s.conn.execute(
+                    "UPDATE tasks SET spec_json = json_set(spec_json, '$.resolvedProvider', ?2, '$.resolvedModel', ?3)
+                     WHERE id = ?1",
+                    params![claim.task_id, resolved_model.provider_instance, actual_model],
+                );
+                Ok(())
+            });
+        }
 
         if let Err(err) = self.service.commit(|s| {
             s.mark_dispatch_active(&claim.dispatch_id, now_ms())

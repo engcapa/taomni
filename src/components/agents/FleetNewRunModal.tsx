@@ -19,14 +19,15 @@ const LEAD_AGENTS = ["Claude Code", "Codex", "ACP · Gemini", "Taomni Built-in"]
 export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
   const t = useT();
   const [objective, setObjective] = useState("");
-  const [projectId, setProjectId] = useState("workspace");
+  const [projectId, setProjectId] = useState("");
   const [baseRef, setBaseRef] = useState("main");
   const [leadAgent, setLeadAgent] = useState(LEAD_AGENTS[0]);
   const builtIn = leadAgent === "Taomni Built-in";
   const { connected, capabilities, error } = useOrchestrationStore();
   const canInspect = capabilities.includes("local.inspect");
-  const valid = connected && !!objective.trim() && !!projectId.trim() && !!baseRef.trim() &&
-    (!builtIn || (canInspect && projectId.trim().startsWith("/")));
+  const trimmedProject = projectId.trim();
+  const valid = connected && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+    (!builtIn || (canInspect && trimmedProject.startsWith("/")));
   const [submitting, setSubmitting] = useState(false);
 
   const handleDispatch = async () => {
@@ -88,6 +89,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
               data-testid="fleet-new-run-project"
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
+              placeholder={t("orchestration.newRunProjectPlaceholder")}
               className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
             />
           </div>

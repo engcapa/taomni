@@ -237,16 +237,27 @@ impl CcActor {
                 }
                 unfinished
             };
-            if had_unfinished && !reader_stopped.load(Ordering::Acquire) {
-                emit_envelope(
-                    &reader_shared,
-                    &reader_events,
-                    attempt_epoch,
-                    context_generation,
-                    AdapterEvent::Disconnected {
-                        reason: "eof_before_result".into(),
-                    },
-                );
+            if !reader_stopped.load(Ordering::Acquire) {
+                if had_unfinished {
+                    emit_envelope(
+                        &reader_shared,
+                        &reader_events,
+                        attempt_epoch,
+                        context_generation,
+                        AdapterEvent::Disconnected {
+                            reason: "eof_before_result".into(),
+                        },
+                    );
+                } else {
+                    // R4-08: Notify supervisor if resident actor later exits after finishing a turn!
+                    emit_envelope(
+                        &reader_shared,
+                        &reader_events,
+                        attempt_epoch,
+                        context_generation,
+                        AdapterEvent::ProcessExited { code: None },
+                    );
+                }
             }
         });
 

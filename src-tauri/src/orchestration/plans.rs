@@ -4,11 +4,54 @@ use super::contract::{
 };
 use super::scheduler::{store_err, store_msg_err};
 use super::store::OrchestrationStore;
+use super::worktree_mgr::WorktreeManager;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
+
+fn looks_like_filesystem_path(raw: &str) -> bool {
+    let t = raw.trim();
+    t.starts_with('/')
+        || t.starts_with("./")
+        || t.starts_with("../")
+        || (t.len() >= 3 && t.as_bytes()[1] == b':' && matches!(t.as_bytes()[2], b'\\' | b'/'))
+}
+
+fn resolve_git_repo_and_commit(
+    project_id: &str,
+    base_ref: &str,
+) -> Result<Option<(PathBuf, String)>> {
+    let trimmed = project_id.trim();
+    let path = Path::new(trimmed);
+    if path.join(".git").exists() {
+        let canon = std::fs::canonicalize(path).map_err(|_| {
+            OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRepoRoot")
+        })?;
+        let oid = WorktreeManager::run_safe_git(
+            &canon,
+            &[
+                "rev-parse",
+                "--verify",
+                &format!("{}^{{commit}}", base_ref.trim()),
+            ],
+        )
+        .map_err(|_| {
+            OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidCommit")
+        })?;
+        return Ok(Some((canon, oid)));
+    }
+    if looks_like_filesystem_path(trimmed) || path.exists() {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.invalidRepoRoot",
+        ));
+    }
+    Ok(None)
+}
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
@@ -58,7 +101,16 @@ impl OrchestrationStore {
                 "orch.error.invalidRunInput",
             ));
         }
+        let resolved_repo = resolve_git_repo_and_commit(&input.project_id, &input.base_ref)?;
         let (run_id, mut seq) = self.create_run(subject, input, now)?;
+        if let Some((ref repo_root, ref base_commit)) = resolved_repo {
+            self.conn
+                .execute(
+                    "UPDATE runs SET pinned_repo_root = ?2, pinned_base_commit = ?3 WHERE id = ?1",
+                    params![run_id, repo_root.to_string_lossy().as_ref(), base_commit],
+                )
+                .map_err(|e| store_err("pin run repo commit", e))?;
+        }
         let mut ids = Vec::<String>::new();
         let full_objective = input.objective.trim().to_string();
         let objective: String = full_objective.chars().take(48).collect();
@@ -101,6 +153,7 @@ impl OrchestrationStore {
                     "objective": full_objective,
                     "projectId": input.project_id.trim(),
                     "baseRef": input.base_ref.trim(),
+                    "pinnedBaseCommit": resolved_repo.as_ref().map(|(_, oid)| oid.clone()),
                 }),
                 requested_scope: base_scope.clone(),
             };
@@ -124,16 +177,34 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<(usize, u64)> {
         use rusqlite::OptionalExtension;
-        let run_row: Option<(String, String, String, String)> = self
+        let run_row: Option<(String, String, String, String, Option<String>, Option<String>)> = self
             .conn
             .query_row(
-                "SELECT state, project_id, base_ref, lead_agent FROM runs WHERE id = ?1",
+                "SELECT state, project_id, base_ref, lead_agent, pinned_repo_root, pinned_base_commit
+                 FROM runs WHERE id = ?1",
                 [run_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
             )
             .optional()
             .map_err(|e| store_err("lookup run for plan approval", e))?;
-        let Some((run_state, project_id, base_ref, lead_agent)) = run_row else {
+        let Some((
+            run_state,
+            project_id,
+            base_ref,
+            lead_agent,
+            pinned_repo_root,
+            pinned_base_commit,
+        )) = run_row
+        else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
@@ -197,6 +268,38 @@ impl OrchestrationStore {
 
         match decision {
             "approve" => {
+                // R4-07: Verify pinned Git repository & commit OID have not drifted since `run.plan`!
+                let live_repo = resolve_git_repo_and_commit(&project_id, &base_ref)?;
+                let mut approved_oid = pinned_base_commit.clone();
+                if let Some(ref pinned_oid) = pinned_base_commit {
+                    let Some((ref live_root, ref live_oid)) = live_repo else {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::PreviewStale,
+                            false,
+                            "orch.error.pinnedRepoUnavailable",
+                        ));
+                    };
+                    if pinned_repo_root
+                        .as_deref()
+                        .is_some_and(|p| Path::new(p) != live_root.as_path())
+                        || live_oid != pinned_oid
+                    {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::PreviewStale,
+                            false,
+                            "orch.error.baseCommitDrifted",
+                        ));
+                    }
+                    approved_oid = Some(live_oid.clone());
+                } else if let Some((ref live_root, ref live_oid)) = live_repo {
+                    self.conn
+                        .execute(
+                            "UPDATE runs SET pinned_repo_root = ?2, pinned_base_commit = ?3 WHERE id = ?1",
+                            params![run_id, live_root.to_string_lossy().as_ref(), live_oid],
+                        )
+                        .map_err(|e| store_err("pin run repo on approve", e))?;
+                    approved_oid = Some(live_oid.clone());
+                }
                 if let Some(scope) = approved_scope {
                     let allowed_set = ["worktree:read", "worktree:write", "worktree:exec"];
                     if scope.is_empty() || scope.iter().any(|a| !allowed_set.contains(&a.as_str()))
@@ -241,6 +344,7 @@ impl OrchestrationStore {
                             "approvedBy": subject,
                             "projectId": project_id,
                             "baseRef": base_ref,
+                            "pinnedBaseCommit": approved_oid,
                             "unlockedTaskCount": planned_ids.len()
                         }),
                         now,
