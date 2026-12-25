@@ -91,6 +91,7 @@ pub struct OrchestrationService {
     pub(crate) plugin_registry: Arc<Mutex<super::domain_gates::CorePluginCommandRegistry>>,
     live_plugin_registry: Mutex<Option<Arc<crate::plugin::PluginRegistry>>>,
     ssh_transport: Mutex<Arc<dyn super::p3_ssh_transport::SshRemoteTransport>>,
+    external_mcp_addr: Mutex<Option<std::net::SocketAddr>>,
     notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
     used_hotp_rounds: Arc<Mutex<std::collections::HashSet<String>>>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
@@ -122,6 +123,7 @@ impl OrchestrationService {
             ssh_transport: Mutex::new(Arc::new(
                 super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
             )),
+            external_mcp_addr: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -154,6 +156,7 @@ impl OrchestrationService {
             ssh_transport: Mutex::new(Arc::new(
                 super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
             )),
+            external_mcp_addr: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -183,6 +186,7 @@ impl OrchestrationService {
             ssh_transport: Mutex::new(Arc::new(
                 super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
             )),
+            external_mcp_addr: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -192,6 +196,16 @@ impl OrchestrationService {
 
     pub fn is_read_only(&self) -> bool {
         self.read_only
+    }
+
+    pub fn external_mcp_address(&self) -> Option<std::net::SocketAddr> {
+        self.external_mcp_addr.lock().ok().and_then(|g| *g)
+    }
+
+    pub(crate) fn set_external_mcp_address(&self, addr: Option<std::net::SocketAddr>) {
+        if let Ok(mut guard) = self.external_mcp_addr.lock() {
+            *guard = addr;
+        }
     }
 
     pub fn vault_epoch(&self) -> u64 {
@@ -568,6 +582,32 @@ impl OrchestrationService {
         #[cfg(not(target_os = "linux"))]
         let pin = None;
         let now = now_ms();
+        if request.command == "mcp.server_status" {
+            let res = self.with_store(|s| {
+                super::admission::authorize(s, principal, &request).map_err(|e| e.message_key)?;
+                let enabled = s.load_p3_switches().external_mcp_enabled;
+                let seq = s.watermark_seq().unwrap_or(0);
+                let addr = self.external_mcp_address();
+                Ok((
+                    seq,
+                    json!({
+                        "enabled": enabled,
+                        "running": addr.is_some(),
+                        "address": addr.map(|a| a.to_string())
+                    }),
+                ))
+            });
+            return match res {
+                Ok((seq, val)) => {
+                    OrchestrationResponse::success(request.request_id, seq, val, None)
+                }
+                Err(msg) => OrchestrationResponse::failure(
+                    request.request_id,
+                    OrchestrationError::new(ErrorCode::Unauthorized, false, msg),
+                    None,
+                ),
+            };
+        }
         if matches!(
             request.command.as_str(),
             "ssh.exec_start" | "ssh.exec_renew" | "ssh.exec_reconcile"

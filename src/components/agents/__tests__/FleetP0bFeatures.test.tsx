@@ -368,4 +368,64 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     expect(screen.queryByTestId("fleet-plan-approve")).toBeNull();
     expect(screen.getByTestId("fleet-plan-cancel")).toBeInTheDocument();
   });
+
+  it("R4-11 & R4-12: operates SSH env registration, IM template-repo policy, and External MCP status/grant/revoke UI", async () => {
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-settings-btn");
+    fireEvent.click(screen.getByTestId("fleet-settings-btn"));
+    await screen.findByTestId("fleet-p3-controls");
+
+    // 1. Enable SSH & register pinned SSH environment
+    fireEvent.click(screen.getByTestId("fleet-p3-ssh-switch"));
+    await screen.findByTestId("fleet-p3-ssh-panel");
+    fireEvent.change(screen.getByTestId("fleet-p3-ssh-env-id"), { target: { value: "prod-ssh-1" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-ssh-host"), { target: { value: "10.0.0.8" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-ssh-port"), { target: { value: "2222" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-ssh-account"), { target: { value: "taomni-worker" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-ssh-fingerprint"), { target: { value: "SHA256:abcdef1234567890" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-ssh-root"), { target: { value: "/srv/taomni/wt" } });
+    fireEvent.click(screen.getByTestId("fleet-p3-ssh-register"));
+    await screen.findByTestId("fleet-p3-ssh-item-prod-ssh-1");
+    expect(requests("ssh.env_register")).toMatchObject([
+      { envId: "prod-ssh-1", host: "10.0.0.8", port: 2222, restrictedAccount: "taomni-worker" },
+    ]);
+
+    // 2. Enable IM & save policy with explicit template-to-repo binding
+    fireEvent.click(screen.getByTestId("fleet-p3-im-switch"));
+    await screen.findByTestId("fleet-p3-im-panel");
+    fireEvent.change(screen.getByTestId("fleet-p3-im-channels"), { target: { value: "oc_eng" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-im-senders"), { target: { value: "ou_ask" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-im-approvers"), { target: { value: "ou_appr" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-im-templates"), { target: { value: "triage" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-im-template-repos"), { target: { value: "triage=/srv/repos/payments" } });
+    fireEvent.click(screen.getByTestId("fleet-p3-im-save"));
+    await screen.findByTestId("fleet-p3-im-item-pol-feishu");
+    expect(requests("im.policy_set")).toMatchObject([
+      {
+        id: "pol-feishu",
+        platform: "feishu",
+        templateRepos: { triage: "/srv/repos/payments" },
+      },
+    ]);
+
+    // 3. Enable External MCP -> shows loopback status -> issue grant (one-time token) -> dismiss -> revoke!
+    fireEvent.click(screen.getByTestId("fleet-p3-mcp-switch"));
+    await screen.findByTestId("fleet-p3-mcp-panel");
+    await waitFor(() =>
+      expect(screen.getByTestId("fleet-p3-mcp-status")).toHaveTextContent("127.0.0.1:"),
+    );
+    fireEvent.change(screen.getByTestId("fleet-p3-mcp-subject"), { target: { value: "ide-helper" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-mcp-mode"), { target: { value: "supervised" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-mcp-run-ids"), { target: { value: "run-billing-1" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-mcp-project-roots"), { target: { value: "/srv/repos/payments" } });
+    fireEvent.click(screen.getByTestId("fleet-p3-mcp-issue"));
+    const tokenBanner = await screen.findByTestId("fleet-p3-mcp-token-once");
+    expect(tokenBanner).toHaveTextContent("taomni_mcp_once_");
+    fireEvent.click(screen.getByTestId("fleet-p3-mcp-token-dismiss"));
+    expect(screen.queryByTestId("fleet-p3-mcp-token-once")).toBeNull();
+
+    const revokeBtn = await screen.findByTestId(/^fleet-p3-mcp-revoke-/);
+    fireEvent.click(revokeBtn);
+    await waitFor(() => expect(requests("mcp.grant_revoke")).toHaveLength(1));
+  });
 });

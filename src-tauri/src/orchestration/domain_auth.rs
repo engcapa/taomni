@@ -95,11 +95,11 @@ pub(super) fn resolve_caller_grant_and_root(
             "orch.error.crossRunDenied",
         ));
     }
-    let mut actions: BTreeSet<String> = serde_json::from_str::<Vec<String>>(&scope_raw)
+    let requested_actions: BTreeSet<String> = serde_json::from_str::<Vec<String>>(&scope_raw)
         .unwrap_or_default()
         .into_iter()
         .collect();
-    let mut expires_at = now + 60_000;
+    // R4-13: Strictly FAIL-CLOSED when `grants` query errors or no active stored grant exists!
     let grant_row: Option<(String, i64, Option<i64>)> = store
         .conn
         .query_row(
@@ -110,22 +110,30 @@ pub(super) fn resolve_caller_grant_and_root(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()
-        .unwrap_or(None);
-    if let Some((g_actions_raw, g_exp, g_rev)) = grant_row {
-        if g_rev.is_some() || g_exp <= now {
-            return Err(OrchestrationError::new(
-                ErrorCode::Unauthorized,
-                false,
-                "orch.error.grantRevokedOrExpired",
-            ));
-        }
-        let g_actions: BTreeSet<String> = serde_json::from_str::<Vec<String>>(&g_actions_raw)
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
-        actions = actions.intersection(&g_actions).cloned().collect();
-        expires_at = g_exp;
+        .map_err(|e| super::scheduler::store_err("query dispatch grant", e))?;
+    let Some((g_actions_raw, g_exp, g_rev)) = grant_row else {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.grantRequired",
+        ));
+    };
+    if g_rev.is_some() || g_exp <= now {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.grantRevokedOrExpired",
+        ));
     }
+    let g_actions: BTreeSet<String> = serde_json::from_str::<Vec<String>>(&g_actions_raw)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let actions: BTreeSet<String> = requested_actions
+        .intersection(&g_actions)
+        .cloned()
+        .collect();
+    let expires_at = g_exp;
 
     if let (Some(bound), Some(req)) = (bound_wt.as_deref(), requested_root) {
         let cb = std::fs::canonicalize(bound).unwrap_or_else(|_| PathBuf::from(bound));
@@ -138,7 +146,8 @@ pub(super) fn resolve_caller_grant_and_root(
             ));
         }
     }
-    let effective_root = bound_wt.or_else(|| requested_root.map(ToOwned::to_owned));
+    // R4-13: NEVER fall back to caller-supplied `requested_root` when no worktree is bound!
+    let effective_root = bound_wt;
     Ok((
         GrantScope {
             actions,

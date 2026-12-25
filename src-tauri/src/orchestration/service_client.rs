@@ -30,6 +30,7 @@ pub struct OrchestrationClient {
     >,
     supervisor: Arc<Mutex<Option<Arc<super::supervisor_loop::RuntimeSupervisorHandle>>>>,
     automation: Arc<Mutex<Option<Arc<super::automation_loop::AutomationLoopHandle>>>>,
+    external_mcp: Arc<Mutex<Option<Arc<super::p3_external_mcp_rpc::ExternalMcpRuntimeHandle>>>>,
     service: Arc<OrchestrationService>,
 }
 
@@ -44,7 +45,49 @@ impl OrchestrationClient {
             supervisor_config: Arc::new(Mutex::new(None)),
             supervisor: Arc::new(Mutex::new(None)),
             automation: Arc::new(Mutex::new(None)),
+            external_mcp: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// R4-11: Reconcile live External MCP loopback server with `external_mcp_enabled` switch.
+    pub fn sync_external_mcp_lifecycle(&self) {
+        if self.service.is_read_only() || self.service.is_frozen() {
+            self.stop_external_mcp();
+            return;
+        }
+        let enabled = self
+            .service
+            .with_store(|s| Ok(s.load_p3_switches().external_mcp_enabled))
+            .unwrap_or(false);
+        if enabled {
+            if let Ok(mut guard) = self.external_mcp.lock() {
+                if guard.is_none() {
+                    match super::p3_external_mcp_rpc::ExternalMcpRuntimeHandle::start(
+                        self.service.clone(),
+                        0,
+                    ) {
+                        Ok(started) => {
+                            let addr = started.addr();
+                            self.service.set_external_mcp_address(Some(addr));
+                            *guard = Some(Arc::new(started));
+                        }
+                        Err(e) => {
+                            tracing::warn!(error = %e, "Failed to start External MCP loopback server");
+                            self.service.set_external_mcp_address(None);
+                        }
+                    }
+                }
+            }
+        } else {
+            self.stop_external_mcp();
+        }
+    }
+
+    fn stop_external_mcp(&self) {
+        if let Some(mcp) = self.external_mcp.lock().ok().and_then(|mut g| g.take()) {
+            mcp.stop();
+        }
+        self.service.set_external_mcp_address(None);
     }
 
     pub fn service(&self) -> &Arc<OrchestrationService> {
@@ -138,6 +181,7 @@ impl OrchestrationClient {
                 *auto_guard = Some(Arc::new(started));
             }
         }
+        self.sync_external_mcp_lifecycle();
         Ok(())
     }
 
@@ -146,6 +190,7 @@ impl OrchestrationClient {
     }
 
     pub fn stop_background_loops(&self) {
+        self.stop_external_mcp();
         if let Some(auto) = self.automation.lock().ok().and_then(|mut g| g.take()) {
             auto.stop();
         }
@@ -263,7 +308,12 @@ impl OrchestrationClient {
         principal: &AuthenticatedPrincipal,
         request: OrchestrationRequest,
     ) -> OrchestrationResponse {
-        self.service.execute(principal, request)
+        let is_p3_toggle = request.command == "remote.settings_update";
+        let resp = self.service.execute(principal, request);
+        if is_p3_toggle && resp.ok {
+            self.sync_external_mcp_lifecycle();
+        }
+        resp
     }
 
     pub fn execute_with_settings_proxy(
@@ -272,8 +322,14 @@ impl OrchestrationClient {
         request: OrchestrationRequest,
         resolved_settings_proxy: Result<Option<String>, String>,
     ) -> OrchestrationResponse {
-        self.service
-            .execute_with_settings_proxy(principal, request, resolved_settings_proxy)
+        let is_p3_toggle = request.command == "remote.settings_update";
+        let resp =
+            self.service
+                .execute_with_settings_proxy(principal, request, resolved_settings_proxy);
+        if is_p3_toggle && resp.ok {
+            self.sync_external_mcp_lifecycle();
+        }
+        resp
     }
 
     pub fn subscribe(

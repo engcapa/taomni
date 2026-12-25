@@ -1,9 +1,10 @@
 //! Opt-in Feishu adapter; long connection only, no public webhook ingress.
 mod actions;
 mod cards;
-mod commands;
+pub(crate) mod commands;
 mod config;
 mod desktop_actions;
+mod fleet_actions;
 mod network;
 mod notifications;
 mod protocol;

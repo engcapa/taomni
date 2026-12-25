@@ -54,6 +54,7 @@ pub mod mailbox;
 mod p0a_tests;
 mod p3_dispatch;
 pub mod p3_external_mcp;
+pub mod p3_external_mcp_rpc;
 pub mod p3_im_bridge;
 #[cfg(test)]
 mod p3_mcp_tests;
@@ -70,6 +71,8 @@ mod protocol_vectors_tests;
 #[cfg(test)]
 mod r3_regression_tests;
 #[cfg(test)]
+mod r4_p0_auth_handoff_tests;
+#[cfg(test)]
 mod r4_p0_tests;
 #[cfg(test)]
 mod r4_p0_worktree_ssh_tests;
@@ -77,6 +80,8 @@ mod r4_p0_worktree_ssh_tests;
 mod r4_p0_worktree_tests;
 #[cfg(test)]
 mod r4_p1_exec_tests;
+#[cfg(test)]
+mod r4_p1_p3_domain_tests;
 #[cfg(test)]
 mod r4_p1_usage_race_tests;
 pub mod races;

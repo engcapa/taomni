@@ -181,6 +181,33 @@ impl OrchestrationStore {
                     ],
                 )
                 .map_err(|e| store_err("insert dispatch failed", e))?;
+            // R4-13: Mint authoritative stored grant for this dispatch so domain_auth never falls back to requested_scope!
+            let task_scope_raw: String = self
+                .conn
+                .query_row(
+                    "SELECT requested_scope_json FROM tasks WHERE id = ?1",
+                    [&task_id],
+                    |r| r.get(0),
+                )
+                .unwrap_or_else(|_| "[]".into());
+            self.conn
+                .execute(
+                    "INSERT INTO grants
+                     (id, run_id, dispatch_id, parent_grant_id, resource_version, actions_json,
+                      labels_json, destinations_json, epoch, revoked_at, expires_at, created_at)
+                     VALUES (?1, ?2, ?3, NULL, 'v1', ?4, '[\"public\",\"internal\"]',
+                             '[\"local\",\"local:workspace\",\"local:desktop\",\"ssh:fixed-session\"]',
+                             1, NULL, ?5, ?6)",
+                    params![
+                        grant_set_id,
+                        run_id,
+                        dispatch_id,
+                        task_scope_raw,
+                        now + 86_400_000,
+                        now
+                    ],
+                )
+                .map_err(|e| store_err("insert dispatch grant failed", e))?;
             self.append_event(
                 Some(&run_id),
                 &dispatch_id,

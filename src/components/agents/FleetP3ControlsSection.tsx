@@ -3,8 +3,11 @@ import { Globe, MessageSquare, Terminal } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { SettingsSwitch } from "../ui/SettingsSwitch";
+import { FleetP3ImPanel } from "./FleetP3ImPanel";
+import { FleetP3McpPanel } from "./FleetP3McpPanel";
+import { FleetP3SshPanel } from "./FleetP3SshPanel";
 
-/** Independent default-OFF P3 remote integration toggles (TASK-24a/b/c, UI-CHK-03). */
+/** Independent default-OFF P3 remote integration toggles & operational management panels (TASK-24a/b/c, R4-11, R4-12). */
 export function FleetP3ControlsSection() {
   const t = useT();
   const connected = useOrchestrationStore((s) => s.connected);
@@ -54,6 +57,7 @@ export function FleetP3ControlsSection() {
         tone="warning"
         onToggle={() => toggle("sshEnvEnabled", !p3Switches.sshEnvEnabled)}
       />
+      {p3Switches.sshEnvEnabled && <FleetP3SshPanel connected={connected} />}
       <SettingsSwitch
         data-testid="fleet-p3-im-switch"
         label={t("orchestration.p3ImLabel")}
@@ -64,6 +68,7 @@ export function FleetP3ControlsSection() {
         tone="info"
         onToggle={() => toggle("imBotEnabled", !p3Switches.imBotEnabled)}
       />
+      {p3Switches.imBotEnabled && <FleetP3ImPanel connected={connected} />}
       <SettingsSwitch
         data-testid="fleet-p3-mcp-switch"
         label={t("orchestration.p3McpLabel")}
@@ -74,6 +79,7 @@ export function FleetP3ControlsSection() {
         tone="warning"
         onToggle={() => toggle("externalMcpEnabled", !p3Switches.externalMcpEnabled)}
       />
+      {p3Switches.externalMcpEnabled && <FleetP3McpPanel connected={connected} />}
     </section>
   );
 }

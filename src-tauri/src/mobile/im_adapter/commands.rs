@@ -4,9 +4,29 @@ use serde_json::Value;
 const PREFIX: &str = "/taomni";
 const MIN_SHORT_ID: usize = 4;
 const CANDIDATES: usize = 5;
-const ACTIONS: [&str; 21] = [
-    "help", "list", "term", "show", "file", "input", "key", "saved", "open", "new", "send", "stop",
-    "approve", "reject", "screen", "windows", "wininput", "winsend", "winkey", "browser", "fleet",
+const ACTIONS: [&str; 22] = [
+    "help",
+    "list",
+    "term",
+    "show",
+    "file",
+    "input",
+    "key",
+    "saved",
+    "open",
+    "new",
+    "send",
+    "stop",
+    "approve",
+    "reject",
+    "screen",
+    "windows",
+    "wininput",
+    "winsend",
+    "winkey",
+    "browser",
+    "fleet",
+    "fleet-approve",
 ];
 const ALIASES: [(&str, &str); 35] = [
     ("帮助", "help"),
@@ -65,6 +85,7 @@ pub const HELP: &str = "Taomni 指令（私聊可省略 /taomni，群聊需加�
 停止 <id> / stop <id>：停止 Agent 轮次
 同意或批准 <id> <确认id> / approve <id> <确认id>
 拒绝 <id> <确认id> / reject <id> <确认id>
+Fleet 派活：fleet <模板> [摘要]；普通审批：fleet-approve <approvalId> <rev> <owner> <hash> allow|deny
 文件 <id> <相对路径> / file <id> <相对路径>（仅私聊，需在设置中开启）
 帮助 / help（或单独 /taomni）
 <id> 可用完整 id、thread:<前缀>、term:<前缀>，或至少 4 字符的裸前缀。

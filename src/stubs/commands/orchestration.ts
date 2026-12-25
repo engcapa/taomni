@@ -11,6 +11,7 @@ import type {
   OrchestrationSubscriptionSnapshot,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
+import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
 
 const SAMPLE_DIFF_LINES = [
   { line: 40, kind: "ctx" as const, text: "export async function handleCallback(event: PaymentEvent) {" },
@@ -202,6 +203,7 @@ let state: StubState = createSeedState();
 
 export function resetOrchestrationStub(): void {
   state = createSeedState();
+  resetP3StubState();
 }
 
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -351,6 +353,11 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         seq: String(state.seq),
         result: { ...state.p3Switches },
       } as unknown as T;
+    }
+
+    const p3Result = handleP3StubCommand(command, params, requestId, state.seq, state.p3Switches);
+    if (p3Result) {
+      return p3Result as unknown as T;
     }
 
     if (command === "run.create") {

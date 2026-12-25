@@ -235,6 +235,48 @@ export interface P3FeatureSwitches {
   externalMcpEnabled: boolean;
 }
 
+export interface P3SshEnvironment {
+  envId: string;
+  host: string;
+  port: number;
+  restrictedAccount: string;
+  hostFingerprint: string;
+  worktreeRoot: string;
+  frozen: boolean;
+  freezeReason?: string | null;
+}
+
+export interface P3ImPolicy {
+  id: string;
+  platform: string;
+  allowedChannels: string[];
+  allowedSenders: string[];
+  approvalSenders: string[];
+  allowedTemplates: string[];
+  templateRepos: Record<string, string>;
+  forwardBodyAndAttachments: boolean;
+  enabled: boolean;
+}
+
+export interface P3ExternalMcpGrant {
+  grantId: string;
+  subject: string;
+  mode: "read_only" | "supervised";
+  resourceScope: {
+    allowedRunIds: string[];
+    allowedProjectRoots: string[];
+  };
+  expiresAtMs: number;
+  revokedAtMs?: number | null;
+  active: boolean;
+}
+
+export interface P3ExternalMcpStatus {
+  enabled: boolean;
+  running: boolean;
+  address: string | null;
+}
+
 export interface MobileDeviceCapabilities {
   observe: boolean;
   reply: boolean;

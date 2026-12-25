@@ -420,7 +420,8 @@ fn task24b_im_bot_whitelists_separate_ask_approve_person_only_denied_dedupe_and_
                 "allowedChannels": ["oc_eng"],
                 "allowedSenders": ["ou_asker"],
                 "approvalSenders": ["ou_approver"],
-                "allowedTemplates": ["triage"]
+                "allowedTemplates": ["triage"],
+                "templateRepos": { "triage": "triage-repo" }
             })
         )
         .ok

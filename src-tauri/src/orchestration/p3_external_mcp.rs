@@ -14,19 +14,12 @@
 //! - `supervised` mutating proposals NEVER execute directly — they only create Core SQLite `person_only`
 //!   approval tickets that can ONLY be decided by trusted human UI!
 
-use super::approval::OperationPlan;
 use super::contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationError};
-use super::controlled_exec::resolve_contained_path;
 use super::p3_settings::require_desktop_human;
 use super::scheduler::{store_err, store_msg_err};
 use super::service::OrchestrationService;
-use super::store::{OrchestrationStore, now_ms};
-use axum::{
-    Json, Router,
-    extract::State,
-    http::{HeaderMap, StatusCode},
-    routing::post,
-};
+use super::store::OrchestrationStore;
+use axum::http::StatusCode;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -345,7 +338,8 @@ pub struct ExternalMcpServer {
 }
 
 impl ExternalMcpServer {
-    /// Start an independent External MCP HTTP server strictly bound to loopback `127.0.0.1`.
+    /// Start an independent External MCP HTTP server strictly bound to loopback `127.0.0.1`,
+    /// serving BOTH standard MCP JSON-RPC 2.0 (`/mcp`) and `/mcp/v1/call`.
     pub async fn start_loopback(
         service: Arc<OrchestrationService>,
         port: u16,
@@ -368,9 +362,7 @@ impl ExternalMcpServer {
         })?;
         let cancel = CancellationToken::new();
         let cancel_bg = cancel.clone();
-        let app = Router::new()
-            .route("/mcp/v1/call", post(handle_external_mcp_call))
-            .with_state(service);
+        let app = super::p3_external_mcp_rpc::build_external_mcp_router(service);
         let handle = tokio::spawn(async move {
             let _ = axum::serve(listener, app)
                 .with_graceful_shutdown(async move { cancel_bg.cancelled().await })
@@ -390,257 +382,5 @@ impl ExternalMcpServer {
     pub fn stop(self) {
         self.cancel.cancel();
         self.handle.abort();
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExternalMcpCallBody {
-    tool: String,
-    #[serde(default)]
-    args: Value,
-}
-
-fn is_forbidden_internal_tool(tool: &str) -> bool {
-    let lower = tool.trim().to_ascii_lowercase();
-    matches!(
-        lower.as_str(),
-        "worker.stop"
-            | "worker.abandon"
-            | "worker.done"
-            | "run.archive"
-            | "run.approve"
-            | "run.plan"
-            | "run.create"
-            | "task.create"
-            | "gate.resolve"
-            | "approval.decide"
-            | "approval.transfer"
-            | "delegate_task"
-            | "delegate.task"
-            | "plugin.invoke"
-            | "shell.exec"
-            | "cli.exec"
-            | "settings.update"
-            | "remote.settings_update"
-            | "mcp.grant_create"
-            | "mcp.grant_revoke"
-    ) || lower.starts_with("plugin.")
-        || lower.starts_with("ssh.")
-        || lower.starts_with("im.")
-}
-
-async fn handle_external_mcp_call(
-    State(service): State<Arc<OrchestrationService>>,
-    headers: HeaderMap,
-    Json(body): Json<ExternalMcpCallBody>,
-) -> (StatusCode, Json<Value>) {
-    if service.is_vault_locked() {
-        return (
-            StatusCode::LOCKED,
-            Json(json!({ "ok": false, "error": "vault_locked" })),
-        );
-    }
-    let Some(token) = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    else {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "ok": false, "error": "missing_bearer_token" })),
-        );
-    };
-
-    let now = now_ms();
-    let grant = match service.with_store(|s| {
-        s.verify_external_mcp_token(token, now)
-            .map_err(|(code, msg)| format!("{}:{msg}", code.as_u16()))
-    }) {
-        Ok(g) => g,
-        Err(raw) => {
-            let (code_s, msg) = raw.split_once(':').unwrap_or(("401", "unauthorized"));
-            let status = code_s
-                .parse::<u16>()
-                .ok()
-                .and_then(|c| StatusCode::from_u16(c).ok())
-                .unwrap_or(StatusCode::UNAUTHORIZED);
-            return (status, Json(json!({ "ok": false, "error": msg })));
-        }
-    };
-
-    let tool = body.tool.trim();
-    if is_forbidden_internal_tool(tool) {
-        let _ = service.commit(|s| {
-            let _ = s.append_event(
-                None,
-                &grant.grant_id,
-                1,
-                "p3.mcp.denied",
-                &json!({ "grantId": grant.grant_id, "subject": grant.subject, "tool": tool, "reason": "internal_control_denied" }),
-                now,
-            );
-            Ok(())
-        });
-        return (
-            StatusCode::FORBIDDEN,
-            Json(json!({ "ok": false, "error": "internal_control_denied" })),
-        );
-    }
-
-    match tool {
-        "runs.read" => {
-            let run_id = body.args.get("runId").and_then(Value::as_str).unwrap_or("");
-            if !grant
-                .resource_scope
-                .allowed_run_ids
-                .iter()
-                .any(|r| r == run_id)
-            {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "ok": false, "error": "resource_scope_denied" })),
-                );
-            }
-            let data = service.with_store(|s| {
-                let runs = s.list_runs_json().map_err(|e| e.message_key)?;
-                let matched = runs
-                    .as_array()
-                    .and_then(|arr| arr.iter().find(|r| r["id"] == run_id).cloned());
-                let tasks = s.list_tasks_json(Some(run_id)).map_err(|e| e.message_key)?;
-                Ok(json!({ "run": matched, "tasks": tasks }))
-            });
-            match data {
-                Ok(val) => (StatusCode::OK, Json(json!({ "ok": true, "result": val }))),
-                Err(e) => (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(json!({ "ok": false, "error": e })),
-                ),
-            }
-        }
-        "workspace.read" => {
-            let project_root = body
-                .args
-                .get("projectRoot")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let rel_path = body.args.get("path").and_then(Value::as_str).unwrap_or("");
-            let Ok(canon_root) = std::fs::canonicalize(project_root) else {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "ok": false, "error": "resource_scope_denied" })),
-                );
-            };
-            let allowed = grant.resource_scope.allowed_project_roots.iter().any(|p| {
-                std::fs::canonicalize(p)
-                    .map(|c| c == canon_root)
-                    .unwrap_or(false)
-            });
-            if !allowed {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "ok": false, "error": "resource_scope_denied" })),
-                );
-            }
-            let Ok(target) = resolve_contained_path(&canon_root, Path::new(rel_path), true) else {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "ok": false, "error": "path_escape_denied" })),
-                );
-            };
-            match std::fs::read_to_string(&target) {
-                Ok(content) => (
-                    StatusCode::OK,
-                    Json(json!({ "ok": true, "result": { "path": rel_path, "content": content } })),
-                ),
-                Err(_) => (
-                    StatusCode::NOT_FOUND,
-                    Json(json!({ "ok": false, "error": "file_not_found" })),
-                ),
-            }
-        }
-        "supervised.propose_write" => {
-            if grant.mode != "supervised" {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "ok": false, "error": "read_only_grant_denied" })),
-                );
-            }
-            let run_id = body.args.get("runId").and_then(Value::as_str).unwrap_or("");
-            let task_id = body
-                .args
-                .get("taskId")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let dispatch_id = body
-                .args
-                .get("dispatchId")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let target_path = body.args.get("path").and_then(Value::as_str).unwrap_or("");
-            let summary = body
-                .args
-                .get("summary")
-                .and_then(Value::as_str)
-                .unwrap_or("External MCP supervised write proposal");
-            if !grant
-                .resource_scope
-                .allowed_run_ids
-                .iter()
-                .any(|r| r == run_id)
-                || task_id.is_empty()
-                || dispatch_id.is_empty()
-                || target_path.is_empty()
-            {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "ok": false, "error": "resource_scope_denied" })),
-                );
-            }
-            // NEVER executes directly — creates a Core `person_only: true` approval decided ONLY by trusted human UI!
-            let created = service.commit(|s| {
-                s.create_approval(
-                    &OperationPlan {
-                        run_id: run_id.into(),
-                        task_id: task_id.into(),
-                        dispatch_id: dispatch_id.into(),
-                        target_id: target_path.into(),
-                        command: "external_mcp.supervised_write".into(),
-                        canonical_args: body.args.clone(),
-                        person_only: true,
-                        owner_label: "main".into(),
-                        preview: json!({
-                            "summary": summary,
-                            "requestedBy": format!("external-mcp:{}:{}", grant.grant_id, grant.subject),
-                            "target": target_path
-                        }),
-                        expires_at_ms: Some(now + 300_000),
-                    },
-                    now,
-                )
-            });
-            match created {
-                Ok((approval_id, preview_hash, _)) => (
-                    StatusCode::ACCEPTED,
-                    Json(json!({
-                        "ok": true,
-                        "status": "awaiting_human_approval",
-                        "approvalId": approval_id,
-                        "previewHash": preview_hash,
-                        "personOnly": true
-                    })),
-                ),
-                Err(err) => (
-                    StatusCode::CONFLICT,
-                    Json(json!({ "ok": false, "error": err.message_key })),
-                ),
-            }
-        }
-        _ => (
-            StatusCode::FORBIDDEN,
-            Json(json!({ "ok": false, "error": "tool_not_allowed_for_external_mcp" })),
-        ),
     }
 }

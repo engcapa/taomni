@@ -390,49 +390,115 @@ pub(super) fn execute_domain_command(
             )?;
             Ok(json!({ "result": val, "cursorId": cursor.cursor_id }))
         }
-        "search.local" | "notification.send" | "clipboard.write_text" => {
-            let mut util_ctx = ctx.clone();
-            if action == "clipboard.write_text" {
-                let text = req.params.get("text").and_then(Value::as_str).unwrap_or("");
-                let canonical_args = json!({
-                    "textSha256": hex::encode(Sha256::digest(text.as_bytes())),
-                    "humanConfirmed": req.params.get("humanConfirmed").and_then(Value::as_bool).unwrap_or(false)
-                });
-                util_ctx.approval_confirmed = require_approval_for_action(
-                    store,
-                    principal,
-                    "clipboard.write_text",
-                    "clipboard",
-                    &canonical_args,
-                    true,
-                    now,
-                    approval_id,
-                )?;
+        "search.local" => {
+            // R4-13: Search REAL files inside the authorized `effective_root` (ignoring caller-supplied `corpus`)!
+            let root_str = effective_root.as_deref().ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.worktreeNotBound",
+                )
+            })?;
+            let canon_root = std::fs::canonicalize(root_str).map_err(|_| {
+                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidPath")
+            })?;
+            let mut real_docs: Vec<(String, String)> = Vec::new();
+            let walker = ignore::WalkBuilder::new(&canon_root)
+                .follow_links(false)
+                .hidden(false)
+                .max_filesize(Some(256 * 1024))
+                .build();
+            for entry in walker.flatten() {
+                if real_docs.len() >= 500 {
+                    break;
+                }
+                let path = entry.path();
+                if path.is_dir() || path.components().any(|c| c.as_os_str() == ".git") {
+                    continue;
+                }
+                if let Ok(meta) = std::fs::symlink_metadata(path) {
+                    if meta.file_type().is_symlink() || !meta.is_file() {
+                        continue;
+                    }
+                }
+                if let (Ok(rel), Ok(text)) = (
+                    path.strip_prefix(&canon_root),
+                    std::fs::read_to_string(path),
+                ) {
+                    real_docs.push((rel.to_string_lossy().replace('\\', "/"), text));
+                }
             }
-            let corpus_owned: Vec<(String, String)> = req
-                .params
-                .get("corpus")
-                .and_then(Value::as_array)
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| {
-                            Some((
-                                v.get("docId")?.as_str()?.to_string(),
-                                v.get("text")?.as_str()?.to_string(),
-                            ))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let refs: Vec<(&str, &str)> = corpus_owned
+            let refs: Vec<(&str, &str)> = real_docs
                 .iter()
                 .map(|(a, b)| (a.as_str(), b.as_str()))
                 .collect();
             execute_utility_domain_action(
-                &util_ctx,
-                &action,
+                &ctx,
+                "search.local",
                 &req.params,
                 &refs,
+                &host.notification_limiter,
+                &filter,
+                &cursors,
+                now,
+            )
+        }
+        "notification.send" => {
+            let mut val = execute_utility_domain_action(
+                &ctx,
+                "notification.send",
+                &req.params,
+                &[],
+                &host.notification_limiter,
+                &filter,
+                &cursors,
+                now,
+            )?;
+            // R4-13: Persist & emit a real observable `domain.notification` event on the orchestration bus!
+            let notif_id = format!("notif-{}", uuid::Uuid::new_v4().simple());
+            let seq = store
+                .append_event(
+                    principal.run_id.as_deref(),
+                    &ctx.dispatch_id,
+                    1,
+                    "domain.notification",
+                    &json!({
+                        "notificationId": notif_id,
+                        "title": val["title"],
+                        "body": val["body"],
+                        "actor": principal.subject
+                    }),
+                    now,
+                )
+                .map_err(|e| super::scheduler::store_msg_err(&e))?;
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("notificationId".into(), json!(notif_id));
+                obj.insert("eventSeq".into(), json!(seq.to_string()));
+            }
+            Ok(val)
+        }
+        "clipboard.write_text" => {
+            let mut util_ctx = ctx.clone();
+            let text = req.params.get("text").and_then(Value::as_str).unwrap_or("");
+            let canonical_args = json!({
+                "textSha256": hex::encode(Sha256::digest(text.as_bytes())),
+                "humanConfirmed": req.params.get("humanConfirmed").and_then(Value::as_bool).unwrap_or(false)
+            });
+            util_ctx.approval_confirmed = require_approval_for_action(
+                store,
+                principal,
+                "clipboard.write_text",
+                "clipboard",
+                &canonical_args,
+                true,
+                now,
+                approval_id,
+            )?;
+            execute_utility_domain_action(
+                &util_ctx,
+                "clipboard.write_text",
+                &req.params,
+                &[],
                 &host.notification_limiter,
                 &filter,
                 &cursors,

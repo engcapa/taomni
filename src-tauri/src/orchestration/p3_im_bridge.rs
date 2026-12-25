@@ -20,7 +20,7 @@ use super::store::OrchestrationStore;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +31,8 @@ pub struct ImPolicyInput {
     pub allowed_senders: Vec<String>,
     pub approval_senders: Vec<String>,
     pub allowed_templates: Vec<String>,
+    #[serde(default)]
+    pub template_repos: HashMap<String, String>,
     #[serde(default)]
     pub forward_body_and_attachments: bool,
     #[serde(default = "default_true")]
@@ -81,6 +83,7 @@ struct StoredImPolicy {
     allowed_senders: HashSet<String>,
     approval_senders: HashSet<String>,
     allowed_templates: HashSet<String>,
+    template_repos: HashMap<String, String>,
     forward_body_and_attachments: bool,
     enabled: bool,
 }
@@ -109,18 +112,21 @@ impl OrchestrationStore {
             serde_json::to_string(&policy.approval_senders).unwrap_or_else(|_| "[]".into());
         let tpl_json =
             serde_json::to_string(&policy.allowed_templates).unwrap_or_else(|_| "[]".into());
+        let repos_json =
+            serde_json::to_string(&policy.template_repos).unwrap_or_else(|_| "{}".into());
         self.conn
             .execute(
                 "INSERT INTO p3_im_policies
                  (id, platform, allowed_channels_json, allowed_senders_json, approval_senders_json,
-                  allowed_templates_json, forward_body_and_attachments, enabled, updated_at_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                  allowed_templates_json, template_repos_json, forward_body_and_attachments, enabled, updated_at_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT(id) DO UPDATE SET
                    platform = excluded.platform,
                    allowed_channels_json = excluded.allowed_channels_json,
                    allowed_senders_json = excluded.allowed_senders_json,
                    approval_senders_json = excluded.approval_senders_json,
                    allowed_templates_json = excluded.allowed_templates_json,
+                   template_repos_json = excluded.template_repos_json,
                    forward_body_and_attachments = excluded.forward_body_and_attachments,
                    enabled = excluded.enabled,
                    updated_at_ms = excluded.updated_at_ms",
@@ -131,6 +137,7 @@ impl OrchestrationStore {
                     snd_json,
                     appr_json,
                     tpl_json,
+                    repos_json,
                     i64::from(policy.forward_body_and_attachments),
                     i64::from(policy.enabled),
                     now
@@ -200,11 +207,11 @@ impl OrchestrationStore {
         &self,
         platform: &str,
     ) -> Result<Option<StoredImPolicy>, OrchestrationError> {
-        let row: Option<(String, String, String, String, i64, i64)> = self
+        let row: Option<(String, String, String, String, String, i64, i64)> = self
             .conn
             .query_row(
                 "SELECT allowed_channels_json, allowed_senders_json, approval_senders_json,
-                        allowed_templates_json, forward_body_and_attachments, enabled
+                        allowed_templates_json, template_repos_json, forward_body_and_attachments, enabled
                  FROM p3_im_policies
                  WHERE platform = ?1
                  ORDER BY updated_at_ms DESC LIMIT 1",
@@ -217,34 +224,41 @@ impl OrchestrationStore {
                         r.get(3)?,
                         r.get(4)?,
                         r.get(5)?,
+                        r.get(6)?,
                     ))
                 },
             )
             .optional()
             .map_err(|e| store_err("load p3 im policy", e))?;
-        Ok(row.map(|(ch, snd, appr, tpl, fwd, en)| StoredImPolicy {
-            allowed_channels: serde_json::from_str::<Vec<String>>(&ch)
-                .unwrap_or_default()
-                .into_iter()
-                .collect(),
-            allowed_senders: serde_json::from_str::<Vec<String>>(&snd)
-                .unwrap_or_default()
-                .into_iter()
-                .collect(),
-            approval_senders: serde_json::from_str::<Vec<String>>(&appr)
-                .unwrap_or_default()
-                .into_iter()
-                .collect(),
-            allowed_templates: serde_json::from_str::<Vec<String>>(&tpl)
-                .unwrap_or_default()
-                .into_iter()
-                .collect(),
-            forward_body_and_attachments: fwd != 0,
-            enabled: en != 0,
-        }))
+        Ok(
+            row.map(|(ch, snd, appr, tpl, repos, fwd, en)| StoredImPolicy {
+                allowed_channels: serde_json::from_str::<Vec<String>>(&ch)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect(),
+                allowed_senders: serde_json::from_str::<Vec<String>>(&snd)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect(),
+                approval_senders: serde_json::from_str::<Vec<String>>(&appr)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect(),
+                allowed_templates: serde_json::from_str::<Vec<String>>(&tpl)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect(),
+                template_repos: serde_json::from_str::<HashMap<String, String>>(&repos)
+                    .unwrap_or_default(),
+                forward_body_and_attachments: fwd != 0,
+                enabled: en != 0,
+            }),
+        )
     }
 
     /// Process an inbound IM dispatch or ordinary approval under strict identity isolation & dedupe.
+    /// R4-12: ALWAYS verify current policy, channel, sender, and template whitelists BEFORE
+    /// consulting `p3_im_deliveries` so a revoked policy/sender NEVER receives cached business data!
     pub fn ingest_im_message(
         &mut self,
         host_caller: &AuthenticatedPrincipal,
@@ -275,7 +289,59 @@ impl OrchestrationStore {
             ));
         }
 
-        // Persistent dedupe across restarts (`PRIMARY KEY (platform, channel_id, message_id)`).
+        // R4-12: Policy authorization check FIRST (BEFORE dedupe cache!)
+        let Some(policy) = self.load_im_policy_for_platform(&platform)? else {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.imSourceUnknown",
+            ));
+        };
+        if !policy.enabled || !policy.allowed_channels.contains(channel_id) {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.imChannelDenied",
+            ));
+        }
+        match msg.action_kind.as_str() {
+            "dispatch" => {
+                if !policy.allowed_senders.contains(sender_id) {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::Unauthorized,
+                        false,
+                        "orch.error.imSenderNotAllowedToDispatch",
+                    ));
+                }
+                let tpl = msg.template_id.as_deref().unwrap_or("").trim();
+                if tpl.is_empty() || !policy.allowed_templates.contains(tpl) {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.imTemplateDenied",
+                    ));
+                }
+            }
+            "approve" => {
+                if !policy.approval_senders.contains(sender_id) {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::Unauthorized,
+                        false,
+                        "orch.error.imSenderNotAllowedToApprove",
+                    ));
+                }
+            }
+            _ => {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.imActionUnsupported",
+                ));
+            }
+        }
+
+        // Persistent dedupe across restarts (`PRIMARY KEY (platform, channel_id, message_id)`),
+        // consulted ONLY AFTER current policy & sender authorization succeeded!
         let existing: Option<String> = self
             .conn
             .query_row(
@@ -295,21 +361,6 @@ impl OrchestrationStore {
             return Ok((cached, seq));
         }
 
-        let Some(policy) = self.load_im_policy_for_platform(&platform)? else {
-            return Err(OrchestrationError::new(
-                ErrorCode::Unauthorized,
-                false,
-                "orch.error.imSourceUnknown",
-            ));
-        };
-        if !policy.enabled || !policy.allowed_channels.contains(channel_id) {
-            return Err(OrchestrationError::new(
-                ErrorCode::Unauthorized,
-                false,
-                "orch.error.imChannelDenied",
-            ));
-        }
-
         let im_actor = AuthenticatedPrincipal {
             subject: format!("im:{platform}:{sender_id}"),
             role: PrincipalRole::ImBot,
@@ -324,20 +375,33 @@ impl OrchestrationStore {
 
         let (receipt, seq) = match msg.action_kind.as_str() {
             "dispatch" => {
-                if !policy.allowed_senders.contains(sender_id) {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::Unauthorized,
-                        false,
-                        "orch.error.imSenderNotAllowedToDispatch",
-                    ));
-                }
                 let tpl = msg.template_id.as_deref().unwrap_or("").trim();
-                if tpl.is_empty() || !policy.allowed_templates.contains(tpl) {
+                // R4-12: Require explicit authorized repository binding for template (never fake "im-workspace"!)
+                let Some(bound_repo) = policy
+                    .template_repos
+                    .get(tpl)
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                else {
                     return Err(OrchestrationError::new(
                         ErrorCode::ScopeDenied,
                         false,
-                        "orch.error.imTemplateDenied",
+                        "orch.error.imTemplateRepoUnbound",
                     ));
+                };
+                if let Some(req_proj) = msg
+                    .project_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    if req_proj != bound_repo {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::ScopeDenied,
+                            false,
+                            "orch.error.imTemplateRepoMismatch",
+                        ));
+                    }
                 }
                 let base_summary = msg
                     .summary
@@ -357,12 +421,7 @@ impl OrchestrationStore {
                 } else {
                     format!("[IM:{platform}:{tpl}] {base_summary}")
                 };
-                let project = msg
-                    .project_id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("im-workspace");
+                let project = bound_repo;
                 let base_ref = msg
                     .base_ref
                     .as_deref()
