@@ -1,4 +1,5 @@
 //! Transfer delivery and acknowledgment for the caller's authenticated shell.
+use super::handoff_observation::{self, Fact, Intake};
 use super::{AppHandle, AppState, BrowserError, Manager, WebviewWindow, trusted_shell};
 
 #[tauri::command]
@@ -43,7 +44,23 @@ pub async fn browser_transfer_ack(
         .browser
         .peek_for(&label)
         .is_some_and(|service| {
-            service.acknowledge_transfer(&label, &transfer_id, &lease_id, epoch, drafts)
+            let with_drafts = !drafts.is_empty();
+            let accepted =
+                service.acknowledge_transfer(&label, &transfer_id, &lease_id, epoch, drafts);
+            if cfg!(target_os = "windows")
+                && !service.paths.private_browser()
+                && !service.paths.remote_browser()
+            {
+                handoff_observation::record(
+                    app.config().identifier == crate::QA_APP_ID,
+                    &label,
+                    Fact::Ack {
+                        with_drafts,
+                        accepted,
+                    },
+                );
+            }
+            accepted
         }))
 }
 
@@ -61,5 +78,19 @@ pub async fn browser_transfer_take(
         .core
         .browser
         .peek_for(&label)
-        .and_then(|service| service.take_transfer_drafts(&label, &lease_id, epoch, &transfer_id)))
+        .and_then(|service| {
+            let original = service.take_transfer_drafts(&label, &lease_id, epoch, &transfer_id);
+            if cfg!(target_os = "windows")
+                && !service.paths.private_browser()
+                && !service.paths.remote_browser()
+            {
+                let kind = Intake::from_take(original.as_ref().map(|drafts| !drafts.is_empty()));
+                handoff_observation::record(
+                    app.config().identifier == crate::QA_APP_ID,
+                    &label,
+                    Fact::Take(kind),
+                );
+            }
+            original
+        }))
 }

@@ -56,6 +56,7 @@ fn with_db<T>(
     f(&db)
 }
 
+mod handoff_observation;
 mod identity_ipc;
 mod module_approval;
 mod privacy_ipc;
