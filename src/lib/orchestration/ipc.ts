@@ -2,6 +2,7 @@
  * Typed desktop IPC client for `taomni.orchestration.contract.v1` (§3.2, §9.1).
  */
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "../../stores/appStore";
 
 export const ORCHESTRATION_PROTOCOL_V1 = "taomni.orchestration.contract.v1" as const;
@@ -61,7 +62,16 @@ export interface OrchestrationTask {
   /** Optional UI projection metadata */
   uiKind?: "approve" | "ask" | "handoff" | "unknown" | "work" | "done" | "dependency";
   summary?: string;
-  review?: { id: string; path: string; lines: { line: number; kind: "add" | "del" | "ctx"; text: string }[] };
+  review?: {
+    id: string;
+    path: string;
+    oldPath?: string | null;
+    baseCommit?: string | null;
+    baseBlob?: string | null;
+    reviewedBlob?: string | null;
+    viewed?: boolean;
+    lines: { line: number; baseLine?: number | null; kind: "add" | "del" | "ctx"; text: string }[];
+  };
   /** Disjoint normalized channels. Only single-day usage may carry observedAtMs. */
   usage?: { input: number; cached: number; cacheWrite: number; output: number; nanoUsd?: string; observedAtMs?: number };
   operationId?: string | null;
@@ -146,8 +156,67 @@ export async function orchestrationSubscribe(): Promise<OrchestrationSubscriptio
   return invoke<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
 }
 
+export interface UsageDailyBucket {
+  date: string;
+  nonCachedInput: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  reasoning: number;
+  totalTokens: number;
+  estimatedNanoUsd: string;
+}
+
+export interface UsageModelBreakdown {
+  model: string;
+  records: number;
+  totalTokens: number;
+  estimatedNanoUsd: string;
+  estimatedDisplayUsd: string;
+  pricingGaps: number;
+}
+
+export interface UsageSummaryReport {
+  timezoneOffsetMinutes: number;
+  pricingVersion: string;
+  pricingStale: boolean;
+  totalNonCachedInput: number;
+  totalCacheRead: number;
+  totalCacheWrite: number;
+  totalOutput: number;
+  totalReasoning: number;
+  totalTokens: number;
+  knownEstimatedNanoUsd: string;
+  knownEstimatedDisplayUsd: string;
+  knownReportedNanoUsd: string;
+  knownReportedDisplayUsd: string;
+  pricingGapCount: number;
+  ambiguousCount: number;
+  advisorRecordCount: number;
+  dailyBuckets: UsageDailyBucket[];
+  byModel: UsageModelBreakdown[];
+  bySource: { source: string; records: number; totalTokens: number }[];
+}
+
 export async function orchestrationUnsubscribe(subscriptionId: string): Promise<boolean> {
   return invoke<boolean>("orchestration_unsubscribe", { subscriptionId });
+}
+
+export async function orchestrationListenEvents(
+  onEvent: (payload: { generation?: string; seq?: string; resync?: boolean }) => void,
+): Promise<() => void> {
+  try {
+    const unlisten = await listen<unknown>("orchestration:event", (ev) => {
+      if (typeof ev.payload === "string") {
+        onEvent({ seq: ev.payload });
+      } else if (ev.payload && typeof ev.payload === "object") {
+        onEvent(ev.payload as { generation?: string; seq?: string; resync?: boolean });
+      }
+    });
+    return unlisten;
+  } catch {
+    return () => {};
+  }
 }
 
 export interface OpenFleetFeedOptions {

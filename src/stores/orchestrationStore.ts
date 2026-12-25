@@ -11,10 +11,12 @@ import {
   type OrchestrationQuestion,
   type OrchestrationRun,
   type OrchestrationTask,
+  type UsageSummaryReport,
 } from "../lib/orchestration/ipc";
 
 export type FeedFilter = "all" | "action" | "running" | "blocked" | "done";
 export type FleetPage = "feed" | "usage";
+export type UsageRange = "7d" | "30d" | "92d" | "all";
 
 export interface DiffAnnotation {
   id: string;
@@ -25,6 +27,9 @@ export interface DiffAnnotation {
   endLine: number;
   body: string;
   status: "draft" | "sent" | "outdated" | "resolved";
+  baseBlob?: string;
+  reviewedBlob?: string;
+  originalSnippet?: string | null;
 }
 
 export interface OrchestrationUiState {
@@ -54,9 +59,14 @@ export interface OrchestrationUiState {
   annotations: DiffAnnotation[];
   handoffConfirmedIds: string[];
   reconciledTaskIds: string[];
+  usageSummary: UsageSummaryReport | null;
+  usageRange: UsageRange;
+  usageSource: string;
+  usageLoading: boolean;
 
   init: () => Promise<void>;
   refresh: () => Promise<void>;
+  syncEventsSince: () => Promise<void>;
   dispose: () => Promise<void>;
   selectTask: (taskId: string | null) => void;
   setFilter: (filter: FeedFilter) => void;
@@ -71,6 +81,7 @@ export interface OrchestrationUiState {
     leadAgent: string;
   }) => Promise<boolean>;
   decideApproval: (approval: OrchestrationApproval, decision: "allow" | "deny") => Promise<boolean>;
+  transferApprovalOwner: (approvalId: string) => Promise<boolean>;
   answerQuestion: (question: OrchestrationQuestion, body: string) => Promise<boolean>;
   confirmHandoff: (taskId: string) => void;
   reconcileUnknownEffect: (taskId: string, confirmed: boolean) => Promise<void>;
@@ -81,6 +92,10 @@ export interface OrchestrationUiState {
   sendDraftAnnotations: (taskId: string) => void;
   resolveAnnotation: (annotationId: string) => void;
   discardAnnotation: (annotationId: string) => void;
+  markReviewViewed: (snapshotId: string, reviewedBlob: string) => Promise<boolean>;
+  fetchUsageSummary: (range?: UsageRange, source?: string) => Promise<UsageSummaryReport | null>;
+  scanUsageDirectory: (directory: string, provider?: string) => Promise<{ filesScanned: number; recordsImported: number } | null>;
+  refreshUsagePricing: (opts?: { directMode?: boolean }) => Promise<boolean>;
 }
 
 let refreshVersion = 0;
@@ -128,6 +143,10 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   annotations: [],
   handoffConfirmedIds: [],
   reconciledTaskIds: [],
+  usageSummary: null,
+  usageRange: "7d",
+  usageSource: "all",
+  usageLoading: false,
 
   init: () => get().refresh(),
 
@@ -146,6 +165,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (changed) set({
         annotations: [], drafts: {}, handoffConfirmedIds: [], reconciledTaskIds: [], compactDetail: false,
         selectedTaskId: null, newRunOpen: false, settingsOpen: false, searchQuery: "", page: "feed", filter: "all",
+        usageSummary: null,
       });
       if (previous.subscriptionId !== snap.subscriptionId) void release(previous.subscriptionId);
       const prevSelected = get().selectedTaskId;
@@ -183,6 +203,25 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         connected: false,
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+  },
+
+  syncEventsSince: async () => {
+    const state = get();
+    if (!state.connected || !state.generation || state.loading) return;
+    const resp = await orchestrationRequest<{ events?: { seq: string }[] }>("events.since", {
+      generation: state.generation,
+      afterSeq: state.watermarkSeq,
+    });
+    if (resp.ok) {
+      if ((resp.result?.events?.length ?? 0) > 0) {
+        await get().refresh();
+      }
+      return;
+    }
+    const code = resp.error?.code;
+    if (code === "RESYNC_REQUIRED" || code === "PROFILE_CHANGED") {
+      await get().refresh();
     }
   },
 
@@ -283,6 +322,21 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return true;
   },
 
+  transferApprovalOwner: async (approvalId) => {
+    const state = get();
+    if (!state.connected) return false;
+    const resp = await orchestrationRequest("approval.transfer", {
+      approvalId,
+      newOwnerLabel: state.windowLabel,
+    });
+    if (!resp.ok) {
+      set({ error: resp.error?.messageKey ?? "Transfer ownership failed" });
+      return false;
+    }
+    await get().refresh();
+    return true;
+  },
+
   answerQuestion: async (question, body) => {
     const trimmed = body.trim();
     if (!trimmed) return false;
@@ -302,7 +356,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
 
   confirmHandoff: async (taskId) => {
     const generation = get().generation;
-    const response = await orchestrationRequest("handoff.deliver", { taskId });
+    const response = await orchestrationRequest("handoff.confirm", { taskId });
     if (generation !== get().generation) return;
     if (!response.ok) return set({ error: response.error?.messageKey });
     set((state) => ({ handoffConfirmedIds: [...state.handoffConfirmedIds, taskId] }));
@@ -401,5 +455,75 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         a.id === annotationId ? { ...a, status: "resolved" } : a,
       ),
     }));
+  },
+
+  markReviewViewed: async (snapshotId, reviewedBlob) => {
+    const state = get();
+    if (!state.connected) return false;
+    const resp = await orchestrationRequest("review.viewed", { snapshotId, reviewedBlob });
+    if (!resp.ok) {
+      set({ error: resp.error?.messageKey ?? "Mark viewed failed" });
+      return false;
+    }
+    set((s) => ({
+      tasks: s.tasks.map((t) =>
+        t.review?.id === snapshotId ? { ...t, review: { ...t.review, viewed: true } } : t,
+      ),
+    }));
+    if (state.capabilities.includes("diff-review")) await get().refresh();
+    return true;
+  },
+
+  fetchUsageSummary: async (range, source) => {
+    const state = get();
+    const nextRange = range ?? state.usageRange;
+    const nextSource = source ?? state.usageSource;
+    set({ usageRange: nextRange, usageSource: nextSource, usageLoading: true });
+    const now = Date.now();
+    const days = nextRange === "7d" ? 7 : nextRange === "30d" ? 30 : nextRange === "92d" ? 92 : null;
+    const params: Record<string, unknown> = {
+      timezoneOffsetMinutes: -new Date().getTimezoneOffset(),
+    };
+    if (days !== null) params.fromMs = now - days * 86_400_000;
+    if (nextSource !== "all") params.source = nextSource;
+    const resp = await orchestrationRequest<UsageSummaryReport>("usage.summary", params);
+    if (state.generation !== get().generation) return null;
+    if (!resp.ok || !resp.result) {
+      set({ usageLoading: false });
+      return null;
+    }
+    set({ usageSummary: resp.result, usageLoading: false });
+    return resp.result;
+  },
+
+  scanUsageDirectory: async (directory, provider = "auto") => {
+    const trimmed = directory.trim();
+    if (!trimmed || !get().connected) return null;
+    const resp = await orchestrationRequest<{ filesScanned?: number; recordsImported?: number }>("usage.scan", {
+      directory: trimmed,
+      provider,
+    });
+    if (!resp.ok || !resp.result) {
+      set({ error: resp.error?.messageKey ?? "Usage scan failed" });
+      return null;
+    }
+    await get().fetchUsageSummary();
+    return {
+      filesScanned: Number(resp.result.filesScanned ?? 0),
+      recordsImported: Number(resp.result.recordsImported ?? 0),
+    };
+  },
+
+  refreshUsagePricing: async (opts) => {
+    if (!get().connected) return false;
+    const resp = await orchestrationRequest("usage.pricing_refresh", {
+      directMode: Boolean(opts?.directMode),
+    });
+    if (!resp.ok) {
+      set({ error: resp.error?.messageKey ?? "Pricing refresh failed" });
+      return false;
+    }
+    await get().fetchUsageSummary();
+    return true;
   },
 }));

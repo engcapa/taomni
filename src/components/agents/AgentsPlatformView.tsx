@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Bot, Coins, ListChecks, Plus, Radio, RefreshCw, Settings } from "lucide-react";
 import { useT } from "../../lib/i18n";
+import { orchestrationListenEvents } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
@@ -20,6 +21,21 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
 
   useEffect(() => {
     void useOrchestrationStore.getState().init();
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void orchestrationListenEvents((payload) => {
+      if (disposed) return;
+      const state = useOrchestrationStore.getState();
+      if (state.loading) return;
+      if (payload.resync || (payload.generation && state.generation && payload.generation !== state.generation)) {
+        void state.refresh();
+      } else if (state.capabilities.includes("run.plan")) {
+        void state.syncEventsSince();
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
     const onSelectEvent = (evt: Event) => {
       const detail = (evt as CustomEvent<{ taskId?: string; runId?: string }>).detail;
       const current = useOrchestrationStore.getState();
@@ -32,10 +48,12 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
     };
     const poll = window.setInterval(() => {
       const state = useOrchestrationStore.getState();
-      if (state.capabilities.includes("run.plan") && !state.loading && !state.error && !document.hidden) void state.refresh();
+      if (state.capabilities.includes("run.plan") && !state.loading && !state.error && !document.hidden) void state.syncEventsSince();
     }, 4000);
     window.addEventListener("taomni:fleet-feed-select", onSelectEvent);
     return () => {
+      disposed = true;
+      unlisten?.();
       window.clearInterval(poll);
       void useOrchestrationStore.getState().dispose();
       window.removeEventListener("taomni:fleet-feed-select", onSelectEvent);

@@ -78,6 +78,50 @@ pub(super) fn dispatch_command(
                 store.review_command(&req.command, &req.params, &principal.subject, now)?;
             (seq, json!({"taskId":task_id}), None, task_id)
         }
+        "review.diff" => {
+            let task_id = req_str(&req.params, "taskId")?;
+            let worktree_path = req_str(&req.params, "worktreePath")?;
+            let base_commit = req_str(&req.params, "baseCommit")?;
+            let file_path = req_str(&req.params, "filePath")?;
+            let old_path = req.params.get("oldPath").and_then(Value::as_str);
+            let remap_from = req
+                .params
+                .get("remapFromSnapshotId")
+                .and_then(Value::as_str);
+            let snap = super::diff_review::capture_git_diff_snapshot(
+                store,
+                &task_id,
+                std::path::Path::new(&worktree_path),
+                &base_commit,
+                &file_path,
+                old_path,
+                now,
+            )?;
+            let remap = if let Some(prev) = remap_from {
+                Some(store.remap_reviews_to_snapshot(&task_id, prev, &snap.snapshot_id, now)?)
+            } else {
+                None
+            };
+            let seq = store.watermark_seq().unwrap_or(0);
+            (
+                seq,
+                json!({ "snapshot": snap, "remap": remap }),
+                None,
+                task_id,
+            )
+        }
+        "review.viewed" => {
+            let snapshot_id = req_str(&req.params, "snapshotId")?;
+            let reviewed_blob = req_str(&req.params, "reviewedBlob")?;
+            let ok = store.mark_snapshot_viewed(&snapshot_id, &reviewed_blob, now)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            (
+                seq,
+                json!({ "snapshotId": snapshot_id, "viewed": ok }),
+                None,
+                snapshot_id,
+            )
+        }
         "run.create" => {
             if !matches!(
                 principal.role,

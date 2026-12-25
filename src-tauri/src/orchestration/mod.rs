@@ -1,5 +1,6 @@
 //! Taomni Agent Orchestration Platform core runtime.
 
+pub mod acp_actor;
 pub mod actor_io;
 pub mod adapters;
 mod admission;
@@ -7,10 +8,13 @@ pub mod approval;
 pub mod automation;
 pub mod cc_actor;
 mod cc_frame;
+pub mod cli_install;
 #[cfg(all(test, target_os = "linux"))]
 mod cli_test;
+pub mod codex_actor;
 pub mod contract;
 pub mod controlled_exec;
+pub mod diff_review;
 pub mod dispatch;
 mod dispatch_cmd;
 pub mod domain_gates;

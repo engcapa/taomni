@@ -207,6 +207,8 @@ impl OrchestrationStore {
             capabilities: vec![
                 "run.plan".into(),
                 "plan-review".into(),
+                "diff-review".into(),
+                "usage-ledger".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
             ],

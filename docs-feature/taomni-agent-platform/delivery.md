@@ -36,12 +36,12 @@
 
 ### 0.2 P0b
 
-- [ ] **TASK-09b、TASK-10 · 部分**。在帧分类和协商函数之上接通 Codex app-server 双向 RPC 与至少一个明确版本的 ACP v1。分别验证两回合、原请求 ID、拒写、取消、恢复失败。ACP v2 单列，不能用 v1 的 idle 判定。
-- [ ] **TASK-12 · 部分**。保留 DEC-05 和五个入口，接真实事件、权限上限、排队及执行回执。验证分离、并回、旧预览、失联重连、系统 IME、键盘和焦点。保留 1280×800 右栏，≤1150 收起，≤700 单页且不丢草稿。
-- [ ] **TASK-13 · 部分**。从计划批注扩展到真正的代码 Diff。绑定双侧 blob、路径、范围和快照，批次幂等、送达与已读分开。实测两轮修订、重命名、重复行和锚点失效，已结算目标走后续任务。
-- [ ] **TASK-14b · 部分**。接入 CC/Codex 的实际用量，支持区间、时区、来源、已知部分、缺价、过期和迟到修正。对账到请求，防止按消息与会话重复累加。
-- [ ] **TASK-15 · 待接入**。独立 CLI 随三端应用交付。验证安装、绝对路径、可选 shim、升级、回滚、签名及卸载不误删用户 PATH。
-- [ ] **P0 集成 · TASK-25、TASK-26**。从真实入口由 lead 拆三任务，跑通提问、批准、拒绝、两轮代码修订、断线恢复和用量对账。覆盖 AC-01–10 及 AC-17 的本期部分，按 §0.5 记录缺口。
+- [ ] **TASK-09b、TASK-10 · 本地双向 actor、实机 `codex 0.180.0` 握手与多驱动监督者已完成，待真实已登录双回合出码与托管原生取证**。新增无窗口 `CodexActor`（`src-tauri/src/orchestration/{codex_actor,codex_actor_tests}.rs`：三路 JSON-RPC 分流、严格保留数字/字符串请求 ID、显式 `thread/resume` 缺失返回 `ContextMissing` 不静默换线程、两回合允许/拒绝写盘与实机 `codex 0.180.0` `app-server --stdio` 握手退出实测通过）与 `AcpActor`（`src-tauri/src/orchestration/acp_actor.rs`：ACP v1/v2 显式协商拒绝 v2 冒充 v1、`resident_only` 不静默 `session/new`、禁止自动选 `allow_always`、两回合允许/拒绝实测通过），并在 `supervisor.rs` 接入多驱动启动与实时用量写入 SQLite `usage_records`。缺口：真实云端账号双回合出码与托管三端原生 `TC-ORCH-005` 回执。
+- [ ] **TASK-12 · 本地事件订阅、审批归属转移、真实 Diff 与用量面板联调已完成，待跨端分离窗口原生矩阵取证**。`commands/orchestration.rs` 接入每订阅事件转发推送 `orchestration:event`，`src/lib/orchestration/ipc.ts` + `src/stores/orchestrationStore.ts` 接入实时事件监听与 `events.since` 增量追平（自动处理 `RESYNC_REQUIRED`/`PROFILE_CHANGED`），补齐 `approval.transfer` 跨窗口归属转移按钮（`FleetApproval.tsx`）、提取 `FleetDiffReview.tsx` 并对齐 `handoff.confirm` 契约，完整保留 DEC-05 断点布局与五个入口。前端 `src/components/agents/__tests__/` 45/45 全部通过。缺口：Windows/macOS 托管原生分离/并回/系统 IME 矩阵证据。
+- [ ] **TASK-13 · 本地真实 Git Diff 快照、双侧 blob 锚点、重命名/重复行重锚、已读分离与已完结修订任务已完成，待真实桌面双版本截图与托管原生取证**。新增 `src-tauri/src/orchestration/diff_review.rs`，接入 `review.diff` 与 `review.viewed` 命令并在 `plans.rs` 投影真实 `review_snapshots`（含 `baseBlob`/`reviewedBlob`/`oldPath`/`viewed` 与过时标注原代码片段 `originalSnippet`），已完结目标 `review.send` 自动创建关联后续修订任务；`FleetDiffReview.tsx` 展示重命名标识、绑定 blob 的已读切换与过时快照原代码对照，Rust 真实 Git 仓库两轮修订/重命名/重复行/已完结修订测试与前端单测均通过。
+- [ ] **TASK-14b · 本地真实 SQLite `usage.summary`/`usage.scan`/`usage.pricing_refresh` 前端对账与过滤已完成，待实机双源登录账单对账取证**。`FleetUsageView.tsx` 保留同步任务级指标兼容并在 `usage-ledger` 能力下查询真实 Rust 规范账本，支持 `7d`/`30d`/`92d`/`all` 区间、来源筛选、时区与价格表版本展示、已知估算与供应商上报费用分列、缺价/Advisor 计数及价格表过期重试刷新；`FleetSettingsModal.tsx` 补齐显式授权目录扫描与代理/直连路由选择。
+- [ ] **TASK-15 · 本地受管绝对路径发现、归属校验 shim 与打包暂存脚本已完成，待三端安装/升级/回滚/签名打包实测**。新增 `src-tauri/src/orchestration/cli_install.rs`（严格相对 `current_exe()` 解析随包 `taomni-cli`、拒绝临时 AppImage `/tmp/.mount_*` 挂载做持久 shim、使用 `# taomni-managed-cli-shim` 归属标记确保升级安全且卸载不删用户自有同名二进制）并接入 `supervisor.rs`；新增 `scripts/stage-taomni-cli.sh` 暂存目标三元组二进制。缺口：三端正式安装包构建、签名校验、安装/升级/回滚/卸载流水线实测。
+- [ ] **P0 集成 · TASK-25、TASK-26**。本机 Rust 编排 73/73 + CLI 5/5 + 前端 Agent 45/45 + `pnpm check:refactor` + `pnpm build` 已绿；待补齐本机浏览器与隔离 Xvfb 原生 QA 实跑及跨平台托管验收。
 
 ### 0.3 P1
 

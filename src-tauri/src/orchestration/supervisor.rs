@@ -5,20 +5,24 @@
 //! provider actor (`CcActor`) -> native permission -> Approval ticket -> decision replay ->
 //! `on_provider_idle` / `worker.done` -> stop with exit proof -> `confirm_stop` -> dep promotion -> `Run.settled`.
 
-use super::actor_io::{PermissionDecision, PermissionKey, ProcessExitProof};
-use super::adapters::AdapterEvent;
+use super::acp_actor::{AcpActor, AcpLaunchPlan};
+use super::actor_io::{PendingPermission, PermissionDecision, PermissionKey, ProcessExitProof};
+use super::adapters::{AcpProtocolVersion, AdapterEvent, AdapterEventEnvelope};
 use super::approval::OperationPlan;
 use super::cc_actor::{CcActor, CcLaunchPlan};
+use super::cli_install::resolve_managed_cli_binary;
+use super::codex_actor::{CodexActor, CodexLaunchPlan};
 use super::contract::{ErrorCode, OrchestrationError, PrincipalRole};
 use super::scheduler::ClaimedDispatch;
 use super::service::OrchestrationService;
 use super::store::now_ms;
+use super::usage_ledger::CanonicalUsageInput;
 use super::worktree_mgr::{ProvisionedWorktree, WorktreeManager};
 use serde_json::json;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, broadcast};
 
 #[derive(Debug, Clone)]
 pub struct SupervisorConfig {
@@ -29,19 +33,73 @@ pub struct SupervisorConfig {
     pub proxy_url: Option<String>,
 }
 
+#[derive(Clone)]
+enum WorkerActor {
+    Claude(Arc<CcActor>),
+    Codex(Arc<CodexActor>),
+    Acp(Arc<AcpActor>),
+}
+
+impl WorkerActor {
+    fn pending_permissions(&self) -> Vec<PendingPermission> {
+        match self {
+            Self::Claude(a) => a.pending_permissions(),
+            Self::Codex(a) => a.pending_permissions(),
+            Self::Acp(a) => a.pending_permissions(),
+        }
+    }
+
+    fn subscribe(&self) -> broadcast::Receiver<AdapterEventEnvelope> {
+        match self {
+            Self::Claude(a) => a.subscribe(),
+            Self::Codex(a) => a.subscribe(),
+            Self::Acp(a) => a.subscribe(),
+        }
+    }
+
+    async fn answer_permission(
+        &self,
+        key: &PermissionKey,
+        decision: PermissionDecision,
+    ) -> Result<(), OrchestrationError> {
+        match self {
+            Self::Claude(a) => a.answer_permission(key, decision).await,
+            Self::Codex(a) => a.answer_permission(key, decision).await,
+            Self::Acp(a) => {
+                let opt = match decision {
+                    PermissionDecision::AllowOnce { .. } => "allow_once",
+                    PermissionDecision::DenyOnce { .. } => "reject_once",
+                };
+                a.answer_permission(key, opt, false).await
+            }
+        }
+    }
+
+    async fn stop(&self) -> ProcessExitProof {
+        match self {
+            Self::Claude(a) => a.stop().await,
+            Self::Codex(a) => a.stop().await,
+            Self::Acp(a) => a.stop().await,
+        }
+    }
+}
+
 struct ActiveWorker {
     claim: ClaimedDispatch,
-    actor: Arc<CcActor>,
+    agent_id: String,
+    actor: WorkerActor,
     worktree: Option<ProvisionedWorktree>,
     lease_file: Option<PathBuf>,
     approval_keys: HashMap<String, PermissionKey>,
 }
 
-/// Manages active provider actors, scoped leases, worktrees, and continuous scheduling ticks.
+/// Manages active provider actors (Claude Code, Codex, ACP), scoped leases, worktrees, and scheduling ticks.
 pub struct OrchestrationSupervisor {
     service: Arc<OrchestrationService>,
     worktrees: Arc<WorktreeManager>,
     config: SupervisorConfig,
+    codex_binary: Option<String>,
+    acp_binary: Option<String>,
     workers: Mutex<HashMap<String, ActiveWorker>>,
 }
 
@@ -51,8 +109,20 @@ impl OrchestrationSupervisor {
             service,
             worktrees: Arc::new(WorktreeManager::default()),
             config,
+            codex_binary: None,
+            acp_binary: None,
             workers: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn with_provider_binaries(
+        mut self,
+        codex_binary: Option<String>,
+        acp_binary: Option<String>,
+    ) -> Self {
+        self.codex_binary = codex_binary;
+        self.acp_binary = acp_binary;
+        self
     }
 
     /// Execute one scheduling step: claim an eligible ready or resumed task, provision its
@@ -182,7 +252,7 @@ impl OrchestrationSupervisor {
                 "TAOMNI_LEASE_FILE".into(),
                 lease_file.to_string_lossy().into_owned(),
             ),
-            ("TAOMNI_AGENT_ID".into(), agent_id),
+            ("TAOMNI_AGENT_ID".into(), agent_id.clone()),
         ];
         if let Some(dir) = self.service.data_dir() {
             extra_env.push((
@@ -190,26 +260,104 @@ impl OrchestrationSupervisor {
                 dir.to_string_lossy().into_owned(),
             ));
         }
-        if let Some(ref cli) = self.config.cli_binary {
+        let resolved_cli = self.config.cli_binary.clone().or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| resolve_managed_cli_binary(&exe).ok())
+                .map(|r| r.path)
+        });
+        if let Some(ref cli) = resolved_cli {
             extra_env.push(("TAOMNI_CLI_BIN".into(), cli.to_string_lossy().into_owned()));
         }
 
-        let actor_res = CcActor::spawn(CcLaunchPlan {
-            binary: self.config.claude_binary.clone(),
-            worktree_cwd: cwd,
-            attempt_epoch: claim.epoch as u64,
-            context_generation: claim.attempt_seq as u64,
-            resume_session_id: None,
-            permission_prompts_host: true,
-            restricted: true,
-            extra_args: vec![],
-            proxy_url: self.config.proxy_url.clone(),
-            extra_env,
-        })
-        .await;
+        let brief = format!("TASK:{}:{}:{}", claim.task_id, claim.dispatch_id, title);
+        let lower_agent = agent_id.to_lowercase();
+        let actor_res: Result<WorkerActor, OrchestrationError> = if lower_agent.contains("codex") {
+            let bin = self
+                .codex_binary
+                .clone()
+                .unwrap_or_else(|| "codex".to_string());
+            let cwd_str = cwd.to_string_lossy().into_owned();
+            match CodexActor::spawn(CodexLaunchPlan {
+                binary: bin,
+                worktree_cwd: cwd,
+                attempt_epoch: claim.epoch as u64,
+                context_generation: claim.attempt_seq as u64,
+                resume_thread_id: None,
+                model: None,
+                approval_policy: "on-request".into(),
+                sandbox: "workspace-write".into(),
+                proxy_url: self.config.proxy_url.clone(),
+                extra_args: vec![],
+                extra_env,
+            })
+            .await
+            {
+                Ok(a) => {
+                    let a = Arc::new(a);
+                    a.start_or_resume_thread(None, &cwd_str, "on-request", "workspace-write")
+                        .await?;
+                    a.start_turn(&brief).await?;
+                    Ok(WorkerActor::Codex(a))
+                }
+                Err(e) => Err(e),
+            }
+        } else if lower_agent.starts_with("acp") || lower_agent.contains("gemini") {
+            let bin = self
+                .acp_binary
+                .clone()
+                .unwrap_or_else(|| "gemini".to_string());
+            let cwd_str = cwd.to_string_lossy().into_owned();
+            match AcpActor::spawn(AcpLaunchPlan {
+                binary: bin,
+                args: vec!["--acp".into()],
+                worktree_cwd: cwd,
+                requested_version: AcpProtocolVersion::V1,
+                attempt_epoch: claim.epoch as u64,
+                context_generation: claim.attempt_seq as u64,
+                proxy_url: self.config.proxy_url.clone(),
+                extra_env,
+            })
+            .await
+            {
+                Ok(a) => {
+                    let a = Arc::new(a);
+                    a.ensure_session(None, &cwd_str).await?;
+                    let a_bg = a.clone();
+                    let brief_bg = brief.clone();
+                    tokio::spawn(async move {
+                        let _ = a_bg.prompt(&brief_bg).await;
+                    });
+                    Ok(WorkerActor::Acp(a))
+                }
+                Err(e) => Err(e),
+            }
+        } else {
+            match CcActor::spawn(CcLaunchPlan {
+                binary: self.config.claude_binary.clone(),
+                worktree_cwd: cwd,
+                attempt_epoch: claim.epoch as u64,
+                context_generation: claim.attempt_seq as u64,
+                resume_session_id: None,
+                permission_prompts_host: true,
+                restricted: true,
+                extra_args: vec![],
+                proxy_url: self.config.proxy_url.clone(),
+                extra_env,
+            })
+            .await
+            {
+                Ok(a) => {
+                    let a = Arc::new(a);
+                    a.submit_prompt(&brief).await?;
+                    Ok(WorkerActor::Claude(a))
+                }
+                Err(e) => Err(e),
+            }
+        };
 
         let actor = match actor_res {
-            Ok(a) => Arc::new(a),
+            Ok(a) => a,
             Err(err) => {
                 self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
                 let _ = std::fs::remove_file(&lease_file);
@@ -226,13 +374,11 @@ impl OrchestrationSupervisor {
                 .map(|_| ())
         })?;
 
-        let brief = format!("TASK:{}:{}:{}", claim.task_id, claim.dispatch_id, title);
-        actor.submit_prompt(&brief).await?;
-
         self.workers.lock().await.insert(
             claim.dispatch_id.clone(),
             ActiveWorker {
                 claim: claim.clone(),
+                agent_id,
                 actor,
                 worktree: provisioned,
                 lease_file: Some(lease_file),
@@ -322,32 +468,67 @@ impl OrchestrationSupervisor {
     }
 
     /// Wait for the active worker's current turn to hit `ForegroundEnded` or `Disconnected`,
-    /// then settle if stopping or release slot via `on_provider_idle`.
+    /// persisting any real-time `UsageObserved` into `usage_records`, then settling or releasing slot.
     pub async fn finish_or_idle_dispatch(
         &self,
         dispatch_id: &str,
     ) -> Result<Option<ProcessExitProof>, OrchestrationError> {
-        let actor = {
+        let (actor, agent_id) = {
             let workers = self.workers.lock().await;
-            workers.get(dispatch_id).map(|w| w.actor.clone())
+            workers
+                .get(dispatch_id)
+                .map(|w| (w.actor.clone(), w.agent_id.clone()))
         }
         .ok_or_else(|| {
             OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.dispatchNotFound")
         })?;
         let mut rx = actor.subscribe();
+        let service = self.service.clone();
+        let disp_owned = dispatch_id.to_string();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(10), async {
             loop {
                 match rx.recv().await {
-                    Ok(env)
-                        if matches!(
-                            env.event,
-                            AdapterEvent::ForegroundEnded { .. }
-                                | AdapterEvent::Disconnected { .. }
-                        ) =>
-                    {
-                        break;
-                    }
-                    Ok(_) => continue,
+                    Ok(env) => match env.event {
+                        AdapterEvent::UsageObserved {
+                            input,
+                            cache_read,
+                            cache_write,
+                            output,
+                        } => {
+                            let rec = CanonicalUsageInput {
+                                record_key: format!(
+                                    "rt:{}:{}:{}",
+                                    disp_owned, env.session_ref, env.source_seq
+                                ),
+                                source_kind: "realtime_provisional".into(),
+                                provider_instance: agent_id.clone(),
+                                account_scope: "default".into(),
+                                model: agent_id.clone(),
+                                session_id: env.session_ref.clone(),
+                                turn_id: env.turn_ref.clone(),
+                                request_id: None,
+                                dispatch_id: Some(disp_owned.clone()),
+                                category: "primary".into(),
+                                non_cached_input: input,
+                                cache_read,
+                                cache_write_5m: cache_write,
+                                cache_write_1h: 0,
+                                output,
+                                reasoning: 0,
+                                usage_quality: "provisional".into(),
+                                reported_cost_nano: None,
+                                observed_at_ms: now_ms(),
+                                correction_reason: None,
+                            };
+                            let _ = service
+                                .commit(|s| s.upsert_canonical_usage(&rec, now_ms()).map(|_| ()));
+                        }
+                        AdapterEvent::ForegroundEnded { .. }
+                        | AdapterEvent::Disconnected { .. } => {
+                            break;
+                        }
+                        _ => {}
+                    },
                     Err(_) => break,
                 }
             }

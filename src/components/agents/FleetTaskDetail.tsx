@@ -1,13 +1,9 @@
 import { useState, type KeyboardEvent } from "react";
 import {
   AlertTriangle,
-  Check,
-  FileDiff,
   GitBranch,
   HelpCircle,
-  MessageSquarePlus,
   RotateCcw,
-  Send,
   Square,
 } from "lucide-react";
 import { useT } from "../../lib/i18n";
@@ -19,6 +15,7 @@ import type {
 import { useOrchestrationStore, type DiffAnnotation } from "../../stores/orchestrationStore";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
 import { FleetApproval, useDeadline } from "./FleetApproval";
+import { FleetDiffReview } from "./FleetDiffReview";
 import { Button } from "../ui/Button";
 
 function submitChord(e: KeyboardEvent<HTMLTextAreaElement>, submit: () => void) {
@@ -70,6 +67,7 @@ export function FleetTaskDetail({
   const generation = useOrchestrationStore((s) => s.generation);
   const connected = useOrchestrationStore((s) => s.connected);
   const discard = useOrchestrationStore((s) => s.discardAnnotation);
+  const markReviewViewed = useOrchestrationStore((s) => s.markReviewViewed);
   const run = useOrchestrationStore((s) => s.runs.find((row) => row.id === task?.runId));
   const questionExpired = useDeadline(question?.deadlineAtMs);
   const canAnswer = question?.status === "open" && !questionExpired &&
@@ -96,8 +94,8 @@ export function FleetTaskDetail({
     );
   }
 
-  const taskAnnotations = annotations.filter((a) => a.taskId === task.id && a.snapshotId === task.review?.id);
-  const draftCount = taskAnnotations.filter((a) => a.status === "draft").length;
+  const allTaskAnnotations = annotations.filter((a) => a.taskId === task.id);
+  const taskAnnotations = allTaskAnnotations.filter((a) => a.snapshotId === task.review?.id);
   const canStop = task.dispatchState !== "stopping" && task.dispatchState !== "fenced" && (task.state === "running" || task.state === "waiting_input");
   const canRetry = !task.retryBlocked && task.failureReason !== "EFFECT_UNKNOWN" && task.uiKind !== "unknown" &&
     (task.state === "failed" || task.state === "circuit_broken" || task.state === "cancelled");
@@ -318,136 +316,27 @@ export function FleetTaskDetail({
       )}
 
       </div>
-      {task.review && <section
-        data-testid="fleet-diff-review"
-        className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] overflow-hidden"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-[var(--taomni-card-border)] px-3 py-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--taomni-text)]">
-            <FileDiff className="size-3.5" />
-            {task.review.path === "plan.json" ? t("orchestration.planReview") : t("orchestration.diffReviewTitle")} · {task.review.path}
-          </span>
-          <span className="text-ui-small text-[var(--taomni-text-muted)]">{t("orchestration.diffSelectLinesHint")}</span>
-        </div>
-        <div className="overflow-x-auto font-mono text-ui-small leading-5 bg-[var(--taomni-bg)]">
-          {task.review.lines.map((row) => {
-            const inSel = row.line >= rangeMin && row.line <= rangeMax;
-            const rowTone =
-              row.kind === "add"
-                ? "bg-[var(--taomni-success-bg)]"
-                : row.kind === "del"
-                  ? "bg-[var(--taomni-danger-bg)]"
-                  : "";
-            return (
-              <div
-                key={row.line}
-                className={`flex items-center px-2 ${rowTone} ${inSel ? "ring-1 ring-inset ring-[var(--taomni-accent)]" : ""}`}
-              >
-                <button
-                  type="button"
-                  data-testid={`fleet-diff-line-${row.line}`}
-                  aria-pressed={inSel}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !event.shiftKey) return;
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      handleSelectLine(row.line, true);
-                    }
-                  }}
-                  onClick={(e) => handleSelectLine(row.line, e.shiftKey)}
-                  className="w-10 shrink-0 select-none text-right pr-3 text-[var(--taomni-text-muted)] hover:text-[var(--taomni-text)]"
-                >
-                  {row.line}
-                </button>
-                <span className="w-4 shrink-0 text-[var(--taomni-text-muted)]">
-                  {row.kind === "add" ? "+" : row.kind === "del" ? "-" : " "}
-                </span>
-                <span className="whitespace-pre text-[var(--taomni-text)]">{row.text}</span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="border-t border-[var(--taomni-card-border)] p-3 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-ui-small text-[var(--taomni-text-muted)]">
-              L{rangeMin}–L{rangeMax}
-            </span>
-            <textarea
-              rows={2}
-              onKeyDown={(event) => submitChord(event, handleAddNote)}
-              aria-label={t("orchestration.diffCommentPlaceholder")}
-              data-testid="fleet-diff-note-input"
-              value={noteText}
-              onChange={(e) => setNoteText(e.target.value)}
-              placeholder={t("orchestration.diffCommentPlaceholder")}
-              className="flex-1 rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1 text-xs text-[var(--taomni-text)] focus:outline-none"
-            />
-            <Button
-              data-testid="fleet-diff-add-note"
-              busy={busyAction === "note"}
-              disabled={!noteText.trim()}
-              onClick={handleAddNote}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs"
-            >
-              <MessageSquarePlus className="size-3.5" />
-              {t("orchestration.diffAddAnnotation")}
-            </Button>
-            {draftCount > 0 && (
-              <Button
-                variant="primary"
-                data-testid="fleet-diff-send-batch"
-                onClick={() => onSendAnnotations(task.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs"
-              >
-                <Send className="size-3.5" />
-                {t("orchestration.diffSendBatch", { count: draftCount })}
-              </Button>
-            )}
-          </div>
-
-          {taskAnnotations.length > 0 && (
-            <div className="space-y-1.5 pt-1">
-              {taskAnnotations.map((ann) => (
-                <div
-                  key={ann.id}
-                  data-testid={`fleet-diff-annotation-${ann.status}`}
-                  className="flex items-center justify-between gap-2 rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2.5 py-1.5 text-xs"
-                >
-                  <div className="min-w-0">
-                    <span className="font-mono text-ui-small text-[var(--taomni-text-muted)] mr-2">
-                      L{ann.startLine}–L{ann.endLine}
-                    </span>
-                    <span className="text-[var(--taomni-text)]">{ann.body}</span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-ui-small text-[var(--taomni-text-muted)]">
-                      {ann.status === "draft"
-                        ? t("orchestration.diffDraft")
-                        : ann.status === "sent"
-                          ? t(task.review?.path === "plan.json" ? "orchestration.draftQueued" : "orchestration.diffSent")
-                          : ann.status === "outdated"
-                            ? t("orchestration.diffOutdated")
-                            : t("orchestration.diffResolved")}
-                    </span>
-                    {ann.status === "draft" ? (
-                      <Button data-testid="fleet-diff-discard" onClick={() => discard(ann.id)}>{t("orchestration.discard")}</Button>
-                    ) : ann.status !== "resolved" && (
-                      <Button
-                        data-testid="fleet-diff-resolve-note"
-                        onClick={() => onResolveAnnotation(ann.id)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-ui-small"
-                      >
-                        <Check className="size-3" />
-                        {t("orchestration.diffResolve")}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>}
+      {task.review && (
+        <FleetDiffReview
+          task={task}
+          review={task.review}
+          annotations={taskAnnotations}
+          allTaskAnnotations={allTaskAnnotations}
+          rangeMin={rangeMin}
+          rangeMax={rangeMax}
+          noteText={noteText}
+          busyAction={busyAction}
+          connected={connected}
+          onSelectLine={handleSelectLine}
+          onNoteChange={setNoteText}
+          onSubmitChord={submitChord}
+          onAddNote={handleAddNote}
+          onSendBatch={() => onSendAnnotations(task.id)}
+          onDiscard={discard}
+          onResolve={onResolveAnnotation}
+          onMarkViewed={(sid, blob) => void markReviewViewed(sid, blob)}
+        />
+      )}
       </fieldset>
     </div>
   );

@@ -32,11 +32,50 @@ pub async fn orchestration_subscribe(
     window: WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<SubscriptionSnapshot, String> {
-    state
+    let snapshot = state
         .core
         .orchestration
         .subscribe(window.label())
-        .map_err(|e| serde_json::to_string(&e).unwrap_or(e.message_key))
+        .map_err(|e| serde_json::to_string(&e).unwrap_or(e.message_key))?;
+    let service = state.core.orchestration.service().clone();
+    let sub_id = snapshot.subscription_id.clone();
+    let expected_gen = snapshot.generation.clone();
+    let mut rx = service.event_receiver();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(event) => {
+                    if !service.has_subscription(&sub_id) {
+                        break;
+                    }
+                    if event.generation == expected_gen {
+                        let _ = window.emit(
+                            "orchestration:event",
+                            serde_json::json!({
+                                "generation": event.generation,
+                                "seq": event.seq,
+                                "eventType": event.event_type
+                            }),
+                        );
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    if !service.has_subscription(&sub_id) {
+                        break;
+                    }
+                    let _ = window.emit(
+                        "orchestration:event",
+                        serde_json::json!({
+                            "generation": expected_gen,
+                            "resync": true
+                        }),
+                    );
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    });
+    Ok(snapshot)
 }
 
 #[tauri::command]

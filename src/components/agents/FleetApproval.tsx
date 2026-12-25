@@ -24,7 +24,10 @@ export function FleetApproval({ approval, branch, busy, decide }: {
   decide: (decision: "allow" | "deny") => Promise<void>;
 }) {
   const t = useT();
-  const owner = useOrchestrationStore((s) => s.windowLabel) === approval.ownerLabel;
+  const windowLabel = useOrchestrationStore((s) => s.windowLabel);
+  const connected = useOrchestrationStore((s) => s.connected);
+  const transferOwner = useOrchestrationStore((s) => s.transferApprovalOwner);
+  const owner = windowLabel === approval.ownerLabel;
   const elapsed = useDeadline(approval.expiresAtMs);
   const open = approval.state === "open";
   const expired = approval.state === "expired" || (open && elapsed);
@@ -63,7 +66,19 @@ export function FleetApproval({ approval, branch, busy, decide }: {
           {approval.expiresAtMs != null && <time>{t("orchestration.expires")} {new Date(approval.expiresAtMs).toLocaleString()}</time>}
         </div>
         {expired ? <p role="status">{t("orchestration.expired")}</p> : open ? <>
-          {!owner && <p role="status">{t("orchestration.ownerOnly", { label: approval.ownerLabel })}</p>}
+          {!owner && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="status">{t("orchestration.ownerOnly", { label: approval.ownerLabel })}</p>
+              <Button
+                data-testid="fleet-approval-transfer"
+                disabled={!connected || busy !== null}
+                onClick={() => void transferOwner(approval.id)}
+                className="px-2 py-0.5 text-ui-small"
+              >
+                {t("orchestration.approvalTransferHere")}
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="danger" data-testid="fleet-approval-deny" busy={busy === "deny"}
               disabled={busy !== null || !owner} onClick={() => void decide("deny")}>

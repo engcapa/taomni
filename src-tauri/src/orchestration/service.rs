@@ -314,6 +314,13 @@ impl OrchestrationService {
             .unwrap_or(false)
     }
 
+    pub fn has_subscription(&self, subscription_id: &str) -> bool {
+        self.subscriptions
+            .lock()
+            .map(|subs| subs.contains_key(subscription_id))
+            .unwrap_or(false)
+    }
+
     pub fn event_receiver(&self) -> broadcast::Receiver<OrchestrationEvent> {
         self.events_tx.subscribe()
     }

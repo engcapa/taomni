@@ -199,7 +199,16 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       watermarkSeq: String(state.seq),
       runs: state.runs.slice(),
       tasks: state.tasks.map((task) => ({
-        ...task, slotHeld: task.state === "running", review: task.review ?? { id: task.id, path: "src/payments/callback.ts", lines: SAMPLE_DIFF_LINES },
+        ...task,
+        slotHeld: task.state === "running",
+        review: task.review ?? {
+          id: task.id,
+          path: "src/payments/callback.ts",
+          baseBlob: "blob-base-1",
+          reviewedBlob: `blob-rev-${task.id}`,
+          viewed: false,
+          lines: SAMPLE_DIFF_LINES,
+        },
       })),
       approvals: structuredClone(state.approvals),
       questions: structuredClone(state.questions),
@@ -342,6 +351,117 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       } as unknown as T;
     }
 
+    if (command === "approval.transfer") {
+      const approvalId = String(params.approvalId ?? "");
+      const newOwnerLabel = String(params.newOwnerLabel ?? "main");
+      const item = state.approvals.find((a) => a.id === approvalId);
+      if (!item || item.state !== "open") {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.approvalNotOpen" },
+        } as unknown as T;
+      }
+      item.ownerLabel = newOwnerLabel;
+      item.ownerRevision += 1;
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { approvalId, ownerLabel: newOwnerLabel, ownerRevision: item.ownerRevision },
+      } as unknown as T;
+    }
+
+    if (command === "review.viewed") {
+      const snapshotId = String(params.snapshotId ?? "");
+      const taskItem = state.tasks.find((t) => (t.review?.id ?? t.id) === snapshotId);
+      if (taskItem) {
+        const cur = taskItem.review ?? {
+          id: taskItem.id,
+          path: "src/payments/callback.ts",
+          baseBlob: "blob-base-1",
+          reviewedBlob: `blob-rev-${taskItem.id}`,
+          viewed: false,
+          lines: SAMPLE_DIFF_LINES,
+        };
+        taskItem.review = { ...cur, viewed: true };
+      }
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { snapshotId, viewed: true },
+      } as unknown as T;
+    }
+
+    if (command === "usage.summary") {
+      const source = typeof params.source === "string" ? params.source : "all";
+      const totalIn = source === "codex_jsonl" ? 10_000 : 27_300;
+      const totalOut = source === "codex_jsonl" ? 2_000 : 4_800;
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: {
+          timezoneOffsetMinutes: Number(params.timezoneOffsetMinutes ?? 0),
+          pricingVersion: "taomni-builtin-2026-12-25",
+          pricingStale: false,
+          totalNonCachedInput: totalIn,
+          totalCacheRead: 12_000,
+          totalCacheWrite: 3_800,
+          totalOutput: totalOut,
+          totalReasoning: 0,
+          totalTokens: totalIn + 12_000 + 3_800 + totalOut,
+          knownEstimatedNanoUsd: "640000000",
+          knownEstimatedDisplayUsd: "0.6400",
+          knownReportedNanoUsd: "0",
+          knownReportedDisplayUsd: "0.0000",
+          pricingGapCount: 0,
+          ambiguousCount: 0,
+          advisorRecordCount: 0,
+          dailyBuckets: [],
+          byModel: [
+            {
+              model: source === "codex_jsonl" ? "gpt-5-codex" : "claude-sonnet-4",
+              records: 1,
+              totalTokens: totalIn + 12_000 + 3_800 + totalOut,
+              estimatedNanoUsd: "640000000",
+              estimatedDisplayUsd: "0.6400",
+              pricingGaps: 0,
+            },
+          ],
+          bySource: [{ source, records: 1, totalTokens: totalIn + 12_000 + 3_800 + totalOut }],
+        },
+      } as unknown as T;
+    }
+
+    if (command === "usage.scan") {
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { filesScanned: 1, recordsImported: 2 },
+      } as unknown as T;
+    }
+
+    if (command === "usage.pricing_refresh") {
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { pricingVersion: "taomni-builtin-2026-12-25", modelCount: 4 },
+      } as unknown as T;
+    }
+
+    if (command === "events.since") {
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { events: [] },
+      } as unknown as T;
+    }
+
     const task = state.tasks.find((row) => row.id === params.taskId);
     if (task && command === "worker.stop" && ["running", "waiting_input"].includes(task.state)) {
       task.state = "cancelled";
@@ -355,7 +475,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       task.uiKind = params.confirmed ? "done" : "work";
       task.failureReason = null;
       task.activeDispatchId = null;
-    } else if (task && command === "handoff.deliver" && task.uiKind === "handoff") {
+    } else if (task && (command === "handoff.confirm" || command === "handoff.deliver") && task.uiKind === "handoff") {
       task.state = "completed";
       task.uiKind = "done";
     } else {

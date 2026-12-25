@@ -1,0 +1,182 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+type Request = { command: string; params: Record<string, unknown> };
+const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
+function requests(command: string) {
+  return invoke.mock.calls.flatMap(([cmd, args]) => {
+    const request = args?.request as Request | undefined;
+    return cmd === "orchestration_request" && request?.command === command ? [request.params] : [];
+  });
+}
+
+const snapshot = () => invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+
+beforeEach(() => {
+  resetOrchestrationStub();
+  fleet.setState(fleet.getInitialState(), true);
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(cleanup);
+
+describe("Fleet P0b approval transfer, real diff review, usage ledger, and event catch-up", () => {
+  it("transfers approval ownership to the current detached window and unlocks actions", async () => {
+    const snap = await snapshot();
+    snap.windowLabel = "detached-2";
+    invoke.mockResolvedValueOnce(snap);
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-approval-transfer");
+    expect(screen.getByTestId("fleet-approval-allow")).toBeDisabled();
+
+    // After transfer, stub returns updated ownerLabel = detached-2 on refresh.
+    const origImpl = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (cmd, args) => {
+      const res = await origImpl(cmd, args);
+      if (cmd === "orchestration_subscribe") {
+        return { ...(res as OrchestrationSubscriptionSnapshot), windowLabel: "detached-2" };
+      }
+      return res;
+    });
+
+    fireEvent.click(screen.getByTestId("fleet-approval-transfer"));
+    await waitFor(() => expect(screen.getByTestId("fleet-approval-allow")).toBeEnabled());
+    expect(requests("approval.transfer")).toEqual([
+      { approvalId: "appr-141", newOwnerLabel: "detached-2" },
+    ]);
+  });
+
+  it("renders rename badge, viewed-blob toggle, outdated snippet compare, and settled follow-up notice", async () => {
+    const snap = await snapshot();
+    snap.capabilities = ["diff-review", "plan-review"];
+    snap.tasks[0].state = "completed";
+    snap.tasks[0].review = {
+      id: "snap-r2",
+      path: "src/payments/callback_v2.ts",
+      oldPath: "src/payments/callback.ts",
+      baseBlob: "aaa111",
+      reviewedBlob: "bbb222",
+      viewed: false,
+      lines: [
+        { line: 1, kind: "ctx", text: "export function handleV2() {" },
+        { line: 2, kind: "add", text: "  return idempotent();" },
+      ],
+    };
+    snap.annotations = [
+      {
+        id: "ann-outdated",
+        taskId: "T-141",
+        snapshotId: "snap-r1",
+        filePath: "src/payments/callback.ts",
+        startLine: 42,
+        endLine: 42,
+        body: "Old anchor changed",
+        status: "outdated",
+        originalSnippet: "const key = event.id;",
+      },
+    ];
+    invoke.mockResolvedValueOnce(snap);
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-diff-renamed");
+    expect(screen.getByTestId("fleet-diff-followup-notice")).toBeInTheDocument();
+    expect(screen.getByTestId("fleet-diff-outdated-compare")).toHaveTextContent("const key = event.id;");
+
+    fireEvent.click(screen.getByTestId("fleet-diff-viewed-toggle"));
+    await waitFor(() =>
+      expect(requests("review.viewed")).toEqual([
+        { snapshotId: "snap-r2", reviewedBlob: "bbb222" },
+      ]),
+    );
+  });
+
+  it("queries usage.summary with range/source filters, shows stale pricing retry, and scans authorized dir", async () => {
+    const snap = await snapshot();
+    snap.capabilities = ["usage-ledger"];
+    invoke.mockResolvedValueOnce(snap);
+    invoke.mockResolvedValueOnce({
+      ok: true,
+      requestId: "u1",
+      seq: "13",
+      result: {
+        timezoneOffsetMinutes: 480,
+        pricingVersion: "taomni-old-2025",
+        pricingStale: true,
+        totalNonCachedInput: 10_000,
+        totalCacheRead: 2_000,
+        totalCacheWrite: 500,
+        totalOutput: 1_500,
+        totalReasoning: 0,
+        totalTokens: 14_000,
+        knownEstimatedNanoUsd: "55000000",
+        knownEstimatedDisplayUsd: "0.0550",
+        knownReportedNanoUsd: "60000000",
+        knownReportedDisplayUsd: "0.0600",
+        pricingGapCount: 0,
+        ambiguousCount: 0,
+        advisorRecordCount: 1,
+        dailyBuckets: [],
+        byModel: [
+          {
+            model: "claude-sonnet-4",
+            records: 2,
+            totalTokens: 14_000,
+            estimatedNanoUsd: "55000000",
+            estimatedDisplayUsd: "0.0550",
+            pricingGaps: 0,
+          },
+        ],
+        bySource: [{ source: "claude_jsonl", records: 2, totalTokens: 14_000 }],
+      },
+    });
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-tab-usage");
+    fireEvent.click(screen.getByTestId("fleet-tab-usage"));
+
+    await screen.findByTestId("usage-pricing-stale-banner");
+    expect(screen.getByTestId("usage-total-usd")).toHaveTextContent("$0.0550");
+    expect(screen.getByTestId("fleet-usage-view")).toHaveTextContent("$0.0600");
+
+    fireEvent.click(screen.getByTestId("usage-pricing-retry"));
+    await waitFor(() => expect(requests("usage.pricing_refresh")).toHaveLength(1));
+
+    fireEvent.click(screen.getByTestId("usage-range-30d"));
+    fireEvent.change(screen.getByTestId("usage-source-filter"), { target: { value: "codex_jsonl" } });
+    await waitFor(() =>
+      expect(requests("usage.summary").some((p) => p.source === "codex_jsonl")).toBe(true),
+    );
+
+    // Settings modal opt-in usage directory scan.
+    fireEvent.click(screen.getByTestId("fleet-settings-btn"));
+    fireEvent.change(screen.getByTestId("fleet-settings-scan-dir"), {
+      target: { value: "/tmp/authorized-claude-logs" },
+    });
+    fireEvent.click(screen.getByTestId("fleet-settings-scan-run"));
+    await screen.findByTestId("fleet-settings-scan-status");
+    expect(requests("usage.scan")).toEqual([
+      { directory: "/tmp/authorized-claude-logs", provider: "auto" },
+    ]);
+  });
+
+  it("resyncs full snapshot when events.since returns RESYNC_REQUIRED", async () => {
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-task-item-T-141");
+    const subCountBefore = invoke.mock.calls.filter(([c]) => c === "orchestration_subscribe").length;
+
+    invoke.mockResolvedValueOnce({
+      ok: false,
+      requestId: "ev-1",
+      error: { code: "RESYNC_REQUIRED", retryable: true, messageKey: "orch.error.resyncRequired" },
+    });
+    await act(async () => {
+      await fleet.getState().syncEventsSince();
+    });
+    const subCountAfter = invoke.mock.calls.filter(([c]) => c === "orchestration_subscribe").length;
+    expect(subCountAfter).toBe(subCountBefore + 1);
+  });
+});

@@ -102,16 +102,114 @@ impl OrchestrationStore {
     pub(crate) fn project_reviews(&self, tasks: &mut Value) -> Result<Value> {
         if let Some(rows) = tasks.as_array_mut() {
             for row in rows {
-                row["review"] = review(row);
+                let task_id = row["id"].as_str().unwrap_or_default();
+                let real_snap: Option<(
+                    String,
+                    String,
+                    Option<String>,
+                    String,
+                    String,
+                    String,
+                    String,
+                    Option<String>,
+                )> = self
+                    .conn
+                    .query_row(
+                        "SELECT snapshot_id, file_path, old_path, base_commit, base_blob, reviewed_blob, diff_lines_json, viewed_blob
+                         FROM review_snapshots WHERE task_id = ?1 ORDER BY revision DESC, created_at DESC LIMIT 1",
+                        [task_id],
+                        |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get(1)?,
+                                r.get(2)?,
+                                r.get(3)?,
+                                r.get(4)?,
+                                r.get(5)?,
+                                r.get(6)?,
+                                r.get(7)?,
+                            ))
+                        },
+                    )
+                    .ok();
+                row["review"] = if let Some((
+                    snapshot_id,
+                    file_path,
+                    old_path,
+                    base_commit,
+                    base_blob,
+                    reviewed_blob,
+                    lines_json,
+                    viewed_blob,
+                )) = real_snap
+                {
+                    let lines: Value =
+                        serde_json::from_str(&lines_json).unwrap_or_else(|_| json!([]));
+                    let viewed = viewed_blob.as_deref() == Some(reviewed_blob.as_str());
+                    json!({
+                        "id": snapshot_id,
+                        "path": file_path,
+                        "oldPath": old_path,
+                        "baseCommit": base_commit,
+                        "baseBlob": base_blob,
+                        "reviewedBlob": reviewed_blob,
+                        "viewed": viewed,
+                        "lines": lines
+                    })
+                } else {
+                    review(row)
+                };
             }
         }
-        let mut stmt=self.conn.prepare("SELECT id,task_id,snapshot_id,file_path,start_line,end_line,body,state FROM reviews ORDER BY created_at,rowid")
-            .map_err(|e|store_err("read annotations",e))?;
-        let rows=stmt.query_map([],|r|Ok(json!({
-            "id":r.get::<_,String>(0)?,"taskId":r.get::<_,String>(1)?,"snapshotId":r.get::<_,String>(2)?,
-            "filePath":r.get::<_,String>(3)?,"startLine":r.get::<_,i64>(4)?,"endLine":r.get::<_,i64>(5)?,
-            "body":r.get::<_,String>(6)?,"status":r.get::<_,String>(7)?
-        }))).and_then(|rows|rows.collect::<rusqlite::Result<Vec<_>>>()).map_err(|e|store_err("annotation rows",e))?;
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT r.id, r.task_id, r.snapshot_id, r.file_path, r.start_line, r.end_line,
+                        r.body, r.state, r.base_blob, r.reviewed_blob,
+                        (SELECT s.diff_lines_json FROM review_snapshots s WHERE s.snapshot_id = r.snapshot_id)
+                 FROM reviews r ORDER BY r.created_at, r.rowid",
+            )
+            .map_err(|e| store_err("read annotations", e))?;
+        let rows = stmt
+            .query_map([], |r| {
+                let start_line: i64 = r.get(4)?;
+                let end_line: i64 = r.get(5)?;
+                let state: String = r.get(7)?;
+                let snap_lines_raw: Option<String> = r.get(10)?;
+                let original_snippet = if state == "outdated" {
+                    snap_lines_raw
+                        .and_then(|raw| serde_json::from_str::<Vec<Value>>(&raw).ok())
+                        .map(|entries| {
+                            entries
+                                .into_iter()
+                                .filter(|e| e["kind"] != "del")
+                                .filter(|e| {
+                                    let ln = e["line"].as_i64().unwrap_or(0);
+                                    ln >= start_line && ln <= end_line
+                                })
+                                .filter_map(|e| e["text"].as_str().map(ToOwned::to_owned))
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                } else {
+                    None
+                };
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?,
+                    "taskId": r.get::<_, String>(1)?,
+                    "snapshotId": r.get::<_, String>(2)?,
+                    "filePath": r.get::<_, String>(3)?,
+                    "startLine": start_line,
+                    "endLine": end_line,
+                    "body": r.get::<_, String>(6)?,
+                    "status": state,
+                    "baseBlob": r.get::<_, String>(8)?,
+                    "reviewedBlob": r.get::<_, String>(9)?,
+                    "originalSnippet": original_snippet
+                }))
+            })
+            .and_then(|rows| rows.collect::<rusqlite::Result<Vec<_>>>())
+            .map_err(|e| store_err("annotation rows", e))?;
         Ok(Value::Array(rows))
     }
 
@@ -129,27 +227,65 @@ impl OrchestrationStore {
             .and_then(|tasks| tasks.iter().find(|t| t["id"] == task_id))
             .ok_or_else(stale)?;
         let run = task["runId"].as_str().ok_or_else(stale)?;
-        let doc = review(task);
-        let snapshot = doc["id"].as_str().ok_or_else(stale)?;
-        if p["snapshotId"] != snapshot {
+        let task_state = task["state"].as_str().unwrap_or("");
+        let real_snap: Option<(String, String, String, String, String)> = self
+            .conn
+            .query_row(
+                "SELECT snapshot_id, file_path, base_blob, reviewed_blob, diff_lines_json
+                 FROM review_snapshots WHERE task_id = ?1 ORDER BY revision DESC, created_at DESC LIMIT 1",
+                [task_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .ok();
+        let (snapshot, file_path, base_blob, reviewed_blob, max_lines) =
+            if let Some((sid, path, b_blob, r_blob, lines_raw)) = real_snap {
+                let entries: Vec<Value> = serde_json::from_str(&lines_raw).unwrap_or_default();
+                let max = entries
+                    .iter()
+                    .filter_map(|e| e["line"].as_i64())
+                    .max()
+                    .unwrap_or(entries.len() as i64);
+                (sid, path, b_blob, r_blob, max)
+            } else {
+                let doc = review(task);
+                let sid = doc["id"].as_str().ok_or_else(stale)?.to_string();
+                let max = doc["lines"].as_array().ok_or_else(stale)?.len() as i64;
+                (sid.clone(), "plan.json".to_string(), sid.clone(), sid, max)
+            };
+        if p["snapshotId"] != snapshot.as_str() {
             return Err(stale());
         }
         match cmd {
             "review.annotate" => {
                 let note: Note = serde_json::from_value(p.clone()).map_err(|_| stale())?;
-                let max = doc["lines"].as_array().ok_or_else(stale)?.len() as i64;
                 if note.task_id != task_id
                     || note.snapshot_id != snapshot
                     || note.start_line < 1
                     || note.end_line < note.start_line
-                    || note.end_line > max
+                    || note.end_line > max_lines
                     || note.body.trim().is_empty()
                     || note.body.len() > 8192
                 {
                     return Err(stale());
                 }
-                self.conn.execute("INSERT INTO reviews(id,task_id,snapshot_id,revision,base_blob,reviewed_blob,file_path,side,start_line,end_line,hunk_hash,body,state,created_at)
-                VALUES(?1,?2,?3,1,?3,?3,'plan.json','right',?4,?5,?3,?6,'draft',?7)",params![note.id,task_id,snapshot,note.start_line,note.end_line,note.body,now]).map_err(|e|store_err("insert review",e))?;
+                self.conn
+                    .execute(
+                        "INSERT INTO reviews(id,task_id,snapshot_id,revision,base_blob,reviewed_blob,file_path,side,start_line,end_line,hunk_hash,body,state,created_at)
+                         VALUES(?1,?2,?3,1,?4,?5,?6,'modified',?7,?8,?5,?9,'draft',?10)",
+                        params![
+                            note.id,
+                            task_id,
+                            snapshot,
+                            base_blob,
+                            reviewed_blob,
+                            file_path,
+                            note.start_line,
+                            note.end_line,
+                            note.body,
+                            now
+                        ],
+                    )
+                    .map_err(|e| store_err("insert review", e))?;
             }
             "review.send" => {
                 let batch = Uuid::new_v4().to_string();
@@ -158,8 +294,13 @@ impl OrchestrationStore {
                     .filter(|v| !v.is_empty() && v.len() <= 256)
                     .ok_or_else(stale)?;
                 for id in ids {
-                    let count=self.conn.execute("UPDATE reviews SET batch_id=?1,state='sent' WHERE id=?2 AND task_id=?3 AND snapshot_id=?4 AND state='draft'",
-                        params![batch,id.as_str().ok_or_else(stale)?,task_id,snapshot]).map_err(|e|store_err("send review",e))?;
+                    let count = self
+                        .conn
+                        .execute(
+                            "UPDATE reviews SET batch_id=?1,state='sent' WHERE id=?2 AND task_id=?3 AND snapshot_id=?4 AND state='draft'",
+                            params![batch, id.as_str().ok_or_else(stale)?, task_id, snapshot],
+                        )
+                        .map_err(|e| store_err("send review", e))?;
                     if count != 1 {
                         return Err(stale());
                     }
@@ -176,19 +317,30 @@ impl OrchestrationStore {
                     },
                     now,
                 )?;
+                if task_state == "completed" {
+                    let _ = self.create_followup_revision_task(task_id, &snapshot, &batch, now)?;
+                }
             }
             "review.discard" => {
-                let count = self.conn.execute(
-                    "DELETE FROM reviews WHERE id=?1 AND task_id=?2 AND snapshot_id=?3 AND state='draft'",
-                    params![p["id"].as_str().ok_or_else(stale)?, task_id, snapshot]
-                ).map_err(|e| store_err("discard draft", e))?;
+                let count = self
+                    .conn
+                    .execute(
+                        "DELETE FROM reviews WHERE id=?1 AND task_id=?2 AND snapshot_id=?3 AND state='draft'",
+                        params![p["id"].as_str().ok_or_else(stale)?, task_id, snapshot],
+                    )
+                    .map_err(|e| store_err("discard draft", e))?;
                 if count != 1 {
                     return Err(stale());
                 }
             }
             "review.resolve" => {
-                let count=self.conn.execute("UPDATE reviews SET state='resolved' WHERE id=?1 AND task_id=?2 AND snapshot_id=?3 AND state='sent'",
-                    params![p["id"].as_str().ok_or_else(stale)?,task_id,snapshot]).map_err(|e|store_err("resolve review",e))?;
+                let count = self
+                    .conn
+                    .execute(
+                        "UPDATE reviews SET state='resolved' WHERE id=?1 AND task_id=?2 AND snapshot_id=?3 AND state IN ('sent','outdated')",
+                        params![p["id"].as_str().ok_or_else(stale)?, task_id, snapshot],
+                    )
+                    .map_err(|e| store_err("resolve review", e))?;
                 if count != 1 {
                     return Err(stale());
                 }
