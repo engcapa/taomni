@@ -37,7 +37,7 @@ import {
   reduceBrowserChange,
   type BrowserProjection,
 } from "../lib/browser/browserChangeReducer";
-import { receiveAddressDrafts } from "../lib/browser/addressDrafts";
+import { addressHandoffId, mountHandoffInbox, receiveAddressDrafts } from "../lib/browser/addressDrafts";
 import { currentBrowserWindowLabelSync } from "../lib/browser/browserWindow";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../lib/settingsNavigation";
 import {
@@ -217,12 +217,10 @@ function markConsumed(grantId: string): void {
   }
 }
 
-async function registerListeners(): Promise<{ stop: () => void }> {
+async function registerListeners(onChange: (change: BrowserChange) => void): Promise<{ stop: () => void }> {
   const stops: UnlistenFn[] = [];
   try {
-    stops.push(await listenBrowserChanges((change) => {
-      useBrowserStore.getState().applyBrowserChange(change);
-    }));
+    stops.push(await listenBrowserChanges(onChange));
     stops.push(await listenBrowserOpenRequests((event: BrowserOpenRequestEvent) => {
       if (event.resource.kind === "local") {
         void applyLocalOpenGrant(event.resource.grantId, { requestId: event.operationId });
@@ -412,7 +410,12 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     set({ status: "mounting", mountId, windowLabel, loadError: null, epoch: 0, leaseId: null, snapshot: null });
     let listeners: { stop: () => void } | null = null;
     try {
-      listeners = await registerListeners();
+      const inbox = mountHandoffInbox();
+      listeners = await registerListeners((change) => {
+        if (generation !== mountGeneration) return;
+        if (get().status === "mounting" && change.kind === "address") inbox.remember(change);
+        else get().applyBrowserChange(change);
+      });
       if (generation !== mountGeneration) {
         listeners.stop();
         return null;
@@ -448,7 +451,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         identityBinding: mount.binding ?? null,
       });
       if (mount.binding) void get().refreshIdentityList().catch(() => undefined);
-      for (const id of mount.pendingHandoffs ?? []) void receiveAddressDrafts(get, id);
+      for (const id of inbox.drain(mount)) void receiveAddressDrafts(get, id);
       flushBrowserLayout(true);
       await drainPendingLocalGrants();
       return generation === mountGeneration ? mount : null;
@@ -586,7 +589,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (change.epoch !== state.epoch) return;
     if (state.groupId && change.groupId && change.groupId !== state.groupId) return;
     if (change.kind === "address") {
-      void receiveAddressDrafts(get, (change.delta as { transferId: string }).transferId);
+      const id = addressHandoffId(change);
+      if (id && state.groupId && change.groupId === state.groupId) void receiveAddressDrafts(get, id);
       return;
     }
     const projection: BrowserProjection = {

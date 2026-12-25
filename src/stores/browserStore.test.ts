@@ -64,6 +64,7 @@ vi.mock("../lib/ipc/browser", async (importOriginal) => {
     browserRelease: vi.fn(async () => {
       harness.order.push("release");
     }),
+    browserTransferTake: vi.fn(async () => null),
     listenBrowserChanges: vi.fn(async (handler: (change: BrowserChange) => void) => {
       harness.order.push("listen-change");
       harness.handlers.change = handler;
@@ -249,6 +250,35 @@ describe("browserStore", () => {
   afterEach(() => {
     resetBrowserStoreForTests();
     vi.restoreAllMocks();
+  });
+
+  it("recovers only the owned handoff announced after Core sampled mount.pendingHandoffs", async () => {
+    const { browserOpen, browserTransferTake } = await import("../lib/ipc/browser");
+    const take = vi.mocked(browserTransferTake).mockResolvedValue({ "tab-1": "draft.example/only-local" });
+    const prepared = { ...mount(), pendingHandoffs: ["also-in-snapshot"] };
+    vi.mocked(browserOpen).mockImplementationOnce(async () => {
+      const address = (id: string, extra: Partial<BrowserChange> = {}) =>
+        emitChange({ kind: "address", delta: { transferId: id }, ...extra });
+      address("early");
+      address("early");
+      address("also-in-snapshot");
+      address("wrong-group", { groupId: "other" });
+      address("wrong-epoch", { epoch: 8 });
+      address("no-group", { groupId: "" });
+      address("bad-payload", { delta: null });
+      expect(take).not.toHaveBeenCalled();
+      return prepared;
+    });
+    await mountBrowser();
+    expect(take.mock.calls.map(([args]) => args.transferId).sort()).toEqual(["also-in-snapshot", "early"]);
+    for (const [args] of take.mock.calls) expect(args).toMatchObject({ leaseId: "lease-1", epoch: 7 });
+    expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBe("draft.example/only-local");
+    const old = harness.handlers.change!;
+    await releaseBrowser();
+    await mountBrowser();
+    take.mockClear();
+    old({ kind: "address", groupId: "group-main", epoch: 7, revision: 7, delta: { transferId: "old-listener" } });
+    expect(take).not.toHaveBeenCalled();
   });
 
   it("subscribes to changes and open requests before calling browser_open", async () => {

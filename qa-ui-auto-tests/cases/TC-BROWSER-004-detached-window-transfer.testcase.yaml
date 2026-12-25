@@ -543,7 +543,7 @@ steps:
     equals: 'true'
 - click: '[data-testid="browser-address"]'
 - eval_readonly:
-    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/s07')
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value === 'https://draft.example/s07'
     expect_truthy: true
     timeout_sec: 10
 - assert_file_open_bytes:
