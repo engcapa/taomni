@@ -144,6 +144,20 @@ def _open_controlled_window(endpoint, device_token, target_url, receipt):
     return opened
 
 
+def _finish_receipt(ctx, receipt):
+    """Retain this attempt, then bind its successful result to this case only."""
+    report = Path(ctx.case_dir).resolve()
+    owner = ctx.fixture_context
+    if owner is None or Path(owner.case_dir).resolve() != report:
+        raise ValueError('desktop-remote receipt requires its original case context')
+    path = report / 'mobile-desktop-remote-receipt.json'
+    # Never overwrite or adopt an earlier result, even for the same case.
+    with path.open('x', encoding='utf-8') as out:
+        out.write(json.dumps(receipt, indent=2) + '\n')
+    if receipt['passed'] is True:
+        owner.values['mobile_desktop_remote_receipt'] = str(path)
+
+
 def run(ctx, endpoint, pairing_code):
     report = Path(ctx.case_dir).resolve()
     receipt = {'passed': False, 'checks': [], 'window_count': 0, 'display_count': 0, 'event_count': 0}
@@ -297,7 +311,5 @@ def run(ctx, endpoint, pairing_code):
         server.shutdown()
         server.server_close()
         receipt.update(_target_counts(_snapshot(lock, state)))
-        (report / 'mobile-desktop-remote-receipt.json').write_text(
-            json.dumps(receipt, indent=2) + '\n', encoding='utf-8',
-        )
+        _finish_receipt(ctx, receipt)
     return ', '.join(receipt['checks'])
