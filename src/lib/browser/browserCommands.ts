@@ -8,6 +8,7 @@
  * normalise to this table.
  */
 import { openExternalUrl } from "../sftp";
+import { isTauriRuntime } from "../runtime";
 import {
   activeBrowserTab,
   applyBrowserAction,
@@ -200,6 +201,11 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
       sourceGroupId: preflight.groupId ?? undefined,
       sourceLeaseId: preflight.leaseId ?? undefined,
       sourceEpoch: preflight.epoch,
+      recoverEmptySource: target === "main" && isTauriRuntime() && !!current.windowLabel?.startsWith("browser-")
+        && current.windowLabel === preflight.windowLabel && current.groupId === preflight.groupId
+        && current.leaseId === preflight.leaseId && current.epoch === preflight.epoch
+        && !!current.snapshot?.group.tabs.length && current.snapshot.group.tabs.length === moved.size
+        && current.snapshot.group.tabs.every((item) => moved.has(item.id)),
       onSettled: (receipt) => {
         if (receipt) finishBrowserHandoff(receipt);
         else releaseRetention();

@@ -755,3 +755,9 @@ export function browserTransferAck(owner: BrowserTransferOwner, drafts: Record<s
 export function browserTransferTake(owner: BrowserTransferOwner): Promise<Record<string, string> | null> {
   return invoke<Record<string, string> | null>("browser_transfer_take", { ...owner });
 }
+
+/** Read-only: Core may return the original commit of an empty source that
+ * still owes its own acknowledgment. A reply is untrusted until revalidated. */
+export function browserTransferCloseReceipt(owner: BrowserTransferOwner, sourceGroupId: string): Promise<unknown> {
+  return invoke<unknown>("browser_transfer_close_receipt", { ...owner, sourceGroupId });
+}

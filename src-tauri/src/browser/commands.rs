@@ -65,6 +65,7 @@ mod sandbox_ipc;
 mod save_picker;
 mod save_picker_evidence;
 mod security_ipc;
+mod transfer_ipc;
 
 #[tauri::command]
 pub async fn browser_request_open(
@@ -254,43 +255,6 @@ pub async fn browser_exit_cancel(
         runtime.exit_cancel(&label, &operation_id)
     })
     .await
-}
-
-#[tauri::command]
-pub async fn browser_transfer_ack(
-    app: AppHandle,
-    window: WebviewWindow,
-    transfer_id: String,
-    lease_id: String,
-    epoch: u64,
-    drafts: std::collections::HashMap<String, String>,
-) -> Result<bool, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
-    Ok(app
-        .state::<AppState>()
-        .core
-        .browser
-        .peek_for(&label)
-        .is_some_and(|service| {
-            service.acknowledge_transfer(&label, &transfer_id, &lease_id, epoch, drafts)
-        }))
-}
-
-#[tauri::command]
-pub async fn browser_transfer_take(
-    app: AppHandle,
-    window: WebviewWindow,
-    transfer_id: String,
-    lease_id: String,
-    epoch: u64,
-) -> Result<Option<std::collections::HashMap<String, String>>, BrowserError> {
-    let label = trusted_shell(&app, &window)?;
-    Ok(app
-        .state::<AppState>()
-        .core
-        .browser
-        .peek_for(&label)
-        .and_then(|service| service.take_transfer_drafts(&label, &lease_id, epoch, &transfer_id)))
 }
 
 #[tauri::command]
@@ -668,6 +632,7 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_exit_prepare"
             | "browser_exit_commit"
             | "browser_exit_cancel"
+            | "browser_transfer_close_receipt"
             | "browser_transfer_ack"
             | "browser_transfer_take"
             | "browser_exit_finalize_ack"
@@ -720,8 +685,9 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_exit_prepare,
         browser_exit_commit,
         browser_exit_cancel,
-        browser_transfer_ack,
-        browser_transfer_take,
+        transfer_ipc::browser_transfer_close_receipt,
+        transfer_ipc::browser_transfer_ack,
+        transfer_ipc::browser_transfer_take,
         browser_exit_finalize_ack,
         browser_app_proxy_preflight,
         save_picker::browser_download_pick_path,

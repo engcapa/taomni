@@ -243,10 +243,10 @@ steps:
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 3
-- wait_for: '[data-testid="browser-reattach"]:enabled'
+- wait_for: '[data-testid="browser-window"] [data-testid="browser-workspace"][data-window-kind="detached"][data-status="ready"] [data-testid="browser-reattach"]:enabled'
 - switch_window:
     selector: '[data-testid="sidebar-rail"]'
-    close_with: '[data-testid="browser-reattach"]'
+    close_with: '[data-testid="browser-window"] [data-testid="browser-workspace"][data-window-kind="detached"][data-status="ready"] [data-testid="browser-reattach"]:enabled'
     timeout_sec: 60
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-platform-view"]'

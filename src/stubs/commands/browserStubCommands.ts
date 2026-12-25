@@ -479,6 +479,10 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
     }
     case "browser_data_clear":
       return dataClear(args as never) as T;
+    case "browser_transfer_close_receipt":
+      // The browser preview does not witness a native empty source awaiting
+      // its OS-window close. Never manufacture a native commit for it.
+      return null as T;
     case "browser_transfer_ack":
       return acknowledgeTransfer(loadState(), currentWindowLabel(), args as never) as T;
     case "browser_transfer_take":
