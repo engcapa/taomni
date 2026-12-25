@@ -182,7 +182,8 @@ pub(crate) fn record_closed(inner: &mut Inner, tab: &TabState) {
     }
     if let Some(CheckpointTab::Web { url, title, .. }) = checkpoint_tab(tab) {
         if let Some(history) = inner.history.as_mut() {
-            let _ = history.record_closed(&url, &title, tab.pinned, tab.zoom, super::store::now_ms());
+            let _ =
+                history.record_closed(&url, &title, tab.pinned, tab.zoom, super::store::now_ms());
         }
     }
 }

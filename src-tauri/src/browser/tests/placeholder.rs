@@ -8,12 +8,7 @@ use super::guard_support::*;
 use super::harness::{Harness, LeaseRef};
 use crate::browser::model::*;
 
-fn request_open_web(
-    h: &Harness,
-    caller: &str,
-    request_id: &str,
-    url: &str,
-) -> BrowserOpenResult {
+fn request_open_web(h: &Harness, caller: &str, request_id: &str, url: &str) -> BrowserOpenResult {
     h.service
         .request_open(
             None,
@@ -23,7 +18,9 @@ fn request_open_web(
             BrowserOpenRequest {
                 request_id: request_id.to_string(),
                 source: "markdown-link".into(),
-                resource: OpenResource::Web { url: url.to_string() },
+                resource: OpenResource::Web {
+                    url: url.to_string(),
+                },
             },
         )
         .unwrap()
@@ -124,7 +121,10 @@ fn unmounted_main_reattach_preserves_ids_and_adds_no_extra_blank_tab() {
     let mount = h.open_main();
     let main_lease = LeaseRef::from_mount(&mount);
     let main_group = main_lease.group_id.clone();
-    assert!(h.apply("main", &main_lease, layout(1000.0, 650.0, 1)).accepted);
+    assert!(
+        h.apply("main", &main_lease, layout(1000.0, 650.0, 1))
+            .accepted
+    );
     h.finish_load(&t1, "https://example.org/one", "Page error");
     let second = request_open_web(&h, "main", "s07-open-2", "https://example.org/two");
     let t2 = second.tab_id.clone().expect("second tab");
@@ -141,8 +141,12 @@ fn unmounted_main_reattach_preserves_ids_and_adds_no_extra_blank_tab() {
     );
 
     // Whole-group move: main group stays empty and keeps its ID.
-    let (target_window, target_lease) =
-        move_to_detached(&h, &main_lease, vec![t1.clone(), t2.clone()], "s07-det-mount");
+    let (target_window, target_lease) = move_to_detached(
+        &h,
+        &main_lease,
+        vec![t1.clone(), t2.clone()],
+        "s07-det-mount",
+    );
     let main_after_move = h.snapshot("main", &main_lease);
     assert_eq!(main_after_move.group.id, main_group);
     assert!(main_after_move.group.tabs.is_empty());
@@ -245,16 +249,30 @@ fn unmounted_main_reattach_preserves_ids_and_adds_no_extra_blank_tab() {
     );
 
     // Local HTML opens as the 4th tab; an internal link opens the 5th.
-    let grant = h.grant_local("main", "browser-link.html", "<html><body>local</body></html>");
+    let grant = h.grant_local(
+        "main",
+        "browser-link.html",
+        "<html><body>local</body></html>",
+    );
     let local = request_and_open_local(&h, &lease2, &grant, "s07-local");
     assert_eq!(
         ids_of(&h, "main", &lease2),
         vec![t1.clone(), t2.clone(), pb.clone(), local.id.clone()]
     );
-    let link = request_open_web(&h, "main", "s07-internal", "https://example.org/b?internal=1");
+    let link = request_open_web(
+        &h,
+        "main",
+        "s07-internal",
+        "https://example.org/b?internal=1",
+    );
     let link_id = link.tab_id.expect("internal link tab");
     let snapshot = h.snapshot("main", &lease2);
-    let ids: Vec<&str> = snapshot.group.tabs.iter().map(|tab| tab.id.as_str()).collect();
+    let ids: Vec<&str> = snapshot
+        .group
+        .tabs
+        .iter()
+        .map(|tab| tab.id.as_str())
+        .collect();
     assert_eq!(ids.len(), 5);
     assert_eq!(
         ids,
@@ -266,8 +284,14 @@ fn unmounted_main_reattach_preserves_ids_and_adds_no_extra_blank_tab() {
             link_id.as_str()
         ]
     );
-    assert_eq!(snapshot.group.active_tab_id.as_deref(), Some(link_id.as_str()));
-    assert_eq!(load_counts(&h, &[&t1, &t2, &pb, &link_id]), vec![1, 1, 1, 1]);
+    assert_eq!(
+        snapshot.group.active_tab_id.as_deref(),
+        Some(link_id.as_str())
+    );
+    assert_eq!(
+        load_counts(&h, &[&t1, &t2, &pb, &link_id]),
+        vec![1, 1, 1, 1]
+    );
 }
 
 #[test]
@@ -445,7 +469,10 @@ fn reattach_rollback_preserves_original_target_set_then_retry_commits() {
     // tabs stay in the detached group, and no placeholder leaks into source.
     let main_snap = h.snapshot("main", &lease);
     assert_eq!(ids_of(&h, "main", &lease), vec![placeholder.clone()]);
-    assert_eq!(main_snap.group.active_tab_id.as_deref(), Some(placeholder.as_str()));
+    assert_eq!(
+        main_snap.group.active_tab_id.as_deref(),
+        Some(placeholder.as_str())
+    );
     assert_eq!(
         ids_of(&h, &target_window, &target_lease),
         vec![t1.clone(), t2.clone()]
@@ -487,8 +514,12 @@ fn reattach_into_recreated_main_group_adds_no_placeholder() {
     let t1 = h.open_url(&lease, "https://example.org/one", "One");
     let t2 = h.open_url(&lease, "https://example.org/two", "Two");
     assert!(h.apply("main", &lease, layout(1000.0, 650.0, 1)).accepted);
-    let (target_window, target_lease) =
-        move_to_detached(&h, &lease, vec![t1.clone(), t2.clone()], "s07-recreated-det");
+    let (target_window, target_lease) = move_to_detached(
+        &h,
+        &lease,
+        vec![t1.clone(), t2.clone()],
+        "s07-recreated-det",
+    );
     h.service
         .browser_release(None, "main", &lease.lease_id, lease.epoch)
         .unwrap();
@@ -513,7 +544,10 @@ fn reattach_into_recreated_main_group_adds_no_placeholder() {
     assert_ne!(new_main_group, old_main_group);
     {
         let inner = h.service.lock();
-        let group = inner.session.group(&new_main_group).expect("new main group");
+        let group = inner
+            .session
+            .group(&new_main_group)
+            .expect("new main group");
         assert!(group.tabs.is_empty(), "recreated target group starts empty");
     }
     let remount = h.open("main", "s07-recreated-main");
@@ -550,7 +584,9 @@ fn system_close_merge_preserves_existing_content_and_user_blank() {
     assert!(h.apply("main", &lease, layout(1000.0, 650.0, 2)).accepted);
     {
         let mut inner = h.service.lock();
-        let closing = h.service.start_merge_to_main_inner(&mut inner, None, &target_window);
+        let closing = h
+            .service
+            .start_merge_to_main_inner(&mut inner, None, &target_window);
         assert!(!closing);
     }
     h.service.flush();
@@ -600,8 +636,12 @@ fn auto_placeholder_moved_with_group_is_not_consumed_by_restore() {
     assert!(h.snapshot("main", &lease).pending_restore.is_some());
     let t1 = h.open_url(&lease, "https://example.org/one", "One");
     assert!(h.apply("main", &lease, layout(1000.0, 650.0, 1)).accepted);
-    let (target_window, target_lease) =
-        move_to_detached(&h, &lease, vec![placeholder.clone(), t1.clone()], "s07-moved-det");
+    let (target_window, target_lease) = move_to_detached(
+        &h,
+        &lease,
+        vec![placeholder.clone(), t1.clone()],
+        "s07-moved-det",
+    );
     {
         let inner = h.service.lock();
         let moved = inner.session.tab(&placeholder).expect("moved placeholder");
@@ -626,11 +666,20 @@ fn auto_placeholder_moved_with_group_is_not_consumed_by_restore() {
         ids_of(&h, "main", &lease),
         vec![placeholder.clone(), t1.clone()]
     );
-    let restored = h.apply("main", &lease, BrowserAction::SessionRestore { generation: None });
+    let restored = h.apply(
+        "main",
+        &lease,
+        BrowserAction::SessionRestore { generation: None },
+    );
     assert!(restored.accepted, "restore: {restored:?}");
     assert_eq!(restored.result.unwrap()["restored"], 1);
     let snapshot = h.snapshot("main", &lease);
-    let ids: Vec<&str> = snapshot.group.tabs.iter().map(|tab| tab.id.as_str()).collect();
+    let ids: Vec<&str> = snapshot
+        .group
+        .tabs
+        .iter()
+        .map(|tab| tab.id.as_str())
+        .collect();
     assert!(ids.contains(&placeholder.as_str()), "moved blank preserved");
     assert!(ids.contains(&t1.as_str()));
     assert!(ids.contains(&base.as_str()));
@@ -684,14 +733,21 @@ fn reopen_replaces_only_auto_placeholder_and_keeps_user_created_blank() {
         h.apply(
             "main",
             &lease,
-            BrowserAction::Close { tab_id: one.clone() },
+            BrowserAction::Close {
+                tab_id: one.clone()
+            },
         )
         .accepted
     );
     let reopened = h.apply("main", &lease, BrowserAction::Reopen);
     assert_eq!(reopened.result.unwrap()["reopened"], true);
     let snapshot = h.snapshot("main", &lease);
-    let ids: Vec<&str> = snapshot.group.tabs.iter().map(|tab| tab.id.as_str()).collect();
+    let ids: Vec<&str> = snapshot
+        .group
+        .tabs
+        .iter()
+        .map(|tab| tab.id.as_str())
+        .collect();
     assert!(
         ids.contains(&user_blank.as_str()),
         "reopen keeps a user-created blank tab"
@@ -699,11 +755,11 @@ fn reopen_replaces_only_auto_placeholder_and_keeps_user_created_blank() {
     assert!(!ids.contains(&placeholder.as_str()));
     assert_eq!(ids.len(), 2);
     assert_eq!(snapshot.group.tabs[0].phase, TabPhase::Blank);
-    assert_eq!(snapshot.group.tabs[1].pending_url.as_deref(), Some("https://example.org/one"));
     assert_eq!(
-        snapshot.group.tabs[1].phase,
-        TabPhase::Loading
+        snapshot.group.tabs[1].pending_url.as_deref(),
+        Some("https://example.org/one")
     );
+    assert_eq!(snapshot.group.tabs[1].phase, TabPhase::Loading);
 }
 
 #[test]
@@ -721,7 +777,9 @@ fn tab_claim_keeps_occupied_placeholder_through_merge_and_reopen() {
     let claimed = h.apply(
         "main",
         &lease,
-        BrowserAction::TabClaim { tab_id: placeholder.clone() },
+        BrowserAction::TabClaim {
+            tab_id: placeholder.clone(),
+        },
     );
     assert_eq!(claimed.result.unwrap()["claimed"], true);
     assert!(h.apply("main", &lease, layout(1000.0, 650.0, 2)).accepted);
@@ -747,16 +805,20 @@ fn tab_claim_keeps_occupied_placeholder_through_merge_and_reopen() {
     assert!(ids.contains(&t1));
     {
         let inner = h.service.lock();
-        let tab = inner.session.tab(&placeholder).expect("occupied placeholder kept");
+        let tab = inner
+            .session
+            .tab(&placeholder)
+            .expect("occupied placeholder kept");
         assert!(!tab.is_unused_placeholder());
         assert_eq!(tab.phase, TabPhase::Blank);
         assert!(tab.pending_url.is_none());
     }
     // Reopening a recently closed page also keeps the occupied placeholder.
     let closed = h.open_url(&lease, "https://example.org/two", "Two");
-    assert!(h
-        .apply("main", &lease, BrowserAction::Close { tab_id: closed })
-        .accepted);
+    assert!(
+        h.apply("main", &lease, BrowserAction::Close { tab_id: closed })
+            .accepted
+    );
     let reopened = h.apply("main", &lease, BrowserAction::Reopen);
     assert_eq!(reopened.result.unwrap()["reopened"], true);
     let ids: Vec<String> = h

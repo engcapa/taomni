@@ -79,7 +79,9 @@ fn ensure_component(dir: &Path) -> Result<(), BrowserError> {
                 set_owner_only_dir(dir)?;
                 Ok(())
             }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => ensure_component(dir),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                ensure_component(dir)
+            }
             Err(_) => Err(BrowserError::storage("private-dir")),
         },
         Err(_) => Err(BrowserError::storage("private-dir")),
@@ -158,7 +160,8 @@ mod tests {
         let id = safe_profile_id("7a1b2c3d-0000-4000-8000-000000000001");
         assert_eq!(
             sites_dir(&profile, &id),
-            dir.path().join("browser/sites/7a1b2c3d-0000-4000-8000-000000000001")
+            dir.path()
+                .join("browser/sites/7a1b2c3d-0000-4000-8000-000000000001")
         );
         assert_eq!(safe_profile_id("../../etc"), "etc");
         assert_eq!(safe_profile_id(""), "default");

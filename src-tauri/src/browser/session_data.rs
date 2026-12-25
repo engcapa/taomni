@@ -202,7 +202,11 @@ impl BrowserService {
             "retry" => manager.retry(task_id)?,
             "removeRecord" => manager.remove_record(task_id)?,
             "cleanup" => manager.cleanup(task_id)?,
-            _ => return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("download-action")),
+            _ => {
+                return Err(
+                    BrowserError::new(ErrorCode::Unsupported, false).detail("download-action")
+                );
+            }
         }
         let revision = inner.session.revision;
         Ok(BrowserApplyResult::with_result(

@@ -162,7 +162,9 @@ pub enum SaveWorkingOutcome {
     /// clear. An existing earlier checkpoint was left untouched, or a degraded
     /// marker row was stored so the next launch can explain why nothing is
     /// restorable.
-    Degraded { reason: String },
+    Degraded {
+        reason: String,
+    },
     /// A newer schema checkpoint exists; never overwrite it with this version.
     PreservedNewerSchema,
 }
@@ -178,7 +180,11 @@ pub struct PendingData {
 }
 
 impl PendingData {
-    pub fn new(generation: u64, entries: Vec<RestoreEntry>, last_active_id: Option<String>) -> Self {
+    pub fn new(
+        generation: u64,
+        entries: Vec<RestoreEntry>,
+        last_active_id: Option<String>,
+    ) -> Self {
         Self {
             schema: CHECKPOINT_SCHEMA,
             generation,
@@ -227,7 +233,11 @@ fn tab_title(title: &str, fallback: &str) -> String {
     let cleaned = sanitize_title(title);
     if cleaned.is_empty() {
         let from_url = title_fallback(Some(fallback));
-        if from_url.is_empty() { "page".into() } else { from_url }
+        if from_url.is_empty() {
+            "page".into()
+        } else {
+            from_url
+        }
     } else {
         cleaned
     }
@@ -330,7 +340,11 @@ fn build_working_payload(checkpoint: &WorkingCheckpoint) -> (WebCheckpoint, Chec
 }
 
 fn entries_from_working(payload: &WebCheckpoint, extras: &CheckpointExtras) -> PendingData {
-    let mut group_order: Vec<String> = payload.groups.iter().map(|group| group.id.clone()).collect();
+    let mut group_order: Vec<String> = payload
+        .groups
+        .iter()
+        .map(|group| group.id.clone())
+        .collect();
     for local in &extras.local_tabs {
         if !group_order.contains(&local.group_id) {
             group_order.push(local.group_id.clone());
@@ -465,7 +479,12 @@ fn entries_from_working(payload: &WebCheckpoint, extras: &CheckpointExtras) -> P
                 .and_then(|group| group.active_id.clone())
                 .filter(|id| entries.iter().any(|entry| &entry.id == id))
         })
-        .or_else(|| entries.iter().find(|entry| entry.status == RestoreStatus::Restorable).map(|entry| entry.id.clone()));
+        .or_else(|| {
+            entries
+                .iter()
+                .find(|entry| entry.status == RestoreStatus::Restorable)
+                .map(|entry| entry.id.clone())
+        });
     PendingData::new(payload.generation, entries, last_active_id)
 }
 

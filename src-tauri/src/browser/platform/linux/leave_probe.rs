@@ -259,7 +259,10 @@ impl PlatformDriver {
                 outcomes.insert(item.tab_id.clone(), (ReplyKind::Unknown, item.uri.clone()));
             }
         }
-        let awaiting = dispatched.iter().filter(|item| item.probe_id.is_some()).count();
+        let awaiting = dispatched
+            .iter()
+            .filter(|item| item.probe_id.is_some())
+            .count();
         let mut resolved = 0usize;
         while resolved < awaiting {
             let now = Instant::now();
@@ -269,9 +272,9 @@ impl PlatformDriver {
             let Ok(reply) = rx.recv_timeout(deadline - now) else {
                 break;
             };
-            let matches = dispatched.iter().any(|item| {
-                item.tab_id == reply.tab_id && item.probe_id == Some(reply.probe_id)
-            });
+            let matches = dispatched
+                .iter()
+                .any(|item| item.tab_id == reply.tab_id && item.probe_id == Some(reply.probe_id));
             if !matches || outcomes.contains_key(&reply.tab_id) {
                 continue;
             }
@@ -287,7 +290,10 @@ impl PlatformDriver {
         let mut blocked = Vec::new();
         let mut unknown_ids = Vec::new();
         for item in &dispatched {
-            match outcomes.get(&item.tab_id).map(|(kind, uri)| (*kind, uri.as_str())) {
+            match outcomes
+                .get(&item.tab_id)
+                .map(|(kind, uri)| (*kind, uri.as_str()))
+            {
                 Some((ReplyKind::Blocked, uri)) => blocked.push(LeaveProtection {
                     tab_id: item.tab_id.clone(),
                     source: sanitize_origin(uri),

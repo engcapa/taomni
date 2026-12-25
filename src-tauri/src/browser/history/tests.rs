@@ -21,39 +21,65 @@ fn recorded_history_is_encrypted_and_filtered_by_retention() {
         .add_visit("https://old.example/page", "Old", old, generation)
         .unwrap();
     history
-        .add_visit("https://example.org/a?q=1", "Example A", NOW - HOUR, generation)
+        .add_visit(
+            "https://example.org/a?q=1",
+            "Example A",
+            NOW - HOUR,
+            generation,
+        )
         .unwrap();
     history
         .add_visit("https://other.example/b", "Other B", NOW, generation)
         .unwrap();
     // Raw storage never contains the URL or title in clear.
     let stored = history.raw_encrypted_urls();
-    assert!(stored.iter().all(|raw| !raw.contains("example") && raw.starts_with("v1:")));
-    let page = history.read_history(None, Some(10), None, None, NOW).unwrap();
+    assert!(
+        stored
+            .iter()
+            .all(|raw| !raw.contains("example") && raw.starts_with("v1:"))
+    );
+    let page = history
+        .read_history(None, Some(10), None, None, NOW)
+        .unwrap();
     assert_eq!(page.total, Some(2));
     assert_eq!(page.entries[0].url, "https://other.example/b");
     assert_eq!(page.entries[1].url, "https://example.org/a?q=1");
     // 30-day boundary: exactly 30 days old is kept, one ms older is pruned.
     let boundary = NOW - 30 * DAY;
     history
-        .add_visit("https://boundary.example/", "Boundary", boundary, generation)
+        .add_visit(
+            "https://boundary.example/",
+            "Boundary",
+            boundary,
+            generation,
+        )
         .unwrap();
-    let page = history.read_history(None, Some(10), None, None, NOW).unwrap();
-    assert!(page.entries.iter().any(|entry| entry.url == "https://boundary.example/"));
+    let page = history
+        .read_history(None, Some(10), None, None, NOW)
+        .unwrap();
+    assert!(
+        page.entries
+            .iter()
+            .any(|entry| entry.url == "https://boundary.example/")
+    );
     // Cross-day pruning removes the boundary entry once a day passes.
     let later = NOW + DAY;
     history.maybe_prune_on_day_change(later).unwrap();
-    let page = history.read_history(None, Some(10), None, None, later).unwrap();
+    let page = history
+        .read_history(None, Some(10), None, None, later)
+        .unwrap();
     // The 30-day-old boundary entry is pruned; recent entries are kept.
     assert_eq!(page.total, Some(2));
-    assert!(page
-        .entries
-        .iter()
-        .all(|entry| entry.url != "https://boundary.example/"));
-    assert!(page
-        .entries
-        .iter()
-        .any(|entry| entry.url == "https://example.org/a?q=1"));
+    assert!(
+        page.entries
+            .iter()
+            .all(|entry| entry.url != "https://boundary.example/")
+    );
+    assert!(
+        page.entries
+            .iter()
+            .any(|entry| entry.url == "https://example.org/a?q=1")
+    );
     let _ = paths;
 }
 
@@ -86,11 +112,19 @@ fn history_filters_by_query_site_and_cursor() {
     assert_eq!(docs.total, Some(2));
     // Site may also be supplied as a full URL.
     let by_url = history
-        .read_history(None, Some(10), None, Some("https://docs.example.org/x"), NOW)
+        .read_history(
+            None,
+            Some(10),
+            None,
+            Some("https://docs.example.org/x"),
+            NOW,
+        )
         .unwrap();
     assert_eq!(by_url.total, Some(2));
     // Pagination walks the full set without repeats or gaps.
-    let first = history.read_history(None, Some(2), None, None, NOW).unwrap();
+    let first = history
+        .read_history(None, Some(2), None, None, NOW)
+        .unwrap();
     assert_eq!(first.entries.len(), 2);
     assert!(first.next_cursor.is_some());
     let second = history
@@ -151,7 +185,16 @@ fn clearing_history_keeps_bookmarks_and_restore_and_blocks_late_visits() {
     assert_eq!(page.total, Some(0));
     assert_eq!(history.pop_recent_closed().unwrap(), None);
     // Independent pending restore survives clearing history.
-    assert_eq!(history.load_pending().unwrap().unwrap().unwrap().entries.len(), 1);
+    assert_eq!(
+        history
+            .load_pending()
+            .unwrap()
+            .unwrap()
+            .unwrap()
+            .entries
+            .len(),
+        1
+    );
     // A fresh visit after the clear is recorded with the new generation.
     let next_generation = history.history_generation().unwrap();
     assert_eq!(next_generation, generation + 1);
@@ -188,11 +231,17 @@ fn recently_closed_is_lifo_safe_get_only_and_bounded() {
             .unwrap();
     }
     let newest = history.pop_recent_closed().unwrap().unwrap();
-    assert_eq!(newest.url, format!("https://example.org/{}", MAX_RECENT_CLOSED + 4));
+    assert_eq!(
+        newest.url,
+        format!("https://example.org/{}", MAX_RECENT_CLOSED + 4)
+    );
     // index 29 is odd → unpinned; the next (index 28) is even → pinned.
     assert!(!newest.pinned);
     let next = history.pop_recent_closed().unwrap().unwrap();
-    assert_eq!(next.url, format!("https://example.org/{}", MAX_RECENT_CLOSED + 3));
+    assert_eq!(
+        next.url,
+        format!("https://example.org/{}", MAX_RECENT_CLOSED + 3)
+    );
     assert!(next.pinned);
     // Oldest entries beyond the cap were trimmed.
     for _ in 0..(MAX_RECENT_CLOSED - 2) {
@@ -238,7 +287,9 @@ fn corrupt_rows_are_isolated_and_readable_entries_survive() {
     assert_eq!(page.entries[0].url, "https://example.org/good");
     let isolated: i64 = history
         .conn
-        .query_row("SELECT COUNT(*) FROM corrupted_records", [], |row| row.get(0))
+        .query_row("SELECT COUNT(*) FROM corrupted_records", [], |row| {
+            row.get(0)
+        })
         .unwrap();
     assert!(isolated >= 1);
 }

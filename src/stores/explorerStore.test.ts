@@ -99,7 +99,7 @@ describe("dedicated Explorer tab state", () => {
     expect(useDocumentStore.getState().closeRequest?.paths).toEqual([viewer.fileViewer!.path]);
   });
 
-  it("keeps auto-retaining untitled drafts on close in the Tao Notepad workspace", async () => {
+  it("prompts before closing dirty untitled drafts and local files in the Tao Notepad workspace", async () => {
     const untitledPath = "untitled:notepad-workspace-draft";
     useDocumentStore.getState().createUntitled(untitledPath, { content: "notepad draft" });
     useExplorerStore.getState().openTab({
@@ -112,8 +112,27 @@ describe("dedicated Explorer tab state", () => {
     });
 
     useExplorerStore.getState().closeTab("notepad-untitled");
-    expect(useDocumentStore.getState().closeRequest).toBeUndefined();
-    await vi.waitFor(() => expect(useExplorerStore.getState().tabs).toHaveLength(0));
-    expect(notepadBackupWrite).toHaveBeenCalledWith(expect.objectContaining({ docId: untitledPath, content: "notepad draft" }));
+    expect(useExplorerStore.getState().tabs).toHaveLength(1);
+    expect(useDocumentStore.getState().closeRequest?.paths).toEqual([untitledPath]);
+    expect(notepadBackupWrite).not.toHaveBeenCalled();
+    useDocumentStore.getState().closeRequest?.cancel?.();
+    useDocumentStore.setState({ closeRequest: undefined });
+    expect(useExplorerStore.getState().tabs).toHaveLength(1);
+
+    await useDocumentStore.getState().open(viewer.fileViewer!.path);
+    useDocumentStore.setState((state) => {
+      const document = state.documents[viewer.fileViewer!.path];
+      if (!document) return state;
+      return { documents: { ...state.documents, [document.key]: { ...document, loading: false, dirty: true, content: "notepad edited" } } };
+    });
+    useExplorerStore.getState().openTab({ ...viewer, id: "notepad-local", fileWorkspace: "notepad" });
+
+    useExplorerStore.getState().closeTabs(["notepad-untitled", "notepad-local"]);
+    expect(useExplorerStore.getState().tabs).toHaveLength(2);
+    expect(useDocumentStore.getState().closeRequest?.paths).toEqual([untitledPath, viewer.fileViewer!.path]);
+    const batchRequest = useDocumentStore.getState().closeRequest!;
+    useDocumentStore.setState({ closeRequest: undefined });
+    batchRequest.proceed();
+    expect(useExplorerStore.getState().tabs).toHaveLength(0);
   });
 });

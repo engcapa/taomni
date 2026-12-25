@@ -35,7 +35,9 @@ impl BrowserService {
             let (group_index, tab_index) = locate_owned_tab(inner, &ctx.group_id, tab_id)?;
             let tab = &inner.session.groups[group_index].tabs[tab_index];
             if tab.kind != TabKind::Local {
-                return Err(BrowserError::new(ErrorCode::Unsupported, false).detail("not-local-tab"));
+                return Err(
+                    BrowserError::new(ErrorCode::Unsupported, false).detail("not-local-tab")
+                );
             }
             ensure_unlocked(inner, tab_id)?;
             return Ok((tab_id.to_string(), summary));
@@ -55,7 +57,10 @@ impl BrowserService {
             if local_state.canonical_path != summary.path {
                 continue;
             }
-            let identity_ok = match (local_state.identity_key.as_deref(), Some(summary.identity_key.as_str())) {
+            let identity_ok = match (
+                local_state.identity_key.as_deref(),
+                Some(summary.identity_key.as_str()),
+            ) {
                 (Some(existing), Some(incoming)) => existing == incoming,
                 _ => true,
             };
@@ -190,12 +195,11 @@ impl BrowserService {
         let window = ctx.window.clone();
         let allow_network = {
             let tab = &inner.session.groups[group_index].tabs[tab_index];
-            let state = tab
-                .local
-                .as_ref()
-                .ok_or_else(|| not_found("local-tab"))?;
+            let state = tab.local.as_ref().ok_or_else(|| not_found("local-tab"))?;
             if state.needs_open || state.preview.is_none() {
-                return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("local-not-open"));
+                return Err(
+                    BrowserError::new(ErrorCode::Unavailable, true).detail("local-not-open")
+                );
             }
             state.allow_network
         };
@@ -286,12 +290,11 @@ impl BrowserService {
         let window = ctx.window.clone();
         let allow_scripts = {
             let tab = &inner.session.groups[group_index].tabs[tab_index];
-            let state = tab
-                .local
-                .as_ref()
-                .ok_or_else(|| not_found("local-tab"))?;
+            let state = tab.local.as_ref().ok_or_else(|| not_found("local-tab"))?;
             if state.needs_open || state.preview.is_none() {
-                return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("local-not-open"));
+                return Err(
+                    BrowserError::new(ErrorCode::Unavailable, true).detail("local-not-open")
+                );
             }
             state.allow_scripts
         };

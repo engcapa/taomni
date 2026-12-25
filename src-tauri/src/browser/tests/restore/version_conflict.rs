@@ -1,9 +1,7 @@
 //! S06 version-conflict restore test at the service/SQLite boundary.
 
 use super::super::harness::{Harness, LeaseRef};
-use super::txn::{
-    RestoreSeed, raw_working, seed_restore_with_fresh_page, take_driver_loads,
-};
+use super::txn::{RestoreSeed, raw_working, seed_restore_with_fresh_page, take_driver_loads};
 use crate::browser::history::HistoryStore;
 use crate::browser::model::*;
 use crate::browser::paths;
@@ -41,7 +39,6 @@ fn raw_pending_full(h: &Harness) -> Option<(i64, i64, String)> {
     .optional()
     .unwrap()
 }
-
 
 #[test]
 fn restore_version_conflict_keeps_prompt_pages_and_rows_then_retry_loads_active_once() {
@@ -113,7 +110,13 @@ fn restore_version_conflict_keeps_prompt_pages_and_rows_then_retry_loads_active_
             .any(|tab| tab.id == fresh_id && tab.phase == TabPhase::Ready),
         "fresh page stays live"
     );
-    assert!(after.group.tabs.iter().all(|tab| tab.id != one_id && tab.id != two_id));
+    assert!(
+        after
+            .group
+            .tabs
+            .iter()
+            .all(|tab| tab.id != one_id && tab.id != two_id)
+    );
     // A retryable storage notice explains why restore was postponed.
     let events = h.events();
     let notice = events
@@ -130,12 +133,23 @@ fn restore_version_conflict_keeps_prompt_pages_and_rows_then_retry_loads_active_
     assert_eq!(raw_pending_full(&h), Some(pending_before.clone()));
     assert_eq!(
         raw_working_full(&h),
-        Some((9, working_generation, false, "newer-working".into(), "newer-extras".into(), None))
+        Some((
+            9,
+            working_generation,
+            false,
+            "newer-working".into(),
+            "newer-extras".into(),
+            None
+        ))
     );
     let mut inspect = HistoryStore::open(&h.paths).unwrap();
     let stored = inspect.load_pending().unwrap().unwrap().unwrap();
     assert_eq!(stored.generation, pending_generation);
-    let urls: Vec<&str> = stored.entries.iter().filter_map(|e| e.url.as_deref()).collect();
+    let urls: Vec<&str> = stored
+        .entries
+        .iter()
+        .filter_map(|e| e.url.as_deref())
+        .collect();
     assert_eq!(urls, ["https://example.org/one", "https://example.org/two"]);
     drop(inspect);
 
@@ -173,7 +187,12 @@ fn restore_version_conflict_keeps_prompt_pages_and_rows_then_retry_loads_active_
     assert_eq!(take_driver_loads(&h), [two_id.clone()]);
     let snapshot = h.snapshot("main", &lease);
     assert!(snapshot.pending_restore.is_none());
-    let ids: Vec<&str> = snapshot.group.tabs.iter().map(|tab| tab.id.as_str()).collect();
+    let ids: Vec<&str> = snapshot
+        .group
+        .tabs
+        .iter()
+        .map(|tab| tab.id.as_str())
+        .collect();
     assert_eq!(ids.len(), 3);
     assert!(ids.contains(&fresh_id.as_str()));
     assert!(ids.contains(&one_id.as_str()));

@@ -511,7 +511,14 @@ fn restore_commit_rejects_stale_or_newer_pending_and_preserves_newer_working() {
         .query_row(
             "SELECT schema, generation, payload_enc, extras_enc FROM checkpoints WHERE id = 1",
             [],
-            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?)),
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            },
         )
         .unwrap();
     assert_eq!(
