@@ -538,13 +538,7 @@ pub(super) fn dispatch_command(
             let seq = store.watermark_seq().unwrap_or(0);
             (seq, json!({ "events": events }), None, "events".to_string())
         }
-        _ => {
-            return Err(OrchestrationError::new(
-                ErrorCode::ToolUnavailable,
-                false,
-                "orch.error.unknownCommand",
-            ));
-        }
+        _ => super::dispatch_ext::dispatch_extended_command(store, principal, req, now)?,
     };
 
     if mutating {

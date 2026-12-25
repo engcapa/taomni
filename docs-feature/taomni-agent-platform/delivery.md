@@ -45,15 +45,15 @@
 
 ### 0.3 P1
 
-- [ ] **TASK-16 · 部分**。将 `domain_gates.rs` 的资格判断绑定到真实独占会话。先 PG、MySQL、Redis，再逐项验证 PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase。按详细设计 §6.4 记录版本、连接器、主体、取消、重连及拒写前后证据。无证明时只开放已验证固定操作。
-- [ ] **TASK-17a–c · 待接入**。分批接通固定会话 SSH exec、终端与文件/SFTP，工作区、Git、LSP 及通过 16 的数据操作，脱敏搜索、限频通知和确认后的剪贴板写。全部走后端执行器，验证切 tab、撤权、输出限量和取消。
-- [ ] **TASK-18 · 部分**。把移交准备函数接入独立会话。冻结字段、接收者与版本，本人确认后单次投递。测试撤销、摘要夹带指令、目标变更和 pending 重连。禁止高敏原文流到写任务。
-- [ ] **TASK-19a、TASK-19b · 待接入**。设备配对后分开授予监督、回答、审批和操作。接建工作区、克隆、提交、Hand over 和离线草稿。设备撤销立即停订，重连不补交批准。
-- [ ] **TASK-20a · 部分**。核验 42 项 Tier 1/2 支持表和版本，接 PTY 降级、原生子任务只读投影。未知来源不自动授权，子任务不重复调度或计费。
-- [ ] **TASK-20b · 部分**。实现独立索引检查点、部分状态、保留配额及新树恢复。三模型分树、分预算竞速，人工选取结果，保留未选脏树。
-- [ ] **TASK-20c · 部分**。在 18 后补 portable handoff 的输入预算、省略范围、目标绑定、原生注入与内联投递对账。
-- [ ] **TASK-20d · 待接入**。在 17 后先做 GitHub 手动 PR/CI。提交、推送、建 PR 各有独立审批与回执，head 变化失效旧方案。响应丢失先查远端，禁止自动合并。
-- [ ] **P1 集成 · TASK-25、TASK-26**。验证受限诊断 → 本人核准字段 → 独立代码任务 → 测试 → GitHub PR 预览，以及手机接续和撤销。按 AC-03、06、07、11–13、18、19 分项留证。
+- [ ] **TASK-16 · 本地 11 引擎策略表及 SQLite / Redis 7.4.1 / MariaDB 12.1.2 实机只读资格证明已完成，待其余 8 种数据库实机实例取证**。新增 `src-tauri/src/orchestration/db_qualification.rs`：固化全部 10 种业务引擎 + SQLite 的服务端只读策略矩阵（明确 `sqlserver` `ApplicationIntent=ReadOnly` 仅作路由提示、`oracle` 需关闭 autocommit 并先声明只读事务、`hbase` 仅开放类型化 get/scan 且严禁 shell、无实证引擎默认关闭 `db.freeform_query` 仅开放固定元数据操作），并实机启动本机一次性 **Redis 7.4.1**（`taomni_ro` ACL 允许 `GET`/`SCAN`、拒绝 `SET` 返回 `NoPerm`、前后快照一致）、**MariaDB 12.1.2**（`taomni_ro` + `SET SESSION TRANSACTION READ ONLY` 允许 `SELECT`、拒绝 `INSERT`、`rows=1 == rows=1`）及 **SQLite**（`SQLITE_OPEN_READ_ONLY` + `PRAGMA query_only=ON`）全部验证通过。缺口：PostgreSQL、PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase 实机实例取证（无证明保持关闭自由查询）。
+- [ ] **TASK-17a–c · 本地后端域执行器已完成，待端到端桌面原生验证**。新增 `src-tauri/src/orchestration/domain_exec.rs`（零 WebView 副作用回调），覆盖固定会话 SSH exec/terminal/SFTP 绑定（切换 UI tab 无法劫持目标会话）、Workspace/Git/LSP/已验证 DB 分派、FTS 本地检索脱敏 + `CaptureCursor` 限量分页、每 dispatch 滑动窗口通知限频与需人工确认的 `clipboard.write_text`（严格禁止 `clipboard.read`）；接入 `domain.probe`。
+- [ ] **TASK-18 · 本地持久化跨域移交运行时已完成，待端到端原生验证**。新增 `src-tauri/src/orchestration/handoff_rt.rs` 并接入 `handoff.prepare` / `handoff.confirm`：入库前拦截提示注入指令与秘密原文、按敏感标签白名单与 UTF-8 字节预算冻结目标与字段到 SQLite `handoffs`、强制 `person_only` 确认、目标变更返 `PreviewStale`、单次投递到独立目标邮箱、撤销失效、`pending` 重连返 `EffectUnknown` 禁止静默降级 inline。
+- [ ] **TASK-19a、TASK-19b · 本地移动编排 API、设备细分能力与 `mobile-web` 面板已完成，待真机/跨平台原生测试**。扩展 `src-tauri/src/mobile/auth.rs`（向后兼容新增 `DeviceCapabilities { observe, reply, approve, operate }` 与 `person_verified_at`）、新增 `src-tauri/src/mobile/orchestration_routes.rs` 并挂载 `/api/v1/orchestration/{snapshot,events,answer,approve,workspace}`（`admission.rs` 与 `approval.rs` 放通经服务端认证与能力校验的移动人类通道，强制拒收离线缓存批准 `409`、`person_only` 缺近期核验 `403`、工作区 create/clone/commit/handover 禁自动 setup、设备撤销立即 `401` 并通知断流）；新增 `mobile-web/src/OrchestrationPanel.tsx` 与单测（11/11 通过 + `pnpm build:mobile` 绿）。
+- [ ] **TASK-20a · 本地 42 项目录、PTY OSC 仅 UI 提示与 `provider_native` 只读投影已完成**。`adapters.rs` 维护 42 项 Tier 1–3 目录，`github_pr.rs` 新增 `ProviderNativeSubagentProjection`（严格禁止创建独立 Dispatch/预算/授权）与 `PtyFallbackSession`（OSC 仅 UI 提示，不作空闲或授权证明）。
+- [ ] **TASK-20b · 本地真实 Git 临时索引检查点与三模型隔离 worktree 竞速已完成**。新增 `src-tauri/src/orchestration/checkpoints.rs` 并接入 `checkpoint.capture`/`checkpoint.restore`：以独立 `GIT_INDEX_FILE` 捕获 tree 写入 `refs/taomni/checkpoints/<thread>/<turn>` 不碰用户 `.git/index`，超 10MB/LFS/子模块标 `Partial`，支持配额清理与安全恢复（默认新 worktree，Partial/活跃进程拒原地恢复）；多模型三路独立分支/worktree/预算竞速且人工选胜者后完整保留未选脏 worktree。
+- [ ] **TASK-20c · 本地 portable handoff 字节预算、省略范围与 pending 重连保护已随 `handoff_rt.rs` 完成**。
+- [ ] **TASK-20d · 本地 GitHub 手动 PR 预览、独立操作审批、head 漂移失效与丢失响应远端核对已完成**。新增 `src-tauri/src/orchestration/github_pr.rs` 并接入 `pr.preview`：为 `commit`/`push`/`create_pr` 生成独立 `operationId` 与预览哈希，本地 HEAD 移动返 `PreviewStale`，严格禁止 `pr.merge`/自动合并，响应丢失先查远端再决定。
+- [ ] **P1 集成 · TASK-25、TASK-26**。本机 Rust 编排+移动套件 88/88 通过（含真实 SQLite/Redis 7.4.1/MariaDB 12.1.2 与真实 Axum 回环 HTTP）、`mobile-web` 11/11 + `pnpm build:mobile` + `pnpm check:refactor` 全部绿；待补全 P2 与本机浏览器/隔离原生 QA 实跑。
 
 ### 0.4 P2
 

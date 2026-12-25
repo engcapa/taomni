@@ -53,6 +53,25 @@ impl EphemeralSecretFilter {
         self.epoch
     }
 
+    /// Check whether `text` contains any registered secret or PEM key header without mutating tail.
+    pub fn contains_secret(&self, text: &str) -> bool {
+        self.patterns.iter().any(|s| text.contains(s.as_str()))
+            || text.contains("-----BEGIN PRIVATE KEY-----")
+            || text.contains("-----BEGIN RSA PRIVATE KEY-----")
+            || text.contains("-----BEGIN OPENSSH PRIVATE KEY-----")
+    }
+
+    /// Replace registered high-confidence secrets with `[REDACTED]`.
+    pub fn redact(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for secret in &self.patterns {
+            if out.contains(secret.as_str()) {
+                out = out.replace(secret.as_str(), "[REDACTED]");
+            }
+        }
+        out
+    }
+
     /// Inspect an incoming chunk; returns `OUTPUT_BLOCKED` if any secret spans this chunk or tail.
     pub fn inspect_chunk(&mut self, chunk: &str) -> Result<(), OrchestrationError> {
         let combined = zeroize::Zeroizing::new(if self.tail.is_empty() {

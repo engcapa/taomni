@@ -8,20 +8,26 @@ pub mod approval;
 pub mod automation;
 pub mod cc_actor;
 mod cc_frame;
+pub mod checkpoints;
 pub mod cli_install;
 #[cfg(all(test, target_os = "linux"))]
 mod cli_test;
 pub mod codex_actor;
 pub mod contract;
 pub mod controlled_exec;
+pub mod db_qualification;
 pub mod diff_review;
 pub mod dispatch;
 mod dispatch_cmd;
+mod dispatch_ext;
+pub mod domain_exec;
 pub mod domain_gates;
 pub mod effects;
 pub mod executor;
 pub mod gates;
+pub mod github_pr;
 pub mod handoff;
+pub mod handoff_rt;
 pub mod ipc;
 #[cfg(unix)]
 mod listener;

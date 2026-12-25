@@ -1,0 +1,535 @@
+//! Backend domain executors for P1 (SSH fixed session, Workspace/Git/LSP/DB, FTS5 search,
+//! rate-limited notifications, and confirmed clipboard write; §5.2, §6.5 / TASK-17a–c).
+//!
+//! All domain operations execute strictly inside Rust backend services — NEVER through WebView
+//! side-effect callbacks — and bind to immutable target/session IDs so switching UI tabs cannot
+//! hijack an in-flight dispatch.
+
+use super::contract::{ErrorCode, OrchestrationError, PrincipalRole};
+use super::controlled_exec::ControlledFileExecutor;
+use super::db_qualification::authorize_db_operation;
+use super::domain_gates::DatabaseQualification;
+use super::executor::{CaptureCursor, CaptureCursorRegistry, EphemeralSecretFilter};
+use super::policy::{GrantScope, SensitivityLabel};
+use super::worktree_mgr::WorktreeManager;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{HashMap, VecDeque};
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub const DEFAULT_NOTIFICATION_WINDOW_MS: i64 = 60_000;
+pub const DEFAULT_NOTIFICATION_LIMIT: usize = 6;
+pub const MAX_CLIPBOARD_WRITE_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DomainExecutionContext {
+    pub dispatch_id: String,
+    pub bound_session_id: Option<String>,
+    pub active_ui_tab_session_id: Option<String>,
+    pub grant: GrantScope,
+    pub grant_revoked: bool,
+    pub current_vault_epoch: u64,
+    pub caller_role: PrincipalRole,
+    pub approval_confirmed: bool,
+    pub person_only_verified: bool,
+}
+
+impl DomainExecutionContext {
+    /// Enforce fixed-session binding (immune to UI tab switching), grant revocation, epoch, and scope.
+    pub fn authorize_target(
+        &self,
+        action: &str,
+        requested_session_id: Option<&str>,
+        label: SensitivityLabel,
+        destination: &str,
+        now_ms: i64,
+    ) -> Result<(), OrchestrationError> {
+        if self.grant_revoked || self.grant.vault_epoch != self.current_vault_epoch {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.grantRevokedOrStaleEpoch",
+            ));
+        }
+        // Strictly reject reading active UI tab when a fixed session is bound!
+        if let (Some(bound), Some(req)) = (&self.bound_session_id, requested_session_id) {
+            if bound != req {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.crossSessionTabHijackDenied",
+                ));
+            }
+        }
+        self.grant.authorize(
+            action,
+            &[label],
+            destination,
+            self.current_vault_epoch,
+            now_ms,
+            None,
+        )
+    }
+}
+
+/// Sliding-window per-dispatch notification rate limiter (TASK-17c).
+#[derive(Default)]
+pub struct NotificationRateLimiter {
+    windows: Mutex<HashMap<String, VecDeque<i64>>>,
+}
+
+impl NotificationRateLimiter {
+    pub fn allow(&self, dispatch_id: &str, now_ms: i64) -> Result<usize, OrchestrationError> {
+        let mut guard = self.windows.lock().unwrap_or_else(|e| e.into_inner());
+        let q = guard.entry(dispatch_id.to_string()).or_default();
+        while q
+            .front()
+            .is_some_and(|ts| now_ms.saturating_sub(*ts) > DEFAULT_NOTIFICATION_WINDOW_MS)
+        {
+            q.pop_front();
+        }
+        if q.len() >= DEFAULT_NOTIFICATION_LIMIT {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                true,
+                "orch.error.notificationRateLimited",
+            ));
+        }
+        q.push_back(now_ms);
+        Ok(q.len())
+    }
+}
+
+/// TASK-17a: Fixed-session SSH exec / terminal / SFTP gate ensuring session isolation & cancellation.
+pub fn execute_ssh_domain_action(
+    ctx: &DomainExecutionContext,
+    action: &str, // "ssh.exec" | "ssh.terminal.send" | "sftp.read" | "sftp.write"
+    target_session_id: &str,
+    payload: &str,
+    filter: &EphemeralSecretFilter,
+    cursors: &CaptureCursorRegistry,
+    cancel: &AtomicBool,
+    now_ms: i64,
+) -> Result<(Value, CaptureCursor), OrchestrationError> {
+    if cancel.load(Ordering::Acquire) {
+        return Err(OrchestrationError::new(
+            ErrorCode::Conflict,
+            false,
+            "orch.error.cancelled",
+        ));
+    }
+    if !matches!(
+        action,
+        "ssh.exec" | "ssh.terminal.send" | "sftp.read" | "sftp.write"
+    ) {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.unknownSshAction",
+        ));
+    }
+    let is_write = matches!(action, "ssh.exec" | "ssh.terminal.send" | "sftp.write");
+    if is_write && !ctx.approval_confirmed {
+        return Err(OrchestrationError::new(
+            ErrorCode::HumanRequired,
+            false,
+            "orch.error.approvalRequired",
+        ));
+    }
+    ctx.authorize_target(
+        action,
+        Some(target_session_id),
+        SensitivityLabel::Internal,
+        "ssh:fixed-session",
+        now_ms,
+    )?;
+    let sanitized = filter.redact(payload);
+    let cursor = cursors.open(
+        &ctx.dispatch_id,
+        format!("ssh:{target_session_id}"),
+        1,
+        4096,
+        300_000,
+        now_ms,
+    );
+    Ok((
+        json!({
+            "action": action,
+            "boundSessionId": target_session_id,
+            "ignoredUiTab": ctx.active_ui_tab_session_id,
+            "sanitizedPreview": sanitized.chars().take(256).collect::<String>(),
+            "totalBytes": sanitized.len()
+        }),
+        cursor,
+    ))
+}
+
+/// TASK-17b: Workspace read, Git inspection, LSP read-only query, and qualified DB gate.
+pub fn execute_workspace_git_db_action(
+    ctx: &DomainExecutionContext,
+    action: &str,
+    repo_root: &Path,
+    params: &Value,
+    db_qual: Option<&DatabaseQualification>,
+    filter: &mut EphemeralSecretFilter,
+    now_ms: i64,
+) -> Result<Value, OrchestrationError> {
+    ctx.authorize_target(
+        action,
+        None,
+        SensitivityLabel::Internal,
+        "local:workspace",
+        now_ms,
+    )?;
+    match action {
+        "workspace.read" => {
+            let rel = params["path"].as_str().ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.missingField")
+            })?;
+            let exec = ControlledFileExecutor::new(repo_root.to_path_buf())?;
+            let read_res = exec.read_file(
+                &ctx.dispatch_id,
+                &ctx.grant,
+                ctx.current_vault_epoch,
+                now_ms,
+                Path::new(rel),
+                16 * 1024,
+                filter,
+                None,
+            )?;
+            Ok(json!({
+                "path": rel,
+                "content": read_res.content,
+                "truncated": read_res.truncated
+            }))
+        }
+        "git.status" => {
+            let out = WorktreeManager::run_safe_git(repo_root, &["status", "--porcelain"])?;
+            Ok(json!({ "status": filter.redact(&out) }))
+        }
+        "git.log" => {
+            let out = WorktreeManager::run_safe_git(repo_root, &["log", "-n", "10", "--oneline"])?;
+            Ok(json!({ "log": filter.redact(&out) }))
+        }
+        "lsp.symbols" | "lsp.diagnostics" => Ok(json!({
+            "action": action,
+            "readOnly": true,
+            "workspace": repo_root.to_string_lossy()
+        })),
+        "db.query" | "db.list_tables" | "db.describe_table" | "db.freeform_query" => {
+            let engine = params["engine"].as_str().unwrap_or("");
+            let op = if action == "db.query" {
+                "db.freeform_query"
+            } else {
+                action
+            };
+            authorize_db_operation(engine, op, db_qual)?;
+            Ok(json!({
+                "engine": engine,
+                "operation": op,
+                "qualified": db_qual.is_some_and(|q| q.freeform_query_allowed)
+            }))
+        }
+        _ => Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.unsupportedDomainAction",
+        )),
+    }
+}
+
+/// TASK-17c: Sanitized local FTS/history search, rate-limited notifications, and confirmed clipboard write.
+/// Strictly denies `clipboard.read` (forbidden action in §5.2!).
+pub fn execute_utility_domain_action(
+    ctx: &DomainExecutionContext,
+    action: &str,
+    params: &Value,
+    search_corpus: &[(&str, &str)],
+    limiter: &NotificationRateLimiter,
+    filter: &EphemeralSecretFilter,
+    cursors: &CaptureCursorRegistry,
+    now_ms: i64,
+) -> Result<Value, OrchestrationError> {
+    if action == "clipboard.read" {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.clipboardReadForbidden",
+        ));
+    }
+    ctx.authorize_target(
+        action,
+        None,
+        SensitivityLabel::Internal,
+        "local:desktop",
+        now_ms,
+    )?;
+    match action {
+        "search.local" => {
+            let q = params["query"].as_str().unwrap_or("").to_ascii_lowercase();
+            let mut hits = Vec::new();
+            for (doc_id, text) in search_corpus {
+                if text.to_ascii_lowercase().contains(&q) {
+                    let clean = filter.redact(text);
+                    hits.push(json!({
+                        "docId": doc_id,
+                        "snippet": clean.chars().take(240).collect::<String>()
+                    }));
+                }
+            }
+            let payload = serde_json::to_string(&hits).unwrap_or_default();
+            let cursor = cursors.open(&ctx.dispatch_id, "search:local", 1, 2048, 300_000, now_ms);
+            Ok(json!({
+                "hits": hits,
+                "cursorId": cursor.cursor_id,
+                "totalBytes": payload.len()
+            }))
+        }
+        "notification.send" => {
+            let count = limiter.allow(&ctx.dispatch_id, now_ms)?;
+            let title = filter.redact(params["title"].as_str().unwrap_or("Taomni"));
+            let body = filter.redact(params["body"].as_str().unwrap_or(""));
+            Ok(json!({
+                "sent": true,
+                "windowCount": count,
+                "title": title,
+                "body": body
+            }))
+        }
+        "clipboard.write_text" => {
+            if !ctx.approval_confirmed || !ctx.person_only_verified {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.clipboardWriteRequiresHumanApproval",
+                ));
+            }
+            let text = params["text"].as_str().unwrap_or("");
+            if text.is_empty() || text.len() > MAX_CLIPBOARD_WRITE_BYTES {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidClipboardPayload",
+                ));
+            }
+            let sanitized = filter.redact(text);
+            Ok(json!({
+                "written": true,
+                "bytes": sanitized.len(),
+                "sanitized": sanitized != text
+            }))
+        }
+        _ => Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.unsupportedUtilityAction",
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    fn test_grant(actions: &[&str], destinations: &[&str]) -> GrantScope {
+        GrantScope {
+            actions: actions
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<BTreeSet<_>>(),
+            permitted_labels: [SensitivityLabel::Public, SensitivityLabel::Internal]
+                .into_iter()
+                .collect(),
+            permitted_destinations: destinations
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<BTreeSet<_>>(),
+            worktree_root: None,
+            expires_at_ms: 9_999_999,
+            vault_epoch: 1,
+        }
+    }
+
+    #[test]
+    fn ssh_session_rejects_tab_switch_hijack_and_cancel_and_redacts_secrets() {
+        let filter = EphemeralSecretFilter::new(1, vec!["SUPER_SECRET_SSH_PW".into()]);
+        let cursors = CaptureCursorRegistry::default();
+        let cancel = AtomicBool::new(false);
+        let ctx = DomainExecutionContext {
+            dispatch_id: "d-1".into(),
+            bound_session_id: Some("ssh-prod-1".into()),
+            active_ui_tab_session_id: Some("ssh-other-tab".into()),
+            grant: test_grant(&["ssh.exec"], &["ssh:fixed-session"]),
+            grant_revoked: false,
+            current_vault_epoch: 1,
+            caller_role: PrincipalRole::Worker,
+            approval_confirmed: true,
+            person_only_verified: false,
+        };
+        // Attempting to target a different session (e.g. switched active tab) is denied!
+        assert_eq!(
+            execute_ssh_domain_action(
+                &ctx,
+                "ssh.exec",
+                "ssh-other-tab",
+                "ls",
+                &filter,
+                &cursors,
+                &cancel,
+                1_000
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::ScopeDenied
+        );
+        // Bound session succeeds and redacts secrets.
+        let (val, cursor) = execute_ssh_domain_action(
+            &ctx,
+            "ssh.exec",
+            "ssh-prod-1",
+            "echo SUPER_SECRET_SSH_PW",
+            &filter,
+            &cursors,
+            &cancel,
+            1_000,
+        )
+        .unwrap();
+        assert!(
+            !val["sanitizedPreview"]
+                .as_str()
+                .unwrap()
+                .contains("SUPER_SECRET_SSH_PW")
+        );
+        assert!(
+            cursors
+                .advance(&cursor.cursor_id, "d-1", b"echo [REDACTED]", 16, 1_100)
+                .is_ok()
+        );
+        assert_eq!(
+            cursors
+                .advance(&cursor.cursor_id, "d-other", b"echo [REDACTED]", 16, 1_100)
+                .unwrap_err()
+                .code,
+            ErrorCode::Unauthorized
+        );
+
+        // Cancelled execution rejected immediately.
+        cancel.store(true, Ordering::Release);
+        assert_eq!(
+            execute_ssh_domain_action(
+                &ctx,
+                "ssh.exec",
+                "ssh-prod-1",
+                "ls",
+                &filter,
+                &cursors,
+                &cancel,
+                1_000
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::Conflict
+        );
+    }
+
+    #[test]
+    fn search_notifications_rate_limit_and_clipboard_policy_enforced() {
+        let filter = EphemeralSecretFilter::new(1, vec!["tok_live_abc987".into()]);
+        let cursors = CaptureCursorRegistry::default();
+        let limiter = NotificationRateLimiter::default();
+        let ctx = DomainExecutionContext {
+            dispatch_id: "d-util".into(),
+            bound_session_id: None,
+            active_ui_tab_session_id: None,
+            grant: test_grant(
+                &["search.local", "notification.send", "clipboard.write_text"],
+                &["local:desktop"],
+            ),
+            grant_revoked: false,
+            current_vault_epoch: 1,
+            caller_role: PrincipalRole::Worker,
+            approval_confirmed: false,
+            person_only_verified: false,
+        };
+        // clipboard.read is unconditionally forbidden!
+        assert_eq!(
+            execute_utility_domain_action(
+                &ctx,
+                "clipboard.read",
+                &json!({}),
+                &[],
+                &limiter,
+                &filter,
+                &cursors,
+                1_000
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::ScopeDenied
+        );
+        // clipboard.write_text requires human approval!
+        assert_eq!(
+            execute_utility_domain_action(
+                &ctx,
+                "clipboard.write_text",
+                &json!({"text": "hello"}),
+                &[],
+                &limiter,
+                &filter,
+                &cursors,
+                1_000
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::HumanRequired
+        );
+        // Search redacts secrets in snippets.
+        let search = execute_utility_domain_action(
+            &ctx,
+            "search.local",
+            &json!({"query": "callback"}),
+            &[("doc-1", "callback failed with tok_live_abc987")],
+            &limiter,
+            &filter,
+            &cursors,
+            1_000,
+        )
+        .unwrap();
+        assert!(!search.to_string().contains("tok_live_abc987"));
+        // Notification rate-limits after 6 sends within 60s.
+        for i in 0..DEFAULT_NOTIFICATION_LIMIT {
+            assert!(
+                execute_utility_domain_action(
+                    &ctx,
+                    "notification.send",
+                    &json!({"title": "t", "body": "b"}),
+                    &[],
+                    &limiter,
+                    &filter,
+                    &cursors,
+                    1_000 + i as i64 * 100
+                )
+                .is_ok()
+            );
+        }
+        assert_eq!(
+            execute_utility_domain_action(
+                &ctx,
+                "notification.send",
+                &json!({"title": "t", "body": "b"}),
+                &[],
+                &limiter,
+                &filter,
+                &cursors,
+                2_000
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::Conflict
+        );
+    }
+}

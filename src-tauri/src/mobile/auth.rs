@@ -8,6 +8,35 @@ use std::{
 };
 use uuid::Uuid;
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceCapability {
+    Observe,
+    Reply,
+    Approve,
+    Operate,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct DeviceCapabilities {
+    pub observe: bool,
+    pub reply: bool,
+    pub approve: bool,
+    pub operate: bool,
+}
+
+impl Default for DeviceCapabilities {
+    fn default() -> Self {
+        Self {
+            observe: true,
+            reply: true,
+            approve: false,
+            operate: false,
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Device {
     pub device_id: String,
@@ -17,6 +46,10 @@ pub struct Device {
     pub created_at: i64,
     pub last_used_at: i64,
     pub token_hash: String,
+    #[serde(default)]
+    pub capabilities: DeviceCapabilities,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub person_verified_at: Option<i64>,
 }
 
 const TOKEN_LIFETIME: i64 = 90 * 86400;
@@ -159,6 +192,8 @@ impl Auth {
             created_at: chrono::Utc::now().timestamp(),
             last_used_at: chrono::Utc::now().timestamp(),
             token_hash: hash(&token),
+            capabilities: DeviceCapabilities::default(),
+            person_verified_at: None,
         };
         let device_id = device.device_id.clone();
         self.devices.push(device);
@@ -233,6 +268,60 @@ impl Auth {
     pub fn flush(&mut self) -> Result<(), String> {
         self.synchronize_revocation();
         self.save()
+    }
+
+    pub fn capabilities_for(&self, id: &str) -> Option<DeviceCapabilities> {
+        self.devices
+            .iter()
+            .find(|d| d.device_id == id && valid(d, chrono::Utc::now().timestamp()))
+            .map(|d| d.capabilities)
+    }
+
+    pub fn set_capabilities(
+        &mut self,
+        id: &str,
+        capabilities: DeviceCapabilities,
+    ) -> Result<(), String> {
+        self.synchronize_revocation();
+        let dev = self
+            .devices
+            .iter_mut()
+            .find(|d| d.device_id == id)
+            .ok_or_else(|| "device_not_found".to_string())?;
+        dev.capabilities = capabilities;
+        self.save()
+    }
+
+    pub fn has_capability(&self, id: &str, cap: DeviceCapability) -> bool {
+        let Some(c) = self.capabilities_for(id) else {
+            return false;
+        };
+        match cap {
+            DeviceCapability::Observe => c.observe,
+            DeviceCapability::Reply => c.reply,
+            DeviceCapability::Approve => c.approve,
+            DeviceCapability::Operate => c.operate,
+        }
+    }
+
+    pub fn record_person_verification(&mut self, id: &str) -> Result<(), String> {
+        self.synchronize_revocation();
+        let dev = self
+            .devices
+            .iter_mut()
+            .find(|d| d.device_id == id)
+            .ok_or_else(|| "device_not_found".to_string())?;
+        dev.person_verified_at = Some(chrono::Utc::now().timestamp());
+        self.save()
+    }
+
+    pub fn has_recent_person_verification(&self, id: &str, max_age_secs: i64) -> bool {
+        let now = chrono::Utc::now().timestamp();
+        self.devices
+            .iter()
+            .find(|d| d.device_id == id && valid(d, now))
+            .and_then(|d| d.person_verified_at)
+            .is_some_and(|ts| now.saturating_sub(ts) <= max_age_secs)
     }
 }
 

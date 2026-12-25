@@ -226,7 +226,9 @@ impl OrchestrationStore {
                 "orch.error.humanRequired",
             ));
         }
-        if principal.channel != format!("desktop:{owner_label}")
+        let authorized_mobile =
+            principal.channel.starts_with("mobile:") && principal.device_id.is_some();
+        if (!authorized_mobile && principal.channel != format!("desktop:{owner_label}"))
             || owner_label != input.expected_owner_label
         {
             return Err(OrchestrationError::new(

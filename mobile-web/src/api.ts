@@ -148,6 +148,9 @@ export function errorText(error: unknown): string {
     input_too_large: "窗口输入内容过长，请分段发送。",
     invalid_browser_url: "请输入有效的 http:// 或 https:// 网址，或域名/localhost 地址。",
     desktop_browser_open_failed: "在服务端打开浏览器窗口失败，请重试。",
+    capability_denied: "当前设备未授予此编排权限，请在桌面端设备权限中开启。",
+    person_verification_required: "该高危操作需要最近完成本人验证后才可在手机批准。",
+    offline_approval_rejected: "离线期间暂存的批准不可自动补发，请刷新最新预览后手动确认。",
   } as Record<string, string>)[code] || `操作失败（${code}），请重试。`;
 }
 const STORAGE = "taomni.mobile.instances.v1";

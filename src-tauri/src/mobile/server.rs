@@ -44,6 +44,8 @@ impl IntoResponse for ApiError {
             | "origin_denied"
             | "path_denied"
             | "not_holder"
+            | "capability_denied"
+            | "person_verification_required"
             | "open_sessions_disabled"
             | "screen_capture_disabled"
             | "desktop_screen_permission_required"
@@ -51,6 +53,7 @@ impl IntoResponse for ApiError {
             "rate_limited" | "too_many_open_requests" => StatusCode::TOO_MANY_REQUESTS,
             "turn_in_progress"
             | "already_resolved"
+            | "offline_approval_rejected"
             | "control_busy"
             | "desktop_required"
             | "ambiguous_window_target" => StatusCode::CONFLICT,
@@ -180,6 +183,26 @@ pub fn router(s: Service) -> Router {
         .route("/api/v1/desktop/browser", post(desktop_browser_open))
         .route("/api/v1/events", get(streams::events))
         .route("/api/v1/terminals/{id}/stream", get(streams::terminal))
+        .route(
+            "/api/v1/orchestration/snapshot",
+            get(super::orchestration_routes::snapshot),
+        )
+        .route(
+            "/api/v1/orchestration/events",
+            get(super::orchestration_routes::events),
+        )
+        .route(
+            "/api/v1/orchestration/answer",
+            post(super::orchestration_routes::answer),
+        )
+        .route(
+            "/api/v1/orchestration/approve",
+            post(super::orchestration_routes::approve),
+        )
+        .route(
+            "/api/v1/orchestration/workspace",
+            post(super::orchestration_routes::workspace_op),
+        )
         .fallback(get(static_file))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn_with_state(s.clone(), cors))

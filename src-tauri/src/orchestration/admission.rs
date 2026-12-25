@@ -63,6 +63,23 @@ pub(crate) fn authorize(
             }
             return Ok(());
         }
+        PrincipalRole::Human
+            if actor.channel.starts_with("mobile:") && actor.device_id.is_some() =>
+        {
+            if matches!(
+                cmd,
+                "events.since"
+                    | "run.list"
+                    | "task.list"
+                    | "question.answer"
+                    | "approval.decide"
+                    | "worker.stop"
+                    | "settings.get"
+            ) {
+                return Ok(());
+            }
+            return Err(denied());
+        }
         PrincipalRole::Coordinator
             if cmd == "run.create" && actor.run_id.is_none() && actor.dispatch_id.is_none() =>
         {
