@@ -5,6 +5,7 @@ pub mod actor_io;
 pub mod adapters;
 mod admission;
 pub mod approval;
+mod authority;
 pub mod automation;
 pub mod automation_loop;
 pub mod automation_rt;
@@ -66,6 +67,8 @@ pub mod policy;
 mod protocol_vectors_tests;
 #[cfg(test)]
 mod r3_regression_tests;
+#[cfg(test)]
+mod r4_p0_tests;
 pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;

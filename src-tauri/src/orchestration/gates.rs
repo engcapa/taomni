@@ -269,7 +269,9 @@ impl OrchestrationStore {
              COALESCE(json_extract(t.spec_json, '$.planOnly'), 0),
              (SELECT json_object(
                  'handoffId', h.id,
+                 'sourceTaskId', h.source_task_id,
                  'recipient', h.target_thread,
+                 'deliveryId', h.delivery_id,
                  'deliveryState', h.delivery_state,
                  'previewHash', json_extract(h.allowed_item_ids_json, '$.previewHash'),
                  'fields', json(COALESCE((SELECT json_group_array(json_extract(value, '$.itemId')) FROM json_each(json_extract(h.allowed_item_ids_json, '$.selectedItems'))), '[]')),

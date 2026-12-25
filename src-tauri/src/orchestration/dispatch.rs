@@ -47,6 +47,7 @@ impl OrchestrationStore {
                  JOIN runs r ON r.id = rq.run_id
                  WHERE ?1 IS NULL AND r.state = 'active' AND d.state = 'active' AND d.slot_held = 0
                    AND t.state IN ('running', 'waiting_input') AND t.active_dispatch_id=d.id
+                   AND t.agent_id != 'Taomni Built-in' AND r.lead_agent != 'Taomni Built-in'
                    AND NOT EXISTS (SELECT 1 FROM gates g WHERE g.target_id=t.id AND g.state!='approved')
                    AND NOT EXISTS (SELECT 1 FROM budget_blocks bb WHERE bb.task_id=t.id)
                    AND NOT EXISTS (SELECT 1 FROM p3_ssh_executions se WHERE se.task_id=t.id AND se.liveness='unverifiable')
@@ -86,8 +87,17 @@ impl OrchestrationStore {
                        SELECT 1 FROM p3_ssh_executions se WHERE se.task_id = t.id AND se.liveness = 'unverifiable'
                    )
                    AND t.updated_at <= ?1
-                   AND (?2 IS NOT NULL OR COALESCE(json_extract(t.spec_json, '$.planOnly'), 0) != 1)
-                   AND (?2 IS NULL OR (t.run_id=?2 AND t.agent_id='Taomni Built-in'))
+                   AND (
+                       (?2 IS NULL
+                           AND t.agent_id != 'Taomni Built-in'
+                           AND r.lead_agent != 'Taomni Built-in'
+                           AND COALESCE(json_extract(t.spec_json, '$.planOnly'), 0) != 1)
+                       OR
+                       (?2 IS NOT NULL
+                           AND t.run_id = ?2
+                           AND t.agent_id = 'Taomni Built-in'
+                           AND r.lead_agent = 'Taomni Built-in')
+                   )
                  ORDER BY COALESCE(rf.last_claimed_at, 0) ASC, t.ready_seq ASC, t.created_at ASC",
             )
             .and_then(|mut s| {

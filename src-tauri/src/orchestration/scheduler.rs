@@ -234,9 +234,93 @@ impl OrchestrationStore {
         .map_err(|e| store_msg_err(&e))
     }
 
+    /// Core-authoritative task creation for wire callers (R4-03):
+    /// - Only `PrincipalRole::Human` may create root tasks or assign `role = 'coordinator'`.
+    /// - `PrincipalRole::Coordinator` has its parent task resolved authoritatively by Core inside
+    ///   the write transaction, always inherits subset/depth checks, and can never mint a privileged root.
+    pub fn create_task_for_principal(
+        &mut self,
+        principal: &super::contract::AuthenticatedPrincipal,
+        params: &CreateTaskParams,
+        now: i64,
+    ) -> Result<(String, String, u64), OrchestrationError> {
+        use super::contract::PrincipalRole;
+        match principal.role {
+            PrincipalRole::Human => {
+                let role = if params.parent_task_id.is_none()
+                    && params.spec.get("role").and_then(Value::as_str) == Some("coordinator")
+                {
+                    "coordinator"
+                } else {
+                    "worker"
+                };
+                self.create_task_with_role(params, role, now)
+            }
+            PrincipalRole::Coordinator => {
+                let caller = super::authority::resolve_bound_caller(self, principal)?;
+                if params.run_id != caller.run_id {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.crossRunDenied",
+                    ));
+                }
+                if params.spec.get("role").and_then(Value::as_str) == Some("coordinator") {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.cannotCreatePrivilegedRoot",
+                    ));
+                }
+                let effective_parent = match params.parent_task_id.as_deref() {
+                    None => caller.task_id.clone(),
+                    Some(pid) => {
+                        if !super::authority::is_task_in_subtree(
+                            self,
+                            &caller.run_id,
+                            &caller.task_id,
+                            pid,
+                        )? {
+                            return Err(OrchestrationError::new(
+                                ErrorCode::ScopeDenied,
+                                false,
+                                "orch.error.crossSubtreeParent",
+                            ));
+                        }
+                        pid.to_string()
+                    }
+                };
+                let mut enforced = params.clone();
+                enforced.parent_task_id = Some(effective_parent);
+                self.create_task_with_role(&enforced, "worker", now)
+            }
+            _ => Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.roleDenied",
+            )),
+        }
+    }
+
     pub fn create_task(
         &mut self,
         params: &CreateTaskParams,
+        now: i64,
+    ) -> Result<(String, String, u64), OrchestrationError> {
+        let role = if params.parent_task_id.is_none()
+            && params.spec.get("role").and_then(Value::as_str) == Some("coordinator")
+        {
+            "coordinator"
+        } else {
+            "worker"
+        };
+        self.create_task_with_role(params, role, now)
+    }
+
+    fn create_task_with_role(
+        &mut self,
+        params: &CreateTaskParams,
+        authoritative_role: &str,
         now: i64,
     ) -> Result<(String, String, u64), OrchestrationError> {
         let run_state: Option<String> = self
@@ -354,8 +438,8 @@ impl OrchestrationStore {
             .execute(
                 "INSERT INTO tasks
                  (id, run_id, parent_task_id, title, agent_id, branch, spec_json, requested_scope_json,
-                  state, ready_seq, depth, revision, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, ?12, ?12)",
+                  state, ready_seq, depth, revision, created_at, updated_at, role)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, ?12, ?12, ?13)",
                 params![
                     task_id,
                     params.run_id,
@@ -368,7 +452,8 @@ impl OrchestrationStore {
                     initial_state,
                     ready_seq,
                     depth,
-                    now
+                    now,
+                    authoritative_role
                 ],
             )
             .map_err(|e| store_err("insert task failed", e))?;

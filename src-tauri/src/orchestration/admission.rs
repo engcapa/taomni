@@ -58,6 +58,7 @@ pub(crate) fn authorize(
                     | "mail.send"
                     | "mail.ack"
                     | "mail.check"
+                    | "handoff.ack"
             ) {
                 return Err(denied());
             }
@@ -88,21 +89,10 @@ pub(crate) fn authorize(
         PrincipalRole::Worker | PrincipalRole::Coordinator => {}
         _ => return Err(denied()),
     }
-    let dispatch = actor.dispatch_id.as_deref().ok_or_else(denied)?;
-    let run = actor.run_id.as_deref().ok_or_else(denied)?;
-    let epoch = i64::try_from(actor.epoch.ok_or_else(denied)?).map_err(|_| denied())?;
-    let bound: Option<String> = store
-        .conn
-        .query_row(
-            "SELECT t.id FROM dispatches d JOIN tasks t ON d.id=t.active_dispatch_id AND d.task_id=t.id
-         JOIN runs r ON t.run_id=r.id WHERE d.id=?1 AND t.run_id=?2 AND d.epoch=?3
-         AND d.state='active' AND d.fenced_at IS NULL AND r.state='active'",
-            rusqlite::params![dispatch, run, epoch],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| store_err("lease binding", e))?;
-    let task = bound.ok_or_else(denied)?;
+    let caller = super::authority::resolve_bound_caller(store, actor)?;
+    let dispatch = caller.dispatch_id.as_str();
+    let run = caller.run_id.as_str();
+    let task = caller.task_id;
     let target = |key: &str| req.params.get(key).and_then(|s| s.as_str());
     match cmd {
         "settings.get" => Ok(()),
@@ -126,12 +116,29 @@ pub(crate) fn authorize(
         {
             Ok(())
         }
-        "question.answer" | "gate.resolve" | "worker.stop" | "worker.abandon"
-            if actor.role == PrincipalRole::Coordinator =>
+        "worker.stop" if actor.role == PrincipalRole::Coordinator => {
+            let tid = target("taskId").ok_or_else(denied)?;
+            super::authority::verify_actor_controls_task(store, actor, tid)
+        }
+        "worker.abandon" if actor.role == PrincipalRole::Coordinator => {
+            let did = target("dispatchId").ok_or_else(denied)?;
+            super::authority::verify_actor_controls_dispatch(store, actor, did)
+        }
+        "question.answer" if actor.role == PrincipalRole::Coordinator => {
+            let qid = target("questionId").ok_or_else(denied)?;
+            let did = target("dispatchId").ok_or_else(denied)?;
+            super::authority::verify_actor_controls_question(store, actor, qid, did)
+        }
+        "gate.resolve" if actor.role == PrincipalRole::Coordinator => {
+            let gid = target("gateId").ok_or_else(denied)?;
+            super::authority::verify_actor_controls_gate(store, actor, gid)
+        }
+        "handoff.ack"
+            if target("recipientThread").is_some_and(|id| id == dispatch || id == task) =>
         {
             Ok(())
         }
-        "handoff.ack" => Ok(()),
+        "domain.execute" => Ok(()),
         _ => Err(denied()),
     }
 }

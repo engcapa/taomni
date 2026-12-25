@@ -246,7 +246,7 @@ pub(super) fn dispatch_command(
                 ));
             }
             let p: CreateTaskParams = parse_params(&req.params)?;
-            let (task_id, state, seq) = store.create_task(&p, now)?;
+            let (task_id, state, seq) = store.create_task_for_principal(principal, &p, now)?;
             let res = json!({ "taskId": task_id, "state": state });
             (seq, res, Some("claim_or_observe"), task_id)
         }
@@ -297,6 +297,12 @@ pub(super) fn dispatch_command(
         }
         "mail.send" => {
             let p: SendMailParams = parse_params(&req.params)?;
+            super::authority::verify_mail_recipients_in_run(
+                store,
+                &p.run_id,
+                &p.mailbox_id,
+                &p.recipients,
+            )?;
             let (msg_id, delivery_ids, seq) = store.send_mail(&principal.subject, &p, now)?;
             (
                 seq,
@@ -331,6 +337,7 @@ pub(super) fn dispatch_command(
         }
         "worker.stop" => {
             let task_id = req_str(&req.params, "taskId")?;
+            super::authority::verify_actor_controls_task(store, principal, &task_id)?;
             let cancelled = super::delegate_mcp::cancel_task_with_cascade(store, &task_id, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             (
@@ -346,6 +353,7 @@ pub(super) fn dispatch_command(
         }
         "worker.abandon" => {
             let dispatch_id = req_str(&req.params, "dispatchId")?;
+            super::authority::verify_actor_controls_dispatch(store, principal, &dispatch_id)?;
             let seq = store.abandon_dispatch(&dispatch_id, now)?;
             (
                 seq,
@@ -385,6 +393,12 @@ pub(super) fn dispatch_command(
         }
         "question.answer" => {
             let p: AnswerQuestionParams = parse_params(&req.params)?;
+            super::authority::verify_actor_controls_question(
+                store,
+                principal,
+                &p.question_id,
+                &p.dispatch_id,
+            )?;
             let role_str = match principal.role {
                 PrincipalRole::Human => "human",
                 PrincipalRole::Coordinator => "coordinator",
@@ -477,6 +491,7 @@ pub(super) fn dispatch_command(
         }
         "gate.resolve" => {
             let gate_id = req_str(&req.params, "gateId")?;
+            super::authority::verify_actor_controls_gate(store, principal, &gate_id)?;
             let expected_version = req
                 .params
                 .get("revision")
@@ -594,15 +609,34 @@ pub(super) fn dispatch_command(
     };
 
     if mutating {
+        let receipt_to_store = sanitize_receipt_for_idempotency(&req.command, &result);
         store.idempotency_commit(
             &format!("{}:{}", principal.channel, principal.subject),
             &req.command,
             &req.request_id,
             &entity_ref,
-            &result,
+            &receipt_to_store,
         )?;
     }
     Ok((seq, result, next))
+}
+
+/// R4-02: Never persist raw secrets (e.g., External MCP bearer tokens) into `idempotency_keys.receipt_json`.
+/// First issuance returns the token once in memory; idempotent retries return non-sensitive metadata only.
+fn sanitize_receipt_for_idempotency(command: &str, receipt: &Value) -> Value {
+    let mut stored = receipt.clone();
+    if let Some(obj) = stored.as_object_mut() {
+        let had_secret = command == "mcp.grant_create"
+            || obj.contains_key("token")
+            || obj.contains_key("secret");
+        if had_secret {
+            obj.remove("token");
+            obj.remove("tokenOnce");
+            obj.remove("secret");
+            obj.insert("tokenRedacted".into(), json!(true));
+        }
+    }
+    stored
 }
 
 pub(super) fn parse_params<T: serde::de::DeserializeOwned>(

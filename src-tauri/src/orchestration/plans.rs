@@ -124,22 +124,29 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<(usize, u64)> {
         use rusqlite::OptionalExtension;
-        let run_row: Option<(String, String, String)> = self
+        let run_row: Option<(String, String, String, String)> = self
             .conn
             .query_row(
-                "SELECT state, project_id, base_ref FROM runs WHERE id = ?1",
+                "SELECT state, project_id, base_ref, lead_agent FROM runs WHERE id = ?1",
                 [run_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()
             .map_err(|e| store_err("lookup run for plan approval", e))?;
-        let Some((run_state, project_id, base_ref)) = run_row else {
+        let Some((run_state, project_id, base_ref, lead_agent)) = run_row else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
                 "orch.error.runNotFound",
             ));
         };
+        if lead_agent == "Taomni Built-in" && decision == "approve" {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.builtInRequiresLocalInspect",
+            ));
+        }
         if run_state != "active" {
             return Err(OrchestrationError::new(
                 ErrorCode::Conflict,

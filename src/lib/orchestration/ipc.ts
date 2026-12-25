@@ -79,6 +79,8 @@ export interface OrchestrationTask {
   planOnly?: boolean;
   handoff?: {
     handoffId?: string;
+    sourceTaskId?: string;
+    deliveryId?: string | null;
     recipient: string;
     deliveryState?: string;
     previewHash?: string;

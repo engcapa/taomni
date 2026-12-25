@@ -312,14 +312,13 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
       ]),
     );
 
-    // R3-13: Handoff confirm -> pending -> explicit recipient handoff.ack -> injected!
+    // R3-13 & R4-04: Handoff confirm -> enters pending state and NEVER exposes source-side ack button!
     fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
     await screen.findByTestId("fleet-handoff-approve");
     fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
-    await screen.findByTestId("fleet-handoff-ack");
-    fireEvent.click(screen.getByTestId("fleet-handoff-ack"));
-    await screen.findByTestId("fleet-handoff-injected");
-    expect(requests("handoff.ack")).toHaveLength(1);
+    await screen.findByTestId("fleet-handoff-confirmed");
+    expect(screen.queryByTestId("fleet-handoff-ack")).toBeNull();
+    expect(requests("handoff.ack")).toHaveLength(0);
 
     // R3-15: Usage refresh button sends empty `{}` params so persisted custom route is never clobbered!
     fireEvent.click(screen.getByTestId("fleet-tab-usage"));
@@ -350,5 +349,23 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     await screen.findByTestId("fleet-mobile-challenge-dev-phone-1");
     fireEvent.click(screen.getByTestId("fleet-mobile-confirm-verify-dev-phone-1"));
     await screen.findByTestId("fleet-mobile-verified-dev-phone-1");
+  });
+
+  it("R4-01: hides model fleet-plan-approve for Taomni Built-in plans while preserving cancel", async () => {
+    const snap = await snapshot();
+    snap.capabilities = ["run.plan", "run.approve", "local.inspect"];
+    snap.runs[0].leadAgent = "Taomni Built-in";
+    snap.tasks[0].agentId = "Taomni Built-in";
+    snap.tasks[0].planOnly = true;
+    snap.tasks[0].state = "ready";
+    invoke.mockImplementation(async (cmd, args) => {
+      if (cmd === "orchestration_subscribe") return snap;
+      return invokeOrchestration(cmd, args);
+    });
+
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-plan-approval-card");
+    expect(screen.queryByTestId("fleet-plan-approve")).toBeNull();
+    expect(screen.getByTestId("fleet-plan-cancel")).toBeInTheDocument();
   });
 });

@@ -251,7 +251,7 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
     );
     assert!(!sel_dup.ok);
 
-    // 3. R3-13: handoff.prepare -> handoff.confirm (`pending`) -> `handoff.ack` (`injected`)!
+    // 3. R3-13 & R4-04: handoff.prepare -> handoff.confirm (`pending`) -> target worker mail.check + mail.ack + handoff.ack (`injected`)!
     let bad_ho = exec(
         &svc,
         &h,
@@ -262,6 +262,50 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
     assert!(!bad_ho.ok);
     assert_eq!(bad_ho.error.unwrap().code, ErrorCode::InvalidInput);
 
+    let target_res = exec(
+        &svc,
+        &h,
+        "ho-target-task",
+        "task.create",
+        json!({
+            "runId": run_id,
+            "title": "Codex handoff recipient",
+            "agentId": "Codex",
+            "requestedScope": ["worktree:read"]
+        }),
+    );
+    assert!(target_res.ok, "{target_res:?}");
+    let target_tid = target_res.result.unwrap()["taskId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut target_claim = None;
+    for _ in 0..8 {
+        let Some(c) = svc.commit(|s| s.claim_next(now_ms())).unwrap() else {
+            break;
+        };
+        svc.commit(|s| s.mark_dispatch_active(&c.dispatch_id, now_ms()))
+            .unwrap();
+        if c.task_id == target_tid {
+            target_claim = Some(c);
+            break;
+        }
+        svc.commit(|s| s.abandon_dispatch(&c.dispatch_id, now_ms()))
+            .unwrap();
+    }
+    let target_claim = target_claim.expect("target handoff task must be claimable");
+    let target_worker = AuthenticatedPrincipal {
+        subject: format!("worker:{}", target_claim.dispatch_id),
+        role: super::contract::PrincipalRole::Worker,
+        channel: "cli".into(),
+        device_id: None,
+        run_id: Some(run_id.clone()),
+        dispatch_id: Some(target_claim.dispatch_id.clone()),
+        epoch: Some(target_claim.epoch as u64),
+        audience: "cli".into(),
+        authenticated_at_ms: now_ms(),
+    };
+
     let prep = exec(
         &svc,
         &h,
@@ -270,7 +314,7 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
         json!({
             "sourceTaskId": winner_tid,
             "sourceRevision": 1,
-            "targetThread": "codex-target",
+            "targetThread": target_tid,
             "items": [{ "itemId": "i1", "kind": "summary", "label": "internal", "content": "sanitized note", "priority": 5 }]
         }),
     );
@@ -285,7 +329,7 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
         .iter()
         .find(|t| t["id"] == winner_tid)
         .unwrap();
-    assert_eq!(projected["handoff"]["recipient"], "codex-target");
+    assert_eq!(projected["handoff"]["recipient"], target_tid);
     assert_eq!(projected["handoff"]["fields"][0], "i1");
 
     let ok_ho = exec(
@@ -302,17 +346,43 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
         }),
     );
     assert!(ok_ho.ok, "{ok_ho:?}");
-    assert_eq!(ok_ho.result.unwrap()["deliveryState"], "pending");
+    let ok_ho_val = ok_ho.result.unwrap();
+    assert_eq!(ok_ho_val["deliveryState"], "pending");
+    let del_id = ok_ho_val["deliveryId"].as_str().unwrap().to_string();
 
+    // Target worker must check & ack mailbox delivery before handoff.ack!
+    let chk = exec(
+        &svc,
+        &target_worker,
+        "ho-mail-check",
+        "mail.check",
+        json!({ "mailboxId": target_tid }),
+    );
+    assert!(chk.ok, "{chk:?}");
+    let mack = exec(
+        &svc,
+        &target_worker,
+        "ho-mail-ack",
+        "mail.ack",
+        json!({ "mailboxId": target_tid, "deliveryId": del_id, "consumerGeneration": 1 }),
+    );
+    assert!(mack.ok, "{mack:?}");
     let ack_ho = exec(
         &svc,
-        &h,
+        &target_worker,
         "ho-ack",
         "handoff.ack",
-        json!({ "handoffId": handoff_id, "recipientThread": "codex-target" }),
+        json!({ "handoffId": handoff_id, "recipientThread": target_tid, "deliveryId": del_id, "consumerGeneration": 1 }),
     );
     assert!(ack_ho.ok, "{ack_ho:?}");
     assert_eq!(ack_ho.result.unwrap()["deliveryState"], "injected");
+    let _ = exec(
+        &svc,
+        &h,
+        "wire-slots-up",
+        "settings.update",
+        json!({ "maxConcurrentSlots": 8 }),
+    );
 
     // 4. R3-06 & R3-09: domain.execute with SQLite live identity + fixed SQL + single-use approval!
     let read_res = exec(

@@ -90,6 +90,9 @@ pub fn stage_restore_to_dir(
             if check != "ok" {
                 return Err(format!("SQLite backup check failed: {check}"));
             }
+            if entry.path == "databases/orchestration.db" {
+                crate::orchestration::store::schema::verify_read_only_schema(&db)?;
+            }
         }
     }
     let temp_path = temp.keep();

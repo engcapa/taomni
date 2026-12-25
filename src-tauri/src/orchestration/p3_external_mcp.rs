@@ -167,8 +167,8 @@ impl OrchestrationStore {
         self.conn
             .execute(
                 "INSERT INTO p3_external_mcp_grants
-                 (grant_id, token_hash, subject, mode, resource_scope_json, expires_at_ms, revoked_at_ms, created_at_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)",
+                 (grant_id, token_hash, subject, mode, resource_scope_json, expires_at_ms, revoked_at_ms, created_at_ms, created_generation)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8)",
                 params![
                     grant_id,
                     token_hash,
@@ -176,7 +176,8 @@ impl OrchestrationStore {
                     mode,
                     scope_json,
                     expires_at_ms,
-                    now
+                    now,
+                    self.generation
                 ],
             )
             .map_err(|e| store_err("insert external mcp grant", e))?;
@@ -202,6 +203,7 @@ impl OrchestrationStore {
             json!({
                 "grantId": grant_id,
                 "token": raw_token,
+                "tokenOnce": true,
                 "subject": input.subject.trim(),
                 "mode": mode,
                 "resourceScope": input.resource_scope,
@@ -282,10 +284,10 @@ impl OrchestrationStore {
             return Err((StatusCode::FORBIDDEN, "p3_external_mcp_disabled"));
         }
         let token_hash = hash_token(token);
-        let row: Option<(String, String, String, String, i64, Option<i64>)> = self
+        let row: Option<(String, String, String, String, i64, Option<i64>, String)> = self
             .conn
             .query_row(
-                "SELECT grant_id, subject, mode, resource_scope_json, expires_at_ms, revoked_at_ms
+                "SELECT grant_id, subject, mode, resource_scope_json, expires_at_ms, revoked_at_ms, created_generation
                  FROM p3_external_mcp_grants WHERE token_hash = ?1",
                 [&token_hash],
                 |r| {
@@ -296,16 +298,29 @@ impl OrchestrationStore {
                         r.get(3)?,
                         r.get(4)?,
                         r.get(5)?,
+                        r.get(6)?,
                     ))
                 },
             )
             .optional()
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "store_error"))?;
-        let Some((grant_id, subject, mode, scope_raw, expires_at_ms, revoked_at_ms)) = row else {
+        let Some((
+            grant_id,
+            subject,
+            mode,
+            scope_raw,
+            expires_at_ms,
+            revoked_at_ms,
+            created_generation,
+        )) = row
+        else {
             return Err((StatusCode::UNAUTHORIZED, "invalid_mcp_token"));
         };
         if revoked_at_ms.is_some() {
             return Err((StatusCode::UNAUTHORIZED, "grant_revoked"));
+        }
+        if created_generation.is_empty() || created_generation != self.generation {
+            return Err((StatusCode::UNAUTHORIZED, "grant_generation_mismatch"));
         }
         if now >= expires_at_ms {
             return Err((StatusCode::UNAUTHORIZED, "grant_expired"));

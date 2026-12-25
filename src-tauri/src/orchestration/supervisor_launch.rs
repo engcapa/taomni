@@ -43,10 +43,7 @@ impl OrchestrationSupervisor {
             let (agent_id, role): (String, String) = s
                 .conn
                 .query_row(
-                    "SELECT t.agent_id,
-                            CASE WHEN t.parent_task_id IS NULL AND json_extract(t.spec_json, '$.role') = 'coordinator'
-                                 THEN 'coordinator' ELSE 'worker' END
-                     FROM tasks t WHERE t.id = ?1",
+                    "SELECT t.agent_id, t.role FROM tasks t WHERE t.id = ?1",
                     [&claim.task_id],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
@@ -316,9 +313,7 @@ impl OrchestrationSupervisor {
         let lookup = self.service.with_store(|s| {
             s.conn
                 .query_row(
-                    "SELECT r.project_id, r.base_ref, t.title, t.agent_id, t.branch,
-                            CASE WHEN t.parent_task_id IS NULL AND json_extract(t.spec_json, '$.role') = 'coordinator'
-                                 THEN 'coordinator' ELSE 'worker' END
+                    "SELECT r.project_id, r.base_ref, t.title, t.agent_id, t.branch, t.role
                      FROM tasks t JOIN runs r ON r.id = t.run_id WHERE t.id = ?1",
                     [&claim.task_id],
                     |r| {

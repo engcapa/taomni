@@ -77,7 +77,7 @@ pub(super) fn dispatch_extended_command(
                 .get("deliveryMode")
                 .and_then(Value::as_str)
                 .unwrap_or("native");
-            let (state, seq) = store.confirm_and_deliver_handoff(
+            let (state, delivery_id, seq) = store.confirm_and_deliver_handoff(
                 principal.role,
                 &principal.subject,
                 &handoff_id,
@@ -89,19 +89,44 @@ pub(super) fn dispatch_extended_command(
             )?;
             Ok((
                 seq,
-                json!({ "handoffId": handoff_id, "deliveryState": state }),
+                json!({ "handoffId": handoff_id, "deliveryState": state, "deliveryId": delivery_id }),
                 None,
                 handoff_id,
             ))
         }
         "handoff.ack" => {
-            // R3-13: Explicit recipient confirmation transitioning `pending` -> `injected`.
+            // R4-04: Explicit recipient proof bound to active target principal, Run, thread,
+            // exact deliveryId, consumerGeneration, and consumed mailbox delivery.
             let handoff_id = req_str(&req.params, "handoffId")?;
             let recipient_thread = req_str(&req.params, "recipientThread")?;
-            let seq = store.acknowledge_handoff_delivery(&handoff_id, &recipient_thread, now)?;
+            let delivery_id = req_str(&req.params, "deliveryId")?;
+            let consumer_generation = req
+                .params
+                .get("consumerGeneration")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.missingField",
+                    )
+                })?;
+            let seq = store.acknowledge_handoff_delivery(
+                principal,
+                &handoff_id,
+                &recipient_thread,
+                &delivery_id,
+                consumer_generation,
+                now,
+            )?;
             Ok((
                 seq,
-                json!({ "handoffId": handoff_id, "deliveryState": "injected" }),
+                json!({
+                    "handoffId": handoff_id,
+                    "deliveryId": delivery_id,
+                    "consumerGeneration": consumer_generation,
+                    "deliveryState": "injected"
+                }),
                 None,
                 handoff_id,
             ))

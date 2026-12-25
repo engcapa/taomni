@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 5;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 6;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (
@@ -660,6 +660,44 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
         ] {
             let _ = tx.execute(alter, []);
         }
+        tx.pragma_update(None, "user_version", 5)
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 6 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS reservation_turn_links (
+                dispatch_id TEXT NOT NULL,
+                reservation_turn_id TEXT NOT NULL,
+                native_turn_id TEXT,
+                native_request_id TEXT,
+                created_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (dispatch_id, reservation_turn_id)
+            );",
+        )
+        .map_err(|e| format!("orchestration schema v6 table failed: {e}"))?;
+        for alter in [
+            "ALTER TABLE tasks ADD COLUMN role TEXT NOT NULL DEFAULT 'worker'",
+            "ALTER TABLE p3_external_mcp_grants ADD COLUMN created_generation TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE handoffs ADD COLUMN run_id TEXT",
+            "ALTER TABLE handoffs ADD COLUMN delivery_id TEXT",
+            "ALTER TABLE handoffs ADD COLUMN recipient_dispatch_id TEXT",
+            "ALTER TABLE handoffs ADD COLUMN acked_by_principal TEXT",
+            "ALTER TABLE handoffs ADD COLUMN acked_consumer_generation INTEGER",
+            "ALTER TABLE p3_im_policies ADD COLUMN template_repos_json TEXT NOT NULL DEFAULT '{}'",
+            "ALTER TABLE p3_ssh_executions ADD COLUMN remote_command_id TEXT",
+            "ALTER TABLE runs ADD COLUMN pinned_repo_root TEXT",
+            "ALTER TABLE runs ADD COLUMN pinned_base_commit TEXT",
+        ] {
+            let _ = tx.execute(alter, []);
+        }
+        // Backfill authoritative coordinator role for pre-v6 human-created root coordinator tasks.
+        let _ = tx.execute(
+            "UPDATE tasks SET role = 'coordinator'
+             WHERE parent_task_id IS NULL AND json_extract(spec_json, '$.role') = 'coordinator'",
+            [],
+        );
         tx.pragma_update(None, "user_version", ORCHESTRATION_SCHEMA_VERSION)
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;

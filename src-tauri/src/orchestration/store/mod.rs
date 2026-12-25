@@ -56,6 +56,11 @@ impl OrchestrationStore {
         store
             .atomic(|store| {
                 let now = now_ms();
+                // R4-02: Scrub any historical leaked MCP secret receipts & revoke exposed grants.
+                store.scrub_sensitive_receipts_and_revoke_leaked_grants(now)?;
+                // R4-02 / AC-17: Bind external MCP grants and active runtime authorizations to
+                // profile/restore generation so restoring a backup NEVER revives old authorizations.
+                store.reconcile_generation_authorizations(now)?;
                 store.recover_unsettled_effects(now)?;
                 // No surviving process identity can be proved by this writer. Keep
                 // its slot reserved and revoke the old authorization before serving.
@@ -171,7 +176,131 @@ impl OrchestrationStore {
         Ok(seq.unwrap_or(0) as u64)
     }
 
+    /// R4-02: Scrub any historical `idempotency_keys.receipt_json` containing plaintext MCP tokens
+    /// and revoke every affected grant immediately.
+    pub(crate) fn scrub_sensitive_receipts_and_revoke_leaked_grants(
+        &mut self,
+        now: i64,
+    ) -> Result<(), super::contract::OrchestrationError> {
+        let leaked_rows: Vec<(String, String, String, String, Option<String>, String)> = self
+            .conn
+            .prepare(
+                "SELECT generation, principal_id, command, request_id, entity_ref, receipt_json
+                 FROM idempotency_keys
+                 WHERE receipt_json IS NOT NULL
+                   AND (command = 'mcp.grant_create' OR receipt_json LIKE '%\"token\"%')
+                   AND json_extract(receipt_json, '$.token') IS NOT NULL",
+            )
+            .and_then(|mut stmt| {
+                stmt.query_map([], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(|e| super::scheduler::store_err("scan sensitive receipts", e))?;
+        for (gen_id, principal_id, command, request_id, entity_ref, raw_receipt) in leaked_rows {
+            let mut val: Value = serde_json::from_str(&raw_receipt).unwrap_or_else(|_| json!({}));
+            let grant_id = entity_ref.clone().or_else(|| {
+                val.get("grantId")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+            });
+            if let Some(obj) = val.as_object_mut() {
+                obj.remove("token");
+                obj.remove("tokenOnce");
+                obj.insert("tokenRedacted".into(), json!(true));
+            }
+            self.conn
+                .execute(
+                    "UPDATE idempotency_keys SET receipt_json = ?5
+                     WHERE generation = ?1 AND principal_id = ?2 AND command = ?3 AND request_id = ?4",
+                    params![gen_id, principal_id, command, request_id, val.to_string()],
+                )
+                .map_err(|e| super::scheduler::store_err("scrub sensitive receipt", e))?;
+            if let Some(gid) = grant_id {
+                self.conn
+                    .execute(
+                        "UPDATE p3_external_mcp_grants
+                         SET revoked_at_ms = COALESCE(revoked_at_ms, ?2)
+                         WHERE grant_id = ?1",
+                        params![gid, now],
+                    )
+                    .map_err(|e| super::scheduler::store_err("revoke leaked mcp grant", e))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// R4-02 / AC-17: Invalidate any External MCP grants bound to a prior profile/restore generation
+    /// and expire active runtime authorizations whenever the profile generation advances.
+    pub(crate) fn reconcile_generation_authorizations(
+        &mut self,
+        now: i64,
+    ) -> Result<(), super::contract::OrchestrationError> {
+        let prev_gen: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value_json FROM settings WHERE key = 'active_generation'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| super::scheduler::store_err("read active_generation", e))?
+            .and_then(|raw| serde_json::from_str::<String>(&raw).ok());
+
+        // Revoke any MCP grant whose creation generation does not match current generation.
+        self.conn
+            .execute(
+                "UPDATE p3_external_mcp_grants
+                 SET revoked_at_ms = COALESCE(revoked_at_ms, ?2)
+                 WHERE revoked_at_ms IS NULL
+                   AND (created_generation = '' OR created_generation != ?1)",
+                params![self.generation, now],
+            )
+            .map_err(|e| {
+                super::scheduler::store_err("revoke mismatched generation mcp grants", e)
+            })?;
+
+        if let Some(prev) = prev_gen {
+            if prev != self.generation {
+                // Generation changed (e.g., backup restore): expire active runtime grants & approvals.
+                self.conn
+                    .execute(
+                        "UPDATE grants SET revoked_at = COALESCE(revoked_at, ?1) WHERE revoked_at IS NULL",
+                        params![now],
+                    )
+                    .map_err(|e| super::scheduler::store_err("revoke grants on generation change", e))?;
+                self.conn
+                    .execute(
+                        "UPDATE approvals SET state = 'expired', version = version + 1
+                         WHERE consumed_at IS NULL AND state IN ('open', 'allowed')",
+                        [],
+                    )
+                    .map_err(|e| {
+                        super::scheduler::store_err("expire approvals on generation change", e)
+                    })?;
+            }
+        }
+        self.conn
+            .execute(
+                "INSERT INTO settings(key, value_json, updated_at) VALUES ('active_generation', ?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+                params![json!(self.generation).to_string(), now],
+            )
+            .map_err(|e| super::scheduler::store_err("persist active_generation", e))?;
+        Ok(())
+    }
+
     /// Consistent SQLite online backup (§11.3) — safe while WAL is active.
+    /// R4-02 / AC-17: Scrubs transient secrets and revokes active authorizations in the backup copy
+    /// so backups never carry plaintext tokens or restorable live credentials.
     pub fn backup_to_path(&self, destination: &Path) -> Result<(), String> {
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent)
@@ -179,11 +308,33 @@ impl OrchestrationStore {
         }
         let mut dst = Connection::open(destination)
             .map_err(|e| format!("failed to open backup target: {e}"))?;
-        let backup = rusqlite::backup::Backup::new(&self.conn, &mut dst)
-            .map_err(|e| format!("failed to initialize sqlite backup: {e}"))?;
-        backup
-            .run_to_completion(100, std::time::Duration::from_millis(5), None)
-            .map_err(|e| format!("sqlite backup failed: {e}"))?;
+        {
+            let backup = rusqlite::backup::Backup::new(&self.conn, &mut dst)
+                .map_err(|e| format!("failed to initialize sqlite backup: {e}"))?;
+            backup
+                .run_to_completion(100, std::time::Duration::from_millis(5), None)
+                .map_err(|e| format!("sqlite backup failed: {e}"))?;
+        }
+        let now = now_ms();
+        let _ = dst.execute(
+            "UPDATE idempotency_keys
+             SET receipt_json = json_set(json_remove(receipt_json, '$.token', '$.tokenOnce'), '$.tokenRedacted', json('true'))
+             WHERE receipt_json IS NOT NULL AND json_extract(receipt_json, '$.token') IS NOT NULL",
+            [],
+        );
+        let _ = dst.execute(
+            "UPDATE p3_external_mcp_grants SET revoked_at_ms = COALESCE(revoked_at_ms, ?1) WHERE revoked_at_ms IS NULL",
+            params![now],
+        );
+        let _ = dst.execute(
+            "UPDATE grants SET revoked_at = COALESCE(revoked_at, ?1) WHERE revoked_at IS NULL",
+            params![now],
+        );
+        let _ = dst.execute(
+            "UPDATE approvals SET state = 'expired', version = version + 1 WHERE consumed_at IS NULL AND state IN ('open', 'allowed')",
+            [],
+        );
+        let _ = dst.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;");
         Ok(())
     }
 

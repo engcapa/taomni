@@ -116,6 +116,133 @@ pub(crate) fn build_worker_env(
     extra_env
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ResolvedAdapter {
+    ClaudeCode,
+    Codex,
+    Acp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ResolvedProviderModel {
+    pub(crate) adapter: ResolvedAdapter,
+    pub(crate) provider_instance: &'static str,
+    pub(crate) model: Option<String>,
+}
+
+/// R4-01 & R4-10: Explicitly resolve provider adapter + model from `(agent_id, explicit_model)`.
+/// Strictly rejects `Taomni Built-in` and any unknown/unregistered agent — NEVER falls back to Claude!
+pub(crate) fn resolve_provider_model(
+    agent_id: &str,
+    explicit_model: Option<&str>,
+) -> Result<ResolvedProviderModel, OrchestrationError> {
+    let trimmed = agent_id.trim();
+    if trimmed.eq_ignore_ascii_case("Taomni Built-in") {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.builtInCannotSpawnExternalActor",
+        ));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let norm_model = explicit_model
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+
+    // Explicit provider/model prefix syntax (`claude-code:claude-sonnet-4-5`, `codex:gpt-5-codex`, `acp:gemini-2.5-pro`)
+    if let Some((prov, model_part)) = trimmed.split_once(':') {
+        let p = prov.trim().to_ascii_lowercase();
+        let m = model_part.trim();
+        if m.is_empty() {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.unsupportedAgent",
+            ));
+        }
+        return match p.as_str() {
+            "claude" | "claude-code" | "claude code" => Ok(ResolvedProviderModel {
+                adapter: ResolvedAdapter::ClaudeCode,
+                provider_instance: "claude-code",
+                model: Some(norm_model.unwrap_or_else(|| m.to_string())),
+            }),
+            "codex" | "openai-codex" => Ok(ResolvedProviderModel {
+                adapter: ResolvedAdapter::Codex,
+                provider_instance: "codex",
+                model: Some(norm_model.unwrap_or_else(|| m.to_string())),
+            }),
+            "acp" | "gemini" => Ok(ResolvedProviderModel {
+                adapter: ResolvedAdapter::Acp,
+                provider_instance: "acp",
+                model: Some(norm_model.unwrap_or_else(|| m.to_string())),
+            }),
+            _ => Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.unsupportedAgent",
+            )),
+        };
+    }
+
+    if lower == "claude code" || lower == "claude-code" || lower == "claude" {
+        return Ok(ResolvedProviderModel {
+            adapter: ResolvedAdapter::ClaudeCode,
+            provider_instance: "claude-code",
+            model: norm_model,
+        });
+    }
+    if lower.starts_with("claude-") {
+        return Ok(ResolvedProviderModel {
+            adapter: ResolvedAdapter::ClaudeCode,
+            provider_instance: "claude-code",
+            model: Some(norm_model.unwrap_or_else(|| trimmed.to_string())),
+        });
+    }
+    if lower == "codex" || lower == "openai codex" {
+        return Ok(ResolvedProviderModel {
+            adapter: ResolvedAdapter::Codex,
+            provider_instance: "codex",
+            model: norm_model,
+        });
+    }
+    if lower.starts_with("codex-")
+        || lower.starts_with("gpt-5")
+        || lower.starts_with("o3")
+        || lower.starts_with("o4")
+    {
+        return Ok(ResolvedProviderModel {
+            adapter: ResolvedAdapter::Codex,
+            provider_instance: "codex",
+            model: Some(norm_model.unwrap_or_else(|| trimmed.to_string())),
+        });
+    }
+    if lower == "acp"
+        || lower.starts_with("acp ")
+        || lower.starts_with("acp-")
+        || lower.starts_with("acp:")
+        || lower.starts_with("acp ·")
+        || lower == "gemini"
+        || lower.starts_with("gemini-")
+    {
+        let inferred = if lower.starts_with("gemini-") {
+            Some(trimmed.to_string())
+        } else {
+            None
+        };
+        return Ok(ResolvedProviderModel {
+            adapter: ResolvedAdapter::Acp,
+            provider_instance: "acp",
+            model: norm_model.or(inferred),
+        });
+    }
+    Err(OrchestrationError::new(
+        ErrorCode::InvalidInput,
+        false,
+        "orch.error.unsupportedAgent",
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn spawn_and_submit_actor(
     config: &SupervisorConfig,
@@ -128,96 +255,110 @@ pub(crate) async fn spawn_and_submit_actor(
     prompt: &str,
     extra_env: Vec<(String, String)>,
 ) -> Result<(WorkerActor, broadcast::Receiver<AdapterEventEnvelope>), OrchestrationError> {
-    let lower_agent = agent_id.to_lowercase();
-    if lower_agent.contains("codex") {
-        let bin = codex_binary.unwrap_or("codex").to_string();
-        let cwd_str = cwd.to_string_lossy().into_owned();
-        let a = Arc::new(
-            CodexActor::spawn(CodexLaunchPlan {
-                binary: bin,
-                worktree_cwd: cwd,
-                attempt_epoch: claim.epoch as u64,
-                context_generation: claim.attempt_seq as u64,
-                resume_thread_id: resume_session_id.clone(),
-                model: None,
-                approval_policy: "on-request".into(),
-                sandbox: "workspace-write".into(),
-                proxy_url: config.proxy_url.clone(),
-                extra_args: vec![],
-                extra_env,
-            })
-            .await?,
-        );
-        let rx = a.subscribe();
-        if let Err(e) = a
-            .start_or_resume_thread(
-                resume_session_id.as_deref(),
-                &cwd_str,
-                "on-request",
-                "workspace-write",
-            )
-            .await
-        {
-            let _ = a.stop().await;
-            return Err(e);
+    let resolved = resolve_provider_model(agent_id, None)?;
+    match resolved.adapter {
+        ResolvedAdapter::Codex => {
+            let bin = codex_binary.unwrap_or("codex").to_string();
+            let cwd_str = cwd.to_string_lossy().into_owned();
+            let a = Arc::new(
+                CodexActor::spawn(CodexLaunchPlan {
+                    binary: bin,
+                    worktree_cwd: cwd,
+                    attempt_epoch: claim.epoch as u64,
+                    context_generation: claim.attempt_seq as u64,
+                    resume_thread_id: resume_session_id.clone(),
+                    model: resolved.model.clone(),
+                    approval_policy: "on-request".into(),
+                    sandbox: "workspace-write".into(),
+                    proxy_url: config.proxy_url.clone(),
+                    extra_args: vec![],
+                    extra_env,
+                })
+                .await?,
+            );
+            let rx = a.subscribe();
+            if let Err(e) = a
+                .start_or_resume_thread(
+                    resume_session_id.as_deref(),
+                    &cwd_str,
+                    "on-request",
+                    "workspace-write",
+                )
+                .await
+            {
+                let _ = a.stop().await;
+                return Err(e);
+            }
+            if let Err(e) = a.start_turn(prompt).await {
+                let _ = a.stop().await;
+                return Err(e);
+            }
+            Ok((WorkerActor::Codex(a), rx))
         }
-        if let Err(e) = a.start_turn(prompt).await {
-            let _ = a.stop().await;
-            return Err(e);
+        ResolvedAdapter::Acp => {
+            let bin = acp_binary.unwrap_or("gemini").to_string();
+            let cwd_str = cwd.to_string_lossy().into_owned();
+            let mut args = vec!["--acp".into()];
+            if let Some(ref m) = resolved.model {
+                args.push("--model".into());
+                args.push(m.clone());
+            }
+            let a = Arc::new(
+                AcpActor::spawn(AcpLaunchPlan {
+                    binary: bin,
+                    args,
+                    worktree_cwd: cwd,
+                    requested_version: AcpProtocolVersion::V1,
+                    attempt_epoch: claim.epoch as u64,
+                    context_generation: claim.attempt_seq as u64,
+                    proxy_url: config.proxy_url.clone(),
+                    extra_env,
+                })
+                .await?,
+            );
+            let rx = a.subscribe();
+            if let Err(e) = a
+                .ensure_session(resume_session_id.as_deref(), &cwd_str)
+                .await
+            {
+                let _ = a.stop().await;
+                return Err(e);
+            }
+            let a_bg = a.clone();
+            let prompt_bg = prompt.to_string();
+            tokio::spawn(async move {
+                let _ = a_bg.prompt(&prompt_bg).await;
+            });
+            Ok((WorkerActor::Acp(a), rx))
         }
-        Ok((WorkerActor::Codex(a), rx))
-    } else if lower_agent.starts_with("acp") || lower_agent.contains("gemini") {
-        let bin = acp_binary.unwrap_or("gemini").to_string();
-        let cwd_str = cwd.to_string_lossy().into_owned();
-        let a = Arc::new(
-            AcpActor::spawn(AcpLaunchPlan {
-                binary: bin,
-                args: vec!["--acp".into()],
-                worktree_cwd: cwd,
-                requested_version: AcpProtocolVersion::V1,
-                attempt_epoch: claim.epoch as u64,
-                context_generation: claim.attempt_seq as u64,
-                proxy_url: config.proxy_url.clone(),
-                extra_env,
-            })
-            .await?,
-        );
-        let rx = a.subscribe();
-        if let Err(e) = a
-            .ensure_session(resume_session_id.as_deref(), &cwd_str)
-            .await
-        {
-            let _ = a.stop().await;
-            return Err(e);
+        ResolvedAdapter::ClaudeCode => {
+            let mut extra_args = vec![];
+            if let Some(ref m) = resolved.model {
+                extra_args.push("--model".into());
+                extra_args.push(m.clone());
+            }
+            let a = Arc::new(
+                CcActor::spawn(CcLaunchPlan {
+                    binary: config.claude_binary.clone(),
+                    worktree_cwd: cwd,
+                    attempt_epoch: claim.epoch as u64,
+                    context_generation: claim.attempt_seq as u64,
+                    resume_session_id,
+                    permission_prompts_host: true,
+                    restricted: true,
+                    extra_args,
+                    proxy_url: config.proxy_url.clone(),
+                    extra_env,
+                })
+                .await?,
+            );
+            let rx = a.subscribe();
+            if let Err(e) = a.submit_prompt(prompt).await {
+                let _ = a.stop().await;
+                return Err(e);
+            }
+            Ok((WorkerActor::Claude(a), rx))
         }
-        let a_bg = a.clone();
-        let prompt_bg = prompt.to_string();
-        tokio::spawn(async move {
-            let _ = a_bg.prompt(&prompt_bg).await;
-        });
-        Ok((WorkerActor::Acp(a), rx))
-    } else {
-        let a = Arc::new(
-            CcActor::spawn(CcLaunchPlan {
-                binary: config.claude_binary.clone(),
-                worktree_cwd: cwd,
-                attempt_epoch: claim.epoch as u64,
-                context_generation: claim.attempt_seq as u64,
-                resume_session_id,
-                permission_prompts_host: true,
-                restricted: true,
-                extra_args: vec![],
-                proxy_url: config.proxy_url.clone(),
-                extra_env,
-            })
-            .await?,
-        );
-        let rx = a.subscribe();
-        if let Err(e) = a.submit_prompt(prompt).await {
-            let _ = a.stop().await;
-            return Err(e);
-        }
-        Ok((WorkerActor::Claude(a), rx))
     }
 }
 
