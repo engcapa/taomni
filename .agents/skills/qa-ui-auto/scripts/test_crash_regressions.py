@@ -26,7 +26,7 @@ EXPECTED = {
     "TC-FILE-OPEN-004", "TC-FILE-OPEN-005", "TC-FILE-OPEN-006",
     "TC-FILE-OPEN-007", "TC-FILE-OPEN-008", "TC-FILE-OPEN-009", "TC-FILE-OPEN-010", "TC-FILE-OPEN-011", "TC-FILE-OPEN-012", "TC-FILE-OPEN-013",
     "TC-TAO-HOME-002",
-    "TC-EXPLORER-013", "TC-FILE-OPEN-041", "TC-FILE-OPEN-049", "TC-MODULES-102",
+    "TC-EXPLORER-013", "TC-EXPLORER-024", "TC-EXPLORER-026", "TC-FILE-OPEN-041", "TC-FILE-OPEN-049", "TC-MODULES-102",
     "TC-TAOFFICE-001", "TC-TAOFFICE-009", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
     "TC-TAOFFICE-039", "TC-TAOFFICE-059", "TC-TAOFFICE-040", "TC-TAOFFICE-060", "TC-TAOFFICE-041", "TC-TAOFFICE-057", "TC-TAOFFICE-042", "TC-TAOFFICE-058",
     "TC-TAOFFICE-043", "TC-TAOFFICE-044", "TC-TAOFFICE-045", "TC-TAOFFICE-046",
@@ -52,7 +52,10 @@ NATIVE_ONLY = {
     "TC-TAOFFICE-050", "TC-TAOFFICE-052", "TC-TAOFFICE-054",
     "TC-TAOFFICE-069", "TC-TAOFFICE-071",
     "TC-TAOFFICE-121", "TC-TAOFFICE-123",
+    "TC-EXPLORER-026",
 }
+# Native OS-open cases declare Linux and Windows only; macOS native planning excludes them.
+LINUX_WINDOWS_NATIVE_ONLY = {"TC-EXPLORER-024", "TC-EXPLORER-026"}
 
 
 class CrashRegressionTests(unittest.TestCase):
@@ -81,6 +84,8 @@ class CrashRegressionTests(unittest.TestCase):
         self.assertEqual(len(plan["entries"]), 6)
         for entry in plan["entries"]:
             expected = EXPECTED - (BROWSER_ONLY if entry["mode"] == "native" else NATIVE_ONLY)
+            if entry["mode"] == "native" and entry["platform_key"] == "macos":
+                expected -= LINUX_WINDOWS_NATIVE_ONLY
             self.assertEqual(set(entry["selected_ids"]), expected)
             self.assertEqual("release" in entry["capabilities"], entry["mode"] == "native")
 
@@ -95,7 +100,10 @@ class CrashRegressionTests(unittest.TestCase):
                 self.assertEqual(len(plan["entries"]), 3)
                 for entry in plan["entries"]:
                     self.assertEqual(entry["mode"], mode)
-                    self.assertEqual(set(entry["selected_ids"]), EXPECTED - excluded)
+                    expected = EXPECTED - excluded
+                    if entry["mode"] == "native" and entry["platform_key"] == "macos":
+                        expected -= LINUX_WINDOWS_NATIVE_ONLY
+                    self.assertEqual(set(entry["selected_ids"]), expected)
                 self.assertEqual(bool(plan["builds"]), mode == "native")
 
     def test_literal_case_ids_still_fail_when_the_requested_mode_cannot_execute_them(self):

@@ -72,6 +72,8 @@ smoke:
 - TC-TAOFFICE-052
 - TC-TAOFFICE-053
 - TC-TAOFFICE-054
+- TC-EXPLORER-024
+- TC-EXPLORER-026
 unavailable: {}
 requires_plugin:
   TC-CALC-001: calculator
