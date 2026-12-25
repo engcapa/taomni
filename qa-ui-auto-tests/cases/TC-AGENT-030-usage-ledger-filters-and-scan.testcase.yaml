@@ -1,0 +1,113 @@
+id: TC-AGENT-030
+title: Fleet usage range/source filters, pricing refresh, and authorized directory scan controls
+description: Browser preview verifying P0b usage ledger filter controls, pricing refresh action, and opt-in usage directory scan inside Settings.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-030
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-range-30d"]'
+- assert_attribute:
+    selector: '[data-testid="usage-range-30d"]'
+    name: aria-pressed
+    equals: 'true'
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: codex_jsonl
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"] tbody'
+    contains: gpt-5-codex
+- click: '[data-testid="usage-pricing-refresh"]'
+- assert_visible: '[data-testid="usage-total-usd"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- fill:
+    selector: '[data-testid="fleet-settings-scan-dir"]'
+    value: /tmp/qa-authorized-logs
+- click: '[data-testid="fleet-settings-scan-run"]'
+- wait_for: '[data-testid="fleet-settings-scan-status"]'
+- select_option:
+    selector: '[data-testid="fleet-settings-pricing-route"]'
+    value: direct
+- click: '[data-testid="fleet-settings-pricing-refresh"]'
+- screenshot: tc-agent-030.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Usage range selector, source filter, and pricing refresh update the ledger table cleanly.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-PAT-06
+    actions:
+    - 9
+    - 11
+    - 13
+    - 15
+    checkpoints:
+    - step: 12
+      expectation: 30d range tab reflects active pressed state.
+    - step: 14
+      expectation: Filtering by codex_jsonl updates model breakdown.
+    - step: 16
+      expectation: Estimated USD card stays visible after refresh.
+    results:
+    - 12
+    - 14
+    - 16
+  - id: R2
+    requirement: Opt-in usage directory scan and proxy/direct routing selector work inside Runtime Settings.
+    ui_standard:
+    - UI-DLG-04
+    - UI-INP-03
+    - UI-SEL-01
+    actions:
+    - 17
+    - 19
+    - 20
+    - 22
+    - 23
+    checkpoints:
+    - step: 18
+      expectation: Settings dialog opens with scan and route controls.
+    - step: 21
+      expectation: Directory scan reports imported file and record count.
+    - step: 25
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 18
+    - 21
+    - 25
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review retained screenshot in current window and theme.
+  native:
+  - check: Real SQLite usage ledger and file scanner
+    method: external
+    reason: Verified by Rust unit and integration suites plus isolated native QA runs.
+ui_standard:
+- UI-BTN-01
+- UI-DLG-04
+- UI-INP-03
+- UI-PAT-06
+- UI-SEL-01

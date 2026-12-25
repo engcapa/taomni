@@ -15997,6 +15997,7 @@ files:
 - src/components/agents/comingSoon.ts
 - src/components/agents/FleetFeedList.tsx
 - src/components/agents/FleetTaskDetail.tsx
+- src/components/agents/FleetDiffReview.tsx
 - src/components/agents/FleetUsageView.tsx
 - src/components/agents/FleetNewRunModal.tsx
 - src/components/agents/FleetSettingsModal.tsx
@@ -16220,6 +16221,36 @@ controls:
 - id: usage-output-tokens
   selector: '[data-testid="usage-output-tokens"]'
   kind: display
+- id: usage-range-30d
+  selector: '[data-testid="usage-range-30d"]'
+  kind: interactive
+- id: usage-source-filter
+  selector: '[data-testid="usage-source-filter"]'
+  kind: interactive
+- id: usage-pricing-refresh
+  selector: '[data-testid="usage-pricing-refresh"]'
+  kind: interactive
+- id: fleet-diff-viewed-toggle
+  selector: '[data-testid="fleet-diff-viewed-toggle"]'
+  kind: interactive
+- id: fleet-approval-transfer
+  selector: '[data-testid="fleet-approval-transfer"]'
+  kind: interactive
+- id: fleet-settings-scan-dir
+  selector: '[data-testid="fleet-settings-scan-dir"]'
+  kind: interactive
+- id: fleet-settings-scan-run
+  selector: '[data-testid="fleet-settings-scan-run"]'
+  kind: interactive
+- id: fleet-settings-scan-status
+  selector: '[data-testid="fleet-settings-scan-status"]'
+  kind: display
+- id: fleet-settings-pricing-route
+  selector: '[data-testid="fleet-settings-pricing-route"]'
+  kind: interactive
+- id: fleet-settings-pricing-refresh
+  selector: '[data-testid="fleet-settings-pricing-refresh"]'
+  kind: interactive
 - id: fleet-task-item
   selector: '[data-testid^="fleet-task-item-"]'
   kind: interactive

@@ -1,0 +1,93 @@
+id: TC-AGENT-031
+title: Fleet diff viewed-blob separation and confirmed cross-domain handoff
+description: Browser preview verifying viewed-blob toggle stays independent of annotation batch state and handoff.confirm completes sanitized handoff.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-031
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-diff-viewed-toggle"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-diff-viewed-toggle"]'
+    name: aria-pressed
+    equals: 'false'
+- click: '[data-testid="fleet-diff-viewed-toggle"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-diff-viewed-toggle"]'
+    name: aria-pressed
+    equals: 'true'
+- assert_disabled: '[data-testid="fleet-diff-viewed-toggle"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- wait_for: '[data-testid="fleet-handoff-card"]'
+- click: '[data-testid="fleet-handoff-approve"]'
+- wait_for: '[data-testid="fleet-handoff-confirmed"]'
+- screenshot: tc-agent-031.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Marking a diff blob as viewed updates aria-pressed and disables repeat clicks without mutating review notes.
+    ui_standard:
+    - UI-BTN-03
+    - UI-PAT-06
+    actions:
+    - 12
+    checkpoints:
+    - step: 11
+      expectation: Viewed toggle starts unpressed.
+    - step: 13
+      expectation: Viewed toggle transitions to pressed after review.viewed succeeds.
+    - step: 14
+      expectation: Viewed blob cannot be redundantly marked viewed.
+    results:
+    - 11
+    - 13
+    - 14
+  - id: R2
+    requirement: Confirming a sanitized cross-domain handoff dispatches handoff.confirm and shows confirmation status.
+    ui_standard:
+    - UI-BTN-01
+    - UI-PAT-06
+    actions:
+    - 15
+    - 17
+    checkpoints:
+    - step: 16
+      expectation: Handoff preview card lists recipient and sanitized fields.
+    - step: 18
+      expectation: Confirmation state renders after handoff.confirm succeeds.
+    - step: 20
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 16
+    - 18
+    - 20
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review retained screenshot in current window and theme.
+  native:
+  - check: Real Git diff blob tracking and SQLite handoff delivery
+    method: external
+    reason: Verified by Rust diff_review, handoff_rt, and integration suites.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-PAT-06

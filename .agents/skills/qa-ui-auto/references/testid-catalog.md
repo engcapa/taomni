@@ -3944,6 +3944,16 @@
 - `[data-testid="usage-week"]` — display — F-WS-6.usage-week
 - `[data-testid="usage-input-tokens"]` — display — F-WS-6.usage-input-tokens
 - `[data-testid="usage-output-tokens"]` — display — F-WS-6.usage-output-tokens
+- `[data-testid="usage-range-30d"]` — interactive — F-WS-6.usage-range-30d
+- `[data-testid="usage-source-filter"]` — interactive — F-WS-6.usage-source-filter
+- `[data-testid="usage-pricing-refresh"]` — interactive — F-WS-6.usage-pricing-refresh
+- `[data-testid="fleet-diff-viewed-toggle"]` — interactive — F-WS-6.fleet-diff-viewed-toggle
+- `[data-testid="fleet-approval-transfer"]` — interactive — F-WS-6.fleet-approval-transfer
+- `[data-testid="fleet-settings-scan-dir"]` — interactive — F-WS-6.fleet-settings-scan-dir
+- `[data-testid="fleet-settings-scan-run"]` — interactive — F-WS-6.fleet-settings-scan-run
+- `[data-testid="fleet-settings-scan-status"]` — display — F-WS-6.fleet-settings-scan-status
+- `[data-testid="fleet-settings-pricing-route"]` — interactive — F-WS-6.fleet-settings-pricing-route
+- `[data-testid="fleet-settings-pricing-refresh"]` — interactive — F-WS-6.fleet-settings-pricing-refresh
 - `[data-testid^="fleet-task-item-"]` — interactive — F-WS-6.fleet-task-item
   ↳ `[data-testid="fleet-task-item-T-141"]` — alias
   ↳ `[data-testid="fleet-task-item-T-142"]` — alias

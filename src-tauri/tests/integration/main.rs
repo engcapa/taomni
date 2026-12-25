@@ -15,6 +15,7 @@ mod fim_latency;
 mod gpu_detect;
 mod models_downloader;
 mod network_policy;
+mod orchestration;
 mod perf_baseline;
 mod router_routing;
 mod router_vault_lock;
