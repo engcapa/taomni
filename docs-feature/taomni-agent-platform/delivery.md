@@ -57,16 +57,18 @@
 
 ### 0.4 P2
 
-- [ ] **TASK-21a · 部分 · AC-02、10、14**。将内存预留迁至持久账本，按账号、来源、环境、Run 和 resetAt 核算限额。派发与恢复前按 dispatch + turn 原子预留，80% 只提醒一次，超限或严格预算无上界时暂停，保留取消和核对。并发、重启、重复结算和未知结果均不得重复扣费或释放。
-- [ ] **TASK-21b 定时与 webhook · 部分 · AC-14**。在 21a 后接后台调度。持久化时区、夏令时、漏跑、重叠、签名验证、载荷上限和防重放。重复投递、乱序或重启仅建一个 Run。Vault 锁定、凭据失效、无预算须有可恢复的阻塞原因。
-- [ ] **TASK-21b PR babysit · 部分 · AC-14**。依赖 20d、21a。按详细设计 §10.1 和 T10–T11，30 秒查待定 checks，2 分钟全扫。游标与唯一唤醒同事务，无变化不唤醒。修正 `automation.rs` 按任意迭代累计的问题，连续 10 次仅评论暂停，有进展重置，连续读取失败 8 次停止，成功清零。验证限流、人工恢复、合并或关闭终止。
-- [ ] **TASK-21c · 待接入 · AC-02、06**。为内部 MCP 接入 `delegate_task`，复用 P0 父子任务、权限衰减、深度、预算和取消语义。外部 MCP 留 P3。
-- [ ] **TASK-23 · 部分 · AC-15、17**。在首个插件动作前接通 Core 签名版本与命令白名单、权限下限、禁用撤权和升级清理。覆盖纯前端模块、旧 Core、新旧目录与离线包。首版保持共享 manifest 兼容。
-- [ ] **TASK-22a · 待接入**。按主方案 §5.2 逐动作补齐对象存储、文档/归档、DAP、受限隧道与回环服务、备份状态与审批触发、本地模型和下载。核对预览、撤销、TTL、代理选择、断点续传、校验和取消停网。
-- [ ] **TASK-22b · 待接入**。邮件、日历、联系人使用独立个人数据授权。邮件先存草稿，再本人核对收件人、正文和附件，发送结果未知禁止重发。
-- [ ] **TASK-22c · 待接入**。浏览器使用独立空 profile 与域名白名单，逐项验证导航、DOM、输入及截图。禁止复用用户 Cookie，越域跳转或隔离不足时拒绝。
-- [ ] **TASK-22d · 待接入**。截图限本人指定范围，OCR/语音优先本地，MFA 代理绑定目标与认证轮次。验证锁定、撤销、过期和重放，禁止返回凭据或验证码。
-- [ ] **P2 集成 · TASK-25、TASK-26**。按 AC-06、12、14、15、17、19 核对每个域及所有前期未结项。对主方案 §5.2 全目录逐行列出已验收、明确禁用或缺证据的动作，漏项回对应工作包。未完成能力不能用禁用状态代替验收。
+- [ ] **TASK-21a · 本地持久 SQLite 预算账本与预留已完成，待多端集成取证 · AC-02、10、14**。新增 `src-tauri/src/orchestration/budget_store.rs` 并接入 `budget.set`/`budget.status`：按 `(account|source|env|run|resetAt)` 键控持久化 `budget_reservations`，派发/恢复前按 `(scope_key, dispatch_id, turn_id)` 原子预留且幂等去重、跨重启一次性 80% 警告、严格预算无上界拒绝启动、超限阻止新派发、`unknown` 结果跨重启保留预留直至人工对账、重复结算不重复扣费或释放。
+- [ ] **TASK-21b 定时与 webhook · 本地持久 Cron/DST 与原始字节 HMAC Webhook 入站已完成，待跨端集成取证 · AC-14**。新增 `src-tauri/src/orchestration/automation_rt.rs`（`automation_rt_tests.rs`）并接入 `trigger.register`/`trigger.fire`：基于 `jiff` IANA 时区将夏令时回拨规范化到单一 UTC 槽且持久化 `last_slot_sec` 防重放，默认跳过重叠、显式记录可恢复 `BlockedCredentials`/`BlockedBudget`；Webhook 直接对 HTTP 原始字节校验 HMAC-SHA256（防重序列化绕过）、校验 300s 新鲜度与载荷上限、持久化 `webhook_deliveries` 去重、拒绝载荷覆盖身份/权限字段。
+- [ ] **TASK-21b PR babysit · 本地持久 PR Watch 归约器与 10/8 阈值修复已完成 · AC-14**。修复 `automation.rs` 并落地 `automation_rt.rs::reduce_pr_watch_tick`（`pr_watches` 表，接入 `pr.watch`）：仅父线程允许开启 watch、30s 待定检查与 2m 全扫及限流退避、忽略旧 head 检查失败、无变化不唤醒、**仅连续纯评论唤醒计入 10 次暂停且真实进展重置为 0**、连续读取失败 8 次暂停且成功清零、合并/关闭发终态通知并终止。
+- [ ] **TASK-21c · 本地内部 MCP `delegate_task` 处理器已完成 · AC-02、06**。新增 `src-tauri/src/orchestration/delegate_mcp.rs`：拒绝 `ExternalMcp`/`ImBot` 外部入口（保留 P3 边界），复用 P0 父子深度上限、`GrantScope` 交集衰减、持久预算预留与子树取消级联。
+- [ ] **TASK-23 · 本地 Core 签名插件映射与禁用/升级撤权已完成，待完整离线包/旧目录发布矩阵取证 · AC-15、17**。新增 `src-tauri/src/orchestration/plugin_bridge.rs`：不修改共享 `module.schema.json`，直接对接 `PluginRegistry` 核验安装与启用状态、版本下限及真实权限下限（`network.egress`/`vault.fixed-key`/`desktop.input`；空 `manifest.permissions` 绝不推断安全）、禁止纯前端模块调 host 命令仅开放 Core 只读 `viewer.read`、禁用/升级即刻阻塞新工作并作废未消费审批同时保留 `data/`。
+- [ ] **TASK-22a–d · 本地 §5.2 全域执行器与硬禁用门禁已完成，待跨平台端到端原生取证**。新增 `src-tauri/src/orchestration/domain_p2.rs`（`domain_p2_tests.rs`）并接入 `domain.execute`：
+  - **硬禁用清单**：无条件拒绝 `clipboard.read`、`sockscap.*`、`rdp.input`、`vnc.input`、`0.0.0.0` 及 `telnet/ftp/tftp/nfs/vnc/rdp` 本地服务、`vault.request_fill`/`vault.read_plaintext`、`production` 会话配置修改/删除、`backup.restore`/`backup.delete`、`pr.merge`、`hbase.shell`。
+  - **22a**：对象存储（bucket/prefix 范围、GET-only ≤300s `person_only` presign）、文档/笔记/归档（草稿+undo、防 `..` 路径穿越）、DAP（`evaluate` 按可执行审批）、仅 `127.0.0.1` + TTL 隧道与 dev server、`backup.status`/`backup.trigger`、真回环 HTTP 断点续传下载器（校验 `Range`/`Content-Range`、取消即停 I/O、代理故障不静默回退直连、SHA-256 校验后原子替换）。
+  - **22b**：个人数据独立闸门（`mail.search/read/draft`、强制草稿先行 + `person_only` `mail.send` 且未知发送禁重试、`calendar`/`contacts`；严禁同 Dispatch 与公网代码外发混授）。
+  - **22c**：独立空 profile 沙箱浏览器校验（拒绝复用用户 profile/Cookie、域名白名单、跨城重定向逃逸拦截）。
+  - **22d**：用户显式选框/选窗截图、本地优先 OCR/语音（默认 `local_llm_only`）、绑定 `(targetId, authRoundId)` 的 `mfa.authorize_authentication`（不返明文 OTP/URI、HOTP 防重放、Vault 锁定即停）。
+- [ ] **P2 集成 · TASK-25、TASK-26**。本机 Rust 编排+移动套件 **95/95 全部通过**、`pnpm check:refactor`（6756 文件、49 条契约同步、空 UI lint 基线）全绿；继续推进 Batch 5（Rust 集成测试、`qa-ui-auto` 用例同步与本机浏览器 + 隔离 Xvfb 原生实跑 + 1/3/5 worker 性能基线）。
 
 ### 0.5 各阶段收尾
 

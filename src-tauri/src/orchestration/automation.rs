@@ -40,7 +40,26 @@ impl PrBabysitState {
         }
     }
 
-    /// Record a babysit iteration; pauses automatically at 10 iterations (T11 / AC-14).
+    /// Record a comment-only babysit wake; pauses automatically after 10 consecutive comment-only wakes (T10–T11).
+    pub fn record_comment_only_wake(&mut self) -> Result<(), OrchestrationError> {
+        self.record_iteration()
+    }
+
+    /// Record real PR progress (head change, check transition, conflict/queue change): resets comment-only streak to 0!
+    pub fn record_progress_wake(&mut self) -> Result<(), OrchestrationError> {
+        if self.paused {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.babysitPaused",
+            ));
+        }
+        self.consecutive_read_failures = 0;
+        self.iterations = 0;
+        Ok(())
+    }
+
+    /// Record a comment-only iteration; pauses automatically at 10 consecutive comment-only iterations (T11 / AC-14).
     pub fn record_iteration(&mut self) -> Result<(), OrchestrationError> {
         if self.paused {
             return Err(OrchestrationError::new(

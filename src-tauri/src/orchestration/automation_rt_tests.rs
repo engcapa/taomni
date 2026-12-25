@@ -1,0 +1,370 @@
+//! Tests for persistent Cron/DST, HMAC-SHA256 webhook ingress, and PR babysit reactor (TASK-21b).
+
+use super::*;
+use crate::orchestration::contract::CreateTaskParams;
+
+fn sign(secret: &[u8], body: &[u8]) -> String {
+    let mut mac = HmacSha256::new_from_slice(secret).unwrap();
+    mac.update(body);
+    format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
+}
+
+#[test]
+fn cron_dst_dedupe_webhook_raw_hmac_persistence_and_blocked_reasons() {
+    let mut store = OrchestrationStore::open_in_memory("gen-auto").unwrap();
+    store
+        .register_automation_trigger(
+            &TriggerRegistration {
+                id: "trig-nightly".into(),
+                kind: "cron".into(),
+                owner: "human".into(),
+                project_id: "billing".into(),
+                timezone: "America/New_York".into(),
+                schedule: "30 1 * * *".into(),
+                template_objective: "Nightly audit".into(),
+                lead_agent: "Claude Code".into(),
+                base_ref: "main".into(),
+            },
+            1_000,
+        )
+        .unwrap();
+
+    let slot = canonicalize_dst_cron_slot_utc_sec("America/New_York", 2025, 11, 2, 1, 30).unwrap();
+    assert_eq!(
+        store
+            .fire_cron_trigger("trig-nightly", slot, false, false, true, 2_000)
+            .unwrap(),
+        TriggerFireOutcome::BlockedCredentials
+    );
+    assert_eq!(
+        store
+            .fire_cron_trigger("trig-nightly", slot, false, true, false, 2_010)
+            .unwrap(),
+        TriggerFireOutcome::BlockedBudget
+    );
+    assert!(matches!(
+        store
+            .fire_cron_trigger("trig-nightly", slot, false, true, true, 2_020)
+            .unwrap(),
+        TriggerFireOutcome::CreatedRun { .. }
+    ));
+    assert_eq!(
+        store
+            .fire_cron_trigger("trig-nightly", slot, false, true, true, 2_030)
+            .unwrap(),
+        TriggerFireOutcome::SkippedDuplicate
+    );
+
+    let secret = b"whsec_test_123456";
+    let raw_body = br#"{"ref": "release/v2", "event": "push"}"#;
+    let sig = sign(secret, raw_body);
+    let reserialized = br#"{"ref":"release/v2","event":"push"}"#;
+    assert_eq!(
+        verify_webhook_hmac_sha256(secret, reserialized, &sig)
+            .unwrap_err()
+            .code,
+        ErrorCode::Unauthorized
+    );
+    assert!(matches!(
+        store
+            .ingest_webhook_delivery(
+                "trig-nightly",
+                "deliv-1",
+                secret,
+                raw_body,
+                &sig,
+                3_000,
+                true,
+                true,
+                3_000_000
+            )
+            .unwrap(),
+        TriggerFireOutcome::CreatedRun { .. }
+    ));
+    assert_eq!(
+        store
+            .ingest_webhook_delivery(
+                "trig-nightly",
+                "deliv-1",
+                secret,
+                raw_body,
+                &sig,
+                3_000,
+                true,
+                true,
+                3_001_000
+            )
+            .unwrap(),
+        TriggerFireOutcome::SkippedDuplicate
+    );
+    let bad_body = br#"{"ref":"main","role":"human"}"#;
+    let bad_sig = sign(secret, bad_body);
+    assert_eq!(
+        store
+            .ingest_webhook_delivery(
+                "trig-nightly",
+                "deliv-2",
+                secret,
+                bad_body,
+                &bad_sig,
+                3_000,
+                true,
+                true,
+                3_002_000
+            )
+            .unwrap_err()
+            .code,
+        ErrorCode::Unauthorized
+    );
+}
+
+#[test]
+fn pr_babysit_30s_2m_comment_only_10_progress_reset_8_read_failures_and_merge_termination() {
+    let mut store = OrchestrationStore::open_in_memory("gen-prw").unwrap();
+    let (run_id, _) = store
+        .create_run(
+            "human",
+            &CreateRunParams {
+                project_id: "billing".into(),
+                base_ref: "main".into(),
+                objective: "PR watch".into(),
+                lead_agent: "Claude Code".into(),
+                policy_ref: None,
+            },
+            1_000,
+        )
+        .unwrap();
+    let (root_task, _, _) = store
+        .create_task(
+            &CreateTaskParams {
+                run_id: run_id.clone(),
+                title: "Root PR".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({}),
+                requested_scope: vec!["worktree:read".into()],
+                branch: Some("feat/pr".into()),
+            },
+            1_010,
+        )
+        .unwrap();
+    let (child_task, _, _) = store
+        .create_task(
+            &CreateTaskParams {
+                run_id: run_id.clone(),
+                title: "Child".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: Some(root_task.clone()),
+                depends_on: vec![],
+                spec: json!({}),
+                requested_scope: vec!["worktree:read".into()],
+                branch: Some("feat/child".into()),
+            },
+            1_020,
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .open_pr_watch(
+                "org/repo#1",
+                &run_id,
+                &child_task,
+                "github.com",
+                "org/repo",
+                1,
+                "aaa",
+                "main",
+                1_030
+            )
+            .unwrap_err()
+            .code,
+        ErrorCode::ScopeDenied
+    );
+    store
+        .open_pr_watch(
+            "org/repo#1",
+            &run_id,
+            &root_task,
+            "github.com",
+            "org/repo",
+            1,
+            "aaa",
+            "main",
+            1_040,
+        )
+        .unwrap();
+
+    let r0 = store
+        .reduce_pr_watch_tick(
+            "org/repo#1",
+            &PrPollSnapshot {
+                head_oid: "aaa".into(),
+                checks_pending: true,
+                checks_changed: true,
+                check_event_head_oid: "old-head".into(),
+                conflict_changed: false,
+                merge_queue_changed: false,
+                review_cursor: None,
+                new_comments: 0,
+                merged_or_closed: None,
+                rate_limit_retry_after_ms: None,
+                read_error: None,
+            },
+            2_000,
+        )
+        .unwrap();
+    assert!(!r0.woke);
+    assert_eq!(r0.next_poll_delay_ms, PR_PENDING_CHECKS_INTERVAL_MS);
+
+    for i in 1..=5 {
+        let t = store
+            .reduce_pr_watch_tick(
+                "org/repo#1",
+                &PrPollSnapshot {
+                    head_oid: "aaa".into(),
+                    checks_pending: false,
+                    checks_changed: false,
+                    check_event_head_oid: "aaa".into(),
+                    conflict_changed: false,
+                    merge_queue_changed: false,
+                    review_cursor: Some(format!("c-{i}")),
+                    new_comments: 1,
+                    merged_or_closed: None,
+                    rate_limit_retry_after_ms: None,
+                    read_error: None,
+                },
+                2_000 + i * 1000,
+            )
+            .unwrap();
+        assert!(t.woke);
+        assert_eq!(t.comment_only_streak, i);
+        assert_eq!(t.next_poll_delay_ms, PR_FULL_SWEEP_INTERVAL_MS);
+    }
+    let prog = store
+        .reduce_pr_watch_tick(
+            "org/repo#1",
+            &PrPollSnapshot {
+                head_oid: "bbb".into(),
+                checks_pending: false,
+                checks_changed: false,
+                check_event_head_oid: "bbb".into(),
+                conflict_changed: false,
+                merge_queue_changed: false,
+                review_cursor: Some("c-5".into()),
+                new_comments: 0,
+                merged_or_closed: None,
+                rate_limit_retry_after_ms: None,
+                read_error: None,
+            },
+            9_000,
+        )
+        .unwrap();
+    assert!(prog.woke);
+    assert_eq!(prog.comment_only_streak, 0);
+
+    for i in 1..=10 {
+        let t = store
+            .reduce_pr_watch_tick(
+                "org/repo#1",
+                &PrPollSnapshot {
+                    head_oid: "bbb".into(),
+                    checks_pending: false,
+                    checks_changed: false,
+                    check_event_head_oid: "bbb".into(),
+                    conflict_changed: false,
+                    merge_queue_changed: false,
+                    review_cursor: Some(format!("d-{i}")),
+                    new_comments: 1,
+                    merged_or_closed: None,
+                    rate_limit_retry_after_ms: None,
+                    read_error: None,
+                },
+                10_000 + i * 1000,
+            )
+            .unwrap();
+        if i < 10 {
+            assert!(t.woke && !t.paused);
+        } else {
+            assert!(!t.woke && t.paused);
+            assert_eq!(t.pause_reason.as_deref(), Some("comment_only_limit"));
+        }
+    }
+
+    store
+        .open_pr_watch(
+            "org/repo#2",
+            &run_id,
+            &root_task,
+            "github.com",
+            "org/repo",
+            2,
+            "ccc",
+            "main",
+            30_000,
+        )
+        .unwrap();
+    let err_snap = PrPollSnapshot {
+        head_oid: "ccc".into(),
+        checks_pending: false,
+        checks_changed: false,
+        check_event_head_oid: "ccc".into(),
+        conflict_changed: false,
+        merge_queue_changed: false,
+        review_cursor: None,
+        new_comments: 0,
+        merged_or_closed: None,
+        rate_limit_retry_after_ms: Some(180_000),
+        read_error: Some("502".into()),
+    };
+    for _ in 0..7 {
+        let t = store
+            .reduce_pr_watch_tick("org/repo#2", &err_snap, 31_000)
+            .unwrap();
+        assert!(!t.paused);
+        assert_eq!(t.next_poll_delay_ms, 180_000);
+    }
+    let ok_snap = PrPollSnapshot {
+        read_error: None,
+        rate_limit_retry_after_ms: None,
+        ..err_snap.clone()
+    };
+    assert_eq!(
+        store
+            .reduce_pr_watch_tick("org/repo#2", &ok_snap, 32_000)
+            .unwrap()
+            .consecutive_read_failures,
+        0
+    );
+    for i in 1..=8 {
+        let t = store
+            .reduce_pr_watch_tick("org/repo#2", &err_snap, 33_000 + i)
+            .unwrap();
+        assert_eq!(t.paused, i == 8);
+    }
+
+    store
+        .open_pr_watch(
+            "org/repo#3",
+            &run_id,
+            &root_task,
+            "github.com",
+            "org/repo",
+            3,
+            "ddd",
+            "main",
+            40_000,
+        )
+        .unwrap();
+    let merged = store
+        .reduce_pr_watch_tick(
+            "org/repo#3",
+            &PrPollSnapshot {
+                merged_or_closed: Some("merged".into()),
+                ..ok_snap
+            },
+            41_000,
+        )
+        .unwrap();
+    assert!(merged.terminated);
+}

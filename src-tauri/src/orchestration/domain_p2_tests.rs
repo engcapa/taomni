@@ -1,0 +1,248 @@
+//! Tests for P2 domain executors, hard-forbidden action guard, and verified resumable download (TASK-22a–d).
+
+use super::*;
+
+#[test]
+fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
+    for forbidden in [
+        "clipboard.read",
+        "sockscap.redirect",
+        "rdp.input",
+        "vnc.input",
+        "vault.request_fill",
+        "backup.restore",
+        "backup.delete",
+    ] {
+        assert_eq!(
+            check_hard_forbidden_action(forbidden, &json!({}))
+                .unwrap_err()
+                .code,
+            ErrorCode::ScopeDenied
+        );
+    }
+    assert_eq!(
+        check_hard_forbidden_action("session.delete", &json!({"environment":"production"}))
+            .unwrap_err()
+            .code,
+        ErrorCode::ScopeDenied
+    );
+    assert_eq!(
+        check_hard_forbidden_action(
+            "server.start",
+            &json!({"bindAddr":"0.0.0.0","serviceKind":"http"})
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::ScopeDenied
+    );
+    assert_eq!(
+        check_hard_forbidden_action(
+            "server.start",
+            &json!({"bindAddr":"127.0.0.1","serviceKind":"ftp"})
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::ScopeDenied
+    );
+
+    assert_eq!(
+        execute_p2_infra_action(
+            "storage.presign",
+            &json!({"method":"PUT","ttlSecs":60,"objectKey":"reports/a.csv"}),
+            true,
+            true,
+            Some("reports/")
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::ScopeDenied
+    );
+    assert!(
+        execute_p2_infra_action(
+            "storage.presign",
+            &json!({"method":"GET","ttlSecs":300,"objectKey":"reports/a.csv"}),
+            true,
+            true,
+            Some("reports/")
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        execute_p2_infra_action("dap.evaluate", &json!({}), false, false, None)
+            .unwrap_err()
+            .code,
+        ErrorCode::HumanRequired
+    );
+
+    assert_eq!(
+        execute_personal_comms_action("mail.search", &json!({}), true, true, false, false)
+            .unwrap_err()
+            .code,
+        ErrorCode::ScopeDenied
+    );
+    assert_eq!(
+        execute_personal_comms_action(
+            "mail.send",
+            &json!({"draftId":"dr-1"}),
+            true,
+            false,
+            true,
+            true
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::EffectUnknown
+    );
+    assert!(
+        execute_personal_comms_action(
+            "mail.send",
+            &json!({"draftId":"dr-1"}),
+            true,
+            false,
+            true,
+            false
+        )
+        .is_ok()
+    );
+
+    let allow: HashSet<String> = ["docs.example.com".into()].into_iter().collect();
+    assert_eq!(
+        validate_sandbox_browser_navigation(
+            Path::new("/home/u/.config/browser"),
+            Path::new("/home/u/.config/browser"),
+            "https://docs.example.com/a",
+            None,
+            &allow
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::ScopeDenied
+    );
+    assert_eq!(
+        validate_sandbox_browser_navigation(
+            Path::new("/tmp/taomni-sandbox-1"),
+            Path::new("/home/u/.config/browser"),
+            "https://docs.example.com/a",
+            Some("https://evil.invalid/steal"),
+            &allow
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::ScopeDenied
+    );
+
+    let mut rounds = HashSet::new();
+    let mfa = execute_media_and_mfa_action(
+        "mfa.authorize_authentication",
+        &json!({"targetId":"ssh-prod","authRoundId":"r-1"}),
+        true,
+        false,
+        &mut rounds,
+    )
+    .unwrap();
+    assert_eq!(mfa["plaintextCodeReturned"], false);
+    assert_eq!(
+        execute_media_and_mfa_action(
+            "mfa.authorize_authentication",
+            &json!({"targetId":"ssh-prod","authRoundId":"r-1"}),
+            true,
+            false,
+            &mut rounds
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::Conflict
+    );
+    assert_eq!(
+        execute_media_and_mfa_action(
+            "mfa.authorize_authentication",
+            &json!({"targetId":"ssh-prod","authRoundId":"r-2"}),
+            true,
+            true,
+            &mut rounds
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::VaultLocked
+    );
+}
+
+#[tokio::test]
+async fn verified_resumable_download_resumes_range_verifies_sha256_and_rejects_broken_proxy() {
+    use axum::{
+        Router,
+        http::{HeaderMap, StatusCode, header},
+        routing::get,
+    };
+    let payload = b"taomni-local-model-artifact-payload-0123456789".to_vec();
+    let expected_sha = hex::encode(Sha256::digest(&payload));
+    let payload_clone = payload.clone();
+
+    let app = Router::new().route(
+        "/artifact.bin",
+        get(move |headers: HeaderMap| {
+            let data = payload_clone.clone();
+            async move {
+                if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+                    if let Some(start_s) = range
+                        .strip_prefix("bytes=")
+                        .and_then(|s| s.strip_suffix('-'))
+                    {
+                        if let Ok(start) = start_s.parse::<usize>() {
+                            let slice = data[start..].to_vec();
+                            let cr = format!("bytes {start}-{}/{}", data.len() - 1, data.len());
+                            return (
+                                StatusCode::PARTIAL_CONTENT,
+                                [(header::CONTENT_RANGE, cr)],
+                                slice,
+                            );
+                        }
+                    }
+                }
+                (
+                    StatusCode::OK,
+                    [(header::CONTENT_RANGE, String::new())],
+                    data,
+                )
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let partial = dir.path().join("model.part");
+    let dest = dir.path().join("model.bin");
+    std::fs::write(&partial, &payload[..12]).unwrap();
+    let cancel = AtomicBool::new(false);
+    let url = format!("http://127.0.0.1:{port}/artifact.bin");
+
+    let err = verified_resumable_download(
+        &url,
+        &dest,
+        &partial,
+        &expected_sha,
+        Some("http://127.0.0.1:1"),
+        false,
+        &cancel,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, ErrorCode::RuntimeUnavailable);
+    assert!(!dest.exists());
+
+    let rec =
+        verified_resumable_download(&url, &dest, &partial, &expected_sha, None, true, &cancel)
+            .await
+            .unwrap();
+    assert_eq!(rec.resumed_from_bytes, 12);
+    assert!(!rec.restarted_from_zero);
+    assert_eq!(rec.bytes_received, payload.len() as u64);
+    assert_eq!(std::fs::read(&dest).unwrap(), payload);
+    assert!(!partial.exists());
+
+    srv.abort();
+}

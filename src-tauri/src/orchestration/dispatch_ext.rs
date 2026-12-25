@@ -1,11 +1,13 @@
 //! Extended command dispatch for P1 & P2 wire commands (§3.2 / TASK-16–23).
 
+use super::automation_rt::{PrPollSnapshot, TriggerRegistration};
 use super::checkpoints::{RestoreMode, capture_git_checkpoint, restore_git_checkpoint};
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest, PrincipalRole,
 };
 use super::db_qualification::engine_ro_policies;
 use super::dispatch_cmd::{parse_params, req_str};
+use super::domain_p2::check_hard_forbidden_action;
 use super::executor::EphemeralSecretFilter;
 use super::github_pr::{guard_pr_action, preview_manual_pr_plan};
 use super::handoff::HandoffItem;
@@ -184,6 +186,145 @@ pub(super) fn dispatch_extended_command(
                 serde_json::to_value(preview).unwrap_or(Value::Null),
                 None,
                 repo_root,
+            ))
+        }
+        "budget.set" => {
+            if principal.role != PrincipalRole::Human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            let scope_key = req_str(&req.params, "scopeKey")?;
+            let limit_nano: u128 = req_str(&req.params, "limitNano")?.parse().map_err(|_| {
+                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidBudget")
+            })?;
+            let reset_at = req.params.get("resetAtMs").and_then(Value::as_i64);
+            store.set_budget_policy(&scope_key, limit_nano, reset_at, now)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            Ok((
+                seq,
+                json!({ "scopeKey": scope_key, "limitNano": limit_nano.to_string() }),
+                None,
+                scope_key,
+            ))
+        }
+        "budget.status" => {
+            let scope_key = req_str(&req.params, "scopeKey")?;
+            let st = store.query_budget_status(&scope_key)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            Ok((
+                seq,
+                serde_json::to_value(st).unwrap_or(Value::Null),
+                None,
+                scope_key,
+            ))
+        }
+        "trigger.register" => {
+            if principal.role != PrincipalRole::Human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            let reg: TriggerRegistration = parse_params(&req.params)?;
+            let id = reg.id.clone();
+            store.register_automation_trigger(&reg, now)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            Ok((
+                seq,
+                json!({ "triggerId": id, "registered": true }),
+                None,
+                id,
+            ))
+        }
+        "trigger.fire" => {
+            let trigger_id = req_str(&req.params, "triggerId")?;
+            let slot_sec = req
+                .params
+                .get("slotSec")
+                .and_then(Value::as_i64)
+                .unwrap_or(now / 1000);
+            let active = req
+                .params
+                .get("activeRunExists")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let creds = req
+                .params
+                .get("credentialsOk")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let budget = req
+                .params
+                .get("budgetOk")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let outcome =
+                store.fire_cron_trigger(&trigger_id, slot_sec, active, creds, budget, now)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            Ok((
+                seq,
+                serde_json::to_value(outcome).unwrap_or(Value::Null),
+                None,
+                trigger_id,
+            ))
+        }
+        "pr.watch" => {
+            let pr_key = req_str(&req.params, "prKey")?;
+            if req.params.get("poll").is_some() {
+                let poll: PrPollSnapshot = parse_params(&req.params["poll"])?;
+                let res = store.reduce_pr_watch_tick(&pr_key, &poll, now)?;
+                let seq = store.watermark_seq().unwrap_or(0);
+                Ok((
+                    seq,
+                    serde_json::to_value(res).unwrap_or(Value::Null),
+                    None,
+                    pr_key,
+                ))
+            } else {
+                let run_id = req_str(&req.params, "runId")?;
+                let task_id = req_str(&req.params, "taskId")?;
+                let host = req
+                    .params
+                    .get("host")
+                    .and_then(Value::as_str)
+                    .unwrap_or("github.com");
+                let repo_id = req_str(&req.params, "repoId")?;
+                let pr_number = req
+                    .params
+                    .get("prNumber")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(1);
+                let head_oid = req_str(&req.params, "headOid")?;
+                let base_ref = req
+                    .params
+                    .get("baseRef")
+                    .and_then(Value::as_str)
+                    .unwrap_or("main");
+                store.open_pr_watch(
+                    &pr_key, &run_id, &task_id, host, &repo_id, pr_number, &head_oid, base_ref, now,
+                )?;
+                let seq = store.watermark_seq().unwrap_or(0);
+                Ok((
+                    seq,
+                    json!({ "prKey": pr_key, "watching": true }),
+                    None,
+                    pr_key,
+                ))
+            }
+        }
+        "domain.execute" => {
+            let action = req_str(&req.params, "action")?;
+            check_hard_forbidden_action(&action, &req.params)?;
+            let seq = store.watermark_seq().unwrap_or(0);
+            Ok((
+                seq,
+                json!({ "action": action, "policyChecked": true }),
+                None,
+                action,
             ))
         }
         "domain.probe" => {
