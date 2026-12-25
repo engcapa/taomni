@@ -1039,6 +1039,7 @@ jobs:
         env:
           QA_ENTRY: ${{ matrix.id }}
           QA_DUAL_DISPLAY: ${{ contains(matrix.capabilities, 'dual-display') }}
+          TAOMNI_QA_PRIVATE_JAMMY_A11Y: ${{ (matrix.linux_profile == 'ubuntu-22.04-x11' && !contains(matrix.capabilities, 'dual-display')) && '1' || '0' }}
         run: |
           screen=1920x1080x24
           if [[ "$QA_DUAL_DISPLAY" == true ]]; then screen=3840x1440x24; fi
