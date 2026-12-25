@@ -172,6 +172,8 @@ impl OrchestrationStore {
         // (provider_instance, account_scope, session_id, category) AND preserve `dispatch_id`
         // attribution when deleting the superseded provisional row!
         let mut reconciled_provisional_key: Option<String> = None;
+        let mut target_record_key = input.record_key.clone();
+        let mut target_source_kind = input.source_kind.clone();
         let mut inherited_dispatch_id: Option<String> = None;
         let mut existing: Option<(i64, i64, i64, i64, i64, i64, String, Option<String>, Option<String>)> = self
             .conn
@@ -197,133 +199,21 @@ impl OrchestrationStore {
             .optional()
             .map_err(|e| store_err("lookup usage record failed", e))?;
 
-        if existing.is_none()
+        if existing.is_none() && input.source_kind == "realtime_provisional" {
+            if let Some((ck, csrc, row)) = self.find_cross_source_usage_match(input, true)? {
+                target_record_key = ck;
+                target_source_kind = csrc;
+                inherited_dispatch_id = row.8.clone();
+                existing = Some(row);
+            }
+        } else if existing.is_none()
             && input.usage_quality == "confirmed"
             && input.source_kind != "realtime_provisional"
         {
-            let prov: Option<(
-                String,
-                i64,
-                i64,
-                i64,
-                i64,
-                i64,
-                i64,
-                String,
-                Option<String>,
-                Option<String>,
-            )> = if let Some(ref rid) = input.request_id {
-                self.conn
-                    .query_row(
-                        "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
-                                    cache_write_1h_tokens, output_tokens, reasoning_tokens,
-                                    usage_quality, reported_cost_nano, dispatch_id
-                             FROM usage_records
-                             WHERE source_kind = 'realtime_provisional'
-                               AND provider_instance = ?1 AND account_scope = ?2
-                               AND session_id = ?3 AND category = ?4 AND request_id = ?5
-                             ORDER BY observed_at_ms DESC LIMIT 1",
-                        params![
-                            input.provider_instance,
-                            input.account_scope,
-                            input.session_id,
-                            input.category,
-                            rid
-                        ],
-                        |r| {
-                            Ok((
-                                r.get(0)?,
-                                r.get(1)?,
-                                r.get(2)?,
-                                r.get(3)?,
-                                r.get(4)?,
-                                r.get(5)?,
-                                r.get(6)?,
-                                r.get(7)?,
-                                r.get(8)?,
-                                r.get(9)?,
-                            ))
-                        },
-                    )
-                    .optional()
-                    .map_err(|e| store_err("reconcile provisional usage by request_id", e))?
-            } else if let Some(ref tid) = input.turn_id {
-                self.conn
-                    .query_row(
-                        "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
-                                    cache_write_1h_tokens, output_tokens, reasoning_tokens,
-                                    usage_quality, reported_cost_nano, dispatch_id
-                             FROM usage_records
-                             WHERE source_kind = 'realtime_provisional'
-                               AND provider_instance = ?1 AND account_scope = ?2
-                               AND session_id = ?3 AND category = ?4 AND turn_id = ?5
-                             ORDER BY observed_at_ms DESC LIMIT 1",
-                        params![
-                            input.provider_instance,
-                            input.account_scope,
-                            input.session_id,
-                            input.category,
-                            tid
-                        ],
-                        |r| {
-                            Ok((
-                                r.get(0)?,
-                                r.get(1)?,
-                                r.get(2)?,
-                                r.get(3)?,
-                                r.get(4)?,
-                                r.get(5)?,
-                                r.get(6)?,
-                                r.get(7)?,
-                                r.get(8)?,
-                                r.get(9)?,
-                            ))
-                        },
-                    )
-                    .optional()
-                    .map_err(|e| store_err("reconcile provisional usage by turn_id", e))?
-            } else {
-                self.conn
-                    .query_row(
-                        "SELECT record_key, input_tokens, cache_read_tokens, cache_write_5m_tokens,
-                                    cache_write_1h_tokens, output_tokens, reasoning_tokens,
-                                    usage_quality, reported_cost_nano, dispatch_id
-                             FROM usage_records
-                             WHERE source_kind = 'realtime_provisional'
-                               AND provider_instance = ?1 AND account_scope = ?2
-                               AND session_id = ?3 AND category = ?4 AND model = ?5
-                               AND ABS(observed_at_ms - ?6) <= 120000
-                             ORDER BY ABS(observed_at_ms - ?6) ASC LIMIT 1",
-                        params![
-                            input.provider_instance,
-                            input.account_scope,
-                            input.session_id,
-                            input.category,
-                            input.model,
-                            input.observed_at_ms
-                        ],
-                        |r| {
-                            Ok((
-                                r.get(0)?,
-                                r.get(1)?,
-                                r.get(2)?,
-                                r.get(3)?,
-                                r.get(4)?,
-                                r.get(5)?,
-                                r.get(6)?,
-                                r.get(7)?,
-                                r.get(8)?,
-                                r.get(9)?,
-                            ))
-                        },
-                    )
-                    .optional()
-                    .map_err(|e| store_err("reconcile provisional usage by session", e))?
-            };
-            if let Some((pk, ei, ecr, ecw5, ecw1h, eo, er, eq, erep, edisp)) = prov {
+            if let Some((pk, _, row)) = self.find_cross_source_usage_match(input, false)? {
                 reconciled_provisional_key = Some(pk);
-                inherited_dispatch_id = edisp.clone();
-                existing = Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep, edisp));
+                inherited_dispatch_id = row.8.clone();
+                existing = Some(row);
             }
         }
 
@@ -423,8 +313,8 @@ impl OrchestrationStore {
                     correction_reason = COALESCE(excluded.correction_reason, usage_records.correction_reason),
                     updated_at_ms = excluded.updated_at_ms",
                 params![
-                    input.record_key,
-                    input.source_kind,
+                    target_record_key,
+                    target_source_kind,
                     input.provider_instance,
                     input.account_scope,
                     input.model,
@@ -451,7 +341,7 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("upsert canonical usage failed", e))?;
         if let Some(prov_key) = reconciled_provisional_key {
-            if prov_key != input.record_key {
+            if prov_key != target_record_key {
                 self.conn
                     .execute(
                         "DELETE FROM usage_records WHERE record_key = ?1",
@@ -461,6 +351,132 @@ impl OrchestrationStore {
             }
         }
         Ok(())
+    }
+
+    fn find_cross_source_usage_match(
+        &self,
+        input: &CanonicalUsageInput,
+        match_confirmed: bool,
+    ) -> Result<
+        Option<(
+            String,
+            String,
+            (
+                i64,
+                i64,
+                i64,
+                i64,
+                i64,
+                i64,
+                String,
+                Option<String>,
+                Option<String>,
+            ),
+        )>,
+        OrchestrationError,
+    > {
+        let source_filter = if match_confirmed {
+            "usage_quality = 'confirmed' AND source_kind != 'realtime_provisional'"
+        } else {
+            "source_kind = 'realtime_provisional'"
+        };
+        let row_map = |r: &rusqlite::Row<'_>| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                (
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                    r.get(10)?,
+                ),
+            ))
+        };
+        if let Some(ref rid) = input.request_id {
+            let sql = format!(
+                "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
+                        cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
+                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id
+                 FROM usage_records
+                 WHERE {source_filter}
+                   AND provider_instance = ?1 AND account_scope = ?2
+                   AND session_id = ?3 AND category = ?4 AND request_id = ?5
+                 ORDER BY observed_at_ms DESC LIMIT 1"
+            );
+            return self
+                .conn
+                .query_row(
+                    &sql,
+                    params![
+                        input.provider_instance,
+                        input.account_scope,
+                        input.session_id,
+                        input.category,
+                        rid
+                    ],
+                    row_map,
+                )
+                .optional()
+                .map_err(|e| store_err("reconcile usage by request_id", e));
+        }
+        if let Some(ref tid) = input.turn_id {
+            let sql = format!(
+                "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
+                        cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
+                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id
+                 FROM usage_records
+                 WHERE {source_filter}
+                   AND provider_instance = ?1 AND account_scope = ?2
+                   AND session_id = ?3 AND category = ?4 AND turn_id = ?5
+                 ORDER BY observed_at_ms DESC LIMIT 1"
+            );
+            return self
+                .conn
+                .query_row(
+                    &sql,
+                    params![
+                        input.provider_instance,
+                        input.account_scope,
+                        input.session_id,
+                        input.category,
+                        tid
+                    ],
+                    row_map,
+                )
+                .optional()
+                .map_err(|e| store_err("reconcile usage by turn_id", e));
+        }
+        let sql = format!(
+            "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
+                    cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
+                    reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id
+             FROM usage_records
+             WHERE {source_filter}
+               AND provider_instance = ?1 AND account_scope = ?2
+               AND session_id = ?3 AND category = ?4 AND model = ?5
+               AND ABS(observed_at_ms - ?6) <= 120000
+             ORDER BY ABS(observed_at_ms - ?6) ASC LIMIT 1"
+        );
+        self.conn
+            .query_row(
+                &sql,
+                params![
+                    input.provider_instance,
+                    input.account_scope,
+                    input.session_id,
+                    input.category,
+                    input.model,
+                    input.observed_at_ms
+                ],
+                row_map,
+            )
+            .optional()
+            .map_err(|e| store_err("reconcile usage by session", e))
     }
 
     /// Query aggregated usage summary across `[from_ms, to_ms]` with optional source filter and
