@@ -210,6 +210,34 @@ pub fn verify_unix_peer_uid(
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+pub fn verify_unix_peer_uid(
+    stream: &std::os::unix::net::UnixStream,
+) -> Result<(), OrchestrationError> {
+    use std::os::unix::io::AsRawFd;
+    let mut euid: libc::uid_t = u32::MAX;
+    let mut egid: libc::gid_t = u32::MAX;
+    // SAFETY: valid unix domain socket fd and output pointers.
+    let rc = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut euid, &mut egid) };
+    if rc != 0 {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.peerCredFailed",
+        ));
+    }
+    // SAFETY: geteuid is always safe.
+    let my_uid = unsafe { libc::geteuid() };
+    if euid != my_uid {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.crossUserPeerDenied",
+        ));
+    }
+    Ok(())
+}
+
 /// Handle a single decoded IPC JSON envelope against the service and lease registry.
 pub fn handle_ipc_envelope(
     service: &Arc<OrchestrationService>,

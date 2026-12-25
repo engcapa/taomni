@@ -22,7 +22,7 @@
 
 ### 0.1 Spike 与 P0a
 
-- [ ] **TASK-01 · 部分 · D1–2**。先补生命周期失败测试。`runtime/bootstrap.rs` 要求构造阶段不启动后台工作，但 `state/core.rs` 构造的 `OrchestrationClient::new` 已在 Linux 启动 listener。把监听与发现记录发布移到运行时启动，覆盖未启动即销毁、重复启动、失败回滚、第二 writer、无 DISPLAY 建 Run 和查事件、关闭后无残留。保留现有 headless 与个人聊天行为。
+- [ ] **TASK-01 · 本地代码与 Rust 闭环已完成，待原生二进制与跨平台取证 · D1–2**。已将 UDS 监听与 `orchestration.discovery.json` 发布从 `OrchestrationClient::new` 移至 `ApplicationRuntime::try_start`（`src-tauri/src/runtime/mod.rs`、`src-tauri/src/orchestration/{service,listener,dispatch_cmd,ipc}.rs`、`src-tauri/src/mobile/headless.rs`），`bootstrap()` 构造阶段不再启动后台线程或发布发现文件。已在 Linux 本地通过 `runtime::bootstrap::tests`（14/14，含未启动即销毁、重复启动幂等与 0700/0600 权限、启动失败回滚与重试、第二 writer 拒绝且共享桌面保留主发现文件、无 AppHandle/无 DISPLAY 建 Run/查事件/订阅/重启持久化、关闭与 Drop 后无残留）与 `orchestration -- --include-ignored`（50/50 含真实 `taomni-cli` 管道测试）及 `pnpm check:refactor`。缺口：尚未在本机 `com.taomni.app.qa` 原生二进制和 Windows/macOS 托管 runner 上取得 `TC-ORCH-001` 实跑回执。
 - [ ] **TASK-02 · 待接入 · D3–4**。从 `agent/cc_bridge/` 提取不依赖窗口的单写入路径。固定版本实测 A 提问、早答或晚答、真实 idle、B 先运行、A 同会话仅收一次答复。权限请求继续占槽，原请求一次允许、一次拒绝，核对文件效果。无账号时推进可重复的协议测试并单列实测缺口。
 - [ ] **TASK-03 · 部分 · D5–7**。在真实子进程对效果意图、已派发、回执提交和待审状态分别强退，核对旧授权、重复请求和孤儿目录。补 Linux/Windows Release 身份负例和固定版本协议差异，按 §1 分平台、分驱动裁决。
 - [ ] **TASK-04 · 部分**。复用 SQLite、writer、Schema 导出和现有 IPC。补 profile 代次、只读客户端、提交后增量订阅与按序补齐、断档重取快照。由契约生成或校验 TS、CLI、技能示例，覆盖真实参数和拒绝响应。

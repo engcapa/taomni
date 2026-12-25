@@ -63,7 +63,7 @@ async fn serve() -> Result<(), String> {
     .map_err(|error| error.to_string())?;
     let state = Arc::new(boot.state);
     let runtime = boot.runtime;
-    runtime.start();
+    runtime.try_start()?;
     let result = serve_state(&state, &runtime, &data, lan, port).await;
     let shutdown = runtime.shutdown(&state).await;
     if let Err(error) = &shutdown {

@@ -8,13 +8,14 @@ pub mod automation;
 mod cli_test;
 pub mod contract;
 pub mod dispatch;
+mod dispatch_cmd;
 pub mod domain_gates;
 pub mod effects;
 pub mod executor;
 pub mod gates;
 pub mod handoff;
 pub mod ipc;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod listener;
 #[cfg(target_os = "linux")]
 mod local;

@@ -1,5 +1,7 @@
 //! In-process store/ownership tests only; native processes run on hosted runners.
 use super::*;
+#[path = "orchestration_lifecycle_tests.rs"]
+mod orchestration_lifecycle_tests;
 fn config() -> AiConfig {
     AiConfig {
         fully_disabled: true,
@@ -63,6 +65,11 @@ fn construction_is_explicit_and_preserves_lazy_optional_data_and_mail_identity()
     assert_eq!(
         std::fs::read(root.path().join("mfa.db")).unwrap(),
         b"damaged optional database"
+    );
+    // TASK-01: construction must not start the orchestration listener or publish discovery.
+    assert!(
+        !root.path().join("orchestration.discovery.json").exists(),
+        "bootstrap construction must not publish orchestration.discovery.json before runtime.start()"
     );
 }
 

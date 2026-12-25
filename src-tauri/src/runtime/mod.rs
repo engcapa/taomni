@@ -13,39 +13,72 @@ mod reaper;
 pub(crate) mod shutdown;
 pub(crate) mod tasks;
 
-use crate::{plugin::PluginRegistry, state::AppState};
+use crate::{orchestration::OrchestrationClient, plugin::PluginRegistry, state::AppState};
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 
 pub(crate) struct ApplicationRuntime {
     pub(crate) tasks: tasks::RuntimeTasks,
     plugins: Arc<PluginRegistry>,
+    orchestration: OrchestrationClient,
+    lifecycle: Mutex<()>,
     started: AtomicBool,
     stopped: AtomicBool,
 }
 impl ApplicationRuntime {
-    pub(crate) fn new(plugins: Arc<PluginRegistry>) -> Self {
+    pub(crate) fn new(plugins: Arc<PluginRegistry>, orchestration: OrchestrationClient) -> Self {
         Self {
             tasks: Default::default(),
             plugins,
+            orchestration,
+            lifecycle: Mutex::new(()),
             started: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
         }
     }
+
+    /// Start background supervision and orchestration IPC discovery atomically.
+    /// Idempotent when already started; rolls back cleanly on startup error so callers can retry or abort.
+    pub(crate) fn try_start(&self) -> Result<(), String> {
+        let _guard = self
+            .lifecycle
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if self.stopped.load(Ordering::Acquire) {
+            return Err("application runtime already stopped".into());
+        }
+        if self.started.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        if self.orchestration.service().has_writer_lease() {
+            self.orchestration.start_listener()?;
+        }
+        self.started.store(true, Ordering::Release);
+        self.plugins.start_supervision();
+        self.tasks.spawn_blocking(
+            "lsp-cache-prune",
+            crate::lsp::LspManager::prune_stale_caches,
+        );
+        Ok(())
+    }
+
     pub(crate) fn start(&self) {
-        if !self.started.swap(true, Ordering::AcqRel) && !self.stopped.load(Ordering::Acquire) {
-            self.plugins.start_supervision();
-            self.tasks.spawn_blocking(
-                "lsp-cache-prune",
-                crate::lsp::LspManager::prune_stale_caches,
-            );
+        if let Err(error) = self.try_start() {
+            tracing::error!(%error, "ApplicationRuntime failed to start");
         }
     }
+
     pub(crate) async fn shutdown(&self, state: &AppState) -> Result<(), String> {
-        if self.stopped.swap(true, Ordering::AcqRel) {
-            return Ok(());
+        {
+            let _guard = self
+                .lifecycle
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if self.stopped.swap(true, Ordering::AcqRel) {
+                return Ok(());
+            }
         }
         if let Err(error) = self.plugins.shutdown() {
             // No other owner has been torn down yet; keep this cleanup retryable.
@@ -62,6 +95,10 @@ impl ApplicationRuntime {
 }
 impl Drop for ApplicationRuntime {
     fn drop(&mut self) {
+        self.orchestration.stop_listener();
+        if self.started.load(Ordering::Acquire) {
+            self.orchestration.shutdown();
+        }
         // Setup errors and unwinding cannot leave a supervised host running.
         if let Err(error) = self.plugins.shutdown() {
             tracing::warn!(%error, "Plugin termination remained unconfirmed during runtime drop");

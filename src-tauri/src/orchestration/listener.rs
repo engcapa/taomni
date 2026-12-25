@@ -1,4 +1,4 @@
-//! Private Linux UDS. One bounded frame per connection, no user-supplied authority.
+//! Private Unix domain socket listener. One bounded frame per connection, no self-asserted authority.
 use super::contract::{
     ErrorCode, ORCHESTRATION_PROTOCOL_V1, OrchestrationError, OrchestrationResponse,
 };
@@ -10,8 +10,9 @@ use super::service::OrchestrationService;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -22,29 +23,36 @@ pub(crate) struct Listener {
     stop: Arc<AtomicBool>,
     handle: Mutex<Option<std::thread::JoinHandle<()>>>,
     record: PathBuf,
+    endpoint: PathBuf,
+    instance_id: String,
 }
 
 impl Listener {
     pub fn start(service: &Arc<OrchestrationService>) -> Result<Self, String> {
+        if service.is_frozen() {
+            return Err("orchestration service is frozen".into());
+        }
         let root = service.data_dir().ok_or("no profile")?;
         let directory = tempfile::Builder::new()
             .prefix("taomni-")
             .tempdir_in("/tmp")
             .map_err(|e| e.to_string())?;
-        use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
             .map_err(|e| e.to_string())?;
         let path = directory.path().join("fleet.sock");
         let listener = UnixListener::bind(&path).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let record = root.join("orchestration.discovery.json");
+        let instance_id = service.instance_id().to_owned();
         let mut tmp = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
         serde_json::to_writer(
             &mut tmp,
             &DiscoveryRecord {
                 protocol: ORCHESTRATION_PROTOCOL_V1.into(),
                 generation: service.generation().into(),
-                instance_id: service.instance_id().into(),
+                instance_id: instance_id.clone(),
                 endpoint: path.to_string_lossy().into_owned(),
                 transport: "uds".into(),
             },
@@ -53,6 +61,7 @@ impl Listener {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
         let weak = Arc::downgrade(service);
+        let endpoint = path.clone();
         let handle = std::thread::Builder::new()
             .name("fleet-ipc".into())
             .spawn(move || {
@@ -83,7 +92,13 @@ impl Listener {
             stop,
             handle: Mutex::new(Some(handle)),
             record,
+            endpoint,
+            instance_id,
         })
+    }
+
+    pub fn endpoint(&self) -> &Path {
+        &self.endpoint
     }
 
     pub fn stop(&self) {
@@ -91,11 +106,22 @@ impl Listener {
         if let Ok(mut guard) = self.handle.lock() {
             if let Some(handle) = guard.take() {
                 let _ = handle.join();
-                let _ = std::fs::remove_file(&self.record);
+                remove_owned_discovery(&self.record, &self.instance_id);
             }
         }
     }
 }
+
+fn remove_owned_discovery(record: &Path, instance_id: &str) {
+    let owned = std::fs::read_to_string(record)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<DiscoveryRecord>(&raw).ok())
+        .is_some_and(|parsed| parsed.instance_id == instance_id);
+    if owned {
+        let _ = std::fs::remove_file(record);
+    }
+}
+
 impl Drop for Listener {
     fn drop(&mut self) {
         self.stop();

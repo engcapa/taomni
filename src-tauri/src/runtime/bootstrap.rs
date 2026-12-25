@@ -38,7 +38,7 @@ pub(crate) fn bootstrap(
         crate::migrate::migrate_default_roots();
     }
     let state = construct(paths, leases, config)?;
-    let runtime = ApplicationRuntime::new(state.plugins.clone());
+    let runtime = ApplicationRuntime::new(state.plugins.clone(), state.core.orchestration.clone());
     Ok(BootstrappedApplication { state, runtime })
 }
 

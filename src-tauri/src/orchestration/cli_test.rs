@@ -13,6 +13,9 @@ fn scoped_cli_pipe_status_question_and_revocation() {
     let profile = tempfile::tempdir().unwrap();
     let service = Arc::new(OrchestrationService::open_persistent(profile.path(), "qa").unwrap());
     let client = OrchestrationClient::new(service.clone());
+    assert!(!profile.path().join("orchestration.discovery.json").exists());
+    assert_eq!(client.start_listener().unwrap(), true);
+    assert!(profile.path().join("orchestration.discovery.json").exists());
     let attempt = service
         .commit(|store| {
             store.create_plan(
