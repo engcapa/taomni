@@ -41,6 +41,7 @@
 
 mod admission;
 mod download;
+mod fixture_link_trace;
 mod input;
 mod network;
 mod popup_refusal;
@@ -102,7 +103,25 @@ pub(super) fn build_view(
     let retired = Rc::new(std::cell::Cell::new(false));
     let tab_id = spec.tab_id.clone();
 
-    network::connect_policy(&web_view, inner, &tab_id, &runtime, &retired);
+    let qa_link = std::env::var("TAOMNI_QA_JAMMY_FIXTURE_LINK")
+        .ok()
+        .and_then(|marker| {
+            let qa = inner
+                .app()
+                .is_some_and(|app| app.config().identifier == crate::QA_APP_ID);
+            let private_job = std::env::var("TAOMNI_QA_PRIVATE_JAMMY_A11Y").as_deref() == Ok("1")
+                && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+                && std::env::var("RUNNER_ENVIRONMENT").as_deref() == Ok("github-hosted");
+            fixture_link_trace::Tracker::from_marker(qa, private_job, &marker).map(Rc::new)
+        });
+    network::connect_policy(
+        &web_view,
+        inner,
+        &tab_id,
+        &runtime,
+        &retired,
+        qa_link.clone(),
+    );
     network::connect_load_handlers(&web_view, inner, &tab_id, &runtime, &retired);
     network::connect_observers(&web_view, inner, &tab_id, &runtime, &retired);
     admission::connect_create(&web_view, inner, &tab_id, &runtime, &retired);
@@ -119,12 +138,33 @@ pub(super) fn build_view(
     // JS. Display an HTTP(S) origin only, not a path, query, userinfo or title.
     let hover_runtime = runtime.clone();
     let hover_retired = retired.clone();
+    let hover_link = qa_link.clone();
     web_view.connect_mouse_target_changed(move |view, hit, _| {
-        let origin = super::state::live_document_epoch(&hover_runtime, &hover_retired)
-            .and_then(|_| hit.link_uri())
-            .and_then(|uri| crate::browser::policy::hover_origin(&uri));
+        let uri = super::state::live_document_epoch(&hover_runtime, &hover_retired)
+            .and_then(|_| hit.link_uri());
+        if let Some(trace) = hover_link.as_ref()
+            && uri.is_some()
+        {
+            fixture_link_trace::log(trace.hover(
+                view.uri().as_deref(),
+                uri.as_deref(),
+                view.is_mapped(),
+            ));
+        }
+        let origin = uri.and_then(|uri| crate::browser::policy::hover_origin(&uri));
         view.set_tooltip_text(origin.as_deref());
     });
+    if let Some(trace) = qa_link {
+        let current = runtime.clone();
+        let gone = retired.clone();
+        web_view.connect_load_changed(move |view, event| {
+            if event == LoadEvent::Finished
+                && super::state::live_document_epoch(&current, &gone).is_some()
+            {
+                fixture_link_trace::log(trace.finished(view.uri().as_deref(), view.is_mapped()));
+            }
+        });
+    }
     web_view.connect_load_changed(|view, event| {
         if event == LoadEvent::Started {
             view.set_tooltip_text(None);

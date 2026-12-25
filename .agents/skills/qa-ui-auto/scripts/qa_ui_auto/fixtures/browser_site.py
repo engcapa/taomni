@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from . import browser_pages as pages
 from . import browser_http
+from . import gtk_link_observation
 from . import browser_route_origin
 from . import platform_workspace_root
 
@@ -102,6 +103,8 @@ def _setup(ctx):
     previous_system_log = os.environ.get("TAOMNI_QA_SYSTEM_URL_LOG")
     os.environ["TAOMNI_QA_SYSTEM_URL_LOG"] = str(system_log.resolve())
     ctx.browser_site_previous_system_log = previous_system_log
+
+    gtk_link_observation.arm(ctx, servers.origin, native=native, system=platform.system())
 
     if native and ctx.case_id == "TC-BROWSER-018":
         ctx.browser_site_previous_popup_log = os.environ.get("TAOMNI_QA_POPUP_LOG")
@@ -223,6 +226,7 @@ def _setup(ctx):
 
 
 def teardown(ctx):
+    gtk_link_observation.disarm(ctx)
     browser_route_origin.restore_origin(ctx)
     servers = getattr(ctx, "browser_site_servers", None)
     if servers:

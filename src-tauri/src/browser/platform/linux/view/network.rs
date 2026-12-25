@@ -35,6 +35,7 @@ pub(super) fn connect_policy(
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
     retired: &Rc<Cell<bool>>,
+    qa_link: Option<Rc<super::fixture_link_trace::Tracker>>,
 ) {
     let handler_inner = inner.clone();
     let handler_tab = tab_id.to_string();
@@ -49,6 +50,7 @@ pub(super) fn connect_policy(
             view,
             decision,
             decision_type,
+            qa_link.as_deref(),
         )
     });
 }
@@ -61,6 +63,7 @@ fn handle_decide_policy(
     view: &WebView,
     decision: &PolicyDecision,
     decision_type: PolicyDecisionType,
+    qa_link: Option<&super::fixture_link_trace::Tracker>,
 ) -> bool {
     if retired.get() || inner.admit_sandbox().is_err() {
         if matches!(
@@ -151,6 +154,31 @@ fn handle_decide_policy(
                     explicit || history.is_some(),
                 )
             };
+            // Describe this already-computed verdict only. Never use a
+            // pointer/URI observation as authority to admit local traffic.
+            if let Some(trace) = qa_link
+                && super::super::state::live_document_epoch(runtime, retired).is_some()
+            {
+                use super::fixture_link_trace::{Disposition, log};
+                let disposition = match &verdict {
+                    NavigationVerdict::Allow | NavigationVerdict::AllowBlank => {
+                        Disposition::Allowed
+                    }
+                    NavigationVerdict::Blocked {
+                        kind: "local-address-scope",
+                        ..
+                    } => Disposition::ScopeDenied,
+                    _ => Disposition::Other,
+                };
+                log(trace.policy(
+                    view.uri().as_deref(),
+                    &uri,
+                    action.navigation_type() == NavigationType::LinkClicked,
+                    action.is_user_gesture(),
+                    site.as_deref(),
+                    disposition,
+                ));
+            }
             match verdict {
                 NavigationVerdict::Allow => {
                     // Policy is frame-agnostic: leave top-level active_epoch
