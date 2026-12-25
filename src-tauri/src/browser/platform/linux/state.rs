@@ -106,12 +106,14 @@ pub(super) struct ViewRuntime {
     pub can_go_forward: bool,
     pub crashed: bool,
     pub document_guard: crate::browser::driver::DocumentGuard,
+    /// Distinguish missing active-address observations from an actual commit.
+    pub main_document: super::main_document::Presence,
     /// A main-frame load failed and the following `load-changed(FINISHED)`
     /// must not be reported as a successful `LoadFinished`.
     pub failed_load: bool,
     /// Bounded enum-only QA observations; never authorizes a document.
     pub qa_failure_count: u8,
-    /// `load-failed-with-tls-errors` already reported the failure; the
+    /// `load-failed-with-tls-errors` already handled the failure; the
     /// subsequent generic `load-failed` is suppressed once.
     pub tls_failure_pending: bool,
     pub pending_nav: Option<PendingNav>,
@@ -145,6 +147,7 @@ impl ViewRuntime {
             can_go_forward: false,
             crashed: false,
             document_guard: Default::default(),
+            main_document: Default::default(),
             failed_load: false,
             qa_failure_count: 0,
             tls_failure_pending: false,

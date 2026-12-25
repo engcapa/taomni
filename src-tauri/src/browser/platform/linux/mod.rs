@@ -16,6 +16,7 @@ mod certificate;
 mod cookies;
 mod history;
 mod leave_probe;
+mod main_document;
 mod proxy_challenge;
 mod security;
 mod site_ops;

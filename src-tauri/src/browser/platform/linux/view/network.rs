@@ -11,7 +11,9 @@
 use super::super::super::decide::{self, LoadFailureKind, NavigationVerdict};
 use super::super::super::navigation::is_invalid_top_level_document;
 use super::super::PlatformInner;
-use super::super::state::{ViewRuntime, emit_view_event, live_document_epoch, live_epoch};
+use super::super::state::{
+    PendingNav, ViewRuntime, emit_view_event, live_document_epoch, live_epoch,
+};
 use crate::browser::driver::DriverEvent;
 use crate::browser::policy;
 mod error_class;
@@ -300,13 +302,14 @@ pub(super) fn connect_load_handlers(
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
         let retired = retired.clone();
-        web_view.connect_load_failed(move |view, _event, failing_uri, error| {
+        web_view.connect_load_failed(move |view, event, failing_uri, error| {
             handle_load_failed(
                 &inner,
                 &tab_id,
                 &runtime,
                 &retired,
                 view,
+                event,
                 failing_uri,
                 error,
             )
@@ -380,6 +383,17 @@ fn reject_document(
     }
 }
 
+fn explicit_get(pending: Option<&PendingNav>) -> Option<&str> {
+    let pending = pending?;
+    (pending.method.as_deref() == Some("GET") && decide::validate_target_url(&pending.uri).is_ok())
+        .then_some(pending.uri.as_str())
+}
+
+fn awaiting_explicit_start(state: &ViewRuntime) -> bool {
+    state.active_epoch != Some(state.view_epoch)
+        && explicit_get(state.pending_nav.as_ref()).is_some()
+}
+
 fn handle_load_changed(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
@@ -411,6 +425,9 @@ fn handle_load_changed(
                 state.resource_methods.clear();
                 state.resource_capture_open = true;
                 let pending = state.pending_nav.take();
+                state
+                    .main_document
+                    .started(view_epoch, explicit_get(pending.as_ref()));
                 state.failed_load = false;
                 state.tls_failure_pending = false;
                 let fallback = view
@@ -481,6 +498,7 @@ fn handle_load_changed(
                 .filter(|value| !value.trim().is_empty());
             let (url, method, method_known, user_gesture) = {
                 let mut state = runtime.borrow_mut();
+                state.main_document.redirected();
                 let pending = state.pending_nav.take();
                 let fallback = view
                     .uri()
@@ -538,7 +556,11 @@ fn handle_load_changed(
                 .uri()
                 .map(|value| value.to_string())
                 .unwrap_or_default();
-            let initial_blank_allowed = runtime.borrow().document_guard.initial_blank_allowed();
+            let initial_blank_allowed = {
+                let mut state = runtime.borrow_mut();
+                state.main_document.committed();
+                state.document_guard.initial_blank_allowed()
+            };
             if is_invalid_top_level_document(&url, initial_blank_allowed) {
                 // Actual current live top-level document is invalid: reject
                 // independently of admitted-document identity gates.
@@ -586,16 +608,16 @@ fn handle_load_changed(
             if live_epoch(runtime, retired).is_none() {
                 return;
             }
-            let failed = {
+            let raw_uri = view.uri().map(|uri| uri.to_string()).unwrap_or_default();
+            let (failed, absent) = {
                 let mut state = runtime.borrow_mut();
+                let absent = state.main_document.absent_at_finish(view_epoch, &raw_uri);
+                state.main_document.finished();
                 state.tls_failure_pending = false;
-                std::mem::take(&mut state.failed_load)
+                (std::mem::take(&mut state.failed_load), absent)
             };
-            if !failed {
-                let url = view
-                    .uri()
-                    .map(|value| value.to_string())
-                    .unwrap_or_default();
+            if !failed && !absent {
+                let url = raw_uri;
                 let initial_blank_allowed = runtime.borrow().document_guard.initial_blank_allowed();
                 if is_invalid_top_level_document(&url, initial_blank_allowed) {
                     reject_document(inner, tab_id, runtime, retired, view, &url);
@@ -632,7 +654,9 @@ fn handle_load_changed(
                 state.top_start_url = None;
                 state.top_start_redirect = false;
             }
-            emit_observable_changes(inner, tab_id, runtime, retired, view);
+            if !absent {
+                emit_observable_changes(inner, tab_id, runtime, retired, view);
+            }
         }
         _ => {}
     }
@@ -680,15 +704,27 @@ fn emit_observable_changes(
     retired: &Rc<Cell<bool>>,
     view: &WebView,
 ) {
-    if live_epoch(runtime, retired).is_none() {
+    let Some(view_epoch) = live_epoch(runtime, retired) else {
         return;
-    }
+    };
     let raw_uri = view
         .uri()
         .map(|value| value.to_string())
         .unwrap_or_default();
     let valid = decide::validate_target_url(&raw_uri).is_ok();
-    let initial_blank_allowed = runtime.borrow().document_guard.initial_blank_allowed();
+    let initial_blank_allowed = {
+        let state = runtime.borrow();
+        if state.main_document.absent_observation(
+            view_epoch,
+            &raw_uri,
+            awaiting_explicit_start(&state),
+        ) {
+            // No address, title, history, or authority is published while the
+            // physical view has no committed document.
+            return;
+        }
+        state.document_guard.initial_blank_allowed()
+    };
     if !view.is_loading() && is_invalid_top_level_document(&raw_uri, initial_blank_allowed) {
         reject_document(inner, tab_id, runtime, retired, view, &raw_uri);
         return;
