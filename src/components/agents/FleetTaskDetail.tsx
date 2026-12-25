@@ -68,6 +68,8 @@ export function FleetTaskDetail({
   const connected = useOrchestrationStore((s) => s.connected);
   const discard = useOrchestrationStore((s) => s.discardAnnotation);
   const markReviewViewed = useOrchestrationStore((s) => s.markReviewViewed);
+  const approvePlan = useOrchestrationStore((s) => s.approvePlan);
+  const acknowledgeHandoff = useOrchestrationStore((s) => s.acknowledgeHandoff);
   const run = useOrchestrationStore((s) => s.runs.find((row) => row.id === task?.runId));
   const questionExpired = useDeadline(question?.deadlineAtMs);
   const canAnswer = question?.status === "open" && !questionExpired &&
@@ -203,6 +205,57 @@ export function FleetTaskDetail({
       <fieldset disabled={!connected} className="min-w-0 space-y-4">
       <div className={changesOnly && task.review ? "hidden" : "contents"}>
       {task.failureReason === "EXIT_UNVERIFIED" && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">{t("orchestration.fenced")}</p>}
+      {task.planOnly && run && run.state === "active" && task.state === "ready" && (
+        <section
+          data-testid="fleet-plan-approval-card"
+          className="rounded border border-[var(--taomni-info-border)] bg-[var(--taomni-panel-bg)] p-3.5 space-y-2.5"
+        >
+          <div className="text-xs font-semibold text-[var(--taomni-info-text)]">
+            {t("orchestration.planApprovalTitle")}
+          </div>
+          <p className="text-xs text-[var(--taomni-text-muted)]">{t("orchestration.planApprovalDesc")}</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+            <dt className="text-[var(--taomni-text-muted)]">{t("orchestration.newRunProject")}</dt>
+            <dd className="font-mono break-all text-[var(--taomni-text)]">{run.projectId}</dd>
+            <dt className="text-[var(--taomni-text-muted)]">{t("orchestration.newRunBaseRef")}</dt>
+            <dd className="font-mono text-[var(--taomni-text)]">{run.baseRef}</dd>
+            <dt className="text-[var(--taomni-text-muted)]">{t("orchestration.newRunObjective")}</dt>
+            <dd className="text-[var(--taomni-text)]">{run.objective}</dd>
+            {task.requestedScope && task.requestedScope.length > 0 && (
+              <>
+                <dt className="text-[var(--taomni-text-muted)]">{t("orchestration.scope")}</dt>
+                <dd className="font-mono text-[var(--taomni-text)]">{task.requestedScope.join(", ")}</dd>
+              </>
+            )}
+          </dl>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="primary"
+              data-testid="fleet-plan-approve"
+              busy={busyAction === "plan-approve"}
+              disabled={!connected || Boolean(busyAction)}
+              onClick={() => {
+                setBusyAction("plan-approve");
+                void approvePlan(run.id, "approve", run.projectId, run.baseRef).finally(() => setBusyAction(null));
+              }}
+            >
+              {t("orchestration.planApproveRun")}
+            </Button>
+            <Button
+              variant="danger"
+              data-testid="fleet-plan-cancel"
+              busy={busyAction === "plan-cancel"}
+              disabled={!connected || Boolean(busyAction)}
+              onClick={() => {
+                setBusyAction("plan-cancel");
+                void approvePlan(run.id, "cancel", run.projectId, run.baseRef).finally(() => setBusyAction(null));
+              }}
+            >
+              {t("orchestration.planCancelRun")}
+            </Button>
+          </div>
+        </section>
+      )}
       {approval && <FleetApproval approval={approval} branch={task.branch} busy={busyAction} decide={handleApproval} />}
 
       {question && (
@@ -250,7 +303,7 @@ export function FleetTaskDetail({
         </section>
       )}
 
-      {(task.uiKind === "handoff" || handoffConfirmed) && (
+      {(task.uiKind === "handoff" || Boolean(task.handoff?.recipient) || handoffConfirmed) && (
         <section
           data-testid="fleet-handoff-card"
           className="rounded border border-[var(--taomni-protocol-violet)] bg-[var(--taomni-panel-bg)] p-3.5 space-y-2"
@@ -261,7 +314,34 @@ export function FleetTaskDetail({
             <dt>{t("orchestration.handoffTarget")}</dt><dd>{task.handoff.recipient}</dd>
             <dt>{t("orchestration.handoffData")}</dt><dd>{task.handoff.fields.join(", ")}</dd>
           </dl>}
-          {handoffConfirmed ? (
+          {task.handoff?.deliveryState === "injected" ? (
+            <div data-testid="fleet-handoff-injected" className="text-xs font-medium text-[var(--taomni-success-text)]">
+              {t("orchestration.handoffInjected")}
+            </div>
+          ) : task.handoff?.deliveryState === "pending" ? (
+            <div className="space-y-2">
+              <div data-testid="fleet-handoff-confirmed" className="text-xs font-medium text-[var(--taomni-info-text)]">
+                {t("orchestration.handoffPendingAck")}
+              </div>
+              {task.handoff.handoffId && (
+                <Button
+                  variant="primary"
+                  data-testid="fleet-handoff-ack"
+                  busy={busyAction === "handoff-ack"}
+                  disabled={!connected || Boolean(busyAction)}
+                  onClick={() => {
+                    if (!task.handoff?.handoffId) return;
+                    setBusyAction("handoff-ack");
+                    void acknowledgeHandoff(task.handoff.handoffId, task.handoff.recipient).finally(() =>
+                      setBusyAction(null),
+                    );
+                  }}
+                >
+                  {t("orchestration.handoffAckAction")}
+                </Button>
+              )}
+            </div>
+          ) : handoffConfirmed ? (
             <div data-testid="fleet-handoff-confirmed" className="text-xs font-medium text-[var(--taomni-success-text)]">
               {t("orchestration.handoffConfirmed")}
             </div>

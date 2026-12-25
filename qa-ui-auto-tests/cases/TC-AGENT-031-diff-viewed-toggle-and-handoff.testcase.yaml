@@ -1,6 +1,6 @@
 id: TC-AGENT-031
-title: Fleet diff viewed-blob separation and confirmed cross-domain handoff
-description: Browser preview verifying viewed-blob toggle stays independent of annotation batch state and handoff.confirm completes sanitized handoff.
+title: Fleet diff viewed-blob separation and confirmed two-step cross-domain handoff ack
+description: Browser preview verifying viewed-blob toggle stays independent of annotation batch state and handoff.confirm enters pending state until explicit handoff.ack confirms recipient delivery.
 modes:
 - browser
 covers:
@@ -36,7 +36,9 @@ steps:
 - click: '[data-testid="fleet-task-item-T-145"]'
 - wait_for: '[data-testid="fleet-handoff-card"]'
 - click: '[data-testid="fleet-handoff-approve"]'
-- wait_for: '[data-testid="fleet-handoff-confirmed"]'
+- wait_for: '[data-testid="fleet-handoff-ack"]'
+- click: '[data-testid="fleet-handoff-ack"]'
+- wait_for: '[data-testid="fleet-handoff-injected"]'
 - screenshot: tc-agent-031.png
 - assert_no_runtime_errors: null
 verification:
@@ -61,24 +63,28 @@ verification:
     - 13
     - 14
   - id: R2
-    requirement: Confirming a sanitized cross-domain handoff dispatches handoff.confirm and shows confirmation status.
+    requirement: Confirming a sanitized cross-domain handoff enters pending state until explicit recipient handoff.ack confirms injection.
     ui_standard:
     - UI-BTN-01
     - UI-PAT-06
     actions:
     - 15
     - 17
+    - 19
     checkpoints:
     - step: 16
       expectation: Handoff preview card lists recipient and sanitized fields.
     - step: 18
-      expectation: Confirmation state renders after handoff.confirm succeeds.
+      expectation: Recipient acknowledgment button appears while delivery is pending.
     - step: 20
+      expectation: Injected state renders only after handoff.ack succeeds.
+    - step: 22
       expectation: No uncaught renderer or promise errors occurred.
     results:
     - 16
     - 18
     - 20
+    - 22
   visual:
   - check: Layout, contrast and clipping
     method: manual
@@ -86,7 +92,7 @@ verification:
   native:
   - check: Real Git diff blob tracking and SQLite handoff delivery
     method: external
-    reason: Verified by Rust diff_review, handoff_rt, and integration suites.
+    reason: Verified by Rust diff_review, handoff_rt, wire_flows_tests, and integration suites.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-03

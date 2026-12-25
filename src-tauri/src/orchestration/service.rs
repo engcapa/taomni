@@ -25,6 +25,15 @@ pub struct WriterLease {
     path: PathBuf,
 }
 
+impl Drop for WriterLease {
+    fn drop(&mut self) {
+        // Explicitly release the open-file-description flock before close so
+        // concurrent fork()-before-execve child descriptors cannot briefly hold
+        // the single-writer lock across drop/reopen.
+        let _ = self._file.unlock();
+    }
+}
+
 impl WriterLease {
     pub fn try_acquire(data_dir: &Path) -> Result<Self, OrchestrationError> {
         std::fs::create_dir_all(data_dir).map_err(|e| {

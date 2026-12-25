@@ -7,10 +7,38 @@ function listenerConfig(): MobileListenerConfig {
   const raw = localStorage.getItem(listenerKey);
   return raw ? JSON.parse(raw) as MobileListenerConfig : { allowed_hosts: [], allow_all_hosts: false };
 }
-interface Status { enabled: boolean; address: string | null; failed_attempts: number; devices: unknown[]; allow_open_sessions: boolean; allow_screen_capture: boolean }
+interface StubDevice {
+  id: string;
+  label: string;
+  capabilities: { observe: boolean; reply: boolean; approve: boolean; operate: boolean };
+  person_verified_at: number | null;
+}
+interface Status { enabled: boolean; address: string | null; failed_attempts: number; devices: StubDevice[]; allow_open_sessions: boolean; allow_screen_capture: boolean }
 let status: Status = { enabled: false, address: null, failed_attempts: 0, devices: [], allow_open_sessions: false, allow_screen_capture: false };
+const pendingChallenges = new Map<string, string>();
 export async function mobileStub(command: string, args?: Record<string, unknown>) {
   if (command.startsWith("mobile_feishu_")) return feishuStub(command, args);
+  if (command === "mobile_device_set_capabilities") {
+    const dev = status.devices.find((d) => d.id === args?.deviceId);
+    const caps = args?.capabilities as StubDevice["capabilities"];
+    if (dev && caps) dev.capabilities = { ...caps };
+    return caps;
+  }
+  if (command === "mobile_device_begin_person_verify") {
+    const deviceId = String(args?.deviceId ?? "");
+    const code = "TAOMNI-904218";
+    pendingChallenges.set(deviceId, code);
+    return { device_id: deviceId, challenge_code: code, expires_in_secs: 60 };
+  }
+  if (command === "mobile_device_verify_person") {
+    const deviceId = String(args?.deviceId ?? "");
+    const code = String(args?.challengeCode ?? "");
+    if (!code || pendingChallenges.get(deviceId) !== code) throw new Error("person_verify_challenge_invalid");
+    pendingChallenges.delete(deviceId);
+    const dev = status.devices.find((d) => d.id === deviceId);
+    if (dev) dev.person_verified_at = Math.floor(Date.now() / 1000);
+    return true;
+  }
   if (command === "mobile_listener_get") return listenerConfig();
   if (command === "mobile_listener_save") {
     const config = args?.config as MobileListenerConfig;

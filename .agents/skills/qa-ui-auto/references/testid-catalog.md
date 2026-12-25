@@ -3956,6 +3956,17 @@
 - `[data-testid="fleet-settings-pricing-proxy-url"]` — interactive — F-WS-6.fleet-settings-pricing-proxy-url
 - `[data-testid="fleet-settings-pricing-endpoint"]` — interactive [optional] — F-WS-6.fleet-settings-pricing-endpoint
 - `[data-testid="fleet-settings-pricing-refresh"]` — interactive — F-WS-6.fleet-settings-pricing-refresh
+- `[data-testid="fleet-plan-approval-card"]` — display — F-WS-6.fleet-plan-approval-card
+- `[data-testid="fleet-plan-approve"]` — interactive — F-WS-6.fleet-plan-approve
+- `[data-testid="fleet-plan-cancel"]` — interactive — F-WS-6.fleet-plan-cancel
+- `[data-testid="fleet-handoff-ack"]` — interactive — F-WS-6.fleet-handoff-ack
+- `[data-testid="fleet-handoff-injected"]` — display — F-WS-6.fleet-handoff-injected
+- `[data-testid="fleet-p3-controls"]` — display — F-WS-6.fleet-p3-controls
+- `[data-testid="fleet-p3-ssh-switch"]` — interactive — F-WS-6.fleet-p3-ssh-switch
+- `[data-testid="fleet-p3-im-switch"]` — interactive — F-WS-6.fleet-p3-im-switch
+- `[data-testid="fleet-p3-mcp-switch"]` — interactive — F-WS-6.fleet-p3-mcp-switch
+- `[data-testid="fleet-mobile-devices"]` — display — F-WS-6.fleet-mobile-devices
+- `[data-testid="fleet-mobile-empty"]` — display [optional] — F-WS-6.fleet-mobile-empty
 - `[data-testid^="fleet-task-item-"]` — interactive — F-WS-6.fleet-task-item
   ↳ `[data-testid="fleet-task-item-T-141"]` — alias
   ↳ `[data-testid="fleet-task-item-T-142"]` — alias

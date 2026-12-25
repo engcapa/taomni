@@ -16258,6 +16258,40 @@ controls:
 - id: fleet-settings-pricing-refresh
   selector: '[data-testid="fleet-settings-pricing-refresh"]'
   kind: interactive
+- id: fleet-plan-approval-card
+  selector: '[data-testid="fleet-plan-approval-card"]'
+  kind: display
+- id: fleet-plan-approve
+  selector: '[data-testid="fleet-plan-approve"]'
+  kind: interactive
+- id: fleet-plan-cancel
+  selector: '[data-testid="fleet-plan-cancel"]'
+  kind: interactive
+- id: fleet-handoff-ack
+  selector: '[data-testid="fleet-handoff-ack"]'
+  kind: interactive
+- id: fleet-handoff-injected
+  selector: '[data-testid="fleet-handoff-injected"]'
+  kind: display
+- id: fleet-p3-controls
+  selector: '[data-testid="fleet-p3-controls"]'
+  kind: display
+- id: fleet-p3-ssh-switch
+  selector: '[data-testid="fleet-p3-ssh-switch"]'
+  kind: interactive
+- id: fleet-p3-im-switch
+  selector: '[data-testid="fleet-p3-im-switch"]'
+  kind: interactive
+- id: fleet-p3-mcp-switch
+  selector: '[data-testid="fleet-p3-mcp-switch"]'
+  kind: interactive
+- id: fleet-mobile-devices
+  selector: '[data-testid="fleet-mobile-devices"]'
+  kind: display
+- id: fleet-mobile-empty
+  selector: '[data-testid="fleet-mobile-empty"]'
+  kind: display
+  optional: true
 - id: fleet-task-item
   selector: '[data-testid^="fleet-task-item-"]'
   kind: interactive

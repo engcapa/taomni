@@ -27,7 +27,7 @@ interface StubHandoff {
   sourceTaskId: string;
   targetThread: string;
   previewHash: string;
-  delivered: boolean;
+  deliveryState: "awaiting_confirmation" | "pending" | "injected";
 }
 
 interface StubState {
@@ -39,6 +39,8 @@ interface StubState {
   approvals: OrchestrationApproval[];
   questions: OrchestrationQuestion[];
   handoffs: StubHandoff[];
+  p3Switches: { sshEnvEnabled: boolean; imBotEnabled: boolean; externalMcpEnabled: boolean };
+  savedPricingRoute: { proxyMode: string; proxyUrl?: string; endpointUrl?: string };
 }
 
 function createSeedState(): StubState {
@@ -191,6 +193,8 @@ function createSeedState(): StubState {
       },
     ],
     handoffs: [],
+    p3Switches: { sshEnvEnabled: false, imBotEnabled: false, externalMcpEnabled: false },
+    savedPricingRoute: { proxyMode: "settings" },
   };
 }
 
@@ -243,6 +247,111 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const params = req.params ?? {};
     state.seq += 1;
     const now = Date.now();
+
+    if (command === "run.plan") {
+      const runId = `run-${state.seq}`;
+      const objective = String(params.objective ?? "");
+      const projectId = String(params.projectId ?? "workspace");
+      const baseRef = String(params.baseRef ?? "main");
+      const leadAgent = String(params.leadAgent ?? "Claude Code");
+      state.runs.unshift({
+        id: runId,
+        projectId,
+        baseRef,
+        objective,
+        leadAgent,
+        policyVersion: "supervised.v1",
+        state: "active",
+        createdAtMs: now,
+      });
+      const taskId = `T-${1 + Math.max(140, ...state.tasks.map((task) => Number(task.id.slice(2)) || 140))}`;
+      state.tasks.unshift({
+        id: taskId,
+        runId,
+        title: `Analyze & scope: ${objective.slice(0, 48)}`,
+        agentId: leadAgent,
+        branch: `task/${taskId.toLowerCase()}`,
+        requestedScope: ["worktree:read"],
+        dependsOn: [],
+        planOnly: true,
+        state: "ready",
+        attemptCount: 0,
+        retryFailureStreak: 0,
+        revision: "1",
+        createdAtMs: now,
+        updatedAtMs: now,
+        uiKind: "work",
+        summary: objective,
+      });
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { runId, taskId },
+      } as unknown as T;
+    }
+
+    if (command === "run.approve") {
+      const runId = String(params.runId ?? "");
+      const decision = String(params.decision ?? "approve");
+      const run = state.runs.find((r) => r.id === runId);
+      if (!run) {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "NOT_FOUND", retryable: false, messageKey: "orch.error.runNotFound" },
+        } as unknown as T;
+      }
+      const planned = state.tasks.filter((t) => t.runId === runId && t.planOnly);
+      if (planned.length === 0) {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.planAlreadyDecided" },
+        } as unknown as T;
+      }
+      if (decision === "cancel") {
+        for (const t of planned) {
+          t.planOnly = false;
+          t.state = "cancelled";
+          t.uiKind = "done";
+          t.revision = String(Number(t.revision) + 1);
+        }
+        run.state = "settled";
+      } else {
+        for (const t of planned) {
+          t.planOnly = false;
+          t.revision = String(Number(t.revision) + 1);
+        }
+      }
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { runId, decision, affectedTasks: planned.length },
+      } as unknown as T;
+    }
+
+    if (command === "remote.settings_get") {
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { ...state.p3Switches },
+      } as unknown as T;
+    }
+
+    if (command === "remote.settings_update") {
+      if (typeof params.sshEnvEnabled === "boolean") state.p3Switches.sshEnvEnabled = params.sshEnvEnabled;
+      if (typeof params.imBotEnabled === "boolean") state.p3Switches.imBotEnabled = params.imBotEnabled;
+      if (typeof params.externalMcpEnabled === "boolean") state.p3Switches.externalMcpEnabled = params.externalMcpEnabled;
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { ...state.p3Switches },
+      } as unknown as T;
+    }
 
     if (command === "run.create") {
       const runId = `run-${state.seq}`;
@@ -455,14 +564,30 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     }
 
     if (command === "usage.pricing_refresh") {
-      const proxyMode = String(params.proxyMode ?? (params.directMode ? "direct" : "settings"));
-      if (proxyMode === "custom" && !String(params.proxyUrl ?? "").trim()) {
+      const proxyMode =
+        typeof params.proxyMode === "string" && params.proxyMode.trim()
+          ? params.proxyMode.trim()
+          : params.directMode === true
+            ? "direct"
+            : state.savedPricingRoute.proxyMode;
+      const proxyUrl =
+        typeof params.proxyUrl === "string" && params.proxyUrl.trim()
+          ? params.proxyUrl.trim()
+          : proxyMode === "custom"
+            ? state.savedPricingRoute.proxyUrl
+            : undefined;
+      const endpointUrl =
+        typeof params.endpointUrl === "string" && params.endpointUrl.trim()
+          ? params.endpointUrl.trim()
+          : state.savedPricingRoute.endpointUrl;
+      if (proxyMode === "custom" && !proxyUrl) {
         return {
           ok: false,
           requestId,
           error: { code: "INVALID_INPUT", retryable: false, messageKey: "orch.error.missingCustomProxyUrl" },
         } as unknown as T;
       }
+      state.savedPricingRoute = { proxyMode, proxyUrl, endpointUrl };
       return {
         ok: true,
         requestId,
@@ -488,7 +613,13 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       }
       const handoffId = `ho-stub-${state.seq}`;
       const previewHash = `sha256-stub-${sourceTaskId}-${targetThread}-${state.seq}`;
-      state.handoffs.push({ handoffId, sourceTaskId, targetThread, previewHash, delivered: false });
+      state.handoffs.push({
+        handoffId,
+        sourceTaskId,
+        targetThread,
+        previewHash,
+        deliveryState: "awaiting_confirmation",
+      });
       return {
         ok: true,
         requestId,
@@ -528,7 +659,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
           error: { code: "NOT_FOUND", retryable: false, messageKey: "orch.error.handoffNotFound" },
         } as unknown as T;
       }
-      if (entry.delivered) {
+      if (entry.deliveryState !== "awaiting_confirmation") {
         return {
           ok: false,
           requestId,
@@ -542,9 +673,41 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
           error: { code: "PREVIEW_STALE", retryable: false, messageKey: "orch.error.previewStale" },
         } as unknown as T;
       }
-      entry.delivered = true;
+      entry.deliveryState = "pending";
       const srcTask = state.tasks.find((row) => row.id === entry.sourceTaskId);
       if (srcTask) {
+        srcTask.handoff = {
+          handoffId: entry.handoffId,
+          recipient: entry.targetThread,
+          deliveryState: "pending",
+          previewHash: entry.previewHash,
+          fields: srcTask.handoff?.fields ?? [],
+        };
+        srcTask.revision = String(Number(srcTask.revision) + 1);
+      }
+      return {
+        ok: true,
+        requestId,
+        seq: String(state.seq),
+        result: { handoffId, deliveryState: "pending" },
+      } as unknown as T;
+    }
+
+    if (command === "handoff.ack") {
+      const handoffId = String(params.handoffId ?? "");
+      const recipientThread = String(params.recipientThread ?? "");
+      const entry = state.handoffs.find((h) => h.handoffId === handoffId);
+      if (!entry || entry.targetThread !== recipientThread || entry.deliveryState !== "pending") {
+        return {
+          ok: false,
+          requestId,
+          error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.handoffInvalidTransition" },
+        } as unknown as T;
+      }
+      entry.deliveryState = "injected";
+      const srcTask = state.tasks.find((row) => row.id === entry.sourceTaskId);
+      if (srcTask) {
+        if (srcTask.handoff) srcTask.handoff.deliveryState = "injected";
         srcTask.state = "completed";
         srcTask.uiKind = "done";
         srcTask.revision = String(Number(srcTask.revision) + 1);

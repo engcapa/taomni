@@ -1,0 +1,174 @@
+id: TC-AGENT-032
+title: Fleet P3 independent default-OFF toggles and paired mobile authorization panel
+description: Verify SSH, Bots/IM, and External MCP switches default OFF, toggle independently without affecting siblings, persist across Settings reopen, and render paired mobile device authorization controls cleanly in both browser and native modes.
+modes:
+- browser
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-032
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-p3-controls"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-ssh-switch"]'
+    name: aria-checked
+    equals: 'false'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-im-switch"]'
+    name: aria-checked
+    equals: 'false'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-mcp-switch"]'
+    name: aria-checked
+    equals: 'false'
+- click: '[data-testid="fleet-p3-ssh-switch"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-ssh-switch"]'
+    name: aria-checked
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-im-switch"]'
+    name: aria-checked
+    equals: 'false'
+- click: '[data-testid="fleet-p3-ssh-switch"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-ssh-switch"]'
+    name: aria-checked
+    equals: 'false'
+- click: '[data-testid="fleet-p3-im-switch"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-im-switch"]'
+    name: aria-checked
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-mcp-switch"]'
+    name: aria-checked
+    equals: 'false'
+- click: '[data-testid="fleet-p3-im-switch"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-im-switch"]'
+    name: aria-checked
+    equals: 'false'
+- click: '[data-testid="fleet-p3-mcp-switch"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-mcp-switch"]'
+    name: aria-checked
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-ssh-switch"]'
+    name: aria-checked
+    equals: 'false'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-im-switch"]'
+    name: aria-checked
+    equals: 'false'
+- assert_visible: '[data-testid="fleet-mobile-devices"]'
+- press: Escape
+- wait_for:
+    selector: '[data-testid="fleet-settings-modal"]'
+    state: hidden
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-p3-controls"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-mcp-switch"]'
+    name: aria-checked
+    equals: 'true'
+- click: '[data-testid="fleet-p3-mcp-switch"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-p3-mcp-switch"]'
+    name: aria-checked
+    equals: 'false'
+- screenshot: tc-agent-032.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: All three P3 integration switches start OFF and each toggles ON and OFF independently without enabling siblings.
+    ui_standard:
+    - UI-CHK-03
+    - UI-DLG-04
+    actions:
+    - 9
+    - 14
+    - 17
+    - 19
+    - 22
+    - 24
+    checkpoints:
+    - step: 11
+      expectation: SSH remote environment toggle starts OFF.
+    - step: 12
+      expectation: Bots/IM toggle starts OFF.
+    - step: 13
+      expectation: External MCP toggle starts OFF.
+    - step: 15
+      expectation: SSH toggle switches ON while IM stays OFF.
+    - step: 18
+      expectation: SSH toggle switches back OFF.
+    - step: 20
+      expectation: Bots/IM toggle switches ON while MCP stays OFF.
+    - step: 23
+      expectation: Bots/IM toggle switches back OFF.
+    - step: 25
+      expectation: External MCP toggle switches ON while SSH and IM remain OFF.
+    results:
+    - 11
+    - 12
+    - 13
+    - 15
+    - 18
+    - 20
+    - 23
+    - 25
+  - id: R2
+    requirement: P3 toggle state persists across closing and reopening Settings, can be toggled back OFF, and mobile authorization controls render without runtime errors.
+    ui_standard:
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-PAT-06
+    actions:
+    - 29
+    - 31
+    - 34
+    checkpoints:
+    - step: 28
+      expectation: Paired mobile device authorization panel is visible inside Runtime Settings.
+    - step: 33
+      expectation: External MCP toggle stays ON after reopening Runtime Settings.
+    - step: 35
+      expectation: External MCP toggle returns to OFF cleanly.
+    - step: 37
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 28
+    - 33
+    - 35
+    - 37
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review retained screenshot in current window and theme.
+  native:
+  - check: SQLite persistence of P3 feature toggles and live mobile_status IPC
+    method: automated
+    reason: Runs in both browser and native modes against real com.taomni.app.qa SQLite store.
+ui_standard:
+- UI-CHK-03
+- UI-DLG-04
+- UI-PAT-06

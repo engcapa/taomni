@@ -76,7 +76,15 @@ export interface OrchestrationTask {
   usage?: { input: number; cached: number; cacheWrite: number; output: number; nanoUsd?: string; observedAtMs?: number };
   operationId?: string | null;
   retryBlocked?: boolean;
-  handoff?: { recipient: string; fields: string[] };
+  planOnly?: boolean;
+  handoff?: {
+    handoffId?: string;
+    recipient: string;
+    deliveryState?: string;
+    previewHash?: string;
+    fields: string[];
+    omittedCount?: number;
+  } | null;
   baseCommit?: string | null;
   dependsOn?: string[];
   requestedScope?: string[];
@@ -217,6 +225,63 @@ export async function orchestrationListenEvents(
   } catch {
     return () => {};
   }
+}
+
+export interface P3FeatureSwitches {
+  sshEnvEnabled: boolean;
+  imBotEnabled: boolean;
+  externalMcpEnabled: boolean;
+}
+
+export interface MobileDeviceCapabilities {
+  observe: boolean;
+  reply: boolean;
+  approve: boolean;
+  operate: boolean;
+}
+
+export interface MobilePairedDevice {
+  id: string;
+  label: string;
+  last_seen?: number;
+  capabilities?: MobileDeviceCapabilities;
+  person_verified_at?: number | null;
+}
+
+export interface MobileStatusSummary {
+  enabled: boolean;
+  address: string | null;
+  devices: MobilePairedDevice[];
+}
+
+export async function mobileListStatus(): Promise<MobileStatusSummary> {
+  return invoke<MobileStatusSummary>("mobile_status");
+}
+
+export async function mobileSetDeviceCapabilities(
+  deviceId: string,
+  capabilities: MobileDeviceCapabilities,
+): Promise<MobileDeviceCapabilities> {
+  return invoke<MobileDeviceCapabilities>("mobile_device_set_capabilities", {
+    deviceId,
+    capabilities,
+  });
+}
+
+export async function mobileBeginPersonVerify(
+  deviceId: string,
+): Promise<{ device_id: string; challenge_code: string; expires_in_secs: number }> {
+  return invoke<{ device_id: string; challenge_code: string; expires_in_secs: number }>(
+    "mobile_device_begin_person_verify",
+    { deviceId },
+  );
+}
+
+export async function mobileVerifyPerson(
+  deviceId: string,
+  challengeCode: string,
+): Promise<boolean> {
+  return invoke<boolean>("mobile_device_verify_person", { deviceId, challengeCode });
 }
 
 export interface OpenFleetFeedOptions {

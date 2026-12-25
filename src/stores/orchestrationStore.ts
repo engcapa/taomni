@@ -11,6 +11,7 @@ import {
   type OrchestrationQuestion,
   type OrchestrationRun,
   type OrchestrationTask,
+  type P3FeatureSwitches,
   type UsageSummaryReport,
 } from "../lib/orchestration/ipc";
 
@@ -63,6 +64,7 @@ export interface OrchestrationUiState {
   usageRange: UsageRange;
   usageSource: string;
   usageLoading: boolean;
+  p3Switches: P3FeatureSwitches;
 
   init: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -80,10 +82,19 @@ export interface OrchestrationUiState {
     baseRef: string;
     leadAgent: string;
   }) => Promise<boolean>;
+  approvePlan: (
+    runId: string,
+    decision: "approve" | "cancel",
+    expectedProjectId?: string,
+    expectedBaseRef?: string,
+  ) => Promise<boolean>;
   decideApproval: (approval: OrchestrationApproval, decision: "allow" | "deny") => Promise<boolean>;
   transferApprovalOwner: (approvalId: string) => Promise<boolean>;
   answerQuestion: (question: OrchestrationQuestion, body: string) => Promise<boolean>;
-  confirmHandoff: (taskId: string) => void;
+  confirmHandoff: (taskId: string) => Promise<void>;
+  acknowledgeHandoff: (handoffId: string, recipientThread: string) => Promise<boolean>;
+  fetchP3Switches: () => Promise<P3FeatureSwitches | null>;
+  updateP3Switches: (patch: Partial<P3FeatureSwitches>) => Promise<boolean>;
   reconcileUnknownEffect: (taskId: string, confirmed: boolean) => Promise<void>;
   stopTask: (taskId: string) => Promise<void>;
   retryTask: (taskId: string) => Promise<void>;
@@ -153,6 +164,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   usageRange: "7d",
   usageSource: "all",
   usageLoading: false,
+  p3Switches: { sshEnvEnabled: false, imBotEnabled: false, externalMcpEnabled: false },
 
   init: () => get().refresh(),
 
@@ -319,6 +331,23 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return true;
   },
 
+  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef) => {
+    const state = get();
+    if (!state.connected) return false;
+    const generation = state.generation;
+    const params: Record<string, unknown> = { runId, decision };
+    if (expectedProjectId) params.expectedProjectId = expectedProjectId;
+    if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
+    const resp = await orchestrationRequest("run.approve", params);
+    if (generation !== get().generation) return false;
+    if (!resp.ok) {
+      set({ error: resp.error?.messageKey ?? "orch.error.planApproveFailed" });
+      return false;
+    }
+    await get().refresh();
+    return true;
+  },
+
   decideApproval: async (approval, decision) => {
     const resp = await orchestrationRequest("approval.decide", {
       approvalId: approval.id,
@@ -375,33 +404,40 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       set({ error: "orch.error.handoffPreviewMissing" });
       return;
     }
-    // CR-13: Prepare frozen sanitized handoff preview first, then confirm with exact hash & target!
-    const prep = await orchestrationRequest<{
-      handoffId: string;
-      targetThread: string;
-      previewHash: string;
-    }>("handoff.prepare", {
-      sourceTaskId: task.id,
-      sourceRevision: Number(task.revision) || 1,
-      targetThread: task.handoff.recipient,
-      budgetBytes: 16_384,
-      items: task.handoff.fields.map((field, idx) => ({
-        itemId: `${task.id}-field-${idx}`,
-        kind: "diagnostic_field",
-        label: "internal",
-        content: `${field}: ${task.summary ?? task.title}`,
-        priority: Math.max(1, 10 - idx),
-      })),
-    });
-    if (generation !== get().generation) return;
-    if (!prep.ok || !prep.result?.handoffId || !prep.result?.previewHash) {
-      set({ error: prep.error?.messageKey ?? "orch.error.handoffPrepareFailed" });
-      return;
+    let handoffId = task.handoff.handoffId;
+    let targetThread = task.handoff.recipient;
+    let previewHash = task.handoff.previewHash;
+    if (!handoffId || !previewHash) {
+      const prep = await orchestrationRequest<{
+        handoffId: string;
+        targetThread: string;
+        previewHash: string;
+      }>("handoff.prepare", {
+        sourceTaskId: task.id,
+        sourceRevision: Number(task.revision) || 1,
+        targetThread: task.handoff.recipient,
+        budgetBytes: 16_384,
+        items: task.handoff.fields.map((field, idx) => ({
+          itemId: `${task.id}-field-${idx}`,
+          kind: "diagnostic_field",
+          label: "internal",
+          content: `${field}: ${task.summary ?? task.title}`,
+          priority: Math.max(1, 10 - idx),
+        })),
+      });
+      if (generation !== get().generation) return;
+      if (!prep.ok || !prep.result?.handoffId || !prep.result?.previewHash) {
+        set({ error: prep.error?.messageKey ?? "orch.error.handoffPrepareFailed" });
+        return;
+      }
+      handoffId = prep.result.handoffId;
+      targetThread = prep.result.targetThread;
+      previewHash = prep.result.previewHash;
     }
     const response = await orchestrationRequest("handoff.confirm", {
-      handoffId: prep.result.handoffId,
-      targetThread: prep.result.targetThread,
-      previewHash: prep.result.previewHash,
+      handoffId,
+      targetThread,
+      previewHash,
       runId: task.runId,
       deliveryMode: "native",
     });
@@ -409,6 +445,53 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (!response.ok) return set({ error: response.error?.messageKey });
     set((s) => ({ handoffConfirmedIds: [...s.handoffConfirmedIds, taskId] }));
     await get().refresh();
+  },
+
+  acknowledgeHandoff: async (handoffId, recipientThread) => {
+    const state = get();
+    if (!state.connected) return false;
+    const generation = state.generation;
+    const resp = await orchestrationRequest("handoff.ack", { handoffId, recipientThread });
+    if (generation !== get().generation) return false;
+    if (!resp.ok) {
+      set({ error: resp.error?.messageKey ?? "orch.error.handoffAckFailed" });
+      return false;
+    }
+    await get().refresh();
+    return true;
+  },
+
+  fetchP3Switches: async () => {
+    if (!get().connected) return null;
+    const resp = await orchestrationRequest<P3FeatureSwitches>("remote.settings_get", {});
+    if (!resp.ok || !resp.result) return null;
+    const next: P3FeatureSwitches = {
+      sshEnvEnabled: Boolean(resp.result.sshEnvEnabled),
+      imBotEnabled: Boolean(resp.result.imBotEnabled),
+      externalMcpEnabled: Boolean(resp.result.externalMcpEnabled),
+    };
+    set({ p3Switches: next });
+    return next;
+  },
+
+  updateP3Switches: async (patch) => {
+    const state = get();
+    if (!state.connected) return false;
+    const generation = state.generation;
+    const resp = await orchestrationRequest<P3FeatureSwitches>("remote.settings_update", patch);
+    if (generation !== get().generation) return false;
+    if (!resp.ok || !resp.result) {
+      set({ error: resp.error?.messageKey ?? "orch.error.p3SettingsFailed" });
+      return false;
+    }
+    set({
+      p3Switches: {
+        sshEnvEnabled: Boolean(resp.result.sshEnvEnabled),
+        imBotEnabled: Boolean(resp.result.imBotEnabled),
+        externalMcpEnabled: Boolean(resp.result.externalMcpEnabled),
+      },
+    });
+    return true;
   },
 
   reconcileUnknownEffect: async (taskId, confirmed) => {
@@ -564,16 +647,19 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
 
   refreshUsagePricing: async (opts) => {
     if (!get().connected) return false;
-    const proxyMode = opts?.proxyMode ?? (opts?.directMode ? "direct" : "settings");
-    const params: Record<string, unknown> = {
-      proxyMode,
-      directMode: proxyMode === "direct",
-    };
-    if (proxyMode === "custom" && opts?.proxyUrl?.trim()) {
-      params.proxyUrl = opts.proxyUrl.trim();
-    }
-    if (opts?.endpointUrl?.trim()) {
-      params.endpointUrl = opts.endpointUrl.trim();
+    // R3-15: When called without explicit options (e.g. Usage retry/refresh), send `{}` so the
+    // backend reuses the SQLite-persisted `usage_pricing_route` without clobbering custom proxy/endpoint!
+    const params: Record<string, unknown> = {};
+    if (opts) {
+      const proxyMode = opts.proxyMode ?? (opts.directMode ? "direct" : "settings");
+      params.proxyMode = proxyMode;
+      params.directMode = proxyMode === "direct";
+      if (proxyMode === "custom" && opts.proxyUrl?.trim()) {
+        params.proxyUrl = opts.proxyUrl.trim();
+      }
+      if (opts.endpointUrl?.trim()) {
+        params.endpointUrl = opts.endpointUrl.trim();
+      }
     }
     const resp = await orchestrationRequest("usage.pricing_refresh", params);
     if (!resp.ok) {

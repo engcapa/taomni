@@ -14,6 +14,9 @@ use taomni_lib::orchestration::store::now_ms;
 use taomni_lib::orchestration::supervisor::SupervisorConfig;
 
 #[cfg(target_os = "linux")]
+#[path = "orchestration_fleet_entry.rs"]
+mod orchestration_fleet_entry;
+#[cfg(target_os = "linux")]
 #[path = "orchestration_perf.rs"]
 mod orchestration_perf;
 

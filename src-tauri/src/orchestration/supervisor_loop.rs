@@ -262,8 +262,8 @@ async fn spawn_worker_pump(
                                 .handle_actor_event(&dispatch_id, &agent_id, &actor, env, "main")
                                 .await
                             {
-                                Ok((true, _)) => break,
-                                Ok((false, _)) => {}
+                                Ok((_, Some(_))) => break,
+                                Ok((_, None)) => {}
                                 Err(err) => {
                                     tracing::warn!(dispatch_id = %dispatch_id, key = %err.message_key, "handle_actor_event returned error");
                                 }

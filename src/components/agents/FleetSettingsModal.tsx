@@ -3,6 +3,8 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { FleetMobileDevicesSection } from "./FleetMobileDevicesSection";
+import { FleetP3ControlsSection } from "./FleetP3ControlsSection";
 
 const PRICING_ROUTE_STORAGE_KEY = "taomni.fleet.pricingRoute";
 type PricingProxyMode = "settings" | "custom" | "direct";
@@ -236,6 +238,9 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
             className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
           />
         </div>
+
+        <FleetP3ControlsSection />
+        <FleetMobileDevicesSection />
       </div>
     </Modal>
   );

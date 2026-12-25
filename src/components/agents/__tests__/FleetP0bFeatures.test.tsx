@@ -268,4 +268,87 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
       expect(invoke.mock.calls.filter(([c]) => c === "orchestration_subscribe").length).toBe(subsBefore + 1),
     );
   });
+
+  it("R3-01 & R3-13 & R3-15 & P3: approves/cancels planOnly preview, acknowledges pending handoff, toggles independent P3 switches, and completes desktop mobile verification", async () => {
+    const snap = await snapshot();
+    snap.capabilities = ["run.plan", "run.approve", "p3.controls"];
+    snap.tasks[0].planOnly = true;
+    snap.tasks[0].state = "ready";
+    const mobileDevices = [
+      {
+        id: "dev-phone-1",
+        label: "Pixel QA",
+        capabilities: { observe: true, reply: false, approve: false, operate: false },
+        person_verified_at: null as number | null,
+      },
+    ];
+    invoke.mockImplementation(async (cmd, args) => {
+      if (cmd === "mobile_status") return { enabled: true, address: "http://127.0.0.1:8787", devices: structuredClone(mobileDevices) };
+      if (cmd === "mobile_device_set_capabilities") {
+        mobileDevices[0].capabilities = args?.capabilities as typeof mobileDevices[0]["capabilities"];
+        return mobileDevices[0].capabilities;
+      }
+      if (cmd === "mobile_device_begin_person_verify") {
+        return { device_id: "dev-phone-1", challenge_code: "TAOMNI-778899", expires_in_secs: 60 };
+      }
+      if (cmd === "mobile_device_verify_person") {
+        expect(args?.challengeCode).toBe("TAOMNI-778899");
+        mobileDevices[0].person_verified_at = Math.floor(Date.now() / 1000);
+        return true;
+      }
+      if (cmd === "orchestration_subscribe" && invoke.mock.calls.filter(([c]) => c === "orchestration_subscribe").length === 1) {
+        return snap;
+      }
+      return invokeOrchestration(cmd, args);
+    });
+
+    render(<AgentsPlatformView />);
+    // R3-01: Plan approval card displays full bound context and calls run.approve with project + baseRef!
+    await screen.findByTestId("fleet-plan-approval-card");
+    fireEvent.click(screen.getByTestId("fleet-plan-approve"));
+    await waitFor(() =>
+      expect(requests("run.approve")).toEqual([
+        { runId: "run-billing-1", decision: "approve", expectedProjectId: "billing-api", expectedBaseRef: "main" },
+      ]),
+    );
+
+    // R3-13: Handoff confirm -> pending -> explicit recipient handoff.ack -> injected!
+    fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
+    await screen.findByTestId("fleet-handoff-approve");
+    fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
+    await screen.findByTestId("fleet-handoff-ack");
+    fireEvent.click(screen.getByTestId("fleet-handoff-ack"));
+    await screen.findByTestId("fleet-handoff-injected");
+    expect(requests("handoff.ack")).toHaveLength(1);
+
+    // R3-15: Usage refresh button sends empty `{}` params so persisted custom route is never clobbered!
+    fireEvent.click(screen.getByTestId("fleet-tab-usage"));
+    fireEvent.click(screen.getByTestId("usage-pricing-refresh"));
+    await waitFor(() => expect(requests("usage.pricing_refresh")).toEqual([{}]));
+
+    // P3 independent default-OFF switches + Desktop Mobile device capabilities & two-step person verification!
+    fireEvent.click(screen.getByTestId("fleet-settings-btn"));
+    await screen.findByTestId("fleet-p3-controls");
+    expect(screen.getByTestId("fleet-p3-ssh-switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("fleet-p3-im-switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("fleet-p3-mcp-switch")).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(screen.getByTestId("fleet-p3-mcp-switch"));
+    await waitFor(() => expect(screen.getByTestId("fleet-p3-mcp-switch")).toHaveAttribute("aria-checked", "true"));
+    expect(screen.getByTestId("fleet-p3-ssh-switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("fleet-p3-im-switch")).toHaveAttribute("aria-checked", "false");
+
+    await screen.findByTestId("fleet-mobile-device-dev-phone-1");
+    fireEvent.click(screen.getByTestId("fleet-mobile-cap-dev-phone-1-approve"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("mobile_device_set_capabilities", {
+        deviceId: "dev-phone-1",
+        capabilities: { observe: true, reply: false, approve: true, operate: false },
+      }),
+    );
+    fireEvent.click(screen.getByTestId("fleet-mobile-begin-verify-dev-phone-1"));
+    await screen.findByTestId("fleet-mobile-challenge-dev-phone-1");
+    fireEvent.click(screen.getByTestId("fleet-mobile-confirm-verify-dev-phone-1"));
+    await screen.findByTestId("fleet-mobile-verified-dev-phone-1");
+  });
 });
