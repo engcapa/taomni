@@ -58,6 +58,7 @@ pub mod p3_im_bridge;
 mod p3_mcp_tests;
 pub mod p3_settings;
 pub mod p3_ssh_env;
+pub mod p3_ssh_transport;
 #[cfg(test)]
 mod p3_tests;
 mod plans;
@@ -69,6 +70,10 @@ mod protocol_vectors_tests;
 mod r3_regression_tests;
 #[cfg(test)]
 mod r4_p0_tests;
+#[cfg(test)]
+mod r4_p0_worktree_ssh_tests;
+#[cfg(test)]
+mod r4_p0_worktree_tests;
 pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;

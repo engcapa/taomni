@@ -22,7 +22,10 @@ pub(super) fn is_read_only_command(cmd: &str) -> bool {
             | "budget.status"
             | "domain.probe"
             | "remote.settings_get"
+            | "ssh.env_list"
+            | "im.policy_list"
             | "mcp.grant_list"
+            | "mcp.server_status"
     )
 }
 

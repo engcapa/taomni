@@ -50,11 +50,15 @@ impl OrchestrationStore {
                    AND t.agent_id != 'Taomni Built-in' AND r.lead_agent != 'Taomni Built-in'
                    AND NOT EXISTS (SELECT 1 FROM gates g WHERE g.target_id=t.id AND g.state!='approved')
                    AND NOT EXISTS (SELECT 1 FROM budget_blocks bb WHERE bb.task_id=t.id)
-                   AND NOT EXISTS (SELECT 1 FROM p3_ssh_executions se WHERE se.task_id=t.id AND se.liveness='unverifiable')
+                   AND NOT EXISTS (
+                       SELECT 1 FROM p3_ssh_executions se
+                       WHERE se.task_id = t.id
+                         AND (se.liveness = 'unverifiable' OR (se.state = 'running' AND se.expires_at_ms <= ?2))
+                   )
                  ORDER BY rq.id ASC",
             )
             .and_then(|mut s| {
-                s.query_map([run], |row| {
+                s.query_map(params![run, now], |row| {
                     Ok((
                         row.get(0)?,
                         row.get(1)?,
@@ -84,7 +88,9 @@ impl OrchestrationStore {
                        SELECT 1 FROM budget_blocks bb WHERE bb.task_id = t.id
                    )
                    AND NOT EXISTS (
-                       SELECT 1 FROM p3_ssh_executions se WHERE se.task_id = t.id AND se.liveness = 'unverifiable'
+                       SELECT 1 FROM p3_ssh_executions se
+                       WHERE se.task_id = t.id
+                         AND (se.liveness = 'unverifiable' OR (se.state = 'running' AND se.expires_at_ms <= ?3))
                    )
                    AND t.updated_at <= ?1
                    AND (
@@ -101,7 +107,7 @@ impl OrchestrationStore {
                  ORDER BY COALESCE(rf.last_claimed_at, 0) ASC, t.ready_seq ASC, t.created_at ASC",
             )
             .and_then(|mut s| {
-                s.query_map(params![resume_cutoff, run], |row| {
+                s.query_map(params![resume_cutoff, run, now], |row| {
                     Ok((
                         row.get(0)?,
                         row.get(1)?,

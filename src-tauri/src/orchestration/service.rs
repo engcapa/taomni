@@ -90,6 +90,7 @@ pub struct OrchestrationService {
     frozen: AtomicBool,
     pub(crate) plugin_registry: Arc<Mutex<super::domain_gates::CorePluginCommandRegistry>>,
     live_plugin_registry: Mutex<Option<Arc<crate::plugin::PluginRegistry>>>,
+    ssh_transport: Mutex<Arc<dyn super::p3_ssh_transport::SshRemoteTransport>>,
     notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
     used_hotp_rounds: Arc<Mutex<std::collections::HashSet<String>>>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
@@ -118,6 +119,9 @@ impl OrchestrationService {
                 super::plugin_bridge::default_core_plugin_registry(),
             )),
             live_plugin_registry: Mutex::new(None),
+            ssh_transport: Mutex::new(Arc::new(
+                super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
+            )),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -147,6 +151,9 @@ impl OrchestrationService {
                 super::plugin_bridge::default_core_plugin_registry(),
             )),
             live_plugin_registry: Mutex::new(None),
+            ssh_transport: Mutex::new(Arc::new(
+                super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
+            )),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -173,6 +180,9 @@ impl OrchestrationService {
                 super::plugin_bridge::default_core_plugin_registry(),
             )),
             live_plugin_registry: Mutex::new(None),
+            ssh_transport: Mutex::new(Arc::new(
+                super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
+            )),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
             used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
@@ -209,6 +219,24 @@ impl OrchestrationService {
             .lock()
             .ok()
             .and_then(|g| g.clone())
+    }
+
+    pub fn attach_ssh_transport(
+        &self,
+        transport: Arc<dyn super::p3_ssh_transport::SshRemoteTransport>,
+    ) {
+        if let Ok(mut guard) = self.ssh_transport.lock() {
+            *guard = transport;
+        }
+    }
+
+    pub fn ssh_transport(&self) -> Arc<dyn super::p3_ssh_transport::SshRemoteTransport> {
+        self.ssh_transport
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| {
+                Arc::new(super::p3_ssh_transport::RusshRemoteTransport::unconfigured())
+            })
     }
 
     /// Revoke open/unconsumed plugin approvals and disable the plugin in Core's allowlist
@@ -542,7 +570,7 @@ impl OrchestrationService {
         let now = now_ms();
         if matches!(
             request.command.as_str(),
-            "ssh.exec_start" | "ssh.exec_reconcile"
+            "ssh.exec_start" | "ssh.exec_renew" | "ssh.exec_reconcile"
         ) {
             return match super::p3_dispatch::execute_ssh_verified_service(
                 self, principal, &request, now,

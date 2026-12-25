@@ -90,9 +90,9 @@ pub fn inspect_git_worktree_state(
                 "orch.error.restoreTargetHeadFailed",
             )
         })?;
-    let status = WorktreeManager::run_safe_git_raw(
+    let status = WorktreeManager::run_safe_git_bytes(
         &canon,
-        &["status", "--porcelain", "--untracked-files=all"],
+        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
     )
     .map_err(|_| {
         OrchestrationError::new(
@@ -109,14 +109,46 @@ pub fn inspect_git_worktree_state(
                 "orch.error.restoreTargetHeadFailed",
             )
         })?;
-    let dirty = !status.trim().is_empty();
+    let dirty = !status.is_empty();
     let mut h = Sha256::new();
     h.update(head_oid.as_bytes());
     h.update(b"|");
     h.update(tree_oid.as_bytes());
     h.update(b"|");
-    h.update(status.as_bytes());
+    h.update(&status);
     Ok((head_oid, hex::encode(h.finalize()), dirty))
+}
+
+/// Lossless parser for NUL-delimited Git path lists (`-z` with `core.quotePath=false`),
+/// preserving leading/trailing whitespace and non-ASCII/CJK filenames verbatim (R4-05).
+pub(crate) fn parse_nul_paths(bytes: &[u8]) -> Vec<String> {
+    bytes
+        .split(|&b| b == 0)
+        .filter(|slice| !slice.is_empty())
+        .map(|slice| String::from_utf8_lossy(slice).into_owned())
+        .collect()
+}
+
+/// Lossless parser for `git status --porcelain=v1 -z --untracked-files=all` returning live paths (R4-05).
+pub(crate) fn parse_porcelain_z_paths(bytes: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut iter = bytes.split(|&b| b == 0).filter(|s| !s.is_empty());
+    while let Some(entry) = iter.next() {
+        if entry.len() < 4 {
+            continue;
+        }
+        let x = entry[0] as char;
+        let y = entry[1] as char;
+        let path = String::from_utf8_lossy(&entry[3..]).into_owned();
+        if matches!(x, 'R' | 'C') || matches!(y, 'R' | 'C') {
+            // In `-z` porcelain format, rename/copy entries are followed by a second NUL record for orig path.
+            let _ = iter.next();
+        }
+        if !path.is_empty() {
+            out.push(path);
+        }
+    }
+    out
 }
 
 fn git_with_index(
@@ -132,6 +164,8 @@ fn git_with_index(
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .args([
+            "-c",
+            "core.quotePath=false",
             "-c",
             "core.hooksPath=/dev/null",
             "-c",
@@ -236,15 +270,11 @@ fn collect_worktree_files(
     }
 }
 
-/// Capture an isolated Git checkpoint tree using a temporary `GIT_INDEX_FILE` initialized from
-/// `HEAD` tree (when present) so skipped tracked files retain their baseline tree object while
-/// genuinely deleted files (both staged `git rm` and unstaged deletions) are removed (R3-02 / CR-04).
-pub fn capture_git_checkpoint(
+/// Build a Git tree OID for `repo_root` inside a throwaway `GIT_INDEX_FILE` initialized from `HEAD`
+/// using lossless NUL-delimited paths (`-z` + `core.quotePath=false`) and surfacing EVERY index error (R4-05).
+pub(crate) fn compute_live_worktree_tree_oid(
     repo_root: &Path,
-    thread_id: &str,
-    turn_id: &str,
-    max_quota: usize,
-) -> Result<CapturedCheckpoint, OrchestrationError> {
+) -> Result<(String, usize, Vec<String>), OrchestrationError> {
     let tmp_dir = tempfile::tempdir().map_err(|_| {
         OrchestrationError::new(
             ErrorCode::RuntimeUnavailable,
@@ -267,15 +297,21 @@ pub fn capture_git_checkpoint(
         WorktreeManager::run_safe_git(repo_root, &["rev-parse", "--verify", "HEAD^{tree}"]).is_ok();
     if has_head {
         git_with_index(repo_root, &tmp_index, &["read-tree", "HEAD"])?;
-        let head_files =
-            WorktreeManager::run_safe_git(repo_root, &["ls-tree", "-r", "--name-only", "HEAD"])?;
-        for rel in head_files.lines().map(str::trim).filter(|s| !s.is_empty()) {
-            if !repo_root.join(rel).exists() && !skipped_paths.contains(rel) {
-                let _ = git_with_index(
+        let head_bytes = WorktreeManager::run_safe_git_bytes(
+            repo_root,
+            &["ls-tree", "-r", "-z", "--name-only", "HEAD"],
+        )?;
+        for rel in parse_nul_paths(&head_bytes) {
+            if !repo_root.join(&rel).exists() && !skipped_paths.contains(&rel) {
+                if git_with_index(
                     repo_root,
                     &tmp_index,
-                    &["update-index", "--force-remove", "--", rel],
-                );
+                    &["update-index", "--force-remove", "--", &rel],
+                )
+                .is_err()
+                {
+                    skipped.push(format!("index_remove_error:{rel}"));
+                }
             }
         }
     }
@@ -284,11 +320,11 @@ pub fn capture_git_checkpoint(
         let is_ignored =
             WorktreeManager::run_safe_git(repo_root, &["check-ignore", "-q", "--", rel]).is_ok();
         let is_tracked = has_head
-            && WorktreeManager::run_safe_git(
+            && WorktreeManager::run_safe_git_bytes(
                 repo_root,
-                &["ls-tree", "--name-only", "HEAD", "--", rel],
+                &["ls-tree", "-z", "--name-only", "HEAD", "--", rel],
             )
-            .map(|out| !out.trim().is_empty())
+            .map(|out| !out.is_empty())
             .unwrap_or(false);
         if is_ignored && !is_tracked {
             continue;
@@ -298,8 +334,32 @@ pub fn capture_git_checkpoint(
         }
     }
     let tree_oid = git_with_index(repo_root, &tmp_index, &["write-tree"])?;
+    Ok((tree_oid, included.len(), skipped))
+}
+
+/// Capture an isolated Git checkpoint tree using a temporary `GIT_INDEX_FILE` initialized from
+/// `HEAD` tree (when present) so skipped tracked files retain their baseline tree object while
+/// genuinely deleted files (including CJK & whitespace paths) are removed losslessly (R4-05 / R3-02).
+pub fn capture_git_checkpoint(
+    repo_root: &Path,
+    thread_id: &str,
+    turn_id: &str,
+    max_quota: usize,
+) -> Result<CapturedCheckpoint, OrchestrationError> {
+    let (tree_oid, included_files, skipped) = compute_live_worktree_tree_oid(repo_root)?;
     let ref_name = format!("refs/taomni/checkpoints/{thread_id}/{turn_id}");
     WorktreeManager::run_safe_git(repo_root, &["update-ref", &ref_name, &tree_oid])?;
+    let verified = WorktreeManager::run_safe_git(
+        repo_root,
+        &["rev-parse", "--verify", &format!("{ref_name}^{{tree}}")],
+    )?;
+    if verified != tree_oid {
+        return Err(OrchestrationError::new(
+            ErrorCode::Conflict,
+            false,
+            "orch.error.checkpointRefVerifyFailed",
+        ));
+    }
 
     let prefix = format!("refs/taomni/checkpoints/{thread_id}/");
     let listed = WorktreeManager::run_safe_git(
@@ -339,7 +399,7 @@ pub fn capture_git_checkpoint(
         thread_id: thread_id.to_string(),
         turn_id: turn_id.to_string(),
         completeness,
-        included_files: included.len(),
+        included_files,
         skipped_files: skipped,
         pruned_refs,
     })
@@ -350,22 +410,24 @@ pub(super) fn tree_diff_summary(
     from_tree: &str,
     to_tree: &str,
 ) -> (Vec<String>, Vec<String>, Vec<String>) {
-    let raw = WorktreeManager::run_safe_git(
+    let raw = WorktreeManager::run_safe_git_bytes(
         repo_root,
-        &["diff-tree", "-r", "--name-status", from_tree, to_tree],
+        &["diff-tree", "-r", "-z", "--name-status", from_tree, to_tree],
     )
     .unwrap_or_default();
     let mut added = Vec::new();
     let mut modified = Vec::new();
     let mut deleted = Vec::new();
-    for line in raw.lines() {
-        let mut parts = line.split('\t');
-        let Some(status) = parts.next() else { continue };
-        let Some(path) = parts.next() else { continue };
+    let tokens = parse_nul_paths(&raw);
+    let mut idx = 0;
+    while idx + 1 < tokens.len() {
+        let status = &tokens[idx];
+        let path = &tokens[idx + 1];
+        idx += 2;
         match status.chars().next().unwrap_or(' ') {
-            'A' => added.push(path.to_string()),
-            'D' => deleted.push(path.to_string()),
-            _ => modified.push(path.to_string()),
+            'A' => added.push(path.clone()),
+            'D' => deleted.push(path.clone()),
+            _ => modified.push(path.clone()),
         }
     }
     (added, modified, deleted)
@@ -379,5 +441,122 @@ pub(super) fn sync_worktree_to_tree(
 ) -> Result<(), OrchestrationError> {
     WorktreeManager::run_safe_git(worktree_dir, &["read-tree", "--reset", "-u", tree_oid])?;
     WorktreeManager::run_safe_git(worktree_dir, &["clean", "-fdq"])?;
+    Ok(())
+}
+
+/// Compute a deterministic content fingerprint of a Git worktree covering HEAD, lossless NUL-delimited
+/// porcelain status, and every non-ignored regular file's relative path, length, and SHA-256 bytes (R4-05).
+pub fn compute_worktree_content_fingerprint(wt: &Path) -> Result<String, OrchestrationError> {
+    let head = WorktreeManager::run_safe_git(wt, &["rev-parse", "--verify", "HEAD"])?;
+    let status = WorktreeManager::run_safe_git_bytes(
+        wt,
+        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    )?;
+    let mut entries = Vec::<(String, u64, String)>::new();
+    collect_fingerprint_entries(wt, wt, &mut entries)?;
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut hasher = Sha256::new();
+    hasher.update(head.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&status);
+    hasher.update(b"\0");
+    for (rel, len, digest) in entries {
+        hasher.update(rel.as_bytes());
+        hasher.update(b":");
+        hasher.update(len.to_le_bytes());
+        hasher.update(b":");
+        hasher.update(digest.as_bytes());
+        hasher.update(b"\n");
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
+fn collect_fingerprint_entries(
+    root: &Path,
+    cur: &Path,
+    out: &mut Vec<(String, u64, String)>,
+) -> Result<(), OrchestrationError> {
+    let read_dir = std::fs::read_dir(cur).map_err(|_| {
+        OrchestrationError::new(
+            ErrorCode::Conflict,
+            false,
+            "orch.error.worktreeUnreadableFile",
+        )
+    })?;
+    for entry_res in read_dir {
+        let entry = entry_res.map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.worktreeUnreadableFile",
+            )
+        })?;
+        let path = entry.path();
+        if entry.file_name() == ".git" {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.worktreeUnreadableFile",
+                )
+            })?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let meta = std::fs::symlink_metadata(&path).map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.worktreeUnreadableFile",
+            )
+        })?;
+        if meta.file_type().is_symlink() {
+            let link_target = std::fs::read_link(&path)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            out.push((
+                rel,
+                0,
+                format!(
+                    "symlink:{}",
+                    hex::encode(Sha256::digest(link_target.as_bytes()))
+                ),
+            ));
+            continue;
+        }
+        if meta.is_dir() {
+            if path.join(".git").exists() {
+                out.push((rel, 0, "submodule".into()));
+                continue;
+            }
+            collect_fingerprint_entries(root, &path, out)?;
+        } else if meta.is_file() {
+            let ignored =
+                WorktreeManager::run_safe_git(root, &["check-ignore", "-q", "--", &rel]).is_ok();
+            if ignored {
+                let tracked = WorktreeManager::run_safe_git_bytes(
+                    root,
+                    &["ls-tree", "-z", "--name-only", "HEAD", "--", &rel],
+                )
+                .map(|s| !s.is_empty())
+                .unwrap_or(false);
+                if !tracked {
+                    continue;
+                }
+            }
+            let bytes = std::fs::read(&path).map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.worktreeUnreadableFile",
+                )
+            })?;
+            out.push((rel, meta.len(), hex::encode(Sha256::digest(&bytes))));
+        }
+    }
     Ok(())
 }

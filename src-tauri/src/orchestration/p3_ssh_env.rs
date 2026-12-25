@@ -12,6 +12,7 @@
 
 use super::contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationError, PrincipalRole};
 use super::p3_settings::require_desktop_human;
+use super::p3_ssh_transport::SshEnvRecord;
 use super::scheduler::{store_err, store_msg_err};
 use super::store::OrchestrationStore;
 use rusqlite::{OptionalExtension, params};
@@ -181,33 +182,315 @@ impl OrchestrationStore {
         ))
     }
 
-    /// Verify pinned SSH host fingerprint BEFORE launching or reconciling.
-    /// Returns `Ok(true)` if matched, `Ok(false)` if mismatched (caller MUST freeze & reject!).
-    pub fn check_ssh_env_fingerprint(
-        &self,
-        env_id: &str,
-        presented_fingerprint: &str,
-    ) -> Result<(bool, bool, Option<String>), OrchestrationError> {
-        let row: Option<(String, i64, Option<String>)> = self
+    pub fn load_ssh_environment(&self, env_id: &str) -> Result<SshEnvRecord, OrchestrationError> {
+        let row: Option<(String, String, i64, String, String, String, i64, Option<String>)> = self
             .conn
             .query_row(
-                "SELECT host_fingerprint, frozen, freeze_reason FROM p3_ssh_environments WHERE env_id = ?1",
+                "SELECT env_id, host, port, restricted_account, host_fingerprint, worktree_root, frozen, freeze_reason
+                 FROM p3_ssh_environments WHERE env_id = ?1",
                 [env_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                        r.get(7)?,
+                    ))
+                },
             )
             .optional()
-            .map_err(|e| store_err("lookup ssh env", e))?;
-        let Some((pinned, frozen, freeze_reason)) = row else {
+            .map_err(|e| store_err("load ssh env", e))?;
+        let Some((
+            env_id,
+            host,
+            port,
+            restricted_account,
+            host_fingerprint,
+            worktree_root,
+            frozen,
+            freeze_reason,
+        )) = row
+        else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
                 "orch.error.sshEnvNotFound",
             ));
         };
-        Ok((
-            pinned == presented_fingerprint.trim(),
-            frozen != 0,
+        Ok(SshEnvRecord {
+            env_id,
+            host,
+            port: port as u16,
+            restricted_account,
+            host_fingerprint,
+            worktree_root,
+            frozen: frozen != 0,
             freeze_reason,
+        })
+    }
+
+    pub fn list_ssh_environments(&self) -> Result<Value, OrchestrationError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT env_id, host, port, restricted_account, host_fingerprint, worktree_root, frozen, freeze_reason, updated_at_ms
+                 FROM p3_ssh_environments ORDER BY updated_at_ms DESC",
+            )
+            .map_err(|e| store_err("list ssh envs", e))?;
+        let rows: Vec<Value> = stmt
+            .query_map([], |r| {
+                Ok(json!({
+                    "envId": r.get::<_, String>(0)?,
+                    "host": r.get::<_, String>(1)?,
+                    "port": r.get::<_, i64>(2)?,
+                    "restrictedAccount": r.get::<_, String>(3)?,
+                    "hostFingerprint": r.get::<_, String>(4)?,
+                    "worktreeRoot": r.get::<_, String>(5)?,
+                    "frozen": r.get::<_, i64>(6)? != 0,
+                    "freezeReason": r.get::<_, Option<String>>(7)?,
+                    "updatedAtMs": r.get::<_, i64>(8)?
+                }))
+            })
+            .map_err(|e| store_err("map ssh envs", e))?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(json!({ "environments": rows }))
+    }
+
+    /// R4-06: Validate preconditions BEFORE touching live SSH transport:
+    /// - switch ON, env not frozen
+    /// - `(run_id, task_id, dispatch_id)` is an active, unfenced dispatch in SQLite -> returns authoritative DB `epoch`
+    /// - any expired running SSH lease for `task_id` is transitioned to `unverifiable` and blocks re-dispatch!
+    pub fn prepare_ssh_execution_start(
+        &mut self,
+        principal: &AuthenticatedPrincipal,
+        env_id: &str,
+        run_id: &str,
+        task_id: &str,
+        dispatch_id: &str,
+        now: i64,
+    ) -> Result<(SshEnvRecord, i64), OrchestrationError> {
+        if !matches!(
+            principal.role,
+            PrincipalRole::Human | PrincipalRole::Coordinator
+        ) {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.roleDenied",
+            ));
+        }
+        if !self.load_p3_switches().ssh_env_enabled {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.p3SshDisabled",
+            ));
+        }
+        let env = self.load_ssh_environment(env_id)?;
+        if env.frozen {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.sshEnvironmentFrozen",
+            )
+            .with_details(json!({ "envId": env_id, "reason": env.freeze_reason })));
+        }
+        // Expire any overdue running remote execution so expired leases ALWAYS block re-dispatch!
+        let _ = self.conn.execute(
+            "UPDATE p3_ssh_executions SET state = 'lease_expired', liveness = 'unverifiable', updated_at_ms = ?2
+             WHERE task_id = ?1 AND state = 'running' AND expires_at_ms <= ?2",
+            params![task_id, now],
+        );
+        let blocked: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM p3_ssh_executions WHERE task_id = ?1 AND (liveness = 'unverifiable' OR (state = 'running' AND expires_at_ms <= ?2)))",
+                params![task_id, now],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if blocked {
+            return Err(OrchestrationError::new(
+                ErrorCode::EffectUnknown,
+                false,
+                "orch.error.sshTaskUnverifiableBlocked",
+            ));
+        }
+        // Bind strictly to an active, unfenced dispatch in SQLite and derive authoritative epoch from DB!
+        let db_epoch: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT d.epoch FROM dispatches d
+                 JOIN tasks t ON t.id = d.task_id AND t.active_dispatch_id = d.id
+                 JOIN runs r ON r.id = t.run_id
+                 WHERE d.id = ?1 AND t.id = ?2 AND t.run_id = ?3
+                   AND d.state = 'active' AND d.fenced_at IS NULL AND r.state = 'active'",
+                params![dispatch_id, task_id, run_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| store_err("verify active dispatch for ssh", e))?;
+        let Some(authoritative_epoch) = db_epoch else {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.sshActiveDispatchRequired",
+            ));
+        };
+        Ok((env, authoritative_epoch))
+    }
+
+    /// Record a remote SSH execution ONLY after trusted SSH transport verified host key & started remote process.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_started_ssh_execution(
+        &mut self,
+        remote_execution_id: &str,
+        remote_command_id: &str,
+        env_id: &str,
+        run_id: &str,
+        task_id: &str,
+        dispatch_id: &str,
+        lease_epoch: i64,
+        expires_at_ms: i64,
+        now: i64,
+    ) -> Result<(SshExecutionRecord, u64), OrchestrationError> {
+        self.conn
+            .execute(
+                "INSERT INTO p3_ssh_executions
+                 (remote_execution_id, env_id, run_id, task_id, dispatch_id, lease_epoch, state, liveness,
+                  exit_code, stop_proof_json, expires_at_ms, created_at_ms, updated_at_ms, remote_command_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'running', 'live', NULL, NULL, ?7, ?8, ?8, ?9)",
+                params![
+                    remote_execution_id,
+                    env_id,
+                    run_id,
+                    task_id,
+                    dispatch_id,
+                    lease_epoch,
+                    expires_at_ms,
+                    now,
+                    remote_command_id
+                ],
+            )
+            .map_err(|e| store_err("insert ssh execution", e))?;
+        let seq = self
+            .append_event(
+                Some(run_id),
+                remote_execution_id,
+                1,
+                "p3.ssh.execution_started",
+                &json!({
+                    "remoteExecutionId": remote_execution_id,
+                    "remoteCommandId": remote_command_id,
+                    "envId": env_id,
+                    "taskId": task_id,
+                    "dispatchId": dispatch_id,
+                    "leaseEpoch": lease_epoch,
+                    "expiresAtMs": expires_at_ms
+                }),
+                now,
+            )
+            .map_err(|e| store_msg_err(&e))?;
+        Ok((
+            SshExecutionRecord {
+                remote_execution_id: remote_execution_id.to_string(),
+                env_id: env_id.into(),
+                run_id: run_id.into(),
+                task_id: task_id.into(),
+                dispatch_id: dispatch_id.into(),
+                lease_epoch,
+                state: "running".into(),
+                liveness: "live".into(),
+                expires_at_ms,
+            },
+            seq,
+        ))
+    }
+
+    pub fn lookup_ssh_execution_for_transport(
+        &self,
+        remote_execution_id: &str,
+    ) -> Result<(SshEnvRecord, String, String, String, String, i64), OrchestrationError> {
+        let row: Option<(String, String, String, String, Option<String>, i64)> = self
+            .conn
+            .query_row(
+                "SELECT env_id, run_id, task_id, state, remote_command_id, expires_at_ms
+                 FROM p3_ssh_executions WHERE remote_execution_id = ?1",
+                [remote_execution_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| store_err("lookup ssh exec", e))?;
+        let Some((env_id, run_id, task_id, state, remote_cmd_id, expires_at_ms)) = row else {
+            return Err(OrchestrationError::new(
+                ErrorCode::NotFound,
+                false,
+                "orch.error.sshExecutionNotFound",
+            ));
+        };
+        let env = self.load_ssh_environment(&env_id)?;
+        Ok((
+            env,
+            run_id,
+            task_id,
+            state,
+            remote_cmd_id.unwrap_or_default(),
+            expires_at_ms,
+        ))
+    }
+
+    pub fn commit_ssh_lease_renewal(
+        &mut self,
+        remote_execution_id: &str,
+        new_expires_at_ms: i64,
+        now: i64,
+    ) -> Result<(Value, u64), OrchestrationError> {
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE p3_ssh_executions SET expires_at_ms = ?2, updated_at_ms = ?3
+                 WHERE remote_execution_id = ?1 AND state = 'running' AND liveness = 'live'",
+                params![remote_execution_id, new_expires_at_ms, now],
+            )
+            .map_err(|e| store_err("commit ssh lease renewal", e))?;
+        if updated != 1 {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.sshExecutionNotLive",
+            ));
+        }
+        let seq = self
+            .append_event(
+                None,
+                remote_execution_id,
+                2,
+                "p3.ssh.lease_renewed",
+                &json!({ "remoteExecutionId": remote_execution_id, "expiresAtMs": new_expires_at_ms }),
+                now,
+            )
+            .map_err(|e| store_msg_err(&e))?;
+        Ok((
+            json!({
+                "remoteExecutionId": remote_execution_id,
+                "renewed": true,
+                "expiresAtMs": new_expires_at_ms
+            }),
+            seq,
         ))
     }
 
@@ -238,108 +521,6 @@ impl OrchestrationStore {
             now,
         )
         .map_err(|e| store_msg_err(&e))
-    }
-
-    /// Start a leased remote SSH execution after host fingerprint & switch verification.
-    #[allow(clippy::too_many_arguments)]
-    pub fn start_ssh_execution_after_verify(
-        &mut self,
-        principal: &AuthenticatedPrincipal,
-        env_id: &str,
-        run_id: &str,
-        task_id: &str,
-        dispatch_id: &str,
-        lease_epoch: i64,
-        ttl_ms: Option<i64>,
-        now: i64,
-    ) -> Result<(SshExecutionRecord, u64), OrchestrationError> {
-        if !matches!(
-            principal.role,
-            PrincipalRole::Human | PrincipalRole::Coordinator
-        ) {
-            return Err(OrchestrationError::new(
-                ErrorCode::Unauthorized,
-                false,
-                "orch.error.roleDenied",
-            ));
-        }
-        if !self.load_p3_switches().ssh_env_enabled {
-            return Err(OrchestrationError::new(
-                ErrorCode::ScopeDenied,
-                false,
-                "orch.error.p3SshDisabled",
-            ));
-        }
-        // Refuse starting another execution if this task already has an unverifiable remote execution!
-        let blocked: bool = self
-            .conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM p3_ssh_executions WHERE task_id = ?1 AND liveness = 'unverifiable')",
-                [task_id],
-                |r| r.get(0),
-            )
-            .unwrap_or(false);
-        if blocked {
-            return Err(OrchestrationError::new(
-                ErrorCode::EffectUnknown,
-                false,
-                "orch.error.sshTaskUnverifiableBlocked",
-            ));
-        }
-        let ttl = ttl_ms
-            .unwrap_or(DEFAULT_SSH_LEASE_TTL_MS)
-            .clamp(5_000, MAX_SSH_LEASE_TTL_MS);
-        let expires_at_ms = now + ttl;
-        let remote_execution_id = format!("sshx-{}", uuid::Uuid::new_v4().simple());
-        self.conn
-            .execute(
-                "INSERT INTO p3_ssh_executions
-                 (remote_execution_id, env_id, run_id, task_id, dispatch_id, lease_epoch, state, liveness,
-                  exit_code, stop_proof_json, expires_at_ms, created_at_ms, updated_at_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'running', 'live', NULL, NULL, ?7, ?8, ?8)",
-                params![
-                    remote_execution_id,
-                    env_id,
-                    run_id,
-                    task_id,
-                    dispatch_id,
-                    lease_epoch,
-                    expires_at_ms,
-                    now
-                ],
-            )
-            .map_err(|e| store_err("insert ssh execution", e))?;
-        let seq = self
-            .append_event(
-                Some(run_id),
-                &remote_execution_id,
-                1,
-                "p3.ssh.execution_started",
-                &json!({
-                    "remoteExecutionId": remote_execution_id,
-                    "envId": env_id,
-                    "taskId": task_id,
-                    "dispatchId": dispatch_id,
-                    "leaseEpoch": lease_epoch,
-                    "expiresAtMs": expires_at_ms
-                }),
-                now,
-            )
-            .map_err(|e| store_msg_err(&e))?;
-        Ok((
-            SshExecutionRecord {
-                remote_execution_id,
-                env_id: env_id.into(),
-                run_id: run_id.into(),
-                task_id: task_id.into(),
-                dispatch_id: dispatch_id.into(),
-                lease_epoch,
-                state: "running".into(),
-                liveness: "live".into(),
-                expires_at_ms,
-            },
-            seq,
-        ))
     }
 
     /// Record SSH disconnect: mark remote execution `unverifiable` so Core blocks migration & auto-retry.

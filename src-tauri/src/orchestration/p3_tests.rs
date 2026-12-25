@@ -31,10 +31,25 @@ fn exec(
     )
 }
 
-#[test]
-fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_and_vault_lock() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_and_vault_lock()
+ {
+    use super::p3_ssh_transport::RusshRemoteTransport;
+    use super::r4_p0_worktree_ssh_tests::spawn_loopback_ssh_server;
+    use russh::keys::{Algorithm, PrivateKey};
+    use std::sync::Arc;
+
     let dir = tempfile::tempdir().unwrap();
+    let host_key_1 = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+    let host_key_2 = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+    let client_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+    let (port1, host_fp_1, _st1, srv1) =
+        spawn_loopback_ssh_server(host_key_1, "taomni-worker", &client_key).await;
+
     let svc = OrchestrationService::open_persistent(dir.path(), "gen-p3-ssh").unwrap();
+    svc.attach_ssh_transport(Arc::new(RusshRemoteTransport::with_default_key(
+        client_key.clone(),
+    )));
     let h = human();
 
     // 1. All 3 P3 switches default strictly to OFF!
@@ -53,10 +68,10 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         "ssh.env_register",
         json!({
             "envId": "ssh-prod-1",
-            "host": "10.0.0.10",
-            "port": 22,
+            "host": "127.0.0.1",
+            "port": port1,
             "restrictedAccount": "taomni-worker",
-            "hostFingerprint": "SHA256:abcdef0123456789abcdef",
+            "hostFingerprint": host_fp_1,
             "worktreeRoot": "/srv/taomni/worktrees"
         }),
     );
@@ -85,10 +100,10 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         "ssh.env_register",
         json!({
             "envId": "ssh-prod-1",
-            "host": "10.0.0.10",
-            "port": 22,
+            "host": "127.0.0.1",
+            "port": port1,
             "restrictedAccount": "root",
-            "hostFingerprint": "SHA256:abcdef0123456789abcdef",
+            "hostFingerprint": host_fp_1,
             "worktreeRoot": "/srv/taomni/worktrees"
         }),
     );
@@ -102,10 +117,10 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         "ssh.env_register",
         json!({
             "envId": "ssh-prod-1",
-            "host": "10.0.0.10",
-            "port": 22,
+            "host": "127.0.0.1",
+            "port": port1,
             "restrictedAccount": "taomni-worker",
-            "hostFingerprint": "SHA256:abcdef0123456789abcdef",
+            "hostFingerprint": host_fp_1,
             "worktreeRoot": "/srv/taomni/worktrees"
         }),
     );
@@ -145,7 +160,7 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
     svc.commit(|s| s.mark_dispatch_active(&claim.dispatch_id, now_ms()))
         .unwrap();
 
-    // Start remote SSH execution with matching fingerprint!
+    // Start remote SSH execution via real russh transport!
     let started = exec(
         &svc,
         &h,
@@ -153,11 +168,9 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         "ssh.exec_start",
         json!({
             "envId": "ssh-prod-1",
-            "presentedHostFingerprint": "SHA256:abcdef0123456789abcdef",
             "runId": run_id,
             "taskId": task_id,
-            "dispatchId": claim.dispatch_id,
-            "leaseEpoch": claim.epoch
+            "dispatchId": claim.dispatch_id
         }),
     );
     assert!(started.ok, "{started:?}");
@@ -177,7 +190,7 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
     assert!(disc.ok, "{disc:?}");
     assert_eq!(disc.result.unwrap()["liveness"], "unverifiable");
 
-    // Re-queueing or trying to start another remote execution on this task MUST BE BLOCKED!
+    // Attempting to start another remote execution on this task MUST BE BLOCKED!
     let blocked_start = exec(
         &svc,
         &h,
@@ -185,68 +198,83 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         "ssh.exec_start",
         json!({
             "envId": "ssh-prod-1",
-            "presentedHostFingerprint": "SHA256:abcdef0123456789abcdef",
             "runId": run_id,
             "taskId": task_id,
-            "dispatchId": "disp-retry-2",
-            "leaseEpoch": 2
+            "dispatchId": claim.dispatch_id
         }),
     );
     assert!(!blocked_start.ok);
     assert_eq!(blocked_start.error.unwrap().code, ErrorCode::EffectUnknown);
 
-    // Reconcile with `verifiedStopped: false` keeps task blocked (`unverifiable`)!
+    // Status probe (without stop) reports remote still running -> remains `unverifiable`!
     let rec_still_live = exec(
         &svc,
         &h,
         "ssh-rec-1",
         "ssh.exec_reconcile",
-        json!({
-            "remoteExecutionId": remote_exec_id,
-            "stopProof": {
-                "verifiedStopped": false,
-                "exitCode": null,
-                "checkedAtMs": now_ms(),
-                "hostFingerprint": "SHA256:abcdef0123456789abcdef"
-            }
-        }),
+        json!({ "remoteExecutionId": remote_exec_id, "requestStop": false }),
     );
     assert!(rec_still_live.ok, "{rec_still_live:?}");
     assert_eq!(rec_still_live.result.unwrap()["liveness"], "unverifiable");
 
-    // Reconcile with `verifiedStopped: true` records stop proof & unblocks task!
+    // Trusted stop request over real SSH stops remote process & unblocks task!
     let rec_stopped = exec(
         &svc,
         &h,
         "ssh-rec-2",
         "ssh.exec_reconcile",
-        json!({
-            "remoteExecutionId": remote_exec_id,
-            "stopProof": {
-                "verifiedStopped": true,
-                "exitCode": 143,
-                "checkedAtMs": now_ms(),
-                "hostFingerprint": "SHA256:abcdef0123456789abcdef",
-                "evidence": "kill -TERM confirmed exit"
-            }
-        }),
+        json!({ "remoteExecutionId": remote_exec_id, "requestStop": true }),
     );
     assert!(rec_stopped.ok, "{rec_stopped:?}");
     assert_eq!(rec_stopped.result.unwrap()["liveness"], "exited_reclaimed");
 
-    // Host fingerprint mismatch MUST immediately commit `frozen = 1` & reject subsequent calls!
+    // Host fingerprint mismatch on real SSH server MUST immediately commit `frozen = 1` & reject subsequent calls!
+    let (port2, host_fp_2, _st2, srv2) =
+        spawn_loopback_ssh_server(host_key_2, "taomni-worker", &client_key).await;
+    assert!(
+        exec(
+            &svc,
+            &h,
+            "ssh-reg-mitm",
+            "ssh.env_register",
+            json!({
+                "envId": "ssh-mitm-env",
+                "host": "127.0.0.1",
+                "port": port2,
+                "restrictedAccount": "taomni-worker",
+                "hostFingerprint": host_fp_1,
+                "worktreeRoot": "/srv/taomni/worktrees"
+            }),
+        )
+        .ok
+    );
+    // Create a fresh active task/dispatch for MITM & Vault-lock tests
+    let task2 = exec(
+        &svc,
+        &h,
+        "t-2",
+        "task.create",
+        json!({ "runId": run_id, "title": "Remote worker 2", "agentId": "Claude Code" }),
+    )
+    .result
+    .unwrap()["taskId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let claim2 = svc.commit(|s| s.claim_next(now_ms())).unwrap().unwrap();
+    svc.commit(|s| s.mark_dispatch_active(&claim2.dispatch_id, now_ms()))
+        .unwrap();
+
     let fp_mismatch = exec(
         &svc,
         &h,
         "ssh-fp-bad",
         "ssh.exec_start",
         json!({
-            "envId": "ssh-prod-1",
-            "presentedHostFingerprint": "SHA256:MITM_CHANGED_KEY_999999",
+            "envId": "ssh-mitm-env",
             "runId": run_id,
-            "taskId": task_id,
-            "dispatchId": "disp-mitm",
-            "leaseEpoch": 3
+            "taskId": task2,
+            "dispatchId": claim2.dispatch_id
         }),
     );
     assert!(!fp_mismatch.ok);
@@ -254,19 +282,16 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         fp_mismatch.error.unwrap().message_key,
         "orch.error.sshHostFingerprintChanged"
     );
-    // Even presenting the original fingerprint now fails because the environment is permanently frozen!
     let after_freeze = exec(
         &svc,
         &h,
         "ssh-after-freeze",
         "ssh.exec_start",
         json!({
-            "envId": "ssh-prod-1",
-            "presentedHostFingerprint": "SHA256:abcdef0123456789abcdef",
+            "envId": "ssh-mitm-env",
             "runId": run_id,
-            "taskId": task_id,
-            "dispatchId": "disp-after-freeze",
-            "leaseEpoch": 4
+            "taskId": task2,
+            "dispatchId": claim2.dispatch_id
         }),
     );
     assert!(!after_freeze.ok);
@@ -275,7 +300,7 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         "orch.error.sshEnvironmentFrozen"
     );
 
-    // Re-pin environment, start a live execution, then lock Vault -> execution MUST freeze as unverifiable!
+    // Re-pin environment with server 2's real fingerprint, start live execution, then lock Vault -> unverifiable!
     assert!(
         exec(
             &svc,
@@ -283,11 +308,11 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
             "ssh-repin",
             "ssh.env_register",
             json!({
-                "envId": "ssh-prod-1",
-                "host": "10.0.0.10",
-                "port": 22,
+                "envId": "ssh-mitm-env",
+                "host": "127.0.0.1",
+                "port": port2,
                 "restrictedAccount": "taomni-worker",
-                "hostFingerprint": "SHA256:newpinnedfingerprint1234",
+                "hostFingerprint": host_fp_2,
                 "worktreeRoot": "/srv/taomni/worktrees"
             }),
         )
@@ -299,12 +324,10 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         "ssh-live-2",
         "ssh.exec_start",
         json!({
-            "envId": "ssh-prod-1",
-            "presentedHostFingerprint": "SHA256:newpinnedfingerprint1234",
+            "envId": "ssh-mitm-env",
             "runId": run_id,
-            "taskId": task_id,
-            "dispatchId": "disp-vault-test",
-            "leaseEpoch": 5
+            "taskId": task2,
+            "dispatchId": claim2.dispatch_id
         }),
     );
     assert!(live2.ok, "{live2:?}");
@@ -325,6 +348,8 @@ fn task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_a
         })
         .unwrap();
     assert_eq!(liveness, "unverifiable");
+    srv1.abort();
+    srv2.abort();
 }
 
 #[test]

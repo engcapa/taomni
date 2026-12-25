@@ -166,6 +166,36 @@ impl OrchestrationStore {
         ))
     }
 
+    pub fn list_im_policies(&self) -> Result<Value, OrchestrationError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, platform, allowed_channels_json, allowed_senders_json, approval_senders_json,
+                        allowed_templates_json, forward_body_and_attachments, enabled, updated_at_ms, template_repos_json
+                 FROM p3_im_policies ORDER BY updated_at_ms DESC",
+            )
+            .map_err(|e| store_err("list p3 im policies", e))?;
+        let rows: Vec<Value> = stmt
+            .query_map([], |r| {
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?,
+                    "platform": r.get::<_, String>(1)?,
+                    "allowedChannels": serde_json::from_str::<Value>(&r.get::<_, String>(2)?).unwrap_or(json!([])),
+                    "allowedSenders": serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or(json!([])),
+                    "approvalSenders": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or(json!([])),
+                    "allowedTemplates": serde_json::from_str::<Value>(&r.get::<_, String>(5)?).unwrap_or(json!([])),
+                    "forwardBodyAndAttachments": r.get::<_, i64>(6)? != 0,
+                    "enabled": r.get::<_, i64>(7)? != 0,
+                    "updatedAtMs": r.get::<_, i64>(8)?,
+                    "templateRepos": serde_json::from_str::<Value>(&r.get::<_, String>(9)?).unwrap_or(json!({}))
+                }))
+            })
+            .map_err(|e| store_err("map p3 im policies", e))?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(json!({ "policies": rows }))
+    }
+
     fn load_im_policy_for_platform(
         &self,
         platform: &str,
