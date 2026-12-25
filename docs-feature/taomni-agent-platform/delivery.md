@@ -2,14 +2,84 @@
 
 > v1.2 · [架构方案](../taomni-agent-platform-design.md) · [实现详细设计](../taomni-agent-platform-detailed-design.md) · [Orca / T3 Code 源码对照](upstream.md) · [离线原型](prototype.html)
 >
-> 当前为设计交接。所有 TASK、AC、V 和拟新增用例初始为**未实现、待执行、无产品回执**。序号用于关联工作包，执行顺序由依赖决定。本文不修改产品、用例目录或发布工作流。
+> **2026-12-25 · 已推送基线 [aa0f33eb6](https://github.com/engcapa/taomni/commit/aa0f33eb656291870e03faee9660c0caff7df30c)**。本页 §0 维护任务状态，§1–3 保留设计验收标准。参见[修复后复核与本机证据](../../docs-issue/taomni-agent-platform-review-20261225.md#verified-baseline)和[下一位 Agent 提示词](#handoff)。
+
+<a id="progress"></a>
+## 0. 进度与下一步
+
+**先做 TASK-01 的无窗口启动和退出，再接 TASK-02 的真实 Claude Code 双回合。** Spike 部分验证，P0 未通过整体验收。外部 Agent 目前只能保存计划。Linux 内置检查只读 Git，桌面评审对象为 `plan.json`。没有真实模型出码、修订回传或账单采集的证据。P1、P2 有部分独立组件，均未完成集成。
+
+以下四项作为回归基线保留。勾选只表示所列行为在标注范围内通过。
+
+- [x] Rust 编排 45/45，含调度、早答、恢复、契约、预算重复回执和真实 CLI 子进程。CLI 单测另计 4/4。Linux 测试由宿主签发租约。
+- [x] 前端 60/60。Linux 浏览器 24/24，含模拟审批、问答、移交、核对、断点布局、英中双主题和字号端点。数据来自浏览器桩。
+- [x] Linux 原生调试构建 8/8。真实 IPC、设置和重启、计划评审、固定 Git 基线及三个独立检出。编排库 v1 → v2 另做一次临时库验证。
+- [x] 已注册 `TC-AGENT-001` 至 `029`，沿用 `F-WS-6` 和 `TC-WS-011`。两种模式有重叠。基线的类型、改动文件格式、重构检查及 QA 目录审计通过。全仓格式检查仍有 55 个范围外文件。
+
+下方未勾选项均有剩余工作。**部分**表示已有局部代码或测试，**待接入**表示缺产品路径，**待取证**表示缺相应环境的验收记录。依赖见 [§2](#packages)，每项按工作包关联的 [§3 AC/V](#test-cases) 核对。局部实现可以并行，缺少证据的能力保持关闭。每次迭代回填提交、平台、用例、结果、证据位置及未验证项，按子项验收后再勾选。
+
+代码入口以 [启动](../../src-tauri/src/runtime/bootstrap.rs) → [CoreState](../../src-tauri/src/state/core.rs) → [OrchestrationClient](../../src-tauri/src/orchestration/service.rs) → [监听器](../../src-tauri/src/orchestration/listener.rs) 为起点，先检查 [ApplicationRuntime](../../src-tauri/src/runtime/mod.rs) 的启动与退出所有权。测试从 [bootstrap 测试](../../src-tauri/src/runtime/bootstrap/tests.rs) 和 [独立 CLI 场景](../../src-tauri/src/orchestration/cli_test.rs) 扩展。
+
+### 0.1 Spike 与 P0a
+
+- [ ] **TASK-01 · 部分 · D1–2**。先补生命周期失败测试。`runtime/bootstrap.rs` 要求构造阶段不启动后台工作，但 `state/core.rs` 构造的 `OrchestrationClient::new` 已在 Linux 启动 listener。把监听与发现记录发布移到运行时启动，覆盖未启动即销毁、重复启动、失败回滚、第二 writer、无 DISPLAY 建 Run 和查事件、关闭后无残留。保留现有 headless 与个人聊天行为。
+- [ ] **TASK-02 · 待接入 · D3–4**。从 `agent/cc_bridge/` 提取不依赖窗口的单写入路径。固定版本实测 A 提问、早答或晚答、真实 idle、B 先运行、A 同会话仅收一次答复。权限请求继续占槽，原请求一次允许、一次拒绝，核对文件效果。无账号时推进可重复的协议测试并单列实测缺口。
+- [ ] **TASK-03 · 部分 · D5–7**。在真实子进程对效果意图、已派发、回执提交和待审状态分别强退，核对旧授权、重复请求和孤儿目录。补 Linux/Windows Release 身份负例和固定版本协议差异，按 §1 分平台、分驱动裁决。
+- [ ] **TASK-04 · 部分**。复用 SQLite、writer、Schema 导出和现有 IPC。补 profile 代次、只读客户端、提交后增量订阅与按序补齐、断档重取快照。由契约生成或校验 TS、CLI、技能示例，覆盖真实参数和拒绝响应。
+- [ ] **TASK-05 · 部分**。将现有调度与邮箱接到持续运行的调度者。用真实 lead 委派替代固定三步模板的执行职责，验证群组、深度、子权限、进度、依赖、取消级联、熔断、迟到回执及重启公平性。对照 O1–O4、T1–T2。
+- [ ] **TASK-06 · 部分**。从受管进程安全下发并撤销最小租约。覆盖多 profile、实例、跨主体和错误 audience，补 macOS UDS、Windows 管道 ACL、CLI 参数及文件范围校验。不得从 argv、环境或日志暴露凭据。
+- [ ] **TASK-07a–c · 部分**。贯通范围求交、Supervised 和 `person_only`、窗口归属、Vault 锁定撤销与执行前复验。受控文件和命令按主方案 §5.1 逐步验收，覆盖取消、输出投影、游标和三端实际隔离。未证实隔离时禁高敏访问。
+- [ ] **TASK-08 · 部分**。保留内置只读检查。为真实 attempt 分配独立工作树，验证仓库配置、setup 审核、忽略文件、缓存及并发。处理进程树停止、失联围栏、效果核对和安全清理。没有退出证据不得复用目录或归还占用。
+- [ ] **TASK-09a · 待接入**。把 D3–4 的 Claude Code 路径接入调度、工具授权、邮箱、取消和恢复。分别验证驻留和 resume，丢历史时显式停止，保留旧 chat 入口。
+- [ ] **TASK-11 · 部分**。接通旧线程只读导入、损坏隔离和备份协调。重复升级不重复导入，还原更换代次并撤销旧授权，保留历史访问和回退路径。
+- [ ] **TASK-14a · 部分**。从定点计价扩展到 Rust 规范账本、授权目录扫描、轮转游标、实时与历史去重、缓存和推理口径、价表版本与代理失败。用 T6–T8 核对同请求只计一次。
+
+### 0.2 P0b
+
+- [ ] **TASK-09b、TASK-10 · 部分**。在帧分类和协商函数之上接通 Codex app-server 双向 RPC 与至少一个明确版本的 ACP v1。分别验证两回合、原请求 ID、拒写、取消、恢复失败。ACP v2 单列，不能用 v1 的 idle 判定。
+- [ ] **TASK-12 · 部分**。保留 DEC-05 和五个入口，接真实事件、权限上限、排队及执行回执。验证分离、并回、旧预览、失联重连、系统 IME、键盘和焦点。保留 1280×800 右栏，≤1150 收起，≤700 单页且不丢草稿。
+- [ ] **TASK-13 · 部分**。从计划批注扩展到真正的代码 Diff。绑定双侧 blob、路径、范围和快照，批次幂等、送达与已读分开。实测两轮修订、重命名、重复行和锚点失效，已结算目标走后续任务。
+- [ ] **TASK-14b · 部分**。接入 CC/Codex 的实际用量，支持区间、时区、来源、已知部分、缺价、过期和迟到修正。对账到请求，防止按消息与会话重复累加。
+- [ ] **TASK-15 · 待接入**。独立 CLI 随三端应用交付。验证安装、绝对路径、可选 shim、升级、回滚、签名及卸载不误删用户 PATH。
+- [ ] **P0 集成 · TASK-25、TASK-26**。从真实入口由 lead 拆三任务，跑通提问、批准、拒绝、两轮代码修订、断线恢复和用量对账。覆盖 AC-01–10 及 AC-17 的本期部分，按 §0.5 记录缺口。
+
+### 0.3 P1
+
+- [ ] **TASK-16 · 部分**。将 `domain_gates.rs` 的资格判断绑定到真实独占会话。先 PG、MySQL、Redis，再逐项验证 PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase。按详细设计 §6.4 记录版本、连接器、主体、取消、重连及拒写前后证据。无证明时只开放已验证固定操作。
+- [ ] **TASK-17a–c · 待接入**。分批接通固定会话 SSH exec、终端与文件/SFTP，工作区、Git、LSP 及通过 16 的数据操作，脱敏搜索、限频通知和确认后的剪贴板写。全部走后端执行器，验证切 tab、撤权、输出限量和取消。
+- [ ] **TASK-18 · 部分**。把移交准备函数接入独立会话。冻结字段、接收者与版本，本人确认后单次投递。测试撤销、摘要夹带指令、目标变更和 pending 重连。禁止高敏原文流到写任务。
+- [ ] **TASK-19a、TASK-19b · 待接入**。设备配对后分开授予监督、回答、审批和操作。接建工作区、克隆、提交、Hand over 和离线草稿。设备撤销立即停订，重连不补交批准。
+- [ ] **TASK-20a · 部分**。核验 42 项 Tier 1/2 支持表和版本，接 PTY 降级、原生子任务只读投影。未知来源不自动授权，子任务不重复调度或计费。
+- [ ] **TASK-20b · 部分**。实现独立索引检查点、部分状态、保留配额及新树恢复。三模型分树、分预算竞速，人工选取结果，保留未选脏树。
+- [ ] **TASK-20c · 部分**。在 18 后补 portable handoff 的输入预算、省略范围、目标绑定、原生注入与内联投递对账。
+- [ ] **TASK-20d · 待接入**。在 17 后先做 GitHub 手动 PR/CI。提交、推送、建 PR 各有独立审批与回执，head 变化失效旧方案。响应丢失先查远端，禁止自动合并。
+- [ ] **P1 集成 · TASK-25、TASK-26**。验证受限诊断 → 本人核准字段 → 独立代码任务 → 测试 → GitHub PR 预览，以及手机接续和撤销。按 AC-03、06、07、11–13、18、19 分项留证。
+
+### 0.4 P2
+
+- [ ] **TASK-21a · 部分 · AC-02、10、14**。将内存预留迁至持久账本，按账号、来源、环境、Run 和 resetAt 核算限额。派发与恢复前按 dispatch + turn 原子预留，80% 只提醒一次，超限或严格预算无上界时暂停，保留取消和核对。并发、重启、重复结算和未知结果均不得重复扣费或释放。
+- [ ] **TASK-21b 定时与 webhook · 部分 · AC-14**。在 21a 后接后台调度。持久化时区、夏令时、漏跑、重叠、签名验证、载荷上限和防重放。重复投递、乱序或重启仅建一个 Run。Vault 锁定、凭据失效、无预算须有可恢复的阻塞原因。
+- [ ] **TASK-21b PR babysit · 部分 · AC-14**。依赖 20d、21a。按详细设计 §10.1 和 T10–T11，30 秒查待定 checks，2 分钟全扫。游标与唯一唤醒同事务，无变化不唤醒。修正 `automation.rs` 按任意迭代累计的问题，连续 10 次仅评论暂停，有进展重置，连续读取失败 8 次停止，成功清零。验证限流、人工恢复、合并或关闭终止。
+- [ ] **TASK-21c · 待接入 · AC-02、06**。为内部 MCP 接入 `delegate_task`，复用 P0 父子任务、权限衰减、深度、预算和取消语义。外部 MCP 留 P3。
+- [ ] **TASK-23 · 部分 · AC-15、17**。在首个插件动作前接通 Core 签名版本与命令白名单、权限下限、禁用撤权和升级清理。覆盖纯前端模块、旧 Core、新旧目录与离线包。首版保持共享 manifest 兼容。
+- [ ] **TASK-22a · 待接入**。按主方案 §5.2 逐动作补齐对象存储、文档/归档、DAP、受限隧道与回环服务、备份状态与审批触发、本地模型和下载。核对预览、撤销、TTL、代理选择、断点续传、校验和取消停网。
+- [ ] **TASK-22b · 待接入**。邮件、日历、联系人使用独立个人数据授权。邮件先存草稿，再本人核对收件人、正文和附件，发送结果未知禁止重发。
+- [ ] **TASK-22c · 待接入**。浏览器使用独立空 profile 与域名白名单，逐项验证导航、DOM、输入及截图。禁止复用用户 Cookie，越域跳转或隔离不足时拒绝。
+- [ ] **TASK-22d · 待接入**。截图限本人指定范围，OCR/语音优先本地，MFA 代理绑定目标与认证轮次。验证锁定、撤销、过期和重放，禁止返回凭据或验证码。
+- [ ] **P2 集成 · TASK-25、TASK-26**。按 AC-06、12、14、15、17、19 核对每个域及所有前期未结项。对主方案 §5.2 全目录逐行列出已验收、明确禁用或缺证据的动作，漏项回对应工作包。未完成能力不能用禁用状态代替验收。
+
+### 0.5 各阶段收尾
+
+- **TASK-25 · 部分**。按 §3.1–3.2 为改动同步补正向、拒绝、取消、并发、恢复及跨窗口测试。对照原型保留交互断言。对照固定版 Orca/T3 源码和测试向量记录差异。补同仓库 1/3/5 worker 的性能基线与退出清理证据。
+- **TASK-26 · 待取证**。每期按实际变更核对兼容、迁移、回退和旧路径退场，保留原聊天与历史数据。区分本地验证和托管验收，缺平台、凭据、签名或受信 runner 时标明缺口并推进独立工作。适用的 G1–G11 逐项留证。
+- **完成口径**。P0–P2 范围内 TASK-01–23、25、26 的子项均已实现且对应 AC/V 验收通过才可标为完成。未跑、失败或缺少必需证据的项保持未勾选。TASK-24、AC-16 及其他 AC 中的 P3 部分排除。P1 固定 SSH 会话工具与 P2 本机自动化均不包含 SSH 远端环境、Bots/IM 或外部 MCP。
 
 <a id="spike"></a>
 ## 1. 七个工作日的实验
 
 **Conditional Go**。只验证决定后续是否值得投入的几条路径。按一名熟悉 Rust 运行时的工程师，配合可用的 CI 与 QA 支持估算。D1 先登记缺口。需要固定 CC 版本、授权测试账号、一次性仓库、独立 QA profile 和能执行真实子进程的 GitHub runner。没有对应条件时记录 blocked，继续独立实验，七天到期按证据裁决。CI 排队、账号接入和新增 runner 能力可能延长日历时间。
 
-下列 `spike_*`、`orchestration_spike` 和 `TC-ORCH-*` 均为**拟新增验收入口**。不要在当前文档分支直接照跑。D1/D7 的 Rust 单元使用内存和模拟时钟。D2–D6 的跨进程步骤通过拟新增的 hosted native 用例和受信作业运行。示例命令的工作目录为仓库根。
+D1 与 D7 的 Rust 过滤器已有匹配项，见 [spike.rs](../../src-tauri/src/orchestration/spike.rs)。D7 的 `spike_protocol_vectors_legacy_migration_and_backup_roundtrip` 实测范围是迁移与备份，仍需补协议序列和真实版本证据。下列 `TC-ORCH-*` 均为**计划 ID**，未注册，不可直接派发。D2–D6 的跨进程步骤通过拟新增的 hosted native 用例和受信作业运行。示例命令的工作目录为仓库根。
 
 | 日 / 工作包 | 当天最小交付与验收命令 | 必须看见的证据，失败后的范围 |
 |---|---|---|
@@ -37,20 +107,21 @@ native_case() {
 | 部分缺证据 | 模型、契约、UI fixture、失败复现及独立平台验证 | 对应 provider/平台/恢复策略不准入。补齐同 SHA 真机证据再开放 |
 | 发现双写、撤权失效、重复执行或身份混淆 | 最小复现、修正设计及重复实验 | 暂停依赖该边界的执行路径，不能通过加大并发或自动重试规避 |
 
+<a id="packages"></a>
 ## 2. 工作包
 
-路径约定 `core/` 指 `src-tauri/src/`，`orch/` 指其下拟新增 `orchestration/`。UI 为 `src/`，移动为 `mobile-web/`。下表括号内两位数字表示前置 TASK。S 为约 1–3 人日，M 为 4–7，L 为 8–15，XL 是须按所列子项独立估算的多个包。仅供排序，Spike 后按平台和 provider 实测修订。各包连同失败、恢复测试和必要的契约变更一起交付。不得把测试推到最后一个包。
+路径约定 `core/` 指 `src-tauri/src/`，`orch/` 指其下 [orchestration/](../../src-tauri/src/orchestration/)。下表列目标职责，目录名以仓库为准。UI 为 `src/`，移动为 `mobile-web/`。下表括号内两位数字表示前置 TASK。S 为约 1–3 人日，M 为 4–7，L 为 8–15，XL 是须按所列子项独立估算的多个包。仅供排序，Spike 后按平台和 provider 实测修订。各包连同失败、恢复测试和必要的契约变更一起交付。不得把测试推到最后一个包。
 
 ### 2.1 关键路径与 P0
 
 | 工作包 / 负责人 | 依赖 / 量级 | 交付、边界及完成标志 | 验收 |
 |---|---|---|---|
-| TASK-01 实验模型 · Core | 无 / D1–2 | `orch/spike/`、`runtime/bootstrap` 测试接缝。无窗口、单写、事件和停止最小闭环 | AC-01、02 |
+| TASK-01 实验模型 · Core | 无 / D1–2 | `orch/spike.rs`、`runtime/bootstrap.rs` 测试接缝。无窗口、单写、事件和停止最小闭环 | AC-01、02 |
 | TASK-02 真实回合 · Provider | 01 / D3–4 | `agent/cc_bridge/` 中提取一次受控试验路径，保存脱敏协议序列，验证一槽轮换 | AC-02、03、07 |
 | TASK-03 故障与通信 · 平台 | 01、02 / D5–7 | 一次性效果目标、CLI probe、平台拒绝日志、裁决报告。移除实验专用绕行或限制在测试构建 | AC-04、05 |
 | TASK-04 运行时与契约 · Core | 03 / L | `runtime/`、`state/core.rs`、`orch/{service,contract,store}/`。引导、writer、事务与 schema 导出，同步 TS、CLI、技能和漂移检查。只读客户端无调度权 | AC-01、04 |
 | TASK-05 编排 · Core | 04 / L | `orch/{scheduler,mailbox,questions,gates}/`。DAG、组播、父子深度、启动熔断、attempt 结算和接续队列。按 O1–O4、T1–T2 验证 | AC-02、05 |
-| TASK-06 身份与 CLI · 平台 | 04 / L | 拟新增 `src-tauri/crates/taomni-cli/` 与 `orch/ipc/`。实现发现、配对、代理租约、角色、请求证明、错误和 JSON 帮助。三端负例同测 | AC-04 |
+| TASK-06 身份与 CLI · 平台 | 04 / L | `src-tauri/crates/taomni-cli/`、`orch/ipc.rs` 与 `orch/listener.rs`。实现发现、配对、代理租约、角色、请求证明、错误和 JSON 帮助。三端负例同测 | AC-04 |
 | TASK-07 权限底座 · 安全 | 04 / XL | 7a 主体和范围求交，7b 审批、owner、Vault epoch，7c 文件和命令受控执行及各平台能力探测。落点 `orch/{policy,approval,executor}/`。缺一项关闭相应能力 | AC-06、07 |
 | TASK-08 工作树与效果 · Git / Core | 04、05、07 / L | `git/linked_worktrees.rs`、`orch/{worktrees,effects,recovery}/`。隔离目录、setup 审核、工作日志、取消、失联资源与对账，不能误清理用户树 | AC-05、09 |
 | TASK-09 主力适配 · Provider | 05–08 / XL | 9a P0a CC 单 writer、result、权限和 resume。9b P0b Codex thread、三路读取与原请求决议。拆 `agent/{cc_bridge,codex_bridge}/` 和 `chat/stream/` 包装。保留原聊天 | AC-02、03、07 |
@@ -61,7 +132,7 @@ native_case() {
 | TASK-14 Usage · 计量 | 04 后建账，09、12 后全量对接 / L | 14a P0a `core/usage/` 解析、游标、对账、价表与代理。14b P0b 双 provider UI、未计量与迟到修正。T6–T8 | AC-10 |
 | TASK-15 CLI 随包 · 发行 | 06、11 / L | `tauri.conf.json`、NSIS、`scripts/`、发布 workflow。三端安装、shim、升级、回滚、签名验证和卸载 | AC-04、17 |
 
-P0a 最小集为 04–08、09a、11、14a。P0b 补 09b、10、12–15 和 25 的 P0 验收。D1 即可准备 CI fixture。组装演示必须经真实入口建立三个独立 Task，出现一次普通询问、一次拒绝和一次允许，完成两轮修订与用量对账。任一高危能力未证实则在 UI 标注缺项并禁用。
+P0a 最小集为 04–08、09a、11、14a。P0b 补 09b、10、12、13、14b、15。每期同步推进 25、26。D1 即可准备 CI fixture。组装演示必须经真实入口建立三个独立 Task，出现一次普通询问、一次拒绝和一次允许，完成两轮修订与用量对账。任一高危能力未证实则在 UI 标注缺项并禁用。
 
 ### 2.2 P1–P3 与共用工作
 
@@ -84,29 +155,29 @@ P0a 最小集为 04–08、09a、11、14a。P0b 补 09b、10、12–15 和 25 �
 <a id="test-cases"></a>
 ## 3. 验收条件、层级与观测
 
-章节号指[实现详细设计](../taomni-agent-platform-detailed-design.md)。B 为 GitHub browser，N 为 GitHub native，默认 Windows、macOS、Linux 分开取证。U 为本地单元或契约。N 观察真实进程、IPC、磁盘、网络和系统输入，涉及真实 provider、数据库或签名时需受信作业。以下 `TC-ORCH-*` 为**计划 ID**，落地时为每条工作流建立 `cases/TC-<id>-<slug>.testcase.yaml`，拆分用例同步登记独立 ID。每一行状态均为待实现和待执行。
+章节号指[实现详细设计](../taomni-agent-platform-detailed-design.md)。B 为 GitHub browser，N 为 GitHub native，默认 Windows、macOS、Linux 分开取证。U 为本地单元或契约。N 观察真实进程、IPC、磁盘、网络和系统输入，涉及真实 provider、数据库或签名时需受信作业。以下 `TC-ORCH-*` 为**计划 ID**，落地时为每条工作流建立 `cases/TC-<id>-<slug>.testcase.yaml`，拆分用例同步登记独立 ID。[§0](#progress) 跟踪实际剩余工作。下表最后一列标注本机覆盖范围，三位数字指 `TC-AGENT-*` 的后缀。当前无整项 AC 的完整交付回执。
 
-| AC / 详细设计 | 前置、动作 → 必须观察到的结果 | 验证 / 拟建 case / 最小证据 | 工作包 |
-|---|---|---|---|
-| AC-01 §2、11 | 无显示启动、第二 writer、主窗关闭、备份恢复 → 一个调度者，视图关闭不停止，退出静默，旧代次拒绝 | V-01 U/N TC-ORCH-001，lease、子进程和事件水位 | TASK-01、04、11 |
-| AC-02 §4 | 一槽、三任务、父子询问、Gate 冲突与取消 → 早答不插队，依赖一次解锁，三次启动失败后熔断，取消不再唤醒 | V-02 U/N TC-ORCH-001，确定性事件时间线及峰值 | TASK-01、02、05、09、21 |
-| AC-03 §5 | 固定 CC、Codex、ACP v1 分别执行两回合、拒绝原生写、恢复失败 → 原请求应答，缺能力明示，旧事件无效，丢历史不静默换会话 | V-03 U/N TC-ORCH-005，版本、脱敏协议帧、目标文件前后。v2 独立能力报告 | TASK-02、09、10、20 |
-| AC-04 §3 | 两 profile、两个 OS 主体、旧租约、伪角色和错误 audience → 读写被拒，无秘密进环境或日志。有效请求 stdout、退出码可解析 | V-04 U/N TC-ORCH-003，ACL、对端和重定向记录 | TASK-03、04、06、15、24 |
-| AC-05 §4 | 重复 done、遗失 ack、外发后崩溃、断流、abandon → 原回执可查，序号补齐，无重复副作用，孤儿及目录保持隔离 | V-05 U/N TC-ORCH-004，WAL 恢复后实体、目标计数、进程证据 | TASK-03、05、08 |
-| AC-06 §5、6 | 子权限扩大、未认证隔离、Vault 锁定、一次认证重用、cursor 换主体 → 拒绝且无敏感正文，headless 显示阻塞 | V-06 U/N TC-ORCH-006，合成标记在模型、日志和摘要的检查结果与拒绝码 | TASK-07、17、18、22 |
-| AC-07 §6、9 | 预览后目标变化、两个决策端冲突、并回、超时 → 一个可操作桌面 owner，一次合法消费，过期无写，person_only 拒普通渠道 | V-07 U/B/N TC-ORCH-002，窗口截图、决议和效果计数 | TASK-02、07、09、12、19 |
-| AC-08 §9 | 五入口、筛选、切任务与断线 → 同一 Run，1280×800 有右栏，1150 收起，800×600 可打开详情，移动返回保留草稿和选择 | V-08 U/B/N TC-ORCH-009，双语、主题、两端字号、键盘与窗口证据 | TASK-12 |
-| AC-09 §7、9 | 两根目录并发、setup 变化、双侧多行批注、修订与重命名 → 未授权不执行，批次不重发，重复行不错误重锚 | V-09 U/B/N TC-ORCH-007，工作树、原 index、双版本截图 | TASK-08、13 |
-| AC-10 §8 | CC/Codex 多源、半行轮转、fork、夏令时、过期价表 → 同一笔不重计，推理不加两次，未知和真实 0 分开 | V-10 U/B/N TC-ORCH-010，T6–T8 向量、游标、重算差量 | TASK-14 |
-| AC-11 §6.4 | 每个引擎/连接器在一次性库中用受限账号读取、取消、重连、越权写 → 目标未变，连接释放，证据不足时自由查询关闭 | V-11 U/N TC-ORCH-008，身份、版本、服务端限制与写前后快照 | TASK-16、17 |
-| AC-12 §6.3、7 | 生产受限读 → 核对字段 → 独立代码工作树 → GitHub 预览。变更收件人、撤销或夹带原文 → 拒绝，授权仅达指定目标 | V-12 U/B/N TC-ORCH-011，真实出站接收清单、独立历史和效果 | TASK-18、20、22 |
-| AC-13 §10.2 | 受信设备配对、建工作区、提交、接续、撤销与重连 → 草稿可复核，无离线批准，撤销后旧端不再获取事件 | V-13 B/N TC-ORCH-012，手机与桌面回执、仓库 head、设备状态 | TASK-19 |
-| AC-14 §8、10 | 同时抢预算、重复 webhook、夏令时、PR 连续评论和读取失败 → 无重复触发，80% 提醒，超限停新任务，10/8 阈值可重现 | V-14 U/N TC-ORCH-013，可控时钟、服务端事件与预留流水 | TASK-21 |
-| AC-15 §10、11 | 新旧 Core × 清单/目录/离线包、模块禁用及升级 → 旧目录可用，签名与权限下限生效，前端模块无 host 调用 | V-15 U/N TC-ORCH-014，签名包、目录序列、拒绝日志 | TASK-23、26 |
-| AC-16 §10 | 远端断线、来源不明 IM、外部 MCP 过期 → 状态待核实，不能接管内部操作、批准本人动作或跨资源 | V-16 U/N TC-ORCH-015，远端状态与通道审计 | TASK-24 |
-| AC-17 §11 | 旧数据升级两次、还原、降版、卸载 → 无重复历史、无活动授权恢复、CLI 版本配对、外部 PATH 项保留 | V-17 U/N TC-ORCH-016，安装清单、迁移样本及回滚记录 | TASK-11、15、23、26 |
-| AC-18 §5、7、10 | 42 项逐一声明支持级别，PTY 分帧、原生子任务、三模型竞速、断点移交、部分 checkpoint、手动 PR → 无重复调度，未知状态明示，未选树不误删 | V-18 U/B/N TC-ORCH-017，按子项拆用例，兼容表、Git 对照和 PR 证据 | TASK-20 |
-| AC-19 §6.5、10 | 域操作切 tab、取消、代理故障、下载重启、插件停用 → 不串目标、不回退直连、取消停 I/O，续传失败明确重启，禁用动作无法发现或执行 | V-19 U/B/N TC-ORCH-018，逐域拆用例，目标记录、网络轨迹与残留清单 | TASK-17、22 |
+| AC / 详细设计 | 前置、动作 → 必须观察到的结果 | 验证 / 拟建 case / 最小证据 | 工作包 | 当前证据或缺口 |
+|---|---|---|---|---|
+| AC-01 §2、11 | 无显示启动、第二 writer、主窗关闭、备份恢复 → 一个调度者，视图关闭不停止，退出静默，旧代次拒绝 | V-01 U/N TC-ORCH-001，lease、子进程和事件水位 | TASK-01、04、11 | writer 单测、013 重启，未验无窗口生命周期 |
+| AC-02 §4 | 一槽、三任务、父子询问、Gate 冲突与取消 → 早答不插队，依赖一次解锁，三次启动失败后熔断，取消不再唤醒 | V-02 U/N TC-ORCH-001，确定性事件时间线及峰值 | TASK-01、02、05、09、21 | 单槽与 Gate 单测，缺真实 A/B 轮换 |
+| AC-03 §5 | 固定 CC、Codex、ACP v1 分别执行两回合、拒绝原生写、恢复失败 → 原请求应答，缺能力明示，旧事件无效，丢历史不静默换会话 | V-03 U/N TC-ORCH-005，版本、脱敏协议帧、目标文件前后。v2 独立能力报告 | TASK-02、09、10、20 | 仅协议分类与协商测试，缺真实两回合 |
+| AC-04 §3 | 两 profile、两个 OS 主体、旧租约、伪角色和错误 audience → 读写被拒，无秘密进环境或日志。有效请求 stdout、退出码可解析 | V-04 U/N TC-ORCH-003，ACL、对端和重定向记录 | TASK-03、04、06、15、24 | Linux 测试租约和 CLI 子进程，缺生产签发与跨主体 |
+| AC-05 §4 | 重复 done、遗失 ack、外发后崩溃、断流、abandon → 原回执可查，序号补齐，无重复副作用，孤儿及目录保持隔离 | V-05 U/N TC-ORCH-004，WAL 恢复后实体、目标计数、进程证据 | TASK-03、05、08 | 恢复单测、011/012/014/015 模拟，缺强退和断流 |
+| AC-06 §5、6 | 子权限扩大、未认证隔离、Vault 锁定、一次认证重用、cursor 换主体 → 拒绝且无敏感正文，headless 显示阻塞 | V-06 U/N TC-ORCH-006，合成标记在模型、日志和摘要的检查结果与拒绝码 | TASK-07、17、18、22 | 策略与扫描单测，缺 Vault 锁定及实际执行器验证 |
+| AC-07 §6、9 | 预览后目标变化、两个决策端冲突、并回、超时 → 一个可操作桌面 owner，一次合法消费，过期无写，person_only 拒普通渠道 | V-07 U/B/N TC-ORCH-002，窗口截图、决议和效果计数 | TASK-02、07、09、12、19 | 004/005、组件与 Rust，缺真实换窗和执行 |
+| AC-08 §9 | 五入口、筛选、切任务与断线 → 同一 Run，1280×800 有右栏，1150 收起，800×600 可打开详情，移动返回保留草稿和选择 | V-08 U/B/N TC-ORCH-009，双语、主题、两端字号、键盘与窗口证据 | TASK-12 | WS-011、001–003、018–022、024–025、027–029，缺原生矩阵 |
+| AC-09 §7、9 | 两根目录并发、setup 变化、双侧多行批注、修订与重命名 → 未授权不执行，批次不重发，重复行不错误重锚 | V-09 U/B/N TC-ORCH-007，工作树、原 index、双版本截图 | TASK-08、13 | 007/016/023/026，缺真实代码修订回传 |
+| AC-10 §8 | CC/Codex 多源、半行轮转、fork、夏令时、过期价表 → 同一笔不重计，推理不加两次，未知和真实 0 分开 | V-10 U/B/N TC-ORCH-010，T6–T8 向量、游标、重算差量 | TASK-14 | 009 与计价单测，缺真实双源对账 |
+| AC-11 §6.4 | 每个引擎/连接器在一次性库中用受限账号读取、取消、重连、越权写 → 目标未变，连接释放，证据不足时自由查询关闭 | V-11 U/N TC-ORCH-008，身份、版本、服务端限制与写前后快照 | TASK-16、17 | 仅资格策略单测，缺逐引擎实证 |
+| AC-12 §6.3、7 | 生产受限读 → 核对字段 → 独立代码工作树 → GitHub 预览。变更收件人、撤销或夹带原文 → 拒绝，授权仅达指定目标 | V-12 U/B/N TC-ORCH-011，真实出站接收清单、独立历史和效果 | TASK-18、20、22 | 010 模拟和移交单测，缺真实跨域链路 |
+| AC-13 §10.2 | 受信设备配对、建工作区、提交、接续、撤销与重连 → 草稿可复核，无离线批准，撤销后旧端不再获取事件 | V-13 B/N TC-ORCH-012，手机与桌面回执、仓库 head、设备状态 | TASK-19 | 待接移动编排和设备撤销 |
+| AC-14 §8、10 | 同时抢预算、重复 webhook、夏令时、PR 连续评论和读取失败 → 无重复触发，80% 提醒，超限停新任务，10/8 阈值可重现 | V-14 U/N TC-ORCH-013，可控时钟、服务端事件与预留流水 | TASK-21 | 预算及触发器单测，缺持久化与后台验证 |
+| AC-15 §10、11 | 新旧 Core × 清单/目录/离线包、模块禁用及升级 → 旧目录可用，签名与权限下限生效，前端模块无 host 调用 | V-15 U/N TC-ORCH-014，签名包、目录序列、拒绝日志 | TASK-23、26 | 白名单单测，缺插件生命周期与签名矩阵 |
+| AC-16 §10 | 远端断线、来源不明 IM、外部 MCP 过期 → 状态待核实，不能接管内部操作、批准本人动作或跨资源 | V-16 U/N TC-ORCH-015，远端状态与通道审计 | TASK-24 | P3，排除 |
+| AC-17 §11 | 旧数据升级两次、还原、降版、卸载 → 无重复历史、无活动授权恢复、CLI 版本配对、外部 PATH 项保留 | V-17 U/N TC-ORCH-016，安装清单、迁移样本及回滚记录 | TASK-11、15、23、26 | 编排库升级专项，缺产品迁移和安装回退 |
+| AC-18 §5、7、10 | 42 项逐一声明支持级别，PTY 分帧、原生子任务、三模型竞速、断点移交、部分 checkpoint、手动 PR → 无重复调度，未知状态明示，未选树不误删 | V-18 U/B/N TC-ORCH-017，按子项拆用例，兼容表、Git 对照和 PR 证据 | TASK-20 | 目录与解析等单测，缺逐项集成 |
+| AC-19 §6.5、10 | 域操作切 tab、取消、代理故障、下载重启、插件停用 → 不串目标、不回退直连、取消停 I/O，续传失败明确重启，禁用动作无法发现或执行 | V-19 U/B/N TC-ORCH-018，逐域拆用例，目标记录、网络轨迹与残留清单 | TASK-17、22 | 缺域执行器与原生验证 |
 
 ### 3.1 基线、用例与证据
 
@@ -119,7 +190,7 @@ P0a 最小集为 04–08、09a、11、14a。P0b 补 09b、10、12–15 和 25 �
 | `TC-AI-869-01-approval-window-routing-browser`、`TC-AI-869-02-detached-window-approval-native`、`TC-AI-869-03-closed-owner-fallback-native`、`TC-AI-869-04-pending-owner-reattach-native` | 原审批归属、并回与关闭恢复不退化，额外覆盖过期、撤销和新主体 | V-07，保留旧 chat 与新入口两套结果 |
 | `TC-MOBILE-003-headless-no-display` | 现有 Linux 无显示启动。新增验证调度、连接与静默退出，另建 Windows、macOS 支持证据 | V-01、13，手机使用真实配对与授权会话 |
 
-- 实现 PR 同步 [cases](../../qa-ui-auto-tests/cases/)、[policy](../../qa-ui-auto-tests/ci/policy.yaml)、[dependencies](../../qa-ui-auto-tests/ci/dependencies.yaml)、[feature-list](../../qa-ui-auto-tests/feature-list.md) 和 testid catalog。新增功能 ID 拟用 F-ORCH，核对既有 F-WS-6、F-AI-2.4、F-MOBILE-1 和 F1.11 影响。补稳定 id、covers、fixtures、modes、前置能力及清扫步骤。
+- 实现 PR 同步 [cases](../../qa-ui-auto-tests/cases/)、[policy](../../qa-ui-auto-tests/ci/policy.yaml)、[dependencies](../../qa-ui-auto-tests/ci/dependencies.yaml)、[feature-list](../../qa-ui-auto-tests/feature-list.md) 和 testid catalog。编排工作台现用 F-WS-6，跨域时另核对 F-AI-2.4、F-MOBILE-1 和 F1.11 影响。补稳定 id、covers、fixtures、modes、前置能力及清扫步骤。
 - 桌面用例在 `ui_standard` 把详细设计 §9.2 的规则映射到每个观察步骤。原生真实 IPC、OS 键盘、IME、分离窗口、Vault、文件与签名各自采证。stub 只证明 renderer，协议回放只证明解析与排序。测试凭据、日志和截图禁止真实秘密。
 - 三端均在隔离的 `com.taomni.app.qa`、一次性 profile 和无秘密示例仓库执行。同一环境串行。Windows 核对 NSIS、控制台、管道登录主体、文件锁和 Ctrl+Enter。macOS 核对两架构、签名与系统菜单、红绿灯、⌘Enter、输入法。Linux 核对无 DISPLAY 的 headless、UDS 权限、X11/Wayland、AppImage 和终端 Ctrl。每端均执行桌面、分离、并回、断线、停止、重启及旧版本恢复。
 - 走查顺序为打开首页 → 新建 Run → 等待三 Task → 查看右栏 → 切窄窗打开运行详情 → 分离后回答和审批 → 变更目标拒绝旧预览 → 复核新预览 → 标注发回 → 查看用量 → 中断再接续。保存每次决议主体、原目标和效果数量。收尾核对进程、端口、临时目录、租约及测试服务端资源。未核实目录保留隔离标识。
@@ -127,11 +198,11 @@ P0a 最小集为 04–08、09a、11、14a。P0b 补 09b、10、12–15 和 25 �
 
 ### 3.2 检查命令与发行
 
-未来产品实现迭代只跑对应单元、静态及构建检查。命令示例使用 Node 22、pnpm 10、Rust 1.94+。拟新增文件及 filter 就绪后核对匹配数。改动尚未提交时另查工作区，开发契约检查只比较已提交差异。运行目录为仓库根。
+实现迭代先跑对应单元、静态及构建检查。命令示例使用 Node 22、pnpm 10、Rust 1.94+。核对过滤器实际匹配数。常规 Rust 命令跳过标有 ignore 的 Linux CLI 子进程测试。该项需要匹配的 CLI 二进制、`TAOMNI_QA_CLI` 和受信环境。改动尚未提交时另查工作区，开发契约检查只比较已提交差异。运行目录为仓库根。
 
 ```bash
 pnpm exec vitest run src/components/agents
-(cd src-tauri && cargo test --lib orchestration && cargo test --lib usage)
+(cd src-tauri && cargo test --lib orchestration && cargo test -p taomni-cli)
 (cd src-tauri && cargo fmt -- --check)
 pnpm test:tools
 pnpm check:refactor
@@ -141,10 +212,11 @@ git status --short
 export PYTHONPATH=.agents/skills/qa-ui-auto/scripts
 python .agents/skills/qa-ui-auto/scripts/qa_ui_auto/dev_contract.py --base origin/main --head HEAD
 python -m qa_ui_auto.audit --gate
-python -m qa_ui_auto.ci plan --scope selected --case-ids TC-ORCH-002,TC-ORCH-009 --native-release
+case_ids="$(printf 'TC-AGENT-%03d,' {1..29})TC-WS-011"
+python -m qa_ui_auto.ci plan --scope selected --case-ids "$case_ids" --native-release
 ```
 
-实际 PR 基线替换 `origin/main`。涉及模块 renderer 单独用对应 production Vite 配置构建。`cargo test --test integration orchestration` 从 `src-tauri/` 在 CI 运行。产品验收按 [GitHub QA 工作流](../../qa-ui-auto-tests/ci/README.md) 执行对应 ID，完整 `ui-contract` 和 `crash-regression` 在 browser/native 同步覆盖。§1 的 `exact_cases=true` 不自动补两套套件。PR 不含 signed-* 及其依赖时，匹配源码的 trusted selected 使用明确 case_ids、`modes=browser,native`、`native_release=true` 补齐。实机、跨进程、升级与签名只在工作流执行。
+实际 PR 基线替换 `origin/main`。涉及模块 renderer 单独用对应 production Vite 配置构建。新增对应集成测试后，在 CI 从 `src-tauri/` 运行 `cargo test --test integration orchestration` 并核对非零匹配数。产品验收按 [GitHub QA 工作流](../../qa-ui-auto-tests/ci/README.md) 执行对应 ID，完整 `ui-contract` 和 `crash-regression` 在 browser/native 同步覆盖。§1 的 `exact_cases=true` 不自动补两套套件。PR 不含 signed-* 及其依赖时，匹配源码的 trusted selected 使用明确 case_ids、`modes=browser,native`、`native_release=true` 补齐。实机、跨进程、升级与签名只在工作流执行。
 
 每个 V 保存 source SHA、工作流、runner 镜像、平台、模式、case digest、二进制/包身份、provider/驱动版本、样本和原始证据链接。按 shard 对照 `selection.json`、`ci-summary.json`、`summary.json` 与 `runner_receipt.json`。区分通过、失败、跳过、未跑和能力缺失。失败保留原始记录，修复后取最新匹配结果。计划或静态检查不作为执行凭证。
 
@@ -158,3 +230,12 @@ python -m qa_ui_auto.ci plan --scope selected --case-ids TC-ORCH-002,TC-ORCH-009
 | G9、G10、G11 | core-only 依赖闭包，RPC 不兼容、超时、重复和取消，profile 租约、还原静默、GUI/headless 与 re-exec 回归 |
 
 单模块及批量发布保留其他条目和冻结 legacyUpgrade，递增目录序列，所有平台的包、签名和 SHA256SUMS 先于签名目录。Core-only 沿用已验证目录，独立模块包留在安装器外。模块、目录、更新签名均须验证，最后发布 latest.json。缺任一适用证据保持该项未关闭。
+
+<a id="handoff"></a>
+## 4. 可复制的接续提示词
+
+```text
+在 Taomni 的 feat/agent-platform-design 分支接续开发和验证，已推送基线 aa0f33eb6。先读 AGENTS.md 和 docs-feature/taomni-agent-platform/delivery.md §0，核对当前 HEAD 与 docs-issue/taomni-agent-platform-review-20261225.md 的修复后复核。按 docs-feature/taomni-agent-platform-design.md §14、附录 C 和 docs-feature/taomni-agent-platform-detailed-design.md 实现，对照 docs-feature/taomni-agent-platform/ 下的 upstream.md 固定版 Orca/T3 源码与 prototype.html。
+
+从 TASK-01 无窗口启动与退出回归开始，再做 TASK-02 真实 Claude Code 单槽双回合、TASK-03 故障与 IPC。按 delivery.md §0–3 的依赖继续完成 P0a、P0b、P1、P2，同步推进 TASK-25/26。直接修改代码、补测试并验证，保留已通过的行为和 DEC-05，不做 P3。每包回填 TASK、AC/V、用例、平台和证据到 delivery.md。先做本机聚焦检查，按仓库规则补托管验证。缺账号、平台或授权时记录缺口并继续独立工作，不能用桩、只读检查或选例计划代替真实验收。
+```

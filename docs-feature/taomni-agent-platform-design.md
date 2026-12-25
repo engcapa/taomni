@@ -1,6 +1,6 @@
 # Taomni Agent 平台架构方案
 
-> v1.2 · 2026-12-24 · 二次评审修订稿。基线为 `feat/agent-platform-design` 的 `9c3953be9`（v1.1，原基线 `47c1510e6`）。附录 C 保留原决议。允许开始 §14.0 实验，产品准入待证据。
+> v1.2 · 2026-12-24 · 二次评审修订稿。基线为 `feat/agent-platform-design` 的 `9c3953be9`（v1.1，原基线 `47c1510e6`）。附录 C 保留原决议。以下为目标架构，当前实现与准入状态见 §14。
 >
 > [实现详细设计](taomni-agent-platform-detailed-design.md) · [任务、七天 Spike 和验收](taomni-agent-platform/delivery.md) · [Orca 与 T3 Code 源码对照](taomni-agent-platform/upstream.md) · [离线交互原型](taomni-agent-platform/prototype.html)
 
@@ -299,6 +299,8 @@ P1 在现有配对与可撤销设备会话上增加编排授权、事件投影�
 - 变更时同步契约、核心回归、qa-ui-auto、签名来源与安装兼容。产品和发布证据见[交付计划](taomni-agent-platform/delivery.md)。设计原型不作为真实验证结果。
 
 ## 14. 分期与准入
+
+> 2026-12-25 · 已推送 `aa0f33eb6`。Spike 部分验证，P0 尚未通过，P1/P2 有独立组件待集成。Linux 本机已验证计划、计划批注及内置只读 Git 检查。Claude Code、Codex、ACP 在 Fleet 中仍只建计划。后续按[状态与待办](taomni-agent-platform/delivery.md#progress)推进，详见[实现复核](../docs-issue/taomni-agent-platform-review-20261225.md#verified-baseline)。
 
 ### 14.0 前置 Spike（七个工作日）
 

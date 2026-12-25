@@ -2,7 +2,7 @@
 
 2026-12-25 · 分支 `feat/agent-platform-design` · 设计基线 `761d44aac` · 评审提交 `62e9420dc`、`6c3c96a27`、`88b8ac3a1`
 
-> 以下至「本机执行结果」记录修复前基线。当前能力、验收证据与未完成项见[修复后复核](#修复后复核--工作树)。
+> **交接更新**。修复已随 [aa0f33eb6](https://github.com/engcapa/taomni/commit/aa0f33eb656291870e03faee9660c0caff7df30c) 推送。以下至「本机执行结果」为修复前基线。参见[修复后复核](#verified-baseline)与[后续 TASK、验收状态和交接提示词](../docs-feature/taomni-agent-platform/delivery.md#progress)。
 
 **No-Go。不能按 P0 交付，更不能认定全量完成。** 仅考虑本机产品链路就有三个阻断点。用户能创建计划，找不到把它启动并回收的运行循环。审批、Gate 和授权交集的反例在 Rust 单测中可重现。桌面复用样例 Diff、估算用量和本地状态，界面能报告尚未发生的成功。
 
@@ -38,7 +38,7 @@
 ## 【建议】验收顺序和仍需核实的边界
 
 1. **先固定不能发生的事。** B2–B4、B7 和 I2 的负例转绿前，不扩大本地 IPC 或敏感执行权限。审批消费、Gate 准入、真实进程退出和外部效果核对应各有独立事实。权限测试仅运行规则函数，未执行任何跨目录写或外发。
-2. **再接首条真实链路。** 按 [delivery.md 第 64 行](../docs-feature/taomni-agent-platform/delivery.md#L64) 从 Home 提交，驱动三个独立 Task，包含一次询问、拒绝、允许、两轮真实 Diff、用量核对和重启。用本地可复制夹具计数，禁止用 preview 状态代替接收方记录。对照 O1–O4 看回执和重投，O7 看重锚，T6–T8 看使用量去重及不可计量分类。
+2. **再接首条真实链路。** 按 [交付计划 §2.1](../docs-feature/taomni-agent-platform/delivery.md#packages) 从 Home 提交，驱动三个独立 Task，包含一次询问、拒绝、允许、两轮真实 Diff、用量核对和重启。用本地可复制夹具计数，禁止用 preview 状态代替接收方记录。对照 O1–O4 看回执和重投，O7 看重锚，T6–T8 看使用量去重及不可计量分类。
 3. **【需核实】原生可达性。** 在隔离 QA build 创建同一审批的主窗和分离视图，记录 Tauri 权限、实际调用窗口、owner 代次与效果数量。验证非 owner 看得到但不能决策。Rust 的模拟主体反例不能替代原生权限检查。
 4. **【需核实】视觉与输入。** 托管 browser 和 native 分别跑 DEC-05 尺寸、双语、两端字号、两主题。录制焦点、原生输入法和快捷键投递。现有 022 验证 Web 键盘语义，不能证明 OS 输入。完整工作流还缺运行详情侧栏、空/过期预览、停止中的真实进程、审批移交、执行后 receipt、真实工作树及断线重放的测试入口。
 5. **【需核实】运行环境。** 按 AC-01/03/04/05/11/17，在 GitHub 托管任务绑定当前 SHA，记录无窗口状态、双 writer、真实 CLI、故障恢复、受限数据库的负向写入计数与旧库迁移。未接入的适配器、连接器和外部域标明不可用。此要求不改变原 P0–P3 分期。
@@ -74,7 +74,8 @@
 
 ---
 
-## 修复后复核 · 工作树
+<a id="verified-baseline"></a>
+## 修复后复核 · aa0f33eb6
 
 以上为修复前基线，保留原始失败数和对应反例。以下记录复核 [v1.2 详细设计](../docs-feature/taomni-agent-platform-detailed-design.md)、[HTML 原型](../docs-feature/taomni-agent-platform/prototype.html)、[交付计划](../docs-feature/taomni-agent-platform/delivery.md) 与 [Orca / T3 行为向量](../docs-feature/taomni-agent-platform/upstream.md) 后的实际范围。
 
@@ -126,7 +127,7 @@
 
 ### 最终本机验证
 
-分支 `feat/agent-platform-design` 的未提交工作树。报告根目录为 `/data-raw-ssd-512g/temp/agent-review.oKGA8g/`。本地用例集从 1 条 Agent 案扩展到 29 条，合计 58 个需求检查点组、326 个显式断言，另有运行时错误检查。`TC-WS-011` 单独验证入口。按模式计数时同一条跨模式用例会执行两次。
+测试执行于 `feat/agent-platform-design` 提交前的工作树，随后以 `aa0f33eb6` 提交。报告根目录为 `/data-raw-ssd-512g/temp/agent-review.oKGA8g/`。本地用例集从 1 条 Agent 案扩展到 29 条，合计 58 个需求检查点组、326 个显式断言，另有运行时错误检查。`TC-WS-011` 单独验证入口。按模式计数时同一条跨模式用例会执行两次。
 
 | 检查 | 结果 |
 |---|---|
@@ -141,4 +142,4 @@
 
 三份 `summary.json` 的源码和运行器摘要一致且运行期间稳定。按 `plan-final.json` 逐项核对 Linux 的 24 个浏览器和 8 个原生用例 ID、用例摘要、退出码与夹具，0 失败、0 跳过、0 漏跑。按 `runner_receipt.json` 复算 144 份产物的大小和 SHA-256，原生二进制摘要与构建记录一致，见 `final-receipts.log`。源码摘要 `720b96b7595b7cdfbbf082124da3fad66085c11adf5e3fbb6a817e70bb0d4865`。
 
-本轮未推送或触发 GitHub。未执行完整 `ui-contract`、`crash-regression`、原生 release、Windows/macOS 实机、签名发布及外部服务联调。以上是本机选定用例的证据，不能据此关闭所有交付门禁。
+验证结束后已将 4 个提交一次推送到 `origin/feat/agent-platform-design`。本报告未收录托管 CI 结果。未执行完整 `ui-contract`、`crash-regression`、原生 release、Windows/macOS 实机、签名发布及外部服务联调。以上是本机选定用例的证据，不能据此关闭所有交付门禁。

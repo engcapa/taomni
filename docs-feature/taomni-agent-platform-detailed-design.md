@@ -1,8 +1,10 @@
 # Taomni Agent 平台实现详细设计
 
-> v1.2 · 2026-12-24 · 设计交接。**可开始 Spike**，生产任务依赖实测准入。基于 `9c3953be9`、二次评审与[主方案及附录 C](taomni-agent-platform-design.md)。Windows、macOS、Linux 共用契约。本文的类型、命令和表均为拟新增，除明确列出的现状外不代表已实现。
+> v1.2 · 2026-12-24 · 目标设计。基于 `9c3953be9`、二次评审与[主方案及附录 C](taomni-agent-platform-design.md)。Windows、macOS、Linux 共用契约。实际支持范围以对应版本的实现及验收记录为准。
 >
 > [任务依赖、AC 与验证手册](taomni-agent-platform/delivery.md) · [源码对照](taomni-agent-platform/upstream.md) · [交互原型](taomni-agent-platform/prototype.html) · [审批](taomni-agent-platform/prototype.html#dark) · [提问](taomni-agent-platform/prototype.html#ask) · [恢复](taomni-agent-platform/prototype.html#recovery) · [移交](taomni-agent-platform/prototype.html#handoff) · [用量](taomni-agent-platform/prototype.html#usage)
+
+> **2026-12-25 · 实现基线 `aa0f33eb6`**。[进度、待办与交接](taomni-agent-platform/delivery.md#progress) · [本机验证及差距](../docs-issue/taomni-agent-platform-review-20261225.md#verified-baseline)。§2 的原始行号对应设计调研时的代码。现有 [Core 编排模块](../src-tauri/src/orchestration/)、[桌面入口](../src-tauri/src/commands/orchestration.rs) 和 [Fleet 投影](../src/stores/orchestrationStore.ts) 已接入部分路径，真实 provider 驱动、代码修订回流和供应商计量尚未贯通。
 
 ## 1. 端到端目标与决策
 
@@ -30,7 +32,7 @@
 | 现状 | 需要提取的责任 | 保持的契约 |
 |---|---|---|
 | `runtime/bootstrap.rs:27–43`、`mobile/headless.rs:45–72` 共用构造，`runtime/mod.rs:37–60` 控制启动和关闭 | 在持有 profile lease 后建立编排存储、选主和服务树。`start` 后才监听，shutdown 要先截断新工作 | 已有恢复、plugin supervision、任务取消和可重试关闭 |
-| `state/core.rs:14–25`、`state/domains.rs:87–138` 包含 Core 与 UI 绑定 | CoreState 增加 `Arc<OrchestrationClient>`，指向本地服务或已认证 writer。Actor 所有权不随 tab 转移 | 个人聊天及终端 tab 到后端连接原映射 |
+| `state/core.rs:14–25`、`state/domains.rs:87–138` 包含 Core 与 UI 绑定 | CoreState 已持有 `OrchestrationClient`，内部共享本地服务。待补同一 profile 下已认证的本地 writer 客户端。Actor 所有权不随 tab 转移 | 个人聊天及终端 tab 到后端连接原映射 |
 | `chat/stream/claude_code.rs:35`、`codex.rs:36`、`preparation.rs:171` 要求桌面句柄 | 抽取启动配置、进程及事件泵，原 chat command 保留 desktop 包装 | 已有会话历史、停止按钮、空闲回收 |
 | `mobile/agent_view.rs:129–133`、`session_view.rs:116` 明确限制三类外部 Agent | 新 API 从服务能力快照生成可用动作，已验证后逐项解除限制 | 原会话入口不因新服务存在获得附加权限 |
 | `agent/cc_bridge/mcp_http/server.rs:26,53–84` 全局服务与句柄，`tools.rs:118–225` 存在前端派发 | 实例级路由和取消，拆 terminal/tail、SFTP、runbook 与桌面编辑动作 | 切 tab、打开编辑器仅桌面。新路径不广播请求执行 |
@@ -118,7 +120,7 @@ CREATE UNIQUE INDEX open_question ON questions(dispatch_id) WHERE status='open';
 
 握手先交换 `protocol,capabilities,generation,instanceId`，连接绑定主体、设备、角色和可访问 Run。应用请求不接受 `from,role,personOnly,answerer` 等自报权限。失败为 `ok:false,error:{code,retryable,messageKey,details?},requestId,next`，details 只用已脱敏字段。原生 provider JSON-RPC 的 request ID 与本文 requestId 独立。
 
-| 拟新增命令族 | 传入 / 结果 | 约束及错误 |
+| 目标命令族 | 传入 / 结果 | 约束及错误 |
 |---|---|---|
 | `run.create/show/archive` | projectId、baseRef、objective、lead、policyRef → runId、resolvedBase | agent 不可提高用户上限。活动时归档 `RUN_BUSY` |
 | `task.create/update/list`、`worker.start` | runId、parent、deps、spec、requestedScope → taskId、attempt、有效范围 | worker update 仅自己的进度。`DAG_CYCLE`、`SCOPE_DENIED`、`TASK_NOT_READY` |
@@ -129,12 +131,14 @@ CREATE UNIQUE INDEX open_question ON questions(dispatch_id) WHERE status='open';
 | `usage.summary`、`events.subscribe` | 时间区间、过滤与游标 → 桶、质量 / 快照和增量 | `RESYNC_REQUIRED`、`PROFILE_CHANGED` |
 | `capability.invoke/cancel` | tool、args、operationId → 预览、结果、cursor 或待查 | `VAULT_LOCKED`、`INTERACTIVE_REQUIRED`、`TOOL_UNAVAILABLE`、`OUTPUT_BLOCKED` |
 
-桌面拟新增 `orchestration_request`、`orchestration_subscribe`、`orchestration_unsubscribe`，订阅返回 subscriptionId 与快照，后续 `orchestration:event` 定向当前 window。Mobile 使用已认证 WS 请求/响应与订阅 ID，独立权限表。内部 MCP 拟暴露 `orchestration_ask`、`orchestration_worker_done` 等定向工具，外部 listener 不注册该命名空间。CLI 示例如下，指令均待实现。
+桌面已接入 `orchestration_request`、`orchestration_subscribe`、`orchestration_unsubscribe`。订阅返回 subscriptionId 与快照，当前窗口收到的 `orchestration:event` 仅提示命令序号，Fleet 仍以刷新快照为主。实际命令见 [COMMANDS](../src-tauri/src/orchestration/schema_export.rs)，调用还受平台能力与身份限制。Mobile 后续使用已认证 WS 请求/响应与订阅 ID，独立权限表。内部 MCP 拟暴露 `orchestration_ask`、`orchestration_worker_done` 等定向工具，外部 listener 不注册该命名空间。
+
+[现有 CLI](../src-tauri/crates/taomni-cli/src/main.rs) 参数示例如下。编排调用由受管宿主为每次调用提供 `--profile-dir` 或 `TAOMNI_PROFILE_DIR`，并以独立私有管道向 stdin 提供作用域租约。当前 Linux [跨进程测试](../src-tauri/src/orchestration/cli_test.rs) 由测试宿主签发租约，生产启动器待接入。
 
 ```sh
-taomni-cli orchestration check --json
-taomni-cli orchestration ask --body-file question.txt --json
-taomni-cli orchestration worker-done --task-id t-1 --dispatch-id d-4 --outcome succeeded --json
+taomni-cli orchestration check --mailbox-id "$mailbox_id" --lease-stdin --json
+taomni-cli orchestration ask --dispatch-id "$dispatch_id" --body-file question.txt --lease-stdin --json
+taomni-cli orchestration worker-done --task-id "$task_id" --dispatch-id "$dispatch_id" --revision "$revision" --outcome succeeded --lease-stdin --json
 taomni-cli skills get orchestration
 ```
 
@@ -437,7 +441,7 @@ P2 参考 [T3 Reactor](https://github.com/pingdotgg/t3code/blob/8622c8c80d58eb5a
 
 ### 11.1 CLI 随包交付
 
-基线 `src-tauri/tauri.conf.json` 未声明该 CLI。拟新增独立 Rust console target，共用轻量契约 crate，与 Core 同版本。用 Tauri `externalBin` 按 target triple 暂存，逐平台核对实际 bundle 路径、升级清单与校验结果。受管调用用安装根下绝对路径，不搜索仓库或当前 PATH。人工入口提供复制路径和自愿安装的用户级 shim。安装、更新、卸载按所有权检查，只清理由本安装创建的条目。
+独立 Rust console target 已在 `src-tauri/crates/taomni-cli/` 落地，`src-tauri/tauri.conf.json` 尚未声明该 CLI。待共用轻量契约并验证与 Core 的版本配对。计划用 Tauri `externalBin` 按 target triple 暂存，逐平台核对实际 bundle 路径、升级清单与校验结果。受管调用用安装根下绝对路径，不搜索仓库或当前 PATH。人工入口提供复制路径和自愿安装的用户级 shim。安装、更新、卸载按所有权检查，只清理由本安装创建的条目。
 
 | 平台 | 落点与检查 |
 |---|---|
