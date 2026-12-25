@@ -11,7 +11,7 @@ async fn status(runtime: &MobileRuntime) -> Result<Value, String> {
         "allow_open_sessions":runtime.open_requests.allowed(),
         "allow_screen_capture":runtime.desktop.screen_allowed(),
         "address":running.as_ref().map(|r| &r.address), "failed_attempts":auth.failed_attempts,
-        "devices":auth.devices.iter().map(|d| json!({"device_id":d.device_id,"label":d.label,"origin":d.origin,"created_at":d.created_at,"last_used_at":d.last_used_at})).collect::<Vec<_>>() }),
+        "devices":auth.devices.iter().map(|d| json!({"device_id":d.device_id,"label":d.label,"origin":d.origin,"created_at":d.created_at,"last_used_at":d.last_used_at,"capabilities":d.capabilities,"person_verified_at":d.person_verified_at})).collect::<Vec<_>>() }),
     )
 }
 #[tauri::command]
@@ -124,4 +124,41 @@ pub fn mobile_revoke(device_id: String, state: State<'_, AppState>) -> Result<()
         .cancel_pending(Some(&device_id));
     state.legacy.mobile.devices_changed.notify_waiters();
     Ok(())
+}
+
+/// Grant or update fine-grained orchestration capabilities (`observe`, `reply`, `approve`, `operate`)
+/// for a paired mobile device from the trusted desktop owner (CR-14 / TASK-19a).
+#[tauri::command]
+pub fn mobile_device_set_capabilities(
+    device_id: String,
+    capabilities: super::auth::DeviceCapabilities,
+    state: State<'_, AppState>,
+) -> Result<super::auth::DeviceCapabilities, String> {
+    state
+        .legacy
+        .mobile
+        .auth
+        .lock()
+        .map_err(|_| "auth_unavailable")?
+        .set_capabilities(&device_id, capabilities)?;
+    state.legacy.mobile.devices_changed.notify_waiters();
+    Ok(capabilities)
+}
+
+/// Record a fresh human person-verification timestamp for a paired mobile device on the
+/// trusted desktop so `person_only` approvals are admitted within the 300s window (CR-14).
+#[tauri::command]
+pub fn mobile_device_verify_person(
+    device_id: String,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    state
+        .legacy
+        .mobile
+        .auth
+        .lock()
+        .map_err(|_| "auth_unavailable")?
+        .record_person_verification(&device_id)?;
+    state.legacy.mobile.devices_changed.notify_waiters();
+    Ok(true)
 }

@@ -36,11 +36,11 @@ impl OrchestrationStore {
             return Ok(None);
         }
 
-        // Prefer ready tasks vs resume queue fairly by earliest enqueue/ready order.
-        let resume_candidate: Option<(i64, String, String, String, i64)> = self
+        // Collect eligible resume & ready candidates so a budget-blocked run never starves funded runs (CR-11).
+        let resume_candidates: Vec<(i64, String, String, String, i64, i64)> = self
             .conn
-            .query_row(
-                "SELECT rq.id, rq.run_id, rq.task_id, rq.dispatch_id, rq.enqueued_at
+            .prepare(
+                "SELECT rq.id, rq.run_id, rq.task_id, rq.dispatch_id, rq.enqueued_at, d.epoch
                  FROM resume_queue rq
                  JOIN dispatches d ON d.id = rq.dispatch_id
                  JOIN tasks t ON t.id = rq.task_id
@@ -48,28 +48,10 @@ impl OrchestrationStore {
                  WHERE ?1 IS NULL AND r.state = 'active' AND d.state = 'active' AND d.slot_held = 0
                    AND t.state IN ('running', 'waiting_input') AND t.active_dispatch_id=d.id
                    AND NOT EXISTS (SELECT 1 FROM gates g WHERE g.target_id=t.id AND g.state!='approved')
-                 ORDER BY rq.id ASC LIMIT 1",
-                [run],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                 ORDER BY rq.id ASC",
             )
-            .optional()
-            .map_err(|e| store_err("query resume queue failed", e))?;
-
-        let ready_candidate: Option<(String, String, String, String, i64, i64)> = self
-            .conn
-            .query_row(
-                "SELECT t.id, t.run_id, t.agent_id, t.branch, t.attempt_count, t.revision
-                 FROM tasks t
-                 JOIN runs r ON r.id = t.run_id
-                 LEFT JOIN run_fairness rf ON rf.run_id = t.run_id
-                 WHERE r.state = 'active' AND t.state = 'ready'
-                   AND NOT EXISTS (
-                       SELECT 1 FROM gates g WHERE g.target_id = t.id AND g.state != 'approved'
-                   )
-                   AND t.updated_at <= ?1 AND (?2 IS NULL OR (t.run_id=?2 AND t.agent_id='Taomni Built-in'))
-                 ORDER BY COALESCE(rf.last_claimed_at, 0) ASC, t.ready_seq ASC, t.created_at ASC LIMIT 1",
-                params![resume_candidate.as_ref().map_or(i64::MAX, |row| row.4),run],
-                |row| {
+            .and_then(|mut s| {
+                s.query_map([run], |row| {
                     Ok((
                         row.get(0)?,
                         row.get(1)?,
@@ -78,16 +60,56 @@ impl OrchestrationStore {
                         row.get(4)?,
                         row.get(5)?,
                     ))
-                },
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(|e| store_err("query resume queue failed", e))?;
+        let resume_cutoff = resume_candidates.first().map_or(i64::MAX, |row| row.4);
+
+        let ready_candidates: Vec<(String, String, String, String, i64, i64)> = self
+            .conn
+            .prepare(
+                "SELECT t.id, t.run_id, t.agent_id, t.branch, t.attempt_count, t.revision
+                 FROM tasks t
+                 JOIN runs r ON r.id = t.run_id
+                 LEFT JOIN run_fairness rf ON rf.run_id = t.run_id
+                 WHERE r.state = 'active' AND t.state = 'ready'
+                   AND NOT EXISTS (
+                       SELECT 1 FROM gates g WHERE g.target_id = t.id AND g.state != 'approved'
+                   )
+                   AND t.updated_at <= ?1
+                   AND (?2 IS NOT NULL OR COALESCE(json_extract(t.spec_json, '$.planOnly'), 0) != 1)
+                   AND (?2 IS NULL OR (t.run_id=?2 AND t.agent_id='Taomni Built-in'))
+                 ORDER BY COALESCE(rf.last_claimed_at, 0) ASC, t.ready_seq ASC, t.created_at ASC",
             )
-            .optional()
+            .and_then(|mut s| {
+                s.query_map(params![resume_cutoff, run], |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+            })
             .map_err(|e| store_err("query ready task failed", e))?;
 
         // In single-slot timeline (§4.2): queued ready task B claims before A resumes if B was already queued.
-        if let Some((task_id, run_id, agent_id, branch, attempt_count, revision)) = ready_candidate
-        {
+        for (task_id, run_id, agent_id, branch, attempt_count, revision) in ready_candidates {
             let attempt_seq = attempt_count + 1;
             let dispatch_id = format!("disp-{}", Uuid::new_v4().simple());
+            if !self.reserve_dispatch_budget_if_configured(
+                &run_id,
+                &task_id,
+                &dispatch_id,
+                "turn-1",
+                now,
+            )? {
+                continue;
+            }
             let worktree_id = format!("wt-{}", Uuid::new_v4().simple());
             let grant_set_id = format!("grant-{}", Uuid::new_v4().simple());
             let updated = self
@@ -100,6 +122,7 @@ impl OrchestrationStore {
                 )
                 .map_err(|e| store_err("claim task CAS failed", e))?;
             if updated == 0 {
+                let _ = self.settle_dispatch_budgets(&dispatch_id, "cancelled", now);
                 return Ok(None);
             }
             let fair_tick: i64 = self
@@ -159,7 +182,17 @@ impl OrchestrationStore {
             }));
         }
 
-        if let Some((rq_id, run_id, task_id, dispatch_id, _)) = resume_candidate {
+        for (rq_id, run_id, task_id, dispatch_id, _, prev_epoch) in resume_candidates {
+            let resume_turn = format!("resume-{}", prev_epoch + 1);
+            if !self.reserve_dispatch_budget_if_configured(
+                &run_id,
+                &task_id,
+                &dispatch_id,
+                &resume_turn,
+                now,
+            )? {
+                continue;
+            }
             self.conn
                 .execute("DELETE FROM resume_queue WHERE id = ?1", params![rq_id])
                 .map_err(|e| store_err("dequeue resume failed", e))?;
@@ -171,6 +204,7 @@ impl OrchestrationStore {
                 )
                 .map_err(|e| store_err("re-acquire slot failed", e))?;
             if updated == 0 {
+                let _ = self.settle_dispatch_budgets(&dispatch_id, "cancelled", now);
                 return Ok(None);
             }
             self.conn
@@ -351,6 +385,7 @@ impl OrchestrationStore {
             &json!({ "taskId": task_id, "dispatchId": dispatch_id, "streak": next_streak, "reason": reason }),
             now,
         ).map_err(|e| store_msg_err(&e))?;
+        let _ = self.settle_dispatch_budgets(dispatch_id, "cancelled", now);
         Ok(next_task_state.to_string())
     }
 
@@ -565,6 +600,12 @@ impl OrchestrationStore {
                 .map_err(|e| store_err("block dependents on failure", e))?;
         }
 
+        let budget_outcome = if final_task_state == "cancelled" {
+            "cancelled"
+        } else {
+            "settled"
+        };
+        let _ = self.settle_dispatch_budgets(dispatch_id, budget_outcome, now);
         let seq = self
             .append_event(
                 Some(&run_id),
@@ -656,118 +697,6 @@ impl OrchestrationStore {
             1,
             "task.cancel_requested",
             &json!({ "taskId": task_id, "activeDispatchId": active_disp }),
-            now,
-        )
-        .map_err(|e| store_msg_err(&e))
-    }
-
-    pub fn abandon_dispatch(
-        &mut self,
-        dispatch_id: &str,
-        now: i64,
-    ) -> Result<u64, OrchestrationError> {
-        let changed = self
-            .conn
-            .execute(
-                "UPDATE dispatches SET state = 'fenced', fenced_at = ?2 WHERE id = ?1 AND state IN ('starting','active','stopping')",
-                params![dispatch_id, now],
-            )
-            .map_err(|e| store_err("abandon dispatch failed", e))?;
-        if changed == 0 {
-            return Err(OrchestrationError::new(
-                ErrorCode::Conflict,
-                false,
-                "orch.error.dispatchNotLive",
-            ));
-        }
-        self.conn
-            .execute(
-                "UPDATE worktrees SET quarantined = 1 WHERE owner_dispatch_id = ?1",
-                params![dispatch_id],
-            )
-            .map_err(|e| store_err("quarantine worktree failed", e))?;
-        self.conn
-            .execute(
-                "UPDATE questions SET status = 'cancelled', updated_at = ?2 WHERE dispatch_id = ?1 AND status = 'open'",
-                params![dispatch_id, now],
-            )
-            .map_err(|e| store_err("close questions on abandon", e))?;
-        self.conn
-            .execute(
-                "DELETE FROM resume_queue WHERE dispatch_id = ?1",
-                params![dispatch_id],
-            )
-            .map_err(|e| store_err("clear resume queue on abandon", e))?;
-        self.conn
-            .execute(
-                "UPDATE approvals SET state='expired',version=version+1 WHERE dispatch_id=?1
-             AND state IN ('open','allowed') AND consumed_at IS NULL",
-                [dispatch_id],
-            )
-            .map_err(|e| store_err("revoke fenced approvals", e))?;
-        self.conn.execute(
-            "UPDATE tasks SET state='failed',failure_reason='EXIT_UNVERIFIED',revision=revision+1,
-             updated_at=?2 WHERE active_dispatch_id=?1",params![dispatch_id,now]
-        ).map_err(|e|store_err("record unverified exit",e))?;
-        self.append_event(
-            None,
-            dispatch_id,
-            1,
-            "dispatch.fenced",
-            &json!({ "dispatchId": dispatch_id, "fencedAt": now }),
-            now,
-        )
-        .map_err(|e| store_msg_err(&e))
-    }
-
-    pub fn retry_task(&mut self, task_id: &str, now: i64) -> Result<u64, OrchestrationError> {
-        let state: Option<String> = self
-            .conn
-            .query_row(
-                "SELECT state FROM tasks WHERE id = ?1",
-                params![task_id],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|e| store_err("retry lookup failed", e))?;
-        if !matches!(
-            state.as_deref(),
-            Some("failed" | "circuit_broken" | "cancelled")
-        ) {
-            return Err(OrchestrationError::new(
-                ErrorCode::TaskNotReady,
-                false,
-                "orch.error.taskNotRetryable",
-            ));
-        }
-        let unsafe_retry:bool=self.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM effects WHERE task_id=?1 AND state IN ('unknown','dispatched','prepared','confirmed'))
-             OR EXISTS(SELECT 1 FROM dispatches WHERE task_id=?1 AND (state IN ('starting','active','stopping','fenced') OR submission='sent_unobserved' AND settled_at IS NULL))
-             OR EXISTS(SELECT 1 FROM worktrees WHERE task_id=?1 AND quarantined=1)
-             OR EXISTS(SELECT 1 FROM tasks WHERE id=?1 AND failure_reason='EFFECT_UNKNOWN')
-             OR EXISTS(SELECT 1 FROM task_deps td JOIN tasks t ON t.id=td.depends_on_task_id WHERE td.task_id=?1 AND t.state!='completed')",
-            [task_id], |r|r.get(0)).map_err(|e|store_err("retry eligibility",e))?;
-        if unsafe_retry {
-            return Err(OrchestrationError::new(
-                ErrorCode::EffectUnknown,
-                false,
-                "orch.error.retryBlocked",
-            ));
-        }
-        let ready_seq = self.next_ready_seq()?;
-        self.conn
-            .execute(
-                "UPDATE tasks SET state = 'ready', active_dispatch_id = NULL, failure_reason=NULL,
-                 ready_seq = ?2, revision = revision + 1, updated_at = ?3 WHERE id = ?1",
-                params![task_id, ready_seq, now],
-            )
-            .map_err(|e| store_err("retry task update failed", e))?;
-        self.append_event(
-            None,
-            task_id,
-            1,
-            "task.retried",
-            &json!({ "taskId": task_id, "state": "ready" }),
             now,
         )
         .map_err(|e| store_msg_err(&e))

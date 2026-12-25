@@ -72,6 +72,7 @@ pub struct MobileRuntime {
     pub task_summaries: Mutex<std::collections::HashMap<String, serde_json::Value>>,
     pub profile_data: Mutex<Option<PathBuf>>,
     pub file_roots: Mutex<std::collections::HashMap<String, PathBuf>>,
+    pub workspace_roots: Mutex<Vec<PathBuf>>,
     pub roots_changed: tokio::sync::Notify,
     pub desktop_available: std::sync::atomic::AtomicBool,
     pub devices_changed: tokio::sync::Notify,
@@ -100,6 +101,7 @@ impl Default for MobileRuntime {
             task_summaries: Mutex::new(Default::default()),
             tools: Mutex::new(Default::default()),
             file_roots: Mutex::new(Default::default()),
+            workspace_roots: Mutex::new(Vec::new()),
             profile_data: Mutex::new(None),
             roots_changed: tokio::sync::Notify::new(),
             desktop_available: std::sync::atomic::AtomicBool::new(false),
@@ -109,6 +111,40 @@ impl Default for MobileRuntime {
     }
 }
 impl MobileRuntime {
+    pub fn allow_workspace_root(&self, root: PathBuf) {
+        if let Ok(mut guard) = self.workspace_roots.lock() {
+            if !guard.contains(&root) {
+                guard.push(root);
+            }
+        }
+    }
+
+    pub fn authorized_workspace_roots(
+        &self,
+        fallback_data_dir: Option<&std::path::Path>,
+    ) -> Vec<PathBuf> {
+        let mut out = self
+            .workspace_roots
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        if let Ok(pd) = self.profile_data.lock() {
+            if let Some(ref dir) = *pd {
+                let default_ws = dir.join("mobile-workspaces");
+                if !out.contains(&default_ws) {
+                    out.push(default_ws);
+                }
+            }
+        }
+        if let Some(dir) = fallback_data_dir {
+            let default_ws = dir.join("mobile-workspaces");
+            if !out.contains(&default_ws) {
+                out.push(default_ws);
+            }
+        }
+        out
+    }
+
     pub fn turn_cancel(&self, thread: &str) -> CancellationToken {
         self.pending_turns
             .lock()

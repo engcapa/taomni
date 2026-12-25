@@ -271,6 +271,7 @@ async fn windowless_headless_creates_run_queries_events_and_persists_across_rest
             .unwrap()
             .to_string();
 
+        assert!(boot.state.core.orchestration.is_supervisor_running());
         let task = boot.state.core.orchestration.execute(
             &human,
             OrchestrationRequest {
@@ -282,7 +283,7 @@ async fn windowless_headless_creates_run_queries_events_and_persists_across_rest
                     "title": "Analyze repo without display",
                     "agentId": "Claude Code",
                     "dependsOn": [],
-                    "spec": { "goal": "verify headless persistence" },
+                    "spec": { "goal": "verify headless persistence", "planOnly": true },
                     "requestedScope": ["worktree:read"]
                 }),
             },

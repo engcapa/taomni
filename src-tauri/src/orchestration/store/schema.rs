@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 3;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 4;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (
@@ -471,6 +471,56 @@ CREATE TABLE IF NOT EXISTS pr_watches (
 );
 "#;
 
+const SCHEMA_V4: &str = r#"
+CREATE TABLE IF NOT EXISTS checkpoints (
+    ref_name TEXT PRIMARY KEY,
+    tree_oid TEXT NOT NULL,
+    repo_root TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    turn_id TEXT NOT NULL,
+    completeness TEXT NOT NULL,
+    skipped_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_checkpoints_tree ON checkpoints(tree_oid);
+
+CREATE TABLE IF NOT EXISTS races (
+    race_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    objective TEXT NOT NULL,
+    winner_task_id TEXT,
+    contestants_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    settled_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS db_qualifications (
+    target_fingerprint TEXT PRIMARY KEY,
+    engine TEXT NOT NULL,
+    server_version TEXT NOT NULL,
+    connector TEXT NOT NULL,
+    principal TEXT NOT NULL,
+    read_only_proven INTEGER NOT NULL DEFAULT 0,
+    write_rejected INTEGER NOT NULL DEFAULT 0,
+    cancel_verified INTEGER NOT NULL DEFAULT 0,
+    reconnect_verified INTEGER NOT NULL DEFAULT 0,
+    freeform_allowed INTEGER NOT NULL DEFAULT 0,
+    verified_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS worktree_artifacts (
+    worktree_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    dispatch_id TEXT NOT NULL,
+    artifact_ref TEXT NOT NULL,
+    tree_oid TEXT NOT NULL,
+    dirty_preserved INTEGER NOT NULL DEFAULT 0,
+    snapshot_id TEXT,
+    preserved_at_ms INTEGER NOT NULL
+);
+"#;
+
 pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
@@ -512,6 +562,14 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         tx.execute_batch(SCHEMA_V3)
             .map_err(|e| format!("orchestration schema v3 migration failed: {e}"))?;
+        tx.pragma_update(None, "user_version", 3)
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 4 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(SCHEMA_V4)
+            .map_err(|e| format!("orchestration schema v4 migration failed: {e}"))?;
         tx.pragma_update(None, "user_version", ORCHESTRATION_SCHEMA_VERSION)
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;

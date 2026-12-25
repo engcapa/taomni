@@ -89,7 +89,7 @@ impl OrchestrationStore {
                 parent_task_id: None,
                 depends_on: ids.last().cloned().into_iter().collect(),
                 branch: Some(format!("task/{run_id}/{phase}")),
-                spec: json!({"phase":phase}),
+                spec: json!({"phase": phase, "planOnly": true}),
                 requested_scope: vec!["worktree:read".into()],
             };
             let (id, _, watermark) = self.create_task(&params, now)?;

@@ -187,6 +187,19 @@ impl OrchestrationStore {
             Some(actor),
             now,
         )?;
+        let dispatch_id: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT dispatch_id FROM effects WHERE task_id = ?1 AND operation_id = ?2",
+                params![task, operation],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| store_err("lookup effect dispatch", e))?;
+        if let Some(did) = dispatch_id {
+            let outcome = if confirmed { "settled" } else { "cancelled" };
+            let _ = self.settle_dispatch_budgets(&did, outcome, now);
+        }
         self.conn.execute("UPDATE tasks SET failure_reason=NULL, revision=revision+1,updated_at=?2 WHERE id=?1 AND failure_reason='EFFECT_UNKNOWN' AND NOT EXISTS(SELECT 1 FROM effects WHERE task_id=?1 AND state='unknown')",params![task,now])
             .map_err(|e|store_err("effect reconciled",e))?;
         Ok(seq)

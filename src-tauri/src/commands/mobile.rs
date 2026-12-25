@@ -8,6 +8,8 @@ pub(super) fn handles(command: &str) -> bool {
             | "mobile_listener_save"
             | "mobile_pairing_code"
             | "mobile_revoke"
+            | "mobile_device_set_capabilities"
+            | "mobile_device_verify_person"
             | "mobile_open_session_result"
             | "mobile_claim_open_session"
             | "mobile_set_open_sessions"
@@ -34,6 +36,8 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::mobile::mobile_listener_save,
         crate::mobile::mobile_pairing_code,
         crate::mobile::mobile_revoke,
+        crate::mobile::mobile_device_set_capabilities,
+        crate::mobile::mobile_device_verify_person,
         crate::mobile::session_open::mobile_open_session_result,
         crate::mobile::session_open::mobile_claim_open_session,
         crate::mobile::session_open::mobile_set_open_sessions,

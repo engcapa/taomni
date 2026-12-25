@@ -19,11 +19,9 @@ pub async fn orchestration_request(
         tauri::async_runtime::spawn_blocking(move || service.execute(&principal, request))
             .await
             .map_err(|e| e.to_string())?;
-    if response.ok {
-        if let Some(ref seq) = response.seq {
-            let _ = window.emit("orchestration:event", seq);
-        }
-    }
+    // Only committed mutation events forwarded by `orchestration_subscribe` emit
+    // `orchestration:event`; read-only requests (such as `events.since`) must never
+    // trigger a self-feeding notification loop (CR-03).
     Ok(response)
 }
 

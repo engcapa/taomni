@@ -7,7 +7,16 @@ import { AgentsPlatformView } from "../AgentsPlatformView";
 
 type Request = { command: string; params: Record<string, unknown> };
 const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
+const eventListeners = vi.hoisted(() => new Map<string, (ev: { payload: unknown }) => void>());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, cb: (ev: { payload: unknown }) => void) => {
+    eventListeners.set(name, cb);
+    return () => {
+      eventListeners.delete(name);
+    };
+  }),
+}));
 
 function requests(command: string) {
   return invoke.mock.calls.flatMap(([cmd, args]) => {
@@ -20,6 +29,7 @@ const snapshot = () => invokeOrchestration<OrchestrationSubscriptionSnapshot>("o
 
 beforeEach(() => {
   resetOrchestrationStub();
+  eventListeners.clear();
   fleet.setState(fleet.getInitialState(), true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
@@ -178,5 +188,44 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     });
     const subCountAfter = invoke.mock.calls.filter(([c]) => c === "orchestration_subscribe").length;
     expect(subCountAfter).toBe(subCountBefore + 1);
+  });
+
+  it("CR-03: deduplicates events at or below watermarkSeq and keeps idle polling bounded without feedback loop", async () => {
+    const snap = await snapshot();
+    snap.capabilities = ["run.plan"];
+    snap.watermarkSeq = "25";
+    invoke.mockResolvedValueOnce(snap);
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-task-item-T-141");
+    await waitFor(() => expect(eventListeners.has("orchestration:event")).toBe(true));
+
+    const emit = eventListeners.get("orchestration:event")!;
+    // Stale / duplicate seq <= 25 MUST NOT trigger events.since!
+    await act(async () => {
+      emit({ payload: { generation: snap.generation, seq: "25" } });
+      emit({ payload: { generation: snap.generation, seq: "20" } });
+    });
+    expect(requests("events.since")).toHaveLength(0);
+
+    // Newer seq > 25 triggers exactly ONE bounded events.since (which does NOT re-trigger itself!).
+    invoke.mockResolvedValueOnce({
+      ok: true,
+      requestId: "ev-2",
+      seq: "26",
+      result: { events: [] },
+    });
+    await act(async () => {
+      emit({ payload: { generation: snap.generation, seq: "26" } });
+    });
+    await waitFor(() => expect(requests("events.since")).toHaveLength(1));
+
+    // Resync flag forces full snapshot catch-up after disconnect/lag.
+    const subsBefore = invoke.mock.calls.filter(([c]) => c === "orchestration_subscribe").length;
+    await act(async () => {
+      emit({ payload: { generation: snap.generation, resync: true } });
+    });
+    await waitFor(() =>
+      expect(invoke.mock.calls.filter(([c]) => c === "orchestration_subscribe").length).toBe(subsBefore + 1),
+    );
   });
 });

@@ -71,12 +71,19 @@ pub async fn vault_unlock(
             .browser
             .on_vault_unlocked(&db, &state.core.vault, &app);
     }
+    state.core.orchestration.service().on_vault_unlocked();
     Ok(())
 }
 
 #[tauri::command]
 pub async fn vault_lock(state: State<'_, AppState>) -> Result<(), String> {
     transition(&state, |plugins, vault| plugins.lock_vault(vault)).await?;
+    // Immediately revoke orchestration leases, bump vault epoch, and expire unconsumed approvals (CR-07).
+    let _ = state
+        .core
+        .orchestration
+        .service()
+        .on_vault_locked(crate::orchestration::store::now_ms());
     crate::deepseek_app::cancel_all();
     // Cover browser pages immediately and abort credential-dependent work;
     // the user retries after unlocking.

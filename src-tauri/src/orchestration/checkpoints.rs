@@ -1,19 +1,23 @@
-//! Real Git temporary-index checkpoints (T4) and multi-model isolated worktree racing (T5 / TASK-20b).
+//! Real Git temporary-index checkpoints (T4) and multi-model isolated worktree racing (T5 / TASK-20b, CR-04, CR-20).
 //!
-//! - Captures checkpoints via `GIT_INDEX_FILE=<tmp>` + `git write-tree` + `refs/taomni/checkpoints/...`
-//!   without ever touching the user's real `.git/index`.
-//! - Skips oversized (>10 MiB) files, LFS pointers, and dirty submodules with `Partial` completeness.
-//! - Defaults restore to a new isolated worktree; blocks in-place restore if partial or process active.
-//! - Multi-model racing runs separate branches, worktrees, and budgets; human selects winner while
-//!   explicitly preserving losing dirty worktrees.
+//! - Initializes temporary `GIT_INDEX_FILE` from `HEAD` tree (when present) so skipped oversized/LFS/submodule
+//!   files preserve their baseline tree object instead of appearing deleted (CR-04).
+//! - Persists authoritative checkpoint metadata in SQLite `checkpoints`; restore NEVER trusts client
+//!   `completeness` or `hasActiveProcess` flags (CR-04).
+//! - Default restore (`NewWorktree`) allocates a fresh non-existing managed directory (never overwrites existing dirs).
+//! - In-place restore requires preview hash confirmation AND passes ALL Core-verified safety flags
+//!   (completeness, active/unverifiable processes, shared checkout, uncommitted user edits, active ancestors/children).
 
 use super::contract::{CreateTaskParams, ErrorCode, OrchestrationError};
+use super::scheduler::store_err;
 use super::service::OrchestrationService;
 use super::store::OrchestrationStore;
 use super::worktree_mgr::{ProvisionedWorktree, WorktreeManager};
 use super::worktrees::{CheckpointCompleteness, RestoreSafetyContext, evaluate_restore_safety};
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -65,6 +69,20 @@ pub struct RaceSelectionReceipt {
     pub race_id: String,
     pub winner_task_id: String,
     pub preserved_losing_worktrees: Vec<String>,
+}
+
+pub fn compute_in_place_restore_preview_hash(
+    repo_root: &Path,
+    tree_oid: &str,
+    target_dir: &Path,
+) -> String {
+    let mut h = Sha256::new();
+    h.update(repo_root.to_string_lossy().as_bytes());
+    h.update(b"|");
+    h.update(tree_oid.as_bytes());
+    h.update(b"|");
+    h.update(target_dir.to_string_lossy().as_bytes());
+    hex::encode(h.finalize())
 }
 
 fn git_with_index(
@@ -122,7 +140,6 @@ fn collect_worktree_files(
             continue;
         }
         if meta.is_dir() {
-            // Nested `.git` marks a submodule — mark partial and skip!
             if path.join(".git").exists() {
                 if let Ok(rel) = path.strip_prefix(root) {
                     skipped.push(format!("submodule:{}", rel.display()));
@@ -150,7 +167,9 @@ fn collect_worktree_files(
     }
 }
 
-/// Capture an isolated Git checkpoint tree using a temporary `GIT_INDEX_FILE` (never alters `.git/index`!).
+/// Capture an isolated Git checkpoint tree using a temporary `GIT_INDEX_FILE` initialized from
+/// `HEAD` tree (when present) so skipped tracked files retain their baseline tree object rather
+/// than looking deleted (CR-04). Never alters the user's real `.git/index`.
 pub fn capture_git_checkpoint(
     repo_root: &Path,
     thread_id: &str,
@@ -166,19 +185,49 @@ pub fn capture_git_checkpoint(
     })?;
     let tmp_index = tmp_dir.path().join("temp.index");
 
+    // Initialize temporary index from baseline HEAD tree if HEAD exists (CR-04).
+    let has_head =
+        WorktreeManager::run_safe_git(repo_root, &["rev-parse", "--verify", "HEAD^{tree}"]).is_ok();
+    if has_head {
+        git_with_index(repo_root, &tmp_index, &["read-tree", "HEAD"])?;
+        // Remove tracked files that were genuinely deleted from disk (leaving skipped files intact!).
+        if let Ok(deleted) = WorktreeManager::run_safe_git(repo_root, &["ls-files", "--deleted"]) {
+            for rel in deleted.lines().map(str::trim).filter(|s| !s.is_empty()) {
+                if !repo_root.join(rel).exists() {
+                    let _ = git_with_index(
+                        repo_root,
+                        &tmp_index,
+                        &["update-index", "--force-remove", "--", rel],
+                    );
+                }
+            }
+        }
+    }
+
     let mut included = Vec::new();
     let mut skipped = Vec::new();
     collect_worktree_files(repo_root, repo_root, &mut included, &mut skipped);
     included.sort();
 
+    // Respect `.gitignore` for untracked files while keeping tracked files included.
     for rel in &included {
+        let is_ignored =
+            WorktreeManager::run_safe_git(repo_root, &["check-ignore", "-q", "--", rel]).is_ok();
+        let is_tracked = has_head
+            && WorktreeManager::run_safe_git(
+                repo_root,
+                &["ls-files", "--error-unmatch", "--", rel],
+            )
+            .is_ok();
+        if is_ignored && !is_tracked {
+            continue;
+        }
         let _ = git_with_index(repo_root, &tmp_index, &["update-index", "--add", "--", rel])?;
     }
     let tree_oid = git_with_index(repo_root, &tmp_index, &["write-tree"])?;
     let ref_name = format!("refs/taomni/checkpoints/{thread_id}/{turn_id}");
     WorktreeManager::run_safe_git(repo_root, &["update-ref", &ref_name, &tree_oid])?;
 
-    // Enforce retention quota per thread by pruning oldest checkpoint refs.
     let prefix = format!("refs/taomni/checkpoints/{thread_id}/");
     let listed = WorktreeManager::run_safe_git(
         repo_root,
@@ -223,33 +272,203 @@ pub fn capture_git_checkpoint(
     })
 }
 
-/// Restore a captured Git checkpoint tree safely (defaults to a fresh isolated directory/worktree;
-/// blocks in-place restore on partial checkpoints or active processes).
-pub fn restore_git_checkpoint(
-    repo_root: &Path,
-    tree_oid: &str,
-    completeness: CheckpointCompleteness,
-    mode: RestoreMode,
-    has_active_process: bool,
-    target_dir: &Path,
-) -> Result<PathBuf, OrchestrationError> {
-    if mode == RestoreMode::InPlace {
-        let decision = evaluate_restore_safety(&RestoreSafetyContext {
-            checkpoint_completeness: completeness,
-            has_live_or_unverifiable_process: has_active_process,
-            is_shared_checkout: false,
-            has_uncommitted_user_edits: false,
-            has_active_ancestor_or_child: false,
-        });
-        if !decision.allow_in_place {
-            return Err(OrchestrationError::new(
-                ErrorCode::Conflict,
-                false,
-                "orch.error.inPlaceRestoreBlocked",
+impl OrchestrationStore {
+    /// Persist authoritative checkpoint metadata into SQLite so restore never trusts client claims (CR-04).
+    pub fn record_checkpoint(
+        &mut self,
+        repo_root: &Path,
+        cp: &CapturedCheckpoint,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        let canon = std::fs::canonicalize(repo_root).unwrap_or_else(|_| repo_root.to_path_buf());
+        let comp_str = match cp.completeness {
+            CheckpointCompleteness::Complete => "complete",
+            CheckpointCompleteness::Partial => "partial",
+            CheckpointCompleteness::Inconsistent => "inconsistent",
+            CheckpointCompleteness::Unavailable => "unavailable",
+        };
+        let skipped_json = serde_json::to_string(&cp.skipped_files).unwrap_or_else(|_| "[]".into());
+        self.conn
+            .execute(
+                "INSERT INTO checkpoints
+                 (ref_name, tree_oid, repo_root, thread_id, turn_id, completeness, skipped_json, created_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+                 ON CONFLICT(ref_name) DO UPDATE SET
+                   tree_oid = excluded.tree_oid,
+                   completeness = excluded.completeness,
+                   skipped_json = excluded.skipped_json,
+                   created_at = excluded.created_at",
+                params![
+                    cp.ref_name,
+                    cp.tree_oid,
+                    canon.to_string_lossy(),
+                    cp.thread_id,
+                    cp.turn_id,
+                    comp_str,
+                    skipped_json,
+                    now
+                ],
             )
-            .with_details(json!({ "blockers": decision.blockers })));
+            .map_err(|e| store_err("record checkpoint", e))?;
+        Ok(())
+    }
+
+    /// Core-verified checkpoint restore (CR-04):
+    /// - Looks up authoritative `completeness` from SQLite `checkpoints` (never trusts client input).
+    /// - Queries SQLite `dispatches` & `worktrees` for real active/unverifiable processes or children.
+    /// - Checks real `git status --porcelain` for uncommitted user edits and shared checkout conflicts.
+    /// - Default (`NewWorktree`) allocates a brand-new empty directory and refuses to overwrite non-empty targets.
+    /// - `InPlace` requires exact `confirmed_preview_hash` and zero safety blockers.
+    pub fn restore_git_checkpoint_verified(
+        &self,
+        repo_root: &Path,
+        tree_oid: &str,
+        mode: RestoreMode,
+        requested_target_dir: Option<&Path>,
+        confirmed_preview_hash: Option<&str>,
+        managed_restore_base: &Path,
+    ) -> Result<PathBuf, OrchestrationError> {
+        let canon_repo = std::fs::canonicalize(repo_root).map_err(|_| {
+            OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRepoRoot")
+        })?;
+        let canon_repo_str = canon_repo.to_string_lossy().into_owned();
+
+        // 1. Authoritative completeness lookup from SQLite `checkpoints` (CR-04).
+        let stored_comp: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT completeness FROM checkpoints WHERE tree_oid = ?1 ORDER BY created_at DESC LIMIT 1",
+                [tree_oid],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| store_err("lookup checkpoint completeness", e))?;
+        let completeness = match stored_comp.as_deref() {
+            Some("complete") => CheckpointCompleteness::Complete,
+            Some("partial") => CheckpointCompleteness::Partial,
+            Some("inconsistent") => CheckpointCompleteness::Inconsistent,
+            _ => CheckpointCompleteness::Unavailable,
+        };
+
+        // 2. Authoritative live/unverifiable process & ancestor/child check in SQLite (CR-04).
+        let has_live_process: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM dispatches d
+                    LEFT JOIN worktrees w ON w.owner_dispatch_id = d.id
+                    JOIN tasks t ON t.id = d.task_id
+                    JOIN runs r ON r.id = t.run_id
+                    WHERE d.state IN ('starting', 'active', 'stopping', 'fenced')
+                      AND (w.repo_root = ?1 OR r.project_id = ?1)
+                )",
+                [&canon_repo_str],
+                |r| r.get(0),
+            )
+            .unwrap_or(true);
+
+        let has_active_ancestor_or_child: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM tasks t
+                    JOIN runs r ON r.id = t.run_id
+                    WHERE r.project_id = ?1 AND t.parent_task_id IS NOT NULL
+                      AND t.state IN ('running', 'waiting_input')
+                )",
+                [&canon_repo_str],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+
+        match mode {
+            RestoreMode::NewWorktree => {
+                let target_dir = if let Some(req_dir) = requested_target_dir {
+                    // Never allow NewWorktree restore to overwrite an existing non-empty directory (CR-04)!
+                    if req_dir.exists()
+                        && std::fs::read_dir(req_dir)
+                            .map(|mut it| it.next().is_some())
+                            .unwrap_or(true)
+                    {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::Conflict,
+                            false,
+                            "orch.error.restoreTargetNotEmpty",
+                        ));
+                    }
+                    req_dir.to_path_buf()
+                } else {
+                    managed_restore_base.join(format!(
+                        "restore-{}-{}",
+                        &tree_oid[..tree_oid.len().min(8)],
+                        uuid::Uuid::new_v4().simple()
+                    ))
+                };
+                checkout_tree_into_dir(&canon_repo, tree_oid, &target_dir)?;
+                Ok(target_dir)
+            }
+            RestoreMode::InPlace => {
+                let target_dir = requested_target_dir.unwrap_or(&canon_repo);
+                let canon_target =
+                    std::fs::canonicalize(target_dir).unwrap_or_else(|_| target_dir.to_path_buf());
+                let expected_hash =
+                    compute_in_place_restore_preview_hash(&canon_repo, tree_oid, &canon_target);
+                if confirmed_preview_hash != Some(expected_hash.as_str()) {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::PreviewStale,
+                        false,
+                        "orch.error.restorePreviewRequired",
+                    )
+                    .with_details(json!({ "expectedPreviewHash": expected_hash })));
+                }
+
+                // Real dirty check on target checkout (CR-04).
+                let has_uncommitted_user_edits = if canon_target.join(".git").exists() {
+                    !WorktreeManager::run_safe_git(&canon_target, &["status", "--porcelain"])
+                        .unwrap_or_default()
+                        .trim()
+                        .is_empty()
+                } else {
+                    false
+                };
+                // Shared checkout check: main repo root or multiple worktrees sharing this path.
+                let is_shared_checkout = canon_target == canon_repo
+                    && self
+                        .conn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM worktrees WHERE repo_root = ?1 AND quarantined = 0)",
+                            [&canon_repo_str],
+                            |r| r.get::<_, bool>(0),
+                        )
+                        .unwrap_or(false);
+
+                let decision = evaluate_restore_safety(&RestoreSafetyContext {
+                    checkpoint_completeness: completeness,
+                    has_live_or_unverifiable_process: has_live_process,
+                    is_shared_checkout,
+                    has_uncommitted_user_edits,
+                    has_active_ancestor_or_child,
+                });
+                if !decision.allow_in_place {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::Conflict,
+                        false,
+                        "orch.error.inPlaceRestoreBlocked",
+                    )
+                    .with_details(json!({ "blockers": decision.blockers })));
+                }
+                checkout_tree_into_dir(&canon_repo, tree_oid, &canon_target)?;
+                Ok(canon_target)
+            }
         }
     }
+}
+
+fn checkout_tree_into_dir(
+    repo_root: &Path,
+    tree_oid: &str,
+    target_dir: &Path,
+) -> Result<(), OrchestrationError> {
     std::fs::create_dir_all(target_dir).map_err(|_| {
         OrchestrationError::new(
             ErrorCode::RuntimeUnavailable,
@@ -272,10 +491,10 @@ pub fn restore_git_checkpoint(
         &tmp_index,
         &["checkout-index", "-a", "-f", &format!("--prefix={prefix}")],
     )?;
-    Ok(target_dir.to_path_buf())
+    Ok(())
 }
 
-/// Spawn a multi-model race where each contestant gets its own branch, worktree, and budget scope (T5 / TASK-20b).
+/// Spawn a multi-model race where each contestant gets its own branch, worktree, and budget scope (T5 / TASK-20b, CR-20).
 pub fn create_multi_model_race(
     service: &OrchestrationService,
     worktrees: &WorktreeManager,
@@ -304,6 +523,7 @@ pub fn create_multi_model_race(
         let branch = format!("race/{}/{}-{}", &race_id[5..11], idx + 1, slug);
         let budget_scope_key = format!("race:{race_id}:{slug}");
         let (task_id, _, _) = service.commit(|s| {
+            s.set_budget_policy(&budget_scope_key, per_model_budget_nano, None, now)?;
             s.create_task(
                 &CreateTaskParams {
                     run_id: run_id.to_string(),
@@ -343,6 +563,17 @@ pub fn create_multi_model_race(
             budget_limit_nano: per_model_budget_nano.to_string(),
         });
     }
+    let contestants_json = serde_json::to_string(&contestants).unwrap_or_else(|_| "[]".into());
+    service.commit(|s| {
+        s.conn
+            .execute(
+                "INSERT INTO races (race_id, run_id, objective, winner_task_id, contestants_json, created_at, settled_at)
+                 VALUES (?1, ?2, ?3, NULL, ?4, ?5, NULL)",
+                params![race_id, run_id, objective, contestants_json, now],
+            )
+            .map_err(|e| store_err("persist race", e))?;
+        Ok(())
+    })?;
     Ok(CreatedRace {
         race_id,
         run_id: run_id.to_string(),
@@ -350,7 +581,7 @@ pub fn create_multi_model_race(
     })
 }
 
-/// Human selects one race winner while explicitly preserving every losing dirty worktree (T5 / TASK-20b).
+/// Human selects one race winner while explicitly preserving every losing dirty worktree (T5 / TASK-20b, CR-20).
 pub fn select_race_winner(
     store: &mut OrchestrationStore,
     race_id: &str,
@@ -367,13 +598,14 @@ pub fn select_race_winner(
     }
     let mut preserved = Vec::new();
     for c in contestants {
-        if c.task_id != winner_task_id {
-            // Explicitly preserve losing worktree on disk (never delete!).
-            if c.worktree_path.exists() {
-                preserved.push(c.worktree_path.to_string_lossy().into_owned());
-            }
+        if c.task_id != winner_task_id && c.worktree_path.exists() {
+            preserved.push(c.worktree_path.to_string_lossy().into_owned());
         }
     }
+    let _ = store.conn.execute(
+        "UPDATE races SET winner_task_id = ?2, settled_at = ?3 WHERE race_id = ?1",
+        params![race_id, winner_task_id, now],
+    );
     let _ = store.append_event(
         None,
         race_id,
@@ -394,203 +626,5 @@ pub fn select_race_winner(
 }
 
 #[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
-    use crate::orchestration::contract::CreateRunParams;
-
-    #[test]
-    fn temp_index_checkpoint_preserves_user_index_handles_partial_quota_and_safe_restore() {
-        let dir = tempfile::tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        for args in [
-            vec!["init", "-q", "-b", "main"],
-            vec!["config", "user.name", "QA"],
-            vec!["config", "user.email", "qa@example.invalid"],
-        ] {
-            assert!(
-                Command::new("git")
-                    .current_dir(&repo)
-                    .args(args)
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-        }
-        std::fs::write(repo.join("app.rs"), "fn main() {}\n").unwrap();
-        assert!(
-            Command::new("git")
-                .current_dir(&repo)
-                .args(["add", "app.rs"])
-                .status()
-                .unwrap()
-                .success()
-        );
-        assert!(
-            Command::new("git")
-                .current_dir(&repo)
-                .args(["commit", "-qm", "init"])
-                .status()
-                .unwrap()
-                .success()
-        );
-
-        // Stage something in user's real index AND add an untracked file + LFS pointer.
-        std::fs::write(repo.join("staged.txt"), "user-staged\n").unwrap();
-        assert!(
-            Command::new("git")
-                .current_dir(&repo)
-                .args(["add", "staged.txt"])
-                .status()
-                .unwrap()
-                .success()
-        );
-        std::fs::write(repo.join("unstaged.txt"), "agent-edit-v1\n").unwrap();
-        std::fs::write(
-            repo.join("asset.bin"),
-            "version https://git-lfs.github.com/spec/v1\noid sha256:000\nsize 100\n",
-        )
-        .unwrap();
-
-        let real_index_before =
-            WorktreeManager::run_safe_git(&repo, &["diff", "--cached", "--name-only"]).unwrap();
-        let cp1 = capture_git_checkpoint(&repo, "th-1", "turn-1", 2).unwrap();
-        let cp2 = capture_git_checkpoint(&repo, "th-1", "turn-2", 2).unwrap();
-        let cp3 = capture_git_checkpoint(&repo, "th-1", "turn-3", 2).unwrap();
-        let real_index_after =
-            WorktreeManager::run_safe_git(&repo, &["diff", "--cached", "--name-only"]).unwrap();
-
-        // User's real Git index is untouched!
-        assert_eq!(real_index_before, "staged.txt");
-        assert_eq!(real_index_after, "staged.txt");
-        assert_eq!(cp1.completeness, CheckpointCompleteness::Partial);
-        assert!(cp1.skipped_files.iter().any(|s| s.starts_with("lfs:")));
-        assert_eq!(cp3.pruned_refs, vec!["refs/taomni/checkpoints/th-1/turn-1"]);
-        assert_eq!(cp2.tree_oid, cp3.tree_oid);
-
-        // In-place restore on Partial checkpoint is rejected; NewWorktree succeeds!
-        let restore_dir = dir.path().join("restored-wt");
-        assert_eq!(
-            restore_git_checkpoint(
-                &repo,
-                &cp3.tree_oid,
-                cp3.completeness,
-                RestoreMode::InPlace,
-                false,
-                &restore_dir
-            )
-            .unwrap_err()
-            .code,
-            ErrorCode::Conflict
-        );
-        let out = restore_git_checkpoint(
-            &repo,
-            &cp3.tree_oid,
-            cp3.completeness,
-            RestoreMode::NewWorktree,
-            false,
-            &restore_dir,
-        )
-        .unwrap();
-        assert_eq!(
-            std::fs::read_to_string(out.join("unstaged.txt")).unwrap(),
-            "agent-edit-v1\n"
-        );
-    }
-
-    #[test]
-    fn three_model_race_uses_distinct_worktrees_budgets_and_preserves_losing_dirty_trees() {
-        let dir = tempfile::tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        let wt_base = dir.path().join("wts");
-        std::fs::create_dir_all(&repo).unwrap();
-        for args in [
-            vec!["init", "-q", "-b", "main"],
-            vec!["config", "user.name", "QA"],
-            vec!["config", "user.email", "qa@example.invalid"],
-        ] {
-            assert!(
-                Command::new("git")
-                    .current_dir(&repo)
-                    .args(args)
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-        }
-        std::fs::write(repo.join("lib.rs"), "pub fn v() -> i32 { 1 }\n").unwrap();
-        assert!(
-            Command::new("git")
-                .current_dir(&repo)
-                .args(["add", "lib.rs"])
-                .status()
-                .unwrap()
-                .success()
-        );
-        assert!(
-            Command::new("git")
-                .current_dir(&repo)
-                .args(["commit", "-qm", "init"])
-                .status()
-                .unwrap()
-                .success()
-        );
-
-        let svc = OrchestrationService::open_in_memory("gen-race").unwrap();
-        let (run_id, _) = svc
-            .commit(|s| {
-                s.create_run(
-                    "human",
-                    &CreateRunParams {
-                        project_id: repo.to_string_lossy().into_owned(),
-                        base_ref: "main".into(),
-                        objective: "Race fix".into(),
-                        lead_agent: "Claude Code".into(),
-                        policy_ref: None,
-                    },
-                    1_000,
-                )
-            })
-            .unwrap();
-
-        let mgr = WorktreeManager::default();
-        let race = create_multi_model_race(
-            &svc,
-            &mgr,
-            &wt_base,
-            &repo,
-            &run_id,
-            "main",
-            "Optimize cache",
-            &["Claude Code", "Codex", "ACP · Gemini"],
-            500_000_000,
-            1_100,
-        )
-        .unwrap();
-        assert_eq!(race.contestants.len(), 3);
-        // Dirty losing contestant #2 worktree before picking #1 as winner.
-        std::fs::write(
-            race.contestants[1].worktree_path.join("draft.txt"),
-            "keep-me",
-        )
-        .unwrap();
-        let receipt = svc
-            .commit(|s| {
-                select_race_winner(
-                    s,
-                    &race.race_id,
-                    &race.contestants[0].task_id,
-                    &race.contestants,
-                    1_200,
-                )
-            })
-            .unwrap();
-        assert_eq!(receipt.preserved_losing_worktrees.len(), 2);
-        assert!(
-            race.contestants[1]
-                .worktree_path
-                .join("draft.txt")
-                .is_file()
-        );
-    }
-}
+#[path = "checkpoints_tests.rs"]
+mod tests;

@@ -54,6 +54,10 @@ impl ApplicationRuntime {
         }
         if self.orchestration.service().has_writer_lease() {
             self.orchestration.start_listener()?;
+            if let Err(err) = self.orchestration.start_background_loops() {
+                self.orchestration.stop_listener();
+                return Err(err);
+            }
         }
         self.started.store(true, Ordering::Release);
         self.plugins.start_supervision();
@@ -95,6 +99,7 @@ impl ApplicationRuntime {
 }
 impl Drop for ApplicationRuntime {
     fn drop(&mut self) {
+        self.orchestration.stop_background_loops();
         self.orchestration.stop_listener();
         if self.started.load(Ordering::Acquire) {
             self.orchestration.shutdown();

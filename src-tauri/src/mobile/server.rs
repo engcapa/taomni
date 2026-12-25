@@ -43,6 +43,8 @@ impl IntoResponse for ApiError {
             "host_denied"
             | "origin_denied"
             | "path_denied"
+            | "repo_source_denied"
+            | "plaintext_transport_denied"
             | "not_holder"
             | "capability_denied"
             | "person_verification_required"
@@ -54,6 +56,8 @@ impl IntoResponse for ApiError {
             "turn_in_progress"
             | "already_resolved"
             | "offline_approval_rejected"
+            | "workspace_already_exists"
+            | "head_mismatch"
             | "control_busy"
             | "desktop_required"
             | "ambiguous_window_target" => StatusCode::CONFLICT,
@@ -122,7 +126,9 @@ async fn cors(State(s): State<Service>, request: axum::extract::Request, next: N
     }
     let path = request.uri().path();
     let api = path.starts_with("/api/v1/");
-    let public = path == "/api/v1/health" || path == "/api/v1/pair";
+    let public = path == "/api/v1/health"
+        || path == "/api/v1/pair"
+        || path.starts_with("/api/v1/orchestration/webhooks/");
     let allowed = !api || public || origin_allowed(&s, request.headers());
     let origin = origin(request.headers()).map(str::to_owned);
     let preflight = request.method() == axum::http::Method::OPTIONS;
@@ -198,6 +204,10 @@ pub fn router(s: Service) -> Router {
         .route(
             "/api/v1/orchestration/approve",
             post(super::orchestration_routes::approve),
+        )
+        .route(
+            "/api/v1/orchestration/webhooks/{trigger_id}",
+            post(super::orchestration_routes::webhook_ingress),
         )
         .route(
             "/api/v1/orchestration/workspace",

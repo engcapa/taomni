@@ -1,19 +1,18 @@
 //! Extended command dispatch for P1 & P2 wire commands (§3.2 / TASK-16–23).
 
 use super::automation_rt::{PrPollSnapshot, TriggerRegistration};
-use super::checkpoints::{RestoreMode, capture_git_checkpoint, restore_git_checkpoint};
+use super::checkpoints::{RestoreMode, capture_git_checkpoint};
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest, PrincipalRole,
 };
 use super::db_qualification::engine_ro_policies;
-use super::dispatch_cmd::{parse_params, req_str};
+use super::dispatch_cmd::{DispatchHostContext, parse_params, req_str};
 use super::domain_p2::check_hard_forbidden_action;
 use super::executor::EphemeralSecretFilter;
 use super::github_pr::{guard_pr_action, preview_manual_pr_plan};
 use super::handoff::HandoffItem;
 use super::policy::SensitivityLabel;
 use super::store::OrchestrationStore;
-use super::worktrees::CheckpointCompleteness;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -22,6 +21,7 @@ pub(super) fn dispatch_extended_command(
     principal: &AuthenticatedPrincipal,
     req: &OrchestrationRequest,
     now: i64,
+    host: &DispatchHostContext,
 ) -> Result<(u64, Value, Option<&'static str>, String), OrchestrationError> {
     match req.command.as_str() {
         "handoff.prepare" => {
@@ -127,6 +127,7 @@ pub(super) fn dispatch_extended_command(
                 .and_then(Value::as_u64)
                 .unwrap_or(20) as usize;
             let cp = capture_git_checkpoint(Path::new(&repo_root), &thread_id, &turn_id, quota)?;
+            store.record_checkpoint(Path::new(&repo_root), &cp, now)?;
             let seq = store
                 .append_event(
                     None,
@@ -147,27 +148,33 @@ pub(super) fn dispatch_extended_command(
         "checkpoint.restore" => {
             let repo_root = req_str(&req.params, "repoRoot")?;
             let tree_oid = req_str(&req.params, "treeOid")?;
-            let target_dir = req_str(&req.params, "targetDir")?;
+            let target_dir = req
+                .params
+                .get("targetDir")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(Path::new);
             let mode = match req.params.get("mode").and_then(Value::as_str) {
                 Some("in_place") => RestoreMode::InPlace,
                 _ => RestoreMode::NewWorktree,
             };
-            let completeness = match req.params.get("completeness").and_then(Value::as_str) {
-                Some("partial") => CheckpointCompleteness::Partial,
-                _ => CheckpointCompleteness::Complete,
-            };
-            let has_active = req
+            let confirmed_preview_hash = req
                 .params
-                .get("hasActiveProcess")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let restored = restore_git_checkpoint(
+                .get("confirmedPreviewHash")
+                .and_then(Value::as_str);
+            let managed_base = host
+                .data_dir
+                .as_ref()
+                .map(|d| d.join("checkpoint-restores"))
+                .unwrap_or_else(|| std::env::temp_dir().join("taomni-checkpoint-restores"));
+            // CR-04: Core verifies completeness, active processes, shared checkout & dirty edits authoritatively.
+            let restored = store.restore_git_checkpoint_verified(
                 Path::new(&repo_root),
                 &tree_oid,
-                completeness,
                 mode,
-                has_active,
-                Path::new(&target_dir),
+                target_dir,
+                confirmed_preview_hash,
+                &managed_base,
             )?;
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((seq, json!({ "restoredPath": restored }), None, tree_oid))
@@ -247,23 +254,16 @@ pub(super) fn dispatch_extended_command(
                 .get("slotSec")
                 .and_then(Value::as_i64)
                 .unwrap_or(now / 1000);
-            let active = req
-                .params
-                .get("activeRunExists")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let creds = req
-                .params
-                .get("credentialsOk")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            let budget = req
-                .params
-                .get("budgetOk")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            let outcome =
-                store.fire_cron_trigger(&trigger_id, slot_sec, active, creds, budget, now)?;
+            // CR-12: Host computes overlap, credentials, and budget authoritatively — never trust client booleans!
+            let cond = store.evaluate_trigger_host_conditions(&trigger_id, host.vault_locked)?;
+            let outcome = store.fire_cron_trigger(
+                &trigger_id,
+                slot_sec,
+                cond.active_run_exists,
+                cond.credentials_ok,
+                cond.budget_ok,
+                now,
+            )?;
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
                 seq,

@@ -99,6 +99,7 @@ export interface OrchestrationUiState {
 }
 
 let refreshVersion = 0;
+let syncEventsInFlight = false;
 async function saveReview(command: string, params: Record<string, unknown>): Promise<boolean> {
   const store = useOrchestrationStore.getState();
   if (!store.connected) return false;
@@ -208,20 +209,27 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
 
   syncEventsSince: async () => {
     const state = get();
-    if (!state.connected || !state.generation || state.loading) return;
-    const resp = await orchestrationRequest<{ events?: { seq: string }[] }>("events.since", {
-      generation: state.generation,
-      afterSeq: state.watermarkSeq,
-    });
-    if (resp.ok) {
-      if ((resp.result?.events?.length ?? 0) > 0) {
+    if (!state.connected || !state.generation || state.loading || syncEventsInFlight) return;
+    syncEventsInFlight = true;
+    try {
+      const resp = await orchestrationRequest<{ events?: { seq: string }[] }>("events.since", {
+        generation: state.generation,
+        afterSeq: state.watermarkSeq,
+      });
+      if (state.generation !== get().generation) return;
+      if (resp.ok) {
+        const events = resp.result?.events ?? [];
+        if (events.length > 0) {
+          await get().refresh();
+        }
+        return;
+      }
+      const code = resp.error?.code;
+      if (code === "RESYNC_REQUIRED" || code === "PROFILE_CHANGED") {
         await get().refresh();
       }
-      return;
-    }
-    const code = resp.error?.code;
-    if (code === "RESYNC_REQUIRED" || code === "PROFILE_CHANGED") {
-      await get().refresh();
+    } finally {
+      syncEventsInFlight = false;
     }
   },
 

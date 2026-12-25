@@ -29,13 +29,32 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
       if (state.loading) return;
       if (payload.resync || (payload.generation && state.generation && payload.generation !== state.generation)) {
         void state.refresh();
-      } else if (state.capabilities.includes("run.plan")) {
+        return;
+      }
+      // Watermark deduplication (CR-03): ignore events already reflected at or before watermarkSeq.
+      if (payload.seq !== undefined) {
+        try {
+          if (BigInt(String(payload.seq)) <= BigInt(state.watermarkSeq || "0")) {
+            return;
+          }
+        } catch {
+          // Non-numeric payload falls through to bounded sync.
+        }
+      }
+      if (state.capabilities.includes("run.plan")) {
         void state.syncEventsSince();
       }
     }).then((fn) => {
       if (disposed) fn();
       else unlisten = fn;
     });
+    const onOnline = () => {
+      const state = useOrchestrationStore.getState();
+      if (state.capabilities.includes("run.plan") && !state.loading) {
+        void state.syncEventsSince();
+      }
+    };
+    window.addEventListener("online", onOnline);
     const onSelectEvent = (evt: Event) => {
       const detail = (evt as CustomEvent<{ taskId?: string; runId?: string }>).detail;
       const current = useOrchestrationStore.getState();
@@ -55,6 +74,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
       disposed = true;
       unlisten?.();
       window.clearInterval(poll);
+      window.removeEventListener("online", onOnline);
       void useOrchestrationStore.getState().dispose();
       window.removeEventListener("taomni:fleet-feed-select", onSelectEvent);
     };

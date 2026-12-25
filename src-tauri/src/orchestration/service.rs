@@ -77,7 +77,9 @@ pub struct OrchestrationService {
     _writer_lease: Option<WriterLease>,
     read_only: bool,
     vault_epoch: AtomicU64,
+    vault_locked: AtomicBool,
     frozen: AtomicBool,
+    pub(crate) plugin_registry: Mutex<super::domain_gates::CorePluginCommandRegistry>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
     subscriptions: Mutex<HashMap<String, SubscriptionHandle>>,
 }
@@ -98,7 +100,9 @@ impl OrchestrationService {
             _writer_lease: Some(lease),
             read_only: false,
             vault_epoch: AtomicU64::new(1),
+            vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
+            plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -120,7 +124,9 @@ impl OrchestrationService {
             _writer_lease: None,
             read_only: true,
             vault_epoch: AtomicU64::new(1),
+            vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
+            plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -139,7 +145,9 @@ impl OrchestrationService {
             _writer_lease: None,
             read_only: false,
             vault_epoch: AtomicU64::new(1),
+            vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
+            plugin_registry: Mutex::new(super::plugin_bridge::default_core_plugin_registry()),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -153,8 +161,17 @@ impl OrchestrationService {
         self.vault_epoch.load(Ordering::Acquire)
     }
 
-    /// Revoke open/unconsumed approvals and bump Vault epoch when Vault locks (§6.3 / TASK-07b).
+    pub fn is_vault_locked(&self) -> bool {
+        self.vault_locked.load(Ordering::Acquire)
+    }
+
+    pub fn on_vault_unlocked(&self) {
+        self.vault_locked.store(false, Ordering::Release);
+    }
+
+    /// Revoke open/unconsumed approvals and bump Vault epoch when Vault locks (§6.3 / TASK-07b / CR-07).
     pub fn on_vault_locked(&self, now: i64) -> Result<usize, OrchestrationError> {
+        self.vault_locked.store(true, Ordering::Release);
         let new_epoch = self.vault_epoch.fetch_add(1, Ordering::AcqRel) + 1;
         let revoked_leases = self.leases.revoke_all();
         if self.read_only {
@@ -368,9 +385,14 @@ impl OrchestrationService {
         }
         if self.read_only {
             let now = now_ms();
+            let host_ctx = super::dispatch_cmd::DispatchHostContext {
+                vault_locked: self.is_vault_locked(),
+                vault_epoch: self.vault_epoch(),
+                data_dir: self.data_dir.clone(),
+            };
             let res = self.store_guard().and_then(|mut store| {
                 super::admission::authorize(&store, principal, &request)?;
-                dispatch_command(&mut store, principal, &request, now, None)
+                dispatch_command(&mut store, principal, &request, now, None, &host_ctx)
             });
             return match res {
                 Ok((seq, result, next)) => {
@@ -432,9 +454,14 @@ impl OrchestrationService {
         #[cfg(not(target_os = "linux"))]
         let pin = None;
         let now = now_ms();
+        let host_ctx = super::dispatch_cmd::DispatchHostContext {
+            vault_locked: self.is_vault_locked(),
+            vault_epoch: self.vault_epoch(),
+            data_dir: self.data_dir.clone(),
+        };
         let result = self.commit(|store| {
             super::admission::authorize(store, principal, &request)?;
-            dispatch_command(store, principal, &request, now, pin)
+            dispatch_command(store, principal, &request, now, pin, &host_ctx)
         });
         match result {
             Ok((seq, result, next)) => {
@@ -477,11 +504,23 @@ impl OrchestrationService {
 }
 
 /// Thin client held by `CoreState` and `ApplicationRuntime` — never holds a strong reference back to `AppState` (§2.1).
-/// Construction starts NO background threads and publishes NO discovery records; call `start_listener()` at runtime start.
+/// Construction starts NO background threads and publishes NO discovery records; call `start_listener()` and
+/// `start_background_loops()` at runtime start.
 #[derive(Clone)]
 pub struct OrchestrationClient {
     #[cfg(unix)]
     listener: Arc<Mutex<Option<Arc<super::listener::Listener>>>>,
+    supervisor_config: Arc<
+        Mutex<
+            Option<(
+                super::supervisor::SupervisorConfig,
+                Option<String>,
+                Option<String>,
+            )>,
+        >,
+    >,
+    supervisor: Arc<Mutex<Option<Arc<super::supervisor_loop::RuntimeSupervisorHandle>>>>,
+    automation: Arc<Mutex<Option<Arc<super::automation_loop::AutomationLoopHandle>>>>,
     service: Arc<OrchestrationService>,
 }
 
@@ -491,11 +530,117 @@ impl OrchestrationClient {
             service,
             #[cfg(unix)]
             listener: Arc::new(Mutex::new(None)),
+            supervisor_config: Arc::new(Mutex::new(None)),
+            supervisor: Arc::new(Mutex::new(None)),
+            automation: Arc::new(Mutex::new(None)),
         }
     }
 
     pub fn service(&self) -> &Arc<OrchestrationService> {
         &self.service
+    }
+
+    /// Override default provider binaries / worktree directory for the production supervisor
+    /// before `ApplicationRuntime::try_start()` starts the loop (CR-02).
+    pub fn configure_supervisor(
+        &self,
+        config: super::supervisor::SupervisorConfig,
+        codex_binary: Option<String>,
+        acp_binary: Option<String>,
+    ) {
+        if let Ok(mut guard) = self.supervisor_config.lock() {
+            *guard = Some((config, codex_binary, acp_binary));
+        }
+    }
+
+    /// Start the production supervisor loop, automation loop, and idempotent read-only legacy
+    /// chat migration at `ApplicationRuntime::try_start()` (CR-02, CR-09, CR-12).
+    pub fn start_background_loops(&self) -> Result<(), String> {
+        if self.service.is_frozen() {
+            return Err("orchestration service is frozen".into());
+        }
+        if !self.service.has_writer_lease() || self.service.data_dir().is_none() {
+            return Ok(());
+        }
+        // Idempotent read-only import of legacy `ai_chat_threads` from `taomni.db` (CR-09).
+        if let Some(data_dir) = self.service.data_dir() {
+            for candidate in [
+                data_dir.join("taomni.db"),
+                data_dir.join("databases/taomni.db"),
+            ] {
+                if candidate.is_file() {
+                    let _ = self.service.with_store(|s| {
+                        s.import_legacy_chat_from_taomni_db(&candidate, now_ms())
+                            .map(|_| ())
+                    });
+                    break;
+                }
+            }
+        }
+        {
+            let mut sup_guard = self
+                .supervisor
+                .lock()
+                .map_err(|_| "supervisor lock poisoned".to_string())?;
+            if sup_guard.is_none() {
+                let (cfg, codex_bin, acp_bin) = self
+                    .supervisor_config
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.clone())
+                    .unwrap_or_else(|| {
+                        let wt_dir = self
+                            .service
+                            .data_dir()
+                            .map(|d| d.join("worktrees"))
+                            .unwrap_or_else(|| std::env::temp_dir().join("taomni-worktrees"));
+                        (
+                            super::supervisor::SupervisorConfig {
+                                claude_binary: std::env::var("TAOMNI_ORCH_CLAUDE_BIN")
+                                    .unwrap_or_else(|_| "claude".into()),
+                                cli_binary: std::env::var("TAOMNI_QA_CLI").ok().map(PathBuf::from),
+                                worktree_base_dir: wt_dir,
+                                default_repo_root: None,
+                                proxy_url: None,
+                            },
+                            std::env::var("TAOMNI_ORCH_CODEX_BIN").ok(),
+                            std::env::var("TAOMNI_ORCH_ACP_BIN").ok(),
+                        )
+                    });
+                let started = super::supervisor_loop::RuntimeSupervisorHandle::start(
+                    self.service.clone(),
+                    cfg,
+                    codex_bin,
+                    acp_bin,
+                )?;
+                *sup_guard = Some(Arc::new(started));
+            }
+        }
+        {
+            let mut auto_guard = self
+                .automation
+                .lock()
+                .map_err(|_| "automation lock poisoned".to_string())?;
+            if auto_guard.is_none() {
+                let started =
+                    super::automation_loop::AutomationLoopHandle::start(self.service.clone())?;
+                *auto_guard = Some(Arc::new(started));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn is_supervisor_running(&self) -> bool {
+        self.supervisor.lock().map(|g| g.is_some()).unwrap_or(false)
+    }
+
+    pub fn stop_background_loops(&self) {
+        if let Some(auto) = self.automation.lock().ok().and_then(|mut g| g.take()) {
+            auto.stop();
+        }
+        if let Some(sup) = self.supervisor.lock().ok().and_then(|mut g| g.take()) {
+            sup.stop();
+        }
     }
 
     /// Explicitly bind the local IPC listener and publish discovery at runtime start (§2.2 / TASK-01).
@@ -585,6 +730,7 @@ impl OrchestrationClient {
 
     pub fn shutdown(&self) {
         self.service.shutdown();
+        self.stop_background_loops();
         self.stop_listener();
     }
 }

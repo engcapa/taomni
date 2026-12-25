@@ -24,12 +24,20 @@ pub(super) fn is_read_only_command(cmd: &str) -> bool {
     )
 }
 
+#[derive(Debug, Clone)]
+pub(super) struct DispatchHostContext {
+    pub vault_locked: bool,
+    pub vault_epoch: u64,
+    pub data_dir: Option<std::path::PathBuf>,
+}
+
 pub(super) fn dispatch_command(
     store: &mut OrchestrationStore,
     principal: &AuthenticatedPrincipal,
     req: &OrchestrationRequest,
     now: i64,
     pin: Option<Result<(String, String), OrchestrationError>>,
+    host: &DispatchHostContext,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
     let mutating = !is_read_only_command(&req.command);
     if mutating {
@@ -538,7 +546,7 @@ pub(super) fn dispatch_command(
             let seq = store.watermark_seq().unwrap_or(0);
             (seq, json!({ "events": events }), None, "events".to_string())
         }
-        _ => super::dispatch_ext::dispatch_extended_command(store, principal, req, now)?,
+        _ => super::dispatch_ext::dispatch_extended_command(store, principal, req, now, host)?,
     };
 
     if mutating {
