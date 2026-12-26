@@ -1,15 +1,17 @@
 # Taomni Agent 平台任务拆分与验收计划
 
-> v1.2 · [架构方案](../taomni-agent-platform-design.md) · [实现详细设计](../taomni-agent-platform-detailed-design.md) · [Orca / T3 Code 源码对照](upstream.md) · [离线原型](prototype.html)
+> v1.3 · [架构方案](../taomni-agent-platform-design.md) · [实现详细设计](../taomni-agent-platform-detailed-design.md) · [Orca / T3 Code 源码对照](upstream.md) · [离线原型](prototype.html)
 >
 > **2026-12-25 · 已推送基线 [aa0f33eb6](https://github.com/engcapa/taomni/commit/aa0f33eb656291870e03faee9660c0caff7df30c)**。本页 §0 维护任务状态，§1–3 保留设计验收标准。参见[修复后复核与本机证据](../../docs-issue/taomni-agent-platform-review-20261225.md#verified-baseline)和[下一位 Agent 提示词](#handoff)。
 
 <a id="progress"></a>
 ## 0. 进度与下一步
 
-**第五轮整改进度**。分支 `feat/agent-platform-design` 以 `2367c5aa2` 为复审基线。实现和回归记录见[第五轮台账](../../docs-issue/taomni-agent-platform-code-review-2367c5aa2.md)。R5-01 至 R5-13 涵盖审批恢复、委派与域授权、SSH 与 IM、交接、DAG、计费、取消、Git 数据保全及三端用例。当前仅有本地证据，**尚未全量签收**。
+**2026-12-26 · 第六至十一轮**。从 `2b7670dac` 接续。参见[分轮变更、验证与剩余工作](rounds-06-11.md)和 [Linux SSH 执行器部署契约](ssh-executor.md)。本地已有计划权限收窄、加密答复草稿、受限活会话读取、桌面运行工具、移动 Git 操作、PR Watch 轮询状态、Vault Webhook 引用、回环文本预览和独立执行器实现。SQLite v9 会禁用含旧明文密钥的 Webhook，需重新配置 Vault 引用并注册。§0.5 标明实际可用范围。
 
-| 层级 | 当前证据和边界 |
+**历史记录 · 第五轮**。分支 `feat/agent-platform-design` 以 `2367c5aa2` 为复审基线。实现和回归记录见[第五轮台账](../../docs-issue/taomni-agent-platform-code-review-2367c5aa2.md)。R5-01 至 R5-13 涵盖审批恢复、委派与域授权、SSH 与 IM、交接、DAG、计费、取消、Git 数据保全及三端用例。当前仅有本地证据，**尚未全量签收**。
+
+| 层级 | 第五轮证据和边界 |
 |---|---|
 | 源码 | `9c4f6957f`、`caae4eaf7`、`b1ab25684` 及后续本地提交。SQLite 升至 v8，保留 v6 历史 SSH 未结记录，新增委派授权和修订来源关系。线协议保持 66 条命令 |
 | 本地验证 | `cargo test --offline --locked --lib orchestration` 124 passed, 0 failed, 9 ignored。移动命令 8/8、bootstrap 14/14、CLI 5/5、集成测试 `--no-run` 编译通过，Vitest 64/64，工具测试 229/229，`pnpm build` 通过。全仓 `cargo fmt -- --check` 仍报告本轮范围外 `backup`、`browser`、`vendor` 的格式差异 |
@@ -68,6 +70,8 @@
 
 代码入口以 [启动](../../src-tauri/src/runtime/bootstrap.rs) → [CoreState](../../src-tauri/src/state/core.rs) → [OrchestrationClient](../../src-tauri/src/orchestration/service.rs) → [监听器](../../src-tauri/src/orchestration/listener.rs) 为起点，先检查 [ApplicationRuntime](../../src-tauri/src/runtime/mod.rs) 的启动与退出所有权。测试从 [bootstrap 测试](../../src-tauri/src/runtime/bootstrap/tests.rs) 和 [独立 CLI 场景](../../src-tauri/src/orchestration/cli_test.rs) 扩展。
 
+以下 §0.1 至 §0.4a 保留各阶段原始进度，测试数字只适用于记录时的版本。当前能力和未验项以 §0.5 和[第六至十一轮记录](rounds-06-11.md)为准。
+
 ### 0.1 Spike 与 P0a
 
 - [ ] **TASK-01 · 本地代码与 Rust 闭环已完成，待原生二进制与跨平台取证 · D1–2**。已将 UDS 监听与 `orchestration.discovery.json` 发布从 `OrchestrationClient::new` 移至 `ApplicationRuntime::try_start`（`src-tauri/src/runtime/mod.rs`、`src-tauri/src/orchestration/{service,listener,dispatch_cmd,ipc}.rs`、`src-tauri/src/mobile/headless.rs`），`bootstrap()` 构造阶段不再启动后台线程或发布发现文件。已在 Linux 本地通过 `runtime::bootstrap::tests`（14/14，含未启动即销毁、重复启动幂等与 0700/0600 权限、启动失败回滚与重试、第二 writer 拒绝且共享桌面保留主发现文件、无 AppHandle/无 DISPLAY 建 Run/查事件/订阅/重启持久化、关闭与 Drop 后无残留）与 `orchestration -- --include-ignored`（50/50 含真实 `taomni-cli` 管道测试）及 `pnpm check:refactor`。缺口：尚未在本机 `com.taomni.app.qa` 原生二进制和 Windows/macOS 托管 runner 上取得 `TC-ORCH-001` 实跑回执。
@@ -94,7 +98,7 @@
 ### 0.3 P1
 
 - [ ] **TASK-16 · 本地 11 引擎策略表及 SQLite / Redis 7.4.1 / MariaDB 12.1.2 / PostgreSQL 10.0 实机只读与服务端取消资格证明已完成，待其余 7 种数据库实机实例取证**。新增 `src-tauri/src/orchestration/db_qualification.rs` 与 `db_qualification_probes.rs`：固化全部 10 种业务引擎 + SQLite 的服务端只读策略矩阵（明确 `sqlserver` `ApplicationIntent=ReadOnly` 仅作路由提示、`oracle` 需关闭 autocommit 并先声明只读事务、`hbase` 仅开放类型化 get/scan 且严禁 shell、无实证引擎默认关闭 `db.freeform_query` 仅开放固定元数据操作），并实机启动本机一次性 **Redis 7.4.1**（`taomni_ro` ACL 允许 `GET`/`SCAN`、拒绝 `SET` 返回 `NoPerm`、前后快照一致）、**MariaDB 12.1.2**（`taomni_ro` + `SET SESSION TRANSACTION READ ONLY` 允许 `SELECT`、拒绝 `INSERT`、真实 `KILL QUERY` + `PROCESSLIST` 服务端取消确认、`rows=1 == rows=1`）、**PostgreSQL 10.0**（`taomni_ro` 只读事务允许 `SELECT`、拒绝 `INSERT`、真实 `pg_cancel_backend` + `pg_stat_activity` 服务端取消确认）及 **SQLite**（从实际连接派生身份 + `SQLITE_OPEN_READ_ONLY` + `PRAGMA query_only=ON`）全部验证通过。缺口：PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase 实机实例取证（无证明保持关闭自由查询）。
-- [ ] **TASK-17a–c · 本地后端域执行器已完成，待端到端桌面原生验证**。新增 `src-tauri/src/orchestration/domain_exec.rs`（零 WebView 副作用回调），覆盖固定会话 SSH exec/terminal/SFTP 绑定（切换 UI tab 无法劫持目标会话）、Workspace/Git/LSP/已验证 DB 分派、FTS 本地检索脱敏 + `CaptureCursor` 限量分页、每 dispatch 滑动窗口通知限频与需人工确认的 `clipboard.write_text`（严格禁止 `clipboard.read`）；接入 `domain.probe`。
+- [ ] **TASK-17a–c · 部分接入，终端与远端写入待实现，见 §0.5**。新增 `src-tauri/src/orchestration/domain_exec.rs`（零 WebView 副作用回调），覆盖固定会话 SSH exec/terminal/SFTP 绑定（切换 UI tab 无法劫持目标会话）、Workspace/Git/LSP/已验证 DB 分派、FTS 本地检索脱敏 + `CaptureCursor` 限量分页、每 dispatch 滑动窗口通知限频与需人工确认的 `clipboard.write_text`（严格禁止 `clipboard.read`）；接入 `domain.probe`。
 - [ ] **TASK-18 · 本地持久化跨域移交运行时已完成，待端到端原生验证**。新增 `src-tauri/src/orchestration/handoff_rt.rs` 并接入 `handoff.prepare` / `handoff.confirm`：入库前拦截提示注入指令与秘密原文、按敏感标签白名单与 UTF-8 字节预算冻结目标与字段到 SQLite `handoffs`、强制 `person_only` 确认、目标变更返 `PreviewStale`、单次投递到独立目标邮箱、撤销失效、`pending` 重连返 `EffectUnknown` 禁止静默降级 inline。
 - [ ] **TASK-19a、TASK-19b · 本地移动编排 API、设备细分能力与 `mobile-web` 面板已完成，待真机/跨平台原生测试**。扩展 `src-tauri/src/mobile/auth.rs`（向后兼容新增 `DeviceCapabilities { observe, reply, approve, operate }` 与 `person_verified_at`）、新增 `src-tauri/src/mobile/orchestration_routes.rs` 并挂载 `/api/v1/orchestration/{snapshot,events,answer,approve,workspace}`（`admission.rs` 与 `approval.rs` 放通经服务端认证与能力校验的移动人类通道，强制拒收离线缓存批准 `409`、`person_only` 缺近期核验 `403`、工作区 create/clone/commit/handover 禁自动 setup、设备撤销立即 `401` 并通知断流）；新增 `mobile-web/src/OrchestrationPanel.tsx` 与单测（11/11 通过 + `pnpm build:mobile` 绿）。
 - [ ] **TASK-20a · 本地 42 项目录、PTY OSC 仅 UI 提示与 `provider_native` 只读投影已完成**。`adapters.rs` 维护 42 项 Tier 1–3 目录，`github_pr.rs` 新增 `ProviderNativeSubagentProjection`（严格禁止创建独立 Dispatch/预算/授权）与 `PtyFallbackSession`（OSC 仅 UI 提示，不作空闲或授权证明）。
@@ -110,7 +114,7 @@
 - [ ] **TASK-21b PR babysit · 本地持久 PR Watch 归约器与 10/8 阈值修复已完成 · AC-14**。修复 `automation.rs` 并落地 `automation_rt.rs::reduce_pr_watch_tick`（`pr_watches` 表，接入 `pr.watch`）：仅父线程允许开启 watch、30s 待定检查与 2m 全扫及限流退避、忽略旧 head 检查失败、无变化不唤醒、**仅连续纯评论唤醒计入 10 次暂停且真实进展重置为 0**、连续读取失败 8 次暂停且成功清零、合并/关闭发终态通知并终止。
 - [ ] **TASK-21c · 本地内部 MCP `delegate_task` 处理器已完成 · AC-02、06**。新增 `src-tauri/src/orchestration/delegate_mcp.rs`：拒绝 `ExternalMcp`/`ImBot` 外部入口（保留 P3 边界），复用 P0 父子深度上限、`GrantScope` 交集衰减、持久预算预留与子树取消级联。
 - [ ] **TASK-23 · 本地 Core 签名插件映射与禁用/升级撤权已完成，待完整离线包/旧目录发布矩阵取证 · AC-15、17**。新增 `src-tauri/src/orchestration/plugin_bridge.rs`：不修改共享 `module.schema.json`，直接对接 `PluginRegistry` 核验安装与启用状态、版本下限及真实权限下限（`network.egress`/`vault.fixed-key`/`desktop.input`；空 `manifest.permissions` 绝不推断安全）、禁止纯前端模块调 host 命令仅开放 Core 只读 `viewer.read`、禁用/升级即刻阻塞新工作并作废未消费审批同时保留 `data/`。
-- [ ] **TASK-22a–d · 本地 §5.2 全域执行器与硬禁用门禁已完成，待跨平台端到端原生取证**。新增 `src-tauri/src/orchestration/domain_p2.rs`（`domain_p2_tests.rs`）并接入 `domain.execute`：
+- [ ] **TASK-22a–d · 部分执行器与硬禁用门禁已接入，下列策略和目标能力按 §0.5 核对**。新增 `src-tauri/src/orchestration/domain_p2.rs`（`domain_p2_tests.rs`）并接入 `domain.execute`：
   - **硬禁用清单**：无条件拒绝 `clipboard.read`、`sockscap.*`、`rdp.input`、`vnc.input`、`0.0.0.0` 及 `telnet/ftp/tftp/nfs/vnc/rdp` 本地服务、`vault.request_fill`/`vault.read_plaintext`、`production` 会话配置修改/删除、`backup.restore`/`backup.delete`、`pr.merge`、`hbase.shell`。
   - **22a**：对象存储（bucket/prefix 范围、GET-only ≤300s `person_only` presign）、文档/笔记/归档（草稿+undo、防 `..` 路径穿越）、DAP（`evaluate` 按可执行审批）、仅 `127.0.0.1` + TTL 隧道与 dev server、`backup.status`/`backup.trigger`、真回环 HTTP 断点续传下载器（校验 `Range`/`Content-Range`、取消即停 I/O、代理故障不静默回退直连、SHA-256 校验后原子替换）。
   - **22b**：个人数据独立闸门（`mail.search/read/draft`、强制草稿先行 + `person_only` `mail.send` 且未知发送禁重试、`calendar`/`contacts`；严禁同 Dispatch 与公网代码外发混授）。
@@ -146,12 +150,13 @@
 | 分类 | 动作 / 域 | 当前分级 | 本机实证与限制说明 |
 |---|---|---|---|
 | 硬禁用（永久拒绝） | `clipboard.read`、`sockscap.*`、`rdp.input`、`vnc.input`、`0.0.0.0` 及 `telnet/ftp/tftp/nfs/vnc/rdp` 本地服务、`vault.request_fill`/`vault.read_plaintext`、`production` 配置改删、`backup.restore`/`backup.delete`、`pr.merge`、`hbase.shell` | **明确禁止（`ScopeDenied`）** | `domain_p2.rs` / `domain_dispatch.rs` / `github_pr.rs` / `db_qualification.rs` 强制拒绝；`domain_auth.rs` 缺失授权或工作树时默认 fail-closed |
-| **真实可执行（Real Executable）** | `workspace.read`、`worktree.write`（`bwrap` 文件+断网沙箱）、`git.status`/`git.log`、Git Diff/Checkpoint/Race、SQLite 真实只读查询（`db.qualify_sqlite`/`db.query`/`db.list_tables`/`db.describe_table`）、`search.local`（经 `ignore::WalkBuilder` 真实遍历授权工作树磁盘文件并脱敏，忽略调用方 `corpus`）、`notification.send`（持久化并发射真实 `domain.notification` 总线事件）、人审 `clipboard.write_text`、`backup.status`/`backup.trigger`、`document.edit`/`notes.write`（草稿+undo）、`archive.extract`、`server.start`（回环）、`browser.navigate`（独立空 profile 沙箱）、两步+收件人证明 `handoff.prepare/confirm/ack`、手动 `pr.preview`、移动 `/api/v1/orchestration/*`、P3 `ssh.*`（需 Vault、已固定指纹和 v1 执行器）、P3 `im.*`、P3 `mcp.*`（真实回环 JSON-RPC `/mcp`） | **已接入真实执行（本地单元已验，三端托管待跑）** | 执行前核对当前授权、工作树归属和审批绑定。P3 的本地证据限于测试服务与回环传输，外部条件见 §0.4a |
-| **仅探针 / 策略闸门（Probe / Policy-Gate Only）** | `plugin.invoke`（对接真实 `PluginRegistry` 校验安装/启用/版本/权限下限，宿主 RPC 调用诚实返回 `ToolUnavailable`）、`media.*`（选框截图/本地优先 OCR/语音策略闸门）、`mfa.authorize_authentication`（绑定 `(targetId, authRoundId)` 防重放策略闸门） | **仅策略/探针（未宣称宿主副作用闭环）** | 策略拦截与权限下限已单测验证；宿主外设/插件 RPC 端到端执行待后续对应模块原生适配 |
-| **未实现 / 未接通宿主适配器（Honest `ToolUnavailable`）** | `lsp.symbols`/`lsp.diagnostics`（未挂载活 LSP 客户端句柄）、`domain.execute` 下 `ssh.exec`/`ssh.terminal.send`/`sftp.read`/`sftp.write`（未挂载活终端会话句柄）、`storage.*`/`dap.evaluate`/`tunnel.start`/`mail.*`/`calendar.*`/`contacts.*`（策略闸门已就位，外部服务适配器未挂接） | **诚实返回 `ToolUnavailable`（禁止虚报成功）** | `domain_exec.rs` / `domain_dispatch.rs` 对未挂接句柄动作一律显式返回 `ToolUnavailable`，绝不合成成功回执 |
+| **真实可执行（Real Executable）** | `workspace.read`、`worktree.write`（`bwrap` 文件+断网沙箱）、`git.status`/`git.log`、Git Diff/Checkpoint/Race、SQLite 真实只读查询（`db.qualify_sqlite`/`db.query`/`db.list_tables`/`db.describe_table`）、`search.local`（经 `ignore::WalkBuilder` 真实遍历授权工作树磁盘文件并脱敏，忽略调用方 `corpus`）、`notification.send`（持久化并发射真实 `domain.notification` 总线事件）、人审 `clipboard.write_text`、`backup.status`/`backup.trigger`、`document.edit`/`notes.write`（草稿+undo）、`archive.extract`、`server.start/status/stop`（限人工确认的回环 HTTP 纯文本快照）、两步+收件人证明 `handoff.prepare/confirm/ack`、手动 `pr.preview`、移动 `/api/v1/orchestration/*`、P3 `ssh.*`（需 Vault、已固定指纹和 v1 执行器）、P3 `im.*`、P3 `mcp.*`（真实回环 JSON-RPC `/mcp`） | **已接入执行路径，具体测试范围见分轮记录** | 执行前核对当前授权、工作树归属和审批绑定。P3 的本地证据限于测试服务与回环传输，外部条件见 §0.4a |
+| **受限会话读取** | `db.list_tables`（8 类 SQL 会话）、`redis.info_readonly`（版本）、`lsp.symbols`/`lsp.diagnostics`、`sftp.read`（home 顶层可见 UTF-8 小文件）、`storage.list_buckets`/`storage.list_objects` | 主窗口人工确认并指定已连接会话，见 [live_reads.rs](../../src-tauri/src/orchestration/live_reads.rs) | 无会话拒绝。真实服务回归、面向 Worker 的独立会话授权和撤销仍待办 |
+| **仅探针 / 策略闸门（Probe / Policy-Gate Only）** | `browser.navigate`（通过策略后仍缺 DOM 驱动）、 `plugin.invoke`（对接真实 `PluginRegistry` 校验安装/启用/版本/权限下限，宿主 RPC 调用诚实返回 `ToolUnavailable`）、`media.*`（选框截图/本地优先 OCR/语音策略闸门）、`mfa.authorize_authentication`（绑定 `(targetId, authRoundId)` 防重放策略闸门） | **仅策略/探针（未宣称宿主副作用闭环）** | 策略拦截与权限下限已单测验证；宿主外设/插件 RPC 端到端执行待后续对应模块原生适配 |
+| **未实现 / 未接通宿主适配器（Honest `ToolUnavailable`）** | `domain.execute` 下 `ssh.exec`/`ssh.terminal.send`/`sftp.write`、`storage.get`/`storage.presign`/`dap.evaluate`/`tunnel.start`/`mail.*`/`calendar.*`/`contacts.*`（策略闸门已就位，外部服务适配器未挂接） | **诚实返回 `ToolUnavailable`（禁止虚报成功）** | `domain_exec.rs` / `domain_dispatch.rs` 对未挂接句柄动作一律显式返回 `ToolUnavailable`，绝不合成成功回执 |
 | **外部环境 BLOCKED** | 其余 7 类数据库只读资格（PanWeiDB、Oracle、SQL Server、StarRocks、ClickHouse、Presto/Trino、HBase — 默认锁定关闭自由 SQL）；已登录云端 Claude Code/Codex 双回合与账单对账；真实外部 SSH 服务器 / 测试 IM 租户 / 第三方 MCP 客户端 / GitHub PR 长跑；三端托管 `native-release` + 分离窗口/IME + `ui-contract` + 完整 `crash-regression`；三端正式签名安装包、升级回滚与 G1–G11 | **BLOCKED（缺外部实例/凭据/授权）** | 每项解除条件已列于 §0 顶部 BLOCKED 清单；此前 `776d1728c` 本地曾实测 Redis 7.4.1 / MariaDB 12.1.2 / PostgreSQL 10.0，当前 `HEAD` 需在托管受信环境复测 |
 
-- **完成口径**。本地证据见 §0 和第五轮台账。多上游快照分歧时阻止下游，需显式集成。Git 无法证明清理安全时保留目录和分支。外部执行器、云端账号、数据库、第三方服务、三端托管回执及签名发布均按 §0 逐项验收。
+- **完成口径**。本地证据见 §0 和[第六至十一轮记录](rounds-06-11.md)。多上游快照分歧时阻止下游，需显式集成。Git 无法证明清理安全时保留目录和分支。外部执行器、云端账号、数据库、第三方服务、三端托管回执及签名发布均按 §0 逐项验收。
 
 <a id="spike"></a>
 ## 1. 七个工作日的实验
@@ -245,18 +250,18 @@ P0a 最小集为 04–08、09a、11、14a。P0b 补 09b、10、12、13、14b、1
 | AC-05 §4 | 重复 done、遗失 ack、外发后崩溃、断流、abandon → 原回执可查，序号补齐，无重复副作用，孤儿及目录保持隔离 | V-05 U/N TC-ORCH-004，WAL 恢复后实体、目标计数、进程证据 | TASK-03、05、08 | 本地单元通过：Git NUL 路径与树 OID 核对、不可表示的路径阻止清理（R5-12）、MCP 写后丢回执禁止盲重放（R5-01）、`SIGKILL` 四断点单测与 `worktree_mgr` 安全清理；待三端托管集成与原生回执 |
 | AC-06 §5、6 | 子权限扩大、未认证隔离、Vault 锁定、一次认证重用、cursor 换主体 → 拒绝且无敏感正文，headless 显示阻塞 | V-06 U/N TC-ORCH-006，合成标记在模型、日志和摘要的检查结果与拒绝码 | TASK-07、17、18、22 | 本地单元通过：域动作和目标校验、有效审批写入及篡改与重放拒绝（R5-03）、`on_vault_locked` 撤权、`controlled_exec`/`handoff_rt` 秘密拦截；待三端托管隔离（`bwrap`/AppContainer/macOS）实跑 |
 | AC-07 §6、9 | 预览后目标变化、两个决策端冲突、并回、超时 → 一个可操作桌面 owner，一次合法消费，过期无写，person_only 拒普通渠道 | V-07 U/B/N TC-ORCH-002，窗口截图、决议和效果计数 | TASK-02、07、09、12、19 | 本地单元与 Vitest 通过：审批归属转移、移动 `person_only` 403/离线 409、Built-in 禁止模型批准与运行中取消（R5-10，Linux 原生 `TC-AGENT-034`）；待三端托管分离窗口/浏览器/原生回执 |
-| AC-08 §9 | 五入口、筛选、切任务与断线 → 同一 Run，1280×800 有右栏，1150 收起，800×600 可打开详情，移动返回保留草稿和选择 | V-08 U/B/N TC-ORCH-009，双语、主题、两端字号、键盘与窗口证据 | TASK-12 | 本地 Vitest 64/64 + `pnpm build` + UI lint 零例外 + `audit --gate` 通过；当前 `HEAD` 待三端托管浏览器/原生/`ui-contract`/完整 `crash-regression` 与 IME 实跑 |
+| AC-08 §9 | 五入口、筛选、切任务与断线 → 同一 Run，1280×800 有右栏，1150 收起，800×600 可打开详情，移动返回保留草稿和选择 | V-08 U/B/N TC-ORCH-009，双语、主题、两端字号、键盘与窗口证据 | TASK-12 | 本轮增加计划权限、运行工具与预算回读。聚焦前端单测见[分轮记录](rounds-06-11.md)。三端 browser、native-release、ui-contract 和完整 crash-regression 待跑。 |
 | AC-09 §7、9 | 两根目录并发、setup 变化、双侧多行批注、修订与重命名 → 未授权不执行，批次不重发，重复行不错误重锚 | V-09 U/B/N TC-ORCH-007，工作树、原 index、双版本截图 | TASK-08、13 | 本地单元通过：仓库与提交 OID 固定、仅物化成功派发的完整快照，所有权、隔离、引用和树 OID 逐项校验（R5-06）与 `diff_review`；待三端托管 `TC-AGENT-007/016/023/026/031/033` 实跑 |
 | AC-10 §8 | CC/Codex 多源、半行轮转、fork、夏令时、过期价表 → 同一笔不重计，推理不加两次，未知和真实 0 分开 | V-10 U/B/N TC-ORCH-010，T6–T8 向量、游标、重算差量 | TASK-14 | 本地单元通过：按账号和会话区分请求、原生与本地回合，多请求及乱序、重启与迟到更正核销，缺价保留 `unknown`（R5-07）、代理不回退直连；已登录双源账单对账 **BLOCKED** |
-| AC-11 §6.4 | 每个引擎/连接器在一次性库中用受限账号读取、取消、重连、越权写 → 目标未变，连接释放，证据不足时自由查询关闭 | V-11 U/N TC-ORCH-008，身份、版本、服务端限制与写前后快照 | TASK-16、17 | 本地单元已验证 SQLite 真实只读与策略矩阵（此前 `776d1728c` 实测 Redis 7.4.1 / MariaDB 12.1.2 / PostgreSQL 10.0，当前 `HEAD` 需托管复测）；余下 7 引擎锁定关闭自由 SQL，**BLOCKED** |
+| AC-11 §6.4 | 每个引擎/连接器在一次性库中用受限账号读取、取消、重连、越权写 → 目标未变，连接释放，证据不足时自由查询关闭 | V-11 U/N TC-ORCH-008，身份、版本、服务端限制与写前后快照 | TASK-16、17 | SQLite 路径保留。新增通过已连接会话读取 8 类 SQL 表目录、Redis 版本。自由 SQL 保持资格门禁。11 类引擎都需同 SHA 的一次性实例证据。 |
 | AC-12 §6.3、7 | 生产受限读 → 核对字段 → 独立代码工作树 → GitHub 预览。变更收件人、撤销或夹带原文 → 拒绝，授权仅达指定目标 | V-12 U/B/N TC-ORCH-011，真实出站接收清单、独立历史和效果 | TASK-18、20、22 | 本地单元与 Vitest 通过：接管与重连提升消费代次，`mail.ack` 同事务完成对应交接并拒绝旧消费者（R5-05）、源端 UI 仅入 `pending`、`github_pr` 预览；外网真仓库取证 **BLOCKED** |
-| AC-13 §10.2 | 受信设备配对、建工作区、提交、接续、撤销与重连 → 草稿可复核，无离线批准，撤销后旧端不再获取事件 | V-13 B/N TC-ORCH-012，手机与桌面回执、仓库 head、设备状态 | TASK-19 | 本地单元与构建通过：`mobile/orchestration_routes` 真 Axum 回环 HTTP、`mobile-web` 11/11 + `pnpm build:mobile`；待托管 `TC-MOBILE-003` 与真机跨端 |
-| AC-14 §8、10 | 同时抢预算、重复 webhook、夏令时、PR 连续评论和读取失败 → 无重复触发，80% 提醒，超限停新任务，10/8 阈值可重现 | V-14 U/N TC-ORCH-013，可控时钟、服务端事件与预留流水 | TASK-21 | 本地单元通过：`budget_store`/`budget_reconcile`、`automation_rt` DST/原始字节 HMAC/PR Watch 10/8 阈值；托管长跑与外网 PR **BLOCKED** |
+| AC-13 §10.2 | 受信设备配对、建工作区、提交、接续、撤销与重连 → 草稿可复核，无离线批准，撤销后旧端不再获取事件 | V-13 B/N TC-ORCH-012，手机与桌面回执、仓库 head、设备状态 | TASK-19 | 移动端已接入建库、克隆、基线读取、按文件提交、交接请求和加密草稿冲突复核。缺桌面接收确认与获授权设备的真机联调。TC-MOBILE-003 只覆盖新配对观察设备。 |
+| AC-14 §8、10 | 同时抢预算、重复 webhook、夏令时、PR 连续评论和读取失败 → 无重复触发，80% 提醒，超限停新任务，10/8 阈值可重现 | V-14 U/N TC-ORCH-013，可控时钟、服务端事件与预留流水 | TASK-21 | PR 轮询间隔、限流与状态摘要落盘，支持暂停恢复。Cron 有启停入口，Webhook 引用 Vault。真实 GitHub 长跑、队列事件、唤醒后处理和外部账单待验。 |
 | AC-15 §10、11 | 新旧 Core × 清单/目录/离线包、模块禁用及升级 → 旧目录可用，签名与权限下限生效，前端模块无 host 调用 | V-15 U/N TC-ORCH-014，签名包、目录序列、拒绝日志 | TASK-23、26 | 本地单元通过：`plugin_bridge` 权限下限/前端隔离/禁用撤权保留 `data/`；签名包与旧目录矩阵托管取证 **BLOCKED** |
-| AC-16 §10 | 远端断线、来源不明 IM、外部 MCP 过期 → 状态待核实，不能接管内部操作、批准本人动作或跨资源 | V-16 U/N TC-ORCH-015，远端状态与通道审计 | TASK-24 | 本地单元与 Vitest 通过：SSH 启动身份、Vault 与 v1 回环执行器，IM 撤权后同请求拒绝，MCP 原子写与未知状态对账（R5-01/04/08/09）。`TC-AGENT-032` 托管实跑与真实外部 SSH/IM/MCP 联调 **BLOCKED** |
+| AC-16 §10 | 远端断线、来源不明 IM、外部 MCP 过期 → 状态待核实，不能接管内部操作、批准本人动作或跨资源 | V-16 U/N TC-ORCH-015，远端状态与通道审计 | TASK-24 | 新增独立 Linux SSH v1 参考执行器与协议单测。真实 SSH、租户 IM、第三方 MCP 和三端签名版本回执待验。 |
 | AC-17 §11 | 旧数据升级两次、还原、降版、卸载 → 无重复历史、无活动授权恢复、CLI 版本配对、外部 PATH 项保留 | V-17 U/N TC-ORCH-016，安装清单、迁移样本及回滚记录 | TASK-11、15、23、26 | 本地单元通过：schema v8 兼容旧版重复 SSH 回执、备份清除待写正文与还原换代失效、`legacy_import`、`cli_install`；三端签名安装包/升级/回滚托管演练 **BLOCKED** |
-| AC-18 §5、7、10 | 42 项逐一声明支持级别，PTY 分帧、原生子任务、三模型竞速、断点移交、部分 checkpoint、手动 PR → 无重复调度，未知状态明示，未选树不误删 | V-18 U/B/N TC-ORCH-017，按子项拆用例，兼容表、Git 对照和 PR 证据 | TASK-20 | 本地单元通过：竞速回滚验证所有权和内容，保留已修改工作树与分支（R5-11）、42 项声明、PTY/原生子任务只读守卫、`checkpoints`、`github_pr`；待三端托管回执 |
-| AC-19 §6.5、10 | 域操作切 tab、取消、代理故障、下载重启、插件停用 → 不串目标、不回退直连、取消停 I/O，续传失败明确重启，禁用动作无法发现或执行 | V-19 U/B/N TC-ORCH-018，逐域拆用例，目标记录、网络轨迹与残留清单 | TASK-17、22 | 本地单元通过：`domain_auth` fail-closed、真实磁盘 `search.local`、真实 `domain.notification` 事件、未挂接适配器诚实返回 `ToolUnavailable`（R4-13）、回环 Range 续传下载与硬禁用清单；三端原生与外网代理矩阵待托管 CI |
+| AC-18 §5、7、10 | 42 项逐一声明支持级别，PTY 分帧、原生子任务、三模型竞速、断点移交、部分 checkpoint、手动 PR → 无重复调度，未知状态明示，未选树不误删 | V-18 U/B/N TC-ORCH-017，按子项拆用例，兼容表、Git 对照和 PR 证据 | TASK-20 | 桌面提供项目检查点、新工作树恢复、双模型竞速选择与本地 PR 预览。42 项目录不代表每项都能启动。新建计划页可查目录与平台探测。三模型产品入口及外部 PR 分步审批执行待补。 |
+| AC-19 §6.5、10 | 域操作切 tab、取消、代理故障、下载重启、插件停用 → 不串目标、不回退直连、取消停 I/O，续传失败明确重启，禁用动作无法发现或执行 | V-19 U/B/N TC-ORCH-018，逐域拆用例，目标记录、网络轨迹与残留清单 | TASK-17、22 | 已接入部分会话读取、回环文本预览及 Git 提交标题检索。§0.5 列出未接入动作。真实服务、插件 RPC、三端外设和断点续传全链路待验。 |
 
 ### 3.1 基线、用例与证据
 
@@ -314,7 +319,7 @@ python -m qa_ui_auto.ci plan --scope selected --case-ids "$case_ids" --native-re
 ## 4. 可复制的接续提示词
 
 ```text
-在 feat/agent-platform-design 接续 R5 验收。先读 AGENTS.md、docs-issue/taomni-agent-platform-code-review-2367c5aa2.md、docs-feature/taomni-agent-platform/delivery.md §0、§0.4a、§0.5、§3 和 ssh-executor.md。核对 HEAD 与未提交改动，按 §3.2 展开全部用例 ID 并更新静态检查。未获授权不得推送、派发工作流、发布或调用真实外部对象。
+在 feat/agent-platform-design 接续 R11。先读 AGENTS.md、docs-feature/taomni-agent-platform/rounds-06-11.md、docs-issue/taomni-agent-platform-code-review-2367c5aa2.md、docs-feature/taomni-agent-platform/delivery.md §0、§0.4a、§0.5、§3 和 ssh-executor.md。核对 HEAD 与未提交改动，按 §3.2 展开全部用例 ID 并更新静态检查。未获授权不得推送、派发工作流、发布或调用真实外部对象。
 
 获得相应授权后，用匹配 SHA 在三端运行 browser 和 native-release、ui-contract、完整 crash-regression 及 cargo test --test integration orchestration。核对 032 三端双模式、033 三端原生和 034 仅 Linux 原生。按 shard 归档结果与未跑项。按 §0 分别补齐两回合云端模型及账单、数据库只读证明、外部 SSH/IM/MCP/PR 联调、签名安装回滚和 G1–G11 回执。保持未验证项目为 BLOCKED。
 ```
