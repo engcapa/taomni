@@ -102,6 +102,7 @@ fn coarse_cleanup_requires_separate_approval_and_retry_cannot_repeat_successes()
             pick(&t, vec![Category::History, Category::Cookies], Range::Day),
         )
         .unwrap();
+    assert_eq!(plan.range, Range::Day);
     assert!(plan.broader);
     assert!(
         r.privacy_apply(None, MAIN_WINDOW, &plan.token, false)
@@ -115,6 +116,7 @@ fn coarse_cleanup_requires_separate_approval_and_retry_cannot_repeat_successes()
     let retry = out.retry.unwrap();
     assert_eq!(retry.pairs.len(), 1);
     assert_eq!(retry.pairs[0].category, Category::Cookies);
+    assert_eq!(retry.range, plan.range);
     assert_eq!(retry.until, plan.until);
     assert!(
         r.privacy_apply(None, MAIN_WINDOW, &plan.token, true)

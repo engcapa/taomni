@@ -31,6 +31,7 @@ pub(crate) struct Selection {
 pub(crate) struct Review {
     pub token: String,
     pub pairs: Vec<Pair>,
+    pub range: Range,
     pub since: u64,
     pub until: u64,
     pub broader: bool,
@@ -93,6 +94,7 @@ impl BrowserRuntime {
         let out = Review {
             token: token.clone(),
             pairs: frozen.pairs.clone(),
+            range: frozen.range,
             since: frozen.since,
             until: frozen.until,
             broader: frozen.broader,

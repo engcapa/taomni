@@ -17,7 +17,7 @@ export function previewPrivacy(command:string,args:Record<string,unknown>){
   const x=args.selection as Selection;
   if(!x||x.revision!==revision||!Array.isArray(x.identities)||!Array.isArray(x.categories)||!x.identities.length||!x.categories.length||!(x.range in hours)||x.identities.some(id=>!identities.some(i=>i[0]===id))||x.categories.some(c=>!categories.includes(c))||new Set(x.identities).size!==x.identities.length||new Set(x.categories).size!==x.categories.length)throw browserError("STALE_OWNER",true,"clear-selection");
   const until=Date.now(),since=x.range==="all"?0:Math.max(0,until-hours[x.range]*3600000);
-  const review={token:key(),pairs:x.identities.flatMap(identityId=>x.categories.map(category=>({identityId,category}))),since,until,broader:x.categories.some(native)&&(x.range!=="all"||!x.categories.includes("cookies")||!x.categories.includes("cache"))};
+  const review={token:key(),range:x.range,pairs:x.identities.flatMap(identityId=>x.categories.map(category=>({identityId,category}))),since,until,broader:x.categories.some(native)&&(x.range!=="all"||!x.categories.includes("cookies")||!x.categories.includes("cache"))};
   pending={review,generation:s.generation,revision,expires:until+120000};return review;
  }
  const b=pending;if(!b||b.review.token!==args.token||b.generation!==s.generation||b.revision!==revision||Date.now()>=b.expires)throw browserError("STALE_OWNER",true,"clear-review");
