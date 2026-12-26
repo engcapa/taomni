@@ -54,7 +54,15 @@ pub fn handle_internal_delegate_task(
             "orch.error.delegateTaskRoleDenied",
         ));
     }
-    // Enforce scope intersection: child can NEVER exceed parent grant!
+    if input.parent_task_id.trim().is_empty() {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.missingParentTaskId",
+        ));
+    }
+    // R5-02: Enforce the exact same transactional principal/run/subtree authority as `task.create`!
+    // Never call `store.create_task` directly and bypass `create_task_for_principal`!
     let effective = parent_grant.intersect(child_requested_grant);
     for req_act in &input.requested_scope {
         if !effective.actions.contains(req_act) {
@@ -66,8 +74,8 @@ pub fn handle_internal_delegate_task(
         }
     }
 
-    // Create child task reusing P0 parent-child depth limit & DAG persistence!
-    let (task_id, state, seq) = store.create_task(
+    let (task_id, state, seq) = store.create_task_for_principal(
+        principal,
         &CreateTaskParams {
             run_id: input.run_id.clone(),
             title: input.title.clone(),
@@ -129,13 +137,21 @@ pub fn cancel_task_with_cascade(
     store.cancel_task(root_task_id, now)?;
     let mut cancelled = Vec::new();
     for tid in subtree {
-        let st: String = store
+        let is_cancelled_or_stopping: bool = store
             .conn
-            .query_row("SELECT state FROM tasks WHERE id = ?1", [&tid], |r| {
-                r.get(0)
-            })
-            .unwrap_or_default();
-        if st == "cancelled" {
+            .query_row(
+                "SELECT t.state = 'cancelled'
+                        OR EXISTS(
+                            SELECT 1 FROM dispatches d
+                            WHERE d.id = t.active_dispatch_id
+                              AND d.state = 'stopping' AND d.outcome = 'cancelled'
+                        )
+                 FROM tasks t WHERE t.id = ?1",
+                [&tid],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if is_cancelled_or_stopping {
             cancelled.push(tid);
         }
     }
@@ -189,12 +205,16 @@ mod tests {
                     agent_id: "Claude Code".into(),
                     parent_task_id: None,
                     depends_on: vec![],
-                    spec: json!({}),
+                    spec: json!({ "role": "coordinator" }),
                     requested_scope: vec!["worktree:read".into()],
                     branch: None,
                 },
                 1_010,
             )
+            .unwrap();
+        let claimed = store.claim_next(1_012).unwrap().unwrap();
+        store
+            .mark_dispatch_active(&claimed.dispatch_id, 1_014)
             .unwrap();
         store.set_budget_policy("b-run", 500, None, 1_015).unwrap();
 
@@ -204,8 +224,8 @@ mod tests {
             channel: "external-mcp".into(),
             device_id: None,
             run_id: Some(run_id.clone()),
-            dispatch_id: None,
-            epoch: Some(1),
+            dispatch_id: Some(claimed.dispatch_id.clone()),
+            epoch: Some(claimed.epoch as u64),
             audience: "external".into(),
             authenticated_at_ms: 1_020,
         };

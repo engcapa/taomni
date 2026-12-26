@@ -225,6 +225,11 @@ impl OrchestrationStore {
                 params![now],
             )
             .map_err(|e| store_err("mark dispatched effects unknown failed", e))?;
+        let _ = self.conn.execute(
+            "UPDATE external_mcp_write_ops SET state = 'unknown', error_message = 'crash_while_in_flight', updated_at_ms = ?1
+             WHERE state = 'in_flight'",
+            params![now],
+        );
         let active_unknown: i64 = self
             .conn
             .query_row(

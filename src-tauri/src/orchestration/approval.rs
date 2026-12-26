@@ -35,6 +35,13 @@ pub struct ApprovalDecisionInput {
     pub reason: Option<String>,
 }
 
+pub(crate) fn is_human_approval_principal_ref(p: &str) -> bool {
+    p == "desktop-human"
+        || p.starts_with("human")
+        || p.starts_with("desktop:")
+        || p.starts_with("mobile:")
+}
+
 pub fn compute_preview_hash(plan: &OperationPlan) -> String {
     let material = json!({
         "dispatchId":plan.dispatch_id,"taskId":plan.task_id,"runId":plan.run_id,
@@ -103,8 +110,8 @@ impl OrchestrationStore {
                 "INSERT INTO approvals
                  (id, run_id, task_id, dispatch_id, target_id, version, state, person_only,
                   owner_label, owner_revision, expires_at, preview_json, preview_hash,
-                  request_binding, action_binding_json, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 'open', ?6, ?7, 1, ?8, ?9, ?10, ?11, ?12, ?13)",
+                  request_binding, action_binding_json, command, canonical_args_json, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 'open', ?6, ?7, 1, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     approval_id,
                     plan.run_id,
@@ -118,6 +125,8 @@ impl OrchestrationStore {
                     preview_hash,
                     binding,
                     action_binding,
+                    plan.command,
+                    plan.canonical_args.to_string(),
                     now
                 ],
             )
@@ -424,9 +433,9 @@ impl OrchestrationStore {
             ));
         }
         if require_person_only_human {
-            let decided_by_human = principal_ref.as_deref().is_some_and(|p| {
-                p.starts_with("human") || p.starts_with("desktop:") || p.starts_with("mobile:")
-            });
+            let decided_by_human = principal_ref
+                .as_deref()
+                .is_some_and(is_human_approval_principal_ref);
             if !decided_by_human {
                 return Err(OrchestrationError::new(
                     ErrorCode::HumanRequired,

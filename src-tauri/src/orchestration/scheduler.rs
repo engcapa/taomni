@@ -290,6 +290,39 @@ impl OrchestrationStore {
                         pid.to_string()
                     }
                 };
+                // R5-02: Attenuate child requested_scope against caller's active stored grant as well!
+                let active_grant: Option<(String, i64, Option<i64>)> = self
+                    .conn
+                    .query_row(
+                        "SELECT actions_json, expires_at, revoked_at FROM grants
+                         WHERE dispatch_id = ?1 AND run_id = ?2
+                         ORDER BY created_at DESC LIMIT 1",
+                        params![caller.dispatch_id, caller.run_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()
+                    .map_err(|e| store_err("check coordinator grant on task.create", e))?;
+                if let Some((g_raw, g_exp, g_rev)) = active_grant {
+                    if g_rev.is_some() || g_exp <= now {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::Unauthorized,
+                            false,
+                            "orch.error.grantRevokedOrExpired",
+                        ));
+                    }
+                    let g_actions: Vec<String> = serde_json::from_str(&g_raw).unwrap_or_default();
+                    if params
+                        .requested_scope
+                        .iter()
+                        .any(|act| !g_actions.contains(act))
+                    {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::ScopeDenied,
+                            false,
+                            "orch.error.exceedsParentScope",
+                        ));
+                    }
+                }
                 let mut enforced = params.clone();
                 enforced.parent_task_id = Some(effective_parent);
                 self.create_task_with_role(&enforced, "worker", now)

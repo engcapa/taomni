@@ -10,6 +10,12 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+pub(super) fn is_desktop_human(principal: &AuthenticatedPrincipal) -> bool {
+    principal.role == PrincipalRole::Human
+        && principal.channel.starts_with("desktop:")
+        && principal.dispatch_id.is_none()
+}
+
 pub(super) fn resolve_caller_grant_and_root(
     store: &OrchestrationStore,
     principal: &AuthenticatedPrincipal,
@@ -19,7 +25,7 @@ pub(super) fn resolve_caller_grant_and_root(
     vault_locked: bool,
     now: i64,
 ) -> Result<(GrantScope, Option<String>), OrchestrationError> {
-    if principal.role == PrincipalRole::Human && principal.dispatch_id.is_none() {
+    if is_desktop_human(principal) {
         let actions: BTreeSet<String> = [
             action.to_string(),
             "worktree:read".into(),
@@ -99,19 +105,19 @@ pub(super) fn resolve_caller_grant_and_root(
         .unwrap_or_default()
         .into_iter()
         .collect();
-    // R4-13: Strictly FAIL-CLOSED when `grants` query errors or no active stored grant exists!
-    let grant_row: Option<(String, i64, Option<i64>)> = store
+    // R4-13 & R5-03: Strictly FAIL-CLOSED and read actions, labels, destinations, expiry, revocation from DB!
+    let grant_row: Option<(String, String, String, i64, Option<i64>)> = store
         .conn
         .query_row(
-            "SELECT actions_json, expires_at, revoked_at FROM grants
+            "SELECT actions_json, labels_json, destinations_json, expires_at, revoked_at FROM grants
              WHERE dispatch_id = ?1 AND run_id = ?2
              ORDER BY created_at DESC LIMIT 1",
             rusqlite::params![did, run_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .optional()
         .map_err(|e| super::scheduler::store_err("query dispatch grant", e))?;
-    let Some((g_actions_raw, g_exp, g_rev)) = grant_row else {
+    let Some((g_actions_raw, g_labels_raw, g_dests_raw, g_exp, g_rev)) = grant_row else {
         return Err(OrchestrationError::new(
             ErrorCode::Unauthorized,
             false,
@@ -133,6 +139,20 @@ pub(super) fn resolve_caller_grant_and_root(
         .intersection(&g_actions)
         .cloned()
         .collect();
+    let permitted_labels: BTreeSet<SensitivityLabel> =
+        serde_json::from_str::<Vec<SensitivityLabel>>(&g_labels_raw)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+    let mut permitted_destinations: BTreeSet<String> =
+        serde_json::from_str::<Vec<String>>(&g_dests_raw)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+    // Local workspace permission implies ControlledFileExecutor's local destination (never external/personal/cloud).
+    if permitted_destinations.contains("local:workspace") {
+        permitted_destinations.insert("local".into());
+    }
     let expires_at = g_exp;
 
     if let (Some(bound), Some(req)) = (bound_wt.as_deref(), requested_root) {
@@ -151,17 +171,8 @@ pub(super) fn resolve_caller_grant_and_root(
     Ok((
         GrantScope {
             actions,
-            permitted_labels: [SensitivityLabel::Public, SensitivityLabel::Internal]
-                .into_iter()
-                .collect(),
-            permitted_destinations: [
-                "local".into(),
-                "local:workspace".into(),
-                "local:desktop".into(),
-                "ssh:fixed-session".into(),
-            ]
-            .into_iter()
-            .collect(),
+            permitted_labels,
+            permitted_destinations,
             worktree_root: effective_root.clone(),
             expires_at_ms: expires_at,
             vault_epoch: if vault_locked {
@@ -172,6 +183,167 @@ pub(super) fn resolve_caller_grant_and_root(
         },
         effective_root,
     ))
+}
+
+/// R5-03: Unified Core authorization check for every `domain.execute` entry point.
+pub(super) fn authorize_domain_action(
+    grant: &GrantScope,
+    action: &str,
+    required_labels: &[SensitivityLabel],
+    required_destination: &str,
+    target_path: Option<&Path>,
+    current_vault_epoch: u64,
+    now: i64,
+) -> Result<(), OrchestrationError> {
+    grant.authorize(
+        action,
+        required_labels,
+        required_destination,
+        current_vault_epoch,
+        now,
+        target_path,
+    )
+}
+
+/// R5-03: Require a candidate filesystem path to resolve strictly inside the bound worktree
+/// for non-desktop-human callers (prevents escaping worktree via `dbPath`/`archivePath`/`destDir`).
+pub(super) fn require_contained_in_worktree(
+    principal: &AuthenticatedPrincipal,
+    effective_root: Option<&str>,
+    candidate: &Path,
+    must_exist: bool,
+) -> Result<PathBuf, OrchestrationError> {
+    if is_desktop_human(principal) {
+        return Ok(candidate.to_path_buf());
+    }
+    let root_str = effective_root.ok_or_else(|| {
+        OrchestrationError::new(ErrorCode::ScopeDenied, false, "orch.error.worktreeNotBound")
+    })?;
+    let canon_root = std::fs::canonicalize(root_str).map_err(|_| {
+        OrchestrationError::new(ErrorCode::ScopeDenied, false, "orch.error.worktreeNotBound")
+    })?;
+    if must_exist {
+        let canon_cand = std::fs::canonicalize(candidate).map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.pathOutsideWorktree",
+            )
+        })?;
+        if !canon_cand.starts_with(&canon_root) {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.pathOutsideWorktree",
+            ));
+        }
+        return Ok(canon_cand);
+    }
+    // Path may not exist yet (e.g. archive extract destination or isolated browser profile subdir).
+    let rel = if candidate.is_absolute() {
+        let mut probe = candidate.to_path_buf();
+        let mut suffix_parts = Vec::new();
+        while !probe.exists() {
+            let Some(name) = probe.file_name() else {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.pathOutsideWorktree",
+                ));
+            };
+            suffix_parts.push(name.to_os_string());
+            if !probe.pop() {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.pathOutsideWorktree",
+                ));
+            }
+        }
+        let mut resolved = std::fs::canonicalize(&probe).map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.pathOutsideWorktree",
+            )
+        })?;
+        for part in suffix_parts.into_iter().rev() {
+            resolved.push(part);
+        }
+        if !resolved.starts_with(&canon_root) {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.pathOutsideWorktree",
+            ));
+        }
+        resolved
+    } else {
+        super::controlled_exec::resolve_contained_path(&canon_root, candidate, false)?
+    };
+    if !rel.starts_with(&canon_root) {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.pathOutsideWorktree",
+        ));
+    }
+    Ok(rel)
+}
+
+/// R5-03: Derive whether this dispatch has any public/external egress from Core grant/effects
+/// (NEVER trusting caller self-reported `dispatchHasPublicCodeEgress`).
+pub(super) fn dispatch_has_public_code_egress(
+    store: &OrchestrationStore,
+    principal: &AuthenticatedPrincipal,
+    grant: &GrantScope,
+) -> Result<bool, OrchestrationError> {
+    let grant_has_public_egress = grant.permitted_destinations.iter().any(|d| {
+        d.starts_with("public:")
+            || d.starts_with("cloud:")
+            || d.starts_with("external:")
+            || d.starts_with("browser:")
+            || d == "github"
+            || d == "git:remote"
+    });
+    if grant_has_public_egress {
+        return Ok(true);
+    }
+    let Some(ref did) = principal.dispatch_id else {
+        return Ok(false);
+    };
+    let prior_public_effect: i64 = store
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM effects
+             WHERE dispatch_id = ?1
+               AND (kind LIKE 'git.push%' OR kind LIKE 'pr.%' OR kind LIKE 'browser.%' OR kind LIKE 'cloud.%')",
+            [did],
+            |r| r.get(0),
+        )
+        .map_err(|e| super::scheduler::store_err("check dispatch public egress", e))?;
+    Ok(prior_public_effect > 0)
+}
+
+/// R5-03: Derive unknown mail send state strictly from Core `effects` outbox
+/// (NEVER trusting caller self-reported `sendStateUnknown`).
+pub(super) fn dispatch_has_unknown_mail_send(
+    store: &OrchestrationStore,
+    principal: &AuthenticatedPrincipal,
+) -> Result<bool, OrchestrationError> {
+    let Some(ref did) = principal.dispatch_id else {
+        return Ok(false);
+    };
+    let cnt: i64 = store
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM effects
+             WHERE dispatch_id = ?1 AND kind = 'mail.send' AND state IN ('in_flight', 'unknown')",
+            [did],
+            |r| r.get(0),
+        )
+        .map_err(|e| super::scheduler::store_err("check unknown mail send", e))?;
+    Ok(cnt > 0)
 }
 
 pub(super) fn open_sqlite_ro_with_identity(

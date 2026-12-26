@@ -308,7 +308,7 @@ async fn task24c_external_mcp_loopback_server_ttl_cap_scope_supervised_human_onl
         .bearer_auth(&sup_token)
         .json(&json!({
             "tool": "supervised.propose_write",
-            "args": { "runId": run_a, "taskId": task_a, "dispatchId": claim_a.dispatch_id, "path": "x.rs", "summary": "Update x.rs" }
+            "args": { "runId": run_a, "taskId": task_a, "dispatchId": claim_a.dispatch_id, "path": "x.rs", "content": "pub fn updated() {}\n", "summary": "Update x.rs" }
         }))
         .send()
         .await

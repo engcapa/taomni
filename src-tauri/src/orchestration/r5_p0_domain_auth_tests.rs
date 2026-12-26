@@ -1,0 +1,440 @@
+//! Round 5 P0 regression tests (R5-03):
+//! Unified `domain_dispatch.rs` authorization across SQLite, backup, infra, personal data,
+//! browser, media/MFA, plugin, and delegation with zero trust in caller self-reported grants.
+
+use super::contract::{
+    AuthenticatedPrincipal, ErrorCode, ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest,
+    PrincipalRole,
+};
+use super::service::OrchestrationService;
+use super::store::now_ms;
+use rusqlite::params;
+use serde_json::{Value, json};
+
+fn human() -> AuthenticatedPrincipal {
+    AuthenticatedPrincipal::desktop_human("main", now_ms())
+}
+
+fn bound_principal(
+    role: PrincipalRole,
+    run_id: &str,
+    dispatch_id: &str,
+    epoch: u64,
+) -> AuthenticatedPrincipal {
+    AuthenticatedPrincipal {
+        subject: format!("{role:?}:{dispatch_id}"),
+        role,
+        channel: "cli".into(),
+        device_id: None,
+        run_id: Some(run_id.into()),
+        dispatch_id: Some(dispatch_id.into()),
+        epoch: Some(epoch),
+        audience: "cli".into(),
+        authenticated_at_ms: now_ms(),
+    }
+}
+
+fn exec(
+    svc: &OrchestrationService,
+    principal: &AuthenticatedPrincipal,
+    req_id: &str,
+    command: &str,
+    params: Value,
+) -> super::contract::OrchestrationResponse {
+    svc.execute(
+        principal,
+        OrchestrationRequest {
+            protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+            request_id: req_id.into(),
+            command: command.into(),
+            params,
+        },
+    )
+}
+
+#[test]
+fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_grants() {
+    let dir = tempfile::tempdir().unwrap();
+    let wt_dir = dir.path().join("bound-wt");
+    let outside_dir = dir.path().join("outside");
+    std::fs::create_dir_all(&wt_dir).unwrap();
+    std::fs::create_dir_all(&outside_dir).unwrap();
+    std::fs::write(wt_dir.join("readme.txt"), "inside worktree\n").unwrap();
+
+    let inside_db = wt_dir.join("inside.sqlite");
+    let outside_db = outside_dir.join("outside.sqlite");
+    for db_p in [&inside_db, &outside_db] {
+        let c = rusqlite::Connection::open(db_p).unwrap();
+        c.execute_batch("CREATE TABLE t(id INT); INSERT INTO t VALUES (1);")
+            .unwrap();
+    }
+
+    let svc = OrchestrationService::open_persistent(dir.path(), "gen-r5-03").unwrap();
+    let h = human();
+    let run_id = exec(
+        &svc,
+        &h,
+        "r503-run",
+        "run.create",
+        json!({ "projectId": wt_dir.to_string_lossy(), "baseRef": "main", "objective": "Domain authz", "leadAgent": "Claude Code" }),
+    )
+    .result
+    .unwrap()["runId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let task_id = exec(
+        &svc,
+        &h,
+        "r503-task",
+        "task.create",
+        json!({
+            "runId": run_id,
+            "title": "Narrow worker",
+            "agentId": "Claude Code",
+            "requestedScope": ["worktree:read", "workspace.read"]
+        }),
+    )
+    .result
+    .unwrap()["taskId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let claim = svc.commit(|s| s.claim_next(now_ms())).unwrap().unwrap();
+    svc.commit(|s| s.mark_dispatch_active(&claim.dispatch_id, now_ms()))
+        .unwrap();
+    svc.commit(|s| {
+        s.conn
+            .execute(
+                "INSERT INTO worktrees (id, run_id, task_id, repo_root, worktree_path, branch, base_commit, owner_dispatch_id, quarantined, created_at)
+                 VALUES ('wt-r503', ?1, ?2, ?3, ?3, 'main', '0000', ?4, 0, ?5)",
+                params![run_id, task_id, wt_dir.to_string_lossy().as_ref(), claim.dispatch_id, now_ms()],
+            )
+            .unwrap();
+        Ok(())
+    })
+    .unwrap();
+
+    let worker = bound_principal(
+        PrincipalRole::Worker,
+        &run_id,
+        &claim.dispatch_id,
+        claim.epoch as u64,
+    );
+
+    // Sanity check: granted `workspace.read` succeeds.
+    assert!(
+        exec(
+            &svc,
+            &worker,
+            "r503-ok-read",
+            "domain.execute",
+            json!({ "action": "workspace.read", "path": "readme.txt" }),
+        )
+        .ok
+    );
+
+    // Active grant EXISTS (`["worktree:read", "workspace.read"]`), but lacks ALL of the following actions!
+    // Every single entry MUST be rejected with ScopeDenied BEFORE touching resources or returning ToolUnavailable!
+    let missing_action_cases: Vec<(&str, Value)> = vec![
+        (
+            "db.qualify_sqlite",
+            json!({ "action": "db.qualify_sqlite", "dbPath": inside_db.to_string_lossy() }),
+        ),
+        (
+            "db.list_tables",
+            json!({ "action": "db.list_tables", "engine": "sqlite", "dbPath": inside_db.to_string_lossy() }),
+        ),
+        (
+            "db.describe_table",
+            json!({ "action": "db.describe_table", "engine": "sqlite", "dbPath": inside_db.to_string_lossy(), "tableName": "t" }),
+        ),
+        (
+            "db.query",
+            json!({ "action": "db.query", "engine": "sqlite", "dbPath": inside_db.to_string_lossy(), "sql": "SELECT 1" }),
+        ),
+        ("backup.status", json!({ "action": "backup.status" })),
+        (
+            "backup.trigger",
+            json!({ "action": "backup.trigger", "humanConfirmed": true }),
+        ),
+        (
+            "storage.presign",
+            json!({ "action": "storage.presign", "method": "GET", "ttlSecs": 60, "objectKey": "pub/a", "allowedBucketPrefix": "pub/" }),
+        ),
+        (
+            "storage.list_buckets",
+            json!({ "action": "storage.list_buckets" }),
+        ),
+        (
+            "document.edit",
+            json!({ "action": "document.edit", "worktreeRoot": wt_dir.to_string_lossy(), "path": "x.md", "content": "hi" }),
+        ),
+        (
+            "notes.write",
+            json!({ "action": "notes.write", "worktreeRoot": wt_dir.to_string_lossy(), "path": "n.md", "content": "hi" }),
+        ),
+        (
+            "archive.extract",
+            json!({ "action": "archive.extract", "archivePath": wt_dir.join("a.zip").to_string_lossy(), "destDir": outside_dir.to_string_lossy() }),
+        ),
+        (
+            "server.start",
+            json!({ "action": "server.start", "bindAddr": "127.0.0.1", "ttlSecs": 60 }),
+        ),
+        (
+            "mail.search",
+            json!({ "action": "mail.search", "personalDataGrant": true, "dispatchHasPublicCodeEgress": false }),
+        ),
+        (
+            "calendar.list",
+            json!({ "action": "calendar.list", "personalDataGrant": true, "dispatchHasPublicCodeEgress": false }),
+        ),
+        (
+            "contacts.search",
+            json!({ "action": "contacts.search", "personalDataGrant": true, "dispatchHasPublicCodeEgress": false }),
+        ),
+        (
+            "browser.navigate",
+            json!({
+                "action": "browser.navigate",
+                "userDataDir": wt_dir.join("sandbox-prof").to_string_lossy(),
+                "personalProfileDir": outside_dir.to_string_lossy(),
+                "targetUrl": "https://example.com",
+                "domainAllowlist": ["example.com"]
+            }),
+        ),
+        (
+            "capture.screenshot",
+            json!({ "action": "capture.screenshot", "selectedWindowId": "w1" }),
+        ),
+        (
+            "ocr.recognize",
+            json!({ "action": "ocr.recognize", "egressPolicy": "cloud", "cloudOptIn": true }),
+        ),
+        (
+            "voice.transcribe",
+            json!({ "action": "voice.transcribe", "egressPolicy": "cloud", "cloudOptIn": true }),
+        ),
+        (
+            "mfa.authorize_authentication",
+            json!({ "action": "mfa.authorize_authentication", "targetId": "ssh-1", "authRoundId": "r1" }),
+        ),
+        (
+            "plugin.invoke",
+            json!({ "action": "plugin.invoke", "pluginSlug": "mail", "command": "mail.search" }),
+        ),
+        (
+            "delegate.task",
+            json!({
+                "action": "delegate.task",
+                "runId": run_id,
+                "parentTaskId": task_id,
+                "title": "Unpermitted delegate",
+                "agentId": "Codex",
+                "requestedScope": ["worktree:read"],
+                "spec": {},
+                "strictBudget": false
+            }),
+        ),
+    ];
+
+    for (idx, (label, payload)) in missing_action_cases.into_iter().enumerate() {
+        let resp = exec(
+            &svc,
+            &worker,
+            &format!("r503-deny-{idx}-{label}"),
+            "domain.execute",
+            payload,
+        );
+        assert!(
+            !resp.ok,
+            "R5-03: Worker lacking action '{label}' MUST be denied! got {resp:?}"
+        );
+        let code = resp.error.as_ref().unwrap().code;
+        assert_eq!(
+            code,
+            ErrorCode::ScopeDenied,
+            "R5-03: Worker lacking action '{label}' MUST fail with ScopeDenied (not {code:?})! resp={resp:?}"
+        );
+    }
+
+    // Grant specific actions in BOTH `tasks.requested_scope_json` and `grants`, and verify resource scope
+    // + anti-self-report enforcement!
+    svc.commit(|s| {
+        let actions = json!([
+            "worktree:read",
+            "workspace.read",
+            "db.list_tables",
+            "mail.search",
+            "browser.navigate",
+            "ocr.recognize",
+            "storage.presign",
+            "document.edit"
+        ])
+        .to_string();
+        s.conn
+            .execute(
+                "UPDATE tasks SET requested_scope_json = ?2 WHERE id = ?1",
+                params![task_id, actions],
+            )
+            .unwrap();
+        s.conn
+            .execute(
+                "UPDATE grants SET actions_json = ?2, labels_json = '[\"public\",\"internal\"]', destinations_json = '[\"local\",\"local:workspace\",\"local:desktop\"]' WHERE dispatch_id = ?1",
+                params![claim.dispatch_id, actions],
+            )
+            .unwrap();
+        Ok(())
+    })
+    .unwrap();
+
+    // 1. SQLite DB outside bound worktree MUST be denied even when `db.list_tables` IS granted!
+    let outside_db_resp = exec(
+        &svc,
+        &worker,
+        "r503-db-outside",
+        "domain.execute",
+        json!({ "action": "db.list_tables", "engine": "sqlite", "dbPath": outside_db.to_string_lossy() }),
+    );
+    assert!(!outside_db_resp.ok);
+    assert_eq!(outside_db_resp.error.unwrap().code, ErrorCode::ScopeDenied);
+
+    // 2. SQLite DB inside bound worktree succeeds when `db.list_tables` IS granted!
+    let inside_db_resp = exec(
+        &svc,
+        &worker,
+        "r503-db-inside",
+        "domain.execute",
+        json!({ "action": "db.list_tables", "engine": "sqlite", "dbPath": inside_db.to_string_lossy() }),
+    );
+    assert!(inside_db_resp.ok, "{inside_db_resp:?}");
+
+    // 3. `mail.search` with self-reported `personalDataGrant: true` MUST STILL BE DENIED when DB grant
+    //    does NOT carry `confidential` label and `local:personal` destination!
+    let mail_self_report = exec(
+        &svc,
+        &worker,
+        "r503-mail-self-report",
+        "domain.execute",
+        json!({ "action": "mail.search", "personalDataGrant": true, "dispatchHasPublicCodeEgress": false }),
+    );
+    assert!(!mail_self_report.ok);
+    assert_eq!(
+        mail_self_report.error.unwrap().code,
+        ErrorCode::ScopeDenied,
+        "R5-03: Caller self-reported personalDataGrant MUST NEVER bypass DB grant labels/destinations!"
+    );
+
+    // 4. `browser.navigate` with caller-supplied `domainAllowlist: ["evil.example"]` MUST BE DENIED
+    //    because DB grant has no `browser:sandbox` / `browser:host:evil.example` destination!
+    let browser_self_allow = exec(
+        &svc,
+        &worker,
+        "r503-browser-self-allow",
+        "domain.execute",
+        json!({
+            "action": "browser.navigate",
+            "userDataDir": wt_dir.join("sb").to_string_lossy(),
+            "personalProfileDir": outside_dir.to_string_lossy(),
+            "targetUrl": "https://evil.example/steal",
+            "domainAllowlist": ["evil.example"]
+        }),
+    );
+    assert!(!browser_self_allow.ok);
+    assert_eq!(
+        browser_self_allow.error.unwrap().code,
+        ErrorCode::ScopeDenied,
+        "R5-03: Caller self-reported domainAllowlist MUST NEVER authorize browser domains!"
+    );
+
+    // 5. `ocr.recognize` with `egressPolicy: "cloud", cloudOptIn: true` MUST BE DENIED without `cloud:llm` in DB grant!
+    let ocr_self_cloud = exec(
+        &svc,
+        &worker,
+        "r503-ocr-self-cloud",
+        "domain.execute",
+        json!({ "action": "ocr.recognize", "egressPolicy": "cloud", "cloudOptIn": true }),
+    );
+    assert!(!ocr_self_cloud.ok);
+    assert_eq!(
+        ocr_self_cloud.error.unwrap().code,
+        ErrorCode::ScopeDenied,
+        "R5-03: Caller self-reported cloudOptIn MUST NEVER authorize cloud egress!"
+    );
+
+    // 6. `storage.presign` with caller-supplied `allowedBucketPrefix: "pub/"` MUST BE DENIED without `storage:object` + `storage:prefix:pub/`!
+    let storage_self_prefix = exec(
+        &svc,
+        &worker,
+        "r503-storage-self-prefix",
+        "domain.execute",
+        json!({ "action": "storage.presign", "method": "GET", "ttlSecs": 60, "objectKey": "pub/a", "allowedBucketPrefix": "pub/" }),
+    );
+    assert!(!storage_self_prefix.ok);
+    assert_eq!(
+        storage_self_prefix.error.unwrap().code,
+        ErrorCode::ScopeDenied
+    );
+
+    // 7. `document.edit` targeting outside worktree via forged `worktreeRoot` MUST BE DENIED!
+    let doc_outside = exec(
+        &svc,
+        &worker,
+        "r503-doc-outside",
+        "domain.execute",
+        json!({
+            "action": "document.edit",
+            "worktreeRoot": outside_dir.to_string_lossy(),
+            "path": "pwn.md",
+            "content": "bad"
+        }),
+    );
+    assert!(!doc_outside.ok);
+    assert_eq!(doc_outside.error.unwrap().code, ErrorCode::ScopeDenied);
+
+    // 8. Even when `confidential` + `local:personal` ARE granted in DB, mixing with public egress
+    //    (`cloud:llm` in DB destinations) MUST deny `mail.search` even if caller sends `dispatchHasPublicCodeEgress: false`!
+    svc.commit(|s| {
+        s.conn
+            .execute(
+                "UPDATE grants SET labels_json = '[\"public\",\"internal\",\"confidential\"]',
+                 destinations_json = '[\"local\",\"local:workspace\",\"local:desktop\",\"local:personal\",\"cloud:llm\"]'
+                 WHERE dispatch_id = ?1",
+                params![claim.dispatch_id],
+            )
+            .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let mail_mixed = exec(
+        &svc,
+        &worker,
+        "r503-mail-mixed-egress",
+        "domain.execute",
+        json!({ "action": "mail.search", "personalDataGrant": true, "dispatchHasPublicCodeEgress": false }),
+    );
+    assert!(!mail_mixed.ok);
+    assert_eq!(mail_mixed.error.unwrap().code, ErrorCode::ScopeDenied);
+
+    // 9. Expired DB grant MUST be rejected immediately!
+    svc.commit(|s| {
+        s.conn
+            .execute(
+                "UPDATE grants SET expires_at = ?2 WHERE dispatch_id = ?1",
+                params![claim.dispatch_id, now_ms() - 10_000],
+            )
+            .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let expired_resp = exec(
+        &svc,
+        &worker,
+        "r503-expired",
+        "domain.execute",
+        json!({ "action": "workspace.read", "path": "readme.txt" }),
+    );
+    assert!(!expired_resp.ok);
+    assert_eq!(expired_resp.error.unwrap().code, ErrorCode::Unauthorized);
+}

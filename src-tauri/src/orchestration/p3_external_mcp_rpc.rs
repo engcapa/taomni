@@ -2,8 +2,6 @@
 //! (`/mcp`) alongside `/mcp/v1/call`, hardened `supervised.propose_write`, and post-approval
 //! re-authenticated `supervised.apply_approved_write` (R4-11 / TASK-24c).
 
-use super::approval::OperationPlan;
-use super::contract::{ErrorCode, OrchestrationError};
 use super::controlled_exec::resolve_contained_path;
 use super::p3_external_mcp::VerifiedExternalMcpGrant;
 use super::service::OrchestrationService;
@@ -12,7 +10,6 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use axum::{Json, Router};
-use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
@@ -188,7 +185,7 @@ fn authenticate_request(
         })
 }
 
-fn resolve_authorized_project_root(
+pub(super) fn resolve_authorized_project_root(
     grant: &VerifiedExternalMcpGrant,
     requested_root: Option<&str>,
 ) -> Result<PathBuf, (StatusCode, String)> {
@@ -276,207 +273,10 @@ fn execute_external_mcp_tool(
             ))
         }
         "supervised.propose_write" => {
-            if grant.mode != "supervised" {
-                return Err((StatusCode::FORBIDDEN, "read_only_grant_denied".into()));
-            }
-            let run_id = args.get("runId").and_then(Value::as_str).unwrap_or("");
-            let task_id = args.get("taskId").and_then(Value::as_str).unwrap_or("");
-            let dispatch_id = args.get("dispatchId").and_then(Value::as_str).unwrap_or("");
-            let target_path = args.get("path").and_then(Value::as_str).unwrap_or("");
-            let summary = args
-                .get("summary")
-                .and_then(Value::as_str)
-                .unwrap_or("External MCP supervised write proposal");
-            if !grant
-                .resource_scope
-                .allowed_run_ids
-                .iter()
-                .any(|r| r == run_id)
-                || task_id.is_empty()
-                || dispatch_id.is_empty()
-                || target_path.is_empty()
-            {
-                return Err((StatusCode::FORBIDDEN, "resource_scope_denied".into()));
-            }
-            // R4-11: Verify target project root & path containment (rejects `..` & outside-root writes!).
-            let canon_root = resolve_authorized_project_root(
-                grant,
-                args.get("projectRoot").and_then(Value::as_str),
-            )?;
-            let _ = resolve_contained_path(&canon_root, Path::new(target_path), false)
-                .map_err(|_| (StatusCode::FORBIDDEN, "path_escape_denied".into()))?;
-
-            // R4-11: Verify task belongs to `run_id` AND dispatch belongs to `(task_id, run_id)` & is active!
-            let owns_target: bool = service
-                .with_store(|s| {
-                    s.conn
-                        .query_row(
-                            "SELECT EXISTS(
-                                SELECT 1 FROM dispatches d
-                                JOIN tasks t ON t.id = d.task_id
-                                WHERE d.id = ?1 AND d.task_id = ?2 AND t.run_id = ?3
-                                  AND d.state IN ('starting', 'active') AND d.fenced_at IS NULL
-                             )",
-                            params![dispatch_id, task_id, run_id],
-                            |r| r.get(0),
-                        )
-                        .map_err(|e| e.to_string())
-                })
-                .unwrap_or(false);
-            if !owns_target {
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    "task_dispatch_ownership_denied".into(),
-                ));
-            }
-
-            let mut bound_args = args.clone();
-            if let Some(obj) = bound_args.as_object_mut() {
-                obj.insert(
-                    "projectRoot".into(),
-                    json!(canon_root.to_string_lossy().as_ref()),
-                );
-                obj.insert("grantId".into(), json!(grant.grant_id));
-            }
-            let created = service
-                .commit(|s| {
-                    s.create_approval(
-                        &OperationPlan {
-                            run_id: run_id.into(),
-                            task_id: task_id.into(),
-                            dispatch_id: dispatch_id.into(),
-                            target_id: target_path.into(),
-                            command: "external_mcp.supervised_write".into(),
-                            canonical_args: bound_args,
-                            person_only: true,
-                            owner_label: "main".into(),
-                            preview: json!({
-                                "summary": summary,
-                                "requestedBy": format!("external-mcp:{}:{}", grant.grant_id, grant.subject),
-                                "grantId": grant.grant_id,
-                                "projectRoot": canon_root.to_string_lossy(),
-                                "target": target_path
-                            }),
-                            expires_at_ms: Some(now + 300_000),
-                        },
-                        now,
-                    )
-                })
-                .map_err(|e| (StatusCode::CONFLICT, e.message_key))?;
-            Ok((
-                StatusCode::ACCEPTED,
-                json!({
-                    "status": "awaiting_human_approval",
-                    "approvalId": created.0,
-                    "previewHash": created.1,
-                    "personOnly": true
-                }),
-            ))
+            super::p3_external_mcp_write::propose_supervised_write(service, grant, args, now)
         }
         "supervised.apply_approved_write" => {
-            if grant.mode != "supervised" {
-                return Err((StatusCode::FORBIDDEN, "read_only_grant_denied".into()));
-            }
-            let approval_id = args.get("approvalId").and_then(Value::as_str).unwrap_or("");
-            if approval_id.trim().is_empty() {
-                return Err((StatusCode::BAD_REQUEST, "missing_approval_id".into()));
-            }
-            // Re-verify approval ownership, run scope, project root containment, and consume atomically!
-            let (canon_root, rel_path, content) = service
-                .commit(|s| {
-                    let row: Option<(String, String, String, String, Option<i64>, Option<i64>)> = s
-                        .conn
-                        .query_row(
-                            "SELECT run_id, command, state, canonical_args_json, consumed_at, expires_at
-                             FROM approvals WHERE id = ?1",
-                            [approval_id],
-                            |r| {
-                                Ok((
-                                    r.get(0)?,
-                                    r.get(1)?,
-                                    r.get(2)?,
-                                    r.get(3)?,
-                                    r.get(4)?,
-                                    r.get(5)?,
-                                ))
-                            },
-                        )
-                        .optional()
-                        .map_err(|e| super::scheduler::store_err("lookup mcp approval", e))?;
-                    let Some((run_id, cmd, st, args_raw, consumed_at, expires_at)) = row else {
-                        return Err(OrchestrationError::new(
-                            ErrorCode::NotFound,
-                            false,
-                            "orch.error.approvalNotFound",
-                        ));
-                    };
-                    if cmd != "external_mcp.supervised_write"
-                        || st != "allowed"
-                        || consumed_at.is_some()
-                        || expires_at.is_some_and(|e| e <= now)
-                    {
-                        return Err(OrchestrationError::new(
-                            ErrorCode::Conflict,
-                            false,
-                            "orch.error.approvalNotAllowed",
-                        ));
-                    }
-                    let saved: Value =
-                        serde_json::from_str(&args_raw).unwrap_or_else(|_| json!({}));
-                    if saved.get("grantId").and_then(Value::as_str) != Some(grant.grant_id.as_str())
-                        || !grant
-                            .resource_scope
-                            .allowed_run_ids
-                            .iter()
-                            .any(|r| r == &run_id)
-                    {
-                        return Err(OrchestrationError::new(
-                            ErrorCode::ScopeDenied,
-                            false,
-                            "orch.error.resourceScopeDenied",
-                        ));
-                    }
-                    let proj = saved
-                        .get("projectRoot")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let rel = saved.get("path").and_then(Value::as_str).unwrap_or("");
-                    let body = saved
-                        .get("content")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    let canon = resolve_authorized_project_root(grant, Some(proj)).map_err(|_| {
-                        OrchestrationError::new(
-                            ErrorCode::ScopeDenied,
-                            false,
-                            "orch.error.resourceScopeDenied",
-                        )
-                    })?;
-                    let _ = resolve_contained_path(&canon, Path::new(rel), false)?;
-                    s.consume_approval(approval_id, now)?;
-                    Ok((canon, rel.to_string(), body))
-                })
-                .map_err(|e| {
-                    let status = match e.code {
-                        ErrorCode::ScopeDenied => StatusCode::FORBIDDEN,
-                        ErrorCode::Unauthorized => StatusCode::UNAUTHORIZED,
-                        _ => StatusCode::CONFLICT,
-                    };
-                    (status, e.message_key)
-                })?;
-
-            let target = resolve_contained_path(&canon_root, Path::new(&rel_path), false)
-                .map_err(|_| (StatusCode::FORBIDDEN, "path_escape_denied".into()))?;
-            if let Some(parent) = target.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            std::fs::write(&target, content.as_bytes())
-                .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "write_failed".into()))?;
-            Ok((
-                StatusCode::OK,
-                json!({ "written": true, "path": rel_path, "bytes": content.len() }),
-            ))
+            super::p3_external_mcp_write::apply_approved_write(service, grant, args, now)
         }
         _ => Err((
             StatusCode::FORBIDDEN,

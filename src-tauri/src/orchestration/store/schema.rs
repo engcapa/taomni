@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 6;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 7;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (
@@ -696,6 +696,59 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
         let _ = tx.execute(
             "UPDATE tasks SET role = 'coordinator'
              WHERE parent_task_id IS NULL AND json_extract(spec_json, '$.role') = 'coordinator'",
+            [],
+        );
+        tx.pragma_update(None, "user_version", 6)
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 7 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS external_mcp_write_ops (
+                approval_id TEXT PRIMARY KEY REFERENCES approvals(id) ON DELETE CASCADE,
+                operation_id TEXT NOT NULL UNIQUE,
+                grant_id TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                task_id TEXT NOT NULL,
+                dispatch_id TEXT NOT NULL,
+                project_root TEXT NOT NULL,
+                rel_path TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL,
+                content_text TEXT NOT NULL,
+                state TEXT NOT NULL DEFAULT 'proposed',
+                bytes_written INTEGER,
+                error_message TEXT,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS reservation_request_links (
+                dispatch_id TEXT NOT NULL,
+                reservation_turn_id TEXT NOT NULL,
+                local_turn_id TEXT NOT NULL DEFAULT '',
+                native_turn_id TEXT NOT NULL DEFAULT '',
+                provider_request_id TEXT NOT NULL DEFAULT '',
+                created_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (dispatch_id, reservation_turn_id, local_turn_id, native_turn_id, provider_request_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_res_req_links_disp ON reservation_request_links(dispatch_id);
+            CREATE INDEX IF NOT EXISTS idx_res_req_links_req ON reservation_request_links(provider_request_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS p3_ssh_one_unsettled_task
+                ON p3_ssh_executions(task_id) WHERE liveness != 'exited_reclaimed';",
+        )
+        .map_err(|e| format!("orchestration schema v7 tables failed: {e}"))?;
+        for alter in [
+            "ALTER TABLE approvals ADD COLUMN command TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE approvals ADD COLUMN canonical_args_json TEXT",
+            "ALTER TABLE p3_ssh_environments ADD COLUMN credential_vault_ref TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE p3_ssh_environments ADD COLUMN remote_executor_path TEXT NOT NULL DEFAULT 'taomni-remote-exec'",
+            "ALTER TABLE p3_ssh_environments ADD COLUMN remote_executor_contract TEXT NOT NULL DEFAULT 'taomni-remote-exec.v1'",
+        ] {
+            let _ = tx.execute(alter, []);
+        }
+        let _ = tx.execute(
+            "UPDATE approvals SET command = COALESCE(json_extract(action_binding_json, '$.command'), '')
+             WHERE command = '' AND action_binding_json IS NOT NULL",
             [],
         );
         tx.pragma_update(None, "user_version", ORCHESTRATION_SCHEMA_VERSION)

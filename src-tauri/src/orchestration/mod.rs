@@ -33,6 +33,7 @@ mod dispatch_ext;
 mod dispatch_recovery;
 pub mod domain_auth;
 pub mod domain_dispatch;
+mod domain_dispatch_p2;
 mod domain_download;
 pub mod domain_exec;
 pub mod domain_gates;
@@ -55,6 +56,7 @@ mod p0a_tests;
 mod p3_dispatch;
 pub mod p3_external_mcp;
 pub mod p3_external_mcp_rpc;
+mod p3_external_mcp_write;
 pub mod p3_im_bridge;
 #[cfg(test)]
 mod p3_mcp_tests;
@@ -84,6 +86,10 @@ mod r4_p1_exec_tests;
 mod r4_p1_p3_domain_tests;
 #[cfg(test)]
 mod r4_p1_usage_race_tests;
+#[cfg(test)]
+mod r5_p0_domain_auth_tests;
+#[cfg(test)]
+mod r5_p0_mcp_delegate_tests;
 pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;

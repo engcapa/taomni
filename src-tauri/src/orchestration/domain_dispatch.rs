@@ -11,31 +11,28 @@
 //!   for unconfigured/unconnected external services instead of fake status JSON.
 
 use super::contract::{
-    AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest, PrincipalRole,
+    AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest,
 };
 use super::controlled_exec::ControlledFileExecutor;
 use super::db_qualification::{authorize_db_operation, qualify_sqlite_read_only};
-use super::delegate_mcp::{DelegateTaskInput, handle_internal_delegate_task};
-use super::dispatch_cmd::{DispatchHostContext, parse_params, req_str};
+use super::dispatch_cmd::{DispatchHostContext, req_str};
 use super::domain_auth::{
-    open_sqlite_ro_with_identity, require_approval_for_action, resolve_caller_grant_and_root,
+    authorize_domain_action, is_desktop_human, open_sqlite_ro_with_identity,
+    require_approval_for_action, require_contained_in_worktree, resolve_caller_grant_and_root,
     run_sqlite_ro_stmt,
 };
 use super::domain_exec::{
     DomainExecutionContext, execute_ssh_domain_action, execute_utility_domain_action,
     execute_workspace_git_db_action,
 };
-use super::domain_p2::{
-    check_hard_forbidden_action, execute_media_and_mfa_action, execute_p2_infra_action,
-    execute_personal_comms_action, validate_sandbox_browser_navigation,
-};
+use super::domain_p2::check_hard_forbidden_action;
 use super::executor::{CaptureCursorRegistry, EphemeralSecretFilter};
 use super::plugin_bridge::authorize_from_live_registry;
-use super::policy::GrantScope;
+use super::policy::SensitivityLabel;
 use super::store::OrchestrationStore;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
@@ -66,6 +63,7 @@ pub(super) fn execute_domain_command(
         .params
         .get("repoRoot")
         .or_else(|| req.params.get("worktreeRoot"))
+        .or_else(|| req.params.get("rootDir"))
         .and_then(Value::as_str);
     let (grant, effective_root) = resolve_caller_grant_and_root(
         store,
@@ -78,9 +76,7 @@ pub(super) fn execute_domain_command(
     )?;
 
     let approval_id = req.params.get("approvalId").and_then(Value::as_str);
-    let person_only_verified = principal.role == PrincipalRole::Human
-        && principal.channel.starts_with("desktop:")
-        && !host.vault_locked;
+    let person_only_verified = is_desktop_human(principal) && !host.vault_locked;
 
     let ctx = DomainExecutionContext {
         dispatch_id: principal
@@ -109,8 +105,21 @@ pub(super) fn execute_domain_command(
 
     match action.as_str() {
         "workspace.read" | "git.status" | "git.log" | "lsp.symbols" | "lsp.diagnostics" => {
+            authorize_domain_action(
+                &grant,
+                &action,
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let root = effective_root.as_deref().ok_or_else(|| {
-                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.missingField")
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.worktreeNotBound",
+                )
             })?;
             execute_workspace_git_db_action(
                 &ctx,
@@ -124,8 +133,21 @@ pub(super) fn execute_domain_command(
             )
         }
         "worktree.write" => {
+            authorize_domain_action(
+                &grant,
+                "worktree.write",
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let root = effective_root.as_deref().ok_or_else(|| {
-                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.missingField")
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.worktreeNotBound",
+                )
             })?;
             let rel = req_str(&req.params, "path")?;
             let content = req
@@ -167,6 +189,15 @@ pub(super) fn execute_domain_command(
             )
         }
         "plugin.invoke" => {
+            authorize_domain_action(
+                &grant,
+                "plugin.invoke",
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             // R3-06: Production call to `authorize_from_live_registry` against live `PluginRegistry`!
             let slug = req_str(&req.params, "pluginSlug")?;
             let cmd = req_str(&req.params, "command")?;
@@ -208,7 +239,22 @@ pub(super) fn execute_domain_command(
             .with_details(json!({ "pluginSlug": slug, "command": cmd, "authorized": true })))
         }
         "db.qualify_sqlite" => {
+            authorize_domain_action(
+                &grant,
+                "db.qualify_sqlite",
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let db_path = req_str(&req.params, "dbPath")?;
+            let safe_db = require_contained_in_worktree(
+                principal,
+                effective_root.as_deref(),
+                Path::new(&db_path),
+                true,
+            )?;
             let read_sql = req
                 .params
                 .get("readSql")
@@ -219,11 +265,20 @@ pub(super) fn execute_domain_command(
                 .get("forbiddenWriteSql")
                 .and_then(Value::as_str)
                 .unwrap_or("CREATE TABLE __taomni_ro_probe__(id INT)");
-            let ev = qualify_sqlite_read_only(Path::new(&db_path), read_sql, write_sql)?;
+            let ev = qualify_sqlite_read_only(&safe_db, read_sql, write_sql)?;
             store.record_db_qualification(&ev, now)?;
             Ok(serde_json::to_value(ev).unwrap_or(Value::Null))
         }
         "db.query" | "db.freeform_query" | "db.list_tables" | "db.describe_table" => {
+            authorize_domain_action(
+                &grant,
+                &action,
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let engine = req_str(&req.params, "engine")?;
             let op = if action == "db.query" {
                 "db.freeform_query"
@@ -237,9 +292,15 @@ pub(super) fn execute_domain_command(
                     "orch.error.dbConnectionNotBound",
                 ));
             }
-            // R3-09: Open real RO handle FIRST and derive DbTargetIdentity strictly from that handle!
+            // R3-09 & R5-03: Enforce worktree containment BEFORE opening SQLite handle!
             let db_path = req_str(&req.params, "dbPath")?;
-            let (conn, live_identity) = open_sqlite_ro_with_identity(Path::new(&db_path))?;
+            let safe_db = require_contained_in_worktree(
+                principal,
+                effective_root.as_deref(),
+                Path::new(&db_path),
+                true,
+            )?;
+            let (conn, live_identity) = open_sqlite_ro_with_identity(&safe_db)?;
             let stored = store.lookup_db_qualification(&live_identity.target_fingerprint)?;
             authorize_db_operation("sqlite", op, Some(&live_identity), stored.as_ref())?;
             match op {
@@ -275,6 +336,15 @@ pub(super) fn execute_domain_command(
             }
         }
         "backup.status" => {
+            authorize_domain_action(
+                &grant,
+                "backup.status",
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let dir = host.data_dir.as_ref().ok_or_else(|| {
                 OrchestrationError::new(
                     ErrorCode::ToolUnavailable,
@@ -296,6 +366,15 @@ pub(super) fn execute_domain_command(
             }))
         }
         "backup.trigger" => {
+            authorize_domain_action(
+                &grant,
+                "backup.trigger",
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let dir = host.data_dir.as_ref().ok_or_else(|| {
                 OrchestrationError::new(
                     ErrorCode::ToolUnavailable,
@@ -349,6 +428,15 @@ pub(super) fn execute_domain_command(
             }))
         }
         "ssh.exec" | "ssh.terminal.send" | "sftp.read" | "sftp.write" => {
+            authorize_domain_action(
+                &grant,
+                &action,
+                &[SensitivityLabel::Internal],
+                "ssh:fixed-session",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let target_sid = req_str(&req.params, "targetSessionId")?;
             let payload = req
                 .params
@@ -391,6 +479,15 @@ pub(super) fn execute_domain_command(
             Ok(json!({ "result": val, "cursorId": cursor.cursor_id }))
         }
         "search.local" => {
+            authorize_domain_action(
+                &grant,
+                "search.local",
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             // R4-13: Search REAL files inside the authorized `effective_root` (ignoring caller-supplied `corpus`)!
             let root_str = effective_root.as_deref().ok_or_else(|| {
                 OrchestrationError::new(
@@ -444,6 +541,15 @@ pub(super) fn execute_domain_command(
             )
         }
         "notification.send" => {
+            authorize_domain_action(
+                &grant,
+                "notification.send",
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let mut val = execute_utility_domain_action(
                 &ctx,
                 "notification.send",
@@ -478,6 +584,15 @@ pub(super) fn execute_domain_command(
             Ok(val)
         }
         "clipboard.write_text" => {
+            authorize_domain_action(
+                &grant,
+                "clipboard.write_text",
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
             let mut util_ctx = ctx.clone();
             let text = req.params.get("text").and_then(Value::as_str).unwrap_or("");
             let canonical_args = json!({
@@ -505,131 +620,17 @@ pub(super) fn execute_domain_command(
                 now,
             )
         }
-        "storage.presign"
-        | "storage.list_buckets"
-        | "storage.list_objects"
-        | "storage.get"
-        | "document.edit"
-        | "notes.write"
-        | "archive.extract"
-        | "dap.evaluate"
-        | "tunnel.start"
-        | "server.start" => {
-            let needs_approval = matches!(
-                action.as_str(),
-                "document.edit" | "notes.write" | "dap.evaluate" | "tunnel.start" | "server.start"
-            );
-            let approved = if needs_approval {
-                let target = req
-                    .params
-                    .get("path")
-                    .or_else(|| req.params.get("bindAddr"))
-                    .and_then(Value::as_str)
-                    .unwrap_or(&action);
-                require_approval_for_action(
-                    store,
-                    principal,
-                    &action,
-                    target,
-                    &req.params,
-                    false,
-                    now,
-                    approval_id,
-                )?
-            } else {
-                false
-            };
-            let prefix = req
-                .params
-                .get("allowedBucketPrefix")
-                .and_then(Value::as_str);
-            execute_p2_infra_action(&action, &req.params, approved, person_only_verified, prefix)
-        }
-        "mail.search" | "mail.read" | "mail.draft" | "mail.send" | "calendar.list"
-        | "contacts.search" => {
-            let personal_grant = req
-                .params
-                .get("personalDataGrant")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let public_egress = req
-                .params
-                .get("dispatchHasPublicCodeEgress")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let send_unknown = req
-                .params
-                .get("sendStateUnknown")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            execute_personal_comms_action(
-                &action,
-                &req.params,
-                personal_grant,
-                public_egress,
-                person_only_verified,
-                send_unknown,
-            )
-        }
-        "browser.navigate" => {
-            let user_dir = req_str(&req.params, "userDataDir")?;
-            let personal_dir = req_str(&req.params, "personalProfileDir")?;
-            let target_url = req_str(&req.params, "targetUrl")?;
-            let redirect_url = req.params.get("redirectUrl").and_then(Value::as_str);
-            let allowlist: HashSet<String> = req
-                .params
-                .get("domainAllowlist")
-                .and_then(Value::as_array)
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(Value::as_str)
-                        .map(|s| s.to_ascii_lowercase())
-                        .collect()
-                })
-                .unwrap_or_default();
-            validate_sandbox_browser_navigation(
-                Path::new(&user_dir),
-                Path::new(&personal_dir),
-                &target_url,
-                redirect_url,
-                &allowlist,
-            )?;
-            Err(OrchestrationError::new(
-                ErrorCode::ToolUnavailable,
-                false,
-                "orch.error.browserDomDriverUnavailable",
-            ))
-        }
-        "capture.screenshot"
-        | "ocr.recognize"
-        | "voice.transcribe"
-        | "mfa.authorize_authentication" => {
-            let mut rounds = host
-                .used_hotp_rounds
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            execute_media_and_mfa_action(
-                &action,
-                &req.params,
-                person_only_verified,
-                host.vault_locked,
-                &mut rounds,
-            )
-        }
-        "delegate.task" => {
-            let input: DelegateTaskInput = parse_params(&req.params)?;
-            let child_grant = GrantScope {
-                actions: input.requested_scope.iter().cloned().collect(),
-                ..grant.clone()
-            };
-            let receipt =
-                handle_internal_delegate_task(store, principal, &grant, &child_grant, &input, now)?;
-            Ok(serde_json::to_value(receipt).unwrap_or(Value::Null))
-        }
-        _ => Err(OrchestrationError::new(
-            ErrorCode::ToolUnavailable,
-            false,
-            "orch.error.unsupportedDomainAction",
-        )),
+        _ => super::domain_dispatch_p2::execute_p2_domain_command(
+            store,
+            principal,
+            req,
+            &action,
+            &grant,
+            effective_root.as_deref(),
+            approval_id,
+            person_only_verified,
+            now,
+            host,
+        ),
     }
 }
