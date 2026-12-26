@@ -222,6 +222,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_markdown_artifact")(assert_markdown_artifact)
     register_verb("terminal_file_link")(terminal_file_link)
     register_verb("html_preview_click")(native_click)
+    from .html_origin_linux import run as review_linux_origin
+    register_verb("native_linux_html_origin")(review_linux_origin)
     register_verb("assert_html_network")(native_observe)
     register_verb("assert_file_absent")(lambda ctx, args: _file_absent_or_not_contains(ctx, {**args, "_kind": "absent"}))
     register_verb("assert_file_not_contains")(lambda ctx, args: _file_absent_or_not_contains(ctx, {**args, "_kind": "not-contains"}))

@@ -100,6 +100,60 @@ def original_hit_document(a, window, bounds, scope, *, socket_witness=None):
     return "unusable", None
 
 
+def same_webkit_socket(a, socket, reverse, scroll):
+    # AT-SPI may wrap the same embedded WebKit object twice when crossing
+    # providers. Bind both directions by process, object path, owner and child.
+    path = getattr(socket, "path", None)
+    return (reverse is not None and isinstance(path, str)
+            and path.startswith("/org/a11y/webkit/accessible/")
+            and path == getattr(reverse, "path", None)
+            and socket.get_process_id() == reverse.get_process_id() == scroll.get_process_id() > 1
+            and reverse.get_role() == a.Role.FILLER and rect(reverse, a) == rect(socket, a)
+            and reverse.get_parent() == socket.get_parent()
+            and reverse.get_child_count() == 1 and reverse.get_child_at_index(0) == scroll)
+
+
+def overlay_document_hit(a, window, panel, below, bounds, link, x, y):
+    """GTK3 enumerates GtkOverlay's base box before its overlaid GtkFixed.
+
+    Require the exact two-layer layout from linux/state.rs, a single site
+    view, and a fresh hit on the same link through its own WebKit document.
+    Never search siblings for another plausible target.
+    """
+    if (panel.get_role() != getattr(a.Role, "PANEL", None)
+            or panel.get_parent() != window or window.get_child_count() != 1
+            or panel.get_child_count() != 2 or below != panel.get_child_at_index(0)
+            or below is None or below.get_role() != a.Role.FILLER
+            or list(rect(panel, a)) != bounds or list(rect(below, a)) != bounds):
+        return False
+    parent = panel
+    slot = None
+    for index, role in enumerate((a.Role.PANEL, a.Role.FILLER, a.Role.FILLER,
+                                  a.Role.SCROLL_PANE, a.Role.DOCUMENT_WEB)):
+        if index and parent.get_child_count() != 1:
+            return False
+        child = parent.get_child_at_index(0 if index else 1)
+        if child is None or child.get_role() != role:
+            return False
+        reverse = child.get_parent()
+        if reverse != parent and not (index == 3 and same_webkit_socket(a, parent, reverse, child)):
+            return False
+        box = list(rect(child, a))
+        if index < 2 and box != bounds:
+            return False
+        if index == 2:
+            slot = box
+            if (not contains(box, x, y) or box == bounds
+                    or not contains(bounds, box[0], box[1])
+                    or not contains(bounds, box[0]+box[2]-1, box[1]+box[3]-1)):
+                return False
+        if index >= 2 and box != slot:
+            return False
+        parent = child
+    return (link.get_parent() == parent and parent.get_state_set().contains(a.StateType.SHOWING)
+            and a.Component.get_accessible_at_point(parent, x, y, a.CoordType.SCREEN) == link)
+
+
 def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None, socket_child=False):
     def absent(stage, state="not-exposed"):
         if detail is not None:
@@ -248,6 +302,8 @@ def observe(a, pid, title, bounds, anchor, *, detail=None, hit_scope=None, socke
                 return {"state": "unusable"}
             hit = document
         below = a.Component.get_accessible_at_point(hit, x, y, a.CoordType.SCREEN)
+        if not point_socket and overlay_document_hit(a, window, hit, below, bounds, node, x, y):
+            return exact()
         if below is None or below == hit:
             break
         # Some providers return the deepest text child, others only a panel.
