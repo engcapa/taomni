@@ -490,3 +490,58 @@ it("shows the native catalog and host probe without dispatching unverified adapt
   expect(screen.getByTestId("fleet-new-run-agent")).not.toHaveTextContent("Preview only");
   expect(requests("run.plan")).toHaveLength(0);
 });
+
+it("binds a transfer decision to the exact offer and opens the corresponding run", async () => {
+  const snap = await snapshot();
+  snap.windowLabel = "main";
+  const task = snap.tasks.find((row) => row.runId !== "run-billing-1")!;
+  const run = snap.runs.find((row) => row.id === task.runId)!;
+  run.mobileHandover = { id: "m1", targetDir: "/tmp/checkout", state: "pending", expires: Date.now() + 300000 };
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") return snap;
+    if ((args?.request as Request)?.command === "handover.decide") {
+      run.mobileHandover = null;
+      return { ok: true, result: { id: "m1", state: "accepted", runId: run.id } };
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-transfer-accept"));
+  await waitFor(() => expect(fleet.getState().selectedTaskId).toBe(task.id));
+  expect(requests("handover.decide")).toEqual([{ id: "m1", targetDir: "/tmp/checkout", decision: "accepted", runId: run.id }]);
+  expect(screen.queryByTestId("fleet-transfer")).toBeNull();
+});
+
+it("selects the reservation mode explicitly and cancels a reviewed commit without side effects", async () => {
+  const snap = await snapshot();
+  snap.windowLabel = "main";
+  snap.capabilities = ["run.tools"];
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") return snap;
+    const req = args?.request as Request;
+    if (req?.command === "budget.set") return { ok: true, result: req.params };
+    if (req?.command === "pr.delivery") return { ok: true, result: {
+      id: "op1", preview: { head: "head", step: "commit", tree: "tree", files: ["hello.txt"] },
+    } };
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  fireEvent.change(await screen.findByTestId("fleet-limit"), { target: { value: "1" } });
+  fireEvent.change(screen.getByTestId("fleet-turn-limit"), { target: { value: "2" } });
+  expect(screen.getByTestId("fleet-budget-set")).toBeDisabled();
+  fireEvent.change(screen.getByTestId("fleet-turn-limit"), { target: { value: "0.25" } });
+  fireEvent.change(screen.getByTestId("fleet-turn-mode"), { target: { value: "reserve" } });
+  fireEvent.click(screen.getByTestId("fleet-budget-set"));
+  await screen.findByTestId("fleet-tools-result");
+  expect(requests("budget.set")[0]).toMatchObject({ turnNano: "250000000", turnMode: "reserve" });
+  expect(screen.getByTestId("fleet-review-commit")).toBeDisabled();
+  fireEvent.change(screen.getByTestId("fleet-delivery-title"), { target: { value: "变".repeat(81) } });
+  expect(screen.getByTestId("fleet-review-commit")).toBeDisabled();
+  fireEvent.change(screen.getByTestId("fleet-delivery-title"), { target: { value: "  Reviewed title  " } });
+  fireEvent.click(screen.getByTestId("fleet-review-commit"));
+  expect(await screen.findByTestId("fleet-delivery-preview")).toHaveTextContent("hello.txt");
+  fireEvent.click(screen.getByTestId("fleet-delivery-discard"));
+  expect(requests("pr.delivery")[0].title).toBe("Reviewed title");
+  expect(requests("pr.delivery").map((p) => p.mode)).toEqual(["preview"]);
+});

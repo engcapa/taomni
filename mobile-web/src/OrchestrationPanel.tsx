@@ -14,7 +14,7 @@ export interface MobileOrchSnapshot {
   snapshot: {
     generation: string;
     watermarkSeq: string;
-    runs: { id: string; projectId: string; objective: string; state: string }[];
+    runs: { mobileHandover?: { state: string; targetDir: string }; id: string; projectId: string; objective: string; state: string }[];
     tasks: { id: string; runId: string; title: string; state: string; branch: string }[];
     approvals: {
       id: string;
@@ -169,6 +169,7 @@ function DevicePanel({ instance, online }: Props) {
           runId,
         },
       );
+      load();
       setStatusMsg(`已请求接续至桌面端（${res.targetDir ?? effectiveTargetDir}）`);
     } catch (err) {
       setError(errorText(err));
@@ -291,11 +292,17 @@ function DevicePanel({ instance, online }: Props) {
           <span>
             {run.projectId} · {run.objective} ({run.state})
           </span>
+          {caps.operate && run.mobileHandover && (
+            <span role="status" data-testid="mobile-orch-handover-status">
+              {({ pending: "等待桌面确认", accepted: "桌面已接收", rejected: "桌面已拒绝", expired: "交接已过期" } as Record<string, string>)[run.mobileHandover.state]}
+              {" · "}{run.mobileHandover.targetDir}
+            </span>
+          )}
           {caps.operate && (
             <button
               type="button"
               data-testid={`mobile-orch-handover-${run.id}`}
-              disabled={!online || !synced || sending || !effectiveTargetDir}
+              disabled={!online || !synced || sending || !effectiveTargetDir || run.mobileHandover?.state === "pending"}
               onClick={() => void handoverToDesktop(run.id)}
             >
               交接桌面

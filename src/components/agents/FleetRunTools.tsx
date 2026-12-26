@@ -6,7 +6,9 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
 type Props = { run: OrchestrationRun; task: OrchestrationTask; onClose: () => void };
-type Budget = { limitNano: string; settledNano: string; reservedNano: string; unknownNano: string };
+type Delivery = { id: string; preview: { title: string; step: string; head: string; tree: string;
+  root: string; base: string; branch: string; baseOid: string; repoId: string; files: string[] } };
+type Budget = { blockReason?: string; limitNano: string; settledNano: string; reservedNano: string; unknownNano: string };
 type Preview = { headOid: string; branch: string; changedFiles: string[]; steps: { step: string }[] };
 type Checkpoint = { treeOid: string; skippedFiles: string[] };
 
@@ -27,6 +29,13 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const t = useT();
   const { generation, connected, tasks, refresh } = useOrchestrationStore();
   const [amount, setAmount] = useState("");
+  const [turn, setTurn] = useState("");
+  const [turnMode, setTurnMode] = useState("strict");
+  const [session, setSession] = useState("");
+  const [delivery, setDelivery] = useState<Delivery>();
+  const [deliveryTitle, setDeliveryTitle] = useState("");
+  const title = deliveryTitle.trim();
+  const invalidTitle = !title || new TextEncoder().encode(title).length > 240;
   const [models, setModels] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [checkpoint, setCheckpoint] = useState<Checkpoint>();
@@ -45,6 +54,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const { id: runId, projectId: repoRoot, baseRef, objective } = run;
   const scopeKey = "run:" + runId;
   const limitNano = nanoUsd(amount);
+  const turnNano = nanoUsd(turn);
   const modelIds = models.split("\n").map((s) => s.trim()).filter(Boolean);
   const prKey = repoId + "#" + number;
   const trigger = "cron-" + runId;
@@ -60,7 +70,11 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       const response = await orchestrationRequest<T>(command, params);
       if (!mounted.current || generation !== useOrchestrationStore.getState().generation) return;
       if (!response.ok || !response.result) {
-        setError(response.error?.messageKey ?? t("orchestration.readFailure"));
+        const key = response.error?.messageKey;
+        setError(key === "orch.error.deliveryChanged" ? t("orchestration.deliveryChanged")
+          : key === "orch.error.deliveryUnconfirmed" ? t("orchestration.deliveryUnknown")
+          : key === "orch.error.deliveryUnavailable" ? t("orchestration.deliveryUnavailable")
+          : key ?? t("orchestration.readFailure"));
         return;
       }
       setMessage(format(response.result));
@@ -73,6 +87,17 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     }
   };
   const receipt = (id: string) => t("orchestration.receipt", { id });
+  const review = (step: string) => submit<Delivery>("pr.delivery", {
+    mode: "preview", step, runId, title: step === "push" ? "push" : title, repoId,
+  }, (r) => { setDelivery(r); return receipt(r.id); });
+  const apply = (mode: "approve" | "reconcile") =>
+    submit<{ head: string; url?: string; number?: number }>("pr.delivery", { mode, runId, ...delivery },
+      (r) => {
+        setDelivery(undefined);
+        setPreview(undefined);
+        if (r.number) setNumber(String(r.number));
+        return receipt(r.url ?? r.head);
+      });
   const watch = (mode: "start" | "pause" | "resume") => submit<{ prKey: string }>("pr.watch", {
     mode, prKey, runId, taskId: task.id, repoId, prNumber: Number(number), headOid: preview?.headOid, baseRef,
   }, (r) => receipt(r.prKey));
@@ -88,14 +113,35 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           <input className={field} data-testid="fleet-limit" inputMode="decimal" value={amount}
             onChange={(e) => setAmount(e.target.value)} />
         </label>
+        <label className="block">{t("orchestration.turnUsd")}
+          <input className={field} data-testid="fleet-turn-limit" value={turn} inputMode="decimal"
+            onChange={(e) => setTurn(e.target.value)} />
+        </label>
+        <select className="taomni-input w-full" aria-label={t("orchestration.turnUsd")}
+          data-testid="fleet-turn-mode" value={turnMode} onChange={(e) => setTurnMode(e.target.value)}>
+          <option value="strict">{t("orchestration.strictCap")}</option>
+          <option value="reserve">{t("orchestration.reserveCap")}</option>
+        </select>
+        <p>{t(turnMode === "reserve" ? "orchestration.reserveCap" : "orchestration.unbounded")}</p>
         <div className="flex flex-wrap gap-2">
-          <Button data-testid="fleet-budget-set" disabled={!limitNano}
-            onClick={() => void submit<{ limitNano: string }>("budget.set", { scopeKey, limitNano },
+          <Button data-testid="fleet-budget-set" disabled={!limitNano || Boolean(turn && (!turnNano || BigInt(turnNano) > BigInt(limitNano))) || (!turn && turnMode === "reserve")}
+            onClick={() => void submit<{ limitNano: string }>("budget.set", { scopeKey, limitNano, ...(turnNano ? { turnNano, turnMode } : {}) },
               (r) => receipt("$" + usd(r.limitNano)))}>{t("orchestration.saveLimit")}</Button>
           <Button data-testid="fleet-budget-read" onClick={() => void submit<Budget>("budget.status", { scopeKey },
             (r) => t("orchestration.balance", { limit: usd(r.limitNano), spent: usd(r.settledNano),
-              reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }))}>{t("orchestration.checkLimit")}</Button>
+              reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }) + (r.blockReason ? " · " + t(r.blockReason === "orch.error.strictBudgetUnbounded" ? "orchestration.unbounded" : "orchestration.overLimit") : ""))}>{t("orchestration.checkLimit")}</Button>
         </div>
+        {task.activeDispatchId && task.dispatchState === "active" && <div>
+          <label>{t("orchestration.sessionId")}
+            <input className={field} value={session} onChange={(e) => setSession(e.target.value)} />
+          </label>
+          <Button disabled={!session.trim()} data-testid="fleet-grant-version"
+            onClick={() => void submit<{ version: string }>("domain.execute", { action: "redis.info_readonly",
+              targetSessionId: session.trim(), engine: "redis", grantDispatchId: task.activeDispatchId,
+              grantRunId: runId, humanConfirmed: true }, (r) => receipt(r.version))}>
+            {t("orchestration.grantVersion")}
+          </Button>
+        </div>}
         <Button data-testid="fleet-capture" onClick={() => void submit<Checkpoint>("checkpoint.capture",
           { repoRoot, threadId: task.id, turnId: crypto.randomUUID() }, (r) => {
             setCheckpoint(r);
@@ -129,8 +175,31 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         </div>
         {!task.parentTaskId && <div className="space-y-2">
           <label className="block">{t("orchestration.prRepo")}
-            <input className={field} value={repoId} onChange={(e) => setRepoId(e.target.value)} />
+            <input className={field} value={repoId} onChange={(e) => { setRepoId(e.target.value); setDelivery(undefined); }} />
           </label>
+          <details data-testid="fleet-delivery">
+            <summary>{t("orchestration.delivery")}</summary>
+            <p>{t("orchestration.deliveryNote")}</p>
+            {!delivery && <label className="block">{t("orchestration.deliveryTitle")}
+              <input className={field} data-testid="fleet-delivery-title" value={deliveryTitle}
+                onChange={(e) => setDeliveryTitle(e.target.value)} />
+            </label>}
+            {!delivery && <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void apply("reconcile")}>{t("orchestration.reconcile")}</Button>
+              <Button data-testid="fleet-review-commit" disabled={invalidTitle} onClick={() => void review("commit")}>{t("orchestration.stepCommit")}</Button>
+              <Button data-testid="fleet-review-push" disabled={!repoId} onClick={() => void review("push")}>{t("orchestration.stepPush")}</Button>
+              <Button data-testid="fleet-review-pr" disabled={!repoId || invalidTitle} onClick={() => void review("create_pr")}>{t("orchestration.stepCreate")}</Button>
+            </div>}
+            {delivery && <div data-testid="fleet-delivery-preview">
+              <strong>{delivery.preview.step} · {delivery.preview.title}</strong>
+              <p>{delivery.preview.root} · {delivery.preview.repoId} · {delivery.preview.branch} → {delivery.preview.base}</p>
+              <p>HEAD · {delivery.preview.head} · Tree · {delivery.preview.tree} · {delivery.preview.base} · {delivery.preview.baseOid}</p>
+              <ul>{delivery.preview.files.map((name) => <li key={name}>{name}</li>)}</ul>
+              <Button data-testid="fleet-delivery-approve" onClick={() => void apply("approve")}>{t("orchestration.confirmStep")}</Button>
+              <Button onClick={() => void apply("reconcile")}>{t("orchestration.reconcile")}</Button>
+              <Button data-testid="fleet-delivery-discard" onClick={() => setDelivery(undefined)}>{t("orchestration.discardPreview")}</Button>
+            </div>}
+          </details>
           <label className="block">{t("orchestration.prNumber")}
             <input className={field} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
           </label>

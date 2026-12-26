@@ -153,3 +153,21 @@ it("binds mobile commits to the inspected git HEAD, authorized folder, generatio
   });
   expect(screen.queryByText("仅提交以上文件")).toBeNull();
 });
+
+it("shows the desktop response after reconnecting without replaying the request", async () => {
+  let state = "pending";
+  const get = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({
+    snapshot: { generation: "one", watermarkSeq: "1", tasks: [], approvals: [], questions: [],
+      runs: [{ id: "r", objective: "Review", projectId: "demo", state: "active",
+        mobileHandover: { state, targetDir: "/project/demo" } }] },
+    deviceCapabilities: { observe: true, operate: true }, authorizedWorkspaceRoots: ["/project"],
+  })));
+  const view = render(<OrchestrationPanel instance={instance} online />);
+  expect(await screen.findByTestId("mobile-orch-handover-status")).toHaveTextContent("等待桌面确认");
+  expect(screen.getByTestId("mobile-orch-handover-r")).toBeDisabled();
+  view.rerender(<OrchestrationPanel instance={instance} online={false} />);
+  state = "accepted";
+  view.rerender(<OrchestrationPanel instance={instance} online />);
+  await waitFor(() => expect(screen.getByTestId("mobile-orch-handover-status")).toHaveTextContent("桌面已接收"));
+  expect(get.mock.calls.every(([url]) => String(url).endsWith("/orchestration/snapshot"))).toBe(true);
+});

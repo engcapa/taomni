@@ -16013,6 +16013,14 @@ files:
 - src-tauri/src/orchestration/store/mod.rs
 - src/components/agents/FleetRunContext.tsx
 - src/components/agents/FleetRunTools.tsx
+- src/components/agents/FleetTransfers.tsx
+- src-tauri/src/orchestration/provider_guard.rs
+- src-tauri/src/orchestration/session_grants.rs
+- src-tauri/src/orchestration/run_budget.rs
+- src-tauri/src/orchestration/pr_delivery.rs
+- src-tauri/src/orchestration/pr_remote.rs
+- src-tauri/src/orchestration/pr_revision.rs
+- src-tauri/src/orchestration/mobile_handover.rs
 - src/components/agents/FleetAgentCapabilities.tsx
 - src-tauri/src/orchestration/live_reads.rs
 - src-tauri/src/orchestration/pr_poll.rs
@@ -16086,6 +16094,51 @@ controls:
   kind: interactive
 - id: fleet-run-tools
   selector: '[data-testid="fleet-run-tools"]'
+  kind: interactive
+- id: fleet-tools-modal
+  selector: '[data-testid="fleet-tools-modal"]'
+  kind: display
+- id: fleet-transfer
+  selector: '[data-testid="fleet-transfer"]'
+  kind: display
+- id: fleet-transfer-accept
+  selector: '[data-testid="fleet-transfer-accept"]'
+  kind: interactive
+- id: fleet-transfer-reject
+  selector: '[data-testid="fleet-transfer-reject"]'
+  kind: interactive
+- id: fleet-turn-limit
+  selector: '[data-testid="fleet-turn-limit"]'
+  kind: interactive
+- id: fleet-turn-mode
+  selector: '[data-testid="fleet-turn-mode"]'
+  kind: interactive
+- id: fleet-grant-version
+  selector: '[data-testid="fleet-grant-version"]'
+  kind: interactive
+- id: fleet-delivery
+  selector: '[data-testid="fleet-delivery"]'
+  kind: interactive
+- id: fleet-delivery-title
+  selector: '[data-testid="fleet-delivery-title"]'
+  kind: interactive
+- id: fleet-review-commit
+  selector: '[data-testid="fleet-review-commit"]'
+  kind: interactive
+- id: fleet-review-push
+  selector: '[data-testid="fleet-review-push"]'
+  kind: interactive
+- id: fleet-review-pr
+  selector: '[data-testid="fleet-review-pr"]'
+  kind: interactive
+- id: fleet-delivery-preview
+  selector: '[data-testid="fleet-delivery-preview"]'
+  kind: display
+- id: fleet-delivery-approve
+  selector: '[data-testid="fleet-delivery-approve"]'
+  kind: interactive
+- id: fleet-delivery-discard
+  selector: '[data-testid="fleet-delivery-discard"]'
   kind: interactive
 - id: fleet-limit
   selector: '[data-testid="fleet-limit"]'
@@ -16634,6 +16687,9 @@ controls:
   - id: mobile-orch-workspace-select
     selector: '[data-testid="mobile-orch-workspace-select"]'
     kind: interactive
+  - id: mobile-orch-handover-status
+    selector: '[data-testid="mobile-orch-handover-status"]'
+    kind: display
   - id: mobile-orch-folder
     selector: '[data-testid="mobile-orch-folder"]'
     kind: interactive

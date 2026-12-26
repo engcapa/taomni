@@ -1,3 +1,4 @@
+import { FleetTransfers } from "./FleetTransfers";
 import { useEffect } from "react";
 import { Bot, Coins, ListChecks, Plus, Radio, RefreshCw, Settings } from "lucide-react";
 import { useT } from "../../lib/i18n";
@@ -184,6 +185,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
           </IconButton>
         </div>
       </header>
+      <FleetTransfers />
 
       {store.error && (
         <div

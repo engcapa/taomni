@@ -1,5 +1,5 @@
 id: TC-AGENT-033
-title: Native Fleet plan cancellation, permission ceiling and precise Run budget
+title: Native Fleet plan cancellation, permission ceiling, Run budget and staged commit
 description: Exercise the real native Fleet run.plan -> planOnly preview -> explicit cancel and explicit approve controls against SQLite in com.taomni.app.qa.
 modes:
 - native
@@ -43,7 +43,7 @@ steps:
     value: ${fixture.git_diff_repo}
 - fill:
     selector: '[data-testid="fleet-new-run-base"]'
-    value: HEAD
+    value: qa-base
 - click: '[data-testid="fleet-new-run-submit"]'
 - wait_for: '[data-testid="fleet-plan-approval-card"]'
 - assert_text:
@@ -63,7 +63,7 @@ steps:
     value: ${fixture.git_diff_repo}
 - fill:
     selector: '[data-testid="fleet-new-run-base"]'
-    value: HEAD
+    value: qa-base
 - select_option:
     selector: '[data-testid="fleet-new-run-scope"]'
     value: edit
@@ -98,6 +98,47 @@ steps:
 - click: '[data-testid="fleet-plan-approve"]'
 - wait_for:
     selector: '[data-testid="fleet-plan-approval-card"]'
+    state: hidden
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-turn-limit"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-turn-limit"]'
+    value: '2'
+- assert_disabled: '[data-testid="fleet-budget-set"]'
+- select_option:
+    selector: '[data-testid="fleet-turn-mode"]'
+    value: reserve
+- fill:
+    selector: '[data-testid="fleet-turn-limit"]'
+    value: '0.25'
+- assert_enabled: '[data-testid="fleet-budget-set"]'
+- click: '[data-testid="fleet-delivery"] summary'
+- assert_disabled: '[data-testid="fleet-review-commit"]'
+- fill:
+    selector: '[data-testid="fleet-delivery-title"]'
+    value: Reviewed fixture changes
+- click: '[data-testid="fleet-review-commit"]'
+- assert_text:
+    selector: '[data-testid="fleet-delivery-preview"]'
+    contains: short.txt
+- click: '[data-testid="fleet-delivery-discard"]'
+- wait_for:
+    selector: '[data-testid="fleet-delivery-preview"]'
+    state: hidden
+- click: '[data-testid="fleet-review-commit"]'
+- assert_text:
+    selector: '[data-testid="fleet-delivery-preview"]'
+    contains: qa-delivery
+- click: '[data-testid="fleet-delivery-approve"]'
+- wait_for:
+    selector: '[data-testid="fleet-delivery-preview"]'
+    state: hidden
+- click: '[data-testid="fleet-tools-close"]'
+- wait_for:
+    selector: '[data-testid="fleet-tools-modal"]'
     state: hidden
 - screenshot: tc-agent-033.png
 - assert_no_runtime_errors: null
@@ -152,14 +193,14 @@ verification:
       expectation: The review card exposes the requested worktree write ceiling.
     - step: 45
       expectation: Approving transitions the plan out of planOnly and hides the preview card.
-    - step: 47
+    - step: 68
       expectation: No uncaught renderer or promise errors occurred.
     results:
     - 31
     - 32
     - 33
     - 45
-    - 47
+    - 68
   - id: R3
     requirement: Run tools persist a fractional USD limit and read it back via the native ledger.
     ui_standard:
@@ -205,6 +246,27 @@ verification:
     - 12
     - 13
     - 15
+  - id: R5
+    requirement: Reject a turn amount over the total and allow an explicit reservation within the limit.
+    ui_standard: [UI-BTN-01, UI-SEL-01]
+    actions: [46, 48, 49, 51, 52]
+    checkpoints:
+    - {step: 47, expectation: The separate per-turn input appears.}
+    - {step: 50, expectation: Saving is disabled for two dollars against one.}
+    - {step: 53, expectation: Reservation mode allows a quarter dollar.}
+    results: [47, 50, 53]
+  - id: R6
+    requirement: Review staged changes on an isolated Git branch and cancel once before separately approving the commit.
+    ui_standard: [UI-BTN-01, UI-DLG-04]
+    actions: [54, 56, 57, 59, 61, 63, 65]
+    checkpoints:
+    - {step: 55, expectation: Commit review requires a separate title.}
+    - {step: 58, expectation: The exact staged path is visible before approval.}
+    - {step: 60, expectation: Discard closes the preview.}
+    - {step: 62, expectation: The staged changes are still available on the reviewed branch.}
+    - {step: 64, expectation: The commit receipt closes the preview after successful native Git execution.}
+    - {step: 66, expectation: Closing tools returns to the selected task.}
+    results: [55, 58, 60, 62, 64, 66]
   visual:
   - check: Layout, contrast and clipping
     method: manual

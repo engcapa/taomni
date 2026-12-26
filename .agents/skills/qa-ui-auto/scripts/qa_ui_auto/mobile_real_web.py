@@ -25,8 +25,9 @@ def probe(endpoint, pairing_code, case_dir):
             assert response.ok and response.json()['deviceCapabilities']['operate'] is False
             expect(page.get_by_test_id('mobile-orchestration-panel')).to_be_visible()
             expect(page.get_by_test_id('mobile-orch-error')).to_have_count(0)
-            for control in ('workspace-select', 'folder', 'create', 'clone', 'commit'):
+            for control in ('workspace-select', 'folder', 'create', 'clone', 'commit', 'handover-status'):
                 expect(page.get_by_test_id('mobile-orch-' + control)).to_have_count(0)
+            expect(page.locator('[data-testid^="mobile-orch-handover-"]')).to_have_count(0)
             page.get_by_test_id('mobile-open-orchestration').click()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=str(Path(case_dir) / 'mobile-real-headless-phone.png'), full_page=True)

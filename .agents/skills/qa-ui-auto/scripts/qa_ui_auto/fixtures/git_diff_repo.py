@@ -143,6 +143,9 @@ def setup(ctx: Any) -> None:
         raise FixtureSkip("git_diff_repo requires native mode so Git IPC reads the host fixture")
     report_root = Path(getattr(ctx, "report_root", Path("qa-ui-auto-report"))).resolve()
     repo, manifest = create_fixture(report_root)
+    if getattr(ctx, "case_id", None) == "TC-AGENT-033":
+        _run(repo, "branch", "qa-base", "HEAD")
+        _run(repo, "checkout", "-b", "qa-delivery")
     values: dict[str, str] = getattr(ctx, "values")
     # YAML cases interpolate this path into JSON localStorage payloads. Use
     # slash-separated paths so Windows drive paths do not become JSON escapes.
