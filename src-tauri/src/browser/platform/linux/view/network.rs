@@ -573,6 +573,25 @@ fn handle_load_changed(
             let Some(epoch) = live_document_epoch(runtime, retired) else {
                 return;
             };
+            if inner.route_is_proxy() {
+                let status = view
+                    .main_resource()
+                    .and_then(|r| r.response())
+                    .map(|r| r.status_code());
+                let failure = failure_signals::proxy_commit_failure(
+                    &mut runtime.borrow_mut(),
+                    epoch,
+                    tab_id,
+                    &url,
+                    status,
+                );
+                if let Some(event) = failure {
+                    view.hide();
+                    emit_view_event(inner, epoch, event);
+                    view.stop_loading();
+                    return;
+                }
+            }
             let item = view
                 .back_forward_list()
                 .and_then(|list| list.current_item());

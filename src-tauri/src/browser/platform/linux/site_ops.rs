@@ -70,6 +70,23 @@ impl PlatformDriver {
     }
 }
 
+impl state::ViewRuntime {
+    /// The same native binding owns downloads and local proxy challenges.
+    /// Once invalidated, a view cannot be rebound to another route in place:
+    /// delayed work from the old page would inherit the new authority.
+    pub(super) fn reusable_on_route(&self, driver: u64, tab: &str, route: Option<&str>) -> bool {
+        !self.document_guard.quarantined()
+            && route.is_some_and(|key| {
+                self.document_guard
+                    .download_binding()
+                    .is_some_and(|binding| {
+                        binding.view_id() == self.view_id
+                            && binding.matches(driver, tab, &self.window_label, key)
+                    })
+            })
+    }
+}
+
 /// `load_uri` happens after the state borrow is released.
 pub(super) fn ensure_view_main(
     inner: Arc<PlatformInner>,
@@ -95,16 +112,19 @@ pub(super) fn ensure_view_main(
             // zoom and navigate only if a different URL was requested.
             if let Some(existing) = state.views.get(&tab_id) {
                 let crashed = existing.runtime().crashed;
-                let quarantined = existing.runtime().document_guard.quarantined();
+                let route = state.context.as_ref().map(|ctx| ctx.route_key.as_str());
+                let reusable = existing
+                    .runtime()
+                    .reusable_on_route(inner.id, &tab_id, route);
                 let current_epoch = existing.runtime().view_epoch;
                 if spec.view_epoch < current_epoch {
                     return Err(BrowserError::stale_owner("view-epoch"));
                 }
                 let epoch_changed = current_epoch != spec.view_epoch;
-                if !crashed && !quarantined {
-                    if existing.window_label() != window_label {
-                        return Err(BrowserError::stale_owner("tab-window"));
-                    }
+                if existing.window_label() != window_label {
+                    return Err(BrowserError::stale_owner("tab-window"));
+                }
+                if !crashed && reusable {
                     let zoom = clamp_zoom(spec.zoom)?;
                     existing.view.set_zoom_level(zoom);
                     {
@@ -252,4 +272,29 @@ pub(super) fn clear_find_main(
         view::clear_find(&view, &runtime, inner, tab_id);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::state::ViewRuntime;
+
+    #[test]
+    fn route_change_requires_fresh_view_without_reviving_the_previous_binding() {
+        let mut view = ViewRuntime::new("main", 1.0, 3);
+        view.document_guard
+            .bind_download(7, view.view_id, "tab", "main", "proxy:one".into());
+        let original = view.document_guard.download_binding().unwrap();
+        assert!(view.reusable_on_route(7, "tab", Some("proxy:one")));
+        assert!(!view.reusable_on_route(7, "tab", Some("proxy:two")));
+        assert!(!view.reusable_on_route(7, "other", Some("proxy:one")));
+        assert!(!view.reusable_on_route(7, "tab", None));
+        view.document_guard.invalidate_download();
+        assert!(!view.reusable_on_route(7, "tab", Some("proxy:one")));
+        let mut fresh = ViewRuntime::new("main", 1.0, 4);
+        fresh
+            .document_guard
+            .bind_download(7, fresh.view_id, "tab", "main", "proxy:two".into());
+        assert!(fresh.reusable_on_route(7, "tab", Some("proxy:two")));
+        assert!(!original.is_live());
+    }
 }

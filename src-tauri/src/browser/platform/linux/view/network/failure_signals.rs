@@ -171,3 +171,66 @@ fn finish_provisional(
         !awaiting_exact
     }
 }
+
+/// WebKit can commit a final HTTP 407 after proxy authentication is
+/// cancelled. Only a proxied main resource at COMMITTED is evidence here.
+/// The initial challenge, subresource requests and origin 401s are separate.
+pub(super) fn proxy_commit_failure(
+    state: &mut ViewRuntime,
+    epoch: u64,
+    tab_id: &str,
+    url: &str,
+    status: Option<u32>,
+) -> Option<DriverEvent> {
+    if status != Some(407) || state.view_epoch != epoch || state.active_epoch != Some(epoch) {
+        return None;
+    }
+    // Quarantine before stop_loading can synchronously publish FINISHED.
+    // Retry creates a new physical view with the current route binding.
+    state.document_guard.quarantine()?;
+    state.active_epoch = None;
+    state.failed_load = true;
+    state.history.clear_selection();
+    Some(DriverEvent::LoadFailed {
+        tab_id: tab_id.into(),
+        url: url.into(),
+        is_main_frame: true,
+        error: decide::map_load_failure(LoadFailureKind::Proxy, true),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::browser::model::ErrorCode;
+
+    #[test]
+    fn only_a_current_committed_proxy_challenge_fails_and_suppresses_finished() {
+        let runtime = Rc::new(RefCell::new(ViewRuntime::new("main", 1.0, 5)));
+        let retired = Rc::new(Cell::new(false));
+        runtime.borrow_mut().active_epoch = Some(5);
+        let url = "https://example.test/path";
+        let commit = |epoch, status| {
+            proxy_commit_failure(&mut runtime.borrow_mut(), epoch, "tab", url, status)
+        };
+        for status in [None, Some(200), Some(401), Some(403), Some(502)] {
+            assert!(commit(5, status).is_none());
+        }
+        assert!(commit(4, Some(407)).is_none());
+        assert_eq!(live_document_epoch(&runtime, &retired), Some(5));
+        let Some(DriverEvent::LoadFailed {
+            url: failed,
+            error,
+            is_main_frame: true,
+            ..
+        }) = commit(5, Some(407))
+        else {
+            panic!("expected a proxy error for the main resource");
+        };
+        assert_eq!(failed, url);
+        assert_eq!(error.code, ErrorCode::ProxyFailed);
+        assert!(error.retryable);
+        assert_eq!(live_epoch(&runtime, &retired), None);
+        assert!(commit(5, Some(407)).is_none());
+    }
+}

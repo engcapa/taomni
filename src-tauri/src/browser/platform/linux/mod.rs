@@ -507,11 +507,15 @@ impl PlatformDriver {
                 let Some(entry) = state.views.get(&tab) else {
                     return Err(not_found("tab"));
                 };
-                let (crashed, quarantined, window_label, zoom) = {
+                let (crashed, reusable, window_label, zoom) = {
                     let runtime = entry.runtime();
                     (
                         runtime.crashed,
-                        runtime.document_guard.quarantined(),
+                        runtime.reusable_on_route(
+                            inner.id,
+                            &tab,
+                            state.context.as_ref().map(|ctx| ctx.route_key.as_str()),
+                        ),
                         runtime.window_label.clone(),
                         runtime.zoom,
                     )
@@ -522,7 +526,7 @@ impl PlatformDriver {
                 if crashed {
                     return Err(BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed"));
                 }
-                if quarantined {
+                if !reusable {
                     return Ok(Target::Rebuild(ViewSpec {
                         tab_id: tab.clone(),
                         window_label,
