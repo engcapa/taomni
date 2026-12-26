@@ -12,19 +12,17 @@ pub(super) fn report_scope_refusal(
         tab_id: tab_id.to_owned(),
         kind: "local-address-scope".into(),
     });
-    if matches!(
-        native_verdict,
-        NewWindowVerdict::Blocked {
-            reason: "popup",
-            ..
-        }
-    ) {
+    if let NewWindowVerdict::Blocked {
+        reason: reason @ ("popup" | "post"),
+        ..
+    } = native_verdict
+    {
         // Preserve the scope refusal above. Its rejected destination must not
         // become the Core notice's optional openExternal target.
         report(DriverEvent::NewWindowBlocked {
             tab_id: tab_id.to_owned(),
             url: String::new(),
-            reason: "popup".into(),
+            reason: (*reason).into(),
         });
     }
 }
@@ -34,20 +32,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn independently_classified_blocked_popup_preserves_scope_and_has_no_target() {
-        let mut events = Vec::new();
-        report_scope_refusal(
-            "original",
-            &NewWindowVerdict::Blocked {
-                url: "should-not-be-exported".into(),
-                reason: "popup",
-            },
-            |e| events.push(e),
-        );
-        assert!(matches!(events.as_slice(), [
+    fn blocked_popup_and_post_preserve_scope_and_have_no_target() {
+        for blocked in ["popup", "post"] {
+            let mut events = Vec::new();
+            report_scope_refusal(
+                "original",
+                &NewWindowVerdict::Blocked {
+                    url: "should-not-be-exported".into(),
+                    reason: blocked,
+                },
+                |e| events.push(e),
+            );
+            assert!(matches!(events.as_slice(), [
             DriverEvent::PermissionDenied {tab_id: t1, kind},
             DriverEvent::NewWindowBlocked {tab_id: t2, url, reason}
-        ] if t1=="original" && t2=="original" && kind=="local-address-scope" && url.is_empty() && reason=="popup"));
+        ] if t1=="original" && t2=="original" && kind=="local-address-scope" && url.is_empty() && reason==blocked));
+        }
     }
 
     #[test]
@@ -56,10 +56,6 @@ mod tests {
             NewWindowVerdict::Blocked {
                 url: "hidden".into(),
                 reason: "unknown-method",
-            },
-            NewWindowVerdict::Blocked {
-                url: "hidden".into(),
-                reason: "post",
             },
             NewWindowVerdict::Blocked {
                 url: "hidden".into(),

@@ -43,6 +43,7 @@ mod admission;
 mod download;
 mod fixture_link_trace;
 mod input;
+mod trusted_link;
 mod network;
 mod popup_refusal;
 mod resource_methods;
@@ -124,6 +125,7 @@ pub(super) fn build_view(
     );
     network::connect_load_handlers(&web_view, inner, &tab_id, &runtime, &retired);
     network::connect_observers(&web_view, inner, &tab_id, &runtime, &retired);
+    trusted_link::connect(&web_view, inner, &tab_id, &runtime, &retired);
     admission::connect_create(&web_view, inner, &tab_id, &runtime, &retired);
     admission::connect_permissions(&web_view, inner, &tab_id, &runtime, &retired);
     admission::connect_authenticate(&web_view, inner, &tab_id, &runtime, &retired);
