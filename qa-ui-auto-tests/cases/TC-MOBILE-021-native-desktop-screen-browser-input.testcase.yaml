@@ -24,9 +24,11 @@ steps:
 - wait_for: '[data-testid="mobile-settings-screen-capture"]'
 - assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
 - fill: {selector: '[data-testid="mobile-settings-port"]:enabled', value: '0'}
-- click: '[data-testid="mobile-settings-toggle"]:enabled'
+# Settings search can still be scrolling. Activate the enabled button once
+# by keyboard so a stale pointer coordinate cannot hit the network section.
+- press: {selector: '[data-testid="mobile-settings-toggle"]:enabled', key: Enter}
 - assert_text: {selector: '[data-testid="mobile-settings-status"][data-state="running"][data-listener-change="start-confirmed"][aria-busy="false"]', contains: 'Running · http://127.0.0.1:'}
-- click: '[data-testid="mobile-settings-pair"]'
+- press: {selector: '[data-testid="mobile-settings-pair"]:enabled', key: Enter}
 - wait_for: '[data-testid="mobile-settings-code"]'
 - mobile_service_probe: desktop-remote
 - assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"passed": true'}
