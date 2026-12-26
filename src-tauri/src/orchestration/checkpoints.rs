@@ -94,7 +94,7 @@ impl OrchestrationStore {
                 params![
                     cp.ref_name,
                     cp.tree_oid,
-                    canon.to_string_lossy(),
+                    super::checkpoint_git::checked_path(&canon)?,
                     cp.thread_id,
                     cp.turn_id,
                     comp_str,
@@ -114,7 +114,7 @@ impl OrchestrationStore {
         let canon_repo = std::fs::canonicalize(repo_root).map_err(|_| {
             OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRepoRoot")
         })?;
-        let canon_repo_str = canon_repo.to_string_lossy().into_owned();
+        let canon_repo_str = super::checkpoint_git::checked_path(&canon_repo)?.to_owned();
         let row: Option<(String, String)> = self
             .conn
             .query_row(
@@ -139,7 +139,7 @@ impl OrchestrationStore {
                 .conn
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM worktrees WHERE repo_root = ?1 AND worktree_path = ?2)",
-                    params![canon_repo_str, stored_canon.to_string_lossy()],
+                    params![canon_repo_str, super::checkpoint_git::checked_path(&stored_canon)?],
                     |r| r.get(0),
                 )
                 .unwrap_or(false);
@@ -193,7 +193,7 @@ impl OrchestrationStore {
             .conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM worktrees WHERE repo_root = ?1 AND worktree_path = ?2)",
-                params![canon_repo_str, canon_target.to_string_lossy()],
+                params![canon_repo_str, super::checkpoint_git::checked_path(&canon_target)?],
                 |r| r.get(0),
             )
             .unwrap_or(false);
@@ -238,7 +238,7 @@ impl OrchestrationStore {
             has_active_ancestor_or_child,
         });
         let (added_files, modified_files, deleted_files) =
-            tree_diff_summary(&canon_repo, &target_head_oid, tree_oid);
+            tree_diff_summary(&canon_repo, &target_head_oid, tree_oid)?;
         Ok(RestorePreviewReport {
             tree_oid: tree_oid.to_string(),
             target_dir: canon_target,
@@ -365,7 +365,7 @@ impl OrchestrationStore {
                     &tree_oid[..tree_oid.len().min(8)],
                     &uuid::Uuid::new_v4().simple().to_string()[..8]
                 );
-                let target_str = target_dir.to_string_lossy().into_owned();
+                let target_str = super::checkpoint_git::checked_path(&target_dir)?.to_owned();
                 WorktreeManager::run_safe_git(
                     &canon_repo,
                     &[
@@ -390,7 +390,7 @@ impl OrchestrationStore {
                     params![
                         wt_id,
                         canon_repo_str,
-                        canon_wt.to_string_lossy(),
+                        super::checkpoint_git::checked_path(&canon_wt)?,
                         restore_branch,
                         base_head,
                         super::store::now_ms()

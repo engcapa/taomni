@@ -609,6 +609,53 @@ async fn r4_10_race_explicit_models_three_models_and_midway_git_rollback() {
     assert!(existing_wt.exists());
     assert!(run_git(&repo, &["branch", "--list", "existing/keep-me"]).contains("existing/keep-me"));
 
+    let dirty = svc.commit(|s| {
+        create_multi_model_race_in_store_with_hook(
+            s,
+            &wt_base,
+            &repo,
+            &run_id,
+            "main",
+            "Dirty rollback",
+            &["claude-sonnet-4-5".into(), "claude-opus-4-1".into()],
+            1_000_000_000,
+            now_ms(),
+            &|idx| {
+                if idx == 1 {
+                    let path = std::fs::read_dir(&wt_base)
+                        .unwrap()
+                        .next()
+                        .unwrap()
+                        .unwrap()
+                        .path();
+                    std::fs::write(path.join("precious.txt"), "keep").unwrap();
+                    return Err(OrchestrationError::new(
+                        ErrorCode::RuntimeUnavailable,
+                        false,
+                        "orch.error.injectedSecondContestantFailure",
+                    ));
+                }
+                Ok(())
+            },
+        )
+    });
+    assert!(dirty.is_err());
+    let retained = std::fs::read_dir(&wt_base)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(
+        std::fs::read_to_string(retained.join("precious.txt")).unwrap(),
+        "keep"
+    );
+    assert!(
+        run_git(&repo, &["worktree", "list", "--porcelain"])
+            .contains("locked Taomni race rollback")
+    );
+    assert!(run_git(&repo, &["branch", "--list", "race/*"]).contains("race/"));
+
     // 3. Same-provider different-model race + 3-model race pass explicit models to adapters!
     let argv_log = dir.path().join("race-models.log");
     let fake_cli = write_exec_script(

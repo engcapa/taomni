@@ -20,11 +20,11 @@ pub fn compute_in_place_restore_preview_hash(
     target_version_digest: &str,
 ) -> String {
     let mut h = Sha256::new();
-    h.update(repo_root.to_string_lossy().as_bytes());
+    h.update(repo_root.as_os_str().as_encoded_bytes());
     h.update(b"|");
     h.update(tree_oid.as_bytes());
     h.update(b"|");
-    h.update(target_dir.to_string_lossy().as_bytes());
+    h.update(target_dir.as_os_str().as_encoded_bytes());
     h.update(b"|");
     h.update(target_head_oid.as_bytes());
     h.update(b"|");
@@ -68,7 +68,7 @@ pub fn inspect_git_worktree_state(
                 "orch.error.restoreTargetNotGitWorktree",
             )
         })?;
-    let canon_top = std::fs::canonicalize(toplevel.trim()).map_err(|_| {
+    let canon_top = std::fs::canonicalize(toplevel).map_err(|_| {
         OrchestrationError::new(
             ErrorCode::Conflict,
             false,
@@ -121,34 +121,57 @@ pub fn inspect_git_worktree_state(
 
 /// Lossless parser for NUL-delimited Git path lists (`-z` with `core.quotePath=false`),
 /// preserving leading/trailing whitespace and non-ASCII/CJK filenames verbatim (R4-05).
-pub(crate) fn parse_nul_paths(bytes: &[u8]) -> Vec<String> {
+pub(crate) fn parse_nul_paths(bytes: &[u8]) -> Result<Vec<String>, OrchestrationError> {
     bytes
         .split(|&b| b == 0)
         .filter(|slice| !slice.is_empty())
-        .map(|slice| String::from_utf8_lossy(slice).into_owned())
+        .map(|slice| String::from_utf8(slice.to_vec()).map_err(|_| path_error()))
         .collect()
 }
 
 /// Lossless parser for `git status --porcelain=v1 -z --untracked-files=all` returning live paths (R4-05).
-pub(crate) fn parse_porcelain_z_paths(bytes: &[u8]) -> Vec<String> {
+pub(crate) fn parse_porcelain_z_paths(bytes: &[u8]) -> Result<Vec<String>, OrchestrationError> {
+    std::str::from_utf8(bytes).map_err(|_| path_error())?;
     let mut out = Vec::new();
     let mut iter = bytes.split(|&b| b == 0).filter(|s| !s.is_empty());
     while let Some(entry) = iter.next() {
-        if entry.len() < 4 {
-            continue;
+        if entry.len() < 4 || entry[2] != b' ' {
+            return Err(path_error());
         }
         let x = entry[0] as char;
         let y = entry[1] as char;
-        let path = String::from_utf8_lossy(&entry[3..]).into_owned();
+        let path = std::str::from_utf8(&entry[3..])
+            .map_err(|_| path_error())?
+            .to_owned();
         if matches!(x, 'R' | 'C') || matches!(y, 'R' | 'C') {
             // In `-z` porcelain format, rename/copy entries are followed by a second NUL record for orig path.
-            let _ = iter.next();
+            iter.next().ok_or_else(path_error)?;
         }
         if !path.is_empty() {
             out.push(path);
         }
     }
-    out
+    Ok(out)
+}
+
+fn path_error() -> OrchestrationError {
+    OrchestrationError::new(
+        ErrorCode::Conflict,
+        false,
+        "orch.error.worktreeUnreadableFile",
+    )
+}
+
+pub(super) fn checked_path(path: &Path) -> Result<&str, OrchestrationError> {
+    path.to_str().ok_or_else(path_error)
+}
+
+fn relative_git_path(path: &Path) -> Result<String, OrchestrationError> {
+    let name = checked_path(path)?;
+    #[cfg(windows)]
+    return Ok(name.replace('\\', "/"));
+    #[cfg(not(windows))]
+    Ok(name.to_owned())
 }
 
 fn git_with_index(
@@ -190,7 +213,10 @@ fn git_with_index(
         )
         .with_details(json!({ "stderr": String::from_utf8_lossy(&out.stderr).trim() })));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    Ok(String::from_utf8(out.stdout)
+        .map_err(|_| path_error())?
+        .trim()
+        .to_owned())
 }
 
 fn collect_worktree_files(
@@ -223,7 +249,13 @@ fn collect_worktree_files(
         let Ok(rel_path) = path.strip_prefix(root) else {
             continue;
         };
-        let rel_s = rel_path.to_string_lossy().replace('\\', "/");
+        let Ok(rel_s) = relative_git_path(rel_path) else {
+            skipped.push(format!(
+                "unrepresentable:{}",
+                hex::encode(rel_path.as_os_str().as_encoded_bytes())
+            ));
+            continue;
+        };
         let Ok(meta) = std::fs::symlink_metadata(&path) else {
             skipped.push(format!("unreadable:{rel_s}"));
             continue;
@@ -301,7 +333,7 @@ pub(crate) fn compute_live_worktree_tree_oid(
             repo_root,
             &["ls-tree", "-r", "-z", "--name-only", "HEAD"],
         )?;
-        for rel in parse_nul_paths(&head_bytes) {
+        for rel in parse_nul_paths(&head_bytes)? {
             if !repo_root.join(&rel).exists() && !skipped_paths.contains(&rel) {
                 if git_with_index(
                     repo_root,
@@ -409,16 +441,23 @@ pub(super) fn tree_diff_summary(
     repo_root: &Path,
     from_tree: &str,
     to_tree: &str,
-) -> (Vec<String>, Vec<String>, Vec<String>) {
+) -> Result<(Vec<String>, Vec<String>, Vec<String>), OrchestrationError> {
     let raw = WorktreeManager::run_safe_git_bytes(
         repo_root,
-        &["diff-tree", "-r", "-z", "--name-status", from_tree, to_tree],
-    )
-    .unwrap_or_default();
+        &[
+            "diff-tree",
+            "-r",
+            "-z",
+            "--no-renames",
+            "--name-status",
+            from_tree,
+            to_tree,
+        ],
+    )?;
     let mut added = Vec::new();
     let mut modified = Vec::new();
     let mut deleted = Vec::new();
-    let tokens = parse_nul_paths(&raw);
+    let tokens = parse_nul_paths(&raw)?;
     let mut idx = 0;
     while idx + 1 < tokens.len() {
         let status = &tokens[idx];
@@ -430,7 +469,7 @@ pub(super) fn tree_diff_summary(
             _ => modified.push(path.clone()),
         }
     }
-    (added, modified, deleted)
+    Ok((added, modified, deleted))
 }
 
 /// Synchronize a dedicated Git worktree's index & working tree strictly to `tree_oid`,
@@ -496,17 +535,7 @@ fn collect_fingerprint_entries(
         if entry.file_name() == ".git" {
             continue;
         }
-        let rel = path
-            .strip_prefix(root)
-            .map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::Conflict,
-                    false,
-                    "orch.error.worktreeUnreadableFile",
-                )
-            })?
-            .to_string_lossy()
-            .replace('\\', "/");
+        let rel = relative_git_path(path.strip_prefix(root).map_err(|_| path_error())?)?;
         let meta = std::fs::symlink_metadata(&path).map_err(|_| {
             OrchestrationError::new(
                 ErrorCode::Conflict,
@@ -515,15 +544,13 @@ fn collect_fingerprint_entries(
             )
         })?;
         if meta.file_type().is_symlink() {
-            let link_target = std::fs::read_link(&path)
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let link_target = std::fs::read_link(&path).map_err(|_| path_error())?;
             out.push((
                 rel,
                 0,
                 format!(
                     "symlink:{}",
-                    hex::encode(Sha256::digest(link_target.as_bytes()))
+                    hex::encode(Sha256::digest(link_target.as_os_str().as_encoded_bytes()))
                 ),
             ));
             continue;

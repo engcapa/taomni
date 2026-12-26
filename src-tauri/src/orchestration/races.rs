@@ -5,7 +5,7 @@ use super::scheduler::store_err;
 use super::service::OrchestrationService;
 use super::store::OrchestrationStore;
 use super::supervisor_actors::resolve_provider_model;
-use super::worktree_mgr::{ProvisionedWorktree, WorktreeManager};
+use super::worktree_mgr::WorktreeManager;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -24,18 +24,91 @@ pub struct RaceContestant {
     pub budget_limit_nano: String,
 }
 
-fn rollback_created_race_git(canon_repo: &Path, created: &[(PathBuf, String)]) {
-    // R4-10: Roll back ONLY newly created worktrees & branches from THIS failed call in reverse order,
-    // leaving all pre-existing worktrees & branches 100% untouched!
-    for (wt_path, branch) in created.iter().rev() {
-        let wt_str = wt_path.to_string_lossy().into_owned();
-        let _ =
-            WorktreeManager::run_safe_git(canon_repo, &["worktree", "remove", "--force", &wt_str]);
-        if wt_path.exists() {
-            let _ = std::fs::remove_dir_all(wt_path);
+fn rollback_created_race_git(repo: &Path, created: &[(PathBuf, String)], base: &str) {
+    for (path, branch) in created.iter().rev() {
+        if let Err(err) = rollback_checkout(repo, path, branch, base) {
+            tracing::warn!(?path,branch,reason=%err.message_key,"Race checkout retained for manual review");
         }
-        let _ = WorktreeManager::run_safe_git(canon_repo, &["branch", "-D", branch]);
     }
+}
+
+fn rollback_checkout(
+    repo: &Path,
+    path: &Path,
+    branch: &str,
+    base: &str,
+) -> Result<(), OrchestrationError> {
+    let unsafe_rollback = || {
+        OrchestrationError::new(
+            ErrorCode::Conflict,
+            false,
+            "orch.error.worktreeModifiedAfterCapture",
+        )
+    };
+    let git = WorktreeManager::run_safe_git;
+    let full_ref = format!("refs/heads/{branch}");
+    let common = |cwd: &Path| -> Result<PathBuf, OrchestrationError> {
+        std::fs::canonicalize(git(
+            cwd,
+            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        )?)
+        .map_err(|_| unsafe_rollback())
+    };
+    if path.is_symlink()
+        || !path.join(".git").is_file()
+        || common(path)? != common(repo)?
+        || std::fs::canonicalize(git(path, &["rev-parse", "--show-toplevel"])?)
+            .map_err(|_| unsafe_rollback())?
+            != std::fs::canonicalize(path).map_err(|_| unsafe_rollback())?
+        || git(path, &["symbolic-ref", "HEAD"])? != full_ref
+    {
+        return Err(unsafe_rollback());
+    }
+    let quarantine = || {
+        let _ = git(
+            repo,
+            &[
+                "worktree",
+                "lock",
+                "--reason",
+                "Taomni race rollback requires review",
+                "--",
+                super::checkpoint_git::checked_path(path)?,
+            ],
+        );
+        Err(unsafe_rollback())
+    };
+    if git(path, &["rev-parse", "--verify", "HEAD"])? != base
+        || !WorktreeManager::run_safe_git_bytes(
+            path,
+            &[
+                "status",
+                "--porcelain=v1",
+                "--ignored",
+                "--untracked-files=all",
+                "-z",
+            ],
+        )?
+        .is_empty()
+    {
+        return quarantine();
+    }
+    let (tree, _, skipped) = super::checkpoint_git::compute_live_worktree_tree_oid(path)?;
+    if !skipped.is_empty() || tree != git(repo, &["rev-parse", &format!("{base}^{{tree}}")])? {
+        return quarantine();
+    }
+    git(
+        repo,
+        &[
+            "worktree",
+            "remove",
+            "--",
+            super::checkpoint_git::checked_path(path)?,
+        ],
+    )?;
+    // Compare-and-delete only the branch still pointing at the original commit.
+    git(repo, &["update-ref", "-d", &full_ref, base])?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,7 +133,7 @@ pub struct RaceSelectionReceipt {
 #[allow(clippy::too_many_arguments)]
 pub fn create_multi_model_race(
     service: &OrchestrationService,
-    worktrees: &WorktreeManager,
+    _worktrees: &WorktreeManager,
     worktree_base: &Path,
     repo_root: &Path,
     run_id: &str,
@@ -70,113 +143,19 @@ pub fn create_multi_model_race(
     per_model_budget_nano: u128,
     now: i64,
 ) -> Result<CreatedRace, OrchestrationError> {
-    if models.len() < 2 {
-        return Err(OrchestrationError::new(
-            ErrorCode::InvalidInput,
-            false,
-            "orch.error.raceNeedsMultipleModels",
-        ));
-    }
-    // R4-10: Pre-validate every contestant via explicit provider/model resolver BEFORE side effects!
-    let mut resolved_models = Vec::with_capacity(models.len());
-    for model in models {
-        resolved_models.push((*model, resolve_provider_model(model, None)?));
-    }
-    let race_id = format!("race-{}", uuid::Uuid::new_v4().simple());
-    let mut contestants = Vec::new();
-    let mut created_git: Vec<(PathBuf, String)> = Vec::new();
-    for (idx, (model, resolved)) in resolved_models.into_iter().enumerate() {
-        let actual_model = resolved.model.unwrap_or_else(|| model.to_string());
-        let slug = actual_model
-            .to_ascii_lowercase()
-            .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-        let branch = format!("race/{}/{}-{}", &race_id[5..11], idx + 1, slug);
-        let budget_scope_key = format!("race:{race_id}:{}-{slug}", idx + 1);
-        let est_turn_nano = per_model_budget_nano.min(100_000_000).max(1);
-        let (task_id, _, _) = match service.commit(|s| {
-            s.set_budget_policy(&budget_scope_key, per_model_budget_nano, None, now)?;
-            s.create_task(
-                &CreateTaskParams {
-                    run_id: run_id.to_string(),
-                    title: format!("[Race {}] {objective}", actual_model),
-                    agent_id: resolved.provider_instance.to_string(),
-                    parent_task_id: None,
-                    depends_on: vec![],
-                    spec: json!({
-                        "raceId": race_id,
-                        "providerInstance": resolved.provider_instance,
-                        "modelId": actual_model,
-                        "objective": objective,
-                        "budgetScopeKey": budget_scope_key,
-                        "budgetLimitNano": per_model_budget_nano.to_string(),
-                        "estimatedTurnNano": est_turn_nano.to_string(),
-                        "planOnly": false
-                    }),
-                    requested_scope: vec!["worktree:read".into(), "worktree:write".into()],
-                    branch: Some(branch.clone()),
-                },
-                now,
-            )
-        }) {
-            Ok(v) => v,
-            Err(err) => {
-                rollback_created_race_git(repo_root, &created_git);
-                return Err(err);
-            }
-        };
-        let prov: ProvisionedWorktree = match worktrees.provision_attempt(
-            service,
+    let owned = models.iter().map(|m| m.to_string()).collect::<Vec<_>>();
+    service.commit(|s| {
+        create_multi_model_race_in_store(
+            s,
             worktree_base,
             repo_root,
-            base_ref,
             run_id,
-            &task_id,
-            &format!("race-disp-{}-{}", &race_id[5..11], idx + 1),
-            &branch,
-            None,
-        ) {
-            Ok(p) => p,
-            Err(err) => {
-                rollback_created_race_git(repo_root, &created_git);
-                return Err(err);
-            }
-        };
-        created_git.push((prov.worktree_path.clone(), prov.branch.clone()));
-        // Leave pre-provisioned race worktree unowned until supervisor claims the task.
-        let _ = service.commit(|s| {
-            s.conn
-                .execute(
-                    "UPDATE worktrees SET owner_dispatch_id = NULL WHERE id = ?1",
-                    [&prov.worktree_id],
-                )
-                .map_err(|e| store_err("clear pre-provisioned race worktree owner", e))?;
-            Ok(())
-        });
-        contestants.push(RaceContestant {
-            task_id,
-            provider_instance: resolved.provider_instance.to_string(),
-            model_id: actual_model,
-            branch: prov.branch,
-            worktree_path: prov.worktree_path,
-            budget_scope_key,
-            budget_limit_nano: per_model_budget_nano.to_string(),
-        });
-    }
-    let contestants_json = serde_json::to_string(&contestants).unwrap_or_else(|_| "[]".into());
-    service.commit(|s| {
-        s.conn
-            .execute(
-                "INSERT INTO races (race_id, run_id, objective, winner_task_id, contestants_json, created_at, settled_at)
-                 VALUES (?1, ?2, ?3, NULL, ?4, ?5, NULL)",
-                params![race_id, run_id, objective, contestants_json, now],
-            )
-            .map_err(|e| store_err("persist race", e))?;
-        Ok(())
-    })?;
-    Ok(CreatedRace {
-        race_id,
-        run_id: run_id.to_string(),
-        contestants,
+            base_ref,
+            objective,
+            &owned,
+            per_model_budget_nano,
+            now,
+        )
     })
 }
 
@@ -258,6 +237,7 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
     )?;
     let race_id = format!("race-{}", uuid::Uuid::new_v4().simple());
     let mut contestants = Vec::new();
+    let repo_str = super::checkpoint_git::checked_path(&canon_repo)?;
     let mut created_git: Vec<(PathBuf, String)> = Vec::new();
 
     let build_res: Result<(), OrchestrationError> = (|| {
@@ -295,7 +275,14 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
             before_contestant_git(idx)?;
             let wt_id = format!("wt-race-{}-{}", &race_id[5..11], idx + 1);
             let wt_path = worktree_base.join(&wt_id);
-            let wt_str = wt_path.to_string_lossy().into_owned();
+            let wt_str = super::checkpoint_git::checked_path(&wt_path)?;
+            if wt_path.try_exists().unwrap_or(true) || wt_path.is_symlink() {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.worktreeAlreadyExists",
+                ));
+            }
             WorktreeManager::run_safe_git(
                 &canon_repo,
                 &["worktree", "add", "-b", &branch, &wt_str, &base_commit],
@@ -311,7 +298,7 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
                         wt_id,
                         run_id,
                         task_id,
-                        canon_repo.to_string_lossy().as_ref(),
+                        repo_str,
                         wt_str,
                         branch,
                         base_commit,
@@ -350,7 +337,7 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
     })();
 
     if let Err(err) = build_res {
-        rollback_created_race_git(&canon_repo, &created_git);
+        rollback_created_race_git(&canon_repo, &created_git, &base_commit);
         return Err(err);
     }
     Ok(CreatedRace {
@@ -491,7 +478,7 @@ pub fn select_race_winner(
     let mut preserved = Vec::new();
     for c in contestants {
         if c.task_id != winner_task_id && c.worktree_path.exists() {
-            preserved.push(c.worktree_path.to_string_lossy().into_owned());
+            preserved.push(super::checkpoint_git::checked_path(&c.worktree_path)?.to_owned());
         }
     }
     let updated = store

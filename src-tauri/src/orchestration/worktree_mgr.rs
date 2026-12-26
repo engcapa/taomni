@@ -121,11 +121,25 @@ impl WorktreeManager {
     }
 
     pub fn run_safe_git_raw(cwd: &Path, args: &[&str]) -> Result<String, OrchestrationError> {
-        Ok(String::from_utf8_lossy(&Self::run_safe_git_bytes(cwd, args)?).into_owned())
+        String::from_utf8(Self::run_safe_git_bytes(cwd, args)?).map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.worktreeUnreadableFile",
+            )
+        })
     }
 
     pub fn run_safe_git(cwd: &Path, args: &[&str]) -> Result<String, OrchestrationError> {
-        Ok(Self::run_safe_git_raw(cwd, args)?.trim().to_string())
+        let mut value = Self::run_safe_git_raw(cwd, args)?;
+        if value.ends_with('\n') {
+            value.pop();
+            #[cfg(windows)]
+            if value.ends_with('\r') {
+                value.pop();
+            }
+        }
+        Ok(value)
     }
 
     /// Resolve and pin `base_ref` to an immutable 40-char commit OID, create a fresh isolated
@@ -185,7 +199,8 @@ impl WorktreeManager {
                 )
             })?;
         }
-        let wt_str = wt_dir.to_string_lossy().into_owned();
+        let repo_str = super::checkpoint_git::checked_path(&canon_repo)?;
+        let wt_str = super::checkpoint_git::checked_path(&wt_dir)?.to_owned();
         let clean_branch = sanitize_branch_part(branch);
         let disp_short: String = dispatch_id.chars().take(12).collect();
         let attempt_branch = if clean_branch.is_empty() {
@@ -221,13 +236,7 @@ impl WorktreeManager {
             let (cfg, digest) = parse_and_validate_worktree_config(&raw)?;
             if !cfg.setup.is_empty() {
                 if let Some(binding) = approved_setup {
-                    verify_setup_trust(
-                        binding,
-                        &canon_repo.to_string_lossy(),
-                        &base_commit,
-                        &digest,
-                        "local",
-                    )?;
+                    verify_setup_trust(binding, &repo_str, &base_commit, &digest, "local")?;
                 }
             }
             for rel in &cfg.copy_ignored {
@@ -261,7 +270,7 @@ impl WorktreeManager {
                         wt_id,
                         run_id,
                         task_id,
-                        canon_repo.to_string_lossy(),
+                        repo_str,
                         wt_str,
                         attempt_branch,
                         base_commit,
@@ -378,7 +387,7 @@ impl WorktreeManager {
             && !status_fingerprint.is_empty();
 
         let mut changed_files = Vec::new();
-        for path in super::checkpoint_git::parse_porcelain_z_paths(&status_bytes) {
+        for path in super::checkpoint_git::parse_porcelain_z_paths(&status_bytes)? {
             if worktree.worktree_path.join(&path).is_file() {
                 changed_files.push(path);
             }
@@ -387,7 +396,7 @@ impl WorktreeManager {
             &worktree.worktree_path,
             &["diff", "-z", "--name-only", &worktree.base_commit, "HEAD"],
         ) {
-            for f in super::checkpoint_git::parse_nul_paths(&diff_bytes) {
+            for f in super::checkpoint_git::parse_nul_paths(&diff_bytes)? {
                 if !changed_files.iter().any(|x| x == &f)
                     && worktree.worktree_path.join(&f).is_file()
                 {
@@ -495,20 +504,21 @@ impl WorktreeManager {
                 "orch.error.exitNotConfirmed",
             ));
         }
-        let (repo_root, wt_path, quarantined, owner_dispatch, base_commit): (
+        let (repo_root, wt_path, quarantined, owner_dispatch, base_commit, setup_digest): (
             String,
             String,
             i64,
             Option<String>,
             String,
+            Option<String>,
         ) = service
             .with_store(|s| {
                 s.conn
                     .query_row(
-                        "SELECT repo_root, worktree_path, quarantined, owner_dispatch_id, base_commit
+                        "SELECT repo_root, worktree_path, quarantined, owner_dispatch_id, base_commit, setup_digest
                          FROM worktrees WHERE id = ?1",
                         [worktree_id],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?,r.get(5)?)),
                     )
                     .map_err(|e| e.to_string())
             })
@@ -586,6 +596,27 @@ impl WorktreeManager {
                 self.quarantine_worktree(service, worktree_id);
                 e
             })?;
+            let ignored = Self::run_safe_git_bytes(
+                &wt,
+                &[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "-z",
+                ],
+            )?;
+            if !ignored.is_empty()
+                && !unchanged_ignored_copies(&wt, &canon_repo, setup_digest.as_deref(), &ignored)
+                    .unwrap_or(false)
+            {
+                self.quarantine_worktree(service, worktree_id);
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.worktreeArtifactIncomplete",
+                ));
+            }
             let dirty = !status_bytes.is_empty();
             let ahead = head != base_commit;
             if dirty || ahead {
@@ -695,3 +726,54 @@ impl WorktreeManager {
 #[cfg(all(test, target_os = "linux"))]
 #[path = "worktree_mgr_tests.rs"]
 mod tests;
+
+// Ignored files have no artifact. Only discard configured copies with identical source bytes.
+fn unchanged_ignored_copies(
+    wt: &Path,
+    repo: &Path,
+    digest: Option<&str>,
+    ignored: &[u8],
+) -> Option<bool> {
+    use std::io::Read;
+    let raw = std::fs::read_to_string(
+        resolve_contained_path(wt, Path::new(".taomni/worktree.json"), true).ok()?,
+    )
+    .ok()?;
+    let (config, hash) = parse_and_validate_worktree_config(&raw).ok()?;
+    if digest? != hash {
+        return Some(false);
+    }
+    for relative in super::checkpoint_git::parse_nul_paths(ignored).ok()? {
+        if !config.copy_ignored.contains(&relative) {
+            return Some(false);
+        }
+        let open = |root: &Path| {
+            let file = resolve_contained_path(root, Path::new(&relative), true).ok()?;
+            if !file.is_file() || root.join(&relative).is_symlink() {
+                return None;
+            }
+            std::fs::File::open(file).ok()
+        };
+        let mut source = open(repo)?;
+        let mut target = open(wt)?;
+        if source.metadata().ok()?.len() != target.metadata().ok()?.len() {
+            return Some(false);
+        }
+        let mut a = [0; 8192];
+        let mut b = [0; 8192];
+        loop {
+            let n = source.read(&mut a).ok()?;
+            if n == 0 {
+                if target.read(&mut b).ok()? != 0 {
+                    return Some(false);
+                }
+                break;
+            }
+            target.read_exact(&mut b[..n]).ok()?;
+            if a[..n] != b[..n] {
+                return Some(false);
+            }
+        }
+    }
+    Some(true)
+}
