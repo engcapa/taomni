@@ -387,7 +387,14 @@ def _wid_number(value: str) -> int:
 
 
 def _owned_window(application: Any, title: str) -> tuple[str, int]:
-    search = _xdotool("search", "--onlyvisible", "--name", "^" + re.escape(title) + "$")
+    # A GTK tooltip can disappear during XQueryTree. Discard partial output
+    # and repeat only the read. Never replay an input or reuse an old owner.
+    for attempt in range(3):
+        search = _xdotool("search", "--onlyvisible", "--name", "^" + re.escape(title) + "$")
+        if not search.returncode or "BadWindow" not in search.stderr or "X_QueryTree" not in search.stderr:
+            break
+        if attempt < 2:
+            time.sleep(.05)
     if search.returncode:
         raise StepError(f"browser_site_click: no visible native window titled {title!r}: {search.stderr.strip()}")
     owned: list[tuple[str, int]] = []

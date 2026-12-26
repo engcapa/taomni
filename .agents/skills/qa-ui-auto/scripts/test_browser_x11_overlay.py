@@ -57,3 +57,30 @@ class OverlayLink(unittest.TestCase):
                 setattr(alias, attr, changed)
                 self.assertEqual(self.f.observe(), {"state": "occluded"})
                 setattr(alias, attr, previous)
+
+
+class X11WindowQuery(unittest.TestCase):
+    def test_transient_bad_window_discards_partial_search_before_proving_ownership(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from qa_ui_auto import browser_probes as actions
+        import sys
+        import os
+        partial = SimpleNamespace(returncode=1, stdout="41", stderr="BadWindow (X_QueryTree)")
+        found = SimpleNamespace(returncode=0, stdout="42")
+        owner = SimpleNamespace(returncode=0, stdout=str(os.getpid()))
+        with patch.object(actions, "_xdotool", side_effect=[partial, found, owner]) as tool:
+            self.assertEqual(actions._owned_window(sys.executable, "Taomni"), ("42", os.getpid()))
+            self.assertEqual(tool.call_args_list[0], tool.call_args_list[1])
+            self.assertEqual(tool.call_args.args, ("getwindowpid", "42"))
+
+    def test_no_retry_for_other_errors_and_no_unbounded_retry(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from qa_ui_auto import browser_probes as actions
+        for error, count in (("BadWindow (X_QueryTree)", 3), ("BadWindow", 1), ("X_QueryTree", 1)):
+            failed = SimpleNamespace(returncode=1, stdout="41", stderr=error)
+            with patch.object(actions, "_xdotool", return_value=failed) as tool:
+                with self.assertRaises(actions.StepError):
+                    actions._owned_window("/absent", "Taomni")
+                self.assertEqual(tool.call_count, count)
