@@ -1,0 +1,69 @@
+name: QA Agent orchestration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+      RUSTFLAGS: '-C link-arg=-fuse-ld=lld'
+      QA_OPERATION: build
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record source and runner
+        run: |
+          mkdir evidence
+          git rev-parse HEAD | tee evidence/source.txt
+          test "$(cat evidence/source.txt)" = "$GITHUB_SHA"
+          printf '%s %s %s %s\n' "$ImageOS" "$ImageVersion" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > evidence/runner.txt
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: native
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Prepare native dependencies
+        run: |
+          bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
+          python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
+          sudo apt-get install -y bubblewrap
+      - name: Verify runner isolation prerequisites
+        run: |
+          { rustc -Vv; cargo -V; git --version; protoc --version; /usr/bin/bwrap --version; } | tee evidence/tools.txt
+          /usr/bin/bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind /usr /usr \
+            --ro-bind /lib /lib --ro-bind /lib64 /lib64 -- /usr/bin/true 2>&1 | tee evidence/namespace.log
+      - name: Build embedded mobile assets and the matching CLI
+        run: |
+          pnpm build:mobile
+          cd src-tauri
+          cargo build --locked -p taomni-cli
+          sha256sum "$CARGO_TARGET_DIR/debug/taomni-cli" > ../evidence/cli.sha256
+      - name: Run orchestration scenarios serially with disposable profiles
+        working-directory: src-tauri
+        run: |
+          export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
+          cargo test --locked --test integration orchestration -- --test-threads=1 --show-output \
+            2>&1 | tee ../evidence/integration.log
+          grep -F 'orchestration_provider_isolation_and_budget_recovery ... ok' ../evidence/integration.log
+          grep -F 'orchestration_r4_long_objective_dag_artifacts_builtin_isolation_and_recovery ... ok' ../evidence/integration.log
+          grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' ../evidence/integration.log
+      - name: Preserve logs on success and failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orchestration-linux-${{ github.sha }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error

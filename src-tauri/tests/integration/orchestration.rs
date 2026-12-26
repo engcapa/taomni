@@ -19,6 +19,9 @@ mod orchestration_fleet_entry;
 #[cfg(target_os = "linux")]
 #[path = "orchestration_perf.rs"]
 mod orchestration_perf;
+#[cfg(target_os = "linux")]
+#[path = "orchestration_provider_guard.rs"]
+mod orchestration_provider_guard;
 
 pub(crate) fn req(id: &str, command: &str, params: Value) -> OrchestrationRequest {
     OrchestrationRequest {
@@ -310,6 +313,9 @@ dispatch_id = os.environ["TAOMNI_DISPATCH_ID"]
 run_id = os.environ["TAOMNI_RUN_ID"]
 sid = f"e2e-sid-{task_id}"
 answers_seen = 0
+if "--resume" in sys.argv:
+    assert sys.argv[sys.argv.index("--resume") + 1] == sid
+    emit({"type":"system","subtype":"init","session_id":sid,"tools":["Write"]})
 
 for raw in sys.stdin:
     if not raw.strip():
