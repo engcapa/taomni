@@ -16,6 +16,8 @@ use super::super::state::{
 };
 use crate::browser::driver::DriverEvent;
 use crate::browser::policy;
+mod navigation_policy;
+use navigation_policy::navigation_policy;
 mod error_class;
 mod failure_signals;
 use error_class::classify_load_failure;
@@ -112,50 +114,24 @@ fn handle_decide_policy(
                 .uri()
                 .map(|value| value.to_string())
                 .unwrap_or_default();
+            let (verdict, site, original) =
+                navigation_policy(runtime, view_epoch, &mut action, &request, &uri);
             let is_redirect = action.is_redirect();
-            // WebKitGTK exposes no reliable main-frame flag on
-            // WebKitNavigationAction: a frame-agnostic policy callback must
-            // never be cancelled merely because its URL differs from the
-            // top-level pending target, and it must never overwrite top-level
-            // pending/active state. Only load-changed/observable callbacks,
-            // which are top-level, own top-level attribution.
-            let method = request.http_method();
-            let site = request
-                .http_headers()
-                .and_then(|headers| headers.one("Sec-Fetch-Site"));
-            let history_get = action.navigation_type() == NavigationType::BackForward
-                && !is_redirect
-                && method.as_deref() == Some("GET")
-                && matches!(site.as_deref(), None | Some("none" | "same-origin"));
-            let verdict = {
-                let mut state = runtime.borrow_mut();
-                // Only a previously committed pair from this view and the
-                // immediately selected Core destination can supply history
-                // provenance. DevelopmentOrigin still requires the current
-                // committed origin and an exact scheme, host and port match.
-                let selected = state.history.take_source(view_epoch, &uri, history_get);
-                if super::super::super::navigation::is_frame_srcdoc_uri(&uri) {
-                    return false;
-                }
-                // No frame-level initiator is exposed here. Only the exact
-                // Core-issued document may open a local target for the first time.
-                let explicit = !is_redirect
-                    && method.as_deref() == Some("GET")
-                    && (state.pending_nav.as_ref().is_some_and(|p| p.uri == uri)
-                        || state.top_start_url.as_deref() == Some(&uri));
-                let source = taomni_browser_routing::address_space::native_same_origin(
-                    site.as_deref(),
-                    &uri,
-                );
-                let live = &state.document_guard.development_origin;
-                let history = selected.and_then(|from| live.selected_history(&from, &uri));
-                decide::scoped_navigation(
-                    &uri,
-                    Some(history.as_ref().unwrap_or(live)),
-                    source,
-                    explicit || history.is_some(),
-                )
+            let check = match verdict {
+                NavigationVerdict::Allow if original => Some(true),
+                NavigationVerdict::Blocked {
+                    kind: "local-address-scope",
+                    ..
+                } if site.is_none() && !is_redirect => Some(false),
+                _ => None,
             };
+            if let Some(explicit) = check
+                && super::super::fetch_guard::defer(
+                    view, decision, runtime, retired, view_epoch, &uri, explicit,
+                )
+            {
+                return true;
+            }
             // Describe this already-computed verdict only. Never use a
             // pointer/URI observation as authority to admit local traffic.
             if let Some(trace) = qa_link

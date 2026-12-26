@@ -14,6 +14,7 @@
 mod authentication;
 mod certificate;
 mod cookies;
+mod fetch_guard;
 mod history;
 mod leave_probe;
 mod main_document;

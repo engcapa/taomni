@@ -47,6 +47,7 @@ pub(super) fn with_state<R>(driver_id: u64, f: impl FnOnce(&mut MainState) -> R)
 /// Per-profile WebKit context and data manager.
 pub(super) struct ContextState {
     pub context: WebContext,
+    _guard: Option<tempfile::TempDir>,
     pub manager: WebsiteDataManager,
     pub route_key: String,
 }
@@ -112,6 +113,7 @@ pub(super) struct ViewRuntime {
     /// must not be reported as a successful `LoadFinished`.
     pub failed_load: bool,
     /// Bounded enum-only QA observations; never authorizes a document.
+    pub guard_requested: bool,
     pub qa_failure_count: u8,
     /// `load-failed-with-tls-errors` already handled the failure; the
     /// subsequent generic `load-failed` is suppressed once.
@@ -149,6 +151,7 @@ impl ViewRuntime {
             document_guard: Default::default(),
             main_document: Default::default(),
             failed_load: false,
+            guard_requested: false,
             qa_failure_count: 0,
             tls_failure_pending: false,
             pending_nav: None,
@@ -597,11 +600,13 @@ pub(super) fn ensure_context(inner: &Arc<PlatformInner>) -> Result<(), BrowserEr
         manager.set_tls_errors_policy(TLSErrorsPolicy::Fail);
         let context = WebContext::with_website_data_manager(&manager);
         context.set_sandbox_enabled(true);
+        let guard = super::fetch_guard::install(&context);
         inner.security.context(&context, &manager);
         context.set_automation_allowed(false);
         context.set_spell_checking_enabled(false);
         super::view::connect_download_handler(&context, inner);
         state.context = Some(ContextState {
+            _guard: guard,
             context,
             manager,
             route_key,

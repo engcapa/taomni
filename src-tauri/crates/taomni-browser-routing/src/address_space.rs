@@ -120,6 +120,12 @@ impl DevelopmentOrigin {
         self.pending = None;
     }
 
+    /// Eligibility for a later native initiator check. Matching the destination
+    /// alone never supplies the source required by `admits`.
+    pub fn matches_committed_origin(&self, destination: &Url) -> bool {
+        self.pending.is_none() && self.committed.as_ref() == Some(&destination.origin())
+    }
+
     /// Only for a user-selected, previously committed native history pair.
     /// Return a separate, exact Core request, never a synthetic initiator or a
     /// change to the live document grant. Callers must prove item identity.

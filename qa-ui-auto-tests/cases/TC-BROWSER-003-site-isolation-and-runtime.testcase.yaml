@@ -116,6 +116,12 @@ steps:
 - assert_site_requests: {path: /frame-child, count: 1, timeout_sec: 10}
 - assert_site_requests: {path: /frame-report, count: 1, timeout_sec: 10}
 - assert_no_runtime_errors: null
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Frame Host}
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/b'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
+- assert_site_requests: {path: /b, count: 2, timeout_sec: 10}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -154,12 +160,16 @@ verification:
   - id: R4
     ui_standard: [UI-PAT-14]
     requirement: A normal page with HTTP, about:blank and srcdoc child frames commits while legal child frame requests succeed and do not pollute top-level attribution.
-    actions: [49, 50]
+    actions: [49, 50, 56, 57]
     checkpoints:
     - {step: 51, expectation: 'The frame host document commits with its final title.'}
     - {step: 52, expectation: 'The legal HTTP child frame request reached the controlled origin.'}
     - {step: 53, expectation: 'The legal srcdoc child frame report reached the controlled origin.'}
-    results: [51, 52, 53]
+    - {step: 55, expectation: 'The host still owns the tab after both child requests.'}
+    - {step: 58, expectation: 'Explicit navigation still commits after frame policy checks.'}
+    - {step: 59, expectation: 'Each explicit visit to Page B generated exactly one request.'}
+    - {step: 60, expectation: 'The shell reports no runtime errors after the second explicit visit.'}
+    results: [51, 52, 53, 55, 58, 59, 60]
   - id: V-02-P1
     ui_standard: [UI-FBK-03]
     requirement: A credential-bearing page link is rejected before any destination request; the original address remains and safe navigation recovers.
