@@ -75,6 +75,11 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const testRevision = useRef(0);
+  const invalidateFeedback = () => {
+    testRevision.current += 1;
+    setMsg(null);
+  };
   const cfgRef = useRef<AppProxyConfig | null>(cfg);
   cfgRef.current = cfg;
   const committedRef = useRef<AppProxyConfig | null>(value ?? null);
@@ -105,7 +110,13 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       .catch(() => {});
   }, []);
 
-  useEffect(() => { if (value) { committedRef.current = value; setCfg(value); } }, [value]);
+  useEffect(() => {
+    if (!value) return;
+    if (JSON.stringify(value) !== JSON.stringify(cfgRef.current)) invalidateFeedback();
+    committedRef.current = value;
+    setCfg(value);
+  }, [value]);
+  useEffect(() => { invalidateFeedback(); }, [testHost]);
 
   if (!cfg) {
     return <div className="text-ui-body text-[var(--taomni-text-muted)]">{t("aiSettings.loading")}</div>;
@@ -118,6 +129,8 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   const persist = (patch: Partial<AppProxyConfig>): Promise<boolean> => {
     const previousUi = cfgRef.current ?? committedRef.current ?? DEFAULT_CFG;
     const nextUi = { ...previousUi, ...patch };
+    // A late save for the same draft must leave newer test feedback intact.
+    if (JSON.stringify(previousUi) !== JSON.stringify(nextUi)) invalidateFeedback();
     const seq = ++persistSeq.current;
     if (onDraft) {
       // Browser settings owns the draft. Submit and Cancel must see edits
@@ -133,6 +146,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     setCfg(nextUi);
     const rollbackIfLatest = (errorText?: string) => {
       if (seq !== persistSeq.current) return;
+      invalidateFeedback();
       lastPersistErrorRef.current = errorText ?? null;
       const committed = committedRef.current ?? DEFAULT_CFG;
       pendingPatchRef.current = {};
@@ -295,18 +309,20 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   };
 
   const handleTest = async () => {
+    const revision = ++testRevision.current;
     setTesting(true);
     setMsg(null);
     try {
       const p = await resolveTestParams();
+      if (revision !== testRevision.current) return;
       if (!p || !p.host) {
         setMsg({ ok: false, text: t("settings.appProxyHostRequired") });
         return;
       }
       const text = await testProxyConnection(p.kind, p.host, p.port, p.user, p.pass, testHost, 443);
-      setMsg({ ok: true, text });
+      if (revision === testRevision.current) setMsg({ ok: true, text });
     } catch (e) {
-      setMsg({ ok: false, text: String(e) });
+      if (revision === testRevision.current) setMsg({ ok: false, text: String(e) });
     } finally {
       setTesting(false);
     }
@@ -547,6 +563,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                   disabled={busy}
                   onChange={(e) => {
                     persistedPasswordInputRef.current = null;
+                    invalidateFeedback();
                     setPassword(e.target.value);
                   }}
                 />
