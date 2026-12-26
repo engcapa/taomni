@@ -245,6 +245,16 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<(String, String, u64), OrchestrationError> {
         use super::contract::PrincipalRole;
+        if params.spec.get("originTaskId").is_some()
+            || params.spec.get("originRunId").is_some()
+            || params.spec["kind"].as_str() == Some("review_revision")
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.invalidDependency",
+            ));
+        }
         match principal.role {
             PrincipalRole::Human => {
                 let role = if params.parent_task_id.is_none()
@@ -290,42 +300,25 @@ impl OrchestrationStore {
                         pid.to_string()
                     }
                 };
-                // R5-02: Attenuate child requested_scope against caller's active stored grant as well!
-                let active_grant: Option<(String, i64, Option<i64>)> = self
-                    .conn
-                    .query_row(
-                        "SELECT actions_json, expires_at, revoked_at FROM grants
-                         WHERE dispatch_id = ?1 AND run_id = ?2
-                         ORDER BY created_at DESC LIMIT 1",
-                        params![caller.dispatch_id, caller.run_id],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                    )
-                    .optional()
-                    .map_err(|e| store_err("check coordinator grant on task.create", e))?;
-                if let Some((g_raw, g_exp, g_rev)) = active_grant {
-                    if g_rev.is_some() || g_exp <= now {
-                        return Err(OrchestrationError::new(
-                            ErrorCode::Unauthorized,
-                            false,
-                            "orch.error.grantRevokedOrExpired",
-                        ));
-                    }
-                    let g_actions: Vec<String> = serde_json::from_str(&g_raw).unwrap_or_default();
-                    if params
-                        .requested_scope
-                        .iter()
-                        .any(|act| !g_actions.contains(act))
-                    {
-                        return Err(OrchestrationError::new(
-                            ErrorCode::ScopeDenied,
-                            false,
-                            "orch.error.exceedsParentScope",
-                        ));
-                    }
+                for dep in &params.depends_on {
+                    super::authority::verify_actor_controls_task(self, principal, dep)?;
                 }
+                let grant_id = super::authority::delegation_grant(
+                    self,
+                    &caller,
+                    &params.requested_scope,
+                    now,
+                )?;
                 let mut enforced = params.clone();
                 enforced.parent_task_id = Some(effective_parent);
-                self.create_task_with_role(&enforced, "worker", now)
+                let result = self.create_task_with_role(&enforced, "worker", now)?;
+                self.conn
+                    .execute(
+                        "INSERT INTO delegated_tasks(task_id,grant_id) VALUES (?1,?2)",
+                        params![result.0, grant_id],
+                    )
+                    .map_err(|e| store_err("bind delegation", e))?;
+                Ok(result)
             }
             _ => Err(OrchestrationError::new(
                 ErrorCode::Unauthorized,
@@ -545,6 +538,27 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("add dependency failed", e))?;
         Ok(())
+    }
+
+    pub(super) fn settle_terminal_run(
+        &mut self,
+        run: &str,
+        now: i64,
+    ) -> Result<Option<u64>, OrchestrationError> {
+        let closed=self.conn.execute(
+            "UPDATE runs SET state='settled',settled_at=?2 WHERE id=?1 AND state='active'
+             AND NOT EXISTS(SELECT 1 FROM tasks WHERE run_id=?1 AND (active_dispatch_id IS NOT NULL
+                 OR state NOT IN ('completed','cancelled','failed','circuit_broken')))
+             AND NOT EXISTS(SELECT 1 FROM effects WHERE run_id=?1 AND state IN ('prepared','dispatched','unknown'))
+             AND NOT EXISTS(SELECT 1 FROM gates WHERE run_id=?1 AND state='open')
+             AND NOT EXISTS(SELECT 1 FROM approvals WHERE run_id=?1 AND state='open')",params![run,now])
+             .map_err(|e|store_err("settle terminal run",e))?;
+        if closed == 0 {
+            return Ok(None);
+        }
+        self.append_event(Some(run), run, 2, "run.settled", &json!({"runId":run}), now)
+            .map(Some)
+            .map_err(|e| store_msg_err(&e))
     }
 
     pub(crate) fn next_ready_seq(&self) -> Result<i64, OrchestrationError> {

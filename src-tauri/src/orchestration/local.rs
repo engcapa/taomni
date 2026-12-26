@@ -115,7 +115,7 @@ impl Inspection<'_> {
                  FROM dispatches d JOIN tasks t ON t.id=d.task_id AND t.active_dispatch_id=d.id
                  WHERE d.id=?5 AND d.state='active' AND NOT EXISTS(
                      SELECT 1 FROM worktrees w WHERE w.run_id=t.run_id AND (w.base_commit!=?3 OR w.repo_root!=?1))",
-                params![self.source.to_string_lossy(),path,oid,now_ms(),id],
+                params![super::checkpoint_git::checked_path(&self.source)?,path,oid,now_ms(),id],
             ).map_err(|e|store_err("record checkout",e))?;
             if recorded != 1 {
                 return Err(fail("orch.error.commitChanged"));
@@ -183,7 +183,7 @@ impl OrchestrationService {
         if !objects.is_dir()
             || objects.canonicalize().ok().as_ref() != Some(&objects)
             || objects.join("info/alternates").exists()
-            || source.to_string_lossy().contains(':')
+            || super::checkpoint_git::checked_path(&source)?.contains(':')
         {
             return Err(fail("orch.error.invalidPath"));
         }
@@ -234,6 +234,14 @@ impl OrchestrationService {
     }
 
     pub(crate) fn inspect(&self, run: &str) -> Result<u64, OrchestrationError> {
+        self.inspect_with_claim(run, |_| {})
+    }
+
+    fn inspect_with_claim(
+        &self,
+        run: &str,
+        after_claim: impl Fn(&ClaimedDispatch),
+    ) -> Result<u64, OrchestrationError> {
         let (source, base, root, pin) = self
             .with_store(|s| {
                 s.conn
@@ -277,6 +285,7 @@ impl OrchestrationService {
                 Ok(Some((claim,phase)))
             })?;
             let Some((claim, phase)) = next else { break };
+            after_claim(&claim);
             let result = job.check(&claim, &phase);
             let seq=self.commit(|store|{
                 let id=&claim.dispatch_id;
@@ -293,18 +302,7 @@ impl OrchestrationService {
                     },now_ms())?;
                 }
                 let (_,seq)=store.confirm_stop(id,now_ms())?;
-                let closed=store.conn.execute(
-                    "UPDATE runs SET state='settled',settled_at=?2 WHERE id=?1 AND state='active'
-                     AND NOT EXISTS(SELECT 1 FROM tasks WHERE run_id=?1 AND state!='completed')
-                     AND NOT EXISTS(SELECT 1 FROM effects WHERE run_id=?1 AND state IN ('prepared','dispatched','unknown'))
-                     AND NOT EXISTS(SELECT 1 FROM gates WHERE run_id=?1 AND state='open')
-                     AND NOT EXISTS(SELECT 1 FROM approvals WHERE run_id=?1 AND state='open')",
-                    params![run,now_ms()]
-                ).map_err(|e|store_err("settle inspection",e))?;
-                if closed == 1 {
-                    return store.append_event(Some(run),run,2,"run.settled",&serde_json::json!({"runId":run}),now_ms())
-                        .map_err(|e|super::scheduler::store_msg_err(&e));
-                }
+                if let Some(end)=store.settle_terminal_run(run,now_ms())? {return Ok(end);}
                 Ok(seq)
             })?;
             result?;
@@ -388,6 +386,67 @@ mod tests {
                 .filter(|t| t["runId"] == run)
                 .all(|t| t["attemptCount"] == 0 && t["baseCommit"] == pinned)
         );
+        // Cancel from another thread after stage one, while stage two owns its slot.
+        for command in ["run.approve", "worker.stop"] {
+            let interrupted = plan(&format!("cancel via {command}"), "Taomni Built-in");
+            let (claimed, waiting) = std::sync::mpsc::channel();
+            let (resume, released) = std::sync::mpsc::channel();
+            let timeout = std::time::Duration::from_secs(15);
+            let stage = std::sync::atomic::AtomicUsize::new(0);
+            std::thread::scope(|scope| {
+                let run = &interrupted;
+                let service = &service;
+                let task = scope.spawn(move || {
+                    service.inspect_with_claim(run, |claim| {
+                        if stage.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+                            claimed.send(claim.task_id.clone()).unwrap();
+                            released.recv_timeout(timeout).unwrap();
+                        }
+                    })
+                });
+                let current = waiting.recv_timeout(timeout).expect("stage two must claim");
+                let cancel = service.execute(
+                    &owner,
+                    OrchestrationRequest {
+                        protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+                        command: command.into(),
+                        request_id: format!("cancel-inspection-{command}"),
+                        params: if command == "worker.stop" {
+                            json!({"taskId":current})
+                        } else {
+                            json!({"runId":interrupted,"decision":"cancel"})
+                        },
+                    },
+                );
+                resume.send(()).unwrap();
+                assert!(cancel.ok, "{cancel:?}");
+                let _ = task.join().unwrap();
+            });
+            service
+                .with_store(|s| {
+                    let states: String = s
+                        .conn
+                        .query_row(
+                            "SELECT group_concat(state) FROM
+                (SELECT state FROM tasks WHERE run_id=?1 ORDER BY rowid)",
+                            [&interrupted],
+                            |r| r.get(0),
+                        )
+                        .unwrap();
+                    assert_eq!(states, "completed,cancelled,cancelled");
+                    assert_eq!(
+                        s.conn
+                            .query_row("SELECT state FROM runs WHERE id=?1", [&interrupted], |r| {
+                                r.get::<_, String>(0)
+                            })
+                            .unwrap(),
+                        "settled"
+                    );
+                    assert_eq!(s.active_slot_count().unwrap(), 0);
+                    Ok(())
+                })
+                .unwrap();
+        }
         let run = plan("reviewed revision", "Taomni Built-in");
         service.inspect(&run).unwrap();
         let snap = service.subscribe("main").unwrap();

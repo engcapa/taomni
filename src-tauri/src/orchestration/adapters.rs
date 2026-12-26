@@ -59,6 +59,11 @@ pub enum AdapterEvent {
         cache_read: u64,
         cache_write: u64,
         output: u64,
+        reasoning: u64,
+        model: Option<String>,
+        provider_request_id: Option<String>,
+        provider_message_id: Option<String>,
+        native_turn_id: Option<String>,
     },
     ForegroundEnded {
         stop_reason: String,

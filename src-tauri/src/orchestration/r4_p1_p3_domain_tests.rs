@@ -525,6 +525,17 @@ fn r4_12_im_policy_before_dedupe_template_repo_binding_and_adapter_command() {
         )
         .ok
     );
+    let same_request = exec(
+        &svc,
+        &h,
+        "im12-ok",
+        "im.ingest",
+        json!({
+            "platform":"feishu","channelId":"oc_1","messageId":"om_1","senderId":"ou_1",
+            "actionKind":"dispatch","templateId":"triage","summary":"Investigate alert"
+        }),
+    );
+    assert_eq!(same_request.error.unwrap().code, ErrorCode::Unauthorized);
     let replay_after_revoke = exec(
         &svc,
         &h,
@@ -669,7 +680,7 @@ fn r4_13_domain_fail_closed_auth_real_workspace_search_and_real_notification_eve
         s.conn
             .execute(
                 "INSERT INTO grants (id, run_id, dispatch_id, parent_grant_id, resource_version, actions_json, labels_json, destinations_json, epoch, revoked_at, expires_at, created_at)
-                 VALUES ('grant-d13', ?1, ?2, NULL, 'v1', ?3, '[\"public\",\"internal\"]', '[\"local:workspace\",\"local:desktop\"]', 1, NULL, ?4, ?5)",
+                 VALUES ((SELECT grant_set_id FROM dispatches WHERE id=?2), ?1, ?2, NULL, 'v1', ?3, '[\"public\",\"internal\"]', '[\"local:workspace\",\"local:desktop\"]', 1, NULL, ?4, ?5)",
                 rusqlite::params![
                     run_id,
                     claim.dispatch_id,

@@ -353,6 +353,7 @@ impl CcActor {
                 ));
             }
             st.active_turn_id = Some(turn_id.clone());
+            st.emitted_assistant_usage_in_turn = false;
         }
 
         let payload = json!({

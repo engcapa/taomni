@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 pub const DEFAULT_SSH_LEASE_TTL_MS: i64 = 15 * 60 * 1000;
 pub const MAX_SSH_LEASE_TTL_MS: i64 = 60 * 60 * 1000;
+pub const DEFAULT_REMOTE_EXECUTOR_PATH: &str = "taomni-remote-exec";
+pub const REMOTE_EXECUTOR_CONTRACT_V1: &str = "taomni-remote-exec.v1";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +24,12 @@ pub struct SshEnvironmentRegistration {
     pub restricted_account: String,
     pub host_fingerprint: String,
     pub worktree_root: String,
+    #[serde(default)]
+    pub credential_vault_ref: Option<String>,
+    #[serde(default)]
+    pub remote_executor_path: Option<String>,
+    #[serde(default)]
+    pub remote_executor_contract: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,6 +107,74 @@ fn validate_fingerprint(fp: &str) -> Result<(), OrchestrationError> {
     Ok(())
 }
 
+fn validate_credential_vault_ref(raw: Option<&str>) -> Result<String, OrchestrationError> {
+    let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(String::new());
+    };
+    if val.contains("-----BEGIN")
+        || val.contains("PRIVATE KEY")
+        || val.contains('\n')
+        || val.contains('\r')
+        || !val.starts_with(crate::vault::VAULT_REF_PREFIX)
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.sshCredentialMustUseVaultRef",
+        ));
+    }
+    let id = val
+        .strip_prefix(crate::vault::VAULT_REF_PREFIX)
+        .unwrap_or("")
+        .trim();
+    if id.is_empty()
+        || id.len() > 128
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.sshCredentialMustUseVaultRef",
+        ));
+    }
+    Ok(format!("{}{id}", crate::vault::VAULT_REF_PREFIX))
+}
+
+fn validate_remote_executor_path(raw: Option<&str>) -> Result<String, OrchestrationError> {
+    let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(DEFAULT_REMOTE_EXECUTOR_PATH.to_string());
+    };
+    if val.len() > 256
+        || val.contains("..")
+        || !val.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'/' | b'\\' | b'.' | b'_' | b'-' | b':')
+        })
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.sshRemoteExecutorInvalid",
+        ));
+    }
+    Ok(val.to_string())
+}
+
+fn validate_remote_executor_contract(raw: Option<&str>) -> Result<String, OrchestrationError> {
+    let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(REMOTE_EXECUTOR_CONTRACT_V1.to_string());
+    };
+    if val != REMOTE_EXECUTOR_CONTRACT_V1 {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.sshRemoteExecutorContractUnsupported",
+        ));
+    }
+    Ok(val.to_string())
+}
+
 impl OrchestrationStore {
     /// Register or re-pin an SSH remote execution environment (Desktop Human only, switch must be ON).
     pub fn register_ssh_environment(
@@ -131,18 +207,38 @@ impl OrchestrationStore {
                 "orch.error.sshWorktreeRootInvalid",
             ));
         }
+        let vault_ref = validate_credential_vault_ref(reg.credential_vault_ref.as_deref())?;
+        let executor_path = validate_remote_executor_path(reg.remote_executor_path.as_deref())?;
+        let executor_contract =
+            validate_remote_executor_contract(reg.remote_executor_contract.as_deref())?;
 
+        let pinned: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM p3_ssh_executions WHERE env_id=?1 AND liveness!='exited_reclaimed')",
+            [reg.env_id.trim()], |r| r.get(0),
+        ).map_err(|e| store_err("check pinned SSH environment",e))?;
+        if pinned {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.sshExecutionAlreadyActive",
+            ));
+        }
         self.conn
             .execute(
                 "INSERT INTO p3_ssh_environments
-                 (env_id, host, port, restricted_account, host_fingerprint, worktree_root, frozen, freeze_reason, created_at_ms, updated_at_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, NULL, ?7, ?7)
+                 (env_id, host, port, restricted_account, host_fingerprint, worktree_root,
+                  credential_vault_ref, remote_executor_path, remote_executor_contract,
+                  frozen, freeze_reason, created_at_ms, updated_at_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, NULL, ?10, ?10)
                  ON CONFLICT(env_id) DO UPDATE SET
                    host = excluded.host,
                    port = excluded.port,
                    restricted_account = excluded.restricted_account,
                    host_fingerprint = excluded.host_fingerprint,
                    worktree_root = excluded.worktree_root,
+                   credential_vault_ref = excluded.credential_vault_ref,
+                   remote_executor_path = excluded.remote_executor_path,
+                   remote_executor_contract = excluded.remote_executor_contract,
                    frozen = 0,
                    freeze_reason = NULL,
                    updated_at_ms = excluded.updated_at_ms",
@@ -153,11 +249,15 @@ impl OrchestrationStore {
                     reg.restricted_account.trim(),
                     reg.host_fingerprint.trim(),
                     reg.worktree_root.trim(),
+                    vault_ref,
+                    executor_path,
+                    executor_contract,
                     now
                 ],
             )
             .map_err(|e| store_err("upsert p3 ssh env", e))?;
 
+        let vault_ref_opt = (!vault_ref.is_empty()).then_some(vault_ref);
         let seq = self
             .append_event(
                 None,
@@ -171,6 +271,9 @@ impl OrchestrationStore {
                     "restrictedAccount": reg.restricted_account.trim(),
                     "hostFingerprint": reg.host_fingerprint.trim(),
                     "worktreeRoot": reg.worktree_root.trim(),
+                    "credentialVaultRef": vault_ref_opt,
+                    "remoteExecutorPath": executor_path,
+                    "remoteExecutorContract": executor_contract,
                     "actor": principal.subject
                 }),
                 now,
@@ -184,6 +287,9 @@ impl OrchestrationStore {
                 "port": reg.port,
                 "restrictedAccount": reg.restricted_account.trim(),
                 "hostFingerprint": reg.host_fingerprint.trim(),
+                "credentialVaultRef": vault_ref_opt,
+                "remoteExecutorPath": executor_path,
+                "remoteExecutorContract": executor_contract,
                 "frozen": false
             }),
             seq,
@@ -191,10 +297,25 @@ impl OrchestrationStore {
     }
 
     pub fn load_ssh_environment(&self, env_id: &str) -> Result<SshEnvRecord, OrchestrationError> {
-        let row: Option<(String, String, i64, String, String, String, i64, Option<String>)> = self
+        type SshEnvRow = (
+            String,
+            String,
+            i64,
+            String,
+            String,
+            String,
+            String,
+            String,
+            String,
+            i64,
+            Option<String>,
+        );
+        let row: Option<SshEnvRow> = self
             .conn
             .query_row(
-                "SELECT env_id, host, port, restricted_account, host_fingerprint, worktree_root, frozen, freeze_reason
+                "SELECT env_id, host, port, restricted_account, host_fingerprint, worktree_root,
+                        credential_vault_ref, remote_executor_path, remote_executor_contract,
+                        frozen, freeze_reason
                  FROM p3_ssh_environments WHERE env_id = ?1",
                 [env_id],
                 |r| {
@@ -207,6 +328,9 @@ impl OrchestrationStore {
                         r.get(5)?,
                         r.get(6)?,
                         r.get(7)?,
+                        r.get(8)?,
+                        r.get(9)?,
+                        r.get(10)?,
                     ))
                 },
             )
@@ -219,6 +343,9 @@ impl OrchestrationStore {
             restricted_account,
             host_fingerprint,
             worktree_root,
+            credential_vault_ref,
+            remote_executor_path,
+            remote_executor_contract,
             frozen,
             freeze_reason,
         )) = row
@@ -236,6 +363,18 @@ impl OrchestrationStore {
             restricted_account,
             host_fingerprint,
             worktree_root,
+            credential_vault_ref: (!credential_vault_ref.trim().is_empty())
+                .then_some(credential_vault_ref),
+            remote_executor_path: if remote_executor_path.trim().is_empty() {
+                DEFAULT_REMOTE_EXECUTOR_PATH.to_string()
+            } else {
+                remote_executor_path
+            },
+            remote_executor_contract: if remote_executor_contract.trim().is_empty() {
+                REMOTE_EXECUTOR_CONTRACT_V1.to_string()
+            } else {
+                remote_executor_contract
+            },
             frozen: frozen != 0,
             freeze_reason,
         })
@@ -245,12 +384,16 @@ impl OrchestrationStore {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT env_id, host, port, restricted_account, host_fingerprint, worktree_root, frozen, freeze_reason, updated_at_ms
+                "SELECT env_id, host, port, restricted_account, host_fingerprint, worktree_root,
+                        credential_vault_ref, remote_executor_path, remote_executor_contract,
+                        frozen, freeze_reason, updated_at_ms
                  FROM p3_ssh_environments ORDER BY updated_at_ms DESC",
             )
             .map_err(|e| store_err("list ssh envs", e))?;
         let rows: Vec<Value> = stmt
             .query_map([], |r| {
+                let vault_ref: String = r.get(6)?;
+                let vault_ref_opt = (!vault_ref.trim().is_empty()).then_some(vault_ref);
                 Ok(json!({
                     "envId": r.get::<_, String>(0)?,
                     "host": r.get::<_, String>(1)?,
@@ -258,9 +401,12 @@ impl OrchestrationStore {
                     "restrictedAccount": r.get::<_, String>(3)?,
                     "hostFingerprint": r.get::<_, String>(4)?,
                     "worktreeRoot": r.get::<_, String>(5)?,
-                    "frozen": r.get::<_, i64>(6)? != 0,
-                    "freezeReason": r.get::<_, Option<String>>(7)?,
-                    "updatedAtMs": r.get::<_, i64>(8)?
+                    "credentialVaultRef": vault_ref_opt,
+                    "remoteExecutorPath": r.get::<_, String>(7)?,
+                    "remoteExecutorContract": r.get::<_, String>(8)?,
+                    "frozen": r.get::<_, i64>(9)? != 0,
+                    "freezeReason": r.get::<_, Option<String>>(10)?,
+                    "updatedAtMs": r.get::<_, i64>(11)?
                 }))
             })
             .map_err(|e| store_err("map ssh envs", e))?

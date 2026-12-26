@@ -271,3 +271,76 @@ pub(crate) fn verify_mail_recipients_in_run(
     }
     Ok(())
 }
+
+pub(super) fn delegation_grant(
+    store: &OrchestrationStore,
+    caller: &BoundCaller,
+    scope: &[String],
+    now: i64,
+) -> Result<String, OrchestrationError> {
+    let row: Option<(String, String, String, String)> = store
+        .conn
+        .query_row(
+            "SELECT g.id,g.actions_json,g.labels_json,g.destinations_json FROM grants g
+         JOIN dispatches d ON d.id=g.dispatch_id AND d.grant_set_id=g.id
+         WHERE d.id=?1 AND g.run_id=?2 AND g.revoked_at IS NULL AND g.expires_at>?3",
+            params![caller.dispatch_id, caller.run_id, now],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()
+        .map_err(|e| store_err("check delegation grant", e))?;
+    let Some((id, raw, labels, destinations)) = row else {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.grantRequired",
+        ));
+    };
+    let parse = |s: &str| serde_json::from_str::<Vec<String>>(s).unwrap_or_default();
+    let actions = parse(&raw);
+    if !actions.iter().any(|a| a == "delegate.task")
+        || scope.iter().any(|a| !actions.contains(a))
+        || !parse(&labels).iter().any(|a| a == "internal")
+        || !parse(&destinations).iter().any(|a| a == "local:workspace")
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.exceedsParentScope",
+        ));
+    }
+    Ok(id)
+}
+
+/// Delegated attempts inherit the live parent ceiling at claim time, even after a retry.
+pub(super) fn mint_dispatch_grant(
+    store: &OrchestrationStore,
+    task: &str,
+    run: &str,
+    dispatch: &str,
+    id: &str,
+    now: i64,
+) -> Result<(), OrchestrationError> {
+    let inserted=store.conn.execute(
+        r#"INSERT INTO grants(id,run_id,dispatch_id,parent_grant_id,resource_version,actions_json,
+              labels_json,destinations_json,epoch,revoked_at,expires_at,created_at)
+          SELECT ?1,?2,?3,g.id,COALESCE(g.resource_version,'v1'),t.requested_scope_json,
+              COALESCE(g.labels_json,'["public","internal"]'),
+              COALESCE(g.destinations_json,'["local","local:workspace","local:desktop","ssh:fixed-session"]'),
+              COALESCE(g.epoch,1),NULL,MIN(?4,COALESCE(g.expires_at,?4)),?5
+          FROM tasks t LEFT JOIN delegated_tasks dt ON dt.task_id=t.id
+          LEFT JOIN grants g ON g.id=dt.grant_id AND g.run_id=t.run_id
+          WHERE t.id=?6 AND t.run_id=?2 AND (dt.task_id IS NULL OR
+            EXISTS (SELECT 1 FROM delegation_ceiling c
+                    WHERE c.task_id=t.id AND c.grant_id=g.id AND c.expires_at>?5))"#,
+        params![id,run,dispatch,now+86_400_000,now,task])
+        .map_err(|e|store_err("mint dispatch grant",e))?;
+    if inserted != 1 {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.grantRevokedOrExpired",
+        ));
+    }
+    Ok(())
+}

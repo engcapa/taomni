@@ -72,7 +72,7 @@ pub(super) fn resolve_caller_grant_and_root(
         .conn
         .query_row(
             "SELECT t.run_id, d.state, d.epoch, t.requested_scope_json,
-                    (SELECT w.worktree_path FROM worktrees w WHERE w.owner_dispatch_id = d.id LIMIT 1)
+                    (SELECT w.worktree_path FROM worktrees w WHERE w.owner_dispatch_id = d.id AND w.task_id=t.id AND w.run_id=t.run_id AND w.quarantined=0 LIMIT 1)
              FROM dispatches d JOIN tasks t ON t.id = d.task_id
              WHERE d.id = ?1 AND d.fenced_at IS NULL",
             [did],
@@ -110,9 +110,16 @@ pub(super) fn resolve_caller_grant_and_root(
         .conn
         .query_row(
             "SELECT actions_json, labels_json, destinations_json, expires_at, revoked_at FROM grants
-             WHERE dispatch_id = ?1 AND run_id = ?2
-             ORDER BY created_at DESC LIMIT 1",
-            rusqlite::params![did, run_id],
+             WHERE dispatch_id = ?1 AND run_id = ?2 AND id=(SELECT grant_set_id FROM dispatches WHERE id=?1)
+               AND (parent_grant_id IS NULL OR EXISTS (
+                   SELECT 1 FROM delegation_ceiling c JOIN grants p ON p.id=c.grant_id
+                   WHERE c.task_id=(SELECT task_id FROM dispatches WHERE id=?1)
+                     AND c.grant_id=grants.parent_grant_id AND c.expires_at>?3
+                     AND NOT EXISTS (SELECT value FROM json_each(grants.labels_json)
+                                     EXCEPT SELECT value FROM json_each(p.labels_json))
+                     AND NOT EXISTS (SELECT value FROM json_each(grants.destinations_json)
+                                     EXCEPT SELECT value FROM json_each(p.destinations_json))))",
+            rusqlite::params![did, run_id,now],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .optional()

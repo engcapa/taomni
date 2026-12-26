@@ -3,12 +3,12 @@
 
 use super::contract::{CreateTaskParams, ErrorCode, OrchestrationError};
 use super::reviews::{DiffSide, RemapOutcome, ReviewAnchor, remap_review_anchor};
-use super::scheduler::{store_err, store_msg_err};
+use super::scheduler::store_err;
 use super::store::OrchestrationStore;
 use super::worktree_mgr::WorktreeManager;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use uuid::Uuid;
@@ -467,6 +467,12 @@ impl OrchestrationStore {
             },
             now,
         )?;
+        self.conn
+            .execute(
+                "INSERT INTO revision_origins(task_id,origin_id) VALUES (?1,?2)",
+                params![followup_id, settled_task_id],
+            )
+            .map_err(|e| store_err("bind revision origin", e))?;
         Ok((followup_id, seq))
     }
 }

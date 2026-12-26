@@ -167,16 +167,20 @@ impl server::Handler for LoopbackSshHandler {
         session: &mut server::Session,
     ) -> Result<(), Self::Error> {
         let cmd = String::from_utf8_lossy(data).to_string();
-        let parts: Vec<&str> = cmd.split_whitespace().collect();
-        let flag = |name: &str| -> Option<String> {
+        let parts = super::r5_regression_tests::ssh_argv(&cmd);
+        let flag = |name: &str| {
             parts
                 .windows(2)
                 .find(|w| w[0] == name)
-                .map(|w| w[1].to_string())
+                .map(|w| w[1].clone())
         };
-        let sub = parts.get(1).copied().unwrap_or("");
+        let sub = parts.get(1).map(String::as_str).unwrap_or("");
         let exec_id = flag("--exec-id").unwrap_or_default();
         let (reply_json, exit_code) = match sub {
+            "probe" => (
+                json!({"contract":"taomni-remote-exec.v1","ready":true}),
+                0u32,
+            ),
             "start" => {
                 let n = self.state.start_calls.fetch_add(1, Ordering::SeqCst) + 1;
                 let cmd_id = format!("rcmd-{n}");
@@ -186,7 +190,7 @@ impl server::Handler for LoopbackSshHandler {
                     .unwrap()
                     .insert(exec_id.clone(), (cmd_id.clone(), false, None));
                 (
-                    json!({ "started": true, "remoteExecutionId": exec_id, "remoteCommandId": cmd_id }),
+                    json!({ "started": true, "contract": "taomni-remote-exec.v1", "remoteExecutionId": exec_id, "remoteCommandId": cmd_id }),
                     0u32,
                 )
             }
@@ -196,7 +200,7 @@ impl server::Handler for LoopbackSshHandler {
                     .and_then(|s| s.parse().ok())
                     .unwrap_or(0);
                 (
-                    json!({ "renewed": true, "remoteExecutionId": exec_id, "expiresAtMs": exp }),
+                    json!({ "contract":"taomni-remote-exec.v1", "remoteCommandId":flag("--cmd-id"), "renewed": true, "remoteExecutionId": exec_id, "expiresAtMs": exp }),
                     0u32,
                 )
             }
@@ -211,7 +215,7 @@ impl server::Handler for LoopbackSshHandler {
                     (
                         json!({
                             "remoteExecutionId": exec_id,
-                            "stopped": *stopped,
+                            "contract":"taomni-remote-exec.v1", "remoteCommandId":_cid, "stopped": *stopped,
                             "exitCode": *code,
                             "evidence": format!("russh:{sub}:stopped={}", *stopped)
                         }),

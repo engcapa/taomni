@@ -2,7 +2,7 @@
 //!
 //! Lifecycle:
 //! 1. `propose_supervised_write`: validates grant mode/run/task/dispatch/root/containment and
-//!    atomically persists BOTH the `person_only` approval ticket (with `command` & canonical args)
+//!    atomically persists BOTH the `person_only` approval ticket (with command and argument digest)
 //!    AND the `external_mcp_write_ops` operation record (`state = 'proposed'`).
 //! 2. `apply_approved_write`:
 //!    - Re-authenticates Vault lock, grant scope, approval binding, human decision, and active dispatch.
@@ -30,6 +30,18 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 const MCP_WRITE_COMMAND: &str = "external_mcp.supervised_write";
+
+fn live_grant(
+    s: &super::store::OrchestrationStore,
+    grant: &VerifiedExternalMcpGrant,
+    now: i64,
+) -> Result<bool, OrchestrationError> {
+    let active:bool=s.conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM p3_external_mcp_grants WHERE grant_id=?1 AND revoked_at_ms IS NULL
+          AND created_generation=?2 AND expires_at_ms>?3 AND mode='supervised')",
+        params![grant.grant_id,s.generation(),now],|r|r.get(0)).map_err(|e|store_err("recheck MCP grant",e))?;
+    Ok(active && s.load_p3_switches().external_mcp_enabled)
+}
 
 pub(super) fn propose_supervised_write(
     service: &OrchestrationService,
@@ -93,7 +105,9 @@ pub(super) fn propose_supervised_write(
     }
 
     let content_sha256 = hex::encode(Sha256::digest(content.as_bytes()));
-    let canon_root_str = canon_root.to_string_lossy().into_owned();
+    let canon_root_str = canon_root
+        .to_str()
+        .ok_or_else(|| (StatusCode::FORBIDDEN, "unrepresentable_root".to_string()))?;
     let canonical_args = json!({
         "grantId": grant.grant_id,
         "runId": run_id,
@@ -107,6 +121,13 @@ pub(super) fn propose_supervised_write(
 
     let created = service
         .commit(|s| {
+            if !live_grant(s, grant, now)? {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.resourceScopeDenied",
+                ));
+            }
             let (approval_id, preview_hash, seq) = s.create_approval(
                 &OperationPlan {
                     run_id: run_id.into(),
@@ -216,7 +237,7 @@ pub(super) fn apply_approved_write(
     // Phase 3: Commit consumption on success, OR mark recoverable `failed` on disk error.
     match write_res {
         Ok(bytes_written) => {
-            service
+            let settled = service
                 .commit(|s| {
                     s.consume_approval_bound(
                         approval_id,
@@ -227,7 +248,7 @@ pub(super) fn apply_approved_write(
                         true,
                         now,
                     )?;
-                    s.conn
+                    let applied=s.conn
                         .execute(
                             "UPDATE external_mcp_write_ops
                              SET state = 'applied', bytes_written = ?2, error_message = NULL, updated_at_ms = ?3
@@ -235,14 +256,15 @@ pub(super) fn apply_approved_write(
                             params![approval_id, bytes_written as i64, now],
                         )
                         .map_err(|e| store_err("mark mcp write applied", e))?;
-                    let _ = s.settle_effect(
+                    if applied!=1 {return Err(OrchestrationError::new(ErrorCode::EffectUnknown,false,"orch.error.effectUnknown"));}
+                    s.settle_effect(
                         &claimed.operation_id,
                         EffectState::Confirmed,
                         Some(&claimed.rel_path),
                         Some(&claimed.content_sha256),
                         Some(&grant.subject),
                         now,
-                    );
+                    )?;
                     s.append_event(
                         Some(&claimed.run_id),
                         &claimed.operation_id,
@@ -260,8 +282,12 @@ pub(super) fn apply_approved_write(
                     )
                     .map_err(|e| store_msg_err(&e))?;
                     Ok(())
-                })
-                .map_err(map_orch_err)?;
+                });
+            if settled.is_err() {
+                // The rename has happened. Never repeat the write on a DB failure.
+                let _ = service.commit(|s| s.mark_mcp_unknown(&claimed.operation_id, now));
+                return Err((StatusCode::CONFLICT, "orch.error.effectUnknown".into()));
+            }
             Ok((
                 StatusCode::OK,
                 json!({
@@ -305,7 +331,7 @@ fn claim_mcp_write_op(
         .conn
         .query_row(
             "SELECT run_id, task_id, dispatch_id, target_id, command, state,
-                    canonical_args_json, person_only, principal_ref, consumed_at, expires_at
+                    action_binding_json, person_only, principal_ref, consumed_at, expires_at
              FROM approvals WHERE id = ?1",
             [approval_id],
             |r| {
@@ -394,12 +420,17 @@ fn claim_mcp_write_op(
             "orch.error.approvalBindingMismatch",
         ));
     }
-    let saved_args: Value = args_raw
+    let saved_args = json!({"grantId":op_grant_id,"runId":run_id,"taskId":task_id,
+        "dispatchId":dispatch_id,"projectRoot":project_root,"path":rel_path,"contentSha256":content_sha256});
+    let binding: Value = args_raw
         .as_deref()
-        .and_then(|raw| serde_json::from_str(raw).ok())
-        .unwrap_or(Value::Null);
-    if op_grant_id != grant.grant_id
-        || saved_args.get("grantId").and_then(Value::as_str) != Some(grant.grant_id.as_str())
+        .and_then(|a| serde_json::from_str(a).ok())
+        .unwrap_or_default();
+    if !live_grant(s, grant, now)?
+        || op_grant_id != grant.grant_id
+        || binding["command"] != MCP_WRITE_COMMAND
+        || binding["targetId"] != target_id
+        || binding["argsHash"] != hex::encode(Sha256::digest(saved_args.to_string().as_bytes()))
         || !grant
             .resource_scope
             .allowed_run_ids
@@ -586,14 +617,14 @@ fn record_write_failure(
                 params![approval_id, reason, now],
             )
             .map_err(|e| store_err("mark mcp write failed", e))?;
-        let _ = s.settle_effect(
+        s.settle_effect(
             &claimed.operation_id,
             EffectState::Failed,
             Some(&claimed.rel_path),
             Some(reason),
             None,
             now,
-        );
+        )?;
         let _ = s.append_event(
             Some(&claimed.run_id),
             &claimed.operation_id,

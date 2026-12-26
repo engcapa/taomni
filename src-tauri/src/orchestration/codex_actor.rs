@@ -699,65 +699,9 @@ fn emit_codex(
     let _ = tx.send(env);
 }
 
-fn handle_codex_notification(
-    method: &str,
-    params: &Value,
-    shared: &Arc<StdMutex<SharedCodex>>,
-    events_tx: &broadcast::Sender<AdapterEventEnvelope>,
-    epoch: u64,
-    gen_id: u64,
-) {
-    match method {
-        "turn/completed" => {
-            let status = params
-                .pointer("/turn/status")
-                .or_else(|| params.get("status"))
-                .and_then(Value::as_str)
-                .unwrap_or("completed")
-                .to_string();
-            {
-                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
-                st.active_turn_id = None;
-                st.pending_permissions.clear();
-            }
-            emit_codex(
-                shared,
-                events_tx,
-                epoch,
-                gen_id,
-                AdapterEvent::ForegroundEnded {
-                    stop_reason: status,
-                },
-            );
-        }
-        "thread/tokenUsage/updated" => {
-            if let Some(u) = params
-                .pointer("/tokenUsage/last")
-                .or_else(|| params.get("usage"))
-            {
-                let input = u.get("inputTokens").and_then(Value::as_u64).unwrap_or(0);
-                let cached = u
-                    .get("cachedInputTokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                let output = u.get("outputTokens").and_then(Value::as_u64).unwrap_or(0);
-                emit_codex(
-                    shared,
-                    events_tx,
-                    epoch,
-                    gen_id,
-                    AdapterEvent::UsageObserved {
-                        input: input.saturating_sub(cached),
-                        cache_read: cached,
-                        cache_write: 0,
-                        output,
-                    },
-                );
-            }
-        }
-        _ => {}
-    }
-}
+#[path = "codex_notifications.rs"]
+mod notifications;
+use notifications::handle_codex_notification;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "codex_actor_tests.rs"]

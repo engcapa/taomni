@@ -138,6 +138,16 @@ fn execute_ssh_verified_inner(
                 authoritative_epoch,
                 expires_at_ms,
             ) {
+                Ok(SshStartOutcome::NotSent(err)) => {
+                    service.commit(|s| {
+                        s.mark_ssh_start_not_sent(
+                            &remote_execution_id,
+                            "start_failed_not_sent",
+                            now,
+                        )
+                    })?;
+                    Err(err)
+                }
                 Ok(SshStartOutcome::HostFingerprintMismatch {
                     observed_fingerprint,
                 }) => {
@@ -219,6 +229,8 @@ fn execute_ssh_verified_inner(
                         ErrorCode::ToolUnavailable
                             | ErrorCode::Unauthorized
                             | ErrorCode::VaultLocked
+                            | ErrorCode::InvalidInput
+                            | ErrorCode::NotFound
                     );
                     if confirmed_not_sent {
                         let _ = service.commit(|s| {

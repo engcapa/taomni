@@ -305,6 +305,20 @@ async fn r5_01_external_mcp_approval_write_succeeds_rejects_replay_and_recovers_
         "atomic-verified-content-r501\n"
     );
 
+    svc.with_store(|s| {
+        let scrubbed: bool = s
+            .conn
+            .query_row(
+                "SELECT a.canonical_args_json IS NULL AND w.content_text=''
+            FROM approvals a JOIN external_mcp_write_ops w ON w.approval_id=a.id WHERE a.id=?1",
+                [&appr_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(scrubbed);
+        Ok(())
+    })
+    .unwrap();
     // Duplicate consumption of the same approval MUST be rejected (409) without overwriting the file!
     std::fs::write(&target_file, "sentinel-post-apply\n").unwrap();
     let dup_apply = http
@@ -332,6 +346,85 @@ async fn r5_01_external_mcp_approval_write_succeeds_rejects_replay_and_recovers_
         "sentinel-post-apply\n"
     );
 
+    // Simulate loss of the database receipt after a successful atomic replacement.
+    use super::p3_external_mcp_write::{apply_approved_write, propose_supervised_write};
+    let grant = svc
+        .with_store(|s| Ok(s.verify_external_mcp_token(&token1, now_ms()).unwrap()))
+        .unwrap();
+    let marker = "pending-MCP-private-write-8e743";
+    let (_, ticket) = propose_supervised_write(
+        &svc,
+        &grant,
+        &json!({
+            "runId":run_id,"taskId":task_id,"dispatchId":claim.dispatch_id,"projectRoot":proj,
+            "path":"interrupted.txt","content":marker,"summary":"Receipt recovery"
+        }),
+        now_ms(),
+    )
+    .unwrap();
+    let operation = ticket["operationId"].as_str().unwrap();
+    let args = json!({"approvalId":ticket["approvalId"]});
+    assert!(
+        exec_client(
+            &client,
+            &h,
+            "r501-approve-interrupted",
+            "approval.decide",
+            json!({
+                "approvalId":ticket["approvalId"],"expectedRevision":1,"expectedOwnerLabel":"main",
+                "previewHash":ticket["previewHash"],"decision":"allow"
+            })
+        )
+        .ok
+    );
+    let backup = dir.path().join("pending.sqlite");
+    svc.with_store(|s| s.backup_to_path(&backup)).unwrap();
+    assert!(
+        !std::fs::read(backup)
+            .unwrap()
+            .windows(marker.len())
+            .any(|w| w == marker.as_bytes())
+    );
+    svc.with_store(|s| {
+        s.conn
+            .execute_batch(
+                "CREATE TEMP TRIGGER lose_receipt BEFORE UPDATE OF state
+        ON external_mcp_write_ops WHEN NEW.state='applied'
+        BEGIN SELECT RAISE(ABORT,'receipt lost'); END;",
+            )
+            .map_err(|e| e.to_string())
+    })
+    .unwrap();
+    assert_eq!(
+        apply_approved_write(&svc, &grant, &args, now_ms())
+            .unwrap_err()
+            .1,
+        "orch.error.effectUnknown"
+    );
+    let target = proj.join("interrupted.txt");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), marker);
+    svc.with_store(|s| {
+        s.conn
+            .execute_batch("DROP TRIGGER lose_receipt")
+            .map_err(|e| e.to_string())
+    })
+    .unwrap();
+    std::fs::write(&target, "changed").unwrap();
+    assert!(apply_approved_write(&svc, &grant, &args, now_ms()).is_err());
+    let confirm =
+        || svc.commit(|s| s.reconcile(&task_id, operation, true, "desktop:main", now_ms()));
+    assert_eq!(confirm().unwrap_err().code, ErrorCode::EffectUnknown);
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "changed");
+    std::fs::write(&target, marker).unwrap();
+    confirm().unwrap();
+    assert!(confirm().is_err());
+    let closed:bool=svc.with_store(|s|s.conn.query_row(
+        "SELECT a.consumed_at IS NOT NULL AND w.content_text='' AND w.state='applied' AND e.state='confirmed'
+         FROM external_mcp_write_ops w JOIN approvals a ON a.id=w.approval_id
+         JOIN effects e ON e.operation_id=w.operation_id WHERE w.operation_id=?1",
+        [operation],|r|r.get(0)).map_err(|e|e.to_string())).unwrap();
+    assert!(closed);
+    assert!(apply_approved_write(&svc, &grant, &args, now_ms()).is_err());
     client.shutdown();
 }
 
@@ -557,6 +650,41 @@ fn r5_02_cross_run_and_cross_subtree_delegation_unified_across_task_create_and_d
     assert_eq!(run_b_tasks, 1);
     assert_eq!(a2_children, 0);
 
+    let bogus = exec(
+        &svc,
+        &coord,
+        "r502-fake-origin",
+        "task.create",
+        json!({
+            "runId":run_a,"title":"Forged revision","agentId":"Codex","spec":{"originTaskId":root_b1}
+        }),
+    );
+    assert_eq!(bogus.error.unwrap().code, ErrorCode::ScopeDenied);
+    let revoke = |revoked: Option<i64>| {
+        svc.commit(|s| {
+            s.conn
+                .execute(
+                    "UPDATE grants SET revoked_at=?1,labels_json='[\"internal\"]',
+            destinations_json='[\"local:workspace\"]',expires_at=?2 WHERE dispatch_id=?3",
+                    rusqlite::params![revoked, now_ms() + 300000, claim_a1.dispatch_id],
+                )
+                .unwrap();
+            Ok(())
+        })
+        .unwrap()
+    };
+    revoke(Some(now_ms()));
+    let denied = exec(
+        &svc,
+        &coord,
+        "r502-revoked",
+        "task.create",
+        json!({
+            "runId":run_a,"title":"Revoked","agentId":"Codex","requestedScope":["worktree:read"]
+        }),
+    );
+    assert_eq!(denied.error.unwrap().code, ErrorCode::Unauthorized);
+    revoke(None);
     // 5. Legitimate in-subtree attenuated delegation succeeds with Core-enforced worker role!
     let ok_del = exec(
         &svc,
@@ -592,4 +720,47 @@ fn r5_02_cross_run_and_cross_subtree_delegation_unified_across_task_create_and_d
         .unwrap();
     assert_eq!(parent_id.as_deref(), Some(coord_a1.as_str()));
     assert_eq!(role, "worker");
+    // Both unrelated roots remain runnable while the coordinator holds its slot.
+    svc.commit(|s| Ok(s.set_max_concurrent_slots(4))).unwrap();
+    let child = loop {
+        let next = svc
+            .commit(|s| s.claim_next(now_ms()))
+            .unwrap()
+            .expect("child queued");
+        if next.task_id == child_id {
+            break next;
+        }
+    };
+    svc.commit(|s| s.mark_dispatch_active(&child.dispatch_id, now_ms()))
+        .unwrap();
+    let inherited: bool = svc
+        .with_store(|s| {
+            s.conn
+                .query_row(
+                    "SELECT g.labels_json=p.labels_json AND g.destinations_json=p.destinations_json
+         AND g.expires_at<=p.expires_at AND g.actions_json='[\"worktree:read\"]'
+         FROM grants g JOIN grants p ON p.id=g.parent_grant_id
+         WHERE g.dispatch_id=?1 AND p.dispatch_id=?2",
+                    rusqlite::params![child.dispatch_id, claim_a1.dispatch_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())
+        })
+        .unwrap();
+    assert!(inherited);
+    revoke(Some(now_ms()));
+    let worker = bound_principal(
+        PrincipalRole::Worker,
+        &run_a,
+        &child.dispatch_id,
+        child.epoch as u64,
+    );
+    let stale = exec(
+        &svc,
+        &worker,
+        "r502-child-revoked",
+        "domain.execute",
+        json!({"action":"workspace.read","path":"a"}),
+    );
+    assert_eq!(stale.error.unwrap().code, ErrorCode::Unauthorized);
 }

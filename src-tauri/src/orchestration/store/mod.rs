@@ -2,6 +2,7 @@
 
 pub mod legacy_import;
 pub mod schema;
+mod upgrade;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -80,6 +81,8 @@ impl OrchestrationStore {
                 for id in orphaned {
                     store.abandon_dispatch(&id, now)?;
                 }
+                // R5-07: Backfill any unattributed usage rows & reconcile settled dispatch budgets on reopen.
+                store.reconcile_all_settled_dispatch_budgets(now)?;
                 Ok(())
             })
             .map_err(|e| e.message_key)?;
@@ -337,7 +340,12 @@ impl OrchestrationStore {
             "UPDATE approvals SET state = 'expired', version = version + 1 WHERE consumed_at IS NULL AND state IN ('open', 'allowed')",
             [],
         );
-        let _ = dst.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;");
+        dst.execute_batch(
+            "UPDATE approvals SET canonical_args_json=NULL;
+            UPDATE external_mcp_write_ops SET content_text='';
+            PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);",
+        )
+        .map_err(|e| format!("redact backup: {e}"))?;
         Ok(())
     }
 

@@ -107,7 +107,11 @@ impl OrchestrationStore {
             self.conn
                 .execute(
                     "UPDATE runs SET pinned_repo_root = ?2, pinned_base_commit = ?3 WHERE id = ?1",
-                    params![run_id, repo_root.to_string_lossy().as_ref(), base_commit],
+                    params![
+                        run_id,
+                        super::checkpoint_git::checked_path(&repo_root)?,
+                        base_commit
+                    ],
                 )
                 .map_err(|e| store_err("pin run repo commit", e))?;
         }
@@ -162,6 +166,43 @@ impl OrchestrationStore {
             seq = watermark;
         }
         Ok((run_id, ids.remove(0), seq))
+    }
+
+    fn planned_tasks(&self, run_id: &str, include_running: bool) -> Result<Vec<String>> {
+        self.conn
+            .prepare(
+                "SELECT id FROM tasks
+                 WHERE run_id = ?1
+                   AND COALESCE(json_extract(spec_json, '$.planOnly'), 0) = 1
+                   AND (state IN ('pending', 'ready') OR (?2 AND state='running'))
+                 ORDER BY created_at ASC, rowid ASC",
+            )
+            .and_then(|mut s| {
+                s.query_map(params![run_id, include_running], |r| r.get(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(|e| store_err("query planned tasks", e))
+    }
+
+    // Inspection stages are dependency siblings. Stopping just one would strand the others.
+    pub(crate) fn stop_inspection_plan(
+        &mut self,
+        task: &str,
+        subject: &str,
+        now: i64,
+    ) -> Result<Option<Vec<String>>> {
+        use rusqlite::OptionalExtension;
+        let run:Option<String>=self.conn.query_row(
+            "SELECT t.run_id FROM tasks t JOIN inspection_pins p ON p.run_id=t.run_id
+             WHERE t.id=?1 AND t.agent_id='Taomni Built-in' AND t.state IN ('running','pending','ready')
+               AND json_extract(t.spec_json,'$.planOnly')=1",
+            [task],|r|r.get(0)).optional().map_err(|e|store_err("resolve inspection plan",e))?;
+        let Some(run) = run else {
+            return Ok(None);
+        };
+        let ids = self.planned_tasks(&run, true)?;
+        self.approve_or_cancel_plan(&run, subject, "cancel", None, None, None, now)?;
+        Ok(Some(ids))
     }
 
     /// Atomically approve (unlocking `planOnly` tasks for production supervisor claiming) OR cancel
@@ -244,20 +285,10 @@ impl OrchestrationStore {
             }
         }
 
-        let planned_ids: Vec<String> = self
-            .conn
-            .prepare(
-                "SELECT id FROM tasks
-                 WHERE run_id = ?1
-                   AND COALESCE(json_extract(spec_json, '$.planOnly'), 0) = 1
-                   AND state IN ('pending', 'ready')
-                 ORDER BY created_at ASC, rowid ASC",
-            )
-            .and_then(|mut s| {
-                s.query_map([run_id], |r| r.get(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()
-            })
-            .map_err(|e| store_err("query planned tasks", e))?;
+        let planned_ids = self.planned_tasks(
+            run_id,
+            lead_agent == "Taomni Built-in" && decision == "cancel",
+        )?;
         if planned_ids.is_empty() {
             return Err(OrchestrationError::new(
                 ErrorCode::Conflict,
@@ -295,7 +326,7 @@ impl OrchestrationStore {
                     self.conn
                         .execute(
                             "UPDATE runs SET pinned_repo_root = ?2, pinned_base_commit = ?3 WHERE id = ?1",
-                            params![run_id, live_root.to_string_lossy().as_ref(), live_oid],
+                            params![run_id, super::checkpoint_git::checked_path(&live_root)?, live_oid],
                         )
                         .map_err(|e| store_err("pin run repo on approve", e))?;
                     approved_oid = Some(live_oid.clone());
@@ -354,27 +385,18 @@ impl OrchestrationStore {
             }
             "cancel" => {
                 for tid in &planned_ids {
+                    self.cancel_task(tid, now)?;
                     self.conn
                         .execute(
                             "UPDATE tasks
-                             SET state = 'cancelled',
-                                 spec_json = json_set(spec_json, '$.planOnly', json('false'), '$.cancelledBy', ?2),
-                                 revision = revision + 1,
+                             SET spec_json = json_set(spec_json, '$.planOnly', json('false'), '$.cancelledBy', ?2),
                                  updated_at = ?3
                              WHERE id = ?1",
                             params![tid, subject, now],
                         )
                         .map_err(|e| store_err("cancel planned task", e))?;
                 }
-                let _ = self
-                    .conn
-                    .execute(
-                        "UPDATE runs SET state = 'settled', settled_at = ?2
-                         WHERE id = ?1 AND state = 'active'
-                           AND NOT EXISTS(SELECT 1 FROM tasks WHERE run_id = ?1 AND state NOT IN ('completed','failed','cancelled','circuit_broken'))",
-                        params![run_id, now],
-                    )
-                    .map_err(|e| store_err("settle cancelled plan run", e))?;
+                self.settle_terminal_run(run_id, now)?;
                 let seq = self
                     .append_event(
                         Some(run_id),

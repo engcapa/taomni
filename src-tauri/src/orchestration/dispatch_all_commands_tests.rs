@@ -559,7 +559,7 @@ fn r4_14_legitimate_principals_succeed_with_observable_state_and_cross_run_denie
             "title": "Run A authorized coordinator",
             "agentId": "Claude Code",
             "spec": { "role": "coordinator", "estimatedTurnNano": 100000000 },
-            "requestedScope": ["worktree:read", "worktree:write", "workspace.read", "search.local", "notification.send"]
+            "requestedScope": ["worktree:read", "worktree:write", "workspace.read", "search.local", "notification.send","delegate.task"]
         }),
     )
     .result

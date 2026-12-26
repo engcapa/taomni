@@ -110,8 +110,8 @@ impl OrchestrationStore {
                 "INSERT INTO approvals
                  (id, run_id, task_id, dispatch_id, target_id, version, state, person_only,
                   owner_label, owner_revision, expires_at, preview_json, preview_hash,
-                  request_binding, action_binding_json, command, canonical_args_json, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 'open', ?6, ?7, 1, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                  request_binding, action_binding_json, command, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 'open', ?6, ?7, 1, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     approval_id,
                     plan.run_id,
@@ -126,7 +126,6 @@ impl OrchestrationStore {
                     binding,
                     action_binding,
                     plan.command,
-                    plan.canonical_args.to_string(),
                     now
                 ],
             )

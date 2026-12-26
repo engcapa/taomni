@@ -11,7 +11,7 @@
 use super::actor_io::{PermissionDecision, PermissionKey, ProcessExitProof};
 use super::adapters::LivenessState;
 use super::approval::OperationPlan;
-use super::contract::{ErrorCode, OrchestrationError, PrincipalRole};
+use super::contract::{ErrorCode, OrchestrationError};
 use super::scheduler::ClaimedDispatch;
 use super::service::OrchestrationService;
 use super::store::now_ms;
@@ -339,13 +339,13 @@ impl OrchestrationSupervisor {
                 params![dispatch_id, liveness, now_ms()],
             );
             // R5-05: Invalidate hibernated process's mailbox consumer generation on detach.
-            let _ = s.rotate_mailbox_consumer(dispatch_id);
+            s.rotate_mailbox_consumer(dispatch_id)?;
             if let Ok(tid) = s.conn.query_row(
                 "SELECT task_id FROM dispatches WHERE id = ?1",
                 [dispatch_id],
                 |r| r.get::<_, String>(0),
             ) {
-                let _ = s.rotate_mailbox_consumer(&tid);
+                s.rotate_mailbox_consumer(&tid)?;
             }
             Ok(())
         });
@@ -594,28 +594,7 @@ impl OrchestrationSupervisor {
             let run_id = worker.claim.run_id.clone();
             self.service.commit(|s| {
                 s.confirm_stop(dispatch_id, now_ms())?;
-                let closed = s
-                    .conn
-                    .execute(
-                        "UPDATE runs SET state = 'settled', settled_at = ?2
-                         WHERE id = ?1 AND state = 'active'
-                           AND NOT EXISTS(SELECT 1 FROM tasks WHERE run_id = ?1 AND state NOT IN ('completed','failed','cancelled','circuit_broken'))
-                           AND NOT EXISTS(SELECT 1 FROM effects WHERE run_id = ?1 AND state IN ('prepared','dispatched','unknown'))
-                           AND NOT EXISTS(SELECT 1 FROM approvals WHERE run_id = ?1 AND state = 'open')",
-                        params![run_id, now_ms()],
-                    )
-                    .map_err(|e| super::scheduler::store_err("settle run", e))?;
-                if closed == 1 {
-                    s.append_event(
-                        Some(&run_id),
-                        &run_id,
-                        2,
-                        "run.settled",
-                        &json!({ "runId": run_id }),
-                        now_ms(),
-                    )
-                    .map_err(|e| super::scheduler::store_msg_err(&e))?;
-                }
+                s.settle_terminal_run(&run_id, now_ms())?;
                 Ok(())
             })?;
             // R3-02: Only clean up worktree if artifacts are 100% complete & verified!

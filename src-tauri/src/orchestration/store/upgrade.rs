@@ -1,0 +1,42 @@
+use rusqlite::Connection;
+
+pub(super) fn migrate_v8(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS p3_ssh_unsettled_lookup ON p3_ssh_executions(task_id)
+         WHERE liveness != 'exited_reclaimed';
+         CREATE TRIGGER IF NOT EXISTS guard_ssh_start BEFORE INSERT ON p3_ssh_executions
+         WHEN NEW.liveness != 'exited_reclaimed' AND EXISTS (
+             SELECT 1 FROM p3_ssh_executions WHERE task_id=NEW.task_id AND liveness!='exited_reclaimed'
+         ) BEGIN SELECT RAISE(ABORT,'unsettled SSH execution'); END;
+         CREATE TABLE IF NOT EXISTS delegated_tasks(
+             task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+             grant_id TEXT NOT NULL REFERENCES grants(id)
+         );
+         CREATE VIEW IF NOT EXISTS delegation_ceiling AS
+           SELECT dt.task_id, g.id AS grant_id,g.expires_at
+           FROM delegated_tasks dt JOIN tasks t ON t.id=dt.task_id
+           JOIN grants g ON g.id=dt.grant_id AND g.run_id=t.run_id
+           WHERE g.revoked_at IS NULL
+             AND EXISTS(SELECT 1 FROM json_each(g.actions_json) WHERE value='delegate.task')
+             AND EXISTS(SELECT 1 FROM json_each(g.labels_json) WHERE value='internal')
+             AND EXISTS(SELECT 1 FROM json_each(g.destinations_json) WHERE value='local:workspace')
+             AND NOT EXISTS(SELECT value FROM json_each(t.requested_scope_json)
+                            EXCEPT SELECT value FROM json_each(g.actions_json));
+         CREATE TABLE IF NOT EXISTS revision_origins(
+             task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+             origin_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE
+         );
+         UPDATE approvals SET canonical_args_json=NULL;
+         UPDATE external_mcp_write_ops SET content_text='' WHERE state='applied'
+            OR approval_id IN (SELECT id FROM approvals WHERE state NOT IN ('allowed','open'));
+         CREATE TRIGGER IF NOT EXISTS redact_closed_writes AFTER UPDATE OF state,consumed_at ON approvals
+         WHEN NEW.state NOT IN ('allowed','open') OR NEW.consumed_at IS NOT NULL
+         BEGIN UPDATE external_mcp_write_ops SET content_text='' WHERE approval_id=NEW.id; END;
+         CREATE TRIGGER IF NOT EXISTS redact_revoked_writes AFTER UPDATE OF revoked_at_ms ON p3_external_mcp_grants
+         WHEN NEW.revoked_at_ms IS NOT NULL
+         BEGIN UPDATE external_mcp_write_ops SET content_text='' WHERE grant_id=NEW.grant_id; END;
+         PRAGMA user_version=8;"
+    ).map_err(|e| format!("schema v8: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())
+}

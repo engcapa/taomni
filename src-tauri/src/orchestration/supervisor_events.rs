@@ -37,9 +37,52 @@ fn default_model_for_provider(provider_instance: &str) -> &'static str {
 }
 
 impl OrchestrationSupervisor {
+    fn persist_session_ref_and_backfill(
+        &self,
+        dispatch_id: &str,
+        agent_id: &str,
+        version: &str,
+        session_ref: &str,
+        now: i64,
+    ) {
+        if session_ref.trim().is_empty() {
+            return;
+        }
+        let provider = canonical_provider_instance(agent_id);
+        let _ = self.service().commit(|s| {
+            s.conn
+                .execute(
+                    "INSERT INTO sessions
+                     (id, dispatch_id, provider, version, profile_ref, native_session_ref,
+                      workspace_identity, context_generation, submission, resume_strategy,
+                      foreground_state, liveness, updated_at)
+                     VALUES (?1, ?2, ?3, ?4,
+                         COALESCE((SELECT NULLIF(TRIM(json_extract(t.spec_json,'$.accountScope')),'')
+                         FROM tasks t JOIN dispatches d ON d.task_id=t.id WHERE d.id=?2),'default'), ?5, 'worktree' , 1, 'accepted', 'resume_or_resident', 'running', 'live', ?6)
+                     ON CONFLICT(id) DO UPDATE SET
+                       provider = excluded.provider, profile_ref = excluded.profile_ref,
+                       native_session_ref = excluded.native_session_ref,
+                       foreground_state = 'running',
+                       liveness = 'live',
+                       updated_at = excluded.updated_at",
+                    params![
+                        format!("sess-{dispatch_id}"),
+                        dispatch_id,
+                        provider,
+                        version,
+                        session_ref,
+                        now
+                    ],
+                )
+                .map_err(|e| super::scheduler::store_err("upsert session ref", e))?;
+            s.backfill_usage_dispatch_attribution(session_ref, dispatch_id, now)
+                .map(|_| ())
+        });
+    }
+
     /// Process one actor event: persist session ref, bridge approvals, write canonical realtime
-    /// usage + `reservation_turn_links`, classify `ForegroundEnded` outcomes accurately, and
-    /// handle resident-actor subsequent exits cleanly (CR-05, R4-08, R4-09).
+    /// usage + `reservation_request_links`, classify `ForegroundEnded` outcomes accurately, and
+    /// handle resident-actor subsequent exits cleanly (CR-05, R4-08, R4-09, R5-07).
     pub(crate) async fn handle_actor_event(
         &self,
         dispatch_id: &str,
@@ -50,38 +93,26 @@ impl OrchestrationSupervisor {
     ) -> Result<(bool, Option<ProcessExitProof>), OrchestrationError> {
         match env.event {
             AdapterEvent::Initialized { version, .. } => {
-                let provider = canonical_provider_instance(agent_id);
-                let session_ref = env.session_ref.clone();
-                let _ = self.service().commit(|s| {
-                    s.conn
-                        .execute(
-                            "INSERT INTO sessions
-                             (id, dispatch_id, provider, version, profile_ref, native_session_ref,
-                              workspace_identity, context_generation, submission, resume_strategy,
-                              foreground_state, liveness, updated_at)
-                             VALUES (?1, ?2, ?3, ?4, 'default', ?5, 'worktree', 1, 'accepted', 'resume_or_resident', 'running', 'live', ?6)
-                             ON CONFLICT(id) DO UPDATE SET
-                               provider = excluded.provider,
-                               native_session_ref = excluded.native_session_ref,
-                               foreground_state = 'running',
-                               liveness = 'live',
-                               updated_at = excluded.updated_at",
-                            params![
-                                format!("sess-{dispatch_id}"),
-                                dispatch_id,
-                                provider,
-                                version,
-                                session_ref,
-                                now_ms()
-                            ],
-                        )
-                        .map_err(|e| super::scheduler::store_err("upsert session ref", e))?;
-                    Ok(())
-                });
+                self.persist_session_ref_and_backfill(
+                    dispatch_id,
+                    agent_id,
+                    &version,
+                    &env.session_ref,
+                    now_ms(),
+                );
                 Ok((false, None))
             }
             AdapterEvent::PromptAccepted { turn_id } => {
-                // R4-09: Link the active budget reservation key (`turn-1` / `resume-N`) to native `turn_id`.
+                let now = now_ms();
+                self.persist_session_ref_and_backfill(
+                    dispatch_id,
+                    agent_id,
+                    "live",
+                    &env.session_ref,
+                    now,
+                );
+                // R5-07: Link the active budget reservation key (`turn-1` / `resume-N`) to both
+                // local and native turn IDs without conflating them with provider request IDs.
                 let _ = self.service().commit(|s| {
                     let epoch: i64 = s
                         .conn
@@ -101,7 +132,15 @@ impl OrchestrationSupervisor {
                         &res_turn,
                         Some(&turn_id),
                         None,
-                        now_ms(),
+                        now,
+                    )?;
+                    s.record_reservation_request_link(
+                        dispatch_id,
+                        &res_turn,
+                        env.turn_ref.as_deref().or(Some(&turn_id)),
+                        Some(&turn_id),
+                        None,
+                        now,
                     )
                 });
                 Ok((false, None))
@@ -117,8 +156,20 @@ impl OrchestrationSupervisor {
                 cache_read,
                 cache_write,
                 output,
+                reasoning,
+                model: observed_model,
+                provider_request_id,
+                provider_message_id,
+                native_turn_id,
             } => {
                 let now = now_ms();
+                self.persist_session_ref_and_backfill(
+                    dispatch_id,
+                    agent_id,
+                    "live",
+                    &env.session_ref,
+                    now,
+                );
                 let (spec_raw, epoch): (String, i64) = self
                     .service()
                     .with_store(|s| {
@@ -146,8 +197,9 @@ impl OrchestrationSupervisor {
                     .as_ref()
                     .map(|r| r.provider_instance.to_string())
                     .unwrap_or_else(|| canonical_provider_instance(agent_id));
-                let model = resolved
-                    .and_then(|r| r.model)
+                let model = observed_model
+                    .filter(|m| !m.trim().is_empty())
+                    .or_else(|| resolved.and_then(|r| r.model))
                     .or_else(|| explicit_model.map(ToOwned::to_owned))
                     .unwrap_or_else(|| default_model_for_provider(&provider_instance).to_string());
                 let account_scope = spec
@@ -157,27 +209,40 @@ impl OrchestrationSupervisor {
                     .filter(|s| !s.is_empty())
                     .unwrap_or("default")
                     .to_string();
-                let req_part = env
-                    .turn_ref
-                    .clone()
-                    .unwrap_or_else(|| format!("seq-{}", env.source_seq));
+                let effective_turn_id = native_turn_id.or_else(|| env.turn_ref.clone());
+                let local_turn_id = env.turn_ref.clone();
                 let reservation_turn = if epoch <= 1 {
                     "turn-1".to_string()
                 } else {
                     format!("resume-{epoch}")
                 };
-                let rec = CanonicalUsageInput {
-                    record_key: format!(
-                        "{provider_instance}:{account_scope}:{}:{req_part}",
+                // R5-07: Keep provider_request_id strictly distinct from turn_id — NEVER copy turn_id
+                // into request_id! Key per real request (or per sequence when request_id is absent).
+                let record_key = match (&provider_message_id, &provider_request_id) {
+                    (Some(mid), Some(rid)) => format!(
+                        "rt:{provider_instance}:{account_scope}:{}:{mid}:{rid}",
                         env.session_ref
                     ),
+                    (None, Some(rid)) => format!(
+                        "rt:{provider_instance}:{account_scope}:{}:{rid}",
+                        env.session_ref
+                    ),
+                    _ => format!(
+                        "rt:{provider_instance}:{account_scope}:{}:turn:{}:seq-{}",
+                        env.session_ref,
+                        effective_turn_id.as_deref().unwrap_or("none"),
+                        env.source_seq
+                    ),
+                };
+                let rec = CanonicalUsageInput {
+                    record_key,
                     source_kind: "realtime_provisional".into(),
                     provider_instance,
                     account_scope,
                     model,
                     session_id: env.session_ref.clone(),
-                    turn_id: env.turn_ref.clone(),
-                    request_id: env.turn_ref.clone(),
+                    turn_id: effective_turn_id.clone(),
+                    request_id: provider_request_id.clone(),
                     dispatch_id: Some(dispatch_id.to_string()),
                     category: "primary".into(),
                     non_cached_input: input,
@@ -185,7 +250,7 @@ impl OrchestrationSupervisor {
                     cache_write_5m: cache_write,
                     cache_write_1h: 0,
                     output,
-                    reasoning: 0,
+                    reasoning,
                     usage_quality: "provisional".into(),
                     reported_cost_nano: None,
                     observed_at_ms: now,
@@ -195,8 +260,16 @@ impl OrchestrationSupervisor {
                     s.record_reservation_turn_link(
                         dispatch_id,
                         &reservation_turn,
-                        env.turn_ref.as_deref(),
-                        env.turn_ref.as_deref(),
+                        effective_turn_id.as_deref(),
+                        provider_request_id.as_deref(),
+                        now,
+                    )?;
+                    s.record_reservation_request_link(
+                        dispatch_id,
+                        &reservation_turn,
+                        local_turn_id.as_deref(),
+                        effective_turn_id.as_deref(),
+                        provider_request_id.as_deref(),
                         now,
                     )?;
                     s.upsert_canonical_usage(&rec, now)
@@ -366,23 +439,15 @@ impl OrchestrationSupervisor {
         &self,
         dispatch_id: &str,
     ) -> Result<Option<ProcessExitProof>, OrchestrationError> {
-        let (actor, agent_id, mut rx) =
-            if let Some(triple) = self.take_unpumped_worker(dispatch_id).await {
-                triple
-            } else {
-                let (a, ag) = self
-                    .worker_actor_and_agent(dispatch_id)
-                    .await
-                    .ok_or_else(|| {
-                        OrchestrationError::new(
-                            ErrorCode::NotFound,
-                            false,
-                            "orch.error.dispatchNotFound",
-                        )
-                    })?;
-                let r = a.subscribe();
-                (a, ag, r)
-            };
+        // Only the persistent supervisor loop owns pump_spawned across turns.
+        let (actor, agent_id, mut rx) = {
+            let mut workers = self.workers.lock().await;
+            let w = workers.get_mut(dispatch_id).ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.dispatchNotFound")
+            })?;
+            let rx = w.initial_rx.take().unwrap_or_else(|| w.actor.subscribe());
+            (w.actor.clone(), w.agent_id.clone(), rx)
+        };
         while let Ok(env) = rx.recv().await {
             let (done, proof) = self
                 .handle_actor_event(dispatch_id, &agent_id, &actor, env, "main")

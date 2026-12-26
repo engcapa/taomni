@@ -19,6 +19,7 @@ pub(super) struct SharedState {
     pub(super) liveness: LivenessState,
     pub(super) exit_code: Option<i32>,
     pub(super) resume_mismatch: Option<ResumeOutcome>,
+    pub(super) emitted_assistant_usage_in_turn: bool,
     pub(super) source_seq: u64,
 }
 
@@ -31,6 +32,7 @@ impl SharedState {
             liveness: LivenessState::Live,
             exit_code: None,
             resume_mismatch: None,
+            emitted_assistant_usage_in_turn: false,
             source_seq: 0,
         }
     }
@@ -126,12 +128,13 @@ pub(super) fn handle_stdout_frame(
             }
         }
         "user" => {
-            let turn_id = shared
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .active_turn_id
-                .clone()
-                .unwrap_or_else(|| format!("turn-{attempt_epoch}"));
+            let turn_id = {
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                st.emitted_assistant_usage_in_turn = false;
+                st.active_turn_id
+                    .clone()
+                    .unwrap_or_else(|| format!("turn-{attempt_epoch}"))
+            };
             emit_envelope(
                 shared,
                 events_tx,
@@ -215,7 +218,48 @@ pub(super) fn handle_stdout_frame(
         }
         "assistant" => {
             if let Some(usage) = val.pointer("/message/usage") {
-                emit_usage(shared, events_tx, attempt_epoch, context_generation, usage);
+                let req_id = val
+                    .get("requestId")
+                    .or_else(|| val.get("request_id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned);
+                let msg_id = val
+                    .pointer("/message/id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned);
+                let model = val
+                    .pointer("/message/model")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && *s != "<synthetic>")
+                    .map(ToOwned::to_owned);
+                let native_turn = val
+                    .get("turnId")
+                    .or_else(|| val.get("turn_id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned);
+                if emit_usage(
+                    shared,
+                    events_tx,
+                    attempt_epoch,
+                    context_generation,
+                    usage,
+                    model,
+                    req_id,
+                    msg_id,
+                    native_turn,
+                ) {
+                    shared
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .emitted_assistant_usage_in_turn = true;
+                }
             }
             let summary = val
                 .pointer("/message/content")
@@ -239,8 +283,41 @@ pub(super) fn handle_stdout_frame(
             }
         }
         "result" => {
-            if let Some(usage) = val.get("usage") {
-                emit_usage(shared, events_tx, attempt_epoch, context_generation, usage);
+            let already_emitted = {
+                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let prev = st.emitted_assistant_usage_in_turn;
+                st.emitted_assistant_usage_in_turn = false;
+                prev
+            };
+            // R5-07: `result.usage` is a cumulative turn summary; ONLY emit it if no per-request
+            // `assistant` usage frames were observed during this turn (avoids double-counting!).
+            if !already_emitted {
+                if let Some(usage) = val.get("usage") {
+                    let req_id = val
+                        .get("requestId")
+                        .or_else(|| val.get("request_id"))
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToOwned::to_owned);
+                    let model = val
+                        .get("model")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty() && *s != "<synthetic>")
+                        .map(ToOwned::to_owned);
+                    let _ = emit_usage(
+                        shared,
+                        events_tx,
+                        attempt_epoch,
+                        context_generation,
+                        usage,
+                        model,
+                        req_id,
+                        None,
+                        None,
+                    );
+                }
             }
             let is_error = val
                 .get("is_error")
@@ -286,13 +363,18 @@ pub(super) fn handle_stdout_frame(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn emit_usage(
     shared: &Arc<StdMutex<SharedState>>,
     events_tx: &broadcast::Sender<AdapterEventEnvelope>,
     attempt_epoch: u64,
     context_generation: u64,
     usage: &Value,
-) {
+    model: Option<String>,
+    provider_request_id: Option<String>,
+    provider_message_id: Option<String>,
+    native_turn_id: Option<String>,
+) -> bool {
     let input = usage
         .get("input_tokens")
         .and_then(Value::as_u64)
@@ -320,7 +402,14 @@ fn emit_usage(
                 cache_read,
                 cache_write,
                 output,
+                reasoning: 0,
+                model,
+                provider_request_id,
+                provider_message_id,
+                native_turn_id,
             },
         );
+        return true;
     }
+    false
 }

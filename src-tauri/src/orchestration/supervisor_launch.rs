@@ -150,20 +150,34 @@ impl OrchestrationSupervisor {
             }
         };
 
-        // Path A: Resident actor still alive -> deliver follow-up ONCE and confirm `delivered` ONLY after success!
+        // Path A: Resident actor still alive -> subscribe BEFORE follow-up so fast turn events
+        // (`PromptAccepted`, `UsageObserved`, `ForegroundEnded`) are NEVER missed, then confirm `delivered`!
         let resident = {
             let mut workers = self.workers.lock().await;
             if let Some(w) = workers.get_mut(&claim.dispatch_id) {
                 w.claim = claim.clone();
                 w.lease_file = Some(lease_file.clone());
-                Some(w.actor.clone())
+                let rx = if !w.pump_spawned {
+                    Some(w.actor.subscribe())
+                } else {
+                    None
+                };
+                Some((w.actor.clone(), rx))
             } else {
                 None
             }
         };
-        if let Some(actor) = resident {
+        if let Some((actor, pre_rx)) = resident {
             match actor.submit_followup(&answer_prompt).await {
                 Ok(()) => {
+                    if let Some(rx) = pre_rx {
+                        let mut workers = self.workers.lock().await;
+                        if let Some(w) = workers.get_mut(&claim.dispatch_id) {
+                            if !w.pump_spawned {
+                                w.initial_rx = Some(rx);
+                            }
+                        }
+                    }
                     self.finalize_wake_delivery(&wake_ids, "delivered");
                     return Ok(Some(claim));
                 }
@@ -361,7 +375,7 @@ impl OrchestrationSupervisor {
             agent_id,
             branch,
             role,
-            parent_task_id,
+            _parent_task_id,
             spec_raw,
             scope_raw,
         ) = match lookup {
@@ -475,17 +489,22 @@ impl OrchestrationSupervisor {
 
         // R4-07: Load upstream completed DAG / revision artifacts and materialize the latest
         // preserved upstream tree into this worktree so verify/revision sees upstream edits!
-        let upstreams = self
+        let upstreams = match self
             .service
-            .with_store(|s| {
-                Ok(load_upstream_artifacts(
-                    s,
-                    &claim.task_id,
-                    parent_task_id.as_deref(),
-                    &spec_val,
-                ))
-            })
-            .unwrap_or_default();
+            .with_store(|s| load_upstream_artifacts(s, &claim.task_id))
+        {
+            Ok(rows) => rows,
+            Err(_) => {
+                let err = OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.upstreamArtifactMissing",
+                );
+                self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)
+                    .await;
+                return Err(err);
+            }
+        };
         let materialized_tree = if let Some(ref p) = provisioned {
             match materialize_upstream_artifact_tree(&p.worktree_path, &spec_val, &upstreams) {
                 Ok(oid) => oid,

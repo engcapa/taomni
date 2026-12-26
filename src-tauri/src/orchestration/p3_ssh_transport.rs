@@ -9,8 +9,9 @@
 //!   and NEVER synthesizes `running`/`live` or `verified_stopped`.
 
 use super::contract::{ErrorCode, OrchestrationError};
+use super::p3_ssh_env::{DEFAULT_REMOTE_EXECUTOR_PATH, REMOTE_EXECUTOR_CONTRACT_V1};
 use russh::keys::ssh_key::HashAlg;
-use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
+use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
 use russh::{ChannelMsg, client};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -25,12 +26,38 @@ pub struct SshEnvRecord {
     pub restricted_account: String,
     pub host_fingerprint: String,
     pub worktree_root: String,
+    pub credential_vault_ref: Option<String>,
+    pub remote_executor_path: String,
+    pub remote_executor_contract: String,
     pub frozen: bool,
     pub freeze_reason: Option<String>,
 }
 
+fn posix_shell_quote(raw: &str) -> String {
+    format!("'{}'", raw.replace('\'', "'\\''"))
+}
+
+fn executor_bin(env: &SshEnvRecord) -> Result<String, OrchestrationError> {
+    if !env.remote_executor_contract.is_empty()
+        && env.remote_executor_contract != REMOTE_EXECUTOR_CONTRACT_V1
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::Conflict,
+            false,
+            "orch.error.sshRemoteExecutorContractUnsupported",
+        ));
+    }
+    let bin = if env.remote_executor_path.trim().is_empty() {
+        DEFAULT_REMOTE_EXECUTOR_PATH
+    } else {
+        env.remote_executor_path.trim()
+    };
+    Ok(posix_shell_quote(bin))
+}
+
 #[derive(Debug, Clone)]
 pub enum SshStartOutcome {
+    NotSent(OrchestrationError),
     HostFingerprintMismatch {
         observed_fingerprint: String,
     },
@@ -96,10 +123,12 @@ pub trait SshRemoteTransport: Send + Sync {
     ) -> Result<SshLeaseOutcome, OrchestrationError>;
 }
 
-/// Real `russh` SSH client transport authenticating via pinned host keys & configured Ed25519/RSA key.
+/// Real `russh` SSH client transport authenticating via pinned host keys & Vault-resolved
+/// (or explicitly registered) Ed25519/RSA private key (R4-06, R5-08).
 /// When no credential is configured for an `env_id`, refuses with `ToolUnavailable` (fail-closed!).
 #[derive(Default)]
 pub struct RusshRemoteTransport {
+    vault: Option<Arc<crate::vault::Vault>>,
     env_keys: Mutex<HashMap<String, Arc<PrivateKey>>>,
     default_key: Mutex<Option<Arc<PrivateKey>>>,
     timeout: Duration,
@@ -108,6 +137,18 @@ pub struct RusshRemoteTransport {
 impl RusshRemoteTransport {
     pub fn unconfigured() -> Self {
         Self {
+            vault: None,
+            env_keys: Mutex::new(HashMap::new()),
+            default_key: Mutex::new(None),
+            timeout: Duration::from_secs(10),
+        }
+    }
+
+    /// Production transport backed by the Core `Vault` (`vault:<id>` references resolved per call;
+    /// zero plaintext private keys cached on disk or in orchestration SQLite) (R5-08).
+    pub fn with_vault(vault: Arc<crate::vault::Vault>) -> Self {
+        Self {
+            vault: Some(vault),
             env_keys: Mutex::new(HashMap::new()),
             default_key: Mutex::new(None),
             timeout: Duration::from_secs(10),
@@ -116,6 +157,7 @@ impl RusshRemoteTransport {
 
     pub fn with_default_key(key: PrivateKey) -> Self {
         Self {
+            vault: None,
             env_keys: Mutex::new(HashMap::new()),
             default_key: Mutex::new(Some(Arc::new(key))),
             timeout: Duration::from_secs(10),
@@ -128,10 +170,64 @@ impl RusshRemoteTransport {
         }
     }
 
-    fn key_for_env(&self, env_id: &str) -> Result<Arc<PrivateKey>, OrchestrationError> {
+    fn key_for_env(&self, env: &SshEnvRecord) -> Result<Arc<PrivateKey>, OrchestrationError> {
         if let Ok(guard) = self.env_keys.lock() {
-            if let Some(k) = guard.get(env_id) {
+            if let Some(k) = guard.get(&env.env_id) {
                 return Ok(k.clone());
+            }
+        }
+        if let Some(ref vault_ref) = env.credential_vault_ref {
+            let trimmed = vault_ref.trim();
+            if !trimmed.is_empty() {
+                let vault = self.vault.as_ref().ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::ToolUnavailable,
+                        false,
+                        "orch.error.sshVaultNotWired",
+                    )
+                })?;
+                let secret = match vault.resolve(trimmed) {
+                    Ok(Some(s)) => s,
+                    Ok(None) => {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::InvalidInput,
+                            false,
+                            "orch.error.sshCredentialMustUseVaultRef",
+                        ));
+                    }
+                    Err(err)
+                        if err == crate::vault::ERR_VAULT_LOCKED
+                            || err.contains("VAULT_LOCKED") =>
+                    {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::VaultLocked,
+                            true,
+                            "orch.error.vaultLocked",
+                        ));
+                    }
+                    Err(err) if err == crate::vault::ERR_VAULT_NOT_FOUND => {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::NotFound,
+                            false,
+                            "orch.error.sshVaultCredentialNotFound",
+                        ));
+                    }
+                    Err(_) => {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::ToolUnavailable,
+                            false,
+                            "orch.error.sshVaultResolveFailed",
+                        ));
+                    }
+                };
+                let parsed = decode_secret_key(secret.as_str(), None).map_err(|_| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.sshPrivateKeyInvalid",
+                    )
+                })?;
+                return Ok(Arc::new(parsed));
             }
         }
         if let Ok(guard) = self.default_key.lock() {
@@ -146,12 +242,36 @@ impl RusshRemoteTransport {
         ))
     }
 
+    fn probe_remote_executor(
+        &self,
+        env: &SshEnvRecord,
+        bin: &str,
+    ) -> Result<Option<String>, OrchestrationError> {
+        let cmd = format!(
+            "{bin} probe --contract {}",
+            posix_shell_quote(REMOTE_EXECUTOR_CONTRACT_V1)
+        );
+        match self.run_remote_command(env, &cmd)? {
+            Err(fingerprint) => Ok(Some(fingerprint)),
+            Ok((_, body, Some(0)))
+                if body["ready"] == true && body["contract"] == REMOTE_EXECUTOR_CONTRACT_V1 =>
+            {
+                Ok(None)
+            }
+            _ => Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.sshRemoteExecutorContractMismatch",
+            )),
+        }
+    }
+
     fn run_remote_command(
         &self,
         env: &SshEnvRecord,
         command: &str,
     ) -> Result<Result<(String, Value, Option<i32>), String>, OrchestrationError> {
-        let key = self.key_for_env(&env.env_id)?;
+        let key = self.key_for_env(env)?;
         let env_clone = env.clone();
         let cmd_owned = command.to_string();
         let timeout = self.timeout;
@@ -351,15 +471,39 @@ impl SshRemoteTransport for RusshRemoteTransport {
         lease_epoch: i64,
         expires_at_ms: i64,
     ) -> Result<SshStartOutcome, OrchestrationError> {
+        let bin = match executor_bin(env) {
+            Ok(bin) => bin,
+            Err(err) => return Ok(SshStartOutcome::NotSent(err)),
+        };
+        match self.probe_remote_executor(env, &bin) {
+            Err(err) => return Ok(SshStartOutcome::NotSent(err)),
+            Ok(Some(observed_fingerprint)) => {
+                return Ok(SshStartOutcome::HostFingerprintMismatch {
+                    observed_fingerprint,
+                });
+            }
+            Ok(None) => {}
+        }
         let cmd = format!(
-            "taomni-remote-exec start --exec-id {remote_execution_id} --run-id {run_id} --task-id {task_id} --dispatch-id {dispatch_id} --epoch {lease_epoch} --expires-ms {expires_at_ms} --root {}",
-            env.worktree_root
+            "{bin} start --exec-id {} --run-id {} --task-id {} --dispatch-id {} --epoch {lease_epoch} --expires-ms {expires_at_ms} --root {}",
+            posix_shell_quote(remote_execution_id),
+            posix_shell_quote(run_id),
+            posix_shell_quote(task_id),
+            posix_shell_quote(dispatch_id),
+            posix_shell_quote(&env.worktree_root),
         );
         match self.run_remote_command(env, &cmd)? {
             Err(observed_fingerprint) => Ok(SshStartOutcome::HostFingerprintMismatch {
                 observed_fingerprint,
             }),
             Ok((observed_fingerprint, body, exit_code)) => {
+                if body["contract"] != REMOTE_EXECUTOR_CONTRACT_V1 {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::EffectUnknown,
+                        false,
+                        "orch.error.sshRemoteExecutorContractMismatch",
+                    ));
+                }
                 if exit_code != Some(0) || body["started"].as_bool() != Some(true) {
                     return Err(OrchestrationError::new(
                         ErrorCode::RuntimeUnavailable,
@@ -400,20 +544,32 @@ impl SshRemoteTransport for RusshRemoteTransport {
         remote_command_id: &str,
         request_stop: bool,
     ) -> Result<SshProbeOutcome, OrchestrationError> {
+        let bin = executor_bin(env)?;
         let sub = if request_stop { "stop" } else { "status" };
         let cmd = if remote_command_id.trim().is_empty() {
-            format!("taomni-remote-exec {sub} --exec-id {remote_execution_id}")
+            format!(
+                "{bin} {sub} --exec-id {}",
+                posix_shell_quote(remote_execution_id)
+            )
         } else {
             format!(
-                "taomni-remote-exec {sub} --exec-id {remote_execution_id} --cmd-id {remote_command_id}"
+                "{bin} {sub} --exec-id {} --cmd-id {}",
+                posix_shell_quote(remote_execution_id),
+                posix_shell_quote(remote_command_id)
             )
         };
         match self.run_remote_command(env, &cmd)? {
             Err(observed_fingerprint) => Ok(SshProbeOutcome::HostFingerprintMismatch {
                 observed_fingerprint,
             }),
-            Ok((observed_fingerprint, body, _)) => {
-                if body["remoteExecutionId"].as_str() != Some(remote_execution_id) {
+            Ok((observed_fingerprint, body, status)) => {
+                if status != Some(0)
+                    || body["contract"] != REMOTE_EXECUTOR_CONTRACT_V1
+                    || (!remote_command_id.is_empty()
+                        && body["remoteCommandId"] != remote_command_id)
+                    || !body["stopped"].is_boolean()
+                    || body["remoteExecutionId"].as_str() != Some(remote_execution_id)
+                {
                     return Err(OrchestrationError::new(
                         ErrorCode::EffectUnknown,
                         false,
@@ -421,10 +577,26 @@ impl SshRemoteTransport for RusshRemoteTransport {
                     ));
                 }
                 let stopped = body["stopped"].as_bool().unwrap_or(false);
-                let exit_code = body["exitCode"].as_i64().map(|v| v as i32);
+                let exit_code = body["exitCode"]
+                    .as_i64()
+                    .and_then(|v| i32::try_from(v).ok());
+                if stopped && exit_code.is_none() {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::EffectUnknown,
+                        false,
+                        "orch.error.sshInvalidRemoteResponse",
+                    ));
+                }
                 let evidence = body["evidence"]
                     .as_str()
-                    .unwrap_or("trusted_russh_probe")
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| {
+                        OrchestrationError::new(
+                            ErrorCode::EffectUnknown,
+                            false,
+                            "orch.error.sshInvalidRemoteResponse",
+                        )
+                    })?
                     .to_string();
                 Ok(SshProbeOutcome::Status {
                     observed_fingerprint,
@@ -444,8 +616,11 @@ impl SshRemoteTransport for RusshRemoteTransport {
         remote_command_id: &str,
         new_expires_at_ms: i64,
     ) -> Result<SshLeaseOutcome, OrchestrationError> {
+        let bin = executor_bin(env)?;
         let cmd = format!(
-            "taomni-remote-exec renew --exec-id {remote_execution_id} --cmd-id {remote_command_id} --expires-ms {new_expires_at_ms}"
+            "{bin} renew --exec-id {} --cmd-id {} --expires-ms {new_expires_at_ms}",
+            posix_shell_quote(remote_execution_id),
+            posix_shell_quote(remote_command_id),
         );
         match self.run_remote_command(env, &cmd)? {
             Err(observed_fingerprint) => Ok(SshLeaseOutcome::HostFingerprintMismatch {
@@ -453,6 +628,9 @@ impl SshRemoteTransport for RusshRemoteTransport {
             }),
             Ok((observed_fingerprint, body, exit_code)) => {
                 if exit_code != Some(0)
+                    || body["contract"] != REMOTE_EXECUTOR_CONTRACT_V1
+                    || body["remoteCommandId"] != remote_command_id
+                    || body["expiresAtMs"] != new_expires_at_ms
                     || body["renewed"].as_bool() != Some(true)
                     || body["remoteExecutionId"].as_str() != Some(remote_execution_id)
                 {

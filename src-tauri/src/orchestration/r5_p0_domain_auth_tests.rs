@@ -289,6 +289,43 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
     })
     .unwrap();
 
+    let plan = super::approval::OperationPlan {
+        run_id: run_id.clone(),
+        task_id: task_id.clone(),
+        dispatch_id: claim.dispatch_id.clone(),
+        target_id: "ticket.md".into(),
+        command: "document.edit".into(),
+        canonical_args: json!({"action":"document.edit","worktreeRoot":wt_dir,"path":"ticket.md","content":"approved"}),
+        person_only: true,
+        owner_label: "main".into(),
+        preview: json!({"path":"ticket.md"}),
+        expires_at_ms: None,
+    };
+    let (ticket, hash, _) = svc.commit(|s| s.create_approval(&plan, now_ms())).unwrap();
+    assert!(exec(&svc,&h,"r503-human","approval.decide",json!({
+        "approvalId":ticket,"expectedRevision":1,"expectedOwnerLabel":"main","previewHash":hash,"decision":"allow"
+    })).ok);
+    let edit = |id: &str, content: &str| {
+        exec(
+            &svc,
+            &worker,
+            id,
+            "domain.execute",
+            json!({
+                "action":"document.edit","path":"ticket.md","content":content,"approvalId":ticket
+            }),
+        )
+    };
+    assert!(!edit("r503-tampered", "modified").ok);
+    assert!(!wt_dir.join("ticket.md").exists());
+    let result = edit("r503-approved", "approved");
+    assert!(result.ok, "{result:?}");
+    assert_eq!(
+        std::fs::read_to_string(wt_dir.join("ticket.md")).unwrap(),
+        "approved"
+    );
+    assert!(!edit("r503-replay", "approved").ok);
+
     // 1. SQLite DB outside bound worktree MUST be denied even when `db.list_tables` IS granted!
     let outside_db_resp = exec(
         &svc,

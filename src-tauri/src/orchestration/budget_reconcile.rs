@@ -40,6 +40,34 @@ impl OrchestrationStore {
         Ok(())
     }
 
+    /// R5-07: Record distinct `(local_turn_id, native_turn_id, provider_request_id)` associations
+    /// for a budget reservation turn (`turn-1` / `resume-N`) without conflating request IDs and turn IDs.
+    pub fn record_reservation_request_link(
+        &mut self,
+        dispatch_id: &str,
+        reservation_turn_id: &str,
+        local_turn_id: Option<&str>,
+        native_turn_id: Option<&str>,
+        provider_request_id: Option<&str>,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        let lt = local_turn_id.map(str::trim).unwrap_or("");
+        let nt = native_turn_id.map(str::trim).unwrap_or("");
+        let rq = provider_request_id.map(str::trim).unwrap_or("");
+        if lt.is_empty() && nt.is_empty() && rq.is_empty() {
+            return Ok(());
+        }
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO reservation_request_links
+                 (dispatch_id, reservation_turn_id, local_turn_id, native_turn_id, provider_request_id, created_at_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![dispatch_id, reservation_turn_id, lt, nt, rq, now],
+            )
+            .map_err(|e| store_err("insert reservation request link", e))?;
+        Ok(())
+    }
+
     fn compute_dispatch_turn_costs(
         &self,
         dispatch_id: &str,
@@ -69,6 +97,31 @@ impl OrchestrationStore {
                 ))
             }) {
                 for (rt, nt, rq) in iter.flatten() {
+                    if !nt.is_empty() {
+                        by_native_turn.insert(nt, rt.clone());
+                    }
+                    if !rq.is_empty() {
+                        by_request_id.insert(rq, rt);
+                    }
+                }
+            }
+        }
+        if let Ok(mut rstmt) = self.conn.prepare(
+            "SELECT reservation_turn_id, local_turn_id, native_turn_id, provider_request_id
+             FROM reservation_request_links WHERE dispatch_id = ?1",
+        ) {
+            if let Ok(iter) = rstmt.query_map([dispatch_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            }) {
+                for (rt, lt, nt, rq) in iter.flatten() {
+                    if !lt.is_empty() {
+                        by_native_turn.insert(lt, rt.clone());
+                    }
                     if !nt.is_empty() {
                         by_native_turn.insert(nt, rt.clone());
                     }
@@ -108,21 +161,21 @@ impl OrchestrationStore {
                     } else {
                         None
                     };
-                    let mapped_turn = tid_opt
+                    let mapped_turn = rid_opt
                         .as_deref()
                         .filter(|s| !s.trim().is_empty())
-                        .and_then(|t| {
-                            if res_set.contains(t) {
-                                Some(t.to_string())
-                            } else {
-                                by_native_turn.get(t).cloned()
-                            }
-                        })
+                        .and_then(|r| by_request_id.get(r).cloned())
                         .or_else(|| {
-                            rid_opt
+                            tid_opt
                                 .as_deref()
                                 .filter(|s| !s.trim().is_empty())
-                                .and_then(|r| by_request_id.get(r).cloned())
+                                .and_then(|t| {
+                                    if res_set.contains(t) {
+                                        Some(t.to_string())
+                                    } else {
+                                        by_native_turn.get(t).cloned()
+                                    }
+                                })
                         });
                     match (mapped_turn, cost_opt) {
                         (Some(rt), Some(c)) => {

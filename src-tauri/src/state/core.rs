@@ -57,6 +57,10 @@ impl CoreState {
             disabled.shutdown();
             disabled
         });
+        // R5-08: Wire production Vault-backed `RusshRemoteTransport` on CoreState startup!
+        orch_service.attach_ssh_transport(Arc::new(
+            crate::orchestration::p3_ssh_transport::RusshRemoteTransport::with_vault(vault.clone()),
+        ));
         let orchestration = crate::orchestration::OrchestrationClient::new(Arc::new(orch_service));
         Self {
             paths,

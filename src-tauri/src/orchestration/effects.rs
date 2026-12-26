@@ -175,6 +175,7 @@ impl OrchestrationStore {
                 "orch.error.staleEffect",
             ));
         }
+        self.reconcile_mcp_receipt(operation, confirmed, now)?;
         let seq = self.settle_effect(
             operation,
             if confirmed {
@@ -225,11 +226,18 @@ impl OrchestrationStore {
                 params![now],
             )
             .map_err(|e| store_err("mark dispatched effects unknown failed", e))?;
-        let _ = self.conn.execute(
-            "UPDATE external_mcp_write_ops SET state = 'unknown', error_message = 'crash_while_in_flight', updated_at_ms = ?1
+        self.conn.execute(
+            "UPDATE external_mcp_write_ops SET state = 'unknown',content_text='', error_message = 'crash_while_in_flight', updated_at_ms = ?1
              WHERE state = 'in_flight'",
             params![now],
-        );
+        ).map_err(|e|store_err("recover interrupted MCP write",e))?;
+        self.conn
+            .execute(
+                "UPDATE external_mcp_write_ops SET content_text='' WHERE approval_id IN
+            (SELECT id FROM approvals WHERE expires_at<=?1)",
+                [now],
+            )
+            .map_err(|e| store_err("purge expired MCP writes", e))?;
         let active_unknown: i64 = self
             .conn
             .query_row(

@@ -66,6 +66,9 @@ pub(super) fn dispatch_command(
             "orch.error.vaultLocked",
         ));
     }
+    if req.command == "im.ingest" {
+        store.authorize_im_ingest(principal, &parse_params(&req.params)?)?;
+    }
     if mutating {
         match store.idempotency_check(
             &format!("{}:{}", principal.channel, principal.subject),
@@ -341,7 +344,15 @@ pub(super) fn dispatch_command(
         "worker.stop" => {
             let task_id = req_str(&req.params, "taskId")?;
             super::authority::verify_actor_controls_task(store, principal, &task_id)?;
-            let cancelled = super::delegate_mcp::cancel_task_with_cascade(store, &task_id, now)?;
+            let inspection = if principal.role == PrincipalRole::Human {
+                store.stop_inspection_plan(&task_id, &principal.subject, now)?
+            } else {
+                None
+            };
+            let cancelled = match inspection {
+                Some(ids) => ids,
+                None => super::delegate_mcp::cancel_task_with_cascade(store, &task_id, now)?,
+            };
             let seq = store.watermark_seq().unwrap_or(0);
             (
                 seq,
@@ -425,6 +436,7 @@ pub(super) fn dispatch_command(
         "mail.ack" => {
             let p: AckMailParams = parse_params(&req.params)?;
             let acked = store.ack_mail(&p, now)?;
+            store.complete_consumed_handoff(principal, &p, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             (
                 seq,

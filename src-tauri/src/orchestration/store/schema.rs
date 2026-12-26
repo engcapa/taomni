@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 7;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 8;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (
@@ -733,7 +733,7 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
             );
             CREATE INDEX IF NOT EXISTS idx_res_req_links_disp ON reservation_request_links(dispatch_id);
             CREATE INDEX IF NOT EXISTS idx_res_req_links_req ON reservation_request_links(provider_request_id);
-            CREATE UNIQUE INDEX IF NOT EXISTS p3_ssh_one_unsettled_task
+            CREATE INDEX IF NOT EXISTS p3_ssh_unsettled_lookup
                 ON p3_ssh_executions(task_id) WHERE liveness != 'exited_reclaimed';",
         )
         .map_err(|e| format!("orchestration schema v7 tables failed: {e}"))?;
@@ -744,16 +744,20 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
             "ALTER TABLE p3_ssh_environments ADD COLUMN remote_executor_path TEXT NOT NULL DEFAULT 'taomni-remote-exec'",
             "ALTER TABLE p3_ssh_environments ADD COLUMN remote_executor_contract TEXT NOT NULL DEFAULT 'taomni-remote-exec.v1'",
         ] {
-            let _ = tx.execute(alter, []);
+            tx.execute(alter, [])
+                .map_err(|e| format!("schema v7 {alter}: {e}"))?;
         }
-        let _ = tx.execute(
+        tx.execute(
             "UPDATE approvals SET command = COALESCE(json_extract(action_binding_json, '$.command'), '')
              WHERE command = '' AND action_binding_json IS NOT NULL",
             [],
-        );
-        tx.pragma_update(None, "user_version", ORCHESTRATION_SCHEMA_VERSION)
+        ).map_err(|e| e.to_string())?;
+        tx.pragma_update(None, "user_version", 7)
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 8 {
+        super::upgrade::migrate_v8(conn)?;
     }
     Ok(())
 }

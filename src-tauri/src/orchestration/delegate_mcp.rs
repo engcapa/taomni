@@ -206,7 +206,7 @@ mod tests {
                     parent_task_id: None,
                     depends_on: vec![],
                     spec: json!({ "role": "coordinator" }),
-                    requested_scope: vec!["worktree:read".into()],
+                    requested_scope: vec!["worktree:read".into(), "delegate.task".into()],
                     branch: None,
                 },
                 1_010,

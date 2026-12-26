@@ -446,6 +446,16 @@ async fn orchestration_fleet_product_entry_plan_approve_cancel_revision_race_and
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .unwrap();
+    // A cancelled preview must not be re-queued by supervisor recovery.
+    let untouched: i64 = ro_db
+        .query_row(
+            "SELECT count(*) FROM tasks WHERE run_id=?1 AND state='cancelled'
+             AND attempt_count=0 AND active_dispatch_id IS NULL",
+            [&cancelled_run_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(untouched, 3);
     let winner: Option<String> = ro_db
         .query_row(
             "SELECT winner_task_id FROM races WHERE race_id = ?1",

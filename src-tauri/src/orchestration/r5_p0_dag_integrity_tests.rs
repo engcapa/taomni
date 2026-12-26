@@ -138,7 +138,8 @@ async fn r5_06_dag_downstream_verify_blocks_missing_partial_inconsistent_quarant
             "runId": run_id,
             "title": "Run anchor",
             "agentId": "Claude Code",
-            "spec": { "planOnly": true }
+            "spec": { "planOnly": true, "role":"coordinator" },
+            "requestedScope":["worktree:read","worktree:write","delegate.task"]
         }),
     );
 
@@ -150,6 +151,7 @@ async fn r5_06_dag_downstream_verify_blocks_missing_partial_inconsistent_quarant
         json!({
             "runId": run_id,
             "title": "Implement step",
+            "parentTaskId":_anchor.result.unwrap()["taskId"],
             "agentId": "Claude Code",
             "spec": { "phase": "implement" },
             "requestedScope": ["worktree:read", "worktree:write"]

@@ -51,6 +51,7 @@ pub mod listener_win;
 #[cfg(target_os = "linux")]
 mod local;
 pub mod mailbox;
+mod mcp_recovery;
 #[cfg(all(test, target_os = "linux"))]
 mod p0a_tests;
 mod p3_dispatch;
@@ -95,6 +96,10 @@ mod r5_p0_domain_auth_tests;
 mod r5_p0_mcp_delegate_tests;
 #[cfg(test)]
 mod r5_p0_ssh_handoff_tests;
+#[cfg(test)]
+mod r5_p1_usage_ssh_prod_tests;
+#[cfg(test)]
+mod r5_regression_tests;
 pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;
@@ -114,6 +119,7 @@ pub mod supervisor_loop;
 pub mod usage;
 pub mod usage_ledger;
 mod usage_pricing_cmd;
+mod usage_reconcile;
 pub mod usage_scanner;
 #[cfg(test)]
 mod wire_flows_tests;

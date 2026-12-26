@@ -68,9 +68,9 @@ impl OrchestrationStore {
             .optional()
             .map_err(|e| store_err("lookup abandoned dispatch task", e))?;
         // R5-05: Immediately fence the abandoned consumer's mailbox generation and release unacked leases.
-        let _ = self.rotate_mailbox_consumer(dispatch_id);
+        self.rotate_mailbox_consumer(dispatch_id)?;
         if let Some(ref tid) = task_id {
-            let _ = self.rotate_mailbox_consumer(tid);
+            self.rotate_mailbox_consumer(tid)?;
         }
         // Retain budget reservation as `unknown` until manual reconciliation (CR-11).
         let _ = self.settle_dispatch_budgets(dispatch_id, "unknown", now);

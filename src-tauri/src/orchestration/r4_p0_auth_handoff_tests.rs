@@ -84,7 +84,7 @@ fn r4_03_cross_run_coordinator_control_and_privileged_root_creation_denied() {
             "title": "Coord A",
             "agentId": "Claude Code",
             "spec": { "role": "coordinator" },
-            "requestedScope": ["worktree:read"]
+            "requestedScope": ["worktree:read","delegate.task"]
         }),
     )
     .result
@@ -674,6 +674,20 @@ fn r4_04_handoff_ack_requires_real_recipient_consumption_delivery_id_and_generat
     );
     assert!(mail_ack.ok, "{mail_ack:?}");
 
+    // Even if the process disappears before handoff.ack, no pending delivery is stranded.
+    svc.with_store(|s| {
+        let proof: (String, i64) = s
+            .conn
+            .query_row(
+                "SELECT delivery_state,acked_consumer_generation FROM handoffs WHERE id=?1",
+                [&hid],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(proof, ("injected".into(), 2));
+        Ok(())
+    })
+    .unwrap();
     let final_ack = exec(
         &svc,
         &dst_w,

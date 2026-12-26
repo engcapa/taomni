@@ -55,8 +55,13 @@ pub(crate) fn resolve_launch_repo_and_base(
                 .optional()
                 .map_err(|e| e.to_string())
         })
-        .ok()
-        .flatten();
+        .map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.pinnedRepoUnavailable",
+            )
+        })?;
 
     if let Some((Some(pinned_root), pinned_commit)) = pinned {
         let root_path = PathBuf::from(&pinned_root);
@@ -120,45 +125,22 @@ pub(crate) struct UpstreamArtifactSummary {
     pub(crate) integrity_error: Option<&'static str>,
 }
 
-/// Collect upstream tasks (explicit DAG `task_deps`, `spec.originTaskId`, `parent_task_id`)
-/// along with strictly verified `worktree_artifacts` bound to the upstream's latest succeeded
-/// settled dispatch, complete completeness, empty skipped list, and non-quarantined worktree (R5-06).
+/// Only explicit DAG edges and Core-created revision links supply artifacts.
 pub(crate) fn load_upstream_artifacts(
     store: &OrchestrationStore,
     task_id: &str,
-    parent_task_id: Option<&str>,
-    spec: &Value,
-) -> Vec<UpstreamArtifactSummary> {
-    let mut upstream_ids: Vec<String> = Vec::new();
-    if let Ok(mut stmt) = store
+) -> Result<Vec<UpstreamArtifactSummary>, String> {
+    let upstream_ids = store
         .conn
-        .prepare("SELECT depends_on_task_id FROM task_deps WHERE task_id = ?1")
-    {
-        if let Ok(iter) = stmt.query_map([task_id], |r| r.get::<_, String>(0)) {
-            for dep in iter.flatten() {
-                if !upstream_ids.contains(&dep) {
-                    upstream_ids.push(dep);
-                }
-            }
-        }
-    }
-    if let Some(origin) = spec
-        .get("originTaskId")
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-    {
-        let s = origin.to_string();
-        if !upstream_ids.contains(&s) {
-            upstream_ids.push(s);
-        }
-    }
-    if let Some(parent) = parent_task_id.filter(|s| !s.trim().is_empty()) {
-        let s = parent.to_string();
-        if !upstream_ids.contains(&s) {
-            upstream_ids.push(s);
-        }
-    }
-
+        .prepare(
+            "SELECT depends_on_task_id FROM task_deps WHERE task_id=?1
+         UNION SELECT origin_id FROM revision_origins WHERE task_id=?1",
+        )
+        .and_then(|mut st| {
+            st.query_map([task_id], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for uid in upstream_ids {
         let row: Option<(String, String, String, String)> = store
@@ -169,12 +151,11 @@ pub(crate) fn load_upstream_artifacts(
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()
-            .ok()
-            .flatten();
+            .map_err(|e| e.to_string())?;
         let Some((title, state, u_spec_raw, u_scope_raw)) = row else {
-            continue;
+            return Err("missing upstream".into());
         };
-        let u_spec: Value = serde_json::from_str(&u_spec_raw).unwrap_or(Value::Null);
+        let u_spec: Value = serde_json::from_str(&u_spec_raw).map_err(|e| e.to_string())?;
         let has_worktree_row: bool = store
             .conn
             .query_row(
@@ -182,17 +163,9 @@ pub(crate) fn load_upstream_artifacts(
                 [&uid],
                 |r| r.get(0),
             )
-            .unwrap_or(false);
+            .map_err(|e| e.to_string())?;
         let upstream_requires_artifact =
             task_requires_git_repo(&u_spec, &u_scope_raw) || has_worktree_row;
-        let any_quarantined: bool = store
-            .conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM worktrees WHERE task_id = ?1 AND quarantined != 0)",
-                [&uid],
-                |r| r.get(0),
-            )
-            .unwrap_or(true);
         let latest_succeeded_dispatch: Option<String> = store
             .conn
             .query_row(
@@ -203,8 +176,7 @@ pub(crate) fn load_upstream_artifacts(
                 |r| r.get(0),
             )
             .optional()
-            .ok()
-            .flatten();
+            .map_err(|e| e.to_string())?;
 
         let art: Option<(
             String,
@@ -223,11 +195,11 @@ pub(crate) fn load_upstream_artifacts(
                         wa.completeness, wa.skipped_json, d.state, d.outcome, w.quarantined
                  FROM worktree_artifacts wa
                  LEFT JOIN dispatches d ON d.id = wa.dispatch_id
-                 LEFT JOIN worktrees w ON w.id = wa.worktree_id
+                 LEFT JOIN worktrees w ON w.id = wa.worktree_id AND w.task_id=wa.task_id AND w.owner_dispatch_id=wa.dispatch_id
                  WHERE wa.task_id = ?1
-                 ORDER BY wa.preserved_at_ms DESC, wa.rowid DESC
+                 ORDER BY (wa.dispatch_id=?2) DESC, wa.preserved_at_ms DESC, wa.rowid DESC
                  LIMIT 1",
-                [&uid],
+                params![uid,latest_succeeded_dispatch],
                 |r| {
                     Ok((
                         r.get(0)?,
@@ -242,15 +214,11 @@ pub(crate) fn load_upstream_artifacts(
                     ))
                 },
             )
-            .optional()
-            .ok()
-            .flatten();
+            .optional().map_err(|e|e.to_string())?;
 
         let mut integrity_error: Option<&'static str> = None;
         if state != "completed" {
             integrity_error = Some("orch.error.upstreamTaskNotCompleted");
-        } else if any_quarantined {
-            integrity_error = Some("orch.error.upstreamArtifactQuarantined");
         } else if upstream_requires_artifact && latest_succeeded_dispatch.is_none() {
             integrity_error = Some("orch.error.upstreamDispatchNotSucceeded");
         }
@@ -269,9 +237,10 @@ pub(crate) fn load_upstream_artifacts(
             )) => {
                 if integrity_error.is_none() {
                     let skipped_list = serde_json::from_str::<Vec<String>>(&skipped_json);
-                    if w_quar.unwrap_or(1) != 0 {
+                    if w_quar.is_some_and(|q| q != 0) {
                         integrity_error = Some("orch.error.upstreamArtifactQuarantined");
-                    } else if d_state.as_deref() != Some("settled")
+                    } else if w_quar.is_none()
+                        || d_state.as_deref() != Some("settled")
                         || d_outcome.as_deref() != Some("succeeded")
                         || latest_succeeded_dispatch.as_deref() != Some(wa_disp_id.as_str())
                     {
@@ -307,7 +276,7 @@ pub(crate) fn load_upstream_artifacts(
             integrity_error,
         });
     }
-    out
+    Ok(out)
 }
 
 /// Materialize the verified upstream preserved Git tree into `worktree_path` (R4-07, R5-06).
@@ -323,15 +292,36 @@ pub(crate) fn materialize_upstream_artifact_tree(
             return Err(OrchestrationError::new(ErrorCode::Conflict, false, err_key));
         }
     }
-    let candidate = upstreams.iter().rev().find_map(|u| {
-        let aref = u.artifact_ref.as_deref()?.trim();
-        let toid = u.tree_oid.as_deref()?.trim();
-        if aref.is_empty() || toid.is_empty() {
-            None
-        } else {
-            Some((aref, toid))
+    let mut candidate = None;
+    for upstream in upstreams {
+        if let (Some(artifact_ref), Some(oid)) = (&upstream.artifact_ref, &upstream.tree_oid) {
+            let actual = WorktreeManager::run_safe_git(
+                worktree_path,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "--end-of-options",
+                    &format!("{artifact_ref}^{{tree}}"),
+                ],
+            )
+            .map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.upstreamArtifactRefMismatch",
+                )
+            })?;
+            if actual != *oid || candidate.is_some_and(|previous: &str| previous != oid) {
+                // Divergent snapshots require an explicit integration step.
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.upstreamArtifactRefMismatch",
+                ));
+            }
+            candidate = Some(oid.as_str());
         }
-    });
+    }
     let requires_upstream_artifact = task_spec
         .get("phase")
         .and_then(Value::as_str)
@@ -340,7 +330,7 @@ pub(crate) fn materialize_upstream_artifact_tree(
             .get("kind")
             .and_then(Value::as_str)
             .is_some_and(|k| k == "review_revision");
-    let Some((artifact_ref, tree_oid)) = candidate else {
+    let Some(tree_oid) = candidate else {
         if requires_upstream_artifact {
             return Err(OrchestrationError::new(
                 ErrorCode::Conflict,
@@ -350,36 +340,6 @@ pub(crate) fn materialize_upstream_artifact_tree(
         }
         return Ok(None);
     };
-    // R5-06: Verify `artifact_ref` still resolves in Git AND matches the recorded `tree_oid` exactly!
-    let resolved_ref_tree = WorktreeManager::run_safe_git(
-        worktree_path,
-        &["rev-parse", "--verify", &format!("{artifact_ref}^{{tree}}")],
-    )
-    .map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.upstreamArtifactRefMismatch",
-        )
-    })?;
-    if resolved_ref_tree != tree_oid {
-        return Err(OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.upstreamArtifactRefMismatch",
-        ));
-    }
-    WorktreeManager::run_safe_git(
-        worktree_path,
-        &["rev-parse", "--verify", &format!("{tree_oid}^{{tree}}")],
-    )
-    .map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.upstreamArtifactRefMismatch",
-        )
-    })?;
     WorktreeManager::run_safe_git(worktree_path, &["read-tree", "--reset", "-u", tree_oid])?;
     Ok(Some(tree_oid.to_string()))
 }
@@ -425,7 +385,11 @@ pub(crate) fn build_structured_launch_brief(
             ));
         }
     }
-    if let Some(origin_tid) = spec.get("originTaskId").and_then(Value::as_str) {
+    if let Ok(origin_tid) = store.conn.query_row(
+        "SELECT origin_id FROM revision_origins WHERE task_id=?1",
+        [task_id],
+        |r| r.get::<_, String>(0),
+    ) {
         if let Ok(mut stmt) = store.conn.prepare(
             "SELECT file_path, start_line, end_line, body, state
              FROM reviews WHERE task_id = ?1 ORDER BY created_at ASC",

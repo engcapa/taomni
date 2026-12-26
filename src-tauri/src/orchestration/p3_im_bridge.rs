@@ -256,15 +256,19 @@ impl OrchestrationStore {
         )
     }
 
-    /// Process an inbound IM dispatch or ordinary approval under strict identity isolation & dedupe.
-    /// R4-12: ALWAYS verify current policy, channel, sender, and template whitelists BEFORE
-    /// consulting `p3_im_deliveries` so a revoked policy/sender NEVER receives cached business data!
-    pub fn ingest_im_message(
-        &mut self,
+    pub(super) fn authorize_im_ingest(
+        &self,
+        caller: &AuthenticatedPrincipal,
+        msg: &ImInboundMessage,
+    ) -> Result<(), OrchestrationError> {
+        self.authorized_im_policy(caller, msg).map(|_| ())
+    }
+
+    fn authorized_im_policy(
+        &self,
         host_caller: &AuthenticatedPrincipal,
         msg: &ImInboundMessage,
-        now: i64,
-    ) -> Result<(Value, u64), OrchestrationError> {
+    ) -> Result<StoredImPolicy, OrchestrationError> {
         require_desktop_human(host_caller)?;
         if !self.load_p3_switches().im_bot_enabled {
             return Err(OrchestrationError::new(
@@ -321,6 +325,33 @@ impl OrchestrationStore {
                         "orch.error.imTemplateDenied",
                     ));
                 }
+                // R4-12: Require explicit authorized repository binding for template (never fake "im-workspace"!)
+                let Some(bound_repo) = policy
+                    .template_repos
+                    .get(tpl)
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                else {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.imTemplateRepoUnbound",
+                    ));
+                };
+                if let Some(req_proj) = msg
+                    .project_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    if req_proj != bound_repo {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::ScopeDenied,
+                            false,
+                            "orch.error.imTemplateRepoMismatch",
+                        ));
+                    }
+                }
             }
             "approve" => {
                 if !policy.approval_senders.contains(sender_id) {
@@ -340,6 +371,23 @@ impl OrchestrationStore {
             }
         }
 
+        Ok(policy)
+    }
+
+    /// Process an inbound IM dispatch or ordinary approval under strict identity isolation & dedupe.
+    /// R4-12: ALWAYS verify current policy, channel, sender, and template whitelists BEFORE
+    /// consulting `p3_im_deliveries` so a revoked policy/sender NEVER receives cached business data!
+    pub fn ingest_im_message(
+        &mut self,
+        host_caller: &AuthenticatedPrincipal,
+        msg: &ImInboundMessage,
+        now: i64,
+    ) -> Result<(Value, u64), OrchestrationError> {
+        let policy = self.authorized_im_policy(host_caller, msg)?;
+        let platform = msg.platform.trim().to_ascii_lowercase();
+        let channel_id = msg.channel_id.trim();
+        let message_id = msg.message_id.trim();
+        let sender_id = msg.sender_id.trim();
         // Persistent dedupe across restarts (`PRIMARY KEY (platform, channel_id, message_id)`),
         // consulted ONLY AFTER current policy & sender authorization succeeded!
         let existing: Option<String> = self
@@ -376,33 +424,18 @@ impl OrchestrationStore {
         let (receipt, seq) = match msg.action_kind.as_str() {
             "dispatch" => {
                 let tpl = msg.template_id.as_deref().unwrap_or("").trim();
-                // R4-12: Require explicit authorized repository binding for template (never fake "im-workspace"!)
-                let Some(bound_repo) = policy
+                // authorized_im_policy already verified both the binding and requested project.
+                let project = policy
                     .template_repos
                     .get(tpl)
                     .map(|s| s.trim())
-                    .filter(|s| !s.is_empty())
-                else {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::ScopeDenied,
-                        false,
-                        "orch.error.imTemplateRepoUnbound",
-                    ));
-                };
-                if let Some(req_proj) = msg
-                    .project_id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                {
-                    if req_proj != bound_repo {
-                        return Err(OrchestrationError::new(
+                    .ok_or_else(|| {
+                        OrchestrationError::new(
                             ErrorCode::ScopeDenied,
                             false,
-                            "orch.error.imTemplateRepoMismatch",
-                        ));
-                    }
-                }
+                            "orch.error.imTemplateRepoUnbound",
+                        )
+                    })?;
                 let base_summary = msg
                     .summary
                     .as_deref()
@@ -421,7 +454,6 @@ impl OrchestrationStore {
                 } else {
                     format!("[IM:{platform}:{tpl}] {base_summary}")
                 };
-                let project = bound_repo;
                 let base_ref = msg
                     .base_ref
                     .as_deref()

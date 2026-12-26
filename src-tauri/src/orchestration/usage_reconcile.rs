@@ -1,0 +1,317 @@
+//! Cross-source usage reconciliation, dispatch attribution backfill, and restart budget sync
+//! extracted from `usage_ledger.rs` (R5-07 / R4-09).
+
+use super::contract::OrchestrationError;
+use super::scheduler::store_err;
+use super::store::OrchestrationStore;
+use super::usage_ledger::CanonicalUsageInput;
+use rusqlite::{OptionalExtension, params};
+
+pub(super) type UsageExistingRow = (
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    i64,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+fn map_cross_source_row(
+    r: &rusqlite::Row<'_>,
+) -> rusqlite::Result<(String, String, UsageExistingRow)> {
+    Ok((
+        r.get::<_, String>(0)?,
+        r.get::<_, String>(1)?,
+        (
+            r.get(2)?,
+            r.get(3)?,
+            r.get(4)?,
+            r.get(5)?,
+            r.get(6)?,
+            r.get(7)?,
+            r.get(8)?,
+            r.get(9)?,
+            r.get(10)?,
+            r.get(11)?,
+            r.get(12)?,
+        ),
+    ))
+}
+
+impl OrchestrationStore {
+    /// Strict cross-source reconciliation (`realtime_provisional` <-> confirmed JSONL) (R5-07):
+    /// - Rule 1: When `input.request_id` is `Some(rid)`, match exact `request_id = rid` first.
+    ///   NEVER collide with an existing row holding a different non-null `request_id`!
+    ///   Only if no exact `request_id` exists, fall back to a legacy `request_id IS NULL` row
+    ///   whose `turn_id` equals `rid` or `input.turn_id`.
+    /// - Rule 2: When `input.request_id` is `None` and `input.turn_id` is `Some(tid)`, match only
+    ///   a row whose `(turn_id = tid AND (request_id IS NULL OR request_id = tid))` or
+    ///   `(turn_id IS NULL AND request_id = tid)` so multi-request turns never collapse into one.
+    /// - Rule 3: When both `request_id` and `turn_id` are `None`, match only rows where both
+    ///   `request_id IS NULL AND turn_id IS NULL` for the same model within 120s.
+    pub(super) fn find_cross_source_usage_match(
+        &self,
+        input: &CanonicalUsageInput,
+        match_confirmed: bool,
+    ) -> Result<Option<(String, String, UsageExistingRow)>, OrchestrationError> {
+        let source_filter = if match_confirmed {
+            "usage_quality = 'confirmed' AND source_kind != 'realtime_provisional'"
+        } else {
+            "source_kind = 'realtime_provisional'"
+        };
+        if let Some(ref rid) = input.request_id {
+            let exact_sql = format!(
+                "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
+                        cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
+                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id,
+                        turn_id, request_id
+                 FROM usage_records
+                 WHERE {source_filter}
+                   AND provider_instance = ?1 AND account_scope = ?2
+                   AND session_id = ?3 AND category = ?4 AND request_id = ?5
+                 ORDER BY observed_at_ms DESC LIMIT 1"
+            );
+            if let Some(found) = self
+                .conn
+                .query_row(
+                    &exact_sql,
+                    params![
+                        input.provider_instance,
+                        input.account_scope,
+                        input.session_id,
+                        input.category,
+                        rid
+                    ],
+                    map_cross_source_row,
+                )
+                .optional()
+                .map_err(|e| store_err("reconcile usage by request_id", e))?
+            {
+                return Ok(Some(found));
+            }
+            // Legacy fallback: only match an existing row that has NO provider request_id (`request_id IS NULL`)
+            // and whose turn_id matches this request/turn (preserves R4-09 fixtures without merging distinct requests!).
+            let legacy_sql = format!(
+                "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
+                        cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
+                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id,
+                        turn_id, request_id
+                 FROM usage_records
+                 WHERE {source_filter}
+                   AND provider_instance = ?1 AND account_scope = ?2
+                   AND session_id = ?3 AND category = ?4
+                   AND request_id IS NULL
+                   AND (turn_id = ?5 OR (?6 IS NOT NULL AND turn_id = ?6))
+                 ORDER BY observed_at_ms DESC LIMIT 1"
+            );
+            return self
+                .conn
+                .query_row(
+                    &legacy_sql,
+                    params![
+                        input.provider_instance,
+                        input.account_scope,
+                        input.session_id,
+                        input.category,
+                        rid,
+                        input.turn_id
+                    ],
+                    map_cross_source_row,
+                )
+                .optional()
+                .map_err(|e| store_err("reconcile usage by legacy null-request turn", e));
+        }
+
+        if let Some(ref tid) = input.turn_id {
+            let turn_sql = format!(
+                "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
+                        cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
+                        reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id,
+                        turn_id, request_id
+                 FROM usage_records
+                 WHERE {source_filter}
+                   AND provider_instance = ?1 AND account_scope = ?2
+                   AND session_id = ?3 AND category = ?4
+                   AND ((turn_id = ?5 AND (request_id IS NULL OR request_id = ?5))
+                        OR (turn_id IS NULL AND request_id = ?5))
+                 ORDER BY observed_at_ms DESC LIMIT 1"
+            );
+            return self
+                .conn
+                .query_row(
+                    &turn_sql,
+                    params![
+                        input.provider_instance,
+                        input.account_scope,
+                        input.session_id,
+                        input.category,
+                        tid
+                    ],
+                    map_cross_source_row,
+                )
+                .optional()
+                .map_err(|e| store_err("reconcile usage by turn_id", e));
+        }
+
+        let session_sql = format!(
+            "SELECT record_key, source_kind, input_tokens, cache_read_tokens,
+                    cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
+                    reasoning_tokens, usage_quality, reported_cost_nano, dispatch_id,
+                    turn_id, request_id
+             FROM usage_records
+             WHERE {source_filter}
+               AND provider_instance = ?1 AND account_scope = ?2
+               AND session_id = ?3 AND category = ?4 AND model = ?5
+               AND request_id IS NULL AND turn_id IS NULL
+               AND ABS(observed_at_ms - ?6) <= 120000
+             ORDER BY ABS(observed_at_ms - ?6) ASC LIMIT 1"
+        );
+        self.conn
+            .query_row(
+                &session_sql,
+                params![
+                    input.provider_instance,
+                    input.account_scope,
+                    input.session_id,
+                    input.category,
+                    input.model,
+                    input.observed_at_ms
+                ],
+                map_cross_source_row,
+            )
+            .optional()
+            .map_err(|e| store_err("reconcile usage by session", e))
+    }
+
+    /// Attribute only within provider, account and session. On reused sessions
+    /// choose a unique request match first, then a unique turn match.
+    pub(super) fn resolve_usage_dispatch_id(
+        &self,
+        input: &CanonicalUsageInput,
+    ) -> Result<Option<String>, OrchestrationError> {
+        self.scoped_dispatch(
+            &input.provider_instance,
+            &input.account_scope,
+            &input.session_id,
+            input.request_id.as_deref(),
+            input.turn_id.as_deref(),
+        )
+    }
+
+    fn scoped_dispatch(
+        &self,
+        provider: &str,
+        account: &str,
+        session: &str,
+        request: Option<&str>,
+        turn: Option<&str>,
+    ) -> Result<Option<String>, OrchestrationError> {
+        if session.trim().is_empty() {
+            return Ok(None);
+        }
+        self.conn.query_row(
+            "WITH candidates AS (
+             SELECT DISTINCT s.dispatch_id AS did,
+               CASE WHEN NULLIF(?4,'') IS NOT NULL AND EXISTS(
+                 SELECT 1 FROM reservation_request_links l WHERE l.dispatch_id=s.dispatch_id AND l.provider_request_id=?4
+                 UNION ALL SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=s.dispatch_id AND l.native_request_id=?4
+               ) THEN 2
+               WHEN NULLIF(?5,'') IS NOT NULL AND EXISTS(
+                 SELECT 1 FROM reservation_request_links l WHERE l.dispatch_id=s.dispatch_id AND (l.native_turn_id=?5 OR l.local_turn_id=?5)
+                 UNION ALL SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=s.dispatch_id AND l.native_turn_id=?5
+               ) THEN 1 ELSE 0 END AS score
+             FROM sessions s WHERE s.provider=?1 AND s.profile_ref=?2 AND s.native_session_ref=?3)
+             SELECT CASE WHEN COUNT(*)=1 THEN MIN(did) END FROM candidates
+             WHERE score=(SELECT MAX(score) FROM candidates)",
+             params![provider,account,session,request,turn], |r| r.get(0)
+        ).map_err(|e| store_err("scope usage attribution",e))
+    }
+
+    fn attribute_pending(
+        &mut self,
+        session: Option<&str>,
+        target: Option<&str>,
+        now: i64,
+    ) -> Result<usize, OrchestrationError> {
+        let rows = self
+            .conn
+            .prepare(
+                "SELECT record_key,provider_instance,account_scope,session_id,request_id,turn_id
+             FROM usage_records WHERE dispatch_id IS NULL AND (?1 IS NULL OR session_id=?1)",
+            )
+            .and_then(|mut stmt| {
+                stmt.query_map([session], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                        r.get::<_, Option<String>>(5)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(|e| store_err("read pending usage", e))?;
+        let mut count = 0;
+        for (key, provider, account, sid, rid, tid) in rows {
+            if let Some(did) =
+                self.scoped_dispatch(&provider, &account, &sid, rid.as_deref(), tid.as_deref())?
+            {
+                if target.is_some_and(|d| d != did) {
+                    continue;
+                }
+                count += self
+                    .conn
+                    .execute(
+                        "UPDATE usage_records SET dispatch_id=?1,updated_at_ms=?2
+                    WHERE record_key=?3 AND dispatch_id IS NULL",
+                        params![did, now, key],
+                    )
+                    .map_err(|e| store_err("attribute pending usage", e))?;
+            }
+        }
+        Ok(count)
+    }
+
+    pub fn backfill_usage_dispatch_attribution(
+        &mut self,
+        session: &str,
+        dispatch: &str,
+        now: i64,
+    ) -> Result<usize, OrchestrationError> {
+        let count = self.attribute_pending(Some(session), Some(dispatch), now)?;
+        if count > 0 {
+            self.reconcile_dispatch_budgets_from_ledger(dispatch, now)?;
+        }
+        Ok(count)
+    }
+
+    pub(crate) fn reconcile_all_settled_dispatch_budgets(
+        &mut self,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        self.attribute_pending(None, None, now)?;
+        let settled_dispatches: Vec<String> = self
+            .conn
+            .prepare(
+                "SELECT DISTINCT d.id FROM dispatches d
+                 JOIN usage_records u ON u.dispatch_id = d.id
+                 WHERE d.state = 'settled'",
+            )
+            .and_then(|mut s| {
+                s.query_map([], |r| r.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(|e| store_err("read settled usage", e))?;
+        for did in settled_dispatches {
+            self.reconcile_dispatch_budgets_from_ledger(&did, now)?;
+        }
+        Ok(())
+    }
+}

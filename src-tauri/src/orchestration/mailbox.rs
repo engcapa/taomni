@@ -559,6 +559,36 @@ impl OrchestrationStore {
         Ok(Some(next_gen))
     }
 
+    /// Commit the handoff with authenticated mail consumption. Explicit
+    /// confirmation from the same consumer remains idempotent.
+    pub(super) fn complete_consumed_handoff(
+        &mut self,
+        principal: &super::contract::AuthenticatedPrincipal,
+        p: &AckMailParams,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        let pending: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT id FROM handoffs WHERE delivery_id=?1 AND delivery_state='pending'",
+                [&p.delivery_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| store_err("find pending handoff", e))?;
+        if let Some(id) = pending {
+            self.acknowledge_handoff_delivery(
+                principal,
+                &id,
+                &p.mailbox_id,
+                &p.delivery_id,
+                p.consumer_generation,
+                now,
+            )?;
+        }
+        Ok(())
+    }
+
     /// Ack a delivery only if mailbox + delivery + consumer_generation match and the delivery was
     /// leased under that generation. Duplicate ack is idempotent.
     pub fn ack_mail(

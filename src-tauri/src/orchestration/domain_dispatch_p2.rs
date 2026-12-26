@@ -91,6 +91,9 @@ pub(super) fn execute_p2_domain_command(
                 now,
             )?;
             let mut sanitized_params = req.params.clone();
+            if let Some(obj) = sanitized_params.as_object_mut() {
+                obj.remove("approvalId");
+            }
             if matches!(action, "document.edit" | "notes.write") {
                 let root = effective_root.ok_or_else(|| {
                     OrchestrationError::new(
