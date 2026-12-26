@@ -62,6 +62,7 @@ pub mod p3_im_bridge;
 mod p3_mcp_tests;
 pub mod p3_settings;
 pub mod p3_ssh_env;
+mod p3_ssh_exec_store;
 pub mod p3_ssh_transport;
 #[cfg(test)]
 mod p3_tests;
@@ -87,9 +88,13 @@ mod r4_p1_p3_domain_tests;
 #[cfg(test)]
 mod r4_p1_usage_race_tests;
 #[cfg(test)]
+mod r5_p0_dag_integrity_tests;
+#[cfg(test)]
 mod r5_p0_domain_auth_tests;
 #[cfg(test)]
 mod r5_p0_mcp_delegate_tests;
+#[cfg(test)]
+mod r5_p0_ssh_handoff_tests;
 pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;

@@ -487,7 +487,7 @@ impl OrchestrationSupervisor {
             })
             .unwrap_or_default();
         let materialized_tree = if let Some(ref p) = provisioned {
-            match materialize_upstream_artifact_tree(&p.worktree_path, &upstreams) {
+            match materialize_upstream_artifact_tree(&p.worktree_path, &spec_val, &upstreams) {
                 Ok(oid) => oid,
                 Err(err) => {
                     self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)

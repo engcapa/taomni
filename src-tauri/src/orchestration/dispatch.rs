@@ -53,7 +53,7 @@ impl OrchestrationStore {
                    AND NOT EXISTS (
                        SELECT 1 FROM p3_ssh_executions se
                        WHERE se.task_id = t.id
-                         AND (se.liveness = 'unverifiable' OR (se.state = 'running' AND se.expires_at_ms <= ?2))
+                         AND (se.liveness != 'exited_reclaimed' OR (se.state = 'running' AND se.expires_at_ms <= ?2))
                    )
                  ORDER BY rq.id ASC",
             )
@@ -90,7 +90,7 @@ impl OrchestrationStore {
                    AND NOT EXISTS (
                        SELECT 1 FROM p3_ssh_executions se
                        WHERE se.task_id = t.id
-                         AND (se.liveness = 'unverifiable' OR (se.state = 'running' AND se.expires_at_ms <= ?3))
+                         AND (se.liveness != 'exited_reclaimed' OR (se.state = 'running' AND se.expires_at_ms <= ?3))
                    )
                    AND t.updated_at <= ?1
                    AND (
@@ -208,6 +208,10 @@ impl OrchestrationStore {
                     ],
                 )
                 .map_err(|e| store_err("insert dispatch grant failed", e))?;
+            if attempt_seq > 1 {
+                // R5-05: New attempt taking over task invalidates prior consumer generation.
+                let _ = self.rotate_mailbox_consumer(&task_id);
+            }
             self.append_event(
                 Some(&run_id),
                 &dispatch_id,
@@ -272,6 +276,9 @@ impl OrchestrationStore {
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .map_err(|e| store_err("read resumed dispatch failed", e))?;
+            // R5-05: Resuming/reconnecting consumer bumps mailbox generation and releases unacked leases.
+            let _ = self.rotate_mailbox_consumer(&task_id);
+            let _ = self.rotate_mailbox_consumer(&dispatch_id);
             self.append_event(
                 Some(&run_id),
                 &dispatch_id,
@@ -399,6 +406,14 @@ impl OrchestrationStore {
                 | "orch.error.pinnedCommitMissing"
                 | "orch.error.unsupportedAgent"
                 | "orch.error.builtInCannotSpawnExternalActor"
+                | "orch.error.upstreamTaskNotCompleted"
+                | "orch.error.upstreamDispatchNotSucceeded"
+                | "orch.error.upstreamArtifactQuarantined"
+                | "orch.error.upstreamArtifactMissing"
+                | "orch.error.upstreamArtifactDispatchMismatch"
+                | "orch.error.upstreamArtifactIncomplete"
+                | "orch.error.upstreamArtifactInvalidRef"
+                | "orch.error.upstreamArtifactRefMismatch"
         );
         let next_streak = streak + 1;
         let next_task_state = if permanent_block {

@@ -338,6 +338,15 @@ impl OrchestrationSupervisor {
                  WHERE dispatch_id = ?1",
                 params![dispatch_id, liveness, now_ms()],
             );
+            // R5-05: Invalidate hibernated process's mailbox consumer generation on detach.
+            let _ = s.rotate_mailbox_consumer(dispatch_id);
+            if let Ok(tid) = s.conn.query_row(
+                "SELECT task_id FROM dispatches WHERE id = ?1",
+                [dispatch_id],
+                |r| r.get::<_, String>(0),
+            ) {
+                let _ = s.rotate_mailbox_consumer(&tid);
+            }
             Ok(())
         });
     }

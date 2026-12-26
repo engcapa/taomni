@@ -297,17 +297,13 @@ async fn russh_exec_async(
 
     let mut channel = session.channel_open_session().await.map_err(|_| {
         OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
+            ErrorCode::ToolUnavailable,
             true,
             "orch.error.sshChannelOpenFailed",
         )
     })?;
     channel.exec(true, command.as_bytes()).await.map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            true,
-            "orch.error.sshExecFailed",
-        )
+        OrchestrationError::new(ErrorCode::EffectUnknown, false, "orch.error.sshExecFailed")
     })?;
 
     let mut stdout = Vec::new();
@@ -405,9 +401,13 @@ impl SshRemoteTransport for RusshRemoteTransport {
         request_stop: bool,
     ) -> Result<SshProbeOutcome, OrchestrationError> {
         let sub = if request_stop { "stop" } else { "status" };
-        let cmd = format!(
-            "taomni-remote-exec {sub} --exec-id {remote_execution_id} --cmd-id {remote_command_id}"
-        );
+        let cmd = if remote_command_id.trim().is_empty() {
+            format!("taomni-remote-exec {sub} --exec-id {remote_execution_id}")
+        } else {
+            format!(
+                "taomni-remote-exec {sub} --exec-id {remote_execution_id} --cmd-id {remote_command_id}"
+            )
+        };
         match self.run_remote_command(env, &cmd)? {
             Err(observed_fingerprint) => Ok(SshProbeOutcome::HostFingerprintMismatch {
                 observed_fingerprint,

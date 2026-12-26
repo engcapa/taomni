@@ -530,7 +530,37 @@ impl OrchestrationStore {
         Ok(generation as u64)
     }
 
-    /// Ack a delivery only if mailbox + consumer_generation match. Duplicate ack is idempotent.
+    /// R5-05: Production lifecycle hook invoked on consumer disconnect/abandon, hibernation,
+    /// reconnect/resume, and retry takeover. Atomically invokes `bump_mailbox_generation` and
+    /// clears unacked delivery leases so the succeeding consumer receives redeliveries immediately
+    /// under the new generation while the old consumer is fenced off.
+    pub fn rotate_mailbox_consumer(
+        &mut self,
+        mailbox_id: &str,
+    ) -> Result<Option<u64>, OrchestrationError> {
+        let exists: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM mailboxes WHERE id = ?1)",
+                params![mailbox_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| store_err("check mailbox existence failed", e))?;
+        if !exists {
+            return Ok(None);
+        }
+        let next_gen = self.bump_mailbox_generation(mailbox_id)?;
+        self.conn
+            .execute(
+                "UPDATE deliveries SET lease_until = NULL WHERE mailbox_id = ?1 AND acked_at IS NULL",
+                params![mailbox_id],
+            )
+            .map_err(|e| store_err("release unacked leases on consumer rotation failed", e))?;
+        Ok(Some(next_gen))
+    }
+
+    /// Ack a delivery only if mailbox + delivery + consumer_generation match and the delivery was
+    /// leased under that generation. Duplicate ack is idempotent.
     pub fn ack_mail(
         &mut self,
         params: &AckMailParams,
@@ -559,16 +589,16 @@ impl OrchestrationStore {
                 "orch.error.staleConsumerGeneration",
             ));
         }
-        let existing_acked: Option<Option<i64>> = self
+        let existing_delivery: Option<(Option<i64>, i64, i64)> = self
             .conn
             .query_row(
-                "SELECT acked_at FROM deliveries WHERE id = ?1 AND mailbox_id = ?2",
+                "SELECT acked_at, attempt, consumer_generation FROM deliveries WHERE id = ?1 AND mailbox_id = ?2",
                 params![params.delivery_id, params.mailbox_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(|e| store_err("ack delivery lookup failed", e))?;
-        let Some(acked_at) = existing_acked else {
+        let Some((acked_at, attempt, del_gen)) = existing_delivery else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
@@ -577,6 +607,20 @@ impl OrchestrationStore {
         };
         if acked_at.is_some() {
             return Ok(false);
+        }
+        if attempt <= 0 {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.deliveryNotLeased",
+            ));
+        }
+        if del_gen as u64 != params.consumer_generation {
+            return Err(OrchestrationError::new(
+                ErrorCode::StaleRevision,
+                false,
+                "orch.error.staleConsumerGeneration",
+            ));
         }
         self.conn
             .execute(

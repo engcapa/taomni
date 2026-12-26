@@ -113,19 +113,21 @@ fn execute_ssh_verified_inner(
                 .and_then(Value::as_i64)
                 .unwrap_or(DEFAULT_SSH_LEASE_TTL_MS)
                 .clamp(5_000, MAX_SSH_LEASE_TTL_MS);
+            let expires_at_ms = now + ttl_ms;
 
-            let (env, authoritative_epoch) = service.commit(|s| {
+            // R5-04: Persist stable `remote_execution_id` (`state='starting'`, `liveness='unverifiable'`)
+            // + `effects` row atomically BEFORE touching live SSH transport, blocking concurrent duplicate starts!
+            let (env, authoritative_epoch, remote_execution_id) = service.commit(|s| {
                 s.prepare_ssh_execution_start(
                     principal,
                     &env_id,
                     &run_id,
                     &task_id,
                     &dispatch_id,
+                    expires_at_ms,
                     now,
                 )
             })?;
-            let remote_execution_id = format!("sshx-{}", uuid::Uuid::new_v4().simple());
-            let expires_at_ms = now + ttl_ms;
 
             match transport.start_execution(
                 &env,
@@ -135,12 +137,18 @@ fn execute_ssh_verified_inner(
                 &dispatch_id,
                 authoritative_epoch,
                 expires_at_ms,
-            )? {
-                SshStartOutcome::HostFingerprintMismatch {
+            ) {
+                Ok(SshStartOutcome::HostFingerprintMismatch {
                     observed_fingerprint,
-                } => {
+                }) => {
                     let _ = service.commit(|s| {
+                        s.mark_ssh_start_not_sent(
+                            &remote_execution_id,
+                            "aborted_host_mismatch",
+                            now,
+                        )?;
                         s.freeze_ssh_environment(&env_id, "host_fingerprint_changed", now)
+                            .map(|_| ())
                     });
                     Err(OrchestrationError::new(
                         ErrorCode::Conflict,
@@ -153,13 +161,21 @@ fn execute_ssh_verified_inner(
                         "frozen": true
                     })))
                 }
-                SshStartOutcome::Started {
+                Ok(SshStartOutcome::Started {
                     observed_fingerprint,
                     remote_command_id,
-                } => {
+                }) => {
                     if observed_fingerprint != env.host_fingerprint {
                         let _ = service.commit(|s| {
+                            s.mark_ssh_start_unknown(
+                                &remote_execution_id,
+                                &run_id,
+                                &task_id,
+                                "host_fingerprint_changed_post_start",
+                                now,
+                            )?;
                             s.freeze_ssh_environment(&env_id, "host_fingerprint_changed", now)
+                                .map(|_| ())
                         });
                         return Err(OrchestrationError::new(
                             ErrorCode::Conflict,
@@ -168,7 +184,7 @@ fn execute_ssh_verified_inner(
                         ));
                     }
                     service.commit(|s| {
-                        let (rec, seq) = s.record_started_ssh_execution(
+                        let (rec, seq) = s.confirm_started_ssh_execution(
                             &remote_execution_id,
                             &remote_command_id,
                             &env_id,
@@ -184,7 +200,7 @@ fn execute_ssh_verified_inner(
                             obj.insert("remoteCommandId".into(), json!(remote_command_id));
                         }
                         s.idempotency_commit(
-                            &principal_key,
+                            principal_key,
                             &req.command,
                             &req.request_id,
                             &remote_execution_id,
@@ -192,6 +208,48 @@ fn execute_ssh_verified_inner(
                         )?;
                         Ok((seq, val, None))
                     })
+                }
+                Err(err) => {
+                    // Errors strictly BEFORE `channel.exec` (unconfigured, connect failed, auth rejected,
+                    // vault locked) confirm the remote process never started.
+                    // Any other failure (lost response, timeout, EOF, malformed JSON, channel.exec failure)
+                    // MUST retain `p3_ssh_executions` as `start_unknown`/`unverifiable` to forbid blind retry!
+                    let confirmed_not_sent = matches!(
+                        err.code,
+                        ErrorCode::ToolUnavailable
+                            | ErrorCode::Unauthorized
+                            | ErrorCode::VaultLocked
+                    );
+                    if confirmed_not_sent {
+                        let _ = service.commit(|s| {
+                            s.mark_ssh_start_not_sent(
+                                &remote_execution_id,
+                                "start_failed_not_sent",
+                                now,
+                            )
+                        });
+                        Err(err)
+                    } else {
+                        let _ = service.commit(|s| {
+                            s.mark_ssh_start_unknown(
+                                &remote_execution_id,
+                                &run_id,
+                                &task_id,
+                                &err.message_key,
+                                now,
+                            )
+                        });
+                        Err(OrchestrationError::new(
+                            ErrorCode::EffectUnknown,
+                            false,
+                            err.message_key,
+                        )
+                        .with_details(json!({
+                            "remoteExecutionId": remote_execution_id,
+                            "liveness": "unverifiable",
+                            "reconcileRequired": true
+                        })))
+                    }
                 }
             }
         }

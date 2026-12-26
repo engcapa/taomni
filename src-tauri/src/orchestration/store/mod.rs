@@ -62,6 +62,9 @@ impl OrchestrationStore {
                 // profile/restore generation so restoring a backup NEVER revives old authorizations.
                 store.reconcile_generation_authorizations(now)?;
                 store.recover_unsettled_effects(now)?;
+                // R5-04: Any SSH execution left `starting` or `running` across restart has unknown
+                // remote liveness and MUST become `unverifiable` before serving!
+                store.recover_orphaned_ssh_executions_on_startup(now)?;
                 // No surviving process identity can be proved by this writer. Keep
                 // its slot reserved and revoke the old authorization before serving.
                 let orphaned = store
