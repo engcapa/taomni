@@ -71,25 +71,34 @@ jobs:
           case "$MODULE_SLUG" in
             taoffice-word|taoffice-excel|taoffice-ppt|taoffice-pdf) dependencies+=(scripts/taoffice-craft src-tauri/crates/taomni-plugin-api/frontend/craft) ;;
           esac
-          git diff --quiet HEAD "${MODULE_SOURCE}^{commit}" -- \
-            package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches scripts/stage-vnc-frontend.py \
-            "src-tauri/plugins/$MODULE_SLUG/renderer" "src-tauri/plugins/$MODULE_SLUG/vite.config.ts" \
-            "${dependencies[@]}" || {
-              echo 'The selected frontend inputs differ from the trusted workflow revision.' >&2
-              exit 1
-            }
-          # Content key for the built frontend bundle. Unchanged inputs reuse
-          # the uploaded renderer instead of rebuilding wasm/Rust toolchains.
+          # Use the same source set for revision checks and cache invalidation.
           paths=(
-            package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches
+            package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches tsconfig.json
+            .cargo/config .cargo/config.toml src-tauri/.cargo/config src-tauri/.cargo/config.toml
+            rust-toolchain rust-toolchain.toml src-tauri/rust-toolchain src-tauri/rust-toolchain.toml
             scripts/stage-vnc-frontend.py
             "src-tauri/plugins/$MODULE_SLUG/renderer"
             "src-tauri/plugins/$MODULE_SLUG/vite.config.ts"
             "src-tauri/plugins/$MODULE_SLUG/package.json"
             "${dependencies[@]}"
           )
-          digest="$( { printf '%s\n' "$MODULE_SLUG"; git ls-files -s -- "${paths[@]}"; } | sha256sum | cut -d' ' -f1 )"
-          echo "key=module-frontend-$MODULE_SLUG-$digest" >> "$GITHUB_OUTPUT"
+          git diff --quiet HEAD "${MODULE_SOURCE}^{commit}" -- "${paths[@]}" || {
+            echo 'The selected frontend inputs differ from the trusted workflow revision.' >&2
+            exit 1
+          }
+          # This workflow pins the toolchain versions and build commands.
+          set -eo pipefail
+          paths+=(.github/workflows/build-vnc-frontend.yml)
+          digest="$(
+            {
+              printf '%s\n' "$MODULE_SLUG"
+              git ls-files -s -- "${paths[@]}"
+              case "$MODULE_SLUG" in
+                taoffice-word|taoffice-excel|taoffice-ppt|taoffice-pdf|taoffice-image) rustc -vV; cargo -V ;;
+              esac
+            } | sha256sum | cut -d' ' -f1
+          )"
+          echo "key=module-frontend-v2-$MODULE_SLUG-$digest" >> "$GITHUB_OUTPUT"
       - name: Restore built module frontend
         id: frontend-cache
         uses: actions/cache/restore@v4
@@ -158,17 +167,16 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec vite build --config "src-tauri/plugins/$MODULE_SLUG/vite.config.ts"
-      - name: Bind frontend bytes to the selected source
+      - name: Check cached bytes or record a fresh build
         env:
-          MODULE_SOURCE: ${{ inputs.source }}
           MODULE_SLUG: ${{ inputs.module }}
-          FRONTEND_TOOLING: ${{ github.workflow_sha }}
+          CACHE_KEY: ${{ steps.inputs.outputs.key }}
+          CACHE_HIT: ${{ steps.frontend-cache.outputs.cache-hit }}
         run: |
-          # A restored cache carries the previous source receipt; regenerate it
-          # for the current source before validation or artifact upload.
-          rm -f "src-tauri/plugins/$MODULE_SLUG/dist/frontend/receipt.json"
-          python scripts/stage-vnc-frontend.py "src-tauri/plugins/$MODULE_SLUG/dist/frontend" \
-            --receipt "$MODULE_SOURCE" "$FRONTEND_TOOLING" "$MODULE_SLUG"
+          operation=--record-cache
+          if [[ "$CACHE_HIT" == "true" ]]; then operation=--verify-cache; fi
+          python scripts/stage-vnc-frontend.py "$operation" \
+            "src-tauri/plugins/$MODULE_SLUG/dist/frontend" "$CACHE_KEY" "$MODULE_SLUG"
       - name: Save built module frontend
         if: steps.frontend-cache.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -176,6 +184,16 @@ jobs:
         with:
           path: src-tauri/plugins/${{ inputs.module }}/dist/frontend
           key: ${{ steps.inputs.outputs.key }}
+      - name: Bind frontend bytes to the selected source
+        env:
+          MODULE_SOURCE: ${{ inputs.source }}
+          MODULE_SLUG: ${{ inputs.module }}
+          FRONTEND_TOOLING: ${{ github.workflow_sha }}
+        run: |
+          # Never ship the cache receipt as a source/signing receipt.
+          rm -f "src-tauri/plugins/$MODULE_SLUG/dist/frontend/receipt.json"
+          python scripts/stage-vnc-frontend.py "src-tauri/plugins/$MODULE_SLUG/dist/frontend" \
+            --receipt "$MODULE_SOURCE" "$FRONTEND_TOOLING" "$MODULE_SLUG"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact }}
