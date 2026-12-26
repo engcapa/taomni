@@ -58,9 +58,6 @@ jobs:
           QA_INPUT_RUN: ${{ inputs.functional_run }}
         run: |
           functional_run="$QA_INPUT_RUN"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            functional_run="${GITHUB_REF_NAME##*/}"
-          fi
           python -m workspace_perf.diagnose prepare --functional-run "$functional_run" --out qa-ui-auto-report/workspace-idle-diagnostic
       - name: Original rendering interleaved with reversible CSS interventions
         run: >-

@@ -1,181 +1,158 @@
-#!/usr/bin/env python3
-"""Wait for an artifact produced by another job in the current workflow run.
-
-Signed module packages are produced by optional reusable workflows that may be
-skipped, cancelled or slower than the native shards that consume them.  Each
-shard therefore waits only for the artifacts named by its own capabilities and
-fails immediately when the producing job fails, instead of gating every
-platform on a single caller-level `needs` list.
-"""
+"""Download exactly one native shard's signed inputs, sharing listings and ETags."""
 from __future__ import annotations
 
-import argparse
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
 import sys
 import time
+from typing import NamedTuple
+import zipfile
 
-MODULE_SUFFIXES = {
-    "": "signed-modular-packages",
-    "-mfa": "signed-mfa-{os}",
-    "-vnc": "signed-vnc-{os}",
-    "-rdp": "signed-rdp-{os}",
-    "-rdp-server": "signed-rdp-server-{os}",
-    "-mail": "signed-mail",
-    "-screenshot": "signed-screenshot",
-    "-vnc-server": "signed-vnc-server",
-    "-servers": "signed-servers",
-    "-voice": "signed-voice",
-    "-sockscap": "signed-sockscap",
-    "-taoffice-video": "signed-taoffice-video",
-    "-taoffice-pdf": "signed-taoffice-pdf",
-    "-taoffice-excel": "signed-taoffice-excel",
-    "-taoffice-word": "signed-taoffice-word",
-    "-taoffice-project": "signed-taoffice-project",
-    "-taoffice-ppt": "signed-taoffice-ppt",
-    "-taoffice-visio": "signed-taoffice-visio",
-    "-calculator": "signed-calculator",
-    "-taoffice-image": "signed-taoffice-image",
+from ci_live_shards import GitHubArtifacts
+
+
+PLATFORMS = {"linux-x86_64": "linux", "windows-x86_64": "windows",
+             "darwin-aarch64": "macos", "darwin-x86_64": "macos"}
+# capability -> (artifact/directory suffix, module slug, reusable workflow caller)
+MODULES = {
+    "signed-module": ("module", "hello-plugin", "signed-modular-packages"),
+    "signed-mfa": ("mfa", "mfa", "signed-mfa-{os}"),
+    "signed-vnc": ("vnc", "vnc-client", "signed-vnc-{os}"),
+    "signed-rdp": ("rdp", "rdp-client", "signed-rdp-{os}"),
+    "signed-local-rdp": ("rdp-server", "rdp-server", "signed-rdp-server-{os}"),
+    "signed-local-vnc": ("vnc-server", "vnc-server", "signed-vnc-server"),
+    "signed-local-servers": ("servers", "servers", "signed-servers"),
+    "signed-local-voice": ("voice", "ai-voice-local", "signed-voice"),
+    **{f"signed-{slug}": (slug, slug, f"signed-{slug}") for slug in (
+        "mail", "screenshot", "sockscap", "calculator", "taoffice-video", "taoffice-pdf",
+        "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-ppt", "taoffice-visio",
+        "taoffice-image",
+    )},
 }
-PLATFORM_OS = {"linux-x86_64": "linux", "windows-x86_64": "windows",
-               "darwin-aarch64": "macos", "darwin-x86_64": "macos"}
+FAILED = {"failure", "cancelled", "timed_out", "startup_failure", "action_required", "stale"}
 
 
-def producing_job_prefix(artifact_name: str) -> str | None:
-    """Return the job-name prefix that creates the named artifact, if known."""
-    for platform, os_name in PLATFORM_OS.items():
-        prefix = f"qa-modular-package-{platform}-"
-        if artifact_name.startswith(prefix):
-            remainder = artifact_name[len(prefix):]
-            key, _, suffix = remainder.partition("-")
-            if not key:
-                return None
-            if key and suffix and f"-{suffix}" in MODULE_SUFFIXES:
-                template = MODULE_SUFFIXES[f"-{suffix}"]
-            else:
-                template = MODULE_SUFFIXES[""]
-            return template.format(os=os_name) + " / "
-    if artifact_name.startswith("runtime-native-build-"):
-        platform = artifact_name.split("-")[3]
-        if platform in {"linux", "windows", "macos"}:
-            return f"build-{platform} / "
+class Package(NamedTuple):
+    name: str
+    path: Path
+    caller: str
+    signer: str
+
+
+def packages(platform: str, key: str, capabilities: list[str]) -> list[Package]:
+    os_name = PLATFORMS[platform]
+    if not key or not isinstance(capabilities, list):
+        raise ValueError("Missing invocation key or invalid shard capabilities")
+    result = []
+    for cap, (suffix, slug, template) in MODULES.items():
+        if cap not in capabilities:
+            continue
+        caller = template.format(os=os_name)
+        name = f"qa-modular-package-{platform}-{key}"
+        if cap != "signed-module":
+            name += "-" + suffix
+        result.append(Package(name, Path(f"qa-ui-auto-report/official-{suffix}-input"),
+                              caller, f"{caller} / Sign official {slug} ({platform})"))
+    return result
+
+
+def producer_result(package: Package, jobs: list[dict]) -> str | None:
+    """Only the target signer or a failed shared prerequisite can block this package."""
+    prefix = package.caller + " / "
+    for job in jobs:
+        name = job["name"]
+        if job["status"] != "completed":
+            continue
+        conclusion = job["conclusion"]
+        if name == package.signer:
+            return conclusion
+        if name == package.caller and conclusion in FAILED | {"skipped"}:
+            return conclusion
+        # sign.needs includes the entire unsigned build matrix and shared frontends.
+        # Optional frontend jobs can be skipped. Sign matrix siblings are independent.
+        if name.startswith(prefix) and not name.startswith(prefix + "Sign official "):
+            if conclusion in FAILED:
+                return conclusion
     return None
 
 
-def classify(artifact_name: str, artifacts: list[tuple[str, bool]], jobs: list[tuple[str, str, str]]) -> str:
-    """Return 'ready', 'wait', or a failure reason from one API snapshot."""
-    for name, expired in artifacts:
-        if name == artifact_name and not expired:
-            return "ready"
-    producer = producing_job_prefix(artifact_name)
-    failed_conclusions = {"failure", "cancelled", "timed_out", "startup_failure", "action_required"}
-    if producer:
-        matching = [job for job in jobs if job[0].startswith(producer)]
-        for _, status, conclusion in matching:
-            if status == "completed" and conclusion in failed_conclusions:
-                return f"producer job {producer!r} ended with {conclusion} before producing {artifact_name}"
-        if matching and all(status == "completed" for _, status, _ in matching):
-            return f"producer job {producer!r} completed without producing {artifact_name}"
-    elif jobs and all(status == "completed" for _, status, _ in jobs):
-        return f"workflow run completed without producing {artifact_name}"
-    return "wait"
+class ShardArtifacts(GitHubArtifacts):
+    def __init__(self, repository: str, run_id: str, timeout: int):
+        super().__init__(repository, run_id)
+        self.deadline = time.monotonic() + timeout
+
+    def request_timeout(self, seconds: int) -> float:
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Signed artifact deadline exceeded")
+        return min(seconds, remaining)
+
+    def pause(self, seconds: int) -> None:
+        time.sleep(self.request_timeout(seconds))
+
+    def retry(self, operation, attempts=3):
+        for attempt in range(attempts):
+            try:
+                return operation()
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, zipfile.BadZipFile) as exc:
+                if attempt + 1 == attempts:
+                    raise
+                delay = 5 * 2 ** attempt
+                if isinstance(exc, subprocess.CalledProcessError):
+                    headers = (exc.stdout or b"").split(b"\r\n\r\n", 1)[0][:8192]
+                    retry = re.search(rb"(?im)^retry-after:\s*(\d+)", headers)
+                    reset = re.search(rb"(?im)^x-ratelimit-reset:\s*(\d+)", headers)
+                    if retry:
+                        delay = max(delay, int(retry[1]))
+                    elif reset and re.search(rb"(?im)^x-ratelimit-remaining:\s*0\b", headers):
+                        delay = max(delay, int(reset[1]) - int(time.time()) + 1)
+                    elif re.search(rb"^HTTP/\S+ (403|429)\b", headers):
+                        delay = 60 * 2 ** attempt
+                print(f"Retrying GitHub read in {delay}s after {exc}", flush=True)
+                self.pause(delay)
 
 
-class GitHubReader:
-    """Read run artifacts/jobs with ETag caching; 304 responses do not bill rate limits."""
+def wait_and_download(client: ShardArtifacts, required: list[Package], poll=30, grace=90):
+    pending = {item.name: item for item in required}
+    completed = {}
+    while pending:
+        artifacts = client.retry(lambda: client.listing("artifacts"))
+        available = {item["name"]: item for item in artifacts if not item["expired"]}
+        for name in list(pending):
+            if name in available:
+                package = pending.pop(name)
+                client.retry(lambda: client.download(available[name], package.path), attempts=2)
+                print(f"Downloaded {name} into {package.path}", flush=True)
+        if not pending:
+            return
 
-    def __init__(self, repo: str, run_id: str, env: dict[str, str]):
-        self.repo = repo
-        self.run_id = run_id
-        self.env = env
-        self.etags: dict[str, str] = {}
-        self._last_values: dict[str, dict] = {}
-
-    def _get(self, resource: str) -> dict:
-        command = ["gh", "api", "--include", resource]
-        etag = self.etags.get(resource)
-        if etag:
-            command.extend(["--header", f"If-None-Match: {etag}"])
-        result = subprocess.run(command, env=self.env, capture_output=True, check=True)
-        header, _, body = result.stdout.partition(b"\r\n\r\n")
-        if not body:
-            header, _, body = result.stdout.partition(b"\n\n")
-        status = header.splitlines()[0].split() if header else [b""]
-        if etag and len(status) > 1 and status[1] == b"304":
-            return json.loads(json.dumps({"__cached__": True}))
-        value = json.loads(body.decode("utf-8-sig"))
-        for line in header.splitlines():
-            name, _, value_text = line.partition(b":")
-            if name.lower() == b"etag":
-                self.etags[resource] = value_text.strip().decode("ascii")
-                break
-        return value
-
-    def _paginated(self, resource: str, key: str) -> list[dict]:
-        items: list[dict] = []
-        page = 1
-        while True:
-            path = f"repos/{self.repo}/actions/runs/{self.run_id}/{resource}?per_page=100&page={page}"
-            value = self._get(path)
-            if value == {"__cached__": True}:
-                value = self._last_values.get(path, {})
-            else:
-                self._last_values[path] = value
-            batch = value.get(key, [])
-            items.extend(batch)
-            if len(batch) < 100:
-                return items
-            page += 1
-
-    def state(self) -> tuple[list[tuple[str, bool]], list[tuple[str, str, str]]]:
-        artifacts = [(str(item.get("name", "")), bool(item.get("expired")))
-                     for item in self._paginated("artifacts", "artifacts")]
-        jobs = [(str(item.get("name", "")), str(item.get("status", "")), str(item.get("conclusion") or ""))
-                for item in self._paginated("jobs", "jobs")]
-        return artifacts, jobs
+        jobs = client.retry(lambda: client.listing("jobs"))
+        for name, package in pending.items():
+            result = producer_result(package, jobs)
+            if result == "success":
+                # The upload can finish after the artifact snapshot but before the jobs query.
+                if time.monotonic() - completed.setdefault(name, time.monotonic()) >= grace:
+                    raise RuntimeError(f"{package.signer} succeeded but {name} is still absent")
+            elif result:
+                raise RuntimeError(f"Producer for {name} ended with {result} ({package.caller})")
+        print("Waiting for " + ", ".join(pending), flush=True)
+        client.pause(poll)
 
 
-def wait_and_download(name: str, path: str, *, timeout: float, poll: float,
-                      env: dict[str, str] | None = None) -> int:
-    env = dict(os.environ if env is None else env)
-    repo = env["GITHUB_REPOSITORY"]
-    run_id = env["GITHUB_RUN_ID"]
-    reader = GitHubReader(repo, run_id, env)
-    deadline = time.monotonic() + timeout
-    while True:
-        artifacts, jobs = reader.state()
-        state = classify(name, artifacts, jobs)
-        if state == "ready":
-            os.makedirs(path, exist_ok=True)
-            subprocess.run(["gh", "run", "download", run_id, "--repo", repo,
-                            "--name", name, "--dir", path], env=env, check=True)
-            print(f"Downloaded {name} into {path}", flush=True)
-            return 0
-        if state != "wait":
-            print(f"qa-wait-artifact: {state}", file=sys.stderr, flush=True)
-            return 1
-        if time.monotonic() >= deadline:
-            print(f"qa-wait-artifact: timed out after {int(timeout)}s waiting for {name}",
-                  file=sys.stderr, flush=True)
-            return 1
-        time.sleep(poll)
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--name", default=os.environ.get("QA_ARTIFACT_NAME", ""))
-    parser.add_argument("--path", default=os.environ.get("QA_ARTIFACT_PATH", ""))
-    parser.add_argument("--timeout-seconds", type=float,
-                        default=float(os.environ.get("QA_ARTIFACT_TIMEOUT", "3600")))
-    parser.add_argument("--poll-seconds", type=float,
-                        default=float(os.environ.get("QA_ARTIFACT_POLL", "30")))
-    args = parser.parse_args(argv)
-    if not args.name or not args.path:
-        parser.error("--name and --path are required")
-    return wait_and_download(args.name, args.path, timeout=args.timeout_seconds,
-                             poll=args.poll_seconds)
+def main():
+    required = packages(os.environ["QA_MODULE_PLATFORM"], os.environ["QA_ARTIFACT_KEY"],
+                        json.loads(os.environ["QA_CAPABILITIES"]))
+    client = ShardArtifacts(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"],
+                            int(os.environ["QA_ARTIFACT_TIMEOUT"]))
+    try:
+        wait_and_download(client, required)
+    except subprocess.CalledProcessError as exc:
+        print((exc.stderr or b"").decode(errors="replace"), file=sys.stderr)
+        raise
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

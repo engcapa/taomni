@@ -68,7 +68,7 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(refactor_step['if'], 'matrix.shard == 1')
         self.assertIn('pnpm exec tsc -b', refactor_step['run'])
         self.assertIn('pnpm check:refactor', refactor_step['run'])
-        self.assertEqual(platforms['jobs']['execute-macos-native']['with']['max_parallel'], 4)
+        self.assertEqual(platforms['jobs']['execute-macos-native']['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && needs.plan.outputs.has_macos_browser == 'true' && 2 || 4 }}")
         vitest_step = next(s for s in steps if s.get('name') == 'Frontend Vitest unit regressions')
         self.assertIn('pnpm exec vitest run --shard=${{ matrix.shard }}/4', vitest_step['run'])
         # No path filters: the final candidate must retain the complete frontend
@@ -140,14 +140,14 @@ class BuildPipelineTests(unittest.TestCase):
             self.assertIn(f'execute-{platform}-native', jobs['summarize']['needs'])
             self.assertIn(f'build-{platform}', jobs['summarize']['needs'])
         entry = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-entry.yml').read_text())
-        signed_downloads = [step for step in entry['jobs']['entry']['steps']
-                            if ('production-signed' in str(step.get('name', '')))]
-        other_signed = [step for step in entry['jobs']['entry']['steps']
-                        if str(step.get('name', '')).startswith("Download this invocation's signed")]
-        signed_downloads.extend(other_signed)
-        self.assertEqual(len(signed_downloads), 20)
-        for step in signed_downloads:
-            self.assertEqual(step.get('uses'), './.github/actions/qa-wait-artifact', step.get('name'))
+        waits = [step for step in entry['jobs']['entry']['steps']
+                 if step.get('uses') == './.github/actions/qa-wait-artifact']
+        self.assertEqual(len(waits), 1)
+        self.assertIn("matrix.mode == 'native'", waits[0]['if'])
+        self.assertEqual(waits[0]['with'], {
+            'platform': '${{ steps.module_platform.outputs.platform }}', 'artifact-key': '${{ inputs.artifact_key }}',
+            'capabilities': '${{ toJSON(matrix.capabilities) }}',
+        })
         self.assertEqual(jobs['native-contracts']['needs'], 'plan')
         self.assertIn('native-contracts', jobs['summarize']['needs'])
         self.assertIn('tool-contracts', jobs['summarize']['needs'])
@@ -326,7 +326,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         browser = jobs['execute-browser']['with']
         self.assertEqual(browser['matrix'], '${{ needs.plan.outputs.browser_matrix }}')
         macos = jobs['execute-macos-browser']
-        self.assertEqual(macos['with']['max_parallel'], 3)
+        self.assertEqual(macos['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 2 || 3 }}")
         self.assertEqual(macos['with']['matrix'], '${{ needs.plan.outputs.macos_browser_matrix }}')
         self.assertIn("needs.plan.outputs.has_macos_browser == 'true'", macos['if'])
         self.assertIn('taoffice-visio-browser-frontend', macos['needs'])

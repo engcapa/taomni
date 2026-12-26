@@ -228,11 +228,17 @@ package set once after apt exit 100 (for example, a removed package version
 referenced by a stale mirror index). A failed refresh or second installation
 failure still blocks execution; tests are not skipped.
 
-`shards=auto` schedules up to four runners per platform/mode/Linux desktop
-profile. Dependencies remain together in their original order. Full suites use
-recorded case times from `durations.json` (main run 38133668943) to balance work;
-unknown cases receive conservative default weights. Update these estimates from
-actual summaries after suite changes; they are scheduling hints, never evidence.
+`shards=auto` keeps dependencies together in their original order. Parallel
+browser shards target 900 seconds per worker. Linux, Windows and macOS allow
+3/3/2 parallel shards for selected runs and 4/5/3 for other scopes, plus one
+serial shard for shared fixtures and dependency chains regardless of its cost.
+Native groups target 180 seconds for selected runs and 900 seconds otherwise,
+capped at four shards per group (two for selected macOS).
+Missing costs use the selected group's median with a floor of 15 seconds for
+browser and 30 for native. Refresh scheduling hints with
+`python .agents/skills/qa-ui-auto/scripts/refresh_qa_durations.py --reports DIR`
+using collected shard folders or original ZIP names to preserve group IDs.
+Only passed, non-dry-run samples update the baseline. Weights are never evidence.
 
 Native cases stay serial inside each runner. Independent `selected` native
 cases also fan out, up to four runners; a single case or dependency chain stays
@@ -256,8 +262,11 @@ verified independently. Imports preserve original identity and executable modes
 and never compile the app. Local build-cache verification remains unchanged.
 
 Each platform releases its consumers as soon as its own producer completes.
-macOS browser shards use their own matrix (`max-parallel: 3`) so native shards
-win the scarce account-wide macOS slots; scheduled runs also wait up to 20
+Each native shard checks its own signed packages in one batch with a shared
+three-hour deadline. With signed macOS inputs and browser work, both macOS
+matrices cap concurrency at two to leave one of five slots for producers in
+this run. Otherwise the native matrix allows four and browser allows three.
+Other workflows share the same account capacity. Scheduled runs wait up to 20
 minutes for earlier same-workflow runs before planning (fail-open).
 Native matrices list longer estimated shards first. Rust RDP/dual-display
 contracts run once in a separate Ubuntu 22.04 job; the root Rust test binary
@@ -269,9 +278,10 @@ When a dispatch branch has no retained artifact, build and contract producers
 also read the matching Cargo dependency archive published by the trusted
 default branch (completed `schedule`, `workflow_dispatch` or `push` runs only).
 A reusable archive saves a cold dependency compile even on a brand-new branch;
-the artifact key still covers manifests, toolchain, runner image and compile
-environment, and each restore is checksum-validated. Archives are retained for
-three days so the next nightly and the following workday can reuse them.
+the v2 key covers external lockfile packages, Cargo configuration, toolchain,
+runner label, profile and compile environment. Workspace versions and runner
+image revisions do not invalidate this dependency archive. Restores check the
+archive checksum and Cargo checks unit fingerprints. Retention is seven days.
 
 The vendored Cargo dependency cache experiment is enabled by default: the
 archive key adds a digest of `src-tauri/vendor`, vendored path dependencies are
@@ -284,7 +294,7 @@ switch republishes a new-key archive; later runs reuse it. Pass
 When the runtime misses, Cargo can still restore matching compiled dependencies.
 Linux contracts read the producer's Rust cache. The Windows helper contracts
 have their own cache. Direct manual runs against the selected branch's head
-retain the verified runtime for three days and Cargo dependencies for one day
+retain the verified runtime for three days and Cargo dependencies for seven days
 as workflow artifacts. Restore uses the same repository, branch and workflow.
 A dispatch can also restore compatible Actions caches from its workflow ref or
 the default branch. Each platform provisions a fresh build after a miss.

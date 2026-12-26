@@ -285,6 +285,8 @@ jobs:
       - name: Language startup process and observation contracts
         if: inputs.scope != 'selected'
         run: python -m unittest test_language_startup_observer test_sdk_startup_probe test_workspace_slow_sdk test_sdk_editor_input test_sdk_action_trace test_file_open_probe test_workspace_stage_trace test_project_tree_reveal test_browser_tracing test_workspace_tab_reveal test_native_contenteditable test_native_paced_input test_rdp_deferred_clipboard
+      - name: Signed input, duration and build cache contracts
+        run: python -m unittest test_qa_wait_artifact test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
       - name: Linux package setup contracts
         run: python -m unittest test_ci_linux_setup test_ci_setup_protoc test_ci_cargo_artifact
       - uses: actions/setup-node@v4
@@ -884,7 +886,7 @@ jobs:
       && (!contains(needs.plan.outputs.macos_browser_matrix, 'taoffice-excel') || needs.taoffice-excel-browser-frontend.result == 'success') }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      max_parallel: 3
+      max_parallel: ${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 2 || 3 }}
       matrix: ${{ needs.plan.outputs.macos_browser_matrix }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
@@ -956,8 +958,8 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-macos.result == 'success' && needs.plan.outputs.has_macos_native == 'true' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      # Run all 4 planned shards in one wave within GitHub's hosted macOS limit.
-      max_parallel: 4
+      # Keep one of five slots available to package builders while consumers wait.
+      max_parallel: ${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && needs.plan.outputs.has_macos_browser == 'true' && 2 || 4 }}
       matrix: ${{ needs.plan.outputs.macos_native_matrix }}
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}

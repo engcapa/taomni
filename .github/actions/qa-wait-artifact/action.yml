@@ -1,27 +1,27 @@
-name: Wait for a QA artifact in this workflow run
-description: Poll this run's artifacts, fail fast when the producing job fails, then download once.
+name: Wait for the signed QA modules of one shard
+description: Share API snapshots across all required artifacts in the current workflow run.
 inputs:
-  name:
-    description: Exact artifact name to wait for.
+  platform:
+    description: Signed package target including architecture.
     required: true
-  path:
-    description: Destination directory for the downloaded artifact.
+  artifact-key:
+    description: Unique invocation key from the plan.
+    required: true
+  capabilities:
+    description: JSON array of the current shard's capabilities.
     required: true
   timeout-seconds:
-    description: Maximum time to wait for the artifact.
-    default: '3600'
-  poll-seconds:
-    description: Delay between artifact listings.
-    default: '30'
+    description: Shared deadline including the 120 minute cold build, signing and queue time.
+    default: '10800'
 runs:
   using: composite
   steps:
-    - name: Wait for artifact and download
+    - name: Wait for required artifacts and download
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        QA_ARTIFACT_NAME: ${{ inputs.name }}
-        QA_ARTIFACT_PATH: ${{ inputs.path }}
+        QA_ARTIFACT_KEY: ${{ inputs.artifact-key }}
+        QA_MODULE_PLATFORM: ${{ inputs.platform }}
+        QA_CAPABILITIES: ${{ inputs.capabilities }}
         QA_ARTIFACT_TIMEOUT: ${{ inputs.timeout-seconds }}
-        QA_ARTIFACT_POLL: ${{ inputs.poll-seconds }}
-      run: python "${{ github.action_path }}/wait_artifact.py"
+      run: python "$GITHUB_ACTION_PATH/wait_artifact.py"

@@ -1,43 +1,112 @@
 import importlib.util
+import json
 from pathlib import Path
+import subprocess
 import unittest
+from unittest.mock import Mock, patch
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[4]
 SPEC = importlib.util.spec_from_file_location(
     "qa_wait_artifact", ROOT / ".github/actions/qa-wait-artifact/wait_artifact.py")
-assert SPEC is not None and SPEC.loader is not None
-wait_artifact = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(wait_artifact)
+wait = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(wait)
+MAIL, = wait.packages("linux-x86_64", "key", ["signed-mail"])
+READY = {"name": MAIL.name, "id": 42, "expired": False}
+
+
+def job(name, conclusion=None):
+    return {"name": name, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion}
+
+
+def reply(code, data=None, tag="tag"):
+    head = f'HTTP/2.0 {code} Test\nETag: "{tag}"\r\n\r\n'.encode()
+    return subprocess.CompletedProcess([], int(code != 200), head + (json.dumps(data).encode() if data else b""), b"")
 
 
 class WaitArtifactTests(unittest.TestCase):
-    def test_derives_signed_module_and_runtime_producers_from_artifact_names(self):
-        cases = {
-            "qa-modular-package-linux-x86_64-abc123-mail": "signed-mail / ",
-            "qa-modular-package-darwin-aarch64-abc123-taoffice-pdf": "signed-taoffice-pdf / ",
-            "qa-modular-package-windows-x86_64-123-mfa": "signed-mfa-windows / ",
-            "qa-modular-package-linux-x86_64-abc123-rdp-server": "signed-rdp-server-linux / ",
-            "qa-modular-package-linux-x86_64-abc123": "signed-modular-packages / ",
-            "runtime-native-build-windows-x64-release-abc123": "build-windows / ",
-            "selection-abc123": None,
-        }
-        for name, expected in cases.items():
-            with self.subTest(name=name):
-                self.assertEqual(wait_artifact.producing_job_prefix(name), expected)
+    def test_all_capabilities_match_callers_targets_and_input_directories(self):
+        workflows = ROOT / ".github/workflows"
+        jobs = yaml.safe_load((workflows / "qa-ui-auto-platforms.yml").read_text())["jobs"]
+        entry = (workflows / "qa-ui-auto-entry.yml").read_text()
+        self.assertEqual(len(wait.MODULES), 20)
+        self.assertEqual(set(wait.PLATFORMS), {"linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"})
+        for platform in wait.PLATFORMS:
+            items = wait.packages(platform, "abc", list(wait.MODULES))
+            self.assertEqual(len({item.name for item in items}), 20)
+            for cap, item in zip(wait.MODULES, items):
+                caller = jobs[item.caller]
+                self.assertIn(f"'{cap}'", caller["if"])
+                self.assertIn(item.caller, jobs["summarize"]["needs"])
+                slug = caller["with"].get("module", "hello-plugin")
+                self.assertEqual(item.signer, f"{item.caller} / Sign official {slug} ({platform})")
+                suffix = item.name.removeprefix(f"qa-modular-package-{platform}-abc")
+                if cap == "signed-module":
+                    self.assertEqual(suffix, "")
+                else:
+                    self.assertTrue(suffix.startswith("-"))
+                    self.assertIn("{0}" + suffix + "'", caller["with"]["artifact_key"])
+                self.assertIn(item.path.as_posix(), entry)
+                self.assertEqual(wait.packages(platform, "abc", [cap]), [item])
+        self.assertFalse(wait.packages("linux-x86_64", "abc", ["signed-roster", "rdp"]))
 
-    def test_classifies_ready_wait_and_fast_fail_states(self):
-        name = "qa-modular-package-linux-x86_64-key-mail"
-        self.assertEqual(wait_artifact.classify(name, [(name, False)], []), "ready")
-        self.assertEqual(wait_artifact.classify(name, [], [("signed-mail / Build", "in_progress", "")]), "wait")
-        failed = wait_artifact.classify(
-            name, [], [("signed-mail / Build unsigned mail (linux-x86_64)", "completed", "cancelled")])
-        self.assertIn("cancelled", failed)
-        missing = wait_artifact.classify(
-            name, [], [("signed-mail / Build unsigned mail (linux-x86_64)", "completed", "success")])
-        self.assertIn("without producing", missing)
-        # An unrelated failed module must not fail a shard waiting on another one.
-        unrelated = [("signed-screenshot / Build unsigned screenshot (darwin-aarch64)", "completed", "cancelled")]
-        self.assertEqual(wait_artifact.classify(name, [], unrelated), "wait")
+    def test_only_target_signer_and_shared_failures_are_terminal(self):
+        jobs = [job("signed-mail / source", "success"),
+                job("signed-mail / Build unsigned mail (linux-x86_64)", "success"),
+                job("signed-mail / roster-mfa-frontend", "skipped"),
+                job("signed-mail / Sign official mail (darwin-aarch64)", "failure"),
+                job("signed-screenshot / source", "cancelled")]
+        self.assertIsNone(wait.producer_result(MAIL, jobs))
+        self.assertIsNone(wait.producer_result(MAIL, jobs + [job(MAIL.signer)]))
+        for state in ["failure", "cancelled", "timed_out", "skipped", "success"]:
+            self.assertEqual(wait.producer_result(MAIL, jobs + [job(MAIL.signer, state)]), state)
+        self.assertEqual(wait.producer_result(MAIL, [job("signed-mail", "skipped")]), "skipped")
+        self.assertEqual(wait.producer_result(MAIL, [job("signed-mail / source", "failure")]), "failure")
+        self.assertEqual(wait.producer_result(MAIL, [job("signed-mail / desktop-frontend / frontend", "timed_out")]),
+                         "timed_out")
+
+    def test_gh_nonzero_304_is_cached_per_page_and_retry_does_not_lose_pages(self):
+        page = {"artifacts": [{"id": i} for i in range(100)]}
+        responses = [reply(200, page), reply(200, {"artifacts": []}, "second"),
+                     reply(304), reply(502), reply(304), reply(200, {"artifacts": [READY]})]
+        client = wait.ShardArtifacts("owner/repo", "1", 60)
+        with patch("subprocess.run", side_effect=responses) as run, patch.object(client, "pause") as pause:
+            self.assertEqual(len(client.listing("artifacts")), 100)
+            seen = client.retry(lambda: client.listing("artifacts"))
+            self.assertEqual(seen, page["artifacts"] + [READY])
+            self.assertIn('If-None-Match: "second"', run.call_args.args[0])
+            pause.assert_called_once_with(5)
+            self.assertLessEqual(run.call_args.kwargs["timeout"], 60)
+
+    def test_batch_ignores_expired_downloads_and_rechecks_after_sign_success(self):
+        client = wait.ShardArtifacts("owner/repo", "1", 60)
+        other, = wait.packages("linux-x86_64", "key", ["signed-local-voice"])
+        voice = dict(READY, name=other.name, id=43)
+        client.listing = Mock(side_effect=[[dict(READY, expired=True), voice], [job(MAIL.signer, "success")], [READY]])
+        client.download = Mock(side_effect=[subprocess.TimeoutExpired("gh", 1), None, None])
+        client.pause = Mock()
+        wait.wait_and_download(client, [MAIL, other])
+        self.assertEqual([c.args for c in client.download.call_args_list],
+                         [(voice, other.path), (voice, other.path), (READY, MAIL.path)])
+        self.assertEqual([c.args[0] for c in client.listing.call_args_list], ["artifacts", "jobs", "artifacts"])
+
+    def test_deadline_missing_and_skipped_are_failures(self):
+        client = wait.ShardArtifacts("owner/repo", "1", 0)
+        with self.assertRaises(TimeoutError):
+            wait.wait_and_download(client, [MAIL])
+        for terminal, error in [(job(MAIL.signer, "success"), "absent"), (job("signed-mail", "skipped"), "skipped")]:
+            client.listing = Mock(side_effect=[[], [terminal]])
+            with self.assertRaisesRegex(RuntimeError, error):
+                wait.wait_and_download(client, [MAIL], grace=0)
+
+    def test_rate_limit_is_bounded(self):
+        client = wait.ShardArtifacts("owner/repo", "1", 60)
+        exc = subprocess.CalledProcessError(1, "gh", output=b"HTTP/2.0 429\nRetry-After: 20\r\n\r\n")
+        client.pause = Mock()
+        with self.assertRaises(subprocess.CalledProcessError):
+            client.retry(Mock(side_effect=exc))
+        self.assertEqual([c.args for c in client.pause.call_args_list], [(20,), (20,)])
 
 
 if __name__ == "__main__":
