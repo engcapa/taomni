@@ -164,6 +164,9 @@ jobs:
           MODULE_SLUG: ${{ inputs.module }}
           FRONTEND_TOOLING: ${{ github.workflow_sha }}
         run: |
+          # A restored cache carries the previous source receipt; regenerate it
+          # for the current source before validation or artifact upload.
+          rm -f "src-tauri/plugins/$MODULE_SLUG/dist/frontend/receipt.json"
           python scripts/stage-vnc-frontend.py "src-tauri/plugins/$MODULE_SLUG/dist/frontend" \
             --receipt "$MODULE_SOURCE" "$FRONTEND_TOOLING" "$MODULE_SLUG"
       - name: Save built module frontend

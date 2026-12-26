@@ -412,6 +412,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         self.assertIn("steps.frontend-cache.outputs.cache-hit != 'true'", build['if'])
         bind = next(step for step in steps if step.get('name') == 'Bind frontend bytes to the selected source')
         self.assertNotIn('frontend-cache', str(bind.get('if', '')))
+        self.assertIn('rm -f "src-tauri/plugins/$MODULE_SLUG/dist/frontend/receipt.json"', bind['run'])
         save = next(step for step in steps if step.get('name') == 'Save built module frontend')
         self.assertEqual(save['uses'], 'actions/cache/save@v4')
         runtime = yaml.safe_load((ROOT / '.github/actions/qa-runtime/action.yml').read_text())['runs']['steps']
