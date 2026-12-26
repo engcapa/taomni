@@ -84,6 +84,8 @@ pub(crate) struct TaskRecord {
     /// engine captures expose where the response came from. Never exposed to
     /// the renderer; persisted only inside the encrypted journal.
     pub expected_final_url: Option<String>,
+    /// Core-issued anonymous GETs cannot follow a redirect on any attempt.
+    pub anonymous_probe: bool,
     /// Native request method as observed (`GET`, `POST`, `UNKNOWN`, ...). Never
     /// used to replay a request; stored for audit only.
     pub origin_method: Option<String>,
@@ -141,6 +143,8 @@ pub(crate) struct PreparedOffer {
     /// Canonical final URL identity from the native response (`None` for
     /// legacy callers that only supplied request metadata).
     pub expected_final_url: Option<String>,
+    /// Core-issued anonymous GETs cannot follow a redirect on any attempt.
+    pub anonymous_probe: bool,
     /// Original response MIME/Content-Type essence; a managed replay must
     /// match it (a login/error HTML page is rejected before any write).
     pub expected_mime: Option<String>,

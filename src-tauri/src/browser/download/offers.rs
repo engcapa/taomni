@@ -119,6 +119,15 @@ impl DownloadManager {
         request: DownloadRequest,
         owner_window: &str,
     ) -> Result<Option<DownloadOffer>, BrowserError> {
+        self.create_offer_with_policy(request, owner_window, false)
+    }
+
+    pub(super) fn create_offer_with_policy(
+        &self,
+        request: DownloadRequest,
+        owner_window: &str,
+        anonymous_probe: bool,
+    ) -> Result<Option<DownloadOffer>, BrowserError> {
         prune_expired(&self.inner);
         if self.inner.shutdown.load(Ordering::Acquire) {
             return Err(shutting_down());
@@ -278,6 +287,7 @@ impl DownloadManager {
                 transport,
                 url,
                 expected_final_url,
+                anonymous_probe,
                 expected_mime: mime,
                 origin_method: Some(method),
                 digest_sha256,
@@ -562,6 +572,7 @@ impl DownloadManager {
             tab_id: offer.offer.tab_id.clone(),
             display_host: offer.prepared.display_host.clone(),
             url: offer.prepared.url.clone(),
+            anonymous_probe: offer.prepared.anonymous_probe,
             expected_final_url: offer.prepared.expected_final_url.clone(),
             origin_method: offer.prepared.origin_method.clone(),
             engine_transfer_id: offer.prepared.engine_transfer_id.clone(),
@@ -576,7 +587,16 @@ impl DownloadManager {
             content_type: offer.prepared.expected_mime.clone(),
             content_encoding: None,
             expected_sha256: expected_digest.clone(),
-            digest_source: expected_digest.as_ref().map(|_| "request".to_owned()),
+            // An anonymous Core probe reports the representation's HTTP digest.
+            // Validate it on the first GET, then apply the normal response
+            // validator rules to a full restart. Caller-pinned hashes never move.
+            digest_source: expected_digest.as_ref().map(|_| {
+                if offer.prepared.anonymous_probe {
+                    "response".to_owned()
+                } else {
+                    "request".to_owned()
+                }
+            }),
             actual_sha256: None,
             checksum_kind: expected_digest.as_ref().map(|_| "sha-256".to_owned()),
             expected_total: None,

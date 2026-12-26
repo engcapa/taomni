@@ -603,3 +603,54 @@ fn proven_public_get_without_content_length_completes_in_one_request() {
         assert_eq!(server.request_count(), 1);
     });
 }
+
+#[test]
+fn strict_managed_attempt_never_follows_redirects_or_publishes_a_session_response() {
+    multi_thread().block_on(async {
+        for reply in [
+            FixedReply::new(302).header("Location", "/other"),
+            FixedReply::new(200)
+                .header("Set-Cookie", "session=test")
+                .body(body_of(512)),
+        ] {
+            let server = TestServer::start(body_of(512));
+            server.script(vec![Reply::Fixed(reply)]);
+            let dir = tempfile::tempdir().unwrap();
+            let target = dir.path().join("file.bin");
+            let harness = Harness::new();
+            let url = server.url("/attachment");
+            let request = DownloadRequest {
+                tab_id: "tab-1".into(),
+                url: url.clone(),
+                method: "GET".into(),
+                suggested_name: "file.bin".into(),
+                size: None,
+                mime: Some("application/octet-stream".into()),
+                etag: None,
+                last_modified: None,
+                digest_sha256: None,
+                transport: DownloadTransport::ManagedGet,
+                final_url: Some(url),
+                status: Some(200),
+                engine_transfer_id: None,
+                route_version: None,
+            };
+            let offer = harness
+                .manager
+                .create_offer_with_policy(request, "main", true)
+                .unwrap()
+                .unwrap();
+            let id = harness
+                .choose(&offer.offer_id, &target, false)
+                .task_id
+                .unwrap();
+            let task = harness.wait_terminal(&id, WAIT).await;
+            assert_eq!(task.state, State::NeedsSource);
+            assert!(!target.exists());
+            assert_eq!(server.request_count(), 1);
+            let requests = server.requests();
+            assert!(requests[0].header("Cookie").is_none());
+            assert!(requests[0].header("Authorization").is_none());
+        }
+    });
+}

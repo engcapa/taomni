@@ -44,6 +44,11 @@ impl ViewOrigin {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn download_live(&self) -> bool {
+        self.binding.as_ref().is_some_and(|held| held.is_live())
+    }
+
     pub(crate) fn matches_download(
         &self,
         binding: Option<crate::browser::download::origin::NativeDownloadBinding>,

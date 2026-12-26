@@ -149,8 +149,9 @@ static void link_click(JSCValue *event, gpointer data)
         G_TYPE_STRING, "download", G_TYPE_NONE);
     if (!target || !rel || !download || !jsc_value_is_boolean(download))
         return;
-    if (jsc_value_to_boolean(download) || !flag(event, "shiftKey", FALSE) ||
-        g_ascii_strcasecmp(target, "_blank"))
+    gboolean save = jsc_value_to_boolean(download);
+    if (save ? (!flag(event, "shiftKey", TRUE) || *target) :
+               (!flag(event, "shiftKey", FALSE) || g_ascii_strcasecmp(target, "_blank")))
         return;
     g_auto(GStrv) tokens = g_strsplit_set(rel, " \t\n\r\f", -1);
     for (gchar **it = tokens; *it; it++)
@@ -167,7 +168,7 @@ static void link_click(JSCValue *event, gpointer data)
     if (!flag(event, "defaultPrevented", TRUE))
         return;
     GVariant *args = g_variant_new("(sss)", guard->document, source, href);
-    WebKitUserMessage *message = webkit_user_message_new("tao-open-link", args);
+    WebKitUserMessage *message = webkit_user_message_new(save ? "tao-save-link" : "tao-open-link", args);
     webkit_web_page_send_message_to_view(page, message, NULL, NULL, NULL);
 }
 

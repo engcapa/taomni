@@ -28,6 +28,7 @@ fn failure(code: ErrorCode, retryable: bool, detail: &str) -> BrowserError {
 /// explicit proxy never silently turns into a direct connection.
 pub(crate) fn build_client(
     route: &ResolvedEgress,
+    forbid_redirects: bool,
 ) -> Result<(reqwest::Client, RedirectGuard), BrowserError> {
     let guard = RedirectGuard::default();
     let policy_guard = guard.clone();
@@ -36,6 +37,10 @@ pub(crate) fn build_client(
     let followed = Arc::new(AtomicUsize::new(0));
     let policy_followed = Arc::clone(&followed);
     let redirect_policy = reqwest::redirect::Policy::custom(move |attempt| {
+        if forbid_redirects {
+            policy_guard.reject("redirect-denied");
+            return attempt.stop();
+        }
         if policy_followed.load(Ordering::Acquire) >= MAX_REDIRECT_HOPS {
             policy_guard.reject("redirect-limit");
             return attempt.stop();
@@ -61,6 +66,11 @@ pub(crate) fn build_client(
         .no_zstd()
         .redirect(redirect_policy)
         .user_agent(user_agent());
+    let builder = if forbid_redirects {
+        builder.retry(reqwest::retry::never())
+    } else {
+        builder
+    };
     let builder = apply_to_builder(builder, route)?;
     let client = builder
         .build()

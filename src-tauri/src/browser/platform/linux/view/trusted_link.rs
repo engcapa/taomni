@@ -72,9 +72,11 @@ pub(super) fn connect(
     let runtime = runtime.clone();
     let retired = retired.clone();
     view.connect_user_message_received(move |view, message| {
-        if message.name().as_deref() != Some("tao-open-link") {
-            return false;
-        }
+        let save = match message.name().as_deref() {
+            Some("tao-save-link") => true,
+            Some("tao-open-link") => false,
+            _ => return false,
+        };
         let Some((token, source, href)) = message
             .parameters()
             .and_then(|p| p.get::<(String, String, String)>())
@@ -92,6 +94,10 @@ pub(super) fn connect(
                 &href,
             )
         {
+            return true;
+        }
+        if save {
+            super::anonymous_save::start(view, &inner, &tab, href);
             return true;
         }
         if let NewWindowVerdict::Request {

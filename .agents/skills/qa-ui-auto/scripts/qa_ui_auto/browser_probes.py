@@ -37,7 +37,7 @@ QUIESCENT_KEYS = {
     "timeout_sec", "log",
 }
 BROWSER_REQUESTS_KEYS = {"path", "url_contains", "count", "at_least", "at_most", "timeout_sec"}
-SITE_CLICK_KEYS = {"browser_selector", "native_page", "native_target", "settle_ms", "timeout_sec"}
+SITE_CLICK_KEYS = {"linux_shift", "browser_selector", "native_page", "native_target", "settle_ms", "timeout_sec"}
 SITE_TYPE_KEYS = {"native_page", "native_target", "keys", "click", "settle_ms", "timeout_sec"}
 
 
@@ -602,7 +602,8 @@ def _native_click(ctx: Any, args: dict) -> str:
         if _owned_window(ctx.session.application, title) != (window_id, pid):
             raise StepError("browser_site_click: original X11 window owner changed; no click sent")
         _require_same_client(geometry, _window_geometry(window_id))
-        clicked = _xdotool("click", "1")
+        receipt["linux_shift"] = args.get("linux_shift", False)
+        clicked = _pointer_click(receipt["linux_shift"])
         if clicked.returncode:
             raise StepError(f"browser_site_click: OS pointer click failed: {clicked.stderr.strip()}")
         receipt.update(dispatched=True, passed=True,
@@ -615,13 +616,29 @@ def _native_click(ctx: Any, args: dict) -> str:
             stream.write(json.dumps(receipt, ensure_ascii=False) + "\n")
 
 
+def _pointer_click(shift: bool):
+    if not shift:
+        return _xdotool("click", "1")
+    try:
+        if _xdotool("keydown", "Shift_L").returncode:
+            raise StepError("browser_site_click: could not press Shift")
+        return _xdotool("click", "1")
+    finally:
+        if _xdotool("keyup", "Shift_L").returncode:
+            raise StepError("browser_site_click: could not release Shift")
+
+
 def browser_site_click_browser(ctx: Any, args: Any) -> str:
     args = _validate_keys("browser_site_click", args, SITE_CLICK_KEYS)
+    if "linux_shift" in args:
+        raise StepError("browser_site_click: linux_shift requires native mode")
     return _browser_click(ctx, args)
 
 
 def browser_site_click_native(ctx: Any, args: Any) -> str:
     args = _validate_keys("browser_site_click", args, SITE_CLICK_KEYS)
+    if not isinstance(args.get("linux_shift", False), bool):
+        raise StepError("browser_site_click: linux_shift must be a boolean")
     return _native_click(ctx, args)
 
 

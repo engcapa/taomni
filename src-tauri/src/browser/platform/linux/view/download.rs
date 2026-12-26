@@ -183,7 +183,14 @@ pub(crate) fn connect_download_handler(context: &WebContext, inner: &Arc<Platfor
 }
 
 fn resolve_origin(inner: &Arc<PlatformInner>, download: &Download) -> Option<(String, ViewOrigin)> {
-    let pointer = download.web_view()?.as_ptr() as usize;
+    view_origin(inner, &download.web_view()?)
+}
+
+pub(super) fn view_origin(
+    inner: &Arc<PlatformInner>,
+    view: &WebView,
+) -> Option<(String, ViewOrigin)> {
+    let pointer = view.as_ptr() as usize;
     let route = inner.download_route_key()?;
     state::with_state(inner.id, |state| {
         if state.network_blocked {
@@ -205,7 +212,7 @@ fn resolve_origin(inner: &Arc<PlatformInner>, download: &Download) -> Option<(St
     })
 }
 
-fn origin_valid(inner: &Arc<PlatformInner>, tab_id: &str, origin: &ViewOrigin) -> bool {
+pub(super) fn origin_valid(inner: &Arc<PlatformInner>, tab_id: &str, origin: &ViewOrigin) -> bool {
     let Some(route) = inner.download_route_key() else {
         return false;
     };

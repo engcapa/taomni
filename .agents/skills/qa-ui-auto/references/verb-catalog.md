@@ -356,7 +356,7 @@ flag read via Darwin `fgetxattr` on the same regular file descriptor used for
 hashing. Missing or unreadable metadata is not a pass. The observer never sets
 markers, opens browser profiles or treats a simulated browser task as OS proof.
 
-`browser_site_click: {browser_selector} | {native_page, native_target}`
+`browser_site_click: {browser_selector} | {native_page, native_target, linux_shift?}`
 
 On X11 a read-only AT-SPI helper has a dedicated, bounded single-object reply. Launch errors, exit/signal, timeout, malformed/duplicate fields or output noise are observation failures, not alternate ways to select a target. Only finite failure classes are recorded; raw provider output is never evidence. This does not add an input mechanism.
 clicks a controlled `browser_site` target. Browser mode clicks the simulated
@@ -366,7 +366,7 @@ to be ready on the native view slot and dispatches one OS pointer click
 at the fixture-known CSS target center mapped
 through the shell `browser-native-view-slot` rectangle and window geometry
 (`browser-site-clicks.jsonl`); it never reads or queries remote WebView DOM.
-Linux X11 uses `xdotool`. macOS uses CoreGraphics after checking the QA WebArea. Windows checks the foreground QA process and hit-tested `TaomniBrowserHost`
+Linux X11 uses `xdotool`. With `linux_shift: true` it holds Shift only for the single OS click and releases it even on failure. Other native platforms keep their ordinary click. macOS uses CoreGraphics after checking the QA WebArea. Windows checks the foreground QA process and hit-tested `TaomniBrowserHost`
 child. For owned fixture links it looks up the original anchor's public fixture
 ID in that child's read-only OS accessibility tree. It uses a unique, visible,
 hit-tested native center when available; the original controlled CSS point is

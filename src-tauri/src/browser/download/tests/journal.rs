@@ -6,6 +6,7 @@ fn fixture(url: &str, owner: &str) -> PersistedTask {
         id: "task-1".into(),
         transport: crate::browser::model::DownloadTransport::ManagedGet,
         url: url.into(),
+        anonymous_probe: true,
         expected_final_url: None,
         origin_method: Some("GET".into()),
         engine_transfer_id: None,
@@ -85,6 +86,7 @@ fn journal_roundtrip_encrypts_and_never_leaks_url_or_owner() {
         LoadOutcome::Loaded(restored) => {
             assert_eq!(restored.len(), 1);
             assert_eq!(restored[0].url, tasks[0].url);
+            assert!(restored[0].anonymous_probe);
             assert_eq!(restored[0].owner_window, "browser-window-1");
             assert_eq!(restored[0].state, DownloadState::Paused);
         }

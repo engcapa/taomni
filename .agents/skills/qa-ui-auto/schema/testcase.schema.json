@@ -5755,6 +5755,7 @@
           "additionalProperties": false,
           "description": "Mode-branching controlled-page click: browser mode clicks a simulated stub DOM control; native mode dispatches real OS pointer input at a fixture-known page target.",
           "properties": {
+            "linux_shift": { "type": "boolean" },
             "browser_selector": {
               "type": "string",
               "minLength": 1

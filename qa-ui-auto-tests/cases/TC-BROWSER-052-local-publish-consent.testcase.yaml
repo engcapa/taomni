@@ -1,6 +1,6 @@
 id: TC-BROWSER-052
 title: Keep an external file and publish the already verified download beside it
-description: AC-05/06. A third party creates the chosen target while a real slow download is paused. Explicit local retry and keep-both preserve both files; mounted units handle keyboard/default and fresh-path bindings.
+description: AC-05/06. On Linux, Shift-click starts an anonymous Core download. A third party creates the chosen target while a real slow download is paused. Explicit local retry and keep-both preserve both files; mounted units handle keyboard/default and fresh-path bindings.
 modes: [native]
 covers: [F-BROWSER-1]
 tags: [p0, browser, downloads]
@@ -14,7 +14,7 @@ steps:
 - wait_for: '[data-testid="browser-workspace"]'
 - fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/downloads'}
 - press: {selector: '[data-testid="browser-address"]', key: Enter}
-- browser_site_click: {native_page: /downloads, native_target: slow}
+- browser_site_click: {native_page: /downloads, native_target: slow, linux_shift: true}
 - save_download_path: {offer_media: binary, action: choose, path: '${fixture.browser_site_download_dir}/local.bin'}
 - click: '[data-testid="browser-downloads"]'
 - wait_for: '[data-testid="browser-download-pause"]:not([disabled])'

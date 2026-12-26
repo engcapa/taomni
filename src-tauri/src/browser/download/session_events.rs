@@ -208,7 +208,13 @@ impl BrowserService {
                     engine_transfer_id: engine_transfer_id.clone(),
                     route_version,
                 };
-                match manager.create_offer(request, &owner) {
+                // Only the Linux Core link command can currently emit this
+                // transport. Its digest comes from the zero-hop response.
+                match manager.create_offer_with_policy(
+                    request,
+                    &owner,
+                    cfg!(target_os = "linux") && transport == DownloadTransport::ManagedGet,
+                ) {
                     Ok(_) => {}
                     Err(error) => {
                         // An engine capture with no offer must be aborted and

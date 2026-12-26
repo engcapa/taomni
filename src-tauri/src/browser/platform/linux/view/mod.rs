@@ -40,13 +40,14 @@
 //! This file constructs the WebView and wires the handlers together.
 
 mod admission;
+mod anonymous_save;
 mod download;
 mod fixture_link_trace;
 mod input;
-mod trusted_link;
 mod network;
 mod popup_refusal;
 mod resource_methods;
+mod trusted_link;
 
 pub(super) use download::{cancel_pending_downloads, connect_download_handler};
 pub(super) use input::{clear_find, run_find};

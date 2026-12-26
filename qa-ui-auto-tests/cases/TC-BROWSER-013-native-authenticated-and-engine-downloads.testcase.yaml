@@ -7,7 +7,9 @@ description: AC-R08 conditional managed-intake contract (native-only, Linux WebK
   offers, proves one-time URL and POST export use one engine-managed request, then logs in, downloads an authenticated
   artifact with one request and exact bytes/SHA-256, and expires the session so a redirect to the 200 login page is rejected
   without a task or overwrite. All assertions read the independent browser_site origin log and host disk; OS clicks and Save
-  dialogs are real. Browser stub evidence is never substituted and the native case is Linux WebKitGTK only. Current native callbacks cannot supply the required complete causal redirect facts, so the managed GET portion is a retained capability sentinel, not a presently supported positive run. Never issue a second GET to make it pass; TC-BROWSER-036 covers the actual conservative native path.
+  dialogs are real. Browser stub evidence is never substituted and the native case is Linux WebKitGTK only. Shift-click explicitly asks Core for an anonymous download
+  on a committed, direct same-origin loopback page. Ordinary clicks keep the native response,
+  including one-time, POST and authenticated cases. TC-BROWSER-036 checks the single-request path.
 modes:
 - native
 native_platforms:
@@ -44,6 +46,7 @@ steps:
 - browser_site_click:
     native_page: /downloads
     native_target: changed
+    linux_shift: true
 - save_download_path:
     offer_media: binary
     action: choose
@@ -82,6 +85,7 @@ steps:
 - browser_site_click:
     native_page: /downloads
     native_target: slow
+    linux_shift: true
 - save_download_path:
     offer_media: binary
     action: choose
@@ -125,6 +129,7 @@ steps:
 - browser_site_click:
     native_page: /downloads
     native_target: slow-changed
+    linux_shift: true
 - save_download_path:
     offer_media: binary
     action: choose
@@ -203,6 +208,7 @@ steps:
 - browser_site_click:
     native_page: /downloads
     native_target: nolength-slow
+    linux_shift: true
 - save_download_path:
     offer_media: binary
     action: choose
@@ -233,6 +239,7 @@ steps:
 - browser_site_click:
     native_page: /downloads
     native_target: html
+    linux_shift: true
 - save_download_path:
     offer_media: html-utf8
     action: choose

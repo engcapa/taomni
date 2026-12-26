@@ -193,6 +193,8 @@ pub(crate) struct PersistedTask {
     #[serde(default)]
     pub expected_final_url: Option<String>,
     #[serde(default)]
+    pub anonymous_probe: bool,
+    #[serde(default)]
     pub origin_method: Option<String>,
     #[serde(default)]
     pub engine_transfer_id: Option<String>,
@@ -279,6 +281,7 @@ impl TaskRecord {
             id: self.id.clone(),
             transport: self.transport,
             url: self.url.clone(),
+            anonymous_probe: self.anonymous_probe,
             expected_final_url: self.expected_final_url.clone(),
             origin_method: self.origin_method.clone(),
             engine_transfer_id: self.engine_transfer_id.clone(),
@@ -373,6 +376,7 @@ impl TaskRecord {
             tab_id: entry.tab_id,
             display_host: entry.display_host,
             url: entry.url,
+            anonymous_probe: entry.anonymous_probe,
             expected_final_url: entry.expected_final_url,
             origin_method: entry.origin_method,
             engine_transfer_id,

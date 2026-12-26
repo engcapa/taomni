@@ -20,7 +20,7 @@ mod destinations;
 pub(crate) mod engine;
 mod engine_transfer;
 mod exit;
-mod http;
+pub(super) mod http;
 mod journal;
 pub(super) mod observation;
 mod offer_gc;

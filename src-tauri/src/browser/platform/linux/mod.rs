@@ -54,6 +54,7 @@ struct RouteRuntime {
     configured: bool,
     blocked: bool,
     route_key: Option<String>,
+    direct_route: Option<ResolvedEgress>,
 }
 
 /// Shared, `Send + Sync` driver data captured by main-thread closures.
@@ -371,6 +372,7 @@ impl PlatformDriver {
                 .map_err(|_| BrowserError::unavailable("route"))?;
             route_state.route_key =
                 Some(crate::browser::download::origin::NativeDownloadBinding::route_key(&route));
+            route_state.direct_route = route.is_direct().then(|| route.clone());
             route_state.proxy_url = new_url.clone();
             route_state.configured = true;
             route_state.blocked = false;

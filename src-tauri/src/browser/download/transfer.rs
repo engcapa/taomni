@@ -322,13 +322,14 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
         return;
     }
     // 3. Build the route-bound client and request.
-    let (client, guard): (reqwest::Client, RedirectGuard) = match http::build_client(&route) {
-        Ok(client) => client,
-        Err(error) => {
-            finalize_failed(inner, task_id, error, Some(offset), false, false);
-            return;
-        }
-    };
+    let (client, guard): (reqwest::Client, RedirectGuard) =
+        match http::build_client(&route, initial.anonymous_probe) {
+            Ok(client) => client,
+            Err(error) => {
+                finalize_failed(inner, task_id, error, Some(offset), false, false);
+                return;
+            }
+        };
     let mut request = client.get(&initial.url).header(ACCEPT_ENCODING, "identity");
     if offset > 0 {
         request = request.header(RANGE, format!("bytes={offset}-"));
@@ -367,7 +368,11 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
     // login page) means the bytes no longer describe the same resource.
     let final_url_key = response_final_url(&response);
     if let Some(expected) = initial.expected_final_url.as_deref() {
-        if final_url_key != expected {
+        if final_url_key != expected
+            || (initial.anonymous_probe
+                && (response.status().is_redirection()
+                    || response.headers().contains_key(reqwest::header::SET_COOKIE)))
+        {
             finalize_needs_source(
                 inner,
                 task_id,
