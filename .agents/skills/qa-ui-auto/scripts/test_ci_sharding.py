@@ -189,3 +189,35 @@ class ShardingTests(unittest.TestCase):
         shards, _, _ = schedule([base], cases(ids), {}, scope='selected',
                                 costs={base['id']: {'A': 1, 'B': 2}})
         self.assertAlmostEqual(sum(s['estimated_seconds'] for s in shards), 33.0)
+
+    def test_heavy_mixed_browser_buckets_and_explicit_shard_limits(self):
+        ids = ["ssh", "vnc", "prepare", "dependent", "independent", "other"]
+        by_id = cases(ids, {"ssh": ["ssh_required"], "vnc": ["vnc_required"]})
+        base = entry(ids, "browser")
+        for count, expected in [("auto", 3), ("1", 1), ("2", 2), ("8", 5)]:
+            shards, groups, _ = schedule([base], by_id, {"dependent": ["prepare"]}, scope="all",
+                                         browser_workers=4, shards=count,
+                                         costs={base["id"]: dict.fromkeys(ids, 4000)})
+            self.assertEqual(len(shards), expected)
+            validate_partition(groups, shards)
+            for item in shards:
+                assigned = item["selected_ids"]
+                self.assertEqual("prepare" in assigned, "dependent" in assigned)
+                if "prepare" in assigned:
+                    self.assertLess(assigned.index("prepare"), assigned.index("dependent"))
+                if set(assigned).intersection(ids[:4]):
+                    self.assertEqual(item["workers"], 1)
+                else:
+                    self.assertEqual(item["workers"], len(assigned))
+
+    def test_probe_is_required_by_shared_build_even_for_only_one_rdp_shard(self):
+        from native_build import module_build_options, recipe_identity
+        ids = ["plain", "probe"]
+        shards, _, builds = schedule([entry(ids)], cases(ids, {"probe": ["rdp_server_required"]}),
+                                     {}, scope="all", shards="2", costs={})
+        self.assertEqual(len(builds), 1)
+        self.assertEqual({s["build_id"] for s in shards}, {builds[0]["id"]})
+        self.assertEqual(sum("rdp" in s["capabilities"] for s in shards), 1)
+        with_probe = module_build_options(builds[0]["capabilities"])
+        self.assertTrue(with_probe["rdp_probe"])
+        self.assertNotEqual(recipe_identity(**with_probe), recipe_identity(**module_build_options([])))

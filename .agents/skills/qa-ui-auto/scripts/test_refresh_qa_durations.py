@@ -1,4 +1,7 @@
+import contextlib
+import io
 import json
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import unittest
@@ -38,6 +41,53 @@ class RefreshDurationsTests(unittest.TestCase):
         merged = merge_durations(existing, {"linux-browser": {"A": [10.0, 20.0, 30.004]}})
         self.assertEqual(merged["baseline_run"], 1)
         self.assertEqual(merged["entries"]["linux-browser"], {"OLD": 5.0, "A": 20.0})
+
+    def test_keeps_linux_desktops_dual_display_and_signed_mail_separate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sample = {"id": "A", "status": "passed", "duration_sec": 12}
+            for profile, server in [("ubuntu-22.04-vnc", "Xtigervnc"), ("ubuntu-24.04-xvfb", "Xorg dummy")]:
+                folder = root / profile
+                folder.mkdir()
+                doc = summary("Linux", "native", [sample])
+                doc["desktop_identity"] = {"profile": profile, "display_server": server}
+                (folder / "summary.json").write_text(json.dumps(doc))
+            name = "qa-linux-native-signed-mail-shard-2-" + "a" * 32 + ".zip"
+            with zipfile.ZipFile(root / name, "w") as archive:
+                archive.writestr("run-1/summary.json", json.dumps(summary("Linux", "native", [sample])))
+            entries, count = collect_durations([root])
+            self.assertEqual(count, 3)
+            self.assertEqual(set(entries), {"linux-ubuntu-22.04-vnc-native", "linux-native-dual-display",
+                                            "linux-native-signed-mail"})
+
+    def test_no_samples_bad_input_or_interrupted_write_preserves_destination(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            root = Path(tmp)
+            report, output = root / "summary.json", root / "weights.json"
+            output.write_text('{"entries": {}}')
+            original = output.read_bytes()
+
+            def rejects(path):
+                with self.assertRaises(SystemExit) as caught:
+                    main(["--reports", str(path), "--output", str(output)])
+                self.assertEqual(caught.exception.code, 2)
+                self.assertEqual(output.read_bytes(), original)
+
+            rejects(report)
+            report.write_text("invalid json")
+            rejects(report)
+            broken = root / "broken.zip"
+            broken.write_bytes(b"invalid zip")
+            rejects(broken)
+            invalid = [{"id": "A", "status": "passed", "duration_sec": n}
+                       for n in [float("nan"), float("inf"), True, 0, -1]]
+            invalid += [{"status": "passed", "duration_sec": 1}, {"id": "X", "status": "failed", "duration_sec": 1}]
+            report.write_text(json.dumps(summary("Linux", "browser", invalid)))
+            rejects(report)
+            report.write_text(json.dumps(summary("Linux", "browser", [{"id": "A", "status": "passed", "duration_sec": 1}])))
+            with patch.object(Path, "replace", side_effect=OSError("disk full")):
+                rejects(report)
+            self.assertEqual(set(root.iterdir()), {output, report, broken})
 
     def test_main_writes_merged_file(self):
         with tempfile.TemporaryDirectory() as tmp:

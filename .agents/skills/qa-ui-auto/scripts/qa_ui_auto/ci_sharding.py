@@ -129,11 +129,10 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
                     key = next(iter(buckets))
                     counts[key] = min(desired, len(buckets[key]))
             else:
-                serial_cost = sum(cost(cid) for unit in buckets.get('serial', []) for cid in unit)
                 parallel_cost = sum(cost(cid) for unit in buckets.get('parallel', []) for cid in unit)
                 if 'serial' in buckets:
-                    needed = max(1, math.ceil(serial_cost / AUTO_BROWSER_WALL_SECONDS))
-                    counts['serial'] = min(needed, 1, len(buckets['serial']))
+                    # Auto shares one fixture setup. Explicit shard counts can split independent units.
+                    counts['serial'] = 1
                 if 'parallel' in buckets:
                     needed = max(1, math.ceil(parallel_cost / (AUTO_BROWSER_WALL_SECONDS * browser_workers)))
                     cap = AUTO_BROWSER_PARALLEL_CAPS.get((platform, bucket_scope), 3)
