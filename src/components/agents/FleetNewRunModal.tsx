@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
+import { FleetAgentCapabilities } from "./FleetAgentCapabilities";
 import { Modal } from "../ui/Modal";
 
 interface FleetNewRunModalProps {
@@ -25,7 +26,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
   const [leadAgent, setLeadAgent] = useState(LEAD_AGENTS[0]);
   const [write, setWrite] = useState(false);
   const builtIn = leadAgent === "Taomni Built-in";
-  const { connected, capabilities, error } = useOrchestrationStore();
+  const { connected, capabilities, error, generation } = useOrchestrationStore();
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
   const valid = connected && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
@@ -132,6 +133,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
             <option value="edit">{t("orchestration.scopeEdit")}</option>
           </select>
         </label>}
+        {capabilities.includes("run.tools") && <FleetAgentCapabilities key={generation} selected={leadAgent} />}
         {error && <p role="alert">{builtIn && /^orch\.error\.(invalidPath|git|invalidCommit)/.test(error) ? t("orchestration.gitUnavailable") : error}</p>}
         {builtIn && !projectId.trim().startsWith("/") && <p>{t("orchestration.localPath")}</p>}
         {objective.trim() && (

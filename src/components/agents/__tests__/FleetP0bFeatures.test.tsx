@@ -465,3 +465,28 @@ it("keeps exact nano-USD and restores a captured tree only into a new worktree",
   await waitFor(() => expect(screen.getByTestId("fleet-tools-result")).toHaveTextContent("/new-tree"));
   expect(requests("checkpoint.restore")).toEqual([{ repoRoot: "billing-api", treeOid: "abcd", mode: "new_worktree" }]);
 });
+
+it("shows the native catalog and host probe without dispatching unverified adapters", async () => {
+  const snap = await snapshot();
+  snap.capabilities = ["run.plan", "run.tools"];
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") return snap;
+    const request = args?.request as Request | undefined;
+    if (request?.command === "agent.catalog") return { ok: true, result: { agents: [
+      { id: "p", name: "Preview only", tier: "tier3", transport: "pty", support: "unverified" },
+    ] } };
+    if (request?.command === "platform.probe") return { ok: true, result: { probe: {
+      platform: "linux", evidenceVersion: "probe.test", processTreeControl: "supported",
+      filesystemSandbox: "unverified", networkIsolation: "unsupported",
+    } } };
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("agents-dispatch-open"));
+  fireEvent.click(await screen.findByTestId("fleet-catalog-check"));
+  const catalog = await screen.findByTestId("fleet-catalog");
+  expect(catalog).toHaveTextContent("Preview only");
+  expect(catalog).toHaveTextContent("probe.test");
+  expect(screen.getByTestId("fleet-new-run-agent")).not.toHaveTextContent("Preview only");
+  expect(requests("run.plan")).toHaveLength(0);
+});

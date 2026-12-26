@@ -3886,6 +3886,8 @@
 - `[data-testid="open-tabs-filter"]` — interactive — F-WS-6.open-tabs-filter
 - `[data-testid="agents-platform-view"]` — display — F-WS-6.agents-platform-view
 - `[data-testid="agents-dispatch-open"]` — interactive — F-WS-6.agents-dispatch-open
+- `[data-testid="fleet-catalog-check"]` — interactive — F-WS-6.fleet-catalog-check
+- `[data-testid="fleet-catalog"]` — display — F-WS-6.fleet-catalog
 - `[data-testid="fleet-new-run-scope"]` — interactive — F-WS-6.fleet-new-run-scope
 - `[data-testid="fleet-plan-grant"]` — interactive — F-WS-6.fleet-plan-grant
 - `[data-testid="fleet-run-tools"]` — interactive — F-WS-6.fleet-run-tools

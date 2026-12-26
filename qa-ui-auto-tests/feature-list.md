@@ -16013,6 +16013,7 @@ files:
 - src-tauri/src/orchestration/store/mod.rs
 - src/components/agents/FleetRunContext.tsx
 - src/components/agents/FleetRunTools.tsx
+- src/components/agents/FleetAgentCapabilities.tsx
 - src-tauri/src/orchestration/live_reads.rs
 - src-tauri/src/orchestration/pr_poll.rs
 - src-tauri/src/orchestration/preview_server.rs
@@ -16071,6 +16072,12 @@ controls:
 - id: agents-dispatch-open
   selector: '[data-testid="agents-dispatch-open"]'
   kind: interactive
+- id: fleet-catalog-check
+  selector: '[data-testid="fleet-catalog-check"]'
+  kind: interactive
+- id: fleet-catalog
+  selector: '[data-testid="fleet-catalog"]'
+  kind: display
 - id: fleet-new-run-scope
   selector: '[data-testid="fleet-new-run-scope"]'
   kind: interactive

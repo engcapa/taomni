@@ -24,6 +24,17 @@ steps:
 - wait_for: '[data-testid="agents-platform-view"]'
 - click: '[data-testid="agents-dispatch-open"]'
 - wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: ACP v2 Preview
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: Codex
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for:
+    selector: '[data-testid="fleet-catalog"]'
+    state: hidden
 - fill:
     selector: '[data-testid="fleet-new-run-objective"]'
     value: Native plan cancel test
@@ -101,22 +112,22 @@ verification:
     - UI-PAT-06
     actions:
     - 9
-    - 11
-    - 12
-    - 13
-    - 14
+    - 16
     - 17
+    - 18
+    - 19
+    - 22
     checkpoints:
-    - step: 15
+    - step: 20
       expectation: Plan approval card renders for the planOnly preview task.
-    - step: 16
+    - step: 21
       expectation: Card displays the full objective bound to the run.
-    - step: 18
+    - step: 23
       expectation: Cancelling the plan settles the preview and hides the approval card.
     results:
-    - 15
-    - 16
-    - 18
+    - 20
+    - 21
+    - 23
   - id: R2
     requirement: Request worktree write access on a bound plan then narrow the approval to read only.
     ui_standard:
@@ -124,31 +135,31 @@ verification:
     - UI-PAT-06
     - UI-SEL-01
     actions:
-    - 19
-    - 21
-    - 22
-    - 23
     - 24
-    - 25
-    - 29
-    - 39
-    checkpoints:
-    - step: 26
-      expectation: Second plan preview displays the approval card.
-    - step: 27
-      expectation: Bound project path appears inside the preview card.
-    - step: 28
-      expectation: The review card exposes the requested worktree write ceiling.
-    - step: 40
-      expectation: Approving transitions the plan out of planOnly and hides the preview card.
-    - step: 42
-      expectation: No uncaught renderer or promise errors occurred.
-    results:
     - 26
     - 27
     - 28
-    - 40
-    - 42
+    - 29
+    - 30
+    - 34
+    - 44
+    checkpoints:
+    - step: 31
+      expectation: Second plan preview displays the approval card.
+    - step: 32
+      expectation: Bound project path appears inside the preview card.
+    - step: 33
+      expectation: The review card exposes the requested worktree write ceiling.
+    - step: 45
+      expectation: Approving transitions the plan out of planOnly and hides the preview card.
+    - step: 47
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 31
+    - 32
+    - 33
+    - 45
+    - 47
   - id: R3
     requirement: Run tools persist a fractional USD limit and read it back via the native ledger.
     ui_standard:
@@ -156,25 +167,44 @@ verification:
     - UI-DLG-04
     - UI-PAT-06
     actions:
-    - 30
-    - 32
-    - 33
     - 35
     - 37
+    - 38
+    - 40
+    - 42
     checkpoints:
-    - step: 31
-      expectation: Run tools opens with the budget input.
-    - step: 34
-      expectation: The saved limit preserves all nine decimal places.
     - step: 36
+      expectation: Run tools opens with the budget input.
+    - step: 39
+      expectation: The saved limit preserves all nine decimal places.
+    - step: 41
       expectation: The ledger returns its independent USD breakdown.
-    - step: 38
+    - step: 43
       expectation: Closing returns to the plan review.
     results:
-    - 31
-    - 34
     - 36
-    - 38
+    - 39
+    - 41
+    - 43
+  - id: R4
+    requirement: The capability panel reads the native catalog before plan submission and can close without launching a task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-04
+    actions:
+    - 11
+    - 14
+    checkpoints:
+    - step: 12
+      expectation: The catalog displays the preview ACP adapter.
+    - step: 13
+      expectation: The same result includes the supported Codex adapter.
+    - step: 15
+      expectation: Closing the panel leaves the editable plan form open.
+    results:
+    - 12
+    - 13
+    - 15
   visual:
   - check: Layout, contrast and clipping
     method: manual

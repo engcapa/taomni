@@ -1,4 +1,15 @@
 const en = {
+  checkCatalog: "Show agents and check host isolation",
+  hideCatalog: "Hide capability details",
+  supported: "Supported",
+  unsupported: "Unsupported",
+  unverified: "Unverified",
+  catalogNote: "Adapter support does not verify installation, sign-in or availability on this device.",
+  probeFailed: "Capability results incomplete. Retry when connected.",
+  sandbox: "Filesystem sandbox",
+  processTree: "Process tree control",
+  networkIsolation: "Network isolation",
+  inspectOnly: "Local inspection only",
   runTools: "Run tools",
   limitUsd: "Limit in USD",
   saveLimit: "Set run budget",
@@ -283,6 +294,17 @@ const en = {
 };
 
 const zhCN: typeof en = {
+  checkCatalog: "查看 Agent 目录并检查本机隔离",
+  hideCatalog: "收起能力详情",
+  supported: "支持",
+  unsupported: "不支持",
+  unverified: "未验证",
+  catalogNote: "目录显示适配器支持级别。本机安装、登录和可用状态仍需单独确认。",
+  probeFailed: "能力检查结果不完整，请在连接后重试。",
+  sandbox: "文件系统沙箱",
+  processTree: "进程树控制",
+  networkIsolation: "网络隔离",
+  inspectOnly: "仅本地检查",
   runTools: "运行工具",
   limitUsd: "限额（美元）",
   saveLimit: "设置运行预算",
