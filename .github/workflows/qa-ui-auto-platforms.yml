@@ -38,7 +38,7 @@ on:
       browser_workers:
         description: Workers within independent browser shards (1-4)
         type: number
-        default: 3
+        default: 2
       first_release_run:
         description: Release Bundle run supplying the frozen business roster for TC-MODULES-040 or the full native crash profile
         type: string
@@ -109,7 +109,7 @@ on:
       linux_profiles: {type: string, default: 'ubuntu-24.04-xvfb'}
       macos_runner: {type: string, default: macos-15}
       shards: {type: string, default: auto}
-      browser_workers: {type: number, default: 3}
+      browser_workers: {type: number, default: 2}
       first_release_run: {type: string, default: ''}
       module_profile: {type: string, default: default}
       native_release: {type: boolean, default: false}

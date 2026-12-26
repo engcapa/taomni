@@ -421,5 +421,5 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         self.assertIn('PLAYWRIGHT_BROWSERS_PATH', str(runtime))
         self.assertIn("steps.playwright-cache.outputs.cache-hit", install['run'])
         platforms = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())
-        self.assertEqual(platforms[True]['workflow_dispatch']['inputs']['browser_workers']['default'], 3)
+        self.assertEqual(platforms[True]['workflow_dispatch']['inputs']['browser_workers']['default'], 2)
         self.assertNotIn('pull_request', platforms[True])
