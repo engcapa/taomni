@@ -384,10 +384,19 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     fireEvent.change(screen.getByTestId("fleet-p3-ssh-account"), { target: { value: "taomni-worker" } });
     fireEvent.change(screen.getByTestId("fleet-p3-ssh-fingerprint"), { target: { value: "SHA256:abcdef1234567890" } });
     fireEvent.change(screen.getByTestId("fleet-p3-ssh-root"), { target: { value: "/srv/taomni/wt" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-ssh-vault-ref"), { target: { value: "vault:ssh-prod-key" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-ssh-executor-path"), { target: { value: "/opt/taomni/bin/taomni-remote-exec" } });
     fireEvent.click(screen.getByTestId("fleet-p3-ssh-register"));
     await screen.findByTestId("fleet-p3-ssh-item-prod-ssh-1");
     expect(requests("ssh.env_register")).toMatchObject([
-      { envId: "prod-ssh-1", host: "10.0.0.8", port: 2222, restrictedAccount: "taomni-worker" },
+      {
+        envId: "prod-ssh-1",
+        host: "10.0.0.8",
+        port: 2222,
+        restrictedAccount: "taomni-worker",
+        credentialVaultRef: "vault:ssh-prod-key",
+        remoteExecutorPath: "/opt/taomni/bin/taomni-remote-exec",
+      },
     ]);
 
     // 2. Enable IM & save policy with explicit template-to-repo binding

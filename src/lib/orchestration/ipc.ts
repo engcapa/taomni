@@ -242,6 +242,9 @@ export interface P3SshEnvironment {
   restrictedAccount: string;
   hostFingerprint: string;
   worktreeRoot: string;
+  credentialVaultRef?: string | null;
+  remoteExecutorPath?: string;
+  remoteExecutorContract?: string;
   frozen: boolean;
   freezeReason?: string | null;
 }

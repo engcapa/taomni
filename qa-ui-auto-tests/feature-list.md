@@ -16317,6 +16317,12 @@ controls:
 - id: fleet-p3-ssh-root
   selector: '[data-testid="fleet-p3-ssh-root"]'
   kind: interactive
+- id: fleet-p3-ssh-vault-ref
+  selector: '[data-testid="fleet-p3-ssh-vault-ref"]'
+  kind: interactive
+- id: fleet-p3-ssh-executor-path
+  selector: '[data-testid="fleet-p3-ssh-executor-path"]'
+  kind: interactive
 - id: fleet-p3-ssh-register
   selector: '[data-testid="fleet-p3-ssh-register"]'
   kind: interactive

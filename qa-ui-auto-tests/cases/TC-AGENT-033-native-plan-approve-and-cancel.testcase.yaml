@@ -7,6 +7,7 @@ covers:
 - F-WS-6
 fixtures:
 - reset_db
+- git_diff_repo
 tags:
 - p0
 - agents
@@ -28,7 +29,10 @@ steps:
     value: Native plan cancel test
 - fill:
     selector: '[data-testid="fleet-new-run-project"]'
-    value: native-cancel-repo
+    value: ${fixture.git_diff_repo}
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: HEAD
 - click: '[data-testid="fleet-new-run-submit"]'
 - wait_for: '[data-testid="fleet-plan-approval-card"]'
 - assert_text:
@@ -45,32 +49,16 @@ steps:
     value: Native plan approve test
 - fill:
     selector: '[data-testid="fleet-new-run-project"]'
-    value: native-approve-repo
+    value: ${fixture.git_diff_repo}
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: HEAD
 - click: '[data-testid="fleet-new-run-submit"]'
 - wait_for: '[data-testid="fleet-plan-approval-card"]'
 - assert_text:
     selector: '[data-testid="fleet-plan-approval-card"]'
-    contains: native-approve-repo
+    contains: ${fixture.git_diff_repo}
 - click: '[data-testid="fleet-plan-approve"]'
-- wait_for:
-    selector: '[data-testid="fleet-plan-approval-card"]'
-    state: hidden
-- click: '[data-testid="agents-dispatch-open"]'
-- wait_for: '[data-testid="fleet-new-run-modal"]'
-- fill:
-    selector: '[data-testid="fleet-new-run-objective"]'
-    value: Native built-in guard test
-- fill:
-    selector: '[data-testid="fleet-new-run-project"]'
-    value: native-builtin-repo
-- select_option:
-    selector: '[data-testid="fleet-new-run-agent"]'
-    value: Taomni Built-in
-- click: '[data-testid="fleet-new-run-submit"]'
-- wait_for: '[data-testid="fleet-plan-approval-card"]'
-- assert_not_visible: '[data-testid="fleet-plan-approve"]'
-- assert_visible: '[data-testid="fleet-plan-cancel"]'
-- click: '[data-testid="fleet-plan-cancel"]'
 - wait_for:
     selector: '[data-testid="fleet-plan-approval-card"]'
     state: hidden
@@ -90,68 +78,52 @@ verification:
     - 11
     - 12
     - 13
-    - 16
+    - 14
+    - 17
     checkpoints:
-    - step: 14
-      expectation: Plan approval card renders for the planOnly preview task.
     - step: 15
+      expectation: Plan approval card renders for the planOnly preview task.
+    - step: 16
       expectation: Card displays the full objective bound to the run.
-    - step: 17
+    - step: 18
       expectation: Cancelling the plan settles the preview and hides the approval card.
     results:
-    - 14
     - 15
-    - 17
+    - 16
+    - 18
   - id: R2
-    requirement: Explicitly approving a native Fleet plan atomically clears planOnly via run.approve, while Built-in plans hide model approval and allow clean cancellation.
+    requirement: Explicit approval on a real Git repository clears the bound plan preview.
     ui_standard:
     - UI-BTN-01
     - UI-PAT-06
     - UI-SEL-01
     actions:
-    - 18
-    - 20
+    - 19
     - 21
     - 22
-    - 25
-    - 27
-    - 29
-    - 30
-    - 31
-    - 32
-    - 36
-    checkpoints:
-    - step: 23
-      expectation: Second plan preview displays the approval card.
-    - step: 24
-      expectation: Bound project path appears inside the preview card.
-    - step: 26
-      expectation: Approving transitions the plan out of planOnly and hides the preview card.
-    - step: 33
-      expectation: Built-in inspection plan displays the preview card.
-    - step: 34
-      expectation: Built-in plan hides the external model approve button.
-    - step: 35
-      expectation: Built-in plan retains the cancel control.
-    - step: 37
-      expectation: Cancelling the Built-in plan settles and hides the preview card.
-    - step: 39
-      expectation: No uncaught renderer or promise errors occurred.
-    results:
     - 23
     - 24
+    - 27
+    checkpoints:
+    - step: 25
+      expectation: Second plan preview displays the approval card.
+    - step: 26
+      expectation: Bound project path appears inside the preview card.
+    - step: 28
+      expectation: Approving transitions the plan out of planOnly and hides the preview card.
+    - step: 30
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 25
     - 26
-    - 33
-    - 34
-    - 35
-    - 37
-    - 39
+    - 28
+    - 30
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
-  - check: Native SQLite run.plan -> run.approve atomic transition and Built-in approval isolation
+  - check: Native SQLite plan creation, cancellation and approval on a Git fixture
     method: automated
     reason: Exercises real com.taomni.app.qa IPC and SQLite writer.
 ui_standard:

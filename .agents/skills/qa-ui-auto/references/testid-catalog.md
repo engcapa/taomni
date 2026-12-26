@@ -3971,6 +3971,8 @@
 - `[data-testid="fleet-p3-ssh-account"]` — interactive — F-WS-6.fleet-p3-ssh-account
 - `[data-testid="fleet-p3-ssh-fingerprint"]` — interactive — F-WS-6.fleet-p3-ssh-fingerprint
 - `[data-testid="fleet-p3-ssh-root"]` — interactive — F-WS-6.fleet-p3-ssh-root
+- `[data-testid="fleet-p3-ssh-vault-ref"]` — interactive — F-WS-6.fleet-p3-ssh-vault-ref
+- `[data-testid="fleet-p3-ssh-executor-path"]` — interactive — F-WS-6.fleet-p3-ssh-executor-path
 - `[data-testid="fleet-p3-ssh-register"]` — interactive — F-WS-6.fleet-p3-ssh-register
 - `[data-testid="fleet-p3-ssh-list"]` — display [optional] — F-WS-6.fleet-p3-ssh-list
 - `[data-testid^="fleet-p3-ssh-item-"]` — display — F-WS-6.fleet-p3-ssh-item

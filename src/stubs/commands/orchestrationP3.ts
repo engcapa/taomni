@@ -57,11 +57,21 @@ export function handleP3StubCommand(
     const restrictedAccount = String(params.restrictedAccount ?? "").trim();
     const hostFingerprint = String(params.hostFingerprint ?? "").trim();
     const worktreeRoot = String(params.worktreeRoot ?? "").trim();
+    const credentialVaultRef = String(params.credentialVaultRef ?? "").trim();
+    const remoteExecutorPath = String(params.remoteExecutorPath ?? "").trim() || "taomni-remote-exec";
+    const remoteExecutorContract = String(params.remoteExecutorContract ?? "").trim() || "taomni-remote-exec.v1";
     if (!envId || !host || !restrictedAccount || !hostFingerprint || !worktreeRoot) {
       return {
         ok: false,
         requestId,
         error: { code: "INVALID_INPUT", retryable: false, messageKey: "orch.error.invalidSshEnvironment" },
+      };
+    }
+    if (credentialVaultRef && (!credentialVaultRef.startsWith("vault:") || credentialVaultRef.includes("PRIVATE KEY"))) {
+      return {
+        ok: false,
+        requestId,
+        error: { code: "INVALID_INPUT", retryable: false, messageKey: "orch.error.sshCredentialMustUseVaultRef" },
       };
     }
     const entry: P3SshEnvironment = {
@@ -71,6 +81,9 @@ export function handleP3StubCommand(
       restrictedAccount,
       hostFingerprint,
       worktreeRoot,
+      credentialVaultRef: credentialVaultRef || null,
+      remoteExecutorPath,
+      remoteExecutorContract,
       frozen: false,
       freezeReason: null,
     };

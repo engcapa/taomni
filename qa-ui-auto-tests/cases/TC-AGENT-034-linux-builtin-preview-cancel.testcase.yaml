@@ -1,0 +1,98 @@
+id: TC-AGENT-034
+title: Linux built-in preview isolates model approval and supports cancellation
+description: Cancel a built-in inspection plan on a real repository before any local checkout starts.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+- git_diff_repo
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-034
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Native built-in guard test
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: ${fixture.git_diff_repo}
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: HEAD
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Taomni Built-in
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_visible: '[data-testid="fleet-plan-cancel"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- wait_for:
+    selector: '[data-testid="fleet-plan-approval-card"]'
+    state: hidden
+- screenshot: tc-agent-034.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The Linux inspector hides external model approval and allows the user to cancel before local execution.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 19
+    checkpoints:
+    - step: 16
+      expectation: Built-in inspection plan displays the preview card.
+    - step: 17
+      expectation: Built-in plan hides the external model approve button.
+    - step: 18
+      expectation: Built-in plan retains the cancel control.
+    - step: 20
+      expectation: Cancelling the Built-in plan settles and hides the preview card.
+    - step: 22
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 16
+    - 17
+    - 18
+    - 20
+    - 22
+  visual:
+  - check: Layout, contrast and clipping
+    method: manual
+    reason: Review retained screenshot in current window and theme.
+  native:
+  - check: Linux built-in plan preview and cancellation
+    method: automated
+    reason: Exercises real com.taomni.app.qa IPC and SQLite writer.
+ui_standard:
+- UI-BTN-01
+- UI-DLG-04
+- UI-PAT-06
+- UI-SEL-01
+native_platforms:
+- Linux

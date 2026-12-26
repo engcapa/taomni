@@ -20,6 +20,8 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
   const [account, setAccount] = useState("");
   const [fingerprint, setFingerprint] = useState("");
   const [worktreeRoot, setWorktreeRoot] = useState("");
+  const [vaultRef, setVaultRef] = useState("");
+  const [executorPath, setExecutorPath] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,14 +55,21 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
     setSaving(true);
     setError(null);
     try {
-      const res = await orchestrationRequest("ssh.env_register", {
+      const payload: Record<string, unknown> = {
         envId: envId.trim(),
         host: host.trim(),
         port: parsedPort,
         restrictedAccount: account.trim(),
         hostFingerprint: fingerprint.trim(),
         worktreeRoot: worktreeRoot.trim(),
-      });
+      };
+      if (vaultRef.trim()) {
+        payload.credentialVaultRef = vaultRef.trim();
+      }
+      if (executorPath.trim()) {
+        payload.remoteExecutorPath = executorPath.trim();
+      }
+      const res = await orchestrationRequest("ssh.env_register", payload);
       if (!res.ok) {
         setError(res.error?.messageKey ?? "orch.error.invalidSshEnvironment");
         return;
@@ -70,6 +79,8 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
       setAccount("");
       setFingerprint("");
       setWorktreeRoot("");
+      setVaultRef("");
+      setExecutorPath("");
       await load();
     } finally {
       setSaving(false);
@@ -128,6 +139,22 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
           value={worktreeRoot}
           onChange={(e) => setWorktreeRoot(e.target.value)}
           placeholder={t("orchestration.p3SshRoot")}
+          className={INPUT_CLASS}
+        />
+        <input
+          aria-label={t("orchestration.p3SshVaultRef")}
+          data-testid="fleet-p3-ssh-vault-ref"
+          value={vaultRef}
+          onChange={(e) => setVaultRef(e.target.value)}
+          placeholder={t("orchestration.p3SshVaultRef")}
+          className={INPUT_CLASS}
+        />
+        <input
+          aria-label={t("orchestration.p3SshExecutorPath")}
+          data-testid="fleet-p3-ssh-executor-path"
+          value={executorPath}
+          onChange={(e) => setExecutorPath(e.target.value)}
+          placeholder={t("orchestration.p3SshExecutorPath")}
           className={INPUT_CLASS}
         />
       </div>
