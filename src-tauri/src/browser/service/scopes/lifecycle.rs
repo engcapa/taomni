@@ -306,8 +306,8 @@ impl BrowserRuntime {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|_, v| v != &id);
-        if op == "delete" && !protected {
-            let _ = self.cleanup_id(app, &id);
+        if op == "delete" {
+            let _ = self.cleanup_id(app, &id, protected);
         }
         let mut result = result;
         owner.lock().identity.directory = None;
@@ -333,14 +333,26 @@ impl BrowserRuntime {
         if !list.cleanup_pending.iter().any(|key| key == id) {
             return Err(BrowserError::new(ErrorCode::NotFound, false).detail("identity-cleanup"));
         }
-        self.cleanup_id(app, id)?;
+        self.cleanup_id(app, id, false)?;
         owner.lock().identity.directory = None;
         let list = owner.identity_list()?;
         self.notify_catalog(list.revision);
         Ok(list)
     }
-    fn cleanup_id(&self, app: Option<&AppHandle>, id: &str) -> Result<(), BrowserError> {
+    fn cleanup_id(
+        &self,
+        app: Option<&AppHandle>,
+        id: &str,
+        protected: bool,
+    ) -> Result<(), BrowserError> {
         identity::storage::safe_identity_id(id)?;
+        // The profile ledger survives removal of the identity's directory.
+        // Revoke even when a user file prevents filesystem cleanup. A failed
+        // write keeps the durable pending marker for the same retry path.
+        self.purge_identity_grants(id)?;
+        if protected {
+            return Err(BrowserError::storage("identity-cleanup-user-file"));
+        }
         let root = identity::storage::identities_root(&self.paths).join(id);
         let mut scoped = self.paths.clone();
         scoped.browser_partition = Some(root.clone());

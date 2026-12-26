@@ -1,4 +1,4 @@
-import type { IdentityImpact } from "../../lib/ipc/browserIdentity";
+import type { IdentityImpact, ModuleAccessRow } from "../../lib/ipc/browserIdentity";
 import { browserError, nextId, type BrowserStubState } from "./browserStubState";
 
 export interface StubImpactTicket {token:string; caller:string; id:string; op:string; revision:number; until:number; resources:string}
@@ -33,7 +33,17 @@ export function checkImpact(s:BrowserStubState,caller:string,id:string,op:string
   if(ticket.resources!==impact.resources)throw browserError("STALE_OWNER",true,"identity-impact-changed");
   if(!impact.canCommit)throw browserError("POLICY_DENIED",false,"identity-finish-edits-first");
 }
+export function previewModuleGrants(keep?: (row: ModuleAccessRow) => boolean): ModuleAccessRow[] {
+  const slot = "taomni.browser.preview.module-grants.v1";
+  const rows = JSON.parse(localStorage.getItem(slot) ?? "[]") as ModuleAccessRow[];
+  if (!keep) return rows;
+  const next = rows.filter(keep);
+  if (next.length !== rows.length) localStorage.setItem(slot, JSON.stringify(next));
+  return next;
+}
+
 export function finishImpact(s:BrowserStubState,id:string,op:string){
+  previewModuleGrants((row) => row.grant.key.identity !== id || (op === "disable" && row.scope === "persistent"));
   s.impactTickets=(s.impactTickets??[]).filter(t=>t.id!==id);
   const target=s.storedIdentities?.[id];
   if(target){

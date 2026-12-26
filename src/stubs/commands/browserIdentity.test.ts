@@ -151,12 +151,17 @@ describe("browser identity preview IPC stub", () => {
     ).rejects.toMatchObject({ code: "POLICY_DENIED", detailId: "identity-name", requestId: "req-bad" });
     await expect(invokeBrowser("browser_identity_apply",{requestId:"no-ticket",expectedRevision:2,action:{type:"disable",identityId:work.id}})).rejects.toMatchObject({detailId:"identity-confirmation-required"});
     const ticket=await invokeBrowser<{token:string}>("browser_identity_impact",{identityId:work.id,operation:"disable"});
+    const grant = (identity: string) => ({ grant: { key: { identity } }, scope: "persistent" });
+    const keep = grant(initial.defaultId);
+    const grants = [keep, grant(work.id)];
+    localStorage.setItem("taomni.browser.preview.module-grants.v1", JSON.stringify(grants));
     const disabled = await invokeBrowser<typeof created>("browser_identity_apply", {
       requestId: "req-disable", impactToken:ticket.token,
       expectedRevision: 2,
       action: { type: "disable", identityId: work.id },
     });
     expect(disabled.directory.identities.find((item) => item.id === work.id)?.state).toBe("disabled");
+    expect(await invokeBrowser("browser_module_grants", {})).toEqual(grants);
     const enabled = await invokeBrowser<typeof created>("browser_identity_apply", {
       requestId: "req-enable",
       expectedRevision: 3,
@@ -170,6 +175,12 @@ describe("browser identity preview IPC stub", () => {
         action: { type: "delete", identityId: initial.defaultId },
       }),
     ).rejects.toMatchObject({ detailId: "identity-switch-or-default-first" });
+    const deletion = await invokeBrowser<{token: string}>("browser_identity_impact", {identityId: work.id, operation: "delete"});
+    await invokeBrowser("browser_identity_apply", {
+      requestId: "req-delete", impactToken: deletion.token, expectedRevision: 4,
+      action: { type: "delete", identityId: work.id },
+    });
+    expect(await invokeBrowser("browser_module_grants", {})).toEqual([keep]);
   });
 
   it("activates after target validation, rotates the lease and replays idempotently", async () => {

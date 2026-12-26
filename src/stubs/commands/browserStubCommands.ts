@@ -2,7 +2,7 @@ import {publicPrefs,privatePrefs} from "./browserStubProxyEditor";
 import {previewPrivacy} from "./browserStubPrivacy";
 import {previewSiteChoice,previewSiteRows} from "./browserStubSites";
 import { commitPreviewPreferences, globalProxyPreview } from "./browserStubGlobalProxy";
-import { prepareImpact } from "./browserStubIdentityImpact";
+import { prepareImpact, previewModuleGrants } from "./browserStubIdentityImpact";
 import { resolveIdentityRoute } from "../../lib/browser/identityRoutes";
 import { invokePlugin as previewPlugin } from "./plugin";
 /**
@@ -353,11 +353,11 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
     }
     case "browser_module_grants": {
       if(currentWindowLabel()!=="main")throw browserError("POLICY_DENIED",false,"main-only");
-      const slot="taomni.browser.preview.module-grants.v1";
-      let rows=JSON.parse(localStorage.getItem(slot)??"[]") as import("../../lib/ipc/browserIdentity").ModuleAccessRow[];
-      if(args.revoke){const k=args.revoke as import("../../lib/ipc/browserIdentity").ModuleAccessKey;
-        rows=rows.filter(r=>!(r.grant.key.module===k.module&&r.grant.key.capability===k.capability&&r.grant.key.identity===k.identity));localStorage.setItem(slot,JSON.stringify(rows));}
-      return rows as T;
+      const key = args.revoke as import("../../lib/ipc/browserIdentity").ModuleAccessKey | null;
+      return previewModuleGrants(key ? (row) => {
+        const current = row.grant.key;
+        return current.module !== key.module || current.capability !== key.capability || current.identity !== key.identity;
+      } : undefined) as T;
     }
     case "browser_private_cleanup_status": return false as T; // Preview owns no native scratch.
     case "browser_private_open":

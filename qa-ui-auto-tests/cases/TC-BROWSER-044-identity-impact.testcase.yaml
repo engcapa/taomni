@@ -54,6 +54,12 @@ steps:
     selector: '[data-testid="browser-identity"]'
     contains: Default
 - assert_no_runtime_errors: null
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-module-permissions"]'
+- wait_for: '[data-testid="browser-module-grant-list"][aria-busy="false"]'
+- assert_count: {selector: '[data-testid="browser-module-grant-row"]', equal: 0}
+- click: '[data-testid="browser-identity-close"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -112,6 +118,15 @@ verification:
     - 26
     - 27
     - 28
+  - id: R2
+    requirement: Permission management can be reopened after deletion without creating grants.
+    ui_standard: [UI-FBK-04]
+    actions: [29, 30, 33]
+    checkpoints:
+    - {step: 31, expectation: The grant list finishes loading after retirement.}
+    - {step: 32, expectation: The fresh profile has no grant rows.}
+    - {step: 34, expectation: The permission dialog closes without runtime errors.}
+    results: [31, 32, 34]
   visual:
   - check: The cancel choice is focused first, the effect is readable and the impact can be reviewed using only the keyboard.
     method: manual

@@ -240,6 +240,17 @@ impl BrowserRuntime {
         reg.module_access = book;
         Ok(output)
     }
+    /// Called under the runtime transition lock, including on cleanup retry.
+    pub(super) fn purge_identity_grants(&self, id: &str) -> Result<(), BrowserError> {
+        let mut ledger = read_disk(&self.paths)?;
+        let before = ledger.grants.len();
+        ledger.grants.retain(|grant| grant.key.identity != id);
+        if before != ledger.grants.len() {
+            save_disk(&self.paths, &ledger)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn module_grants(
         &self,
         caller: &str,
@@ -378,5 +389,105 @@ mod tests {
         );
         assert!(mail_actor("plugin-other", None).is_err());
         crate::viewer::release_temp(&file.path).unwrap();
+    }
+
+    #[test]
+    fn deletion_revokes_only_target_grants_and_retries_ledger_failure() {
+        use crate::browser::identity::IdentityAction;
+        for interrupt in [false, true] {
+            let h = Harness::new();
+            let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
+            rt.open_window(None, &h.db, &h.vault, "main", "mount", None, None, None)
+                .unwrap();
+            let dir = rt.service_for("main").unwrap().identity_list().unwrap();
+            let created = rt
+                .apply_directory(
+                    None,
+                    "main",
+                    "new",
+                    dir.revision,
+                    IdentityAction::Create {
+                        name: "Retire".into(),
+                        avatar_ref: None,
+                        color: None,
+                    },
+                )
+                .unwrap();
+            let id = created
+                .directory
+                .identities
+                .iter()
+                .find(|i| i.name == "Retire")
+                .unwrap()
+                .id
+                .clone();
+            let grant = |identity: String| Grant {
+                key: Key {
+                    module: MAIL_MODULE.into(),
+                    capability: MAIL_CAP.into(),
+                    identity,
+                },
+                version_at_grant: "1".into(),
+                granted_at: 1,
+            };
+            let keep = grant(dir.identities[0].id.clone());
+            let ledger = Ledger {
+                grants: vec![keep.clone(), grant(id.clone())],
+            };
+            save_disk(&h.paths, &ledger).unwrap();
+            let ticket = rt.impact("main", &id, "disable").unwrap();
+            let disabled = rt
+                .apply_authorized(
+                    None,
+                    "main",
+                    "disable",
+                    created.directory.revision,
+                    IdentityAction::Disable {
+                        identity_id: id.clone(),
+                    },
+                    Some(&ticket.token),
+                )
+                .unwrap();
+            assert_eq!(read_disk(&h.paths).unwrap(), ledger);
+            let enabled = rt
+                .apply_directory(
+                    None,
+                    "main",
+                    "enable",
+                    disabled.directory.revision,
+                    IdentityAction::Enable {
+                        identity_id: id.clone(),
+                    },
+                )
+                .unwrap();
+            let file = crate::browser::paths::private_dir(&independent(&h.paths)).join(FILE);
+            let sealed = std::fs::read(&file).unwrap();
+            let ticket = rt.impact("main", &id, "delete").unwrap();
+            if interrupt {
+                std::fs::write(&file, b"unreadable").unwrap();
+            }
+            let deleted = rt
+                .apply_authorized(
+                    None,
+                    "main",
+                    "delete",
+                    enabled.directory.revision,
+                    IdentityAction::Delete {
+                        identity_id: id.clone(),
+                        replacement_default_id: None,
+                    },
+                    Some(&ticket.token),
+                )
+                .unwrap();
+            assert!(deleted.accepted);
+            assert_eq!(deleted.directory.cleanup_pending.contains(&id), interrupt);
+            if interrupt {
+                assert!(rt.retry_cleanup(None, "main", &id).is_err());
+                std::fs::write(&file, sealed).unwrap();
+                let cleaned = rt.retry_cleanup(None, "main", &id).unwrap();
+                assert!(!cleaned.cleanup_pending.contains(&id));
+            }
+            assert_eq!(read_disk(&h.paths).unwrap().grants, vec![keep]);
+        }
     }
 }
