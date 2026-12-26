@@ -256,6 +256,9 @@ impl BrowserService {
                         _ => return Err(BrowserError::storage("history-open")),
                     }
                 };
+                if cat == Category::History {
+                    i.history_cleared(since, until);
+                }
                 if removed {
                     i.pending = None;
                     i.prompt_dismissed = false;

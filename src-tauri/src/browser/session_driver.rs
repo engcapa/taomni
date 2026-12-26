@@ -12,10 +12,10 @@ use super::model::*;
 use super::policy::validate_web_url;
 use super::service::BrowserService;
 use super::service::Inner;
+use super::service::history_queue::Arrival;
 use super::session::*;
 use super::session_tab_support::sync_document_event_tab;
 use super::session_tabs::{load_tab_view, sync_visible_tab};
-use super::store::now_ms;
 use std::sync::Arc;
 
 pub(crate) fn safe_notice_url(url: &str) -> Option<String> {
@@ -45,17 +45,14 @@ fn sanitize_detail(raw: &str, fallback: &str) -> String {
 }
 
 impl BrowserService {
-    pub(crate) fn on_driver_event(self: &Arc<Self>, event: DriverEvent) {
-        self.on_driver_event_from(None, event);
-    }
-
     /// Process one native callback with its Core-issued view epoch (if any).
     /// A callback from a retired/quarantined view generation is discarded
     /// before it can alter the successor view's UI, history or failure state.
-    pub(crate) fn on_driver_event_from(
+    pub(crate) fn process_driver_event(
         self: &Arc<Self>,
         view_epoch: Option<u64>,
         event: DriverEvent,
+        arrival: Arrival,
     ) {
         if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
             eprintln!(
@@ -64,6 +61,7 @@ impl BrowserService {
             );
         }
         let mut inner = self.lock();
+        let allow_history = !inner.vault_locked && inner.history_clears.permits(arrival);
         let event = match event {
             DriverEvent::NativeDownload { binding, event } => {
                 self.handle_bound_download_event(&mut inner, binding.as_ref(), *event);
@@ -227,12 +225,8 @@ impl BrowserService {
                 }
                 let window = inner.session.groups[group_index].window_label.clone();
                 inner.session.bump();
-                let revision = inner.session.revision;
-                let nav_id = inner.session.tab(&tab_id).map(|tab| tab.nav_id);
-                let _ = revision;
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
-                let _ = nav_id;
             }
             event @ (DriverEvent::LoadCommitted { .. }
             | DriverEvent::LoadCommittedWithMethod { .. }) => {
@@ -323,7 +317,8 @@ impl BrowserService {
                         tab.title = fallback;
                     }
                     let title = tab.effective_title(Some(&canonical));
-                    let should_record = !tab.nav_history_recorded
+                    let should_record = allow_history
+                        && !tab.nav_history_recorded
                         && tab.is_navigation_get()
                         && tab.last_history_url.as_deref() != Some(canonical.as_str());
                     if should_record {
@@ -336,10 +331,14 @@ impl BrowserService {
                         should_record,
                     )
                 };
-                if should_record && !inner.vault_locked {
-                    if let Some(history_id) =
-                        self.record_visit(&mut inner, &window, &canonical, &title)
-                    {
+                if should_record {
+                    if let Some(history_id) = self.record_visit(
+                        &mut inner,
+                        &window,
+                        &canonical,
+                        &title,
+                        arrival.received_at,
+                    ) {
                         if let Some(tab) = inner.session.tab_mut(&tab_id) {
                             tab.last_history_id = Some(history_id);
                         }
@@ -429,7 +428,7 @@ impl BrowserService {
                         None
                     }
                 };
-                if !cleaned.is_empty() {
+                if allow_history && !cleaned.is_empty() {
                     if let Some(history_id) = ready_history_id {
                         if let Some(history) = inner.history.as_mut() {
                             let _ = history.update_title(&history_id, &cleaned);
@@ -490,18 +489,23 @@ impl BrowserService {
                             tab.title = fallback;
                         }
                         let title = tab.effective_title(Some(&canonical));
-                        let record =
-                            !same && tab.last_history_url.as_deref() != Some(canonical.as_str());
+                        let record = allow_history
+                            && !same
+                            && tab.last_history_url.as_deref() != Some(canonical.as_str());
                         if record {
                             tab.last_history_url = Some(canonical.clone());
                         }
                         (record, title)
                     }
                 };
-                if record && !inner.vault_locked {
-                    if let Some(history_id) =
-                        self.record_visit(&mut inner, &window, &canonical, &title)
-                    {
+                if record {
+                    if let Some(history_id) = self.record_visit(
+                        &mut inner,
+                        &window,
+                        &canonical,
+                        &title,
+                        arrival.received_at,
+                    ) {
                         if let Some(tab) = inner.session.tab_mut(&tab_id) {
                             tab.last_history_id = Some(history_id);
                         }

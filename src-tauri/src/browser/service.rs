@@ -53,7 +53,7 @@ pub(crate) enum RouteState {
 /// download hooks only push into this channel, so they never take the service
 /// state lock on the GTK main thread or inside the download manager lock.
 pub(crate) enum ServiceEvent {
-    Driver(Option<u64>, DriverEvent),
+    Driver(Option<u64>, DriverEvent, history_queue::Arrival),
     Download(DownloadDelta, String),
 }
 
@@ -175,6 +175,8 @@ pub(crate) struct Inner {
     pub(crate) download: Option<Arc<DownloadManager>>,
     pub(crate) local: Option<Arc<LocalService>>,
     pub(crate) history: Option<HistoryStore>,
+    pub(crate) history_clock: Arc<history_queue::HistoryClock>,
+    pub(crate) history_clears: history_queue::HistoryClears,
     pub(crate) startup_notices: Vec<NoticeDelta>,
     pub(crate) notices_to_main: Vec<NoticeDelta>,
     handoffs: Vec<handoff::Handoff>,
@@ -223,6 +225,8 @@ impl Inner {
             download: None,
             local: None,
             history: None,
+            history_clock: Default::default(),
+            history_clears: Default::default(),
             startup_notices: Vec::new(),
             notices_to_main: Vec::new(),
             handoffs: Vec::new(),
@@ -283,6 +287,7 @@ pub(crate) struct TestControl {
 
 pub(in crate::browser) mod scopes;
 pub(crate) use scopes::remote::LABEL as REMOTE_HOST_LABEL;
+pub(super) mod history_queue;
 mod remote_open_stage;
 pub(crate) use remote_open_stage::RemoteOpenStage;
 mod settings;

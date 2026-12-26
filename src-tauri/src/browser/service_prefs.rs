@@ -361,6 +361,7 @@ impl BrowserService {
             };
             match result {
                 Ok(_) => {
+                    inner.history_cleared(0, u64::MAX);
                     cleared.push("history".into());
                     any_success = true;
                 }

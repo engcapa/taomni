@@ -3,7 +3,7 @@
 //! No Tauri app, WebKit or display server is required. Events are captured by
 //! the service's test outbox so tests can assert directed routing, revisions
 //! and payloads. Driver events are injected directly through the same
-//! `on_driver_event` entry point the native worker uses.
+//! `process_driver_event` entry point the native worker uses.
 
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::TabSnapshot as BrowserTabSnapshot;
@@ -345,4 +345,19 @@ pub(crate) fn last_snapshot_event(events: &[TestEvent], window: &str) -> Option<
                 None
             }
         })
+}
+
+impl BrowserService {
+    pub(crate) fn on_driver_event(self: &Arc<Self>, event: DriverEvent) {
+        self.on_driver_event_from(None, event);
+    }
+
+    pub(crate) fn on_driver_event_from(
+        self: &Arc<Self>,
+        view_epoch: Option<u64>,
+        event: DriverEvent,
+    ) {
+        let arrival = self.lock().history_clock.capture();
+        self.process_driver_event(view_epoch, event, arrival);
+    }
 }

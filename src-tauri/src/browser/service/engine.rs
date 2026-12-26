@@ -44,8 +44,9 @@ impl BrowserService {
         }
         let driver = Arc::new(Driver::new(self.paths.clone()));
         let sender = self.ensure_worker();
+        let clock = self.lock().history_clock.clone();
         let sink: DriverSink = Arc::new(move |view_epoch: Option<u64>, event: DriverEvent| {
-            let _ = sender.send(ServiceEvent::Driver(view_epoch, event));
+            let _ = sender.send(ServiceEvent::Driver(view_epoch, event, clock.capture()));
         });
         driver.attach(app.clone(), sink);
         // init_lock owns this unpublished driver. Preference and vault writers
@@ -179,8 +180,8 @@ impl BrowserService {
                         break;
                     }
                     match event {
-                        ServiceEvent::Driver(view_epoch, event) => {
-                            service.on_driver_event_from(view_epoch, event)
+                        ServiceEvent::Driver(view_epoch, event, arrival) => {
+                            service.process_driver_event(view_epoch, event, arrival)
                         }
                         ServiceEvent::Download(delta, owner) => {
                             service.emit_download_delta(delta, &owner);

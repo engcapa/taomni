@@ -614,3 +614,87 @@ fn request_open_selects_windows_by_contract_disposition() {
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidUrl);
 }
+
+#[test]
+fn clear_suppresses_queued_visits_but_keeps_navigation_and_fresh_history() {
+    let h = Harness::new();
+    let lease = LeaseRef::from_mount(&h.open_main());
+    let first = "https://example.org/before";
+    let created = h.apply(
+        "main",
+        &lease,
+        BrowserAction::Create {
+            url: Some(first.into()),
+            active: Some(true),
+            pinned: None,
+            background: None,
+        },
+    );
+    let tab_id = created.result.unwrap()["tabId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    h.drive(DriverEvent::LoadCommitted {
+        tab_id: tab_id.clone(),
+        url: first.into(),
+    });
+    let epoch = Some(h.view_epoch(&tab_id));
+    let arrival = h.service.lock().history_clock.capture();
+    let clear = h.apply(
+        "main",
+        &lease,
+        BrowserAction::HistoryClear {
+            clear_restore: None,
+            clear_site_data: None,
+            clear_download_records: None,
+        },
+    );
+    assert!(clear.accepted);
+    h.service.process_driver_event(
+        epoch,
+        DriverEvent::LoadFinished {
+            tab_id: tab_id.clone(),
+            url: first.into(),
+        },
+        arrival,
+    );
+    let change = |url: &str| DriverEvent::UriChanged {
+        tab_id: tab_id.clone(),
+        url: url.into(),
+        is_main_frame: true,
+    };
+    let late = "https://example.org/late";
+    h.service.process_driver_event(epoch, change(late), arrival);
+    assert_eq!(
+        h.service
+            .lock()
+            .session
+            .tab(&tab_id)
+            .unwrap()
+            .committed_url
+            .as_deref(),
+        Some(late)
+    );
+    let entries = || {
+        h.apply(
+            "main",
+            &lease,
+            BrowserAction::HistoryRead {
+                cursor: None,
+                limit: None,
+                query: None,
+                site: None,
+            },
+        )
+        .result
+        .unwrap()["entries"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    assert!(entries().is_empty());
+    h.drive(change(first));
+    let visits = entries();
+    assert_eq!(visits.len(), 1);
+    assert_eq!(visits[0]["url"], first);
+}

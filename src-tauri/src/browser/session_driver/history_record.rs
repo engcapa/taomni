@@ -7,10 +7,11 @@ impl BrowserService {
         window: &str,
         url: &str,
         title: &str,
+        received_at: u64,
     ) -> Option<String> {
         let history = inner.history.as_mut()?;
         let generation = history.history_generation().ok()?;
-        let recorded = match history.add_visit(url, title, now_ms(), generation) {
+        let recorded = match history.add_visit(url, title, received_at, generation) {
             Ok(entry) => entry.map(|entry| entry.id),
             Err(error) => {
                 let key_problem = matches!(
