@@ -4,6 +4,7 @@
  * flows without importing the transaction code.
  */
 import { create } from "zustand";
+import type { BrowserNetworkMode } from "../ipc/browser";
 import { documentPathKey } from "../openFile/pathIdentity";
 import { useBrowserStore } from "../../stores/browserStore";
 import { useDocumentStore } from "../../stores/documentStore";
@@ -41,7 +42,7 @@ export interface BrowserClosePromptState {
   intent: BrowserCloseIntent;
   entries: DirtyBrowserDocument[];
   index: number;
-  pending: "save" | "discard" | null;
+  pending: "save" | "discard" | "cancel" | null;
   error: BrowserClosePromptError | null;
   returnFocus: HTMLElement | null;
 }
@@ -56,9 +57,13 @@ export interface BrowserLeavePromptRequest {
    */
   generic: boolean;
   reloadCount: number;
+  /** Only a requested mode, never a route key, address or credential. */
+  destinationMode?: BrowserNetworkMode;
 }
 
 export interface BrowserLeavePromptState {
+  /** UI-only sequence, not a backend authorization or operation token. */
+  presentation: number;
   active: boolean;
   request: BrowserLeavePromptRequest | null;
 }
@@ -75,7 +80,8 @@ const initialPromptState: BrowserClosePromptState = {
   returnFocus: null,
 };
 
-const initialLeaveState: BrowserLeavePromptState = { active: false, request: null };
+let leavePresentation = 0;
+const initialLeaveState: BrowserLeavePromptState = { presentation: 0, active: false, request: null };
 
 export const useBrowserClosePromptStore = create<BrowserClosePromptState>(() => ({ ...initialPromptState }));
 export const useBrowserLeavePromptStore = create<BrowserLeavePromptState>(() => ({ ...initialLeaveState }));
@@ -140,10 +146,18 @@ export function waitForDecision(): Promise<"save" | "discard" | "cancel"> {
 }
 
 export function requestLeaveConfirmation(request: BrowserLeavePromptRequest): Promise<boolean> {
-  useBrowserLeavePromptStore.setState({ active: true, request });
+  // An overlapping operation cannot replace an already visible decision or
+  // consume that other operation's result. Its caller must explicitly retry.
+  if ((leaveResolve && useBrowserLeavePromptStore.getState().active) || leavePresentation >= Number.MAX_SAFE_INTEGER) return Promise.resolve(false);
   return new Promise((resolve) => {
     leaveResolve = resolve;
+    useBrowserLeavePromptStore.setState({ active: true, request, presentation: ++leavePresentation });
   });
+}
+
+/** Cancellation belongs to the exact requester, not merely the same intent. */
+export function cancelOwnedLeaveConfirmation(request: BrowserLeavePromptRequest): void {
+  if (useBrowserLeavePromptStore.getState().request === request) submitBrowserLeaveDecision(false);
 }
 
 /** Resolve the currently displayed close-document decision. */
@@ -157,6 +171,8 @@ export function submitBrowserCloseDecision(decision: "save" | "discard" | "cance
       return;
     }
     useBrowserClosePromptStore.setState({ pending: decision, error: null });
+  } else if (state.intent === "close") {
+    useBrowserClosePromptStore.setState({ pending: "cancel", error: null });
   }
   const resolve = decisionResolve;
   decisionResolve = null;
@@ -164,7 +180,8 @@ export function submitBrowserCloseDecision(decision: "save" | "discard" | "cance
 }
 
 /** Resolve the currently displayed leave/reload confirmation. */
-export function submitBrowserLeaveDecision(confirmed: boolean): void {
+export function submitBrowserLeaveDecision(confirmed: boolean, original?: BrowserLeavePromptRequest): void {
+  if (original && useBrowserLeavePromptStore.getState().request !== original) return;
   if (!useBrowserLeavePromptStore.getState().active || !leaveResolve) return;
   const resolve = leaveResolve;
   leaveResolve = null;

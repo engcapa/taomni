@@ -73,7 +73,9 @@ from . import project_tree
 from . import workspace_search_large
 from . import workspace_explorer, workspace_hidden_entries, workspace_slow_lsp
 from . import workspace_drop_import, workspace_file_clipboard, explorer_files, file_open_files
-from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy
+from .. import mobile_desktop_remote
+from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy, browser_proxy_auth
+from . import mailto_association, html_system_handoff
 from . import workspace_language_files, workspace_slow_sdk
 from . import workspace_watch
 from . import workspace_large_directory, workspace_home_documents
@@ -101,6 +103,9 @@ from . import xrdp_server_required
 from . import backup_policy
 from . import core_profile_state
 from . import model_inspector_gateway
+from . import browser_limited_process
+from . import browser_rejected_tls
+from . import browser_module_grant
 from . import backup_cloud
 from . import credential_store
 from . import path_completion
@@ -236,13 +241,20 @@ REGISTRY: dict[str, Fixture] = {
     "explorer_global_search": Fixture("explorer_global_search", explorer_global_search.setup, platform_workspace_root.teardown),
     "explorer_upload": Fixture("explorer_upload", explorer_files.setup_upload, explorer_files.teardown),
     "explorer_files": Fixture("explorer_files", explorer_files.setup, explorer_files.teardown),
+    "html_system_handoff": Fixture("html_system_handoff", html_system_handoff.setup, html_system_handoff.teardown),
     "explorer_open_files": Fixture("explorer_open_files", explorer_files.setup_open_files, explorer_files.teardown),
     "file_open_files": Fixture("file_open_files", file_open_files.setup, file_open_files.teardown),
     "file_open_mail": Fixture("file_open_mail", file_open_files.setup_mail, mail_server.teardown),
     "markdown_native": Fixture("markdown_native", markdown_native.setup, markdown_native.teardown),
     "file_open_entries": Fixture("file_open_entries", file_open_entries.setup, file_open_entries.teardown),
     "html_network_test": Fixture("html_network_test", html_network_test.setup, html_network_test.teardown),
+    "browser_limited_process": Fixture("browser_limited_process", browser_limited_process.setup, browser_limited_process.teardown),
+    "browser_rejected_tls": Fixture("browser_rejected_tls", browser_rejected_tls.setup, browser_rejected_tls.teardown),
+    "browser_module_grant": Fixture("browser_module_grant", browser_module_grant.setup, browser_module_grant.teardown),
+    "mobile_browser_target": Fixture("mobile_browser_target", mobile_desktop_remote.setup_target, mobile_desktop_remote.teardown_target),
     "browser_site": Fixture("browser_site", browser_site.setup, browser_site.teardown),
+    "mailto_association": Fixture("mailto_association", mailto_association.setup, mailto_association.teardown),
+    "browser_proxy_auth": Fixture("browser_proxy_auth", browser_proxy_auth.setup, browser_proxy_auth.teardown),
     "browser_system_proxy": Fixture("browser_system_proxy", browser_system_proxy.setup, browser_system_proxy.teardown),
     "file_open_raster": Fixture("file_open_raster", raster_files.setup, raster_files.teardown),
     "taoffice_raster_edit": Fixture("taoffice_raster_edit", raster_files.setup_editor, raster_files.teardown),

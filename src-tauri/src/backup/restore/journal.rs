@@ -109,6 +109,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         if !journal.committed {
             rollback(app_data, &journal)?;
         }
+        finish_browser_privacy(app_data)?;
         if intent_path.exists() {
             std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
         }
@@ -116,7 +117,6 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         if pending.exists() {
             std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
         }
-        crate::browser::service::on_profile_restored(app_data);
         return Ok(());
     }
     if !intent_path.exists() {
@@ -300,11 +300,17 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             }
         }
     }
+    // A failed browser finalization is a committed restore awaiting retry,
+    // not a completed restore or an instruction to copy the archive again.
+    finish_browser_privacy(app_data)?;
     std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
     std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
     std::fs::remove_file(&journal_path).map_err(|e| e.to_string())?;
-    // Old restore sets, pending prompts and site data belong to the previous
-    // profile generation; never reopen old pages or reuse old logins.
-    crate::browser::service::on_profile_restored(app_data);
     Ok(())
+}
+
+fn finish_browser_privacy(app_data: &Path) -> Result<(), String> {
+    crate::browser::service::on_profile_restored(app_data).map_err(|_| {
+        "Browser privacy cleanup after restore is pending; repair the profile and retry".to_owned()
+    })
 }

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { BrowserAddressBar } from "./BrowserAddressBar";
 import { resetBrowserStoreForTests, useBrowserStore } from "../../stores/browserStore";
 import { emitBrowserUiEvent } from "./browserCommands";
-import { defaultBrowserPreferences, type BrowserAction, type BrowserTab } from "../../lib/ipc/browser";
+import { browserSnapshot, defaultBrowserPreferences, type BrowserAction, type BrowserSnapshot, type BrowserTab } from "../../lib/ipc/browser";
 
 const applyMock = vi.hoisted(() => ({ apply: vi.fn() }));
 
@@ -85,6 +85,7 @@ describe("BrowserAddressBar", () => {
 
   beforeEach(() => {
     applyMock.apply.mockReset();
+    vi.mocked(browserSnapshot).mockReset();
     applyMock.apply.mockImplementation(async (args: { action: BrowserAction }) => {
       switch (args.action.type) {
         case "preferences.read":
@@ -103,6 +104,212 @@ describe("BrowserAddressBar", () => {
   afterEach(() => {
     cleanup();
     resetBrowserStoreForTests();
+  });
+
+  function holdFirstNavigate() {
+    const normal = applyMock.apply.getMockImplementation()!;
+    let finish!: (result: { accepted: boolean; revision: number }) => void;
+    let fail!: (error: unknown) => void;
+    let held = false;
+    applyMock.apply.mockImplementation((args: { action: BrowserAction }) => {
+      if (args.action.type !== "navigate" || held) return normal(args);
+      held = true;
+      return new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+    });
+    return {
+      confirm: () => act(async () => finish({ accepted: true, revision: 4 })),
+      refuse: () => act(async () => finish({ accepted: false, revision: 3 })),
+      unknown: () => act(async () => fail({ code: "UNAVAILABLE", message: "No acknowledgement" })),
+    };
+  }
+
+  async function typeAddress(text: string) {
+    const input = screen.getByTestId("browser-address");
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(actionsOf("navigate")).toHaveLength(1));
+    return input;
+  }
+
+  it("does not blur or move native focus after an acknowledged Enter when only the DOM remembers the input", async () => {
+    const hold = holdFirstNavigate();
+    render(<BrowserAddressBar tab={makeTab()} />);
+    const input = await typeAddress("target.example/foreground-only");
+    expect(input.ownerDocument.activeElement).toBe(input);
+    const focus = vi.spyOn(input.ownerDocument, "hasFocus").mockReturnValue(false);
+    try {
+      await hold.confirm();
+      expect(actionsOf("navigate")).toHaveLength(1);
+      expect(actionsOf("focus")).toHaveLength(0);
+      expect(input.ownerDocument.activeElement).toBe(input);
+      expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBeUndefined();
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it("retains the current owned edit and dispatches neither duplicate Enter nor page focus before acknowledgement", async () => {
+    const hold = holdFirstNavigate();
+    render(<BrowserAddressBar tab={makeTab()} />);
+    const input = await typeAddress("target.example/new");
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("target.example/new");
+    expect(input).toHaveAttribute("aria-busy", "true");
+    expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBe("target.example/new");
+    fireEvent.keyDown(input, { key: "Enter", repeat: true });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(actionsOf("navigate")).toHaveLength(1);
+    expect(actionsOf("focus")).toHaveLength(0);
+    await hold.confirm();
+    expect(input).not.toHaveAttribute("aria-busy");
+    expect(actionsOf("focus")).toHaveLength(1);
+    expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBeUndefined();
+  });
+
+  for (const result of ["refuse", "unknown"] as const) {
+    it(`keeps an unconfirmed ${result} in place and requires a new deliberate Enter`, async () => {
+      const hold = holdFirstNavigate();
+      render(<BrowserAddressBar tab={makeTab()} />);
+      const input = await typeAddress("target.example/recover");
+      await hold[result]();
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue("target.example/recover");
+      expect(screen.getByRole("status")).toHaveTextContent("Navigation wasn't confirmed");
+      expect(input).toHaveAccessibleDescription(/Navigation wasn't confirmed/);
+      expect(actionsOf("focus")).toHaveLength(0);
+      expect(actionsOf("navigate")).toHaveLength(1);
+      fireEvent.keyDown(input, { key: "Enter" });
+      await waitFor(() => expect(actionsOf("focus")).toHaveLength(1));
+      expect(actionsOf("navigate")).toHaveLength(2);
+      expect(screen.queryByText(/Navigation wasn't confirmed/)).toBeNull();
+    });
+  }
+
+  for (const [label, receipt, expectedState] of [
+    ["engine refused to start", { tabId: "tab-1", ok: false }, "not-started"],
+    ["success belongs to a different tab", { tabId: "other", ok: true }, "unconfirmed"],
+    ["failure belongs to a different tab", { tabId: "other", ok: false }, "unconfirmed"],
+    ["malformed named result", { tabId: "tab-1", ok: "yes" }, "unconfirmed"],
+  ] as const) {
+    it(`keeps the original input and never assigns page focus when the Core receipt says ${label}`, async () => {
+      const normal = applyMock.apply.getMockImplementation()!;
+      let submissions = 0;
+      applyMock.apply.mockImplementation(async (args: { action: BrowserAction }) => {
+        if (args.action.type !== "navigate") return normal(args);
+        ++submissions;
+        return { accepted: true, revision: 3, result: submissions === 1 ? receipt : { tabId: "tab-1", ok: true } };
+      });
+      render(<BrowserAddressBar tab={makeTab()} />);
+      const input = await typeAddress("target.example/explicit");
+      await waitFor(() => expect(screen.getByTestId("browser-address-submit-status")).toHaveAttribute("data-state", expectedState));
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue("target.example/explicit");
+      expect(input).toHaveAccessibleDescription(expectedState === "not-started" ? /couldn't start/i : /wasn't confirmed/i);
+      expect(actionsOf("focus")).toHaveLength(0);
+      expect(actionsOf("navigate")).toHaveLength(1);
+      expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBe("target.example/explicit");
+      fireEvent.keyDown(input, { key: "Enter" });
+      await waitFor(() => expect(actionsOf("focus")).toHaveLength(1));
+      expect(actionsOf("navigate")).toHaveLength(2);
+      expect(screen.queryByTestId("browser-address-submit-status")).toBeNull();
+    });
+  }
+
+  it("a late acknowledgement cannot erase a newer edit or take focus from another control", async () => {
+    const hold = holdFirstNavigate();
+    render(<><BrowserAddressBar tab={makeTab()} /><button>Bookmark menu</button></>);
+    const input = await typeAddress("target.example/first");
+    fireEvent.change(input, { target: { value: "target.example/later" } });
+    const other = screen.getByRole("button", { name: "Bookmark menu" });
+    act(() => other.focus());
+    await hold.confirm();
+    expect(other).toHaveFocus();
+    expect(actionsOf("focus")).toHaveLength(0);
+    expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBe("target.example/later");
+    act(() => input.focus());
+    expect(input).toHaveValue("target.example/later");
+  });
+
+  it("a reply from the old lease cannot focus or discard a same-named tab's newer draft", async () => {
+    const hold = holdFirstNavigate();
+    render(<BrowserAddressBar tab={makeTab()} />);
+    await typeAddress("target.example/first-owner");
+    act(() => useBrowserStore.setState({ leaseId: "lease-2", epoch: 2, addressDrafts: { "tab-1": "other-owner.example" } }));
+    await hold.confirm();
+    expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBe("other-owner.example");
+    expect(actionsOf("focus")).toHaveLength(0);
+  });
+
+  for (const variant of ["same-ready", "same-blank", "new-document", "pending", "no-snapshot", "lost-owner", "structured-refusal", "retry-refused"] as const) {
+    it(`reconciles an actual Core revision conflict at the address entry: ${variant}`, async () => {
+      const initial = variant === "same-blank" ? makeTab({ phase: "blank", navId: 0, committedUrl: null }) : makeTab();
+      const snapshot = (target: BrowserTab, revision: number): BrowserSnapshot => ({
+        ...useBrowserStore.getState().snapshot!, revision,
+        group: { id: "group-main", windowLabel: "main", activeTabId: initial.id, tabs: [target] },
+      });
+      useBrowserStore.setState({ snapshot: snapshot(initial, 3) });
+      const target = variant === "new-document" ? { ...initial, navId: 8, committedUrl: "https://elsewhere.example" }
+        : variant === "pending" ? { ...initial, phase: "loading" as const, pendingUrl: "https://elsewhere.example" } : initial;
+      if (variant === "no-snapshot") vi.mocked(browserSnapshot).mockRejectedValue({ code: "TIMEOUT", retryable: true });
+      else if (variant === "lost-owner") vi.mocked(browserSnapshot).mockRejectedValue({ code: "STALE_OWNER", retryable: false });
+      else vi.mocked(browserSnapshot).mockResolvedValue(snapshot(target, 4));
+      const normal = applyMock.apply.getMockImplementation()!;
+      const commands: { requestId: string; baseRevision: number }[] = [];
+      applyMock.apply.mockImplementation(async (args: { action: BrowserAction; requestId: string; baseRevision: number }) => {
+        if (args.action.type !== "navigate") return normal(args);
+        commands.push({ requestId: args.requestId, baseRevision: args.baseRevision });
+        if (commands.length === 1) return variant === "structured-refusal"
+          ? { accepted: false, revision: 4, result: { needsConfirmation: true } }
+          : { accepted: false, revision: 4 };
+        return { accepted: variant !== "retry-refused", revision: 5 };
+      });
+      render(<BrowserAddressBar tab={initial} />);
+      const input = screen.getByTestId("browser-address");
+      act(() => input.focus());
+      fireEvent.change(input, { target: { value: "target.example/next" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      const twice = ["same-ready", "same-blank", "retry-refused"].includes(variant);
+      const accepted = variant === "same-ready" || variant === "same-blank";
+      if (accepted) await waitFor(() => expect(actionsOf("focus")).toHaveLength(1));
+      else if (variant === "lost-owner") {
+        // Core revoked this editing owner. The real workspace presents its load error;
+        // no inline feedback or focus may be projected into a successor's tab.
+        await waitFor(() => expect(useBrowserStore.getState()).toMatchObject({ status: "error", leaseId: null }));
+        expect(actionsOf("focus")).toHaveLength(0);
+        expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBe("target.example/next");
+        expect(screen.queryByText(/Navigation wasn't confirmed/)).toBeNull();
+      } else {
+        await waitFor(() => expect(input).toHaveAccessibleDescription(/Navigation wasn't confirmed/));
+        expect(input).toHaveValue("target.example/next");
+        expect(actionsOf("focus")).toHaveLength(0);
+      }
+      expect(commands.map((command) => command.baseRevision)).toEqual(twice ? [3, 4] : [3]);
+      expect(new Set(commands.map((command) => command.requestId)).size).toBe(1);
+    });
+  }
+
+  it("does not steal a menu's focus when a blank-tab autofocus frame is still queued", () => {
+    const frames: FrameRequestCallback[] = [];
+    const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    try {
+      const blank = makeTab({ phase: "blank", committedUrl: null, navId: 0 });
+      render(<><BrowserAddressBar tab={blank} /><button type="button">More actions</button>
+        <div role="menu" tabIndex={-1}>Restore previous session</div></>);
+      const menu = screen.getByRole("menu");
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      menu.focus();
+      expect(menu).toHaveFocus();
+      expect(frames.length).toBeGreaterThan(0);
+      act(() => frames.splice(0).forEach((frame) => frame(0)));
+      expect(menu).toHaveFocus();
+      expect(screen.getByTestId("browser-address")).not.toHaveFocus();
+    } finally {
+      request.mockRestore();
+    }
   });
 
   it("keeps the caret after typing before the pending location selection frame", () => {

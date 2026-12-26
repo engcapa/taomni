@@ -99,16 +99,17 @@ pub fn classify_navigation_url(raw: &str) -> NavigationVerdict {
     };
     let scheme = parsed.scheme();
     match scheme {
-        "http" | "https" => {
-            if policy::is_reserved_address(&parsed) {
-                NavigationVerdict::Blocked {
-                    reason: "reserved-address",
-                    kind: "navigation-blocked",
-                }
-            } else {
-                NavigationVerdict::Allow
-            }
-        }
+        "http" | "https" => match policy::validate_web_url(raw) {
+            Ok(_) => NavigationVerdict::Allow,
+            Err(error) => NavigationVerdict::Blocked {
+                reason: match error.detail_id.as_deref() {
+                    Some("reserved-address") => "reserved-address",
+                    Some("credentials") => "credentials",
+                    _ => "invalid-url",
+                },
+                kind: "navigation-blocked",
+            },
+        },
         "about" => {
             if is_blank_about(&parsed) {
                 NavigationVerdict::AllowBlank
@@ -127,6 +128,35 @@ pub fn classify_navigation_url(raw: &str) -> NavigationVerdict {
             scheme: other.to_string(),
         },
     }
+}
+
+/// Preserve scheme and reserved-origin policy before consulting the physical
+/// view's explicit development-site scope. No DNS resolution runs here.
+pub(crate) fn scoped_navigation(
+    raw: &str,
+    grant: Option<&taomni_browser_routing::address_space::DevelopmentOrigin>,
+    source: Option<&str>,
+    original_document_request: bool,
+) -> NavigationVerdict {
+    let verdict = classify_navigation_url(raw);
+    if verdict != NavigationVerdict::Allow {
+        return verdict;
+    }
+    let Ok(url) = Url::parse(raw) else {
+        return NavigationVerdict::Blocked {
+            kind: "navigation-blocked",
+            reason: "invalid-url",
+        };
+    };
+    if taomni_browser_routing::address_space::protected(&url)
+        && !grant.is_some_and(|g| g.admits(&url, source, original_document_request))
+    {
+        return NavigationVerdict::Blocked {
+            kind: "local-address-scope",
+            reason: "local-address-scope",
+        };
+    }
+    verdict
 }
 
 /// Navigation type of a new-window request, collapsed from WebKit's

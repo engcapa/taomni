@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserPanels } from "./BrowserPanels";
 import { BrowserDialogs, resetBrowserOfferPromptsForTests } from "./BrowserDialogs";
 import { resetBrowserStoreForTests, useBrowserStore } from "../../stores/browserStore";
@@ -177,6 +177,16 @@ describe("browser panels and dialogs", () => {
     resetBrowserOfferPromptsForTests();
   });
 
+  it("explains an unmarked file is unpublished and offers a local retry", async () => {
+    setStore({ downloads: [task({ id: "mark-failed", fileName: "safe.bin", state: "failed", canRetry: true,
+      error: { code: "STORAGE_FAILED", retryable: true, detailId: "download-origin-mark-failed" } })] });
+    render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    const row = downloadRow("safe.bin");
+    expect(within(row).getByRole("alert")).toHaveTextContent("has not been published");
+    fireEvent.click(within(row).getByTestId("browser-download-retry"));
+    await waitFor(() => expect(actionsOf("download.retry")[0]).toMatchObject({ taskId: "mark-failed" }));
+  });
+
   it("downloads: shows progress/bytes/rate/ETA and drives pause, cancel-with-cleanup, retry, reveal and remove", async () => {
     setStore({
       downloads: [
@@ -241,6 +251,21 @@ describe("browser panels and dialogs", () => {
     setStore({ downloads: [] });
     render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
     expect(screen.getByTestId("browser-downloads-empty")).toBeInTheDocument();
+  });
+
+  it("downloads: native response explains the unavailable pause and resume without an extra dialog", () => {
+    setStore({ downloads: [
+      task({ id: "native", fileName: "native.bin", transport: "engine-managed", canPause: false, canResume: false }),
+      task({ id: "public", fileName: "public.bin", transport: "managed-get" }),
+    ] });
+    render(<BrowserPanels panel="downloads" narrow={false} onClose={vi.fn()} />);
+    expect(downloadRow("native.bin")).toHaveAttribute("data-transport", "engine-managed");
+    expect(downloadRow("public.bin")).toHaveAttribute("data-transport", "managed-get");
+    expect(within(downloadRow("native.bin")).getByText(/Pause and resume are unavailable/)).toBeInTheDocument();
+    expect(within(downloadRow("native.bin")).queryByTestId("browser-download-pause")).not.toBeInTheDocument();
+    expect(within(downloadRow("public.bin")).queryByText(/Pause and resume are unavailable/)).not.toBeInTheDocument();
+    expect(within(downloadRow("public.bin")).getByTestId("browser-download-pause")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("downloads: explicit whole-file Retry marks only the chosen task row and keeps the hint after completion and panel reopen", async () => {
@@ -611,6 +636,53 @@ describe("browser panels and dialogs", () => {
     expect(screen.getByTestId("browser-overwrite-cancel")).toHaveFocus();
     fireEvent.click(screen.getByTestId("browser-overwrite-keep"));
     await waitFor(() => expect(actionsOf("download.answer")[0]).toMatchObject({ decisionId: "dec-1", choice: "keep" }));
+  });
+
+  it("serializes native pickers and refuses a selection from the old lease", async () => {
+    const offer = (id: string) => ({offerId:id, suggestedName:id+".bin", size:8, kind:"native-response", createdAt:NOW, expiresAt:NOW+1000});
+    setStore({offers:[offer("one"),offer("two")]});
+    let finish!: (path: string) => void;
+    mocks.selectSaveFilePath.mockImplementationOnce(() => new Promise<string>((r) => {finish=r;}));
+    mocks.selectSaveFilePath.mockResolvedValueOnce(null);
+    render(<BrowserDialogs />);
+    await waitFor(() => expect(mocks.selectSaveFilePath).toHaveBeenCalledTimes(1));
+    act(() => {
+      const state=useBrowserStore.getState();
+      useBrowserStore.setState({leaseId:"new",epoch:2,snapshot:{...state.snapshot!,offers:[offer("two")]}});
+    });
+    expect(mocks.selectSaveFilePath).toHaveBeenCalledTimes(1);
+    await act(async () => { finish("/tmp/old.bin"); });
+    await waitFor(() => expect(actionsOf("download.choose")).toHaveLength(1));
+    expect(actionsOf("download.choose")[0]).toMatchObject({offerId:"two",path:null});
+  });
+
+  it("requires an explicit one-time risk answer and shows the source and MIME type", async () => {
+    setStore({offers:[{offerId:"offer",suggestedName:"notes.txt",mime:"application/pdf",sourceOrigin:"https://files.test",size:9,kind:"native-response",createdAt:NOW,expiresAt:NOW+1000}],
+      decisions:[{kind:"risk",decisionId:"issued",offerId:"offer",fileName:"notes.txt",targetPath:"/tmp/notes.txt",messageCode:"download-type-mismatch"}]});
+    render(<BrowserDialogs />);
+    expect(screen.getByTestId("browser-download-risk-dialog")).toHaveTextContent("https://files.test");
+    expect(screen.getByTestId("browser-overwrite-cancel")).toHaveFocus();
+    expect(mocks.selectSaveFilePath).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("browser-download-risk-allow"));
+    await waitFor(() => expect(actionsOf("download.answer")[0]).toMatchObject({decisionId:"issued",choice:"allow-once"}));
+  });
+  it("distinguishes local publish consent from an incoming offer and never echoes a chosen path in an answer", async () => {
+    setStore({decisions:[{kind:"publish-target",decisionId:"local-quote",taskId:"saved-transfer",fileName:"new.html",targetPath:"/chosen/new.html",messageCode:"publish-new-target",warningCode:"download-active-content"}]});
+    render(<BrowserDialogs />);
+    expect(screen.getByTestId("browser-overwrite-dialog")).toHaveTextContent("/chosen/new.html");
+    expect(screen.getByTestId("browser-overwrite-cancel")).toHaveFocus();
+    expect(mocks.selectSaveFilePath).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("browser-overwrite-replace"));
+    await waitFor(()=>expect(actionsOf("download.answer")[0]).toEqual({type:"download.answer", decisionId:"local-quote",choice:"save-here"}));
+  });
+
+  it("keeps a changed network path paused until its specific confirmation is answered", async () => {
+    setStore({decisions:[{kind:"route",decisionId:"route-v2",taskId:"saved-transfer",fileName:"report.pdf",routeLabel:"custom proxy.test:8080"}]});
+    render(<BrowserDialogs />);
+    expect(screen.getByTestId("browser-download-route-dialog")).toHaveTextContent("custom proxy.test:8080");
+    expect(screen.getByTestId("browser-download-route-cancel")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("browser-download-route-allow"));
+    await waitFor(()=>expect(actionsOf("download.answer")[0]).toMatchObject({decisionId:"route-v2",choice:"use-route"}));
   });
 
   it("offer picker asks for a save path and sends choose; cancelling the dialog cancels the offer", async () => {

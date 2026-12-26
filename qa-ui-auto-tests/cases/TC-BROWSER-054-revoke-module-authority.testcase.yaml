@@ -1,0 +1,49 @@
+id: TC-BROWSER-054
+title: Revoke an existing permission through the ordinary identity menu
+description: AC-03 preview UI. A synthetic previously approved grant is supplied by the isolated browser-only fixture. No signed module or native permission is claimed by this case.
+modes: [browser]
+covers: [F-BROWSER-1]
+tags: [p0, browser, permissions]
+fixtures: [reset_db, browser_module_grant]
+ui_standard: [UI-FBK-04, UI-DLG-07]
+timeout_sec: 75
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-054
+- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="browser-identity"]'
+- wait_for: '[data-testid="browser-identity-dialog"]'
+- click: '[data-testid="browser-module-permissions"]'
+- assert_count: {selector: '[data-testid="browser-module-grant-row"]', equal: 1}
+- assert_text: {selector: '[data-testid="browser-module-grant-row"]', contains: Mail}
+- click: '[data-testid="browser-module-grant-revoke"]'
+- wait_for: '[data-testid="browser-module-grant-list"][aria-busy="false"]'
+- assert_count: {selector: '[data-testid="browser-module-grant-row"]', equal: 0}
+- click: '[data-testid="browser-identity-close"]'
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-module-permissions"]'
+- wait_for: '[data-testid="browser-module-grant-list"][aria-busy="false"]'
+- assert_count: {selector: '[data-testid="browser-module-grant-row"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The correct registered module is identified before revoke. After the user revokes, the row remains absent when management reopens.
+    ui_standard: [UI-FBK-04, UI-DLG-07]
+    actions: [3, 4, 6, 9, 12, 13, 14]
+    checkpoints:
+    - {step: 7, expectation: Exactly one pre-existing sample grant is shown.}
+    - {step: 8, expectation: Its module is Mail.}
+    - {step: 11, expectation: The revoked authority is no longer listed.}
+    - {step: 16, expectation: Reopening does not resurrect the revoked authority.}
+    - {step: 17, expectation: No runtime errors occurred.}
+    results: [7, 8, 11, 16, 17]
+  visual:
+  - check: The action remains next to its own module and identity label when narrow.
+    method: manual
+    reason: Runtime layout is separate from permission semantics.
+  native:
+  - check: Exercise the signed Mail path, pending delivery and upgrade/identity isolation in TC-BROWSER-053.
+    method: manual
+    reason: The preview fixture only proves management UI behavior.

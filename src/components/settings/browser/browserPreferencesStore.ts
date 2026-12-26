@@ -7,11 +7,13 @@
  * overwrite a newer edit, and a revision conflict re-reads the server value
  * and re-applies only the requested change once before reporting failure.
  */
+import {resetBrowserPreferences,changedSections} from "./defaults";
 import { create } from "zustand";
+import { useBrowserStore } from "../../../stores/browserStore";
+import type { BrowserBinding } from "../../../lib/ipc/browserIdentity";
 import {
   browserPreferencesRead,
   browserPreferencesWrite,
-  defaultBrowserPreferences,
   type BrowserPreferences,
 } from "../../../lib/ipc/browser";
 import { requestLeaveConfirmation } from "../../../lib/browser/closeCoordinator";
@@ -32,6 +34,7 @@ interface FailedWrite {
 }
 
 export interface BrowserPreferencesStoreState {
+  ownerVersion: number;
   confirmed: BrowserPreferences | null;
   loading: boolean;
   saving: boolean;
@@ -39,7 +42,7 @@ export interface BrowserPreferencesStoreState {
   errorKind: "load" | "save" | null;
   justSaved: boolean;
   lastFailed: FailedWrite | null;
-  load: () => Promise<void>;
+  load: (revalidate?: boolean) => Promise<void>;
   refresh: () => Promise<void>;
   save: (
     mutate: (preferences: BrowserPreferences) => BrowserPreferences,
@@ -71,6 +74,8 @@ type ConfirmationOutcome = WriteOutcome | { ok: false; cancelled: true };
 // there is only one in flight at a time).
 let writeQueue: Promise<unknown> = Promise.resolve();
 let loadPromise: Promise<void> | null = null;
+let refreshSequence = 0;
+let queuedRefresh: { owner: number; barrier: Promise<unknown>; work: Promise<void> } | null = null;
 
 function samePreferences(a: BrowserPreferences, b: BrowserPreferences): boolean {
   try {
@@ -83,18 +88,24 @@ function samePreferences(a: BrowserPreferences, b: BrowserPreferences): boolean 
 async function writeWithConflictRetry(
   base: BrowserPreferences,
   mutate: (preferences: BrowserPreferences) => BrowserPreferences,
+  stillOwned: () => boolean,
 ): Promise<ConfirmationOutcome> {
   let latest = base;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (!stillOwned()) return { ok: false, cancelled: true };
     let next: BrowserPreferences;
     try {
       next = mutate(latest);
+      // A full-form reset may construct brand new defaults. Never lose a
+      // current read's compare-only subject when presenting that edit to Core.
+      if (latest.regularOwner !== undefined) next = { ...next, regularOwner: latest.regularOwner };
     } catch (reason) {
       return { ok: false, error: errorText(reason) };
     }
     if (samePreferences(next, latest)) return { ok: true, preferences: latest };
     try {
       let result = await browserPreferencesWrite(latest.revision, next);
+      if (!stillOwned()) return { ok: false, cancelled: true };
       if (result.leaveRequired) {
         // Destructive proxy rebuild (S04/S02): confirm the exact live views
         // before Core blocks old egress or destroys anything. Cancelling keeps
@@ -102,12 +113,13 @@ async function writeWithConflictRetry(
         const requirement = result.leaveRequired;
         const confirmed = await requestLeaveConfirmation({
           intent: "switch",
+          destinationMode: next.network.mode,
           leave: requirement.items,
           platformLeaveSupported: requirement.platformLeaveSupported,
           generic: requirement.state === "unknown",
           reloadCount: requirement.rebuildViews.length,
         });
-        if (!confirmed) return { ok: false, cancelled: true };
+        if (!confirmed || !stillOwned()) return { ok: false, cancelled: true };
         result = await browserPreferencesWrite(latest.revision, next, {
           confirmedLeave: requirement.items.map((item) => item.tabId),
           leaveToken: requirement.token,
@@ -130,7 +142,9 @@ async function writeWithConflictRetry(
     }
     // Conflict: re-read the authoritative value, then re-apply only this edit.
     try {
+      if (!stillOwned()) return { ok: false, cancelled: true };
       latest = await browserPreferencesRead();
+      if (latest.regularOwner !== base.regularOwner) return { ok: false, cancelled: true };
     } catch (reason) {
       return { ok: false, error: errorText(reason) };
     }
@@ -139,6 +153,7 @@ async function writeWithConflictRetry(
 }
 
 export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((set, get) => ({
+  ownerVersion: 0,
   confirmed: null,
   loading: false,
   saving: false,
@@ -147,25 +162,55 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
   justSaved: false,
   lastFailed: null,
 
-  load: () => {
-    if (get().confirmed) return Promise.resolve();
+  load: (revalidate = false) => {
     if (loadPromise) return loadPromise;
-    set({ loading: true, error: null, errorKind: null });
+    const { confirmed, ownerVersion: owner, saving } = get();
+    if (confirmed && !revalidate) return Promise.resolve();
+    if (saving) return writeQueue.then(() => {
+      if (get().ownerVersion === owner) return get().load(revalidate);
+    });
+    ++refreshSequence;
+    set({ confirmed: null, loading: true, error: null, errorKind: null });
     loadPromise = browserPreferencesRead().then((preferences) => {
+      if (owner !== get().ownerVersion) return;
       set({ confirmed: preferences, loading: false, error: null, errorKind: null });
     }).catch((reason: unknown) => {
+      if (owner !== get().ownerVersion) return;
       set({ loading: false, error: errorText(reason), errorKind: "load" });
     }).finally(() => {
-      loadPromise = null;
+      if (owner === get().ownerVersion) loadPromise = null;
     });
     return loadPromise;
   },
 
   refresh: async () => {
-    if (get().saving) return;
+    const owner = get().ownerVersion;
+    // A broadcast during load/save may describe a newer Core revision than
+    // that operation has seen. Queue one bounded, owner-specific re-read.
+    const barrier = get().loading ? loadPromise : get().saving ? writeQueue : null;
+    if (barrier) {
+      if (queuedRefresh?.owner === owner && queuedRefresh.barrier === barrier) return queuedRefresh.work;
+      const work = barrier.then(() => {
+        if (queuedRefresh?.barrier !== barrier || owner !== get().ownerVersion) return;
+        queuedRefresh = null;
+        return get().refresh();
+      });
+      queuedRefresh = { owner, barrier, work };
+      return work;
+    }
+    if (get().loading) {
+      // A synchronous store subscriber may observe the loading flag while
+      // the promise is being assigned; do not open a second concurrent read.
+      await Promise.resolve();
+      if (owner === get().ownerVersion && loadPromise) await get().refresh();
+      return;
+    }
+    const read = ++refreshSequence;
     try {
       const preferences = await browserPreferencesRead();
-      if (get().saving) return;
+      const current = get();
+      if (read !== refreshSequence || current.saving || current.ownerVersion !== owner
+          || (current.confirmed && current.confirmed.revision > preferences.revision)) return;
       set((state) => ({
         confirmed: preferences,
         loading: false,
@@ -179,7 +224,10 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
 
   save: (mutate, options) => {
     const label = options?.label ?? "other";
+    const owner = get().ownerVersion;
+    const stillOwned = () => owner === get().ownerVersion;
     const operation = writeQueue.then(async () => {
+      if (!stillOwned()) return false;
       const current = get().confirmed;
       if (!current) {
         set({
@@ -189,8 +237,11 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
         });
         return false;
       }
+      // An older same-owner read can resolve after the write already settled.
+      ++refreshSequence;
       set({ saving: true, error: null, errorKind: null, justSaved: false, lastFailed: null });
-      const outcome = await writeWithConflictRetry(current, mutate);
+      const outcome = await writeWithConflictRetry(current, mutate, stillOwned);
+      if (!stillOwned()) return false;
       if ("cancelled" in outcome) {
         set({ saving: false, error: null, errorKind: null, lastFailed: null, justSaved: false });
         return false;
@@ -233,14 +284,32 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
   },
 
   resetDefaults: () => get().save(
-    (preferences) => ({ ...defaultBrowserPreferences(), revision: preferences.revision }),
+    resetBrowserPreferences,
     { label: "reset" },
   ),
 
   clearError: () => set({ error: null, errorKind: null, lastFailed: null }),
 }));
 
+// Core remains authoritative. This merely prevents a cached display, queued
+// edit, stale read or already-open confirmation from crossing a real rebind.
+function ownerKey(binding: BrowserBinding | null): string {
+  if (!binding) return "";
+  const c = binding.context;
+  return JSON.stringify([binding.windowLabel, binding.leaseId, binding.epoch, c.kind, c.contextId, c.generation, c.identityId]);
+}
+useBrowserStore.subscribe((next, prev) => {
+  if (next.identityBinding === prev.identityBinding || ownerKey(next.identityBinding) === ownerKey(prev.identityBinding)) return;
+  loadPromise = null;
+  queuedRefresh = null;
+  writeQueue = Promise.resolve();
+  useBrowserPreferencesStore.setState(s => ({
+    ownerVersion: s.ownerVersion + 1, confirmed: null, loading: false, saving: false,
+    error: null, errorKind: null, justSaved: false, lastFailed: null,
+  }));
+});
+
 /** Compare two fresh browser preferences for reset-default checks. */
 export function isDefaultPreferences(preferences: BrowserPreferences): boolean {
-  return samePreferences(preferences, { ...defaultBrowserPreferences(), revision: preferences.revision });
+  return changedSections(preferences).sections===0;
 }

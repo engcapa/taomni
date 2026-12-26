@@ -231,3 +231,94 @@ fn cleanup_after_failed_verification_removes_partial_but_never_the_target() {
     assert!(ok_target.exists());
     let _ = Duration::from_millis(1);
 }
+
+/// Exercise the user-facing retry/choice/answer protocol instead of injecting
+/// an already-authorized target into the task record.
+#[test]
+fn publish_reconsent_binds_replacement_owner_and_verifies_the_copy_without_a_second_request() {
+    let body = body_of(14_000);
+    let server = TestServer::start(body.clone());
+    server.set_default(slow_reply());
+    let dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let harness = Harness::new();
+    let (task, target) = harness.start(&server.url("/publish.bin"), dir.path(), "publish.bin");
+    harness.wait_for_sync(&task, WAIT, |t| {
+        t.state == State::Downloading && t.received_bytes >= 1024
+    });
+    std::fs::write(&target, b"kept-original").unwrap();
+    harness.wait_for_sync(&task, WAIT, |t| t.state == State::Failed);
+    let current = || {
+        harness
+            .manager
+            .snapshot()
+            .2
+            .into_iter()
+            .find(|d| d.task_id.as_deref() == Some(&task))
+            .expect("owner challenge")
+    };
+    harness.manager.retry(&task).unwrap();
+    let first = current();
+    assert_eq!(first.kind, "publish-target");
+    assert!(first.offer_id.is_none());
+    assert!(
+        harness
+            .manager
+            .reselect_publish(
+                "another-window",
+                &first.decision_id,
+                &other.path().join("new.bin")
+            )
+            .is_err()
+    );
+    std::fs::write(&target, b"second-newer-incumbent").unwrap();
+    let second = harness
+        .manager
+        .answer_with_outcome(&first.decision_id, "overwrite")
+        .unwrap()
+        .decision_id
+        .unwrap();
+    assert_ne!(first.decision_id, second);
+    assert_eq!(std::fs::read(&target).unwrap(), b"second-newer-incumbent");
+    assert!(
+        harness
+            .manager
+            .answer(&first.decision_id, "overwrite")
+            .is_err()
+    );
+    assert!(
+        harness
+            .manager
+            .answer_with_outcome(&second, "cancel")
+            .unwrap()
+            .cancelled
+    );
+    let original_partial = publish::partial_path_for(&dir.path().canonicalize().unwrap(), &task);
+    assert_eq!(std::fs::read(&original_partial).unwrap(), body);
+    harness.manager.retry(&task).unwrap();
+    let chosen = other.path().join("new.bin");
+    let owner = harness.manager.owner_for_task(&task).unwrap();
+    let fresh = harness
+        .manager
+        .reselect_publish(&owner, &current().decision_id, &chosen)
+        .unwrap()
+        .decision_id
+        .unwrap();
+    assert!(!chosen.exists());
+    assert!(original_partial.exists());
+    assert!(
+        harness.manager.answer(&fresh, "overwrite").is_err(),
+        "a new path is not an overwrite quote"
+    );
+    harness.manager.answer(&fresh, "save-here").unwrap();
+    let finished = harness.wait_for_sync(&task, WAIT, |t| t.state == State::Completed);
+    assert_eq!(std::fs::read(&chosen).unwrap(), body);
+    assert_eq!(finished.actual_sha256, Some(sha256_hex(&body)));
+    assert_eq!(std::fs::read(&target).unwrap(), b"second-newer-incumbent");
+    assert!(!original_partial.exists());
+    assert_eq!(
+        server.request_count(),
+        1,
+        "all reviews and the transfer across directories were local"
+    );
+}

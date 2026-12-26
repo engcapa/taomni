@@ -47,6 +47,8 @@ pub(crate) struct ExitBatch {
     pub created_at: u64,
     pub windows: Vec<ExitWindow>,
     pub leases: Vec<(String, String, u64)>,
+    /// Only the physical owner sends a receipt to the main renderer.
+    pub main_receipt: bool,
 }
 
 impl ExitBatch {

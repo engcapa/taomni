@@ -39,6 +39,14 @@ fn rebind_grant(
     generation: &str,
     request_id: &str,
 ) -> Result<String, BrowserError> {
+    if summary.owner_window.starts_with("plugin-") {
+        return local.transfer_attachment_grant(
+            &summary.grant_id,
+            &summary.owner_window,
+            target_window,
+            request_id,
+        );
+    }
     let grant = local.grant(
         &summary.path,
         &summary.source,
@@ -51,6 +59,14 @@ fn rebind_grant(
 }
 
 impl BrowserService {
+    /// Narrow lifecycle hook for a destroyed caller window: drop replay
+    /// entries attributed to that caller label without touching browser
+    /// session groups, leases, tabs or target-window cleanup.
+    pub(crate) fn invalidate_open_request_caller(&self, caller: &str) {
+        let mut inner = self.lock();
+        inner.open_requests.retain(|record| record.caller != caller);
+    }
+
     /// Open-browser target selection (design §1/§4.2, contract §2).
     pub(crate) fn request_open(
         self: &Arc<Self>,
@@ -75,18 +91,7 @@ impl BrowserService {
         if request.source.trim().is_empty() || request.source.len() > 128 {
             return Err(policy("source"));
         }
-        let local = self.local_service();
-        let resource = match &request.resource {
-            OpenResource::Home => PlannedResource::Home,
-            OpenResource::Web { url } => PlannedResource::Web(validate_web_url(url)?.to_string()),
-            OpenResource::Local { grant_id } => {
-                let summary = local.peek_grant(grant_id, caller)?;
-                PlannedResource::Local {
-                    grant_id: grant_id.clone(),
-                    summary,
-                }
-            }
-        };
+        let fingerprint = super::service::OpenRequestFingerprint::from_resource(&request.resource);
         let operation_id = new_id("op");
         let result = {
             let mut inner = self.lock();
@@ -96,14 +101,58 @@ impl BrowserService {
             if inner.exiting {
                 return Err(BrowserError::unavailable("exiting"));
             }
+            // Drop cached results from another profile generation defensively;
+            // generation invalidation also clears the list.
+            let generation = inner.generation.clone();
+            inner
+                .open_requests
+                .retain(|record| record.generation == generation);
+            // Check the caller-bound replay cache before inspecting the grant,
+            // in the same lock as routing: concurrent retries cannot race the
+            // one-time attachment handoff. Only an identical payload may
+            // replay; a conflicting request id is rejected without touching
+            // any grant or browser state.
             if let Some(cached) = inner
                 .open_requests
                 .iter()
-                .find(|(window, id, _)| window == caller && id == &request_id)
-                .map(|(_, _, result)| result.clone())
+                .find(|record| record.caller == caller && record.request_id == request_id)
             {
-                return Ok(cached);
+                if cached.source == request.source && cached.resource == fingerprint {
+                    return Ok(cached.result.clone());
+                }
+                return Err(policy("request-conflict"));
             }
+            let local = match inner.local.as_ref() {
+                Some(local) => local.clone(),
+                None => {
+                    let local = Arc::new(LocalService::new(self.paths.clone()));
+                    inner.local = Some(local.clone());
+                    local
+                }
+            };
+            let resource = match &request.resource {
+                OpenResource::Home if caller.starts_with("plugin-") => {
+                    return Err(policy("untrusted-window"));
+                }
+                OpenResource::Home => PlannedResource::Home,
+                OpenResource::Web { url } => {
+                    PlannedResource::Web(validate_web_url(url)?.to_string())
+                }
+                OpenResource::Local { grant_id } => {
+                    let summary = local.peek_grant(grant_id, caller)?;
+                    if caller.starts_with("plugin-")
+                        && (summary.source != "mail-attachment"
+                            || summary.request_id.as_deref() != Some(request_id.as_str())
+                            || summary.read_only_reason.is_none())
+                    {
+                        return Err(policy("attachment-handoff-only"));
+                    }
+                    PlannedResource::Local {
+                        grant_id: grant_id.clone(),
+                        summary,
+                    }
+                }
+            };
             // While a merge/transfer targets the main window, prefer it even if
             // its group is still empty (the exiting detached window must not
             // keep receiving new opens during the merge).
@@ -123,7 +172,7 @@ impl BrowserService {
                 .filter(|group| group.kind == GroupKind::Detached && !group.tabs.is_empty())
                 .max_by_key(|group| group.created_seq)
                 .map(|group| group.window_label.clone());
-            let result = self.plan_and_apply_open(
+            let (result, target_window) = self.plan_and_apply_open(
                 &mut inner,
                 caller,
                 &request_id,
@@ -133,9 +182,15 @@ impl BrowserService {
                 latest_detached,
                 &local,
             )?;
-            inner
-                .open_requests
-                .push((caller.to_string(), request_id.clone(), result.clone()));
+            inner.open_requests.push(super::service::OpenRequestRecord {
+                caller: caller.to_string(),
+                request_id: request_id.clone(),
+                generation,
+                source: request.source.clone(),
+                resource: fingerprint,
+                target_window,
+                result: result.clone(),
+            });
             if inner.open_requests.len() > 64 {
                 inner.open_requests.remove(0);
             }
@@ -174,12 +229,18 @@ impl BrowserService {
         main_has_tabs: bool,
         latest_detached: Option<String>,
         local: &Arc<LocalService>,
-    ) -> Result<BrowserOpenResult, BrowserError> {
+    ) -> Result<(BrowserOpenResult, String), BrowserError> {
         // Reuse an existing local tab first.
         let existing_local: Option<(String, String, LocalGrantSummary)> = match resource {
             PlannedResource::Local { summary, .. } => inner
                 .session
-                .find_local_tab(&summary.path, None)
+                .find_local_tab(
+                    &summary.path,
+                    caller
+                        .starts_with("plugin-")
+                        .then_some(summary.identity_key.as_str()),
+                    Some(&summary.source),
+                )
                 .map(|(window, tab_id)| (window, tab_id, summary.clone())),
             _ => None,
         };
@@ -188,10 +249,6 @@ impl BrowserService {
                 .session
                 .tab_group_id(&tab_id)
                 .ok_or_else(|| not_found("tab"))?;
-            if let Some(group) = inner.session.group_mut(&group_id) {
-                group.active_tab_id = Some(tab_id.clone());
-            }
-            inner.session.touch_active(&group_id, Some(tab_id.clone()));
             let event_grant = match resource {
                 PlannedResource::Local { grant_id, .. } => {
                     if window.as_str() == caller {
@@ -202,6 +259,10 @@ impl BrowserService {
                 }
                 _ => String::new(),
             };
+            if let Some(group) = inner.session.group_mut(&group_id) {
+                group.active_tab_id = Some(tab_id.clone());
+            }
+            inner.session.touch_active(&group_id, Some(tab_id.clone()));
             let mode = if window.as_str() == MAIN_WINDOW {
                 "open"
             } else {
@@ -229,11 +290,14 @@ impl BrowserService {
                     mode: mode.into(),
                 },
             );
-            return Ok(BrowserOpenResult {
-                operation_id: operation_id.to_string(),
-                disposition,
-                tab_id: Some(tab_id),
-            });
+            return Ok((
+                BrowserOpenResult {
+                    operation_id: operation_id.to_string(),
+                    disposition,
+                    tab_id: Some(tab_id),
+                },
+                window,
+            ));
         }
 
         // Target window selection: main when it has tabs; else latest detached
@@ -247,6 +311,20 @@ impl BrowserService {
                 MAIN_WINDOW.to_string(),
                 inner.session.main_group().is_none(),
             )
+        };
+        // Transfer the plugin's one-shot attachment capability before creating
+        // a group or tab. A stale/expired request cannot alter browser state.
+        let attachment_grant = match resource {
+            PlannedResource::Local { summary, .. } if caller.starts_with("plugin-") => {
+                Some(rebind_grant(
+                    local,
+                    summary,
+                    &target_window,
+                    &inner.generation,
+                    request_id,
+                )?)
+            }
+            _ => None,
         };
         let existing_target = inner
             .session
@@ -380,7 +458,9 @@ impl BrowserService {
                 group.active_tab_id = Some(tab.id.clone());
                 group.tabs.push(tab);
                 changed = true;
-                let event_grant = if target_window == caller {
+                let event_grant = if let Some(grant) = attachment_grant {
+                    grant
+                } else if target_window == caller {
                     grant_id.clone()
                 } else {
                     rebind_grant(
@@ -433,10 +513,13 @@ impl BrowserService {
             }
         }
         let _ = target_is_new;
-        Ok(BrowserOpenResult {
-            operation_id: operation_id.to_string(),
-            disposition,
-            tab_id,
-        })
+        Ok((
+            BrowserOpenResult {
+                operation_id: operation_id.to_string(),
+                disposition,
+                tab_id,
+            },
+            target_window,
+        ))
     }
 }

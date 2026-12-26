@@ -105,7 +105,7 @@ impl BrowserService {
             inner.network_version = inner.network_version.wrapping_add(1).max(1);
             (inner.driver.clone(), Self::app_proxy_path(&inner))
         };
-        let resolution = match preferences::read_preferences(db) {
+        let resolution = match self.settings(db, preferences::read_preferences) {
             Ok(prefs) => Self::resolve_route_for_prefs(&app_proxy_path, &prefs, db, vault),
             Err(error) => Err(error),
         };
@@ -168,7 +168,7 @@ impl BrowserService {
         if let Some(app) = app {
             self.attach_app(app);
         }
-        let prefs_result = preferences::read_preferences(db);
+        let prefs_result = self.settings(db, preferences::read_preferences);
         let (driver, app_proxy_path, down) = {
             let inner = self.lock();
             (
@@ -413,39 +413,7 @@ impl BrowserService {
         }
     }
 
-    pub(crate) fn prepare_for_exit(
-        &self,
-        app: &AppHandle,
-        operation: Option<&str>,
-    ) -> Result<(), String> {
-        self.attach_app(app);
-        {
-            let mut inner = self.lock();
-            if inner.down || inner.exiting {
-                return Ok(());
-            }
-            if let Some(id) = operation {
-                let state = inner.exit_finalize.as_ref().ok_or("browser-exit-stale")?;
-                if state.phase != ExitFinalizePhase::Checking
-                    || state.operation_id != id
-                    || !state.pending.is_empty()
-                    || state.leases != Self::exit_leases(&inner)
-                    || state.revision != inner.session.revision
-                {
-                    return Err("browser-exit-stale".into());
-                }
-            }
-            inner.exiting = true;
-        }
-        let result = self.prepare_exit_inner();
-        if result.is_err() {
-            let mut inner = self.lock();
-            inner.exiting = false;
-        }
-        result
-    }
-
-    fn prepare_exit_inner(&self) -> Result<(), String> {
+    pub(super) fn prepare_exit_inner(&self) -> Result<(), String> {
         // 1. Pause active downloads and flush their encrypted log first.
         let download = self.lock().download.clone();
         if let Some(manager) = download {
@@ -499,6 +467,10 @@ impl BrowserService {
 
     pub(crate) fn shutdown(&self, app: &AppHandle) {
         self.attach_app(app);
+        self.retire_service()
+    }
+
+    pub(super) fn retire_service(&self) {
         let (already, driver, download, local, window_labels, tab_ids) = {
             let mut inner = self.lock();
             if inner.down {
@@ -521,7 +493,9 @@ impl BrowserService {
                 }
             }
             inner.session.invalidate();
+            inner.identity.clear_bindings();
             inner.session.groups.clear();
+            inner.open_requests.clear();
             inner.session.open_queue.clear();
             inner.event_sender = None;
             (
@@ -560,18 +534,4 @@ impl BrowserService {
             inner.session.groups.clear();
         }
     }
-}
-
-pub(crate) fn on_profile_restored(data: &std::path::Path) {
-    if !data.join("browser").join("private").is_dir() {
-        return;
-    }
-    let paths = ProfilePaths::isolated(data);
-    let Ok(mut history) = HistoryStore::open(&paths) else {
-        return;
-    };
-    let _ = history.clear_working();
-    let _ = history.clear_pending();
-    let _ = history.set_site_clear_pending();
-    let _ = history.clear_recently_closed();
 }

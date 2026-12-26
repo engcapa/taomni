@@ -67,6 +67,7 @@ pub(super) fn destination(
         "databases/notes.db" => app_data.join("notes.db"),
         "databases/vault.db" => app_data.join("vault.db"),
         "databases/mfa.db" => app_data.join("mfa.db"),
+        "browser/portable-v1.json" => app_data.join(".browser-restore-v1.json"),
         "configs/tunnels.json" => app_data.join("tunnels.json"),
         "configs/ai.json" | "configs/proxy.json" | "configs/mirror.json" | "configs/sdk.json" => {
             crate::resolved_config_dir()

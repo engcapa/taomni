@@ -3,7 +3,7 @@
 //! No Tauri app, WebKit or display server is required. Events are captured by
 //! the service's test outbox so tests can assert directed routing, revisions
 //! and payloads. Driver events are injected directly through the same
-//! `on_driver_event` entry point the native worker uses.
+//! `process_driver_event` entry point the native worker uses.
 
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::TabSnapshot as BrowserTabSnapshot;
@@ -201,9 +201,24 @@ impl Harness {
         std::mem::take(&mut inner.test_events)
     }
 
-    /// Inject a native driver event exactly like the worker would.
+    /// Inject a native driver event exactly like the worker would (legacy
+    /// untracked form used by headless tests).
     pub fn drive(&self, event: DriverEvent) {
         self.service.on_driver_event(event);
+    }
+
+    /// Inject a native event stamped with a Core-issued view epoch.
+    pub fn drive_from(&self, view_epoch: Option<u64>, event: DriverEvent) {
+        self.service.on_driver_event_from(view_epoch, event);
+    }
+
+    pub fn view_epoch(&self, tab_id: &str) -> u64 {
+        self.service
+            .lock()
+            .session
+            .tab(tab_id)
+            .map(|tab| tab.view_epoch)
+            .unwrap_or(0)
     }
 
     /// Complete a tab load: commit + finish + title.
@@ -330,4 +345,19 @@ pub(crate) fn last_snapshot_event(events: &[TestEvent], window: &str) -> Option<
                 None
             }
         })
+}
+
+impl BrowserService {
+    pub(crate) fn on_driver_event(self: &Arc<Self>, event: DriverEvent) {
+        self.on_driver_event_from(None, event);
+    }
+
+    pub(crate) fn on_driver_event_from(
+        self: &Arc<Self>,
+        view_epoch: Option<u64>,
+        event: DriverEvent,
+    ) {
+        let arrival = self.lock().history_clock.capture();
+        self.process_driver_event(view_epoch, event, arrival);
+    }
 }

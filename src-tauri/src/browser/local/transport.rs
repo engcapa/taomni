@@ -40,6 +40,8 @@ pub(crate) fn resource_url(value: &str, ctx: &PreviewContext) -> Result<String, 
 
 pub(crate) struct Network {
     client: reqwest::Client,
+    via_proxy: bool,
+    pub(crate) development_origin: Option<String>,
     pub cancel: CancellationToken,
     permits: tokio::sync::Semaphore,
     bytes: AtomicU64,
@@ -62,6 +64,8 @@ impl Network {
     ) -> Result<Self, String> {
         Ok(Self {
             client: resource_client(proxy, reqwest::redirect::Policy::none())?,
+            via_proxy: proxy.is_some(),
+            development_origin: None,
             cancel: CancellationToken::new(),
             permits: tokio::sync::Semaphore::new(MAX_CONCURRENCY),
             bytes: AtomicU64::new(0),
@@ -72,6 +76,24 @@ impl Network {
         })
     }
 
+    pub(super) fn renew(&self) -> Self {
+        self.with_origin(None)
+    }
+
+    pub(crate) fn with_origin(&self, development_origin: Option<String>) -> Self {
+        Self {
+            client: self.client.clone(),
+            via_proxy: self.via_proxy,
+            development_origin,
+            cancel: CancellationToken::new(),
+            permits: tokio::sync::Semaphore::new(MAX_CONCURRENCY),
+            bytes: AtomicU64::new(self.bytes.load(Ordering::Relaxed)),
+            requests: AtomicU64::new(self.requests.load(Ordering::Relaxed)),
+            max_resource: self.max_resource,
+            session_budget: self.session_budget,
+            request_budget: self.request_budget,
+        }
+    }
     pub(crate) fn cancel(&self) {
         self.cancel.cancel();
     }
@@ -96,9 +118,16 @@ impl Network {
         let mut url = validate_resource_url(url)?;
         let operation = async {
             for redirect in 0..=MAX_REDIRECTS {
+                let admitted = super::network_scope::client(
+                    &url,
+                    self.via_proxy,
+                    &self.client,
+                    self.development_origin.as_deref(),
+                )
+                .await?;
                 // Fresh request: no browser cookies, credentials, Origin, auth,
                 // Referer, request headers or user agent identity forwarded.
-                let response = self.client.get(url.clone()).send().await.map_err(|_| {
+                let response = admitted.get(url.clone()).send().await.map_err(|_| {
                     "permission: HTML request failed; check the selected proxy and resource URL"
                         .to_string()
                 })?;

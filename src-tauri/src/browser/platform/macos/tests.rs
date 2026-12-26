@@ -20,7 +20,7 @@ fn invalid_hex_profile_id_is_zero_padded_not_panicking() {
 }
 
 #[test]
-fn proxy_route_spec_rejects_credentials_and_unknown_kinds() {
+fn proxy_route_leases_credentials_only_on_supported_systems_and_rejects_unknown_kinds() {
     let route = |kind: &str, user: &str, pass: &str| ResolvedEgress {
         mode: EgressMode::Custom,
         proxy: Some(crate::proxy::ResolvedProxy {
@@ -34,9 +34,16 @@ fn proxy_route_spec_rejects_credentials_and_unknown_kinds() {
         version: "v1".into(),
     };
     let auth = environment::build_route(&route("http", "u", "p"));
-    // On macOS <14 build_route fails earlier with routes unavailable; on 14+
-    // the credentialed route is rejected. Both are fail-closed errors.
-    assert!(auth.is_err());
+    if environment::routes_available() {
+        let plan = auth.unwrap();
+        assert!(plan.authenticated);
+        assert_eq!(plan.endpoint.unwrap().url(), "http://127.0.0.1:8080");
+    } else {
+        assert_eq!(
+            auth.unwrap_err().detail_id.as_deref(),
+            Some("proxy-routes-unavailable")
+        );
+    }
     let kind = environment::build_route(&route("ftp", "", ""));
     assert!(kind.is_err());
     let direct = ResolvedEgress::direct(EgressMode::None);
@@ -56,31 +63,24 @@ fn proxy_route_spec_rejects_credentials_and_unknown_kinds() {
 }
 
 #[test]
-fn changing_a_live_route_requires_rebuild_before_the_new_route_is_installed() {
-    let paths = ProfilePaths::isolated(std::path::Path::new("/profile"));
-    let driver = PlatformDriver::new(paths);
-    let route = |url: Option<&str>| environment::RouteSpec {
-        proxy_url: url.map(str::to_string),
-    };
-    let direct = route(None);
-    let app = route(Some("socks5://127.0.0.1:8001"));
-    let custom = route(Some("socks5://127.0.0.1:8002"));
+fn navigation_readiness_requires_a_current_unblocked_route_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = PlatformDriver::new(ProfilePaths::isolated(dir.path()));
     let inner = &driver.inner;
-    inner.install_route(direct.clone()).unwrap();
-    for next in [app, custom, direct] {
-        let current = inner.route_snapshot().unwrap();
-        inner.view_count.store(1, Ordering::SeqCst);
-        inner.install_route(current.clone()).unwrap();
-        let error = inner.install_route(next.clone()).unwrap_err();
-        assert_eq!(error.detail_id.as_deref(), Some("route-restart-required"));
-        assert_eq!(inner.route_snapshot().unwrap(), current);
-        assert!(!inner.is_blocked());
+    assert!(!inner.route_configured());
 
-        inner.view_count.store(0, Ordering::SeqCst);
-        driver.block_network().unwrap();
-        assert!(inner.is_blocked());
-        inner.install_route(next.clone()).unwrap();
-        assert_eq!(inner.route_snapshot().unwrap(), next);
-        assert!(!inner.is_blocked());
-    }
+    // Exercise the readiness boundary independently of this Mac's PAC/system settings.
+    // A direct lease has no endpoint but is explicitly configured.
+    let route = ResolvedEgress::direct(EgressMode::None);
+    let plan = crate::browser::platform::native_proxy::plan(&route).unwrap();
+    inner.route.lock().unwrap().lease = Some(Lease::prepare(plan, &route).unwrap());
+    assert!(inner.route_configured());
+    assert!(!inner.route_is_proxy());
+
+    // Blocking starts before the old listener or store finishes retiring.
+    inner.blocked.store(true, Ordering::SeqCst);
+    assert!(!inner.route_configured());
+    driver.block_network().unwrap();
+    assert!(inner.route.lock().unwrap().lease.is_none());
+    assert!(!inner.route_configured());
 }

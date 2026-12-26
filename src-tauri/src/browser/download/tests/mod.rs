@@ -5,6 +5,7 @@
 //! contacted. Per-file parser/plan/publish/journal unit tests are loaded from
 //! the production modules via `#[path]`.
 
+mod choices;
 mod classify;
 mod engine;
 mod engine_flow;
@@ -13,6 +14,8 @@ mod identity;
 mod lifecycle;
 mod offers_flow;
 mod publish_flow;
+mod quota_flow;
+mod reservations;
 mod restart_hint;
 mod restore_flow;
 mod resume;

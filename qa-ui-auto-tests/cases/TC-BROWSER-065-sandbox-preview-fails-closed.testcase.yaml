@@ -1,0 +1,76 @@
+id: TC-BROWSER-065
+title: Sandbox-warning preview cannot approve a desktop exception
+modes: [browser]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site, browser_limited_process]
+tags: [p1, browser, privacy]
+ui_standard: [UI-FBK-04]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-065
+- click: '[data-testid="side-tab-browser"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/qa-limited-sandbox'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_visible: '[data-testid="browser-sandbox-review"]'
+- assert_not_visible: '[data-testid="browser-retry"]'
+- click: '[data-testid="browser-sandbox-review-open"]'
+- assert_visible: '[data-testid="browser-sandbox-result"]'
+- assert_not_visible: '[data-testid="browser-retry"]'
+- assert_visible: '[data-testid="browser-error-home"]'
+- assert_no_runtime_errors: null
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/qa-sandbox-host-denied'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- wait_for: '[data-testid="browser-error-hint"][data-sandbox-state="sandboxLaunchUnverified"][data-sandbox-cause="host-denied"]'
+- assert_text: {selector: '[data-testid="browser-error-hint"]', contains: 'operating system denied'}
+- assert_not_visible: '[data-testid="browser-sandbox-review"]'
+- assert_not_visible: '[data-testid="browser-retry"]'
+- assert_not_visible: '[data-testid="browser-error-open-system"]'
+- assert_visible: '[data-testid="browser-error-home"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/qa-sandbox-no-display'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- wait_for: '[data-testid="browser-error-hint"][data-sandbox-state="sandboxLaunchUnverified"][data-sandbox-cause="display-unavailable"]'
+- assert_text: {selector: '[data-testid="browser-error-hint"]', contains: 'display session'}
+- assert_not_visible: '[data-testid="browser-sandbox-review"]'
+- assert_not_visible: '[data-testid="browser-retry"]'
+- assert_not_visible: '[data-testid="browser-error-open-system"]'
+- assert_visible: '[data-testid="browser-error-home"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-13
+    requirement: This simulated warning is not evidence of process isolation and the review cannot grant a native approval; local recovery stays available.
+    ui_standard: [UI-FBK-04]
+    actions: [3, 4, 5, 8]
+    checkpoints:
+    - {step: 6, expectation: A trusted limited-protection warning appears.}
+    - {step: 7, expectation: No retry before review.}
+    - {step: 9, expectation: The unavailable review is reported.}
+    - {step: 10, expectation: No unauthorized retry becomes available.}
+    - {step: 11, expectation: The user can still open Home.}
+    - {step: 12, expectation: No runtime error.}
+    results: [6, 7, 9, 10, 11, 12]
+  - id: R-UNVERIFIED-LAUNCH
+    requirement: The two controlled preview failures distinguish an observed host launch refusal from a missing display without presenting either as an explicitly limited engine or an actionable website retry.
+    ui_standard: [UI-FBK-04]
+    actions: [13, 14, 21, 22]
+    checkpoints:
+    - {step: 15, expectation: The trusted error shell labels this fixture's cause as host-denied.}
+    - {step: 16, expectation: The visible message names the operating system refusal.}
+    - {step: 17, expectation: There is no consent control for an unverified launch.}
+    - {step: 18, expectation: The failed host launch cannot replay the URL.}
+    - {step: 19, expectation: No external system handoff is offered.}
+    - {step: 20, expectation: Local Home remains available.}
+    - {step: 23, expectation: The original displayed cause now distinguishes a missing graphical session.}
+    - {step: 24, expectation: The message explicitly describes the display boundary.}
+    - {step: 25, expectation: A missing display cannot start limited-mode approval.}
+    - {step: 26, expectation: A missing display cannot replay the URL.}
+    - {step: 27, expectation: A missing display cannot open this target elsewhere.}
+    - {step: 28, expectation: Local Home remains available without either external operation.}
+    - {step: 29, expectation: The two user-facing errors produce no runtime exception.}
+    results: [15, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 29]
+  visual:
+  - {check: "Check that long translated warning text leaves Home accessible at 640×360.", method: manual, reason: "Text visibility does not test wrapping."}
+  native:
+  - {check: "Use TC-BROWSER-066 on an already-limited Linux test environment.", method: manual, reason: "A preview has no native process boundary or authority."}

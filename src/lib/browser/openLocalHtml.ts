@@ -9,7 +9,7 @@
  * after `opened | reused`.
  */
 import {
-  browserLocalGrant, toBrowserError, type BrowserError, type BrowserOpenDisposition, type BrowserTab,
+  browserLocalGrant, nextBrowserRequestId, toBrowserError, type BrowserError, type BrowserOpenDisposition, type BrowserTab,
 } from "../ipc/browser";
 import { openBrowserLocalGrant } from "./openBrowser";
 import { ensureLegacyHtmlPreferencesMigrated } from "./localHtmlPreferences";
@@ -148,12 +148,13 @@ export async function openLocalHtml(request: OpenLocalHtmlRequest): Promise<Loca
   // when it consumes the grant, so do not race that operation with the write.
   const migration = ensureLegacyHtmlPreferencesMigrated().catch(() => undefined);
   let grantPath = path;
+  const requestId = request.requestId ?? (request.source === "mail-attachment" ? nextBrowserRequestId("open") : undefined);
   try {
     const grant = await browserLocalGrant({
       path,
       source: request.source,
       ...(request.readOnlyReason ? { readOnlyReason: request.readOnlyReason } : {}),
-      ...(request.requestId ? { requestId: request.requestId } : {}),
+      ...(requestId ? { requestId } : {}),
     });
     if (!grant?.grantId) {
       return { kind: "failed", code: "UNAVAILABLE", detail: "The local file could not be granted.", retryable: true };
@@ -167,7 +168,7 @@ export async function openLocalHtml(request: OpenLocalHtmlRequest): Promise<Loca
       return { kind: "stale" };
     }
     const reusedBefore = Boolean(findLocalTab(useBrowserStore.getState().snapshot, grantPath, request.source));
-    const result = await openBrowserLocalGrant(grant.grantId, "local-html", request.requestId);
+    const result = await openBrowserLocalGrant(grant.grantId, "local-html", requestId);
     let tabId = result.tabId;
     if (!tabId) {
       // The target window may still be mounting (first browser mode entry).
@@ -209,6 +210,7 @@ export async function reopenLocalHtmlTab(args: {
     const grant = await browserLocalGrant({
       path: args.path,
       source: args.source,
+      ...(args.source === "mail-attachment" ? {requestId:nextBrowserRequestId("reopen")} : {}),
       ...(args.readOnlyReason ? { readOnlyReason: args.readOnlyReason } : {}),
     });
     if (!grant?.grantId) {

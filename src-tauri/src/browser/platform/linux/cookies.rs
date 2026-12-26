@@ -181,7 +181,22 @@ mod caps_tests {
     fn caps_report_persistent_cookie_limitation_honestly() {
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::runtime::paths::ProfilePaths::isolated(dir.path());
-        let driver = super::super::PlatformDriver::new(paths);
+        // This is capability policy, not evidence that a live display exists.
+        // Exercise both native availability inputs regardless of the CI display.
+        let absent = super::super::PlatformDriver::with_engine_info(
+            paths.clone(),
+            ("fixture".into(), false, Some("display-unavailable")),
+        );
+        assert!(!absent.caps().persistent_sites);
+        assert!(
+            absent
+                .caps()
+                .limitations
+                .iter()
+                .any(|v| v.detail_id == "display-unavailable")
+        );
+        let driver =
+            super::super::PlatformDriver::with_engine_info(paths, ("fixture".into(), true, None));
         let caps = driver.caps();
         assert!(
             caps.persistent_sites,

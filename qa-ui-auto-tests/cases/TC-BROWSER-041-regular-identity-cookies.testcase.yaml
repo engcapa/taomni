@@ -1,0 +1,160 @@
+id: TC-BROWSER-041
+title: Native website login is isolated across regular identities
+description: AC-07. Through the toolbar, create a direct identity, preserve the original tab and restore it by explicit switch. Use
+  the same HTTP origin and its request log to prove physical cookie separation.
+modes:
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- identity
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-DLG-06
+- UI-FBK-04
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-041
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Default
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/set
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Cookies Set
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/check
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_site_requests:
+    path: /cookie/check
+    persist: true
+    session: true
+    count: 1
+    timeout_sec: 10
+- click: '[data-testid="browser-identity"]'
+- fill:
+    selector: '[data-testid="browser-identity-name"]'
+    value: QA Work
+- click: '[data-testid="browser-identity-create"]'
+- assert_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Work"]'
+- click: '[data-testid="browser-identity-option"][data-identity-name="QA Work"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: QA Work
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/check
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Login Required
+- assert_site_requests:
+    path: /cookie/check
+    has_cookie: false
+    count: 1
+    timeout_sec: 10
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-identity-option"][data-identity-name="Default"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Default
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Cookie Identity Present
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/cookie/check?after=switch
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_site_requests:
+    path: /cookie/check
+    persist: true
+    session: true
+    count: 2
+    timeout_sec: 10
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    requirement: Two independent regular identities retain their own selected tab and isolated site data.
+    actions:
+    - 3
+    - 6
+    - 7
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 18
+    - 19
+    - 22
+    - 23
+    - 26
+    - 27
+    checkpoints:
+    - step: 5
+      expectation: The initial toolbar identifies the blank default regular identity.
+    - step: 8
+      expectation: The original identity loaded the controlled fixture.
+    - step: 11
+      expectation: The original native store supplied both fixture cookies to the origin.
+    - step: 15
+      expectation: Creation adds a selectable second regular identity.
+    - step: 17
+      expectation: The toolbar and physical browser group switch together.
+    - step: 20
+      expectation: The second identity has its own active tab and login context.
+    - step: 21
+      expectation: The independent origin measured a request with no cookies from the first identity.
+    - step: 24
+      expectation: Choosing the original identity restores its own toolbar identity.
+    - step: 25
+      expectation: The selected source tab survives instead of being replaced by the other identity.
+    - step: 28
+      expectation: The source login still works after switching back; no cookie was moved or cleared.
+    - step: 29
+      expectation: No application or renderer errors occurred.
+    results:
+    - 5
+    - 8
+    - 11
+    - 15
+    - 17
+    - 20
+    - 21
+    - 24
+    - 25
+    - 28
+    - 29
+  visual:
+  - check: The selected identity remains visible in the toolbar; the picker can be operated with the keyboard.
+    method: manual
+    reason: Actual platform accessibility and narrow-window appearance require maintained engine runs.
+  native:
+  - check: The independent origin records the actual cookie presence for each identity.
+    method: manual
+    reason: Run the maintained native cookie fixture case TC-BROWSER-041 on each real platform; preview cannot verify physical isolation.

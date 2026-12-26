@@ -1,0 +1,22 @@
+import {beforeEach,expect,it} from "vitest";
+import {invokeBrowser,resetBrowserStubTimersForTests} from "./browser";
+import {loadState,saveState,resetBrowserStubForTests} from "./browserStubState";
+import type {BrowserMount} from "../../lib/ipc/browser";
+import type {IdentityApplyResult,IdentityActivateResult} from "../../lib/ipc/browserIdentity";
+beforeEach(()=>{resetBrowserStubForTests();resetBrowserStubTimersForTests()});
+it("copies only the selected categories and preserves separate saved owners at the mounted IPC boundary",async()=>{
+ const a=await invokeBrowser<BrowserMount>("browser_open",{mountId:"copy-test",protocol:1});
+ const s=loadState();s.preferences.searchTemplate="https://search.example/?q={query}";s.preferences.network.mode="custom";Object.assign(s.preferences.network.custom,{username:"private-fixture",password_ref:"vault:fixture",mode:"manual"});s.preferences.localHtml.networkPolicy="ask";
+ s.bookmarks=[{id:"prior",url:"https://entry.example/",title:"Independent",createdAt:1}];saveState(s);
+ await invokeBrowser("browser_identity_download_display",{leaseId:a.leaseId,epoch:a.epoch,showCompleted:false});
+ const created=await invokeBrowser<IdentityApplyResult>("browser_identity_apply",{requestId:"copy-choice",expectedRevision:s.identityRevision,action:{type:"createFromCurrent",name:"Destination",copy:{search:true,proxy:true,bookmarks:true,downloads:true,html:false}}});
+ const id=created.directory.identities.find(x=>x.name==="Destination")!.id;
+ const b=await invokeBrowser<IdentityActivateResult>("browser_identity_activate",{requestId:"copy-open",mountId:"copy-test",identityId:id});
+ const target=loadState();expect(target.preferences.searchTemplate).toBe(s.preferences.searchTemplate);expect(target.preferences.network.mode).toBe("custom");expect(target.preferences.network.custom.password_ref).toBe("");expect(target.preferences.network.custom.username).toBe("");expect(target.preferences.network.custom.session_id).toBe("");expect(target.preferences.network.custom.mode).toBe("session");expect(target.preferences.localHtml.networkPolicy).toBe("block");expect(target.bookmarks.map(x=>x.url)).toEqual(["https://entry.example/"]);expect(target.bookmarks[0].id).not.toBe("prior");expect(target.grants).toEqual({});expect(target.downloads).toEqual([]);
+ expect(await invokeBrowser("browser_identity_download_display",{leaseId:b.binding.leaseId,epoch:b.binding.epoch})).toBe(false);
+ await expect(invokeBrowser("browser_identity_download_display",{leaseId:a.leaseId,epoch:a.epoch,showCompleted:true})).rejects.toMatchObject({code:"STALE_OWNER"});
+ await invokeBrowser("browser_identity_download_display",{leaseId:b.binding.leaseId,epoch:b.binding.epoch,showCompleted:true});
+ const state=loadState();state.bookmarks=[];saveState(state);
+ const original=await invokeBrowser<IdentityActivateResult>("browser_identity_activate",{requestId:"back-to-source",mountId:"copy-test",identityId:created.directory.defaultId});
+ expect(loadState().bookmarks.map(x=>x.id)).toEqual(["prior"]);expect(await invokeBrowser("browser_identity_download_display",{leaseId:original.binding.leaseId,epoch:original.binding.epoch})).toBe(false);
+});

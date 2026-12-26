@@ -1,0 +1,94 @@
+id: TC-MOBILE-022
+title: Browser control listener settings require confirmed status and an explicit valid port
+description: >-
+  V-12 settings prerequisite. From the normal desktop Settings panel, distinguish an unknown
+  listener from a confirmed disabled one, and an empty or invalid edit from an explicit zero.
+  No listener is started, no phone is paired and no desktop capture/input is requested.
+covers: [F-MOBILE-1]
+tags: [p1, mobile, settings, browser, regression]
+modes: [browser, native]
+fixtures: [reset_db]
+ui_standard: [UI-INP-01, UI-FRM-04, UI-FBK-04]
+timeout_sec: 75
+steps:
+- open: ${cfg.app.base_url}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: mobile}
+- wait_for: '[data-testid="mobile-settings"]'
+- wait_for: '[data-testid="mobile-settings-status"][data-state="disabled"]'
+- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: 'Disabled · No listening port'}
+- assert_count: {selector: '[data-testid="mobile-settings-lan"]:checked', equal: 0}
+- fill: {selector: '[data-testid="mobile-settings-port"]', value: ''}
+- assert_attribute: {selector: '[data-testid="mobile-settings-port"]', name: aria-invalid, equals: 'true'}
+- assert_disabled: '[data-testid="mobile-settings-toggle"]'
+- fill: {selector: '[data-testid="mobile-settings-port"]', value: '65536'}
+- assert_attribute: {selector: '[data-testid="mobile-settings-port"]', name: aria-invalid, equals: 'true'}
+- assert_disabled: '[data-testid="mobile-settings-toggle"]'
+- fill: {selector: '[data-testid="mobile-settings-port"]', value: '0'}
+- assert_attribute: {selector: '[data-testid="mobile-settings-port"]', name: aria-invalid, equals: 'false'}
+- assert_enabled: '[data-testid="mobile-settings-toggle"]'
+- click: '[data-testid="mobile-settings-refresh"]'
+- wait_for: '[data-testid="mobile-settings-status"][data-state="disabled"][aria-busy="false"]'
+- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: 'Disabled · No listening port'}
+- assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
+- assert_count: {selector: '[data-testid="mobile-settings-open-sessions"]:checked', equal: 0}
+- assert_no_runtime_errors: null
+- click: '[data-testid="mobile-settings-lan"]'
+- wait_for: '[data-testid="mobile-settings-lan"]:checked'
+- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: 'Disabled · No listening port'}
+- assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
+- click: '[data-testid="mobile-settings-lan"]'
+- assert_count: {selector: '[data-testid="mobile-settings-lan"]:checked', equal: 0}
+- click: '[data-testid="mobile-settings-refresh"]'
+- wait_for: '[data-testid="mobile-settings-status"][data-state="disabled"][aria-busy="false"]'
+- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: 'Disabled · No listening port'}
+- assert_count: {selector: '[data-testid="mobile-settings-open-sessions"]:checked', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R-DRAFT-NOT-START
+    ui_standard: [UI-INP-01, UI-FRM-04]
+    requirement: A cleared or out-of-range numeric draft cannot implicitly start a listener at an OS-chosen port.
+    actions: [2, 3, 8, 11]
+    checkpoints:
+    - {step: 6, expectation: The initially disabled label is displayed only after the genuine status read returned.}
+    - {step: 7, expectation: The ordinary listener is not opted into LAN access.}
+    - {step: 9, expectation: An empty draft is explicitly exposed as invalid.}
+    - {step: 10, expectation: Start is disabled while the port is empty rather than treating it as zero.}
+    - {step: 12, expectation: An out-of-range port remains invalid.}
+    - {step: 13, expectation: Start also stays disabled for that out-of-range value.}
+    results: [6, 7, 9, 10, 12, 13]
+  - id: R-VALID-NOT-CONSENT
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    requirement: Explicit port zero enables the ordinary Start control but is not consent to start, pair or grant permissions.
+    actions: [14, 17]
+    checkpoints:
+    - {step: 15, expectation: The explicit zero passes input validation.}
+    - {step: 16, expectation: The Start control is available without having been activated.}
+    - {step: 19, expectation: A normal status refresh still displays the confirmed disabled listener.}
+    - {step: 20, expectation: Desktop capture remains unchecked.}
+    - {step: 21, expectation: Saved-session opening remains unchecked.}
+    - {step: 22, expectation: The settings-only path produced no runtime errors.}
+    results: [15, 16, 19, 20, 21, 22]
+  - id: R-LAN-DRAFT-ONLY
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    requirement: An unsaved LAN checkbox edit is reversible without ever pressing Start; enabling or reverting the draft cannot imply that a listener or remote permission is active.
+    actions: [23, 27, 29]
+    checkpoints:
+    - {step: 24, expectation: The visible local checkbox reflects the selected draft.}
+    - {step: 25, expectation: The service remains disabled with the LAN draft checked.}
+    - {step: 26, expectation: Changing a bind-address draft does not opt into desktop capture.}
+    - {step: 28, expectation: The draft is explicitly restored to loopback-only.}
+    - {step: 31, expectation: The subsequent normal status read still reports that the listener is off.}
+    - {step: 32, expectation: Remote session opening remains unchecked.}
+    - {step: 33, expectation: The reversible local edits finish without runtime errors.}
+    results: [24, 25, 26, 28, 31, 32, 33]
+  visual:
+  - check: Empty and out-of-range numeric edits expose an invalid field and a disabled Start button.
+    method: automated
+    reason: Uses the existing visible Settings entry, real form controls, accessible invalid attribute and disabled/enabled state.
+  native:
+  - check: The original native status command returns without enabling the isolated listener or granting optional permissions.
+    method: automated
+    reason: Uses the normal desktop settings refresh and readback only. No socket, pairing, capture or OS input is exercised.

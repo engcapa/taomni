@@ -94,9 +94,13 @@ def click(ctx: Any, args: Any, mode: str) -> str:
     return click_html_point(ctx, mode, args["target"], x, y)
 
 
-def click_macos_viewport(ctx: Any, point: dict, receipt: dict) -> None:
+def click_macos_viewport(ctx: Any, point: dict, receipt: dict, *, original_main_title=None) -> None:
     """Send one physical click only after resolving the owning QA WebArea."""
     env = os.environ.copy()
+    env.pop("QA_BROWSER_WINDOW_BINDING", None)
+    env.pop("QA_BROWSER_ORIGINAL_MAIN_TITLE", None)
+    if original_main_title is not None:
+        env.update(QA_BROWSER_WINDOW_BINDING="original-main-v1", QA_BROWSER_ORIGINAL_MAIN_TITLE=original_main_title)
     env.update(QA_WEBVIEW_POINTER_ACTION="click", QA_HTML_APPLICATION=str(Path(ctx.session.application).resolve()),
                QA_HTML_CLIENT_X=str(point["x"]), QA_HTML_CLIENT_Y=str(point["y"]),
                QA_HTML_CLIENT_WIDTH=str(point["viewport"]["width"]), QA_HTML_CLIENT_HEIGHT=str(point["viewport"]["height"]))

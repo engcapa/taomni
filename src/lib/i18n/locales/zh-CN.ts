@@ -47,6 +47,7 @@ export const zhCN: DeepPartial<typeof en> = {
     "includeMfa": "MFA 账户",
     "includePlugins": "模块数据（含卸载后保留数据）",
     "includeConfigs": "应用配置",
+    "includeBrowserHistory": "可选普通浏览器历史（需要备份密码并解锁保险库）",
     "includeLocalHistory": "本地文件历史",
     "emptyRange": "未选择数据",
     "rangeHint": "完整邮件原件包含原文内的附件；已下载附件指单独保存的附件缓存。两者均需要邮件列表与缓存。MFA 账户需要同时包含凭据保险库。模块数据包含卸载后的保留数据，需要同时备份凭据保险库。",

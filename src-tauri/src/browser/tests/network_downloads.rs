@@ -225,6 +225,30 @@ fn gate_pauses_active_downloads_and_resume_fails_closed_until_retry() {
         },
     );
     assert!(retry.accepted);
+    if let Some(decision) = h
+        .snapshot("main", &lease)
+        .decisions
+        .iter()
+        .find(|d| d.kind == "route")
+    {
+        assert_eq!(
+            accepts.load(Ordering::SeqCst),
+            1,
+            "new route cannot send until approved"
+        );
+        assert!(
+            h.apply(
+                "main",
+                &lease,
+                BrowserAction::DownloadAnswer {
+                    decision_id: decision.decision_id.clone(),
+                    choice: "use-route".into()
+                }
+            )
+            .accepted
+        );
+    }
+
     let completed = wait_for_task(&h, &lease, &task_id, Duration::from_secs(10), |task| {
         task.state == DownloadState::Completed
     });

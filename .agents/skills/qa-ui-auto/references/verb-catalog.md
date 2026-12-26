@@ -129,8 +129,10 @@ activation is still sent exactly once and all original frame budgets apply.
 | `module_restore_probe` | `{phase: write-original\|running-archive\|disabled-archive\|retained-archive\|write-mutated\|reject-password\|stage\|staged\|restored\|restart-persisted\|ui-ready\|ui-restored}` | Native only; requires `module_signed_archive`. Fixed real hello business input; independent exact manual ZIP/hash/SQLite and paired Vault/MFA observations. Original stage phases use fixed production `backup_stage_restore` with known credentials and a separate `native_restart_app`. `ui-ready` checks original archive, mutated live data, current generation and password rejection without staging; `ui-restored` also requires the actual `native_confirm_restore_relaunch` observation. Rejects changed archives, early apply, wrong generation and activation changes. No YAML-selected commands, paths, credentials or bytes. Does not establish an independently hosted MFA plugin. |
 | `native_confirm_restore_relaunch` | `null` | Linux, Windows and macOS native with the directly owned QA WebView bridge. Clicks the visible enabled restore confirmation once, observes staged success and disabled duplicate confirmation, and records the original process exit code. Inspects the successor's listener owner, PID, creation time, executable and exact QA paths before attaching to its existing WebView. Retains the result in `native-restore-relaunch.jsonl`. Teardown uses the recorded process identity. LLDB-owned launches are outside this probe's scope. |
 | `assert_headless_profile_blocked` | `null` | Native `TC-MODULES-009`. Launches the active QA application's headless entry on the isolated profile. Requires the profile-in-use error, exit status 1, no listening endpoint, and a responsive desktop. The MFA upgrade entry must reject a different executable while the original desktop remains responsive. Records `desktop-mode-lease.json` and the contender's log. |
+| `browser_download_barrier` | ready, hold, release | Native TC-BROWSER-052. Hold and release a real download across an independent host write. |
+| `assert_download_barrier` | held, published | Native TC-BROWSER-052. Pause/resume through the UI for managed GET. Windows holds the original response at the fixture, verifies a single active engine task without pause and checks for replay after publication. |
 | `browser_confirm_generic_leave` | `switch` or `close` | Windows and macOS require a single generic warning for this browser_site loopback origin and the declared intent. Linux probes beforeunload directly. |
-| `browser_complete_route` | `custom` or `app` | Native only. A complete route requires controlled leave confirmation for WKWebView and WebView2 rebuilds. WebKitGTK updates the live store without a destructive warning. Verify the settled selection and closed editor before checking traffic. |
+| `browser_complete_route` | `custom` or `app` | Native only. For the two registered TC-BROWSER-006 edits, WebView2 requires its controlled rebuild review. macOS WKWebView must show one source-bound rebuild review for the original live view and requested mode; act only on that exact app presentation. WebKitGTK applies a complete live route without a destructive warning. A missing required review, unexpected warning, stale dialog, or unsettled preference fails. Subsequent original fixture traffic is a separate requirement. |
 | `native_restart_app` | `null`, `{macos_browser_exit_count: N}` for exactly N controlled origins on macOS, `{expect_exit_confirmation: {title, message, confirm_label}}`, `{preserve_dirty_drafts: true}`, `{expect_generic_browser_leave: true}` for controlled Windows/macOS browser_site exit warnings, or `{verify_mode_lease: true}` | Native only. Uses the production window close path, waits for normal application/storage shutdown and released driver ports, then restarts the run-owned QA application with the same isolated profile. Does not reset fixtures/reseed storage, delete tabs, reload or use kill as successful shutdown. `null` preserves existing behavior: any confirmation fails. `expect_exit_confirmation` requires one newly opened visible dialog matching the exact title, message and confirm-button label, with one visible enabled confirm button, then calls `session.click` once on `[data-testid="confirm-dialog"] [data-testid="confirm-dialog-confirm"]`. `preserve_dirty_drafts` explicitly approves one visible `[data-testid="viewer-close-dialog"]` by clicking its `[data-testid="viewer-close-keep-draft"]` action, preserving recovery drafts without writing disk bytes. Missing, pre-existing, mismatched, intercepted or additional prompts fail; uncertain input is never replayed or replaced by a synthetic click. `native-application-restarts.jsonl` retains expected/observed dialog, click attempt/request/error, verified closure, normal shutdown and before/after session ids (macOS has a constant protocol id and requires a different owned process PID instead). `verify_mode_lease` is used by TC-MODULES-009. Between desktop sessions it starts the headless entry on the run-owned profile, verifies that a competing desktop exits with the mode lease error, and retains `headless-mode-lease.json`. The original case deadline remains active; WebView input is not physical OS pointer proof. |
 | `wait` | seconds (number or `"3s"`) | Hard sleep; use sparingly. |
 | `switch_window` | `{selector, timeout_sec?, close_with?}` | Browser/native. Enumerates real app-created pages/WebViews and selects the one containing the CSS selector. Optional `close_with` clicks a control once in the source window and requires that window to disappear before selecting the target; a native `no such window` response is accepted only with this observed closure. Never creates a synthetic window or replays an uncertain click. |
@@ -189,6 +191,9 @@ activation is still sent exactly once and all original frame budgets apply.
 | `compose_text` | `{selector, text, during_key?}` | Browser-only composition lifecycle; optionally dispatches one composing key before committing text. Never substitutes for native IME evidence. |
 | `assert_labelledby_text` | `{selector, equals}` | Browser/native. Resolve the control’s aria-labelledby references in its document and compare their combined text. |
 | `set_viewport` | `{width, height}` | Browser-only: resize the current Playwright viewport to inspect responsive UI and popup clipping. |
+| `assert_linux_browser_sandbox_launch` | `null` | Linux/native only. Corroborates an isolated, fixed offline renderer launch, the live ordinary window and the independent fixture server log. Unknown host qualification fails instead of passing. |
+| `native_linux_html_origin` | `default`, `custom`, `none`, `invalid` or `slow` | Only TC-FILE-OPEN-009 on Linux, macOS or Windows (legacy verb name). Linux requires a private X11 display/session bus; macOS requires authorized Accessibility and the run-owned isolated process. Opens the active document's scope control, enters only the fixture's own loopback origin and confirms the exact GTK, AppKit or owned Windows TaskDialog prompt. Checks the scope before and after. Other platforms retain their existing steps. |
+| `native_keep_linux_sandbox_blocked` | `null` | Linux native only. Requires owned QA PID and its exact GTK sandbox alert. Verifies focus on Keep blocked and cancels via accessibility. Cannot approve or address another process. |
 | `native_keys` | `{selector, keys, transport?, focus_target?, focus_prechecked?, ready_selector?, ready_timeout_sec?, ready_stable_sec?, require_keydown_prevented?}` | Requires the selector to own focus. `focus_target: true` first focuses it through WebDriver and then verifies ownership; use this when a platform click does not reliably transfer DOM focus. Default `transport: x11` injects XTest keys through Linux/X11 and identifies the Taomni window. `transport: webdriver` uses W3C actions in the platform WebView (Windows/Linux), not OS-level input. `ready_selector` is polled after input setup and immediately before delivery; `ready_stable_sec` additionally requires the same element and markup to remain stable. `require_keydown_prevented` observes each keydown after event dispatch and proves it was consumed. `focus_prechecked: true` is limited to a testcase that asserted focus immediately before a driver fault; it omits WebDriver probes/event collection and records that limitation. `focus_target` and `focus_prechecked` are mutually exclusive. Testcase assertions own the postcondition. |
 | `native_ime_keys` | `{selector, expected_engine, keys}` | Native Linux/X11 only. Injects physical XTest keys through the named configured fcitx5 engine and records an observation artifact; testcase assertions must verify the committed result. |
 | `native_editor_performance` | `{selector, keys, max_p95_ms, capture_text?, label?}` | Native packaged app only. Injects at least five ASCII keys through W3C WebDriver actions and records keydown-to-CodeMirror-DOM-mutation latency. `keys` accepts a single-char array or a plain string typed character-by-character. `capture_text` (default true) also records per-key rendered text; set it false for multi-megabyte documents so the O(N) textContent probe does not inflate the measured latency. `label` names the per-invocation artifact `native-editor-performance-<label>.json` so repeated measurement groups accumulate instead of overwriting. The artifact also records the next animation frame as a diagnostic, but does not gate on it because a frame requested from CodeMirror's mutation observer is one frame later than the paint containing that mutation. Fails when p95 exceeds the supplied guardrail. |
@@ -317,21 +322,48 @@ host cannot read an opaque frame. On macOS use `macos_point` when supplied for W
 its sandbox, geometry and hit target before dispatching one CoreGraphics
 click in the QA application's WebArea. Other native targets use W3C input.
 
+`assert_regular_store_continuity: record|compare` (TC-BROWSER-010, native) samples
+only the application's one reset regular identity directory before and after normal
+restart. Linux and Windows also compare the physical engine data directory. On macOS
+only the application partition is measured, not a WK website store. The independent
+origin must still verify the expected session/persistent-cookie pair. No cookie data
+or engine files are read; reports contain no paths or IDs. On Windows the case additionally captures the prior offset of its application-owned SDK receipt and requires one normal release for the original site environment before the replacement regular binding. A shell exit, a stale mark or a cookie-file read cannot qualify.
+
+`assert_html_system_handoff: cancelled|confirmed` is restricted to TC-BROWSER-008 with
+`html_system_handoff`. Browser preview requires an actual zero/one original URL projection.
+Native requires a live isolated app trace, zero attempts on Cancel and exactly one successful
+non-intercepted platform handoff of the original URL on confirmation. Linux additionally
+requires receipt by its run-local, network-free registered HTTPS recipient. Windows/macOS
+verify OS API acceptance, not subsequent browser rendering. No global association is changed. The Linux check uses the same original read-only record and case directory created at setup, including when the CLI uses a relative report root; missing, replaced, oversized or differently owned evidence cannot pass.
+
 `assert_system_open: {url, log?, count?}` counts external system-browser
 dispatches for one URL: browser reads the stub's `window.__taomniExternalOpens`,
 native reads the per-case `$BROWSER` recorder `log`. Browser evidence is a stub
 projection, not an OS dispatch.
 
-`save_download_path: {action: choose|cancel, path?}` answers the Save-as step of
-a browser download offer: browser fills the `text-input-dialog` prompt, native
-operates the real OS save chooser through the same file-dialog helper.
+`save_download_path: {action: choose|cancel, path?, offer_media?}` answers the
+original browser download offer. Browser mode uses the visible Save-as prompt.
+Native cases must declare `offer_media: binary` (the registered original binary
+response) or `html-utf8` (the Linux fixture's HTML attachment including its
+charset). The expected English provenance caption comes from this same case's
+live, owned loopback origin. Authors cannot supply a title, URL, or alternate
+window. The existing OS owner, permitted destination and macOS AppKit sheet
+checks still apply. Finding a chooser is not evidence that a request, file,
+OS marker, or digest check succeeded; declare those original result steps.
 
-`assert_browser_download: {path, sha256, size?, timeout_sec?}` or
+`assert_browser_download: {path, sha256, size?, origin_marker?, timeout_sec?}` or
 `{path, absent: true}` checks the browser-mode download projection (stub task
 state, received/total bytes and actual SHA-256) or, natively, the real host
-file bytes at `path`. Browser mode never writes the host file.
+file bytes at `path`. Browser mode never writes the host file. Native-only `origin_marker:
+${fixture.browser_site_origin}` additionally requires the published file's Windows
+Zone.Identifier (Internet), Linux origin and SHA-256 xattrs, or macOS quarantine
+flag read via Darwin `fgetxattr` on the same regular file descriptor used for
+hashing. Missing or unreadable metadata is not a pass. The observer never sets
+markers, opens browser profiles or treats a simulated browser task as OS proof.
 
-`browser_site_click: {browser_selector} | {native_page, native_target}`
+`browser_site_click: {browser_selector} | {native_page, native_target, linux_shift?}`
+
+On X11 a read-only AT-SPI helper has a dedicated, bounded single-object reply. Launch errors, exit/signal, timeout, malformed/duplicate fields or output noise are observation failures, not alternate ways to select a target. Only finite failure classes are recorded; raw provider output is never evidence. This does not add an input mechanism.
 clicks a controlled `browser_site` target. Browser mode clicks the simulated
 stub DOM control named by `browser_selector` (never OS input). Native mode
 requires the active controlled page `${fixture.browser_site_origin}${native_page}`
@@ -339,9 +371,15 @@ to be ready on the native view slot and dispatches one OS pointer click
 at the fixture-known CSS target center mapped
 through the shell `browser-native-view-slot` rectangle and window geometry
 (`browser-site-clicks.jsonl`); it never reads or queries remote WebView DOM.
-Linux X11 uses `xdotool`. macOS uses CoreGraphics after checking the QA WebArea. Windows checks the foreground QA process, window
-title and hit-tested `TaomniBrowserHost` child before clicking. Other platforms
-fail explicitly.
+Linux X11 uses `xdotool`. With `linux_shift: true` it holds Shift only for the single OS click and releases it even on failure. Other native platforms keep their ordinary click. macOS uses CoreGraphics after checking the QA WebArea. Windows checks the foreground QA process and hit-tested `TaomniBrowserHost`
+child. For owned fixture links it looks up the original anchor's public fixture
+ID in that child's read-only OS accessibility tree. It uses a unique, visible,
+hit-tested native center when available; the original controlled CSS point is
+explicitly marked unconfirmed when the provider exposes no such element.
+Ambiguous, stale, or occluded identified anchors abort; UIA never invokes them.
+One Win32 input pair must actually be accepted. This is a submission receipt,
+not a navigation, permission, download, or application assertion. Other
+platforms fail explicitly.
 
 `browser_site_type: {native_page, native_target?, keys, click?, settle_ms?,
 timeout_sec?}` is native Linux/X11 only. It optionally clicks a
@@ -892,3 +930,10 @@ the vault through desktop Settings; the peer independently records routing.
 | `assert_drawio_preview` | `live\|split` | Captures the rendered drawing in the browser or native WebView. Compares shapes, outlines, arrows and text pixels against the draw.io Desktop reference. Retains the original, actual, difference and comparison metrics. Uses the `markdown_drawio_roundtrip` fixture. |
 | `assert_drawio_roundtrip` | `download\|save` | Parses the browser download or native saved file independently and compares the editable sheet, cell geometry, style, label and edge endpoints with the original. Uses the `markdown_drawio_roundtrip` fixture. |
 | `control_wheel` | `{selector, direction: up\|down}` | Moves to the target and sends Control+wheel via Chromium input or a Linux X11 wheel event in the isolated native session. |
+
+`assert_held_navigation: pending|stopped` is restricted to TC-BROWSER-002.
+In native mode, the case-owned HTTP fixture must still hold exactly one original
+GET with no response. Only the observation after the real Stop and Reload can
+release it; teardown, duplication or expiry cannot pass. This is not evidence
+of a TCP abort. Browser mode verifies the explicitly held preview navigation
+and its actual toolbar/tab state only. No website or product permission changes.

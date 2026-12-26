@@ -705,3 +705,30 @@ fn fresh_206_content_type_change_is_rejected_before_append_or_write() {
         }
     ));
 }
+
+#[test]
+fn full_response_never_replaces_a_checksum_required_by_the_offer() {
+    let digest = "ab".repeat(32);
+    let mut rec = recorded(Some(10), Some("\"v1\""), Some(&digest));
+    rec.digest_source = Some("request".into());
+    let headers = meta(Some("\"v2\""), |_| {});
+    match plan(4, None, &rec, &facts(200, Some(10), None, &headers)) {
+        AttemptPlan::Fresh {
+            identity,
+            restarted,
+            ..
+        } => {
+            assert!(restarted);
+            assert_eq!(identity.expected_sha256.as_ref(), Some(&digest));
+            assert_eq!(identity.digest_source.as_deref(), Some("request"));
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    let conflicting = meta(Some("\"v2\""), |h| {
+        h.digest_sha256 = Ok(Some("cc".repeat(32)))
+    });
+    assert!(matches!(
+        plan(4, None, &rec, &facts(200, Some(10), None, &conflicting)),
+        AttemptPlan::RestartRequired { .. }
+    ));
+}

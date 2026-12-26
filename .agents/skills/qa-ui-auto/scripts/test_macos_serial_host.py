@@ -1,0 +1,91 @@
+"""The single-host option changes scheduling, not the native selection or authority."""
+import copy
+from pathlib import Path
+import unittest
+
+import yaml
+
+from qa_ui_auto import ci_macos_host as m
+
+ROOT = Path(__file__).resolve().parents[4]
+SHA = "a" * 40
+
+
+def plan():
+    row = dict(id="macos-native", build_id="native-build-macos-x64-release-signed-mail",
+               platform_key="macos", mode="native", runner="macos-15-intel", arch="X64",
+               capabilities=["display","release","secret-service","signed-mail"], cache_key="macos",
+               linux_profile="", linux_wrapper="", workers=1, rdp_unit_contracts=False,
+               selected_ids=["TC-BROWSER-001"], case_digests={"TC-BROWSER-001":"d"*64})
+    build = {**copy.deepcopy(row),"id":row["build_id"],"profile":"release"}
+    return {"scope":"selected","head":SHA,"entries":[row],"builds":[build]}
+
+
+class MacSerialHostTests(unittest.TestCase):
+    def test_explicit_exact_single_shard_keeps_distinct_build_and_execution_ids(self):
+        p = plan(); original = copy.deepcopy(p)
+        row = m.serial_matrix(p, True, SHA)
+        self.assertEqual(row["id"],"macos-native")
+        self.assertEqual(row["build_id"],p["builds"][0]["id"])
+        self.assertEqual(row["profile"],"release")
+        self.assertEqual(row["capabilities"],p["entries"][0]["capabilities"])
+        self.assertNotIn("case_digests",row)
+        self.assertEqual(p,original)
+
+    def test_second_shard_build_or_unknown_capability_never_coalesces(self):
+        for key in ("entries","builds"):
+            p = plan(); p[key].append(copy.deepcopy(p[key][0]))
+            self.assertIsNone(m.serial_matrix(p, True, SHA))
+        p = plan()
+        for r in (p["entries"][0],p["builds"][0]):r["capabilities"].append("unreviewed-workload")
+        self.assertIsNone(m.serial_matrix(p, True, SHA))
+
+    def test_never_rebinds_a_different_sha_arch_digest_selection_or_runner(self):
+        self.assertIsNone(m.serial_matrix(plan(), False, SHA))
+        self.assertIsNone(m.serial_matrix(plan(), True, "b"*40))
+        self.assertIsNone(m.serial_matrix(plan(), True, ""))
+        for key,bad in (("arch","ARM64"),("selected_ids",["TC-BROWSER-999"]),
+                        ("case_digests",{"TC-BROWSER-001":"x"}),("runner","self-hosted"),
+                        ("build_id","different")):
+            with self.subTest(key=key):
+                p=plan();p["builds"][0][key]=bad
+                self.assertIsNone(m.serial_matrix(p, True, SHA))
+        p=plan();p["scope"]="all"
+        self.assertIsNone(m.serial_matrix(p, True, SHA))
+
+    def test_only_eligible_caller_uses_original_immutable_archive_and_real_case_step(self):
+        root=yaml.safe_load((ROOT/".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
+        plan_options=next(s for s in root["plan"]["steps"] if s.get("id")=="macos-serial")
+        guard=plan_options["env"]["QA_SERIAL_REQUESTED"]
+        for required in ("workflow_dispatch","inputs.shards == '1'","inputs.exact_cases","inputs.scope == 'selected'","inputs.head == github.sha","refs/heads/"):
+            self.assertIn(required,guard)
+        self.assertIn("macos_inline",root["build-macos"]["if"])
+        execute=root["execute-macos-native"]
+        self.assertIn("build-macos.result == 'success'",execute["if"])
+        self.assertIn("build-macos.result == 'skipped'",execute["if"])
+        self.assertIn("signed-mail",execute["needs"])
+        self.assertIn("macos_inline",execute["with"]["inline_macos_build"])
+        entry=yaml.safe_load((ROOT/".github/workflows/qa-ui-auto-entry.yml").read_text())
+        self.assertEqual(entry["permissions"],{"contents":"read","actions":"read"})
+        steps=entry["jobs"]["entry"]["steps"]
+        names=[s.get("name","") for s in steps]
+        verify=names.index("Verify the exact serial macOS producer and shard")
+        build=names.index("Build and export the verified native runtime")
+        upload=names.index("Upload native runtime once per build")
+        get=names.index("Download this invocation's verified native runtime")
+        cases=names.index("Run selected cases")
+        self.assertLess(verify,build);self.assertLess(build,upload);self.assertLess(upload,get);self.assertLess(get,cases)
+        self.assertEqual(steps[upload]["with"]["name"],steps[get]["with"]["name"])
+        self.assertIn("matrix.build_id",steps[build]["env"]["QA_BUILD_ID"])
+        self.assertNotIn("continue-on-error",steps[verify])
+        self.assertNotIn("continue-on-error",steps[cases])
+        self.assertIn("qa-ui-auto-report/native-runtime",steps[get]["with"]["path"])
+        clean=names.index("Start the serial macOS consumer from the clean pinned checkout")
+        selection=names.index("Restore the original serial macOS selection")
+        mail=names.index("Restore the separate signed Mail package for the serial macOS consumer")
+        self.assertLess(upload,clean);self.assertLess(clean,selection);self.assertLess(selection,mail);self.assertLess(mail,get)
+        self.assertEqual(steps[clean]["with"],{"ref":"${{ inputs.head }}","clean":True,"persist-credentials":False})
+        self.assertEqual(steps[selection]["with"]["name"],"qa-selection-${{ inputs.artifact_key }}")
+        first_mail=next(s for s in steps if s.get("name","").endswith("production-signed Mail module"))
+        self.assertEqual(steps[mail]["with"],first_mail["with"])
+        self.assertEqual(steps[get]["uses"],"./.github/actions/qa-download-artifact")

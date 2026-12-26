@@ -27,6 +27,9 @@ def controlled_origin(ctx):
     manifest = _read_manifest(ctx)
     origin = manifest.get("origin", "")
     fixture = getattr(ctx, "fixture_context", None)
+    from .fixtures.browser_route_origin import owned_windows_origin
+    if manifest.get("mode") == "native" and owned_windows_origin(fixture, origin):
+        return origin
     alias = getattr(fixture, "browser_site_loopback_alias", "")
     servers = getattr(fixture, "browser_site_servers", None)
     if (manifest.get("mode") == "native" and platform.system() == "Darwin"
@@ -80,32 +83,28 @@ return {
 
 
 def complete_route(ctx, expected):
-    """WebKitGTK switches live. WKWebView and WebView2 rebuild after consent."""
+    """GTK can apply a complete live route. Existing WK views require exact
+    review and reinstallation for a changed route; WebView2 rebuilds its
+    environment. Never accept a warning in the live-only GTK path.
+    """
     if expected not in ("custom", "app"):
         raise StepError("Expected a configured custom or app route")
-    macos = platform.system() == "Darwin"
-    rebuild = macos or platform.system() == "Windows"
-    restored_focus = False
-    if rebuild:
+    if platform.system() == "Darwin":
+        # An installed WK view retains its original route proof. Both authored
+        # 006 transitions replace that route while one original page exists.
+        from .browser_wk_route_review import complete_wk_route
+        return complete_wk_route(ctx, expected, ROUTE_STATUS)
+    if platform.system() == "Windows":
         confirm_leave(ctx, "switch")
     else:
         controlled_origin(ctx)
     end = time.monotonic() + 10
     while time.monotonic() < end:
         state = ctx.session.execute(ROUTE_STATUS)
-        if state and state.get("warning") is True and not rebuild:
+        if state and state.get("warning") is True and platform.system() != "Windows":
             raise StepError("Unexpected destructive warning during a live proxy update")
         if (state and state.get("warning") is False and state.get("editing") is False
                 and state.get("ready") is True and state.get("mode") == expected):
-            # Removing the page's WKWebView can leave the Settings WebView
-            # without a first responder. Re-select only the current W3C window
-            # before continuing with address entry and the next route change.
-            if not macos or state.get("focused") is True:
-                return f"Applied {expected} route and dismissed the proxy editor"
-            if not restored_focus:
-                window = ctx.session.endpoint("/window")
-                handle = ctx.session.request("GET", window)
-                ctx.session.request("POST", window, {"handle": handle})
-                restored_focus = True
+            return f"Applied {expected} route and dismissed the proxy editor"
         time.sleep(0.1)
     raise StepError(f"Proxy settings did not settle on {expected}")

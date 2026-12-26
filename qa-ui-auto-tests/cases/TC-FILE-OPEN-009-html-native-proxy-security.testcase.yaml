@@ -5,7 +5,7 @@ description: AC16/17/22. Real packaged local HTML opens as one browser local tab
   direct fallback. A slow origin independently observes connection cancellation after the browser local tab closes. No direct
   Rust invocation, forged product state or parent iframe-DOM inspection substitutes for WebView requests. Settings are operated
   through Settings -> Browser -> Local HTML and the shared browser local proxy editor. Windows requires a real symlink or
-  junction; unavailable setup fails rather than skipping.
+  junction; unavailable setup fails rather than skipping. Linux, macOS and Windows explicitly review the exact run-owned development origin using the native dialog before probing its allowed network traffic.
 modes:
 - native
 covers:
@@ -61,6 +61,7 @@ steps:
     selector: '[data-testid="html-network-proxy"]'
     name: data-proxy-mode
     equals: app
+- native_linux_html_origin: default
 - assert_html_network:
     state: app
 - html_preview_click:
@@ -114,6 +115,7 @@ steps:
     selector: '[data-testid="html-network-proxy"]'
     name: data-proxy-mode
     equals: custom
+- native_linux_html_origin: custom
 - assert_html_network:
     state: custom
 - click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
@@ -144,6 +146,7 @@ steps:
     selector: '[data-testid="html-network-proxy"]'
     name: data-proxy-mode
     equals: none
+- native_linux_html_origin: none
 - assert_html_network:
     state: none
 - click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
@@ -178,6 +181,7 @@ steps:
 - click: '[data-testid="html-console-toggle"]'
 - click: '[data-testid="html-network-allow"]'
 - wait_for: '[data-testid="html-network-proxy"]'
+- native_linux_html_origin: invalid
 - assert_html_network:
     state: invalid
 - click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
@@ -233,6 +237,7 @@ steps:
 - click: '[data-testid="html-console-toggle"]'
 - click: '[data-testid="html-network-allow"]'
 - wait_for: '[data-testid="html-network-proxy"]'
+- native_linux_html_origin: slow
 - html_preview_click:
     target: slow
 - assert_html_network:
@@ -262,55 +267,55 @@ verification:
     results: [11, 13, 14, 15, 16]
   - id: R2
     requirement: Allow-once uses the selected application/custom/no-proxy route and configured proxy failure never falls back to direct.
-    actions: [17, 35, 37, 42, 47, 51, 61, 66, 70, 80, 82, 87, 92, 96]
+    actions: [17, 20, 36, 38, 43, 48, 52, 55, 63, 68, 72, 75, 83, 85, 90, 95, 99, 101]
     checkpoints:
     - step: 19
       expectation: The active local tab reports the application proxy mode.
-    - step: 20
+    - step: 21
       expectation: Origin and application proxy both log actual GET with app forwarding provenance.
-    - step: 53
-      expectation: The active local tab reports the custom proxy mode after saving the editor.
     - step: 54
+      expectation: The active local tab reports the custom proxy mode after saving the editor.
+    - step: 56
       expectation: Origin and independent custom proxy both log actual GET with custom provenance.
-    - step: 72
+    - step: 74
       expectation: The active local tab reports the no-proxy mode.
-    - step: 73
+    - step: 76
       expectation: Only the origin logs direct GET, neither proxy receives this phase.
-    - step: 98
+    - step: 102
       expectation: The bound non-listening custom proxy produces handled failure and zero direct origin requests for the invalid phase.
-    results: [20, 54, 73, 98]
+    results: [21, 56, 76, 102]
   - id: R3
     requirement: Local navigation owns browser-style history while traversal, cross-token, symlink and IPC requests are denied.
-    actions: [21, 24, 26, 113]
+    actions: [22, 25, 27, 117]
     checkpoints:
-    - step: 22
+    - step: 23
       expectation: Next page code executes through the same token.
-    - step: 27
+    - step: 28
       expectation: Back then forward returns to the readable next.html address.
-    - step: 115
-      expectation: Parent traversal never returns outside bytes.
-    - step: 116
-      expectation: Layered encoded traversal never returns outside bytes.
-    - step: 117
-      expectation: Actual symlink or junction outside the canonical root is refused.
-    - step: 118
-      expectation: A different token cannot read this root.
     - step: 119
-      expectation: IPC protocol fetch rejects in the real frame.
+      expectation: Parent traversal never returns outside bytes.
     - step: 120
+      expectation: Layered encoded traversal never returns outside bytes.
+    - step: 121
+      expectation: Actual symlink or junction outside the canonical root is refused.
+    - step: 122
+      expectation: A different token cannot read this root.
+    - step: 123
+      expectation: IPC protocol fetch rejects in the real frame.
+    - step: 124
       expectation: The security probe script completes.
-    results: [22, 27, 115, 116, 117, 118, 119, 120]
+    results: [23, 28, 119, 120, 121, 122, 123, 124]
   - id: R4
     requirement: Closing a browser local HTML tab invalidates the token and promptly cancels its active native HTTP stream.
-    actions: [132, 134]
+    actions: [136, 137, 139]
     checkpoints:
-    - step: 133
+    - step: 138
       expectation: The independent origin records the started real HTTP stream before closure.
-    - step: 135
+    - step: 140
       expectation: Origin sees the peer close rather than waiting for download completion or timeout.
-    - step: 136
+    - step: 141
       expectation: Tab lifecycle and local protocol leave the app runtime healthy.
-    results: [133, 135, 136]
+    results: [138, 140, 141]
   visual:
   - check: Native frame and console visible
     method: automated

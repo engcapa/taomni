@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import {externalRecovery,failedOrigin} from "./errorRecovery";
+import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, Copy, ExternalLink, Home, RefreshCw, Settings } from "lucide-react";
 import { Button } from "../ui/Button";
 import { useT } from "../../lib/i18n";
@@ -14,7 +15,8 @@ export interface BrowserErrorViewProps {
   onRetry: () => void;
   onBack: () => void;
   onHome: () => void;
-  onOpenSystem?: () => void;
+  onSandbox?:()=>Promise<boolean>;
+  onOpenSystem?: () => void | Promise<void>;
 }
 
 function errorOf(tab: BrowserTab): BrowserError {
@@ -27,9 +29,11 @@ function errorOf(tab: BrowserTab): BrowserError {
  * crashed navigations. TLS failures never offer an "ignore" shortcut; details
  * copied here never include the page URL or native exception text.
  */
-export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, onHome, onOpenSystem }: BrowserErrorViewProps) {
+export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, onHome, onOpenSystem, onSandbox }: BrowserErrorViewProps) {
   const t = useT();
   const error = errorOf(tab);
+  const busyRef=useRef(false);
+  const [busy,setBusy]=useState(false), [openFailed,setOpenFailed]=useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
   const methodBlocked = !retryAllowed && tab.retry !== undefined && !tab.retry.replayable;
@@ -55,9 +59,21 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
     }
   };
 
-  const canRetry = retryAllowed && error.retryable !== false && error.code !== "UNSUPPORTED";
+  const sandboxNeeded=error.detailId==="sandbox-consent-required";
+  const launchCause = error.detailId === "sandbox-launch-host-denied" ? "host-denied"
+    : error.detailId === "sandbox-launch-display-unavailable" ? "display-unavailable" : undefined;
+  const launchUnverified = error.detailId === "sandbox-launch-unverified" || launchCause !== undefined;
+  const launchMessage = launchCause === "host-denied" ? "sandboxLaunchHostDenied"
+    : launchCause === "display-unavailable" ? "sandboxLaunchDisplayUnavailable" : "sandboxLaunchUnverified";
+  const sandboxHint=sandboxNeeded?"sandboxLimited":launchUnverified?"sandboxLaunchUnverified":
+    error.detailId==="sandbox-required"?"sandboxRequired":null;
+  const [sandboxResult,setSandboxResult]=useState<"approved"|"declined"|"failed"|null>(null);
+  const review=async()=>{if(!onSandbox||busyRef.current)return;busyRef.current=true;setBusy(true);try{setSandboxResult(await onSandbox()?"approved":"declined")}catch{setSandboxResult("failed")}finally{busyRef.current=false;setBusy(false)}};
+  const tls=error.code==="TLS_FAILED";
+  const canRetry = !launchUnverified && (!sandboxNeeded||sandboxResult==="approved") && retryAllowed && (error.retryable !== false || (tls&&externalRecovery(tab))) && error.code !== "UNSUPPORTED";
   const isProxy = error.code === "PROXY_FAILED";
-  const urlText = tab.committedUrl ?? tab.pendingUrl ?? "";
+  const urlText=failedOrigin(tab);
+  const open=async()=>{if(!onOpenSystem||busyRef.current)return;busyRef.current=true;setBusy(true);setOpenFailed(false);try{await onOpenSystem()}catch{setOpenFailed(true)}finally{busyRef.current=false;setBusy(false)}};
 
   return (
     <div className="browser-error" data-testid="browser-error" role="alert" aria-live="assertive">
@@ -69,8 +85,19 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
           <strong data-testid="browser-error-code">{browserErrorText(error, t)}</strong>
           <code>({error.code})</code>
         </div>
-        <p className="browser-error-hint" data-testid="browser-error-hint">{browserErrorHint(error, t)}</p>
-        {urlText && <p className="browser-error-detail-url" dir="ltr">{urlText}</p>}
+        <p className="browser-error-hint" data-testid="browser-error-hint" data-sandbox-state={sandboxHint ?? undefined} data-sandbox-cause={launchCause}>{sandboxHint?t(`browserSettings.security.${launchUnverified ? launchMessage : sandboxHint}`):browserErrorHint(error, t)}</p>
+        {sandboxNeeded&&<div data-testid="browser-sandbox-review">
+          {onSandbox&&sandboxResult!=="approved"&&tab.retry?.replayable&&<Button disabled={busy} data-testid="browser-sandbox-review-open" onClick={()=>void review()}>{t("browserSettings.security.sandboxReview")}</Button>}
+          {sandboxResult&&<p role="status" data-testid="browser-sandbox-result">{t(`browserSettings.security.sandbox-${sandboxResult}`)}</p>}
+        </div>}
+        {urlText && <p data-testid="browser-failed-origin" data-origin={urlText} className="browser-error-detail-url" dir="ltr">{urlText}</p>}
+        {tls&&<details data-testid="browser-tls-guidance"><summary>{t("browserSettings.security.tlsDetails")}</summary>
+          <p data-testid="browser-tls-next">{t("browserSettings.security.tlsGuidance")}</p>
+          <p>{t(`browserSettings.security.${error.detailId?.startsWith("cert-")?error.detailId:"certificate"}`)}</p>
+          {error.certificate?.subject&&<p>{t("browser.site.subject")}: <bdi>{error.certificate.subject}</bdi></p>}
+          {error.certificate?.issuer&&<p>{t("browser.site.issuer")}: <bdi>{error.certificate.issuer}</bdi></p>}
+          {!error.certificate?.subject&&!error.certificate?.issuer&&<p>{t("browser.site.notExposed")}</p>}
+        </details>}
         <div className="browser-error-actions">
           {canRetry && (
             <Button variant="primary" data-testid="browser-retry" onClick={onRetry}>
@@ -94,14 +121,15 @@ export function BrowserErrorView({ tab, retryAllowed = true, onRetry, onBack, on
               {t("browser.errorProxyCheck")}
             </Button>
           )}
-          {onOpenSystem && urlText && (
-            <Button data-testid="browser-error-open-system" onClick={onOpenSystem}>
+          {onOpenSystem && !launchUnverified && externalRecovery(tab) && (
+            <Button data-testid="browser-error-open-system" disabled={busy} onClick={()=>void open()}>
               <ExternalLink className="mr-1 size-3.5" aria-hidden="true" />
               {t("browser.errorOpenSystem")}
             </Button>
           )}
         </div>
-        {!canRetry && (
+        {openFailed&&<p role="status">{t("browserSettings.security.externalFailed")}</p>}
+        {!canRetry && !sandboxNeeded && (
           <p className="browser-dialog-note" data-testid="browser-retry-blocked">
             {methodBlocked ? t("browser.errorMethodNotReplayable") : t("browser.errorNotRetryable")}
           </p>

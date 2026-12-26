@@ -2,6 +2,7 @@
 //! COM arguments and deferrals stay on the browser STA, even during consent.
 use super::super::decide::{self, NavigationVerdict};
 use super::handlers::{bool_arg, take_uri};
+use super::view_guard::live_document_epoch;
 use super::{PlatformDriver, PlatformInner, dispatch_app, ops, state, view};
 use crate::browser::driver::{DriverEvent, ViewSpec};
 use crate::browser::model::BrowserError;
@@ -33,7 +34,10 @@ impl Drop for Deferred {
 
 enum Action {
     Window(Deferred),
-    External(String),
+    // Legacy NewWindowRequested can establish its original frame, but has
+    // no native external-launch deferral: never eligible for remembered allow.
+    ExternalOnce { uri: String, initiating: String },
+    Launch(super::protocol::Launch),
 }
 
 struct Pending {
@@ -41,8 +45,10 @@ struct Pending {
     source: String,
     webview: ICoreWebView2,
     document: u64,
+    epoch: u64,
     route: String,
     origin: String,
+    protocol: Option<taomni_browser_routing::protocol::Details>,
     expires: Instant,
     action: Action,
 }
@@ -84,14 +90,18 @@ fn offer(inner: &Arc<PlatformInner>, tab: &str, action: Action, gesture: bool) -
     if inner.is_blocked() {
         return false;
     }
-    let Some((webview, document)) = state::with_view(inner.id, tab, |entry| {
+    let Some((webview, document, view_epoch)) = state::with_view(inner.id, tab, |entry| {
         let times = &mut entry.runtime.popup_times;
         times.retain(|t| t.elapsed() < Duration::from_secs(10));
-        if entry.runtime.crashed || times.len() >= 5 {
+        if entry.runtime.crashed || entry.runtime.document_guard.quarantined() || times.len() >= 5 {
             return None;
         }
+        let view_epoch = entry
+            .runtime
+            .navigation
+            .document_epoch(entry.runtime.view_epoch)?;
         times.push_back(Instant::now());
-        Some((entry.webview.clone(), entry.runtime.document))
+        Some((entry.webview.clone(), entry.runtime.document, view_epoch))
     })
     .flatten() else {
         return false;
@@ -113,16 +123,38 @@ fn offer(inner: &Arc<PlatformInner>, tab: &str, action: Action, gesture: bool) -
             }
             None
         }
-        Action::External(uri) => Some(uri.split_once(':').unwrap().0.to_ascii_lowercase()),
+        Action::ExternalOnce { uri, initiating } => {
+            if !gesture || initiating != &top {
+                return false;
+            }
+            match super::protocol::details(uri, false) {
+                Some(d) => Some(d),
+                None => return false,
+            }
+        }
+        Action::Launch(launch) => {
+            if !gesture || launch.initiating != top {
+                return false;
+            }
+            match super::protocol::details(&launch.uri, true) {
+                Some(d) => Some(d),
+                None => return false,
+            }
+        }
     };
+    if REQUESTS.with(|all| all.borrow().len() >= 64) {
+        return false;
+    }
     let request = crate::browser::session::new_id("popup");
     let pending = Pending {
         driver: inner.id,
         source: tab.into(),
         webview,
         document,
+        epoch: view_epoch,
         route,
         origin: top.clone(),
+        protocol: protocol.clone(),
         expires: Instant::now() + TIMEOUT,
         action,
     };
@@ -135,13 +167,16 @@ fn offer(inner: &Arc<PlatformInner>, tab: &str, action: Action, gesture: bool) -
             let _ = app.run_on_main_thread(move || drop(take(&expiry_id)));
         }
     });
-    inner.emit(DriverEvent::Popup {
-        tab_id: tab.into(),
-        request,
-        origin: top,
-        gesture,
-        protocol,
-    });
+    inner.emit_view(
+        view_epoch,
+        DriverEvent::Popup {
+            tab_id: tab.into(),
+            request,
+            origin: top,
+            gesture,
+            protocol,
+        },
+    );
     true
 }
 
@@ -159,9 +194,17 @@ pub(super) fn observe_first_document(
     {
         return;
     }
-    let Some(initial) =
-        state::with_view(inner.id, tab, |v| v.runtime.popup_document.take()).flatten()
-    else {
+    let Some((initial, view_epoch)) = state::with_view(inner.id, tab, |v| {
+        if v.runtime.crashed || v.runtime.document_guard.quarantined() {
+            return None;
+        }
+        let view_epoch = v.runtime.navigation.document_epoch(v.runtime.view_epoch)?;
+        v.runtime
+            .popup_document
+            .take()
+            .map(|initial| (initial, view_epoch))
+    })
+    .flatten() else {
         return;
     };
     let Ok(mut expected) = url::Url::parse(&initial) else {
@@ -180,34 +223,30 @@ pub(super) fn observe_first_document(
         return;
     }
     if let Ok(url) = decide::validate_target_url(&initial) {
-        inner.emit(DriverEvent::LoadStarted {
-            tab_id: tab.into(),
-            url,
-            method: Some(method),
-            is_main_frame: true,
-            user_gesture: false,
-            is_redirect: false,
-        });
+        inner.emit_view(
+            view_epoch,
+            DriverEvent::LoadStarted {
+                tab_id: tab.into(),
+                url,
+                method: Some(method),
+                is_main_frame: true,
+                user_gesture: false,
+                is_redirect: false,
+            },
+        );
     }
 }
 
 fn allowed_external(uri: &str) -> bool {
-    uri.len() <= 4096
-        && !uri
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '"' | '\\' | ' '))
-        && url::Url::parse(uri).is_ok_and(|url| {
-            matches!(
-                url.scheme(),
-                "mailto" | "tel" | "zoommtg" | "weixin" | "dingtalk" | "vscode"
-            )
-        })
+    taomni_browser_routing::protocol::inspect(uri, false).is_some()
 }
-
-pub(super) fn external(inner: &Arc<PlatformInner>, tab: &str, uri: &str) -> bool {
-    allowed_external(uri) && offer(inner, tab, Action::External(uri.into()), true)
+pub(super) fn launch(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    launch: super::protocol::Launch,
+) -> bool {
+    offer(inner, tab, Action::Launch(launch), true)
 }
-
 pub(super) fn attach(
     webview: &ICoreWebView2,
     inner: &Arc<PlatformInner>,
@@ -224,23 +263,62 @@ pub(super) fn attach(
                     let Some(args) = args else { return Ok(()) };
                     args.SetHandled(true)?;
                     let Some(sender) = sender else { return Ok(()) };
-                    if state::with_view(inner.id, &tab, |v| v.webview == sender) != Some(true) {
+                    let Some(view_epoch) = live_document_epoch(&inner, &tab, &sender) else {
                         return Ok(());
-                    }
+                    };
                     let uri = take_uri(|ptr| args.Uri(ptr));
                     let gesture = bool_arg(|ptr| args.IsUserInitiated(ptr));
                     if let Some(probe) = &probe {
                         probe.requested(gesture);
                     }
                     let allowed = match decide::classify_navigation_url(&uri) {
-                        NavigationVerdict::Allow => decide::validate_target_url(&uri).is_ok(),
+                        NavigationVerdict::Allow => {
+                            let source = args
+                                .cast::<ICoreWebView2NewWindowRequestedEventArgs3>()
+                                .and_then(|a| a.OriginalSourceFrameInfo())
+                                .ok()
+                                .and_then(|f| origin(&take_uri(|p| f.Source(p))));
+                            state::with_view(inner.id, &tab, |v| {
+                                matches!(
+                                    decide::scoped_navigation(
+                                        &uri,
+                                        Some(&v.runtime.document_guard.development_origin),
+                                        source.as_deref(),
+                                        false
+                                    ),
+                                    NavigationVerdict::Allow
+                                )
+                            })
+                            .unwrap_or(false)
+                        }
                         NavigationVerdict::AllowBlank => uri == "about:blank" && gesture,
                         NavigationVerdict::External { scheme } => {
-                            if !gesture || !external(&inner, &tab, &uri) {
-                                inner.emit(DriverEvent::ExternalProtocol {
-                                    tab_id: tab.clone(),
-                                    scheme,
-                                });
+                            let frame = args
+                                .cast::<ICoreWebView2NewWindowRequestedEventArgs3>()
+                                .and_then(|a| a.OriginalSourceFrameInfo())
+                                .ok()
+                                .and_then(|f| origin(&take_uri(|p| f.Source(p))));
+                            if !gesture
+                                || !allowed_external(&uri)
+                                || !frame.is_some_and(|initiating| {
+                                    offer(
+                                        &inner,
+                                        &tab,
+                                        Action::ExternalOnce {
+                                            uri: uri.clone(),
+                                            initiating,
+                                        },
+                                        true,
+                                    )
+                                })
+                            {
+                                inner.emit_view(
+                                    view_epoch,
+                                    DriverEvent::ExternalProtocol {
+                                        tab_id: tab.clone(),
+                                        scheme,
+                                    },
+                                );
                             }
                             return Ok(());
                         }
@@ -257,11 +335,14 @@ pub(super) fn attach(
                     {
                         return Ok(());
                     }
-                    inner.emit(DriverEvent::NewWindowBlocked {
-                        tab_id: tab.clone(),
-                        url: String::new(),
-                        reason: "popup".into(),
-                    });
+                    inner.emit_view(
+                        view_epoch,
+                        DriverEvent::NewWindowBlocked {
+                            tab_id: tab.clone(),
+                            url: String::new(),
+                            reason: "popup".into(),
+                        },
+                    );
                     Ok(())
                 })),
                 &mut token,
@@ -278,8 +359,11 @@ impl Pending {
             && state::with_view(inner.id, &self.source, |v| {
                 v.webview == self.webview
                     && v.window_label == label
+                    && origin(&view::current_uri(&v.webview)).as_ref() == Some(&self.origin)
                     && v.runtime.document == self.document
                     && !v.runtime.crashed
+                    && !v.runtime.document_guard.quarantined()
+                    && v.runtime.navigation.document_epoch(v.runtime.view_epoch) == Some(self.epoch)
             }) == Some(true)
     }
 }
@@ -310,8 +394,30 @@ impl PlatformDriver {
             if !allow {
                 return Ok(None);
             }
+            if let Some(known) = pending
+                .protocol
+                .as_ref()
+                .and_then(|d| d.application.as_ref())
+            {
+                let uri = match &pending.action {
+                    Action::ExternalOnce { uri, .. } => uri,
+                    Action::Launch(op) => &op.uri,
+                    _ => return Err(stale()),
+                };
+                if super::protocol::details(uri, false)
+                    .and_then(|d| d.application)
+                    .as_ref()
+                    != Some(known)
+                {
+                    return Err(stale());
+                }
+            }
             match &pending.action {
-                Action::External(uri) => {
+                Action::Launch(op) => {
+                    op.allow()?;
+                    Ok(None)
+                }
+                Action::ExternalOnce { uri, .. } => {
                     use windows::Win32::UI::{
                         Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL,
                     };
@@ -357,14 +463,18 @@ impl PlatformDriver {
                                 .add_WindowCloseRequested(
                                     &WindowCloseRequestedEventHandler::create(Box::new(
                                         move |sender, _| {
-                                            if state::with_view(owner.id, &id, |v| {
-                                                Some(&v.webview) == sender.as_ref()
-                                            }) == Some(true)
+                                            if let Some(view_epoch) =
+                                                sender.as_ref().and_then(|sender| {
+                                                    live_document_epoch(&owner, &id, sender)
+                                                })
                                             {
-                                                owner.emit(DriverEvent::PopupClosed {
-                                                    opener: opener.clone(),
-                                                    tab_id: id.clone(),
-                                                });
+                                                owner.emit_view(
+                                                    view_epoch,
+                                                    DriverEvent::PopupClosed {
+                                                        opener: opener.clone(),
+                                                        tab_id: id.clone(),
+                                                    },
+                                                );
                                             }
                                             Ok(())
                                         },

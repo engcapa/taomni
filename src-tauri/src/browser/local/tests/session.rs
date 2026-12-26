@@ -214,7 +214,22 @@ async fn set_network_rotates_tokens_cancels_old_transport_and_preserves_scripts(
             .contains("script-src 'nonce-")
     );
     assert!(!super::body_text(&entry_csp).contains("window.author"));
-    let fetched = net_get(&net_url(&online, &server.endpoint), OWNER).await;
+    // Opting in to Internet access cannot authorize a local development service.
+    let denied = net_get(&net_url(&online, &server.endpoint), OWNER).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    assert!(super::body_text(&denied).contains("no grant"));
+    let authorized = fixture.grant_local(&online, &server.endpoint);
+    assert_eq!(
+        authorized.document_generation,
+        online.document_generation + 1
+    );
+    assert_ne!(authorized.preview.token, online.preview.token);
+    assert!(!authorized.allow_scripts);
+    assert_eq!(
+        get(&online.preview.url, OWNER).status(),
+        StatusCode::FORBIDDEN
+    );
+    let fetched = net_get(&net_url(&authorized, &server.endpoint), OWNER).await;
     assert_eq!(fetched.status(), StatusCode::OK);
     assert_eq!(fetched.body().as_slice(), b"networked");
 
@@ -223,8 +238,12 @@ async fn set_network_rotates_tokens_cancels_old_transport_and_preserves_scripts(
         .service
         .set_network("tab", OWNER, false, "none", None)
         .unwrap();
-    assert_eq!(revoked.document_generation, 3);
-    assert_ne!(revoked.preview.token, online.preview.token);
+    assert_eq!(
+        revoked.document_generation,
+        authorized.document_generation + 1
+    );
+    assert_ne!(revoked.preview.token, authorized.preview.token);
+    assert!(revoked.preview.development_origin.is_none());
     assert!(!revoked.allow_network);
     assert_eq!(
         get(
@@ -234,13 +253,13 @@ async fn set_network_rotates_tokens_cancels_old_transport_and_preserves_scripts(
         .status(),
         StatusCode::OK
     );
-    let online_entry = format!("{}/app.html", token_prefix(&online.preview.url));
+    let online_entry = format!("{}/app.html", token_prefix(&authorized.preview.url));
     assert_eq!(
         get(&online_entry, OTHER_OWNER).status(),
         StatusCode::FORBIDDEN
     );
     assert_eq!(get(&online_entry, OWNER).status(), StatusCode::FORBIDDEN);
-    let blocked_again = net_get(&net_url(&online, &server.endpoint), OWNER).await;
+    let blocked_again = net_get(&net_url(&authorized, &server.endpoint), OWNER).await;
     assert_eq!(blocked_again.status(), StatusCode::FORBIDDEN);
     let offline_old = net_get(&net_url(&opened, &server.endpoint), OWNER).await;
     assert_eq!(offline_old.status(), StatusCode::FORBIDDEN);

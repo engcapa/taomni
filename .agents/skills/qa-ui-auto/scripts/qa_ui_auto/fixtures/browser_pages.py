@@ -102,7 +102,11 @@ TARGET_RECTS: dict[str, dict[str, tuple[int, int]]] = {
     "/new-window": {
         "same": (16, 66), "blank": (16, 110), "post": (16, 154), "timer": (16, 198),
         "script": (16, 242), "form": (16, 286), "external": (276, 66),
+        "protocol-direct": (276, 110), "protocol-compound": (276, 154),
     },
+    "/download-account": {"download-sign-in": (16, 66)},
+    "/site-choice": {"notification-choice": (16,66)},
+    "/credential-navigation": {"credential-link": (16, 66)},
     "/one-time": {"onetime-download": (16, 66)},
     "/export": {"post-export": (16, 66)},
     "/guard": {"guard-input": (16, 242)},
@@ -124,8 +128,13 @@ def click_targets() -> dict[str, dict[str, dict[str, int]]]:
 
 PAGES: dict[str, tuple[str, str, str]] = {
     "/": ("Browser QA Home", "Browser QA Home", "browser-site-home"),
+    "/interactions": ("Native Page Controls", "Native Page Controls", "browser-native-fixture"),
+    "/site-choice": ("Site Choice", "Site Choice", "browser-site-choice"),
     "/new-window": ("Source Window", "Source Window", "browser-site-window"),
     "/new-timer": ("Timed Window", "Timer", "browser-site-timer"),
+    "/credential-navigation": ("Navigation Policy Probe", "Navigation Policy Probe", "browser-site-credential-probe"),
+    "/frame": ("Frame Host", "Frame Host", "browser-site-frame"),
+    "/frame-child": ("Frame Child", "Frame Child", "browser-site-frame-child"),
     "/new-script": ("Authorizing", "Opener", "browser-site-script"),
     "/same-page": ("Same Page", "Same Page", "browser-site-same"),
     "/new-destination": ("Checking destination", "Destination", "browser-site-destination"),
@@ -141,6 +150,7 @@ PAGES: dict[str, tuple[str, str, str]] = {
     "/history/step2": ("History Page", "History Step 2", "browser-site-history"),
     "/cookies": ("Cookie Page", "Cookie Page", "browser-site-cookies"),
     "/permissions": ("Permissions Blocked", "Permissions Blocked", "browser-site-permissions"),
+    "/download-account": ("Download Account", "Download Account", "browser-site-download-account"),
     "/downloads": ("Browser QA Downloads", "Browser QA Downloads", "browser-site-downloads"),
     "/one-time": ("One-Time Download", "One-Time Download", "browser-site-onetime"),
     "/export": ("Export Page", "POST Export", "browser-site-export"),
@@ -197,7 +207,7 @@ def _page_rects(page: str) -> dict[str, tuple[int, int]]:
             },
         }[page]
         return {testid: TARGET_RECTS[page][name] for testid, name in mapping.items()}
-    if page == "/new-window":
+    if page in ("/new-window", "/credential-navigation","/site-choice", "/download-account"):
         return TARGET_RECTS[page]
     if page == "/one-time":
         return {"browser-site-link-onetime": TARGET_RECTS["/one-time"]["onetime-download"]}
@@ -217,8 +227,36 @@ def _attr(name: str, value: str) -> str:
     return f'{name}="{value}"'
 
 
+# Stable, case-free DOM IDs for the static links the native fixtures actually
+# author. WebKitGTK Collection attributes are case-insensitive; use two digit
+# groups so an engine AX object ID or differently cased HTML ID cannot match.
+# Keep existing numbers stable. A non-link or an unknown control has no marker.
+_STATIC_LINK_NAMES = (
+    "browser-site-link-a", "browser-site-link-b", "browser-site-link-download",
+    "browser-site-link-popup", "browser-site-link-external", "browser-site-link-auth-download",
+    "browser-site-link-login-redirect", "browser-site-link-nolength", "browser-site-link-changed",
+    "browser-site-link-html", "browser-site-link-slow", "browser-site-link-range",
+    "browser-site-link-onetime-page", "browser-site-link-export-page", "browser-site-link-nolength-slow",
+    "browser-site-link-slow-changed", "browser-site-link-range-416", "browser-site-link-range-ignore",
+    "same", "blank", "external", "protocol-direct", "protocol-compound", "download-sign-in", "browser-site-link-onetime",
+)
+_STATIC_LINK_IDS = {name: f"671-{i:02d}" for i, name in enumerate(_STATIC_LINK_NAMES, 1)}
+
+
+def native_anchor_id(page: str, target: str) -> str | None:
+    """Only static links owned by this fixture expose an OS accessibility ID."""
+    if page not in ("/", "/downloads", "/one-time", "/download-account") and not (
+        page == "/new-window" and target in {"same", "blank", "external", "protocol-direct", "protocol-compound"}
+    ):
+        return None
+    position = TARGET_RECTS.get(page, {}).get(target)
+    matches = [key for key, rect in _page_rects(page).items() if rect == position]
+    return _STATIC_LINK_IDS.get(matches[0]) if len(matches) == 1 else None
+
+
 def _anchor(testid: str, href: str, label: str, *, download: bool = False, blank: bool = False) -> str:
-    attrs = [f'data-testid="{testid}"', f'href="{href}"', "data-click"]
+    marker = _STATIC_LINK_IDS.get(testid, f"qa-fixture-link-{testid}")
+    attrs = [f'id="{marker}"', f'data-testid="{testid}"', f'href="{href}"', "data-click"]
     if download:
         attrs.append("download")
     if blank:
@@ -347,6 +385,16 @@ def simple_page(path: str, nonce: str) -> str:
 def page(path: str, origin: str, nonce: str) -> str:
     """Serve a controlled origin page; unknown paths get the generic page."""
     route = urlsplit(path).path
+    if route == "/download-account":
+        # A real first-party 200 document must predate the unchanged sign-in
+        # redirect. No scripted navigation, injected cookie or external target.
+        link = _anchor("download-sign-in", "/login?set=1&amp;next=/downloads", "Sign in for downloads")
+        return (f'<!doctype html><meta charset="utf-8"><title>Download Account</title>'
+                f'<style>{STYLE}{_rect_css(route)}</style><body data-testid="browser-site-download-account">'
+                f'<h1>Download Account</h1>{link}</body>')
+    if route == "/interactions":
+        from .browser_interactions import page as interaction_page
+        return interaction_page()
     if route in ("/", "/downloads"):
         return home_page(route, origin, nonce)
     if route == "/one-time":
@@ -367,6 +415,8 @@ def page(path: str, origin: str, nonce: str) -> str:
                 _anchor("same", "/same-page", "Navigate here")
                 + _anchor("blank", "new-destination?order=1&next=2#part", "New tab", blank=True)
                 + _anchor("external", "mailto:qa@example.invalid", "Email", blank=True)
+                + _anchor("protocol-direct", "mailto:qa@example.invalid", "Desktop mail")
+                + _anchor("protocol-compound", "mailto:qa@example.invalid?subject=private-fixture", "Mail with subject")
             )
             extra = (
                 '<form action="/new-post" method="post" target="_blank">'
@@ -380,6 +430,7 @@ def page(path: str, origin: str, nonce: str) -> str:
             script = (
                 "document.cookie='qa_window=shared; path=/; SameSite=Lax';"
                 # WebView2 can suspend the opener while the host is deciding.
+                "document.querySelector('[data-testid=protocol-direct]').addEventListener('click',()=>{fetch('/protocol-direct-attempt',{cache:'no-store'}).catch(()=>{});});"
                 "document.getElementById('timer').onclick=()=>setTimeout(async()=>{"
                 "await fetch('/timer-attempt',{cache:'no-store'});window.open('/new-timer','_blank');},6000);"
                 "window.addEventListener('message',e=>{if(e.origin===location.origin && e.data==='authorized')"
@@ -399,6 +450,27 @@ def page(path: str, origin: str, nonce: str) -> str:
                 " && document.cookie.split('; ').includes('qa_window=shared')"
                 " && !window.__TAURI_INTERNALS__ && !window.ipc;"
                 "document.title=ok?'New Destination':'Isolation or URL mismatch';"
+            )
+        elif route == "/credential-navigation":
+            parts = urlsplit(origin)
+            anchors = _anchor(
+                "credential-link",
+                f"{parts.scheme}://qa-test:qa-test@{parts.netloc}/credential-target",
+                "Blocked userinfo link",
+            )
+        elif route == "/frame":
+            srcdoc = (
+                "<!doctype html><title>Frame srcdoc</title>"
+                "<script>fetch('/frame-report?kind=srcdoc',{cache:'no-store'}).catch(()=>{});</script>"
+            )
+            extra = (
+                '<iframe data-testid="browser-site-frame-http" src="/frame-child" '
+                'style="position:fixed;left:16px;top:120px;width:180px;height:90px"></iframe>'
+                '<iframe data-testid="browser-site-frame-blank" src="about:blank" '
+                'style="position:fixed;left:16px;top:220px;width:180px;height:90px"></iframe>'
+                '<iframe data-testid="browser-site-frame-srcdoc" '
+                'srcdoc="' + srcdoc.replace('"', '&quot;') + '" '
+                'style="position:fixed;left:16px;top:320px;width:180px;height:90px"></iframe>'
             )
         elif route == "/a":
             anchors = _anchor("browser-site-link-b", "/b", "Go to B")
@@ -423,6 +495,9 @@ def page(path: str, origin: str, nonce: str) -> str:
                 "document.querySelector('[data-testid=browser-site-isolation-result]').textContent=JSON.stringify(checks);"
                 "try{await fetch('/isolation-report?nonce='+encodeURIComponent(" + json.dumps(nonce) + ")+'&ok='+ok)}catch(_){}})();"
             )
+        elif route == "/site-choice":
+            extra = '<button data-testid="notification-choice" data-click>Ask for notification permission</button>'
+            script = ";document.querySelector('[data-testid=notification-choice]').onclick=async()=>{try{document.title='Notification '+await Notification.requestPermission()}catch{document.title='Notification unavailable'}};"
         elif route == "/permissions":
             script = (
                 ";(async()=>{let geo='unsupported',media='unsupported';"

@@ -156,7 +156,13 @@ export async function openMailWebLinkViaHost(
   target: MailWebLinkTarget = "default",
   requestId?: string,
 ): Promise<MailWebLinkResult> {
-  const result = await openWebLink({ href, source: source || "mail", target, requestId });
+  const result = await openWebLink({
+    href,
+    source: source || "mail",
+    moduleId: "taomni-plugin-mail",
+    target,
+    requestId,
+  });
   if (result.ok) {
     return {
       ok: true,

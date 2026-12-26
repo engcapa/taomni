@@ -1,3 +1,9 @@
+import {commitPreviewPreferences} from "./browserStubGlobalProxy";
+import {publicPrefs,privatePrefs,planned} from "./browserStubProxyEditor";
+import {previewSiteChoice} from "./browserStubSites";
+import { requestStubRoute, answerStubRoute } from "./browserStubDownloadRoute";
+import { applyStubDownloadChoice } from "./browserStubDownloadChoices";
+import { downloadActionOwner } from "./browserStubDownloadOwners";
 /**
  * Browser-mode stub action handlers (`browser_apply` switch). Browser preview
  * only; see `browserStubEngine.ts` for navigation/download simulation.
@@ -5,7 +11,6 @@
 import {
   type BrowserAction,
   type BrowserApplyResult,
-  type BrowserDownloadTask,
   type BrowserFindDelta,
   type BrowserTab,
 } from "../../lib/ipc/browser";
@@ -17,7 +22,6 @@ import {
   createTab,
   emitDownloadDelta,
   emitFindDelta,
-  emitPreferencesChanged,
   emitSnapshot,
   emitTab,
   ensureBlankTab,
@@ -25,7 +29,6 @@ import {
   findTab,
   loadState,
   makeLocalTabLocal,
-  nextId,
   normalizeOrders,
   pickActiveAfterRemoval,
   removeBlankTabs,
@@ -51,9 +54,7 @@ import {
   clearLocalTab,
   mapLocalError,
   offerDownload,
-  pruneOffers,
   scheduleDownloadProgress,
-  startDownloadTask,
   startNavigation,
   stopTab,
 } from "./browserStubEngine";
@@ -96,6 +97,9 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     group.activeTabId = tabId;
   };
 
+  const downloadWindow = downloadActionOwner(state, action);
+  if (downloadWindow && downloadWindow !== label) throw browserError("STALE_OWNER", true,
+    "offerId" in action ? "offer-owner" : "decisionId" in action ? "decision-owner" : "task-owner");
   switch (action.type) {
     case "layout": {
       browserQa.layouts.push({ windowLabel: label, rect: action.rect, visible: action.visible, layoutSeq: action.layoutSeq, ts: Date.now() });
@@ -107,6 +111,12 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       if (browserQa.focus.length > 128) browserQa.focus.shift();
       return { accepted: true, revision: state.revision };
     }
+    case "protocol.details":
+      throw browserError("UNSUPPORTED",false,"original-protocol-request");
+    case "permission.answer":
+      // Preview cannot attest an original OS device/permission operation.
+      // Do not manufacture successes for renderer-supplied tokens.
+      throw browserError("STALE_OWNER",true,"site-native-request");
     case "popup.answer": {
       const prompt = state.popupRequests?.[action.request];
       const source = requireTab(action.tabId);
@@ -114,11 +124,9 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
         throw browserError("STALE_OWNER", false);
       }
       delete state.popupRequests![action.request];
-      if (action.decision === "always") {
-        state.popupSites = [...new Set([...(state.popupSites ?? []), prompt.origin])];
-      }
+      if (action.decision === "always"||action.decision==="session"||action.decision==="always-deny")previewSiteChoice(state,prompt.origin,action.decision);
       saveState(state);
-      if (action.decision === "deny") return ok();
+      if (action.decision === "deny"||action.decision==="always-deny") return ok();
       return applyAction(state, lease, { type: "create", url: prompt.origin + "/b" }, requestId);
     }
     case "create": {
@@ -196,21 +204,16 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       startNavigation(state, label, tab, href, { kind: "push" });
       return ok();
     }
-    case "back": {
-      const tab = requireTab(action.tabId);
-      const stack = state.tabHistory[tab.id];
-      if (!stack || stack.index <= 0) return ok();
-      const target = stack.entries[stack.index - 1];
-      startNavigation(state, label, tab, target, { kind: "traverse", historyIndex: stack.index - 1 });
-      return ok();
-    }
+    case "back":
     case "forward": {
       const tab = requireTab(action.tabId);
       const stack = state.tabHistory[tab.id];
-      if (!stack || stack.index >= stack.entries.length - 1) return ok();
-      const target = stack.entries[stack.index + 1];
-      startNavigation(state, label, tab, target, { kind: "traverse", historyIndex: stack.index + 1 });
-      return ok();
+      const index = (stack?.index ?? -1) + (action.type === "back" ? -1 : 1);
+      if (!stack || stack.index < 0 || stack.index >= stack.entries.length || index < 0 || index >= stack.entries.length) {
+        throw browserError("UNAVAILABLE", false, "history-target-unavailable");
+      }
+      startNavigation(state, label, tab, stack.entries[index], { kind: "traverse", historyIndex: index });
+      return ok({ requested: true });
     }
     case "reload": {
       const tab = requireTab(action.tabId);
@@ -314,7 +317,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       for (const tab of removed) {
         cancelTabNavigation(tab.id);
         clearLocalTab(state, tab);
-        if (tab.kind === "web" && tab.committedUrl) state.closedStack.push({ url: tab.committedUrl, title: tab.title });
+        if (tab.kind === "web" && tab.committedUrl) state.closedStack.push({ url: tab.committedUrl, title: tab.title,closedAt:Date.now() });
       }
       if (state.closedStack.length > 20) state.closedStack.splice(0, state.closedStack.length - 20);
       const removedIds = new Set(removed.map((item) => item.id));
@@ -438,45 +441,22 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       return ok({ cleared: ["siteData"], failed: [] });
     }
     case "preferences.read":
-      return ok(state.preferences);
+      return ok({preferences:publicPrefs(state.preferences,false)});
     case "preferences.write": {
       if (action.expectedRevision !== state.preferences.revision) {
         return { accepted: false, revision: state.revision, result: { accepted: false, conflict: true, revision: state.preferences.revision } };
       }
       const check = validateSearchTemplate(action.preferences.searchTemplate);
       if (!check.ok) throw browserError("INVALID_URL", false);
-      state.preferences = { ...action.preferences, revision: state.preferences.revision + 1 };
-      saveState(state);
-      emitPreferencesChanged(state);
-      return ok(state.preferences);
+      commitPreviewPreferences(state, privatePrefs(action.preferences, state.preferences));
+      return ok({preferences:publicPrefs(state.preferences,false)});
     }
     case "network.read":
-      return ok(state.preferences.network);
+      return ok({network:publicPrefs(state.preferences,false).network});
     case "network.write": {
-      state.preferences = {
-        ...state.preferences,
-        revision: state.preferences.revision + 1,
-        network: action.network,
-      };
-      const paused: BrowserDownloadTask[] = [];
-      for (const task of state.downloads) {
-        if (task.state === "downloading" || task.state === "connecting" || task.state === "verifying") {
-          clearDownloadTimer(task.id);
-          task.state = "paused";
-          task.canPause = false;
-          task.canResume = true;
-          task.routeChanged = true;
-          task.route = action.network.mode;
-          task.updatedAt = Date.now();
-          task.version += 1;
-          paused.push(task);
-        }
-      }
-      bump();
-      saveState(state);
-      for (const task of paused) emitDownloadDelta(state, { task: { ...task } });
-      emitPreferencesChanged(state);
-      return ok(state.preferences.network);
+      const custom = planned("web", state.preferences.network.custom, action.network.custom, true);
+      commitPreviewPreferences(state, {...state.preferences, network: {...action.network, custom}});
+      return ok({network:publicPrefs(state.preferences,false).network});
     }
     case "transfer.prepare":
       return stubTransferPrepare(state, group, label, action, requestId);
@@ -491,72 +471,14 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       }
       return ok({ ...terminal, already: true });
     }
-    case "download.choose": {
-      pruneOffers(state);
-      const offer = state.offers.find((item) => item.offerId === action.offerId);
-      if (!offer) throw browserError("NOT_FOUND", false, "offer-expired");
-      if (!action.path) {
-        state.offers = state.offers.filter((item) => item.offerId !== offer.offerId);
-        state.decisions = state.decisions.filter((item) => item.offerId !== offer.offerId);
-        delete state.offerMeta[offer.offerId];
-        saveState(state);
-        emitDownloadDelta(state, { removedOfferId: offer.offerId });
-        browserQa.downloads.push({ event: "choose-cancelled", offerId: offer.offerId, ts: Date.now() });
-        return ok({ cancelled: true });
-      }
-      const meta = state.offerMeta[offer.offerId] ?? { existing: false };
-      if (meta.existing && !action.overwrite) {
-        const decision = {
-          decisionId: nextId(state, "dec"),
-          kind: "overwrite",
-          offerId: offer.offerId,
-          fileName: action.path.split(/[\\/]/).pop() || offer.suggestedName,
-          targetPath: action.path,
-        };
-        state.decisions.push(decision);
-        saveState(state);
-        emitDownloadDelta(state, { decision: { ...decision } });
-        browserQa.downloads.push({ event: "overwrite-decision", offerId: offer.offerId, taskId: decision.decisionId, ts: Date.now() });
-        return ok({ decision });
-      }
-      const task = startDownloadTask(state, offer.offerId, action.path);
-      return ok({ taskId: task?.id });
-    }
+    case "download.choose":
+      return ok(applyStubDownloadChoice(state, label, action));
     case "download.answer": {
-      const decision = state.decisions.find((item) => item.decisionId === action.decisionId);
-      if (!decision) throw browserError("NOT_FOUND", false);
-      state.decisions = state.decisions.filter((item) => item.decisionId !== action.decisionId);
-      saveState(state);
-      emitDownloadDelta(state, { removedDecisionId: decision.decisionId });
-      if (action.choice === "overwrite" && decision.offerId) {
-        const offer = state.offers.find((item) => item.offerId === decision.offerId);
-        if (!offer || !decision.targetPath) throw browserError("NOT_FOUND", false, "offer-expired");
-        const task = startDownloadTask(state, offer.offerId, decision.targetPath);
-        return ok({ taskId: task?.id });
+      if(state.decisions.some(d=>d.decisionId===action.decisionId&&d.kind==="route")){
+        const next=answerStubRoute(state,label,action.decisionId,action.choice);
+        return next ? applyAction(state,lease,next,requestId) : ok();
       }
-      if (action.choice === "restart" && decision.taskId) {
-        state.downloads = state.downloads.filter((item) => item.id !== decision.taskId);
-        saveState(state);
-        return ok();
-      }
-      if (action.choice === "cleanup" && decision.taskId) {
-        const task = state.downloads.find((item) => item.id === decision.taskId);
-        if (task) {
-          task.canCleanup = false;
-          task.updatedAt = Date.now();
-          task.version += 1;
-          saveState(state);
-          emitDownloadDelta(state, { task: { ...task } });
-        }
-        return ok();
-      }
-      if (action.choice === "cancel" && decision.offerId) {
-        state.offers = state.offers.filter((item) => item.offerId !== decision.offerId);
-        delete state.offerMeta[decision.offerId];
-        saveState(state);
-        emitDownloadDelta(state, { removedOfferId: decision.offerId });
-      }
-      return ok();
+      return ok(applyStubDownloadChoice(state,label,action));
     }
     case "download.pause": {
       const task = state.downloads.find((item) => item.id === action.taskId);
@@ -578,6 +500,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     case "download.resume": {
       const task = state.downloads.find((item) => item.id === action.taskId);
       if (!task) throw browserError("NOT_FOUND", false);
+      if (requestStubRoute(state,label,task,"resume")) return ok();
       if (task.state === "paused") {
         task.state = "connecting";
         task.canPause = true;
@@ -615,6 +538,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     case "download.retry": {
       const task = state.downloads.find((item) => item.id === action.taskId);
       if (!task) throw browserError("NOT_FOUND", false);
+      if (requestStubRoute(state,label,task,"retry")) return ok();
       clearDownloadTimer(task.id);
       task.state = "connecting";
       task.receivedBytes = 0;

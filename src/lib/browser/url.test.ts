@@ -68,6 +68,10 @@ describe("address-bar input classification", () => {
       ["http://tauri.localhost/", "reserved-address"],
       ["https://ipc.localhost/", "reserved-address"],
       ["http://localhost:1980/", "reserved-address"],
+      ["http://work.localhost:1980/", "reserved-address"],
+      ["http://[::ffff:127.0.0.1]:1980/", "reserved-address"],
+      ["http://[::ffff:169.254.169.254]/", "reserved-address"],
+      ["http://0.0.0.0/", "reserved-address"],
       ["https://169.254.169.254/latest/meta-data/", "reserved-address"],
     ];
     for (const [input, reason] of cases) {

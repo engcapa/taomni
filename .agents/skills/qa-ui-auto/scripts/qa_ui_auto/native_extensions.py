@@ -226,10 +226,22 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_markdown_artifact")(assert_markdown_artifact)
     register_verb("terminal_file_link")(terminal_file_link)
     register_verb("html_preview_click")(native_click)
+    from .html_origin_linux import run as review_linux_origin
+    register_verb("native_linux_html_origin")(review_linux_origin)
     register_verb("assert_html_network")(native_observe)
     register_verb("assert_file_absent")(lambda ctx, args: _file_absent_or_not_contains(ctx, {**args, "_kind": "absent"}))
     register_verb("assert_file_not_contains")(lambda ctx, args: _file_absent_or_not_contains(ctx, {**args, "_kind": "not-contains"}))
     register_verb("click_in_frame")(_native_click_in_frame)
+    from .linux_sandbox_readiness import run as assert_linux_browser_sandbox_launch
+    register_verb("assert_linux_browser_sandbox_launch")(assert_linux_browser_sandbox_launch)
+    from .sandbox_cancel import keep_blocked
+    register_verb("native_keep_linux_sandbox_blocked")(keep_blocked)
+    from .regular_store_observation import observe as regular_store
+    from .slow_navigation_observation import check as held_navigation
+    register_verb("assert_held_navigation")(lambda ctx, phase: held_navigation(ctx, phase, mode="native"))
+    register_verb("assert_regular_store_continuity")(regular_store)
+    from .html_system_observation import assert_handoff
+    register_verb("assert_html_system_handoff")(lambda ctx, args: assert_handoff(ctx, args, mode="native"))
     from .browser_observations import native as assert_system_open
     from .browser_observations import native_download, save_path_native
     register_verb("assert_system_open")(assert_system_open)
@@ -248,6 +260,9 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_site_events")(assert_site_events)
     register_verb("assert_site_quiescent")(assert_site_quiescent)
     from .browser_leave import complete_route, confirm_leave
+    from .browser_download_conflict import transfer_barrier
+    register_verb("browser_download_barrier")(transfer_barrier)
+    register_verb("assert_download_barrier")(transfer_barrier)
     register_verb("browser_confirm_generic_leave")(confirm_leave)
     register_verb("browser_complete_route")(complete_route)
     register_verb("browser_site_click")(browser_site_click_native)

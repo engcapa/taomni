@@ -119,7 +119,10 @@
 }
 .browser-address-shell[data-invalid="true"] { border-color: var(--taomni-danger-border); }
 
-.browser-address-icon { color: var(--taomni-text-muted); flex: 0 0 auto; display: inline-flex; }
+.browser-site-button { flex: 0 0 auto; padding-inline: 4px; min-width: 28px; }
+.browser-site-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; }
+.browser-site-details dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 420px) { .browser-site-details { grid-template-columns: minmax(0, 1fr); } }
 .browser-address-input {
   flex: 1 1 auto;
   min-width: 0;
@@ -652,3 +655,15 @@
 }
 .browser-state-title { font-weight: 600; color: var(--taomni-text); font-size: 14px; }
 .browser-state-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+.browser-identity-chip{position:relative;display:inline-flex;align-items:center;gap:.3rem;min-height:32px;min-width:32px;flex-shrink:0;border-radius:.35rem;padding:0 .4rem;background:var(--taomni-panel-bg);color:var(--taomni-text);}
+.browser-identity-trigger{justify-content:center;}
+.browser-identity-chip:focus-visible{outline:2px solid var(--taomni-accent);outline-offset:1px;}
+.browser-identity-measure{position:absolute;visibility:hidden;pointer-events:none;white-space:nowrap;width:max-content;}
+.browser-identity-label{white-space:nowrap;}
+.browser-identity-trigger[data-color="blue"] svg,.browser-identity-trigger[data-color="purple"] svg{color:var(--taomni-accent);}
+.browser-identity-trigger[data-color="green"] svg{color:var(--taomni-success,var(--taomni-text));}
+.browser-identity-trigger[data-color="orange"] svg{color:var(--taomni-warning,var(--taomni-text));}
+.browser-identity-choices{max-height:min(48vh,20rem);overflow-y:auto;}
+.browser-identity-choice{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:start;}
+.browser-private-badge{display:inline-flex;align-items:center;gap:.25rem;flex-shrink:0}.browser-private-badge svg{flex:none}.browser-identity-chip:has(.browser-private-badge){max-width:none}.browser-identity-chip .browser-private-badge{overflow:visible}@media(max-width:660px){.browser-private-badge>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}

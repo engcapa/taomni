@@ -11316,6 +11316,8 @@ dependencies = [
  "subtle",
  "taomni",
  "taomni-asr-models",
+ "taomni-browser-http1",
+ "taomni-browser-routing",
  "taomni-capture",
  "taomni-file-search",
  "taomni-file-uri",
@@ -11374,6 +11376,8 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-java",
  "tungstenite",
+ "unicode-normalization",
+ "unicode-properties",
  "url",
  "urlencoding",
  "uuid",
@@ -11404,6 +11408,28 @@ dependencies = [
  "serde",
  "sha2 0.11.0",
  "tempfile",
+]
+
+[[package]]
+name = "taomni-browser-http1"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "http-body-util",
+ "httparse",
+ "hyper",
+ "hyper-util",
+ "tokio",
+ "tungstenite",
+]
+
+[[package]]
+name = "taomni-browser-routing"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

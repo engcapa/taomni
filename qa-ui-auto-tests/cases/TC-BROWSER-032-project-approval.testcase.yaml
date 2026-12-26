@@ -1,0 +1,42 @@
+id: TC-BROWSER-032
+title: Cancel native project folder approval without granting any files
+description: AC-11 / V-11. Use the actual OS folder chooser from current-identity desktop settings. Merely opening or cancelling a chooser must never change the persisted list.
+modes: [native]
+covers: [F-BROWSER-1]
+tags: [p0, browser, local, security]
+ui_standard: [UI-DLG-07, UI-FBK-04]
+fixtures: [reset_db]
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-browser-032
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="browser-project-list"]'
+- assert_visible: '[data-testid="browser-project-empty"]'
+- native_file_dialog: {kind: folder, action: cancel, title: Choose a read-only project folder, trigger: '[data-testid="browser-project-add"]'}
+- click: '[data-testid="browser-project-list"]'
+- assert_visible: '[data-testid="browser-project-empty"]'
+- assert_count: {selector: '[data-testid="browser-project-row"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-11
+    requirement: A run-owned ordinary identity has no authorized projects after cancelling the real picker, including on explicit re-read.
+    ui_standard: [UI-DLG-07, UI-FBK-04]
+    actions: [3, 4, 5, 7, 8]
+    checkpoints:
+    - {step: 6, expectation: The fresh identity reports an empty grant list.}
+    - {step: 9, expectation: Cancel leaves the refreshed list empty.}
+    - {step: 10, expectation: No folder row was added.}
+    - {step: 11, expectation: No runtime errors.}
+    results: [6, 9, 10, 11]
+  native:
+  - check: Approve a QA-project folder containing nested HTML twice, once for this preview and once remembered; inspect the canonical folder and identity in the actual OS confirmation, then revoke while editing. Repeat across restart, replacement directory, temporary copy and another identity.
+    method: manual
+    reason: Real platform message confirmation and changing filesystem objects need controlled desktop fixtures. The executable case independently exercises real chooser cancellation; Rust tests cover descriptor identity and scope transitions.
+  visual:
+  - check: Long native folder paths and identity names remain readable; the local draft, console and device selection stay in place after revocation.
+    method: manual
+    reason: Desktop OS dialogs and a live editor are needed to judge path visibility and draft preservation.

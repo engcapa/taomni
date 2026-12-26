@@ -35,6 +35,25 @@ mod tests {
     }
 
     #[test]
+    fn http_navigation_admission_agrees_with_committed_url_validation() {
+        let oversized = format!("https://example.org/{}", "x".repeat(policy::MAX_URL_LENGTH));
+        for raw in [
+            "https://example.org/",
+            "http://localhost:3000/dev",
+            "https://user:password@example.org/",
+            "https://example.org/a\npath",
+            "https://tauri.localhost/",
+            oversized.as_str(),
+        ] {
+            assert_eq!(
+                classify_navigation_url(raw) == NavigationVerdict::Allow,
+                validate_target_url(raw).is_ok(),
+                "HTTP admission and commit validation must agree"
+            );
+        }
+    }
+
+    #[test]
     fn navigation_blocks_internal_schemes_and_reports_external_protocols() {
         for blocked in [
             "file:///etc/passwd",

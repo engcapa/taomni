@@ -1,0 +1,429 @@
+id: TC-BROWSER-046
+title: A global proxy review includes live views in a background regular identity
+description: 'AC-04/08: a direct foreground identity cannot hide the effect of a global settings change on another identity
+  following the application proxy. Cancel preserves the detached view.'
+modes:
+- native
+covers:
+- F-BROWSER-1
+- F-WS-1
+tags:
+- p0
+- native
+- browser
+- proxy
+- identity
+fixtures:
+- reset_db
+- browser_site
+- browser_system_proxy
+ui_standard:
+- UI-DLG-06
+- UI-FBK-04
+- UI-FRM-04
+timeout_sec: 220
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-046
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-identity"]'
+- fill:
+    selector: '[data-testid="browser-identity-name"]'
+    value: QA Foreground
+- click: '[data-testid="browser-identity-create"]'
+- assert_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Foreground"]'
+- click: '[data-testid="browser-identity-close"]'
+- click: '[data-testid="ribbon-settings"]'
+- assert_visible: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- assert_not_visible: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+- press: {selector: '[data-testid="settings-search-input"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- wait_for: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+- fill:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    value: '90000'
+- press:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    key: Tab
+- assert_attribute:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    name: value
+    equals: '3128'
+- assert_visible: '[data-testid="app-proxy-port-error"][role="alert"]'
+- fill:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    value: ${fixture.browser_site_proxy_app_port}
+- fill:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    value: 127.0.0.1
+- press:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    key: Tab
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
+- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- assert_attribute:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    name: value
+    equals: ${fixture.browser_site_proxy_app_port}
+- assert_attribute:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    name: value
+    equals: 127.0.0.1
+- fill:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    value: not a hostname
+- press:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    key: Tab
+- assert_attribute:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    name: value
+    equals: 127.0.0.1
+- assert_visible: '[data-testid="app-proxy-host-error"][role="alert"]'
+- wait_for: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- select_option:
+    selector: '[data-testid="browser-proxy-mode"]'
+    value: app
+- assert_visible: '[data-testid="browser-proxy-app-hint"]'
+- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-tab"][data-active="false"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 2
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- wait_for: '[data-testid="browser-tab-menu-move-detached"]'
+- click: '[data-testid="browser-tab-menu-move-detached"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-window"]'
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- switch_window:
+    selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
+    timeout_sec: 60
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_visible: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-identity-option"][data-identity-name="QA Foreground"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: QA Foreground
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-origin"][data-origin="${fixture.browser_site_origin}"]'
+- assert_attribute:
+    selector: '[data-testid="browser-site-origin"]'
+    name: data-origin
+    equals: ${fixture.browser_site_origin}
+- click: '[data-testid="browser-site-close"]'
+- switch_window:
+    selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
+    timeout_sec: 60
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: QA Foreground
+- click: '[data-testid="ribbon-settings"]'
+- assert_visible: '[data-testid="settings-panel"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: proxy
+- wait_for: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- assert_attribute:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    name: value
+    equals: ${fixture.browser_site_proxy_app_port}
+- fill:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    value: ${fixture.browser_site_proxy_custom_port}
+- press:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    key: Tab
+- assert_visible: '[data-testid="browser-leave-dialog"]'
+- assert_attribute:
+    selector: '[data-testid="browser-leave-meta"]'
+    name: data-intent
+    equals: switch
+- assert_visible: '[data-testid="browser-leave-reload-count"]'
+- eval_readonly:
+    expression: '!!document.querySelector(''[data-testid\u003d"browser-leave-dialog"]'')?.textContent?.trim()&&!document.querySelector(''[data-testid\u003d"browser-leave-dialog"]'')?.textContent?.includes(''Page A'')&&!document.querySelector(''[data-testid\u003d"browser-leave-dialog"]'')?.textContent?.includes(''${fixture.browser_site_origin}'')'
+    expect_truthy: true
+- assert_focus_on: '[data-testid="browser-leave-cancel"]'
+- click: '[data-testid="browser-leave-cancel"]'
+- assert_not_visible: '[data-testid="browser-leave-dialog"]'
+- assert_attribute:
+    selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    name: value
+    equals: ${fixture.browser_site_proxy_app_port}
+- click: '[data-testid="side-tab-browser"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: QA Foreground
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- assert_site_requests:
+    path: /a
+    role: proxy
+    route: app
+    at_least: 1
+    timeout_sec: 10
+- assert_site_requests:
+    path: /a
+    role: proxy
+    route: custom
+    count: 0
+    timeout_sec: 3
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    requirement: All live identity scopes participate; a background scope discloses only aggregate impact; disappearing
+      or newly added views invalidate consent.
+    actions:
+    - 3
+    - 5
+    - 6
+    - 7
+    - 9
+    - 10
+    - 12
+    - 16
+    - 23
+    - 24
+    - 27
+    - 28
+    - 29
+    - 37
+    - 39
+    - 40
+    - 43
+    - 44
+    - 46
+    - 48
+    - 49
+    - 52
+    - 55
+    - 56
+    - 66
+    - 68
+    - 71
+    - 72
+    - 78
+    - 81
+    - 83
+    checkpoints:
+    - step: 4
+      expectation: The ordinary main workspace is mounted.
+    - step: 8
+      expectation: The second regular identity is available.
+    - step: 13
+      expectation: The global proxy editor starts disabled; its manual port is not present.
+    - step: 30
+      expectation: Reopening Settings reads the controlled application proxy port back.
+    - step: 31
+      expectation: The re-read host is the isolated fixture, not an external service.
+    - step: 38
+      expectation: Only the source identity opts in to the application proxy.
+    - step: 42
+      expectation: The source owns two tabs before detaching only the real loaded page.
+    - step: 45
+      expectation: The controlled source document committed.
+    - step: 50
+      expectation: The original identity now has a live independent detached view.
+    - step: 53
+      expectation: Exactly one main-window tab remains after moving the live page.
+    - step: 54
+      expectation: The main window exposes its own identity control.
+    - step: 57
+      expectation: The main window has switched to a different, direct identity.
+    - step: 69
+      expectation: The new foreground identity shows its own direct route before the global edit.
+    - step: 70
+      expectation: The global application proxy still points at the original controlled listener.
+    - step: 73
+      expectation: Changing a global proxy still requests confirmation for the other live view.
+    - step: 77
+      expectation: Cancel is focused before any change is persisted.
+    - step: 79
+      expectation: Cancel dismisses the review without a route change.
+    - step: 80
+      expectation: Cancelling preserves the original application proxy port.
+    - step: 82
+      expectation: The direct identity remains selected in the main shell.
+    - step: 84
+      expectation: The original detached page remains loaded under its own identity.
+    - step: 87
+      expectation: No browser application errors appear.
+    results:
+    - 4
+    - 8
+    - 13
+    - 30
+    - 31
+    - 38
+    - 42
+    - 45
+    - 50
+    - 53
+    - 54
+    - 57
+    - 69
+    - 70
+    - 73
+    - 77
+    - 79
+    - 80
+    - 82
+    - 84
+    - 87
+  - id: R-PORT
+    ui_standard:
+    - UI-FRM-04
+    requirement: Out-of-range global ports are rejected on ordinary keyboard completion. Only the complete controlled-listener
+      port survives leaving and reopening Settings; cancellation of a later route review preserves that same value.
+    actions:
+    - 16
+    - 19
+    - 20
+    - 23
+    - 24
+    - 27
+    - 28
+    - 71
+    - 72
+    - 78
+    checkpoints:
+    - step: 21
+      expectation: Tab out of an out-of-range number returns to the unchanged native default port.
+    - step: 22
+      expectation: The application proxy editor exposes an accessible validation error.
+    - step: 30
+      expectation: The exact intended fixture port, not a prefix attached to the default, is read back after reopening.
+    - step: 80
+      expectation: Cancelling the later change leaves that same approved endpoint intact.
+    results:
+    - 21
+    - 22
+    - 30
+    - 80
+  - id: R-HOST
+    requirement: Only a complete application hostname survives leaving Settings. Completing invalid text preserves
+      the verified existing host and exposes a field error.
+    ui_standard:
+    - UI-FRM-04
+    actions:
+    - 24
+    - 25
+    - 32
+    - 33
+    checkpoints:
+    - step: 31
+      expectation: Reopened global host matches the owned fixture, never an intermediate keystroke.
+    - step: 34
+      expectation: Invalid completion restores the previously saved host.
+    - step: 35
+      expectation: Accessible validation remains visible once focus leaves the field.
+    results:
+    - 31
+    - 34
+    - 35
+  - id: R-OWNER
+    requirement: The still-mounted global Settings editor rebinds to the committed foreground owner. The detached
+      original and its application route remain independently observable, but only an anonymous impact count is shown
+      in the foreground review. Cancel does not contact the candidate proxy.
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    actions:
+    - 23
+    - 25
+    - 49
+    - 56
+    - 58
+    - 60
+    - 63
+    - 64
+    - 71
+    - 72
+    - 78
+    - 83
+    checkpoints:
+    - step: 26
+      expectation: The original application endpoint is acknowledged by the current Core write before leaving Settings.
+    - step: 51
+      expectation: The detached destination owns the genuine Page A tab before changing the foreground identity.
+    - step: 59
+      expectation: The background identity still owns the same live Page A after the foreground switch.
+    - step: 61
+      expectation: The background inspector actually renders the originally committed controlled origin.
+    - step: 62
+      expectation: The committed origin matches the independently seeded source, without renavigating the page.
+    - step: 65
+      expectation: The main window still belongs to QA Foreground on return.
+    - step: 74
+      expectation: The review belongs to this global route-switch intent.
+    - step: 75
+      expectation: A nonzero aggregate reload count is rendered for the background view.
+    - step: 76
+      expectation: The foreground review does not reveal the background title or controlled origin.
+    - step: 85
+      expectation: The controlled application listener independently received Page A.
+    - step: 86
+      expectation: The unapproved candidate listener did not receive Page A after cancellation.
+    results:
+    - 26
+    - 51
+    - 59
+    - 61
+    - 62
+    - 65
+    - 74
+    - 75
+    - 76
+    - 85
+    - 86
+  visual:
+  - check: The review conveys background impact without paths or browsing history; focus starts on Cancel.
+    method: manual
+    reason: Native accessibility and narrow layouts require a live run.
+  native:
+  - check: While the review is open, navigate the detached page. Confirming the stale review must not persist the candidate
+      or send requests over it. Review the new impact before saving.
+    method: manual
+    reason: Concurrent real native windows and a controlled route log are needed; no external route is required.

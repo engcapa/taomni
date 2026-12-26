@@ -12,6 +12,12 @@ from typing import Any
 from . import StepContext, StepError, verb
 
 
+@verb("assert_html_system_handoff")
+def step_assert_html_system_handoff(ctx: StepContext, args: Any) -> None:
+    from ..html_system_observation import assert_handoff
+    assert_handoff(ctx, args, mode="browser")
+
+
 @verb("assert_system_open")
 def step_assert_system_open(ctx: StepContext, args: Any) -> None:
     from ..browser_observations import browser
@@ -73,12 +79,31 @@ def _native_only(verb_name: str):
     return run
 
 
+@verb("assert_download_barrier")
+def step_assert_download_barrier(ctx: StepContext, phase: Any) -> None:
+    _native_only("assert_download_barrier")(ctx, phase)
+
+
+@verb("browser_download_barrier")
+def step_download_barrier(ctx: StepContext, phase: Any) -> None:
+    _native_only("browser_download_barrier")(ctx, phase)
+
+
 @verb("browser_confirm_generic_leave")
 def step_confirm_generic_leave(ctx: StepContext, args: Any) -> None:
     if args not in ("switch", "close"):
         raise StepError("Expected switch or close")
     if not getattr(ctx, "dry_run", False) and ctx.page.locator('[data-testid="browser-leave-dialog"]').is_visible():
         raise StepError("The probing browser stub unexpectedly required a generic leave warning")
+
+
+@verb("assert_held_navigation")
+def step_held_navigation(ctx: StepContext, phase: Any) -> None:
+    from ..slow_navigation_observation import check
+    check(ctx, phase, mode="browser")
+
+
+verb("assert_regular_store_continuity")(_native_only("assert_regular_store_continuity"))
 
 
 @verb("browser_site_type")

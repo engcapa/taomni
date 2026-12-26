@@ -336,7 +336,7 @@ pub fn open_url(url: &str) -> Result<(), String> {
 
 pub fn open_url_with_qa_log(url: &str, qa_log: Option<&Path>) -> Result<(), String> {
     let trimmed = url.trim();
-    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+    if !super::external_url::safe_web_target(trimmed) {
         return Err("Only http:// and https:// URLs can be opened.".into());
     }
     if let Some(log_path) = qa_log {
@@ -350,6 +350,15 @@ pub fn open_url_with_qa_log(url: &str, qa_log: Option<&Path>) -> Result<(), Stri
             .map_err(|e| format!("Failed to record QA external URL: {e}"))?;
         return Ok(());
     }
+    #[cfg(target_os = "linux")]
+    {
+        // xdg-open may remain attached to the recipient browser for its entire
+        // lifetime. Ask GIO to hand the original URL to the registered handler
+        // and return its actual launch result, not the recipient's exit code.
+        gtk::gio::AppInfo::launch_default_for_uri(trimmed, None::<&gtk::gio::AppLaunchContext>)
+            .map_err(|error| format!("No default application could open this web link: {error}"))
+    }
+    #[cfg(not(target_os = "linux"))]
     open_target_platform(trimmed, trimmed)
 }
 

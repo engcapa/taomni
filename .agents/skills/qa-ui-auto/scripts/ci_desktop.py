@@ -368,6 +368,13 @@ EndSection
         display = subprocess.check_output(["xdpyinfo"], text=True)
         if "XTEST" not in display:
             raise RuntimeError("X11 display lacks XTEST")
+        if self.linux_profile == "ubuntu-22.04-x11" and os.environ.get("TAOMNI_QA_PRIVATE_JAMMY_A11Y") == "1":
+            from ci_jammy_accessibility import private_wrapper, qualify
+            if not dual and private_wrapper(os.environ):
+                facts["x11_accessibility"] = qualify(self.start)
+            else:
+                # Never operate on an existing user's bus or desktop. Continue the original cases.
+                facts["x11_accessibility"] = {"stage": "private-wrapper-unverified", "registryVerified": False}
         if profile.desktop == "LXQt/Openbox":
             config = Path(self.temporary.name) / "config"
             (config / "lxqt").mkdir(parents=True)

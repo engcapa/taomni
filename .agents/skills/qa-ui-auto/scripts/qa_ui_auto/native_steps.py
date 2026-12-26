@@ -50,6 +50,7 @@ from .steps import StepError
 from .native_assertions import assert_count, assert_menu_items
 from .linux_ime import current_fcitx_engine
 from . import wayland
+from .native_element_state import observe as observe_element_state
 from .runtime_errors import native_assert as assert_no_runtime_errors
 from .native_drag import native_drag
 from .native_hover import native_hover
@@ -221,19 +222,13 @@ def _wait_for(ctx: NativeStepContext, args: Any) -> str:
     deadline = time.time() + timeout
     while time.time() < deadline:
         for sel in selectors:
-            found = _find_quiet(ctx, sel)
-            if not found and state == "visible" and sel.startswith("["):
-                # WebKitGTK cannot serialize a WebDriver element handle for
-                # nodes adopted from another document. Verify actual presence
-                # in the active child and still require its rendered geometry.
-                found = bool(ctx.session.execute(
-                    "return document.body.dataset.liveWindow === 'true' && "
-                    f"!!document.querySelector({json.dumps(sel)});"
-                ))
-            # "visible" checks layout and CSS visibility: zero-size nodes are
-            # hidden even though they exist in the DOM. "attached" is plain
-            # presence, matching the WebDriver element lookup semantics.
-            visible = found and _element_has_layout(ctx, sel) if state in ("visible", "hidden") else found
+            # A failed transport or invalid selector is never a hidden/absent
+            # element. Query the active document without serializing a handle.
+            try:
+                found, visible = observe_element_state(ctx.session, sel)
+            except Exception as exc:  # retry a transient document change
+                last = f"{sel}: observation unavailable ({type(exc).__name__})"
+                continue
             satisfied = (
                 found if state == "attached"
                 else visible if state == "visible"
@@ -245,26 +240,6 @@ def _wait_for(ctx: NativeStepContext, args: Any) -> str:
             last = f"{sel}: found={found} visible={visible}"
         time.sleep(0.25)
     raise StepError(f"wait_for: {state} condition not met within {timeout}s ({last})")
-
-
-def _element_has_layout(ctx: NativeStepContext, selector: str) -> bool:
-    from tauri_webdriver import selector_strategy
-
-    using, value = selector_strategy(selector)
-    lookup = (
-        f"document.evaluate({json.dumps(value)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue"
-        if using == "xpath" else f"document.querySelector({json.dumps(value)})"
-    )
-    try:
-        return bool(ctx.session.execute(
-            f"const el = {lookup};"
-            "if (!el) return false;"
-            "const rect = el.getBoundingClientRect();"
-            "const visibility = getComputedStyle(el).visibility;"
-            "return rect.width > 0 && rect.height > 0 && visibility !== 'hidden' && visibility !== 'collapse';"
-        ))
-    except Exception:  # noqa: BLE001
-        return False
 
 
 def _assert_visible(ctx: NativeStepContext, args: Any) -> str:

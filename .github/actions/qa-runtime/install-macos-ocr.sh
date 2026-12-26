@@ -12,6 +12,8 @@ bash scripts/install-krb5-macos-x86_64.sh
 root="$(mktemp -d "$RUNNER_TEMP/qa-ocr.XXXXXXXX")"
 export MAMBA_ROOT_PREFIX="$root/mamba"
 url="https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-osx-64"
+# Pin the executable itself (not its archive or checksum file). The
+# release API's asset digest and micromamba-osx-64.sha256 agree on this pin.
 digest="7145a006d7885546b4e3fdfb5115eafa8a8a19b7e11f3d1fdb7ae3ac25bae2dc"
 curl --fail --location --retry 3 --max-time 120 "$url" -o "$root/micromamba"
 printf '%s  %s\n' "$digest" "$root/micromamba" | shasum -a 256 --check

@@ -33,6 +33,15 @@ pub(crate) fn resource_client(
     proxy: Option<&ResolvedProxy>,
     redirects: reqwest::redirect::Policy,
 ) -> Result<reqwest::Client, String> {
+    resource_builder(proxy, redirects)?
+        .build()
+        .map_err(|_| "permission: Cannot initialize preview network client".into())
+}
+
+pub(crate) fn resource_builder(
+    proxy: Option<&ResolvedProxy>,
+    redirects: reqwest::redirect::Policy,
+) -> Result<reqwest::ClientBuilder, String> {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .referer(false)
@@ -50,9 +59,7 @@ pub(crate) fn resource_client(
             reqwest::Proxy::all(&endpoint).map_err(|_| "permission: Invalid preview proxy")?,
         );
     }
-    builder
-        .build()
-        .map_err(|_| "permission: Cannot initialize preview network client".into())
+    Ok(builder)
 }
 
 /// Only credentialless HTTP(S) resource URLs are accepted. Application-internal

@@ -14,7 +14,6 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 const MAX_TARGET_CHARS: usize = 4096;
-const MAX_FILE_NAME_BYTES: usize = 255;
 
 fn invalid(detail: &str) -> BrowserError {
     BrowserError::new(ErrorCode::PolicyDenied, false).detail(detail)
@@ -69,16 +68,46 @@ pub(crate) struct PartialInspection {
     pub len: u64,
 }
 
-fn file_identity(meta: &Metadata) -> (Option<u64>, Option<u64>) {
+fn file_identity(path: &Path, meta: &Metadata) -> Result<(Option<u64>, Option<u64>), BrowserError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        (Some(meta.dev()), Some(meta.ino()))
+        let _ = path;
+        Ok((Some(meta.dev()), Some(meta.ino())))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = meta;
-        (None, None)
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+        // FILE_READ_ATTRIBUTES, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT.
+        let file = OpenOptions::new()
+            .access_mode(0x80)
+            .custom_flags(0x0200_0000 | 0x0020_0000)
+            .open(path)
+            .map_err(|_| storage("target-identity-unavailable"))?;
+        let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+        // SAFETY: handle and writable result storage remain live.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle().cast(), info.as_mut_ptr()) }
+            == 0
+        {
+            return Err(storage("target-identity-unavailable"));
+        }
+        let info = unsafe { info.assume_init() };
+        if info.dwFileAttributes & 0x400 != 0
+            || ((info.dwFileAttributes & 0x10 != 0) != meta.is_dir())
+        {
+            return Err(storage("target-identity-unavailable"));
+        }
+        let idx = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+        if idx == 0 {
+            return Err(storage("target-identity-unavailable"));
+        }
+        Ok((Some(u64::from(info.dwVolumeSerialNumber)), Some(idx)))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (path, meta);
+        Err(storage("target-identity-unavailable"))
     }
 }
 
@@ -104,15 +133,15 @@ fn is_link_like(meta: &Metadata) -> bool {
     false
 }
 
-fn identity_from_meta(meta: &Metadata) -> TargetIdentity {
-    let (dev, ino) = file_identity(meta);
-    TargetIdentity {
+fn identity_from_meta(path: &Path, meta: &Metadata) -> Result<TargetIdentity, BrowserError> {
+    let (dev, ino) = file_identity(path, meta)?;
+    Ok(TargetIdentity {
         existed: true,
         len: Some(meta.len()),
         mtime_ms: mtime_ms(meta),
         dev,
         ino,
-    }
+    })
 }
 
 /// Validate a user-selected save path and resolve it to a canonical parent
@@ -130,31 +159,19 @@ pub(crate) fn resolve_target(raw: &str) -> Result<ResolvedTarget, BrowserError> 
     if !path.is_absolute() {
         return Err(invalid("target-relative"));
     }
-    let mut saw_parent_dir = false;
     for component in path.components() {
         match component {
             Component::ParentDir => return Err(invalid("target-traversal")),
             Component::CurDir => return Err(invalid("target-invalid")),
-            Component::RootDir | Component::Prefix(_) => {}
-            Component::Normal(_) => {
-                if saw_parent_dir {
-                    // unreachable: ParentDir already rejected
-                }
-            }
+            _ => {}
         }
-        let _ = &mut saw_parent_dir;
     }
     let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| invalid("target-invalid"))?
         .to_owned();
-    if file_name.is_empty()
-        || file_name == "."
-        || file_name == ".."
-        || file_name.len() > MAX_FILE_NAME_BYTES
-        || file_name.chars().any(char::is_control)
-    {
+    if !crate::browser::policy::safe_selected_filename(&file_name) {
         return Err(invalid("target-invalid"));
     }
     let raw_parent = path.parent().ok_or_else(|| invalid("target-invalid"))?;
@@ -175,7 +192,7 @@ pub(crate) fn resolve_target(raw: &str) -> Result<ResolvedTarget, BrowserError> 
     if !canonical_meta.is_dir() {
         return Err(storage("target-parent-not-directory"));
     }
-    let (dev, ino) = file_identity(&canonical_meta);
+    let (dev, ino) = file_identity(&canonical_parent, &canonical_meta)?;
     let dir_identity = DirIdentity {
         canonical: canonical_parent.to_string_lossy().into_owned(),
         dev,
@@ -190,7 +207,7 @@ pub(crate) fn resolve_target(raw: &str) -> Result<ResolvedTarget, BrowserError> 
             if !meta.is_file() {
                 return Err(invalid("target-invalid"));
             }
-            identity_from_meta(&meta)
+            identity_from_meta(&target, &meta)?
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => TargetIdentity::default(),
         Err(_) => return Err(storage("target-inspect")),
@@ -212,7 +229,7 @@ pub(crate) fn verify_dir_identity(identity: &DirIdentity) -> Result<PathBuf, Bro
     if !meta.is_dir() {
         return Err(storage("target-dir-changed"));
     }
-    let (dev, ino) = file_identity(&meta);
+    let (dev, ino) = file_identity(&canonical, &meta)?;
     if identity.dev.is_some()
         && identity.ino.is_some()
         && (identity.dev != dev || identity.ino != ino)
@@ -267,7 +284,45 @@ fn open_no_follow(path: &Path, options: &mut OpenOptions) -> std::io::Result<Fil
         options.custom_flags(libc::O_NOFOLLOW);
         options.mode(0o600);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000);
+    }
     options.open(path)
+}
+
+/// Validate the open handle itself before reading, writing or truncating any
+/// task-owned staging file. A second link would make those writes visible as
+/// another file that this task was never authorized to modify.
+pub(super) fn owned_regular(file: &File) -> Result<(), BrowserError> {
+    let m = file.metadata().map_err(|_| storage("partial-inspect"))?;
+    if !m.is_file() || is_link_like(&m) {
+        return Err(storage("partial-invalid"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if m.nlink() != 1 {
+            return Err(storage("partial-invalid"));
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+        let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+        // SAFETY: The handle belongs to a live File; the result storage is writable.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle().cast(), info.as_mut_ptr()) }
+            == 0
+        {
+            return Err(storage("partial-inspect"));
+        }
+        if unsafe { info.assume_init() }.nNumberOfLinks != 1 {
+            return Err(storage("partial-invalid"));
+        }
+    }
+    Ok(())
 }
 
 /// Create or truncate the partial for a fresh write. Returns a Tokio file.
@@ -278,8 +333,10 @@ pub(crate) fn open_partial_fresh(
 ) -> Result<tokio::fs::File, BrowserError> {
     inspect_partial(partial, expected_parent, task_id)?;
     let mut options = OpenOptions::new();
-    options.create(true).write(true).truncate(true);
+    options.create(true).write(true).truncate(false);
     let file = open_no_follow(partial, &mut options).map_err(|_| storage("partial-create"))?;
+    owned_regular(&file)?;
+    file.set_len(0).map_err(|_| storage("partial-create"))?;
     Ok(tokio::fs::File::from_std(file))
 }
 
@@ -301,6 +358,7 @@ pub(crate) fn open_partial_append(
     let mut options = OpenOptions::new();
     options.write(true);
     let mut file = open_no_follow(partial, &mut options).map_err(|_| storage("partial-open"))?;
+    owned_regular(&file)?;
     let len = file
         .metadata()
         .map_err(|_| storage("partial-inspect"))?
@@ -345,6 +403,7 @@ pub(crate) fn reset_partial(
     let mut options = OpenOptions::new();
     options.write(true);
     let file = open_no_follow(partial, &mut options).map_err(|_| storage("partial-open"))?;
+    owned_regular(&file)?;
     file.set_len(0).map_err(|_| storage("partial-reset"))?;
     file.sync_all().map_err(|_| storage("partial-reset"))?;
     Ok(())
@@ -366,11 +425,18 @@ pub(crate) fn hash_file_sync(path: &Path) -> Result<String, BrowserError> {
 }
 
 /// Hash a file asynchronously (worker verification paths).
-pub(crate) async fn hash_file_async(path: &Path) -> Result<String, BrowserError> {
+pub(crate) async fn hash_for_publish(path: &Path) -> Result<(String, File), BrowserError> {
     use tokio::io::AsyncReadExt;
-    let mut file = tokio::fs::File::open(path)
-        .await
-        .map_err(|_| storage("hash-open"))?;
+    let mut options = OpenOptions::new();
+    options.read(true).write(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000);
+    }
+    let handle = open_no_follow(path, &mut options).map_err(|_| storage("hash-open"))?;
+    owned_regular(&handle)?;
+    let mut file = tokio::fs::File::from_std(handle);
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 256 * 1024];
     loop {
@@ -383,7 +449,7 @@ pub(crate) async fn hash_file_async(path: &Path) -> Result<String, BrowserError>
         }
         hasher.update(&buffer[..read]);
     }
-    Ok(hex::encode(hasher.finalize()))
+    Ok((hex::encode(hasher.finalize()), file.into_std().await))
 }
 
 /// Whether the target file currently hashes to `expected` (missing target is
@@ -443,17 +509,14 @@ pub(crate) fn publish_partial(request: &PublishRequest<'_>) -> Result<(), Browse
             if !meta.is_file() {
                 return Err(overwrite_required("target-invalid"));
             }
-            Some(identity_from_meta(&meta))
+            Some(identity_from_meta(&target, &meta)?)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return Err(storage("target-inspect")),
     };
     match &current_target {
         None => {
-            if request.overwrite && request.recorded_target.existed {
-                // The user confirmed replacing the old file and it vanished;
-                // publishing a new file is consistent with that intent.
-            } else if !request.overwrite && request.recorded_target.existed {
+            if request.recorded_target.existed {
                 return Err(overwrite_required("target-changed"));
             }
         }
@@ -505,57 +568,6 @@ pub(crate) fn publish_partial(request: &PublishRequest<'_>) -> Result<(), Browse
     Ok(())
 }
 
-/// Best-effort provenance markers without any URL/query text. The encrypted
-/// task journal remains the authoritative source record; Linux gets xattrs,
-/// other platforms keep the journal record only.
-pub(crate) fn write_provenance(
-    target: &Path,
-    host: Option<&str>,
-    sha256: &str,
-    downloaded_at: u64,
-) {
-    #[cfg(target_os = "linux")]
-    {
-        use std::ffi::CString;
-        use std::os::unix::ffi::OsStrExt;
-        let Ok(path) = CString::new(target.as_os_str().as_bytes()) else {
-            return;
-        };
-        let set = |name: &str, value: &str| {
-            let Ok(cname) = CString::new(name) else {
-                return;
-            };
-            let bytes = value.as_bytes();
-            // SAFETY: all pointers are valid for the duration of the call.
-            unsafe {
-                libc::setxattr(
-                    path.as_ptr(),
-                    cname.as_ptr(),
-                    bytes.as_ptr().cast(),
-                    bytes.len(),
-                    0,
-                );
-            }
-        };
-        set("user.taomni.sha256", sha256);
-        set("user.taomni.downloaded_at", &downloaded_at.to_string());
-        if let Some(host) = host {
-            let safe: String = host
-                .chars()
-                .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
-                .take(255)
-                .collect();
-            if !safe.is_empty() {
-                set("user.taomni.origin.host", &safe);
-            }
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (target, host, sha256, downloaded_at);
-    }
-}
-
 fn sync_dir(dir: &Path) {
     #[cfg(unix)]
     {
@@ -569,63 +581,11 @@ fn sync_dir(dir: &Path) {
     }
 }
 
-/// Rename without replacing an existing destination. Linux uses
-/// `renameat2(RENAME_NOREPLACE)`; other Unix/Windows fall back to a hard link
-/// (same directory, hence same filesystem) and finally a checked rename.
+/// Native no-replace primitives are atomic on every supported desktop OS.
+/// Fail closed on an unsupported filesystem instead of checking and then
+/// renaming over a file that could have appeared in the meantime.
 fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
-    #[cfg(target_os = "linux")]
-    {
-        use std::ffi::CString;
-        use std::os::unix::ffi::OsStrExt;
-        if let (Ok(c_from), Ok(c_to)) = (
-            CString::new(from.as_os_str().as_bytes()),
-            CString::new(to.as_os_str().as_bytes()),
-        ) {
-            // SAFETY: valid NUL-terminated paths for the duration of the call.
-            let result = unsafe {
-                libc::renameat2(
-                    libc::AT_FDCWD,
-                    c_from.as_ptr(),
-                    libc::AT_FDCWD,
-                    c_to.as_ptr(),
-                    libc::RENAME_NOREPLACE,
-                )
-            };
-            if result == 0 {
-                return Ok(());
-            }
-            let error = std::io::Error::last_os_error();
-            match error.raw_os_error() {
-                Some(libc::EEXIST) => return Err(std::io::ErrorKind::AlreadyExists.into()),
-                Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP) => {
-                    return rename_noreplace_fallback(from, to);
-                }
-                _ => return Err(error),
-            }
-        }
-    }
-    rename_noreplace_fallback(from, to)
-}
-
-fn rename_noreplace_fallback(from: &Path, to: &Path) -> std::io::Result<()> {
-    match std::fs::hard_link(from, to) {
-        Ok(()) => {
-            // The verified inode is now visible at the target; the extra name
-            // is cleanup. A failure here must not turn a published file into
-            // a failure, so only try to remove it.
-            let _ = std::fs::remove_file(from);
-            Ok(())
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            Err(std::io::ErrorKind::AlreadyExists.into())
-        }
-        Err(_) => {
-            if std::fs::symlink_metadata(to).is_ok() {
-                return Err(std::io::ErrorKind::AlreadyExists.into());
-            }
-            std::fs::rename(from, to)
-        }
-    }
+    crate::filebrowser::local_ops::rename_no_replace(from, to)
 }
 
 /// Ensure a directory with owner-only permissions. Used for private journal

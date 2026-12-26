@@ -124,6 +124,18 @@ function dispatchQaKeyDefault(el, key, event, modifiers) {
   el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: insert }));
 }
 
+// This QA-only default is restricted to the existing disclosure in the
+// original, open browser identity dialog. Never click arbitrary summaries,
+// nested controls, guest web content, system windows or the OS keyboard.
+function isQaIdentityRulesDisclosure(el) {
+  if (!(el instanceof HTMLElement) || el.ownerDocument !== document || !el.isConnected ||
+      !el.matches("details[data-testid='browser-route-rules'] > summary") ||
+      !el.closest("dialog[open][role='dialog'][aria-modal='true'][data-testid='browser-identity-dialog']") ||
+      el.closest("[hidden], [inert], [aria-hidden='true'], [aria-disabled='true']")) return false;
+  return el.parentElement.querySelector(":scope > summary") === el &&
+    !!el.querySelector(":scope > [data-testid='browser-route-rules-label']");
+}
+
 // Default button and checkable-input activation for constructed WKWebView
 // keyboard events. These are WebView actions, not physical macOS keyboard input.
 function createQaButtonKeyboard() {
@@ -133,14 +145,19 @@ function createQaButtonKeyboard() {
     const isButton = el instanceof HTMLButtonElement ||
       (el instanceof HTMLInputElement && ["button", "submit", "reset"].includes(el.type));
     const isCheckable = el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio");
-    const enabled = (isButton || isCheckable) && !el.disabled && document.activeElement === el;
+    const disclosure = isQaIdentityRulesDisclosure(el);
+    if (disclosure && (modifiers.Shift || event.repeat || event.isComposing || event.isTrusted)) {
+      if (key === " " && !event.repeat) spaceTarget = null;
+      return;
+    }
+    const enabled = (isButton || isCheckable || disclosure) && !el.disabled && document.activeElement === el;
     if (type === "keydown" && key === " ") {
       spaceTarget = enabled && unmodified && !event.defaultPrevented ? el : null;
     } else if (type === "keyup" && key === " ") {
       const target = spaceTarget;
       spaceTarget = null;
       if (target === el && enabled && unmodified && !event.defaultPrevented) el.click();
-    } else if (type === "keydown" && key === "Enter" && isButton && enabled && unmodified && !event.defaultPrevented) {
+    } else if (type === "keydown" && key === "Enter" && (isButton || disclosure) && enabled && unmodified && !event.defaultPrevented) {
       el.click();
     }
   };

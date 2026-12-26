@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: mocks.invoke,
+  invoke: (...args: [string, Record<string, unknown>?]) =>
+    args[0] === "updater_check" ? mocks.check(args[1]) : mocks.invoke(...args),
 }));
 
 vi.mock("@tauri-apps/plugin-process", () => ({
@@ -20,7 +21,7 @@ vi.mock("@tauri-apps/plugin-process", () => ({
 }));
 
 vi.mock("@tauri-apps/plugin-updater", () => ({
-  check: mocks.check,
+  Update: function (metadata: unknown) { return metadata; },
 }));
 
 vi.mock("./runtime", () => ({
@@ -96,13 +97,20 @@ describe("updateService.relaunchApp", () => {
     expect(fresh.install).toHaveBeenCalledTimes(1);
   });
 
-  it("reuses the selected target with the application proxy for check and download", async () => {
-    mocks.invoke.mockResolvedValue("http://127.0.0.1:3228");
+  it("reuses the selected native updater resource without requesting a proxy URL in JS", async () => {
     await checkForUpdate("darwin-x86_64");
     await downloadAndInstall("darwin-x86_64", vi.fn());
-    expect(mocks.check).toHaveBeenCalledWith({ target: "darwin-x86_64", proxy: "http://127.0.0.1:3228" });
+    expect(mocks.check).toHaveBeenCalledWith({ target: "darwin-x86_64" });
     expect(mocks.check).toHaveBeenCalledTimes(1);
     expect(mocks.download).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke.mock.calls.some(([command]) => command === "get_app_proxy_url")).toBe(false);
+  });
+
+  it("propagates a native proxy error without retrying via a direct route", async () => {
+    mocks.check.mockRejectedValueOnce(new Error("Proxy unavailable"));
+    await expect(checkForUpdate("windows-x86_64")).rejects.toThrow("Proxy unavailable");
+    expect(mocks.check).toHaveBeenCalledTimes(1);
+    expect(mocks.download).not.toHaveBeenCalled();
   });
 
   it("does not start an already-cancelled download or stop SocksCap", async () => {

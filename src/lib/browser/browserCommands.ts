@@ -8,6 +8,7 @@
  * normalise to this table.
  */
 import { openExternalUrl } from "../sftp";
+import { isTauriRuntime } from "../runtime";
 import {
   activeBrowserTab,
   applyBrowserAction,
@@ -200,6 +201,11 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
       sourceGroupId: preflight.groupId ?? undefined,
       sourceLeaseId: preflight.leaseId ?? undefined,
       sourceEpoch: preflight.epoch,
+      recoverEmptySource: target === "main" && isTauriRuntime() && !!current.windowLabel?.startsWith("browser-")
+        && current.windowLabel === preflight.windowLabel && current.groupId === preflight.groupId
+        && current.leaseId === preflight.leaseId && current.epoch === preflight.epoch
+        && !!current.snapshot?.group.tabs.length && current.snapshot.group.tabs.length === moved.size
+        && current.snapshot.group.tabs.every((item) => moved.has(item.id)),
       onSettled: (receipt) => {
         if (receipt) finishBrowserHandoff(receipt);
         else releaseRetention();
@@ -327,15 +333,14 @@ export async function executeBrowserCommand(
       }
       return selectTab(target);
     }
-    case "back": {
-      const tab = activeBrowserTab();
-      if (!tab || tab.kind !== "web" || !tab.canGoBack) return false;
-      return !!(await runBrowserAction({ type: "back", tabId: tab.id }));
-    }
+    case "back":
     case "forward": {
       const tab = activeBrowserTab();
-      if (!tab || tab.kind !== "web" || !tab.canGoForward) return false;
-      return !!(await runBrowserAction({ type: "forward", tabId: tab.id }));
+      if (!tab || tab.kind !== "web" || !(base === "back" ? tab.canGoBack : tab.canGoForward)) return false;
+      await runBrowserAction({ type: base, tabId: tab.id });
+      // Consumed exactly once; the IPC reply is not a document load and a
+      // refusal is not permission for a second keyboard or URL fallback.
+      return true;
     }
     case "reload": {
       const tab = activeBrowserTab();

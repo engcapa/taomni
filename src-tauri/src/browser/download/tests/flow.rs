@@ -435,10 +435,21 @@ fn overwrite_decision_cancel_and_overwrite_flows() {
         assert_eq!(tasks.len(), 1);
         assert!(offers.is_empty() && decisions.is_empty());
         assert_eq!(server.request_count(), 1);
-        // Direct overwrite=true skips the decision entirely.
+        // A compatibility flag on an untrusted picker result cannot authorize replacement.
         let offer = harness.make_offer(&server.url("/existing.bin"), "existing.bin");
-        let outcome = harness.choose(&offer.offer_id, &target, true);
-        let task2 = outcome.task_id.expect("direct overwrite creates task");
+        let outcome = harness
+            .manager
+            .choose_with_outcome(&offer.offer_id, target.to_str(), true)
+            .unwrap();
+        assert!(outcome.task_id.is_none());
+        let id = outcome.decision_id.expect("requires an issued decision");
+        assert_eq!(server.request_count(), 1);
+        let task2 = harness
+            .manager
+            .answer_with_outcome(&id, "overwrite")
+            .unwrap()
+            .task_id
+            .unwrap();
         harness.wait_state(&task2, State::Completed, WAIT).await;
         assert_eq!(std::fs::read(&target).unwrap(), body);
         assert_eq!(harness.manager.snapshot().2.len(), 0);

@@ -69,6 +69,7 @@ interface PendingExitDiscards {
 interface ExitMonitorState {
   operationId: string;
   pending: Set<string>;
+  approved: Set<string>;
   aborted: boolean;
   reason: string | null;
   waiters: Set<() => void>;
@@ -83,6 +84,7 @@ let exitGuardHeld: {
 } | null = null;
 let childApprovalWatcher: (() => void) | null = null;
 let exitMonitor: ExitMonitorState | null = null;
+let collectingEarlyStatus: BrowserExitStatusEvent[] | null = null;
 let exitStatusListener: Promise<void> | null = null;
 const EXIT_WAIT_TIMEOUT_MS = 120_000;
 
@@ -163,6 +165,7 @@ function setupExitMonitor(operationId: string, pending: readonly string[]): void
   exitMonitor = {
     operationId,
     pending: new Set(pending.filter((window) => window !== "main")),
+    approved: new Set(),
     aborted: false,
     reason: null,
     waiters: new Set(),
@@ -209,6 +212,9 @@ function ensureExitStatusListener(): Promise<void> {
 export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
   const operationId = event.operationId;
   const monitor = exitMonitor;
+  if (collectingEarlyStatus && !monitor && ["approved", "cancelled", "failed", "aborted"].includes(event.status)) {
+    if (collectingEarlyStatus.length < 256) collectingEarlyStatus.push(event);
+  }
   const activeBatchIds = new Set<string>();
   if (operationId) {
     if (monitor) activeBatchIds.add(monitor.operationId);
@@ -261,6 +267,7 @@ export function handleBrowserExitStatus(event: BrowserExitStatusEvent): void {
   if (!operationId) return;
   if (monitor && operationId === monitor.operationId) {
     if (event.status === "approved") {
+      monitor.approved.add(event.sourceWindow);
       monitor.pending.delete(event.sourceWindow);
     } else {
       monitor.aborted = true;
@@ -316,22 +323,16 @@ async function broadcastExitStatus(
 /** Collect main-window docs even when the browser surface is unmounted. */
 function collectExitMainDocs(): LocalDocSnapshot[] {
   const state = useBrowserStore.getState();
-  if (state.status === "ready" && state.snapshot) {
-    return collectLocalDocSnapshots(orderedTabs(state.snapshot).map((tab) => tab.id), state.snapshot);
-  }
-  // Main is on Explorer / browser surface released: send every dirty document
-  // it still holds without tab ids; Core matches by canonical path against the
-  // hidden main group.
-  return Object.values(useDocumentStore.getState().documents)
-    .filter((document) => document.dirty)
-    .map((document) => ({
-      tabId: "",
-      path: document.path,
-      editVersion: document.revision,
-      dirty: true,
-      readOnly: document.readOnly,
-      decision: "none" as const,
-    }));
+  const visible = state.status === "ready" && state.snapshot
+    ? collectLocalDocSnapshots(orderedTabs(state.snapshot).map((tab) => tab.id), state.snapshot) : [];
+  // The same main editor still owns unsaved buffers from suspended identities.
+  // Core matches these only to its frozen local tab paths; other viewer buffers
+  // stay with their own exit guard. No private child editor is read here.
+  const known = new Set(visible.map((doc) => documentPathKey(doc.path)));
+  return [...visible, ...Object.values(useDocumentStore.getState().documents)
+    .filter((doc) => doc.kind === "html" && doc.dirty && !known.has(documentPathKey(doc.path)))
+    .map((doc) => ({ tabId: "", path: doc.path, editVersion: doc.revision,
+      dirty: true, readOnly: doc.readOnly, decision: "none" as const }))];
 }
 
 interface ExitDocOutcome {
@@ -604,7 +605,9 @@ export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
       const pages = buildExitPageManifest();
       const documents = useDocumentStore.getState().documents;
       let prepared: CoreExitPrepareResult | null = null;
+      const early: BrowserExitStatusEvent[] = [];
       try {
+        collectingEarlyStatus = early;
         const result = await browserExitPrepare(collectExitMainDocs());
         if (!result.accepted) return false;
         prepared = (result.result as CoreExitPrepareResult | undefined) ?? null;
@@ -612,12 +615,13 @@ export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
         restoreBrowserPageFocus();
         return false;
       }
+      finally { collectingEarlyStatus = null; }
       if (!prepared?.operationId) return false;
       const exitWindows = prepared.exitWindows ?? [];
-      setupExitMonitor(
-        prepared.operationId,
-        exitWindows.filter((entry) => entry.window !== "main" && entry.status === "pending").map((entry) => entry.window),
-      );
+      setupExitMonitor(prepared.operationId, exitWindows.filter((w) => w.window !== "main" && w.status === "pending").map((w) => w.window));
+      // Native children can reply before the prepare IPC resolves. Reapply only
+      // the current Core operation; never synthesize an approval on timeout.
+      for (const event of early) if (event.operationId === prepared.operationId) handleBrowserExitStatus(event);
       const leave = prepared.leave ?? [];
       const generic = needsGenericImpactWarning(prepared);
       let confirmedLeave = leave.map((item) => item.tabId);
@@ -690,7 +694,9 @@ export async function guardBrowserCloseBeforeExit(): Promise<boolean> {
           return false;
         }
         if (commit.mode === "exit-pending" && commit.exitPending?.length) {
-          if (exitMonitor) for (const window of commit.exitPending) exitMonitor.pending.add(window);
+          if (exitMonitor) for (const window of commit.exitPending) {
+            if (!exitMonitor.approved.has(window)) exitMonitor.pending.add(window);
+          }
           await waitForExitMonitor();
           if (exitMonitor?.aborted) {
             await abortExitPreflight(prepared.operationId);

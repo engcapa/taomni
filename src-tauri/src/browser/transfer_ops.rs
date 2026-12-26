@@ -28,9 +28,13 @@ pub(crate) struct TransferPlan {
 
 pub(crate) fn is_safe_get(tab: &TabState) -> bool {
     tab.kind == TabKind::Web
-        && is_get_method(tab.committed_method.as_deref())
-        && tab.is_navigation_get()
-        && (tab.committed_url.is_some() || tab.pending_url.is_some())
+        && if tab.committed_url.is_some() {
+            tab.committed_method_known
+                && is_get_method(tab.committed_method.as_deref())
+                && tab.is_navigation_get()
+        } else {
+            tab.pending_url.is_some() && tab.is_navigation_get()
+        }
 }
 
 fn has_live_page(tab: &TabState) -> bool {

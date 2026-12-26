@@ -1,0 +1,119 @@
+id: TC-BROWSER-045
+title: Copy selected identity settings without coupling source and destination
+description: 'AC-07: exercise the actual toolbar creation and per-identity downloads panel. Copy only display settings.
+  Editing the copy never mutates the source.'
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- identity
+fixtures:
+- reset_db
+ui_standard:
+- UI-DLG-06
+- UI-FBK-04
+timeout_sec: 140
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-045
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-downloads"]'
+- assert_visible: '[data-testid="browser-download-show-completed"]:checked'
+- click: '[data-testid="browser-download-show-completed"]'
+- assert_visible: '[data-testid="browser-download-show-completed"]:not(:checked)'
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="browser-identity"]'
+- fill:
+    selector: '[data-testid="browser-identity-name"]'
+    value: QA Copied
+- click: '[data-testid="browser-copy-category"][data-category="downloads"]'
+- assert_visible: '[data-testid="browser-copy-category"][data-category="downloads"]:checked'
+- assert_visible: '[data-testid="browser-copy-category"][data-category="proxy"]:not(:checked)'
+- click: '[data-testid="browser-identity-create"]'
+- click: '[data-testid="browser-identity-option"][data-identity-name="QA Copied"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: QA Copied
+- click: '[data-testid="browser-downloads"]'
+- assert_visible: '[data-testid="browser-download-show-completed"]:not(:checked)'
+- click: '[data-testid="browser-download-show-completed"]'
+- assert_visible: '[data-testid="browser-download-show-completed"]:checked'
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-identity-option"][data-identity-name="Default"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Default
+- click: '[data-testid="browser-downloads"]'
+- assert_visible: '[data-testid="browser-download-show-completed"]:not(:checked)'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    requirement: All copies are opt-in independent settings, not inherited grants or copies of user files.
+    actions:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 15
+    - 16
+    - 18
+    - 20
+    - 22
+    - 23
+    - 24
+    - 26
+    checkpoints:
+    - step: 6
+      expectation: Source initially shows completed downloads.
+    - step: 8
+      expectation: The source preference is saved off.
+    - step: 13
+      expectation: Only the requested category is selected.
+    - step: 14
+      expectation: Network configuration does not silently inherit.
+    - step: 17
+      expectation: The new identity is actually active.
+    - step: 19
+      expectation: The selected display setting is copied.
+    - step: 21
+      expectation: Changing the copied value affects the destination.
+    - step: 25
+      expectation: Return to the original identity.
+    - step: 27
+      expectation: The source setting did not change when the copy changed.
+    - step: 28
+      expectation: No runtime errors or failed commands occur.
+    results:
+    - 6
+    - 8
+    - 13
+    - 14
+    - 17
+    - 19
+    - 21
+    - 25
+    - 27
+    - 28
+  visual:
+  - check: All five copy choices have accessible labels and the credential notice is visible.
+    method: manual
+    reason: Accessibility and wrapping require an actual narrow native window.
+  native:
+  - check: Copy search, bookmarks, HTML and an authenticated proxy; verify separate bookmark edits, no inherited site
+      login or directory grant, and a reconfiguration requirement for the proxy.
+    method: manual
+    reason: A preview cannot validate native site stores or actual egress. Do not use external accounts for acceptance.

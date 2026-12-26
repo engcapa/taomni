@@ -121,6 +121,40 @@ describe("legacy local HTML preference migration", () => {
     expect(written.localHtml.network).toMatchObject({ mode: "custom", custom: { mode: "manual", host: "", port: 0 } });
   });
 
+  it("does not carry one ordinary profile's legacy write across a changed profile at the same revision", async () => {
+    localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, legacyStored({ htmlScripts: false }));
+    mocks.read.mockResolvedValueOnce(serverPreferences({ regularOwner: "a" }))
+      .mockResolvedValueOnce(serverPreferences({ regularOwner: "b" }));
+    mocks.write.mockResolvedValueOnce({ accepted: false, conflict: true, revision: 4 });
+    const r = await ensureLegacyHtmlPreferencesMigrated();
+    expect(r.status).toBe("failed");
+    expect(mocks.write).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(LOCAL_HTML_MIGRATION_KEY)).toBeNull();
+  });
+
+  it("records only the committed public ordinary owner and revision in the migration notice", async () => {
+    localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, legacyStored({ htmlScripts: false }));
+    mocks.read.mockResolvedValue(serverPreferences({ regularOwner: "ordinary" }));
+    const r = await ensureLegacyHtmlPreferencesMigrated();
+    expect(r.notice).toMatchObject({ status: "migrated", owner: "ordinary", revision: 5 });
+    const marker = JSON.parse(localStorage.getItem(LOCAL_HTML_MIGRATION_KEY)!);
+    expect(marker).toEqual({ version: 1, ...r.notice });
+    expect(Object.keys(marker).sort()).toEqual(["migratedAt","networkBlocked","owner","reasons","revision","status","version"]);
+    expect(mocks.write).toHaveBeenCalledTimes(1);
+  });
+
+  it("never imports or persists a historical marker in an explicitly non-regular context", async () => {
+    localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, legacyStored({ htmlScripts: false }));
+    mocks.read.mockResolvedValue(serverPreferences({ regularOwner: null }));
+    const reads = vi.spyOn(Storage.prototype, "getItem");
+    const r = await ensureLegacyHtmlPreferencesMigrated();
+    try { expect(reads.mock.calls.some(([key]) => key === FILE_OPEN_PREFERENCES_KEY)).toBe(false); }
+    finally { reads.mockRestore(); }
+    expect(r.status).toBe("none");
+    expect(mocks.write).not.toHaveBeenCalled();
+    expect(localStorage.getItem(LOCAL_HTML_MIGRATION_KEY)).toBeNull();
+  });
+
   it("retries on a revision conflict and preserves concurrent edits to unrelated fields", async () => {
     localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, legacyStored({ htmlScripts: false }));
     let calls = 0;

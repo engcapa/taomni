@@ -4,15 +4,15 @@ import { AppProxyPanel } from "./AppProxyPanel";
 const ipc = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc }));
 afterEach(cleanup);
-const initial = { enabled: true, mode: "manual", kind: "http", host: "old",
+const initial = { projectionVersion:1,area:"application",editId:"qa-editor",enabled: true, mode: "manual", kind: "http", host: "old",
   port: 3128, session_id: "", username: "", password_ref: "" };
 const approved = { token: "qa-token", items: [], rebuildViews: [], state: "clear", platformLeaveSupported: true };
 const calls = (key: string) => ipc.mock.calls.filter(([c]) => c === key);
-function renderPanel(respond: (command: string, args: { config: { id: string; mode: string } }) => unknown) {
+function renderPanel(respond: (command: string, args: { config: { mode: string } }) => unknown) {
   ipc.mockClear();
   ipc.mockImplementation(async (command, args) => {
     if (command === "get_app_proxy_config") return initial;
-    if (command === "list_sessions") return [];
+    if (command === "proxy_editor_options") return [];
     if (command === "vault_status") return { state: "unlocked" };
     return respond(command, args);
   });
@@ -38,9 +38,9 @@ it("B1 keeps the displayed and saved endpoints identical across an in-flight edi
   const saved = calls("save_app_proxy_config").at(-1)![1].config;
   expect(saved.port).toBe(8080);
   fireEvent.click(screen.getByText("Test", { exact: true }));
-  await waitFor(() => expect(calls("test_proxy_connection")).toHaveLength(1));
+  await waitFor(() => expect(calls("proxy_editor_test")).toHaveLength(1));
   expect.soft(saved.host).toBe(host.value);
-  expect(calls("test_proxy_connection")[0][1].proxyHost).toBe(saved.host);
+  expect(calls("proxy_editor_test")[0][1].edit.host).toBe(saved.host);
 });
 
 it("B2 avoids a tokenless save when a port resolves to its original value", async () => {
@@ -56,11 +56,11 @@ it("B2 avoids a tokenless save when a port resolves to its original value", asyn
 
 it("B3 retries session creation before switching after the first insert failed", async () => {
   const stored = new Set<string>();
-  renderPanel((command, args) => {
+  renderPanel((command) => {
     if (command === "browser_app_proxy_preflight") return null;
-    if (command === "save_session") {
+    if (command === "proxy_editor_save_session") {
       if (calls(command).length === 1) throw new Error("database busy");
-      stored.add(args.config.id);
+      stored.add("opaque-choice");return "opaque-choice";
     }
     return null;
   });
@@ -70,14 +70,14 @@ it("B3 retries session creation before switching after the first insert failed",
   expect(calls("save_app_proxy_config")).toHaveLength(0);
   fireEvent.click(button);
   expect(await screen.findByText("Proxy session saved")).toBeVisible();
-  expect.soft(calls("save_session")).toHaveLength(2);
+  expect.soft(calls("proxy_editor_save_session")).toHaveLength(2);
   const switched = calls("save_app_proxy_config").at(-1)?.[1].config;
-  expect(stored.has(switched?.session_id)).toBe(true);
+  expect(stored.has(switched?.sessionChange)).toBe(true);
 });
 
 it("B4 reuses or removes an unclaimed Vault reference after failed preflight", async () => {
   renderPanel((command) => {
-    if (command === "vault_put") return { reference: "vault:qa-" + calls(command).length };
+    if (command === "proxy_editor_stage") return "qa-stage-"+calls(command).length;
     if (command === "browser_app_proxy_preflight") throw new Error("offline");
     return null;
   });
@@ -87,13 +87,14 @@ it("B4 reuses or removes an unclaimed Vault reference after failed preflight", a
     fireEvent.click(button);
     await waitFor(() => expect(button).toBeEnabled());
   }
-  expect(calls("save_session")).toHaveLength(0);
-  expect(calls("vault_put").length - calls("vault_delete").length).toBeLessThanOrEqual(1);
+  expect(calls("proxy_editor_save_session")).toHaveLength(0);
+  expect(calls("proxy_editor_stage")).toHaveLength(2);expect(calls("proxy_editor_discard")).toHaveLength(2);expect(calls("vault_put")).toHaveLength(0);
 });
 
 it("B5 reuses a confirmed session and saved reference on switch retry", async () => {
   renderPanel((command, args) => {
-    if (command === "vault_put") return { reference: "vault:qa" };
+    if (command === "proxy_editor_stage") return "qa-stage";
+    if (command === "proxy_editor_save_session") return "qa-choice";
     if (command === "browser_app_proxy_preflight") return approved;
     if (command === "save_app_proxy_config" && args.config.mode === "session"
         && calls(command).length === 2) throw new Error("retry");
@@ -107,8 +108,8 @@ it("B5 reuses a confirmed session and saved reference on switch retry", async ()
   expect(password).toHaveValue("example");
   fireEvent.click(button);
   expect(await screen.findByText("Proxy session saved")).toBeVisible();
-  expect(calls("vault_put")).toHaveLength(1);
-  expect(calls("save_session")).toHaveLength(1);
-  const id = calls("save_session")[0][1].config.id;
-  expect(calls("save_app_proxy_config").slice(1).map(([, a]) => a.config.session_id)).toEqual([id, id]);
+  expect(calls("proxy_editor_stage")).toHaveLength(1);expect(calls("vault_put")).toHaveLength(0);
+  expect(calls("proxy_editor_save_session")).toHaveLength(1);
+  const id = "qa-choice";
+  expect(calls("save_app_proxy_config").slice(1).map(([, a]) => a.config.sessionChange)).toEqual([id, id]);
 });

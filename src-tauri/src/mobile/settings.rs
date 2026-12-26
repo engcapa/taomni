@@ -3,16 +3,19 @@ use crate::state::AppState;
 use serde_json::{Value, json};
 use tauri::State;
 
+mod listener_status;
+
 async fn status(runtime: &MobileRuntime) -> Result<Value, String> {
     let running = runtime.lifecycle.lock().await;
+    let address = running
+        .as_ref()
+        .and_then(|r| listener_status::active_address(&r.address, &r.task));
     let auth = runtime.auth.lock().map_err(|_| "auth_unavailable")?;
-    Ok(
-        json!({"enabled":running.as_ref().is_some_and(|r| !r.task.is_finished()),
+    Ok(json!({"enabled":address.is_some(),
         "allow_open_sessions":runtime.open_requests.allowed(),
         "allow_screen_capture":runtime.desktop.screen_allowed(),
-        "address":running.as_ref().map(|r| &r.address), "failed_attempts":auth.failed_attempts,
-        "devices":auth.devices.iter().map(|d| json!({"device_id":d.device_id,"label":d.label,"origin":d.origin,"created_at":d.created_at,"last_used_at":d.last_used_at})).collect::<Vec<_>>() }),
-    )
+        "address":address, "failed_attempts":auth.failed_attempts,
+        "devices":auth.devices.iter().map(|d| json!({"device_id":d.device_id,"label":d.label,"origin":d.origin,"created_at":d.created_at,"last_used_at":d.last_used_at})).collect::<Vec<_>>() }))
 }
 #[tauri::command]
 pub async fn mobile_status(

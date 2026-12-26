@@ -1,4 +1,4 @@
-"""Give the macOS route case a unique name distinct from its numeric proxies."""
+"""Route an ordinary test hostname to the isolated fixture, never to the LAN."""
 from __future__ import annotations
 
 import os
@@ -9,6 +9,48 @@ import subprocess
 import time
 from pathlib import Path
 from uuid import uuid4
+
+
+# These cases exercise proxy routing, not numeric loopback admission. WK
+# rejects plain HTTP numeric loopback before a proxy can authenticate.
+_NAMED_PROXY_CASES = {"TC-BROWSER-006", "TC-BROWSER-046", "TC-BROWSER-075", "TC-BROWSER-076"}
+
+
+# These workflows require an ordinary web origin (history, subresources,
+# proxy routing, downloads, popups). Keep development-site, TLS and native
+# permission tests on their explicitly authored numeric loopback origins.
+_WINDOWS_WEB_CASES = {
+    "TC-BROWSER-" + number for number in (
+        "002", "003", "005", "006", "007", "020", "021", "022", "036",
+        "037", "052", "056", "062", "073", "074",
+    )
+}
+PORT_KEY = "TAOMNI_QA_BROWSER_SITE_PORT"
+
+
+def map_windows_fixture(ctx, server):
+    host, port = server.socket.getsockname()
+    if host != "127.0.0.1" or not 1024 <= port <= 65535:
+        raise RuntimeError("Expected the owned loopback listener")
+    ctx.previous_browser_site_port = os.environ.get(PORT_KEY)
+    os.environ[PORT_KEY] = str(port)
+    return f"http://browser.taomni.test:{port}"
+
+
+def owned_windows_origin(ctx, origin):
+    from .browser_http import BrowserServers
+    servers = getattr(ctx, "browser_site_servers", None)
+    if (platform.system() != "Windows" or getattr(ctx, "case_id", None) not in _WINDOWS_WEB_CASES
+            or not isinstance(servers, BrowserServers) or not servers.servers or servers.stopping.is_set()
+            or not hasattr(ctx, "previous_browser_site_port")):
+        return False
+    listener = servers.servers[0]
+    port = servers.origin_port
+    return (listener.owner is servers and listener.role == "origin"
+            and listener.socket.getsockname() == ("127.0.0.1", port)
+            and os.environ.get(PORT_KEY) == str(port)
+            and origin == servers.origin == f"http://browser.taomni.test:{port}"
+            and Path(ctx.case_dir).resolve() == servers.directory.resolve())
 
 
 def _local_alias(ctx, port):
@@ -39,7 +81,10 @@ def _local_alias(ctx, port):
 
 
 def configure_origin(ctx, servers):
-    if ctx.case_id != "TC-BROWSER-006" or platform.system() != "Darwin":
+    if platform.system() == "Windows" and ctx.case_id in _WINDOWS_WEB_CASES:
+        servers.origin = map_windows_fixture(ctx, servers.servers[0])
+        return
+    if platform.system() != "Darwin" or ctx.case_id not in _NAMED_PROXY_CASES:
         return
     if (os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
             and os.getenv("GITHUB_ACTIONS") == "true"):
@@ -51,15 +96,24 @@ def configure_origin(ctx, servers):
         addresses = {row[4][0] for row in socket.getaddrinfo(name, None)}
         if addresses != {"127.0.0.1"}:
             raise RuntimeError("browser_site: hosted origin name did not resolve solely to loopback")
-    else:
+    elif ctx.case_id == "TC-BROWSER-006" and os.getenv("GITHUB_ACTIONS") != "true":
         name = _local_alias(ctx, servers.origin_port)
         # On macOS 14 HTTP CONNECT does not tunnel this plain HTTP origin.
         servers.route_proxy_kind = "socks5"
         ctx.browser_site_loopback_alias = name
+    else:
+        return
     servers.origin = f"http://{name}:{servers.origin_port}"
 
 
 def restore_origin(ctx):
+    if hasattr(ctx, "previous_browser_site_port"):
+        previous = ctx.previous_browser_site_port
+        del ctx.previous_browser_site_port
+        if previous is None:
+            os.environ.pop(PORT_KEY, None)
+        else:
+            os.environ[PORT_KEY] = previous
     process = getattr(ctx, "browser_site_dns", None)
     if process is not None:
         process.terminate()

@@ -17,6 +17,7 @@ from native_application_shutdown import (
 )
 from native_webdriver_transport import WebDriverError
 from native_restart_failure import capture as capture_restart_failure
+from native_windows_shutdown import capture as capture_windows_shutdown
 from native_window_close_x11 import close_x11_application_window, x11_window_closed
 
 
@@ -323,7 +324,12 @@ def restart_owned_application(driver, session, *,
     session.application_restart_observation = observation
     processes = linux_storage_processes(driver, session.application) if platform.system() == "Linux" else {}
     primary_error = None
+    windows_shutdown = None
     try:
+        if platform.system() == "Windows" and session.transport == "tauri-driver" and browser_origin:
+            observation["stage"] = "attest-owned-webview2-before-close"
+            windows_shutdown = capture_windows_shutdown(driver, session.application.resolve())
+            observation["stage"] = "close-window"
         close_observation = close_application_window(session, processes=processes,
             expect_exit_confirmation=expect_exit_confirmation,
             browser_origin=browser_origin,
@@ -334,7 +340,10 @@ def restart_owned_application(driver, session, *,
         # sending DELETE to an already closed browsing context.
         session.session_id = None
         observation["stage"] = "wait-for-application-exit"
-        observation["native_shutdown"] = wait_for_application_shutdown(driver, session, processes)
+        observation["native_shutdown"] = (
+            windows_shutdown.wait(session) if windows_shutdown is not None
+            else wait_for_application_shutdown(driver, session, processes)
+        )
     except Exception as error:
         primary_error = error
         observation["error_stage"] = observation["stage"]
@@ -347,6 +356,8 @@ def restart_owned_application(driver, session, *,
         capture_restart_failure(session, observation)
         raise
     finally:
+        if windows_shutdown is not None:
+            windows_shutdown.close()
         observation["stage"] = "release-owner"
         release_error = None
         for release in (session.close, driver.stop):

@@ -5,14 +5,17 @@
 //! targeted events. `find` and `notice` carry the current session revision
 //! without bumping it; all other state changes bump it once.
 
+mod address_scope;
+mod history_record;
 use super::driver::DriverEvent;
 use super::model::*;
 use super::policy::validate_web_url;
 use super::service::BrowserService;
 use super::service::Inner;
+use super::service::history_queue::Arrival;
 use super::session::*;
+use super::session_tab_support::sync_document_event_tab;
 use super::session_tabs::{load_tab_view, sync_visible_tab};
-use super::store::now_ms;
 use std::sync::Arc;
 
 pub(crate) fn safe_notice_url(url: &str) -> Option<String> {
@@ -42,27 +45,72 @@ fn sanitize_detail(raw: &str, fallback: &str) -> String {
 }
 
 impl BrowserService {
-    pub(crate) fn on_driver_event(self: &Arc<Self>, event: DriverEvent) {
+    /// Process one native callback with its Core-issued view epoch (if any).
+    /// A callback from a retired/quarantined view generation is discarded
+    /// before it can alter the successor view's UI, history or failure state.
+    pub(crate) fn process_driver_event(
+        self: &Arc<Self>,
+        view_epoch: Option<u64>,
+        event: DriverEvent,
+        arrival: Arrival,
+    ) {
         if std::env::var_os("TAOMNI_QA_DEBUG_BROWSER").is_some() {
-            eprintln!("[browser-debug] driver event: {event:?}");
+            eprintln!(
+                "[browser-debug] driver event (epoch={view_epoch:?}): {:?}",
+                std::mem::discriminant(&event)
+            );
         }
-        let window_hint = {
-            let inner = self.lock();
-            if inner.down || inner.exiting {
+        let mut inner = self.lock();
+        let allow_history = !inner.vault_locked && inner.history_clears.permits(arrival);
+        let event = match event {
+            DriverEvent::NativeDownload { binding, event } => {
+                self.handle_bound_download_event(&mut inner, binding.as_ref(), *event);
+                drop(inner);
+                self.flush();
                 return;
             }
-            None::<String>
+            event => event,
         };
-        let _ = window_hint;
-        let mut inner = self.lock();
         if inner.down || inner.exiting {
+            self.abort_unaccepted_engine_download(&mut inner, &event);
             return;
+        }
+        // DocumentRejected still performs token-conditioned cleanup for a
+        // stale epoch; other callbacks from a retired generation are dropped.
+        let document_rejected = matches!(&event, DriverEvent::DocumentRejected { .. });
+        if !document_rejected {
+            let stale = match (&event, view_epoch) {
+                (_, Some(epoch)) => !event.tab_id().is_some_and(|tab_id| {
+                    inner
+                        .session
+                        .tab(tab_id)
+                        .is_some_and(|tab| tab.view_epoch == epoch)
+                }),
+                (
+                    DriverEvent::DownloadRequested {
+                        tab_id,
+                        transport: DownloadTransport::EngineManaged,
+                        engine_transfer_id: Some(_),
+                        ..
+                    },
+                    None,
+                ) => inner.session.tab(tab_id).is_none(),
+                _ => false,
+            };
+            if stale {
+                self.abort_unaccepted_engine_download(&mut inner, &event);
+                return;
+            }
         }
         if matches!(
             &event,
             DriverEvent::DownloadRequested { .. } | DriverEvent::DownloadRejected { .. }
         ) {
+            // Production native intake must bring immutable binding evidence.
+            #[cfg(test)]
             self.handle_download_event(&mut inner, event);
+            #[cfg(not(test))]
+            self.abort_unaccepted_engine_download(&mut inner, &event);
             drop(inner);
             self.flush();
             return;
@@ -108,6 +156,7 @@ impl BrowserService {
                     return;
                 };
                 let canonical = parsed.to_string();
+                let explicit_unknown = method.as_deref() == Some("UNKNOWN");
                 let method_known = method.as_deref().is_some_and(|value| value != "UNKNOWN");
                 let method = normalize_method(method);
                 let Some((group_index, tab_index)) = inner.session.locate_tab(&tab_id) else {
@@ -129,9 +178,12 @@ impl BrowserService {
                             return;
                         }
                         tab.pending_url = Some(canonical.clone());
-                        if method_known {
-                            tab.nav_method = method;
-                            tab.nav_method_known = true;
+                        // Redirects never upgrade an unknown method or turn a
+                        // known POST into a replayable GET. An explicit
+                        // conflict/unknown evidence clears a prior known value.
+                        if explicit_unknown {
+                            tab.nav_method = None;
+                            tab.nav_method_known = false;
                         }
                         tab.phase = TabPhase::Loading;
                     } else if same_pending {
@@ -144,7 +196,10 @@ impl BrowserService {
                         ) {
                             return;
                         }
-                        if method_known {
+                        if explicit_unknown {
+                            tab.nav_method = None;
+                            tab.nav_method_known = false;
+                        } else if method_known {
                             tab.nav_method = method;
                             tab.nav_method_known = true;
                         }
@@ -170,15 +225,23 @@ impl BrowserService {
                 }
                 let window = inner.session.groups[group_index].window_label.clone();
                 inner.session.bump();
-                let revision = inner.session.revision;
-                let nav_id = inner.session.tab(&tab_id).map(|tab| tab.nav_id);
-                let _ = revision;
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
-                let _ = nav_id;
             }
-            DriverEvent::LoadCommitted { tab_id, url } => {
+            event @ (DriverEvent::LoadCommitted { .. }
+            | DriverEvent::LoadCommittedWithMethod { .. }) => {
+                let (tab_id, url, observed_method) = match event {
+                    DriverEvent::LoadCommitted { tab_id, url } => (tab_id, url, None),
+                    DriverEvent::LoadCommittedWithMethod {
+                        tab_id,
+                        url,
+                        method,
+                    } => (tab_id, url, Some(method)),
+                    _ => unreachable!(),
+                };
                 let Ok(parsed) = validate_web_url(&url) else {
+                    // Only a native token-bearing rejection can destroy a view;
+                    // URL events are independently revalidated, never trusted.
                     return;
                 };
                 let canonical = parsed.to_string();
@@ -189,6 +252,10 @@ impl BrowserService {
                     let tab = &mut inner.session.groups[group_index].tabs[tab_index];
                     if tab.kind != TabKind::Web || tab.phase != TabPhase::Loading {
                         return;
+                    }
+                    if let Some(observed) = observed_method {
+                        tab.nav_method_known = observed.is_some();
+                        tab.nav_method = observed;
                     }
                     tab.committed_url = Some(canonical.clone());
                     tab.committed_method = tab.nav_method.clone();
@@ -204,6 +271,8 @@ impl BrowserService {
             }
             DriverEvent::LoadFinished { tab_id, url } => {
                 let Ok(parsed) = validate_web_url(&url) else {
+                    // Only a native token-bearing rejection can destroy a view;
+                    // URL events are independently revalidated, never trusted.
                     return;
                 };
                 let canonical = parsed.to_string();
@@ -233,12 +302,23 @@ impl BrowserService {
                     tab.phase = TabPhase::Ready;
                     tab.error = None;
                     tab.nav_committed = true;
+                    if self.paths.remote_browser()
+                        && let Some(app) = self.app_handle()
+                    {
+                        use tauri::Manager;
+                        app.state::<crate::AppState>()
+                            .legacy
+                            .mobile
+                            .desktop
+                            .mark_browser_loaded();
+                    }
                     let fallback = super::model::title_fallback(Some(&canonical));
                     if tab.title.trim().is_empty() && !fallback.is_empty() {
                         tab.title = fallback;
                     }
                     let title = tab.effective_title(Some(&canonical));
-                    let should_record = !tab.nav_history_recorded
+                    let should_record = allow_history
+                        && !tab.nav_history_recorded
                         && tab.is_navigation_get()
                         && tab.last_history_url.as_deref() != Some(canonical.as_str());
                     if should_record {
@@ -251,17 +331,21 @@ impl BrowserService {
                         should_record,
                     )
                 };
-                if should_record && !inner.vault_locked {
-                    if let Some(history_id) =
-                        self.record_visit(&mut inner, &window, &canonical, &title)
-                    {
+                if should_record {
+                    if let Some(history_id) = self.record_visit(
+                        &mut inner,
+                        &window,
+                        &canonical,
+                        &title,
+                        arrival.received_at,
+                    ) {
                         if let Some(tab) = inner.session.tab_mut(&tab_id) {
                             tab.last_history_id = Some(history_id);
                         }
                     }
                 }
                 inner.session.bump();
-                sync_visible_tab(&inner, &window, &group_id, Some(&tab_id));
+                sync_document_event_tab(self, &inner, &window, &group_id, &tab_id);
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
             }
@@ -299,6 +383,7 @@ impl BrowserService {
                             tab.error = Some(error);
                             tab.pending_url = None;
                             tab.view_ready = false;
+                            tab.retire_view_epoch();
                         }
                         _ => {
                             tab.phase = TabPhase::Failed;
@@ -311,9 +396,19 @@ impl BrowserService {
                     }
                 }
                 inner.session.bump();
-                sync_visible_tab(&inner, &window, &group_id, Some(&tab_id));
+                sync_document_event_tab(self, &inner, &window, &group_id, &tab_id);
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
+            }
+            DriverEvent::DocumentRejected { tab_id, token } => {
+                let mutate_state = match view_epoch {
+                    None => true,
+                    Some(epoch) => inner
+                        .session
+                        .tab(&tab_id)
+                        .is_some_and(|tab| tab.view_epoch == epoch),
+                };
+                self.reject_document(&mut inner, &tab_id, token, mutate_state);
             }
             DriverEvent::TitleChanged { tab_id, title } => {
                 let Some((group_index, tab_index)) = inner.session.locate_tab(&tab_id) else {
@@ -323,6 +418,9 @@ impl BrowserService {
                 let cleaned = sanitize_title(&title);
                 let ready_history_id = {
                     let tab = &mut inner.session.groups[group_index].tabs[tab_index];
+                    if matches!(tab.phase, TabPhase::Failed | TabPhase::Crashed) {
+                        return;
+                    }
                     tab.title = cleaned.clone();
                     if tab.phase == TabPhase::Ready {
                         tab.last_history_id.clone()
@@ -330,7 +428,7 @@ impl BrowserService {
                         None
                     }
                 };
-                if !cleaned.is_empty() {
+                if allow_history && !cleaned.is_empty() {
                     if let Some(history_id) = ready_history_id {
                         if let Some(history) = inner.history.as_mut() {
                             let _ = history.update_title(&history_id, &cleaned);
@@ -391,18 +489,23 @@ impl BrowserService {
                             tab.title = fallback;
                         }
                         let title = tab.effective_title(Some(&canonical));
-                        let record =
-                            !same && tab.last_history_url.as_deref() != Some(canonical.as_str());
+                        let record = allow_history
+                            && !same
+                            && tab.last_history_url.as_deref() != Some(canonical.as_str());
                         if record {
                             tab.last_history_url = Some(canonical.clone());
                         }
                         (record, title)
                     }
                 };
-                if record && !inner.vault_locked {
-                    if let Some(history_id) =
-                        self.record_visit(&mut inner, &window, &canonical, &title)
-                    {
+                if record {
+                    if let Some(history_id) = self.record_visit(
+                        &mut inner,
+                        &window,
+                        &canonical,
+                        &title,
+                        arrival.received_at,
+                    ) {
                         if let Some(tab) = inner.session.tab_mut(&tab_id) {
                             tab.last_history_id = Some(history_id);
                         }
@@ -423,6 +526,14 @@ impl BrowserService {
                 let window = inner.session.groups[group_index].window_label.clone();
                 {
                     let tab = &mut inner.session.groups[group_index].tabs[tab_index];
+                    if !tab.view_ready
+                        && tab.phase == TabPhase::Failed
+                        && tab.error.as_ref().is_some_and(|error| {
+                            error.detail_id.as_deref() == Some("navigation-blocked")
+                        })
+                    {
+                        return;
+                    }
                     tab.can_go_back = can_go_back;
                     tab.can_go_forward = can_go_forward;
                 }
@@ -453,6 +564,11 @@ impl BrowserService {
                         None,
                         None,
                     );
+                    drop(inner);
+                    self.flush();
+                    return;
+                }
+                if self.reject_local_new_window(&mut inner, &tab_id, &owner, &url) {
                     drop(inner);
                     self.flush();
                     return;
@@ -536,12 +652,25 @@ impl BrowserService {
                     None,
                 );
             }
+            DriverEvent::SitePermission {
+                tab_id,
+                window,
+                request,
+                origin,
+                kind,
+            } => {
+                self.site_requested(
+                    &mut inner, &request, &window, &tab_id, &origin, &kind, view_epoch,
+                );
+            }
             DriverEvent::PermissionDenied { tab_id, kind } => {
                 let owner = inner
                     .session
                     .tab_window(&tab_id)
                     .unwrap_or_else(|| MAIN_WINDOW.to_string());
-                let (code, detail) = if kind == "file-chooser" {
+                let (code, detail) = if kind == "local-address-scope" {
+                    ("local-address-scope", kind.clone())
+                } else if kind == "file-chooser" {
                     ("file-picker-denied", "file-chooser".to_string())
                 } else {
                     (
@@ -644,9 +773,10 @@ impl BrowserService {
                     );
                     tab.pending_url = None;
                     tab.view_ready = false;
+                    tab.retire_view_epoch();
                 }
                 inner.session.bump();
-                sync_visible_tab(&inner, &window, &group_id, Some(&tab_id));
+                sync_document_event_tab(self, &inner, &window, &group_id, &tab_id);
                 self.push_tab_event(&mut inner, &tab_id, &window);
                 self.persist_checkpoint(&mut inner, &window);
             }
@@ -654,43 +784,5 @@ impl BrowserService {
         }
         drop(inner);
         self.flush();
-    }
-
-    fn record_visit(
-        &self,
-        inner: &mut Inner,
-        window: &str,
-        url: &str,
-        title: &str,
-    ) -> Option<String> {
-        let history = inner.history.as_mut()?;
-        let generation = history.history_generation().ok()?;
-        let recorded = match history.add_visit(url, title, now_ms(), generation) {
-            Ok(entry) => entry.map(|entry| entry.id),
-            Err(error) => {
-                let key_problem = matches!(
-                    error.detail_id.as_deref(),
-                    Some("key-unavailable") | Some("key-permissions")
-                );
-                if key_problem && !inner.key_notice_emitted {
-                    inner.key_notice_emitted = true;
-                    let detail = error
-                        .detail_id
-                        .clone()
-                        .unwrap_or_else(|| "key-unavailable".into());
-                    self.push_notice(
-                        inner,
-                        window,
-                        None,
-                        "STORAGE_FAILED",
-                        Some(&detail),
-                        Some("retry"),
-                        None,
-                    );
-                }
-                None
-            }
-        };
-        recorded
     }
 }

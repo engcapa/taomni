@@ -1,3 +1,4 @@
+import { downloadDeltaOwner, windowDownloads } from "./browserStubDownloadOwners";
 /**
  * Shared state, QA observation and event helpers for the browser-mode stub.
  *
@@ -30,6 +31,14 @@ import {
   type BrowserFindDelta,
   type BrowserOpenRequestEvent,
 } from "../../lib/ipc/browser";
+import type {
+  AccessDecision,
+  AccessSubject,
+  BrowserBinding,
+  IdentityActivateResult,
+  IdentityApplyResult,
+  IdentitySummary,
+} from "../../lib/ipc/browserIdentity";
 import { emitTo } from "../tauri-event";
 import { DEFAULT_STUB_ORIGIN, readBrowserQaScenario, scenarioOrigin, type BrowserQaScenario } from "../../lib/browser/stubPage";
 import { displayHost } from "../../lib/browser/url";
@@ -46,6 +55,9 @@ export interface StubLease {
 }
 
 export interface StubOfferMeta {
+  riskPath?: string;
+  lowSpace?: boolean;
+  routeRevision?: number;
   existing: boolean;
   sha256?: string;
   fail?: "proxy" | "needsSource" | "restart";
@@ -65,8 +77,39 @@ export interface StubGrant {
   expiresAt: number;
 }
 
+export interface StubPendingDecision {
+  /** Core-issued authorization is not transferable to a replacement lease. */
+  binding: BrowserBinding;
+  requestId: string;
+  window: string;
+  subject: AccessSubject;
+  capability: string;
+  identityIds: string[];
+  expiresAt: number;
+}
+
+const scopeFields = [
+  "showCompleted", "addressDrafts", "groups", "tabHistory", "closedStack", "pendingRestore", "downloads", "offers", "decisions",
+  "offerMeta", "downloadOwners", "bookmarks", "history", "preferences", "grants",
+  "pendingOpenRequests", "placeholderTabs", "routeRevision", "routeQuotes", "popupSites", "popupDenied","sitePermissionRevision","siteDecisionTimes","restoreTimestamp", "popupRequests",
+] as const;
+type StubScope = Pick<BrowserStubState, (typeof scopeFields)[number]>;
+
 export interface BrowserStubState {
+  startupMode?:import("../../lib/ipc/browserIdentity").BrowserStartupMode;
+  showCompleted?:boolean;
+  addressDrafts?:Record<string,boolean>;
+  impactTickets?:import("./browserStubIdentityImpact").StubImpactTicket[];
+  routeRules?:import("../../lib/ipc/browserIdentity").RouteRule[];
+  pendingRouteChoices?:{token:string;host:string;url:string;source:string;requestId:string;until:number}[];
+  routingResults?:Record<string,{url:string;source:string;result:import("../../lib/ipc/browser").BrowserOpenResult}>;
+  currentIdentity?: string;
+  windowIdentities?: Record<string, string>;
+  storedIdentities?: Record<string, StubScope>;
+  routeRevision?: number;
+  routeQuotes?: Record<string,{revision:number;op:"resume"|"retry";until:number}>;
   popupSites?: string[];
+  popupDenied?:string[]; sitePermissionRevision?:number;siteDecisionTimes?:Record<string,number>;restoreTimestamp?:number;
   popupRequests?: Record<string, { source: string; navId: number; origin: string }>;
   revision: number;
   epochCounter: number;
@@ -76,12 +119,13 @@ export interface BrowserStubState {
   activeWindow: string;
   leases: Record<string, StubLease>;
   tabHistory: Record<string, StubHistoryStack>;
-  closedStack: { url: string; title: string }[];
+  closedStack: { url: string; title: string;closedAt?:number }[];
   pendingRestore: BrowserPendingRestore | null;
   downloads: BrowserDownloadTask[];
   offers: BrowserDownloadOffer[];
   decisions: BrowserDownloadDecision[];
   offerMeta: Record<string, StubOfferMeta>;
+  downloadOwners?: Record<string, string>;
   bookmarks: BrowserBookmark[];
   history: BrowserHistoryEntry[];
   preferences: BrowserPreferences;
@@ -90,6 +134,15 @@ export interface BrowserStubState {
   placeholderTabs?: string[];
   exitBatch?: import("./browserStubExit").StubExitBatch;
   pendingExitFinalize?: import("./browserStubExit").StubExitFinalize;
+  generation?: string;
+  identities?: IdentitySummary[];
+  identityRevision?: number;
+  defaultIdentityId?: string;
+  identityBindings?: Record<string, BrowserBinding>;
+  identityRequests?: Record<string, IdentityApplyResult>;
+  identityActivations?: Record<string, IdentityActivateResult>;
+  pendingDecisions?: StubPendingDecision[];
+  resolvedDecisions?: Record<string, AccessDecision>;
 }
 
 export interface BrowserQaObservation {
@@ -156,6 +209,16 @@ export function emptyCaps(): BrowserCaps {
     downloadKinds: ["managed-get"],
     engine: "browser-stub",
     limitations: [{ capability: "native-webview", code: "UNSUPPORTED", detailId: "browser-stub-simulation" }],
+    capabilities: [
+      { capability: "engine", state: "available", effectiveValue: "browser-stub", requiresRebuild: false },
+      { capability: "isolated", state: "unavailable", detailId: "browser-stub-simulation", effectiveValue: false, requiresRebuild: true },
+      { capability: "routes", state: "available", effectiveValue: ["app", "custom", "none"], requiresRebuild: true },
+      { capability: "persistentSites", state: "unavailable", detailId: "browser-stub-simulation", effectiveValue: false, requiresRebuild: false },
+      { capability: "liveMove", state: "available", effectiveValue: true, requiresRebuild: false },
+      { capability: "find", state: "available", effectiveValue: true, requiresRebuild: false },
+      { capability: "downloads", state: "available", effectiveValue: ["managed-get"], requiresRebuild: false },
+      { capability: "native-webview", state: "unavailable", detailId: "browser-stub-simulation", requiresRebuild: false },
+    ],
   };
 }
 
@@ -200,7 +263,7 @@ function restoreFromScenario(scenario: BrowserQaScenario): BrowserPendingRestore
 }
 
 export function freshState(scenario: BrowserQaScenario = readBrowserQaScenario()): BrowserStubState {
-  return {
+  const state: BrowserStubState = {
     revision: 0,
     epochCounter: 0,
     navSeq: 0,
@@ -220,7 +283,65 @@ export function freshState(scenario: BrowserQaScenario = readBrowserQaScenario()
     preferences: scenarioPreferences(scenario),
     grants: {},
     pendingOpenRequests: {},
+    generation: "stub-generation",
   };
+  ensureStubIdentityState(state);
+  return state;
+}
+
+/**
+ * Create the blank default identity for stub state saved before identity
+ * support existed. Existing groups/history/preferences stay untouched.
+ */
+export function ensureStubIdentityState(state: BrowserStubState): void {
+  if (!Array.isArray(state.identities) || state.identities.length === 0) {
+    const id = "idn-default";
+    state.identities = [{
+      id,
+      name: "Default",
+      state: "active",
+      isDefault: true,
+      revision: 1,
+    }];
+    state.defaultIdentityId = id;
+    state.identityRevision = Math.max(1, state.identityRevision ?? 1);
+  }
+  if (!state.defaultIdentityId || !state.identities.some((item) => item.id === state.defaultIdentityId)) {
+    state.defaultIdentityId = state.identities.find((item) => item.isDefault)?.id ?? state.identities[0].id;
+  }
+  if (typeof state.identityRevision !== "number" || state.identityRevision < 1) {
+    state.identityRevision = 1;
+  }
+  state.identityBindings ??= {};
+  state.identityRequests ??= {};
+  state.identityActivations ??= {};
+  state.pendingDecisions ??= [];
+  state.resolvedDecisions ??= {};
+  state.generation ??= "stub-generation";
+}
+
+/** Preview each native service with its own data projection; metadata and
+ * host-issued IDs stay at the application scope. No real cookies or grants
+ * are handed to another identity. */
+export function keepStubScope(input:BrowserStubState):StubScope{return Object.fromEntries(scopeFields.map(k=>[k,input[k]])) as StubScope}
+export function selectStubScope(state: BrowserStubState, id: string): void {
+  const old = state.currentIdentity ?? state.defaultIdentityId!;
+  if (old !== id) {
+    const storage = state.storedIdentities ??= {};
+    storage[old] = keepStubScope(state);
+    const next = storage[id] ?? keepStubScope(freshState({}));
+    Object.assign(state, Object.fromEntries(scopeFields.map(k => [k, next[k]])));
+    delete storage[id];
+  }
+  state.currentIdentity = id;
+}
+function forPreviewWindow(state: BrowserStubState): BrowserStubState {
+  const label = currentWindowLabel();
+  const chosen = state.windowIdentities?.[label] ?? state.identityBindings?.[label]?.context.identityId
+    ?? (label === "main" ? state.defaultIdentityId : state.currentIdentity) ?? state.defaultIdentityId!;
+  selectStubScope(state, chosen);
+  (state.windowIdentities ??= {})[label] = chosen;
+  return state;
 }
 
 export function loadState(): BrowserStubState {
@@ -228,12 +349,15 @@ export function loadState(): BrowserStubState {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STUB_STATE_KEY) : null;
     if (raw) {
       const parsed = JSON.parse(raw) as BrowserStubState;
-      if (parsed && typeof parsed.revision === "number" && parsed.groups) return parsed;
+      if (parsed && typeof parsed.revision === "number" && parsed.groups) {
+        ensureStubIdentityState(parsed);
+        return forPreviewWindow(parsed);
+      }
     }
   } catch {
     /* ignore corrupt preview state */
   }
-  if (memoryState) return memoryState;
+  if (memoryState) return forPreviewWindow(memoryState);
   memoryState = freshState();
   saveState(memoryState);
   return memoryState;
@@ -288,7 +412,9 @@ export function groupOf(state: BrowserStubState, label: string): BrowserGroup | 
 export function ensureGroup(state: BrowserStubState, label: string): BrowserGroup {
   const existing = state.groups[label];
   if (existing) return existing;
-  const id = label === "main" ? "group-main" : `group-${label.slice(BROWSER_WINDOW_PREFIX.length) || label}`;
+  const id = state.currentIdentity && state.currentIdentity !== state.defaultIdentityId
+    ? nextId(state, "group")
+    : label === "main" ? "group-main" : `group-${label.slice(BROWSER_WINDOW_PREFIX.length) || label}`;
   const group: BrowserGroup = { id, windowLabel: label, activeTabId: null, tabs: [] };
   state.groups[label] = group;
   return group;
@@ -388,9 +514,7 @@ export function snapshotFor(state: BrowserStubState, label: string): BrowserSnap
     revision: state.revision,
     group: copy,
     pendingRestore: label === "main" ? state.pendingRestore : null,
-    downloads: state.downloads.map((task) => ({ ...task })),
-    offers: state.offers.map((offer) => ({ ...offer })),
-    decisions: state.decisions.map((decision) => ({ ...decision })),
+    ...windowDownloads(state, label),
   };
 }
 
@@ -421,10 +545,10 @@ export function emitTab(state: BrowserStubState, label: string, tab: BrowserTab)
 }
 
 export function emitDownloadDelta(state: BrowserStubState, delta: BrowserDownloadDelta): void {
-  for (const label of Object.keys(state.leases)) {
-    const change = baseChange(state, label, { kind: "download", delta });
-    if (change) void emitTo(label, BROWSER_CHANGE_EVENT, change);
-  }
+  const label = downloadDeltaOwner(state, delta);
+  if (!label) return;
+  const change = baseChange(state, label, { kind: "download", delta });
+  if (change) void emitTo(label, BROWSER_CHANGE_EVENT, change);
 }
 
 export function emitFindDelta(state: BrowserStubState, label: string, delta: BrowserFindDelta): void {

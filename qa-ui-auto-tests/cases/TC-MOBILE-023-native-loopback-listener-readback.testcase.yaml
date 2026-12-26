@@ -1,0 +1,75 @@
+id: TC-MOBILE-023
+title: Native settings confirm the actual loopback listener after Start, Refresh and Stop
+description: >-
+  V-12 local listener prerequisite only. From the normal desktop settings UI, start on an
+  explicitly chosen ephemeral loopback port, read back the actual active listener, stop it,
+  then refresh again. No LAN, device pairing, screen capture, desktop input or remote
+  operation is requested, and this case is not a substitute for any of those behaviors.
+covers: [F-MOBILE-1]
+tags: [p1, mobile, browser, settings, native-boundary, regression]
+modes: [native]
+fixtures: [reset_db]
+ui_standard: [UI-FRM-04, UI-FBK-04]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: mobile}
+- wait_for: '[data-testid="mobile-settings-status"][data-state="disabled"][aria-busy="false"]'
+- assert_count: {selector: '[data-testid="mobile-settings-lan"]:checked', equal: 0}
+- fill: {selector: '[data-testid="mobile-settings-port"]', value: '0'}
+- assert_attribute: {selector: '[data-testid="mobile-settings-port"]', name: aria-invalid, equals: 'false'}
+- wait_for: '[data-testid="mobile-settings-toggle"]:enabled'
+- click: '[data-testid="mobile-settings-toggle"]'
+- wait_for: '[data-testid="mobile-settings-status"][data-state="running"][data-listener-change="start-confirmed"][aria-busy="false"]'
+- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: 'Running · http://127.0.0.1:'}
+- assert_count: {selector: '[data-testid="mobile-settings-code"]', equal: 0}
+- assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
+- click: '[data-testid="mobile-settings-refresh"]'
+- wait_for: '[data-testid="mobile-settings-status"][data-state="running"][aria-busy="false"]'
+- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: 'Running · http://127.0.0.1:'}
+- click: '[data-testid="mobile-settings-toggle"]'
+- wait_for: '[data-testid="mobile-settings-status"][data-state="disabled"][data-listener-change="stop-confirmed"][aria-busy="false"]'
+- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: 'Disabled · No listening port'}
+- assert_not_visible: '[data-testid="mobile-settings-pair"]'
+- assert_count: {selector: '[data-testid="mobile-settings-code"]', equal: 0}
+- click: '[data-testid="mobile-settings-refresh"]'
+- wait_for: '[data-testid="mobile-settings-status"][data-state="disabled"][aria-busy="false"]'
+- assert_count: {selector: '[data-testid="mobile-settings-open-sessions"]:checked', equal: 0}
+- assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R-ACTUAL-LOOPBACK
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    requirement: An enabled Start button or an accepted click is not confirmation of a listening endpoint.
+    actions: [2, 3, 6, 9]
+    checkpoints:
+    - {step: 4, expectation: Wait for actual confirmed disabled state and an idle original Settings control.}
+    - {step: 5, expectation: LAN exposure is not selected.}
+    - {step: 7, expectation: Explicit zero requests an OS-selected port rather than an invalid empty value.}
+    - {step: 10, expectation: The readback confirms both the Start action and current running state.}
+    - {step: 11, expectation: The original service reports a loopback HTTP address.}
+    - {step: 12, expectation: Starting never generates a pairing code.}
+    - {step: 13, expectation: Screen capture remains unselected.}
+    results: [4, 5, 7, 10, 11, 12, 13]
+  - id: R-ACTUAL-STOP
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    requirement: A separate read confirms Start and Stop without exposing stale pairing or granting other permissions.
+    actions: [14, 17, 22]
+    checkpoints:
+    - {step: 16, expectation: A separate status read still returns the loopback listener.}
+    - {step: 18, expectation: Stop has a matching inactive readback rather than just a submitted command.}
+    - {step: 19, expectation: The stopped label no longer advertises an address.}
+    - {step: 20, expectation: No pairing generation control is available for the stopped listener.}
+    - {step: 21, expectation: No device material remains displayed.}
+    - {step: 23, expectation: Independent status refresh confirms the stopped listener.}
+    - {step: 24, expectation: Existing saved-session permissions remain off.}
+    - {step: 25, expectation: Existing desktop capture permissions remain off.}
+    - {step: 26, expectation: No runtime errors occurred on the original settings route.}
+    results: [16, 18, 19, 20, 21, 23, 24, 25, 26]
+  visual:
+  - {check: "Check that long translated status and error text remains readable in a narrow settings panel.", method: manual, reason: "A text assertion does not validate line wrapping."}
+  native:
+  - {check: "The real IPC status matches explicit Start and Stop on the same isolated desktop without pairing.", method: automated, reason: "Uses native Settings, a real loopback ephemeral listener and separate status reads. Browser previews cannot grant this coverage."}

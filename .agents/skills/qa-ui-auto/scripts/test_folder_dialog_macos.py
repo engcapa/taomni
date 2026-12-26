@@ -31,9 +31,11 @@ const field = {role:()=> 'AXTextField',exists:()=>goTo};
 Object.defineProperty(field,'value',{get:()=>()=>location,set:(value)=>{location=value;actions.push(value);}});
 const locationSheet = {textFields:()=>now >= (config.slowGoTo ? 800 : 0) ? [field] : []};
 const normalPanel = {buttons:()=>{
-    if (config.refresh && navigated && opened) throw Error('directory is refreshing');
+    if(config.refresh && navigated && opened) throw Error('directory is refreshing');
+    if(config.renameBeforeConfirm && savedName==='export.html')savedName='changed.html';
     return [button(actionName),button('Cancel')];
   },
+  uiElements:()=>{if(config.slowDirectory)actions.push('traversed file directory');return [];},
   sheets:()=>goTo ? [locationSheet] : [], textFields:()=>config.kind === 'save' ? [nameField] : [], groups:()=>[]};
 const nativeLayout = (role, children) => ({role:()=>role, uiElements:children});
 const locationArea = nativeLayout("AXLayoutArea", ()=>[field]);
@@ -43,29 +45,28 @@ const inner = nativeLayout("AXLayoutArea", ()=>[nameField,button(actionName),but
   ...(goTo ? [remoteLocation] : [])]);
 const remote = nativeLayout("AXRemoteView", ()=>[inner]);
 const panel = config.remoteLayout ? nativeLayout("AXSheet", ()=>[remote]) : normalPanel;
-const main = {sheets:()=>!opened ? [] : config.standalone ? (goTo ? [locationSheet] : []) : [panel],
+const main = {sheets:()=>!opened ? [] : config.standalone ? (goTo ? [locationSheet] : []) : config.duplicatePanels ? [panel,panel] : [panel],
   subrole:()=>config.standalone ? 'AXDialog' : 'AXStandardWindow',
   name:()=>config.standalone ? env.QA_PICKER_TITLE : 'Taomni',
   uiElements:()=>{throw new Error('must never traverse the main WebView')},
   buttons: config.standalone ? panel.buttons : {whose:()=>{throw new Error('Home is not NSOpenPanel')}},
   textFields:()=>[],comboBoxes:()=>[]};
 const owner = {windows:()=>config.standalone && !opened ? [] : [main],unixId:()=>123};
-// System Events collections are PID-scoped, lazy, indexed specifiers.
-for (const node of [owner, main, normalPanel, remoteLocation, inner, remote, panel,
-                    locationSheet, locationArea, webView]) {
-  for (const key of ['windows','sheets','groups','buttons','textFields','comboBoxes','uiElements']) {
-    const read = node[key];
-    if (typeof read !== 'function') continue;
-    Object.defineProperty(node,key,{get:read,configurable:true});
-  }
+// Model the indexed, PID-scoped JXA collections used by the pinned production
+// helper. They are not callable lookups, and no frontmost/name fallback exists.
+const collections = new Set(["windows","uiElements","groups","sheets","buttons","textFields","comboBoxes"]);
+function scoped(node) {
+  return new Proxy(node, {get(target, key) {
+    const value = Reflect.get(target, key);
+    if (!collections.has(key) || typeof value !== "function") return value;
+    return Object.freeze(value().map(scoped));
+  }});
 }
-Object.defineProperty(owner, 'frontmost', {
-  set:()=>{},get:()=>()=>!(config.loseFocus && navigated),
-});
+let frontmost = false;
+Object.defineProperty(owner, "frontmost", {get:()=>()=>frontmost && !(config.loseFocus && navigated), set:(v)=>{frontmost=v === true;}});
 const events = {processes:{whose:(query)=>{
-  if(query.unixId !== undefined && query.unixId !== 123) throw new Error('unowned PID');
-  if(query.frontmost) return ()=>[owner];
-  return [owner];
+  if(Object.keys(query).length !== 1 || query.unixId !== 123) throw new Error("Unowned process lookup");
+  return [scoped(owner)];
 }},
   keystroke:(key)=>{actions.push(key);if(key==='g')goTo=true;},
   keyCode:(key)=>{actions.push(key);if(key===36){navigated=location===env.QA_PICKER_PATH;goTo=false;}}};
@@ -144,6 +145,19 @@ class MacFolderDialogContracts(unittest.TestCase):
         observed = self.run_helper(action="cancel", kind="save", cancelAfterPath=True)
         self.assertNotIn("error", observed)
         self.assertEqual(observed["actions"], ["g", "/qa/fixture/project with spaces", 36, "name:export.html", "Cancel"])
+
+    def test_direct_save_controls_do_not_traverse_directory_content(self):
+        observed = self.run_helper(action="choose", kind="save", slowDirectory=True)
+        self.assertNotIn("error", observed)
+        self.assertEqual(observed["actions"], ["g", "/qa/fixture/project with spaces", 36, "name:export.html", "Save"])
+
+    def test_ambiguous_panels_and_changed_save_name_fail_closed(self):
+        duplicate = self.run_helper(action="choose", kind="save", duplicatePanels=True)
+        self.assertIn("No unique file chooser", duplicate["error"])
+        self.assertEqual(duplicate["actions"], [])
+        changed = self.run_helper(action="choose", kind="save", renameBeforeConfirm=True)
+        self.assertIn("filename changed", changed["error"])
+        self.assertEqual(changed["actions"], ["g", "/qa/fixture/project with spaces", 36, "name:export.html"])
 
     def test_ambiguous_executable_owner_prevents_all_os_input(self):
         observed = self.run_helper(action="choose", duplicate=True)

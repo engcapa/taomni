@@ -3,6 +3,7 @@ mod document;
 mod grant;
 mod loopback;
 mod network;
+mod projects;
 mod protocol;
 mod session;
 
@@ -120,6 +121,18 @@ impl Fixture {
                 proxy_mode,
                 proxy,
             )
+            .unwrap()
+    }
+
+    /// Exercise the same one-document grant and token rotation as desktop consent;
+    /// tests have no general allow-private policy flag or special network client.
+    fn grant_local(&self, s: &LocalOpened, target: &str) -> LocalOpened {
+        let origin = url::Url::parse(target)
+            .unwrap()
+            .origin()
+            .ascii_serialization();
+        self.service
+            .set_development_origin(OWNER, &s.tab_id, &s.preview.token, Some(&origin))
             .unwrap()
     }
 

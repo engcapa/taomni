@@ -778,3 +778,5 @@ fn load_failure_keeps_retry_target_and_explicit_retry_loads() {
     assert_eq!(tab.phase, TabPhase::Ready);
     assert_eq!(tab.title, "Retry");
 }
+
+mod queued_presentation;

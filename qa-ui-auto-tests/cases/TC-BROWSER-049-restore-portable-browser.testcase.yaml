@@ -1,0 +1,74 @@
+id: TC-BROWSER-049
+title: Restore portable ordinary identities without borrowing a previous website session
+description: Select a fixture archive through Settings, make the real restore confirmation and reattach after the application's own relaunch.
+covers: [F-BACKUP-1, F-BROWSER-1]
+tags: [p1, browser, backup, native]
+modes: [native]
+fixtures: [reset_db, backup_cloud]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-security"]'
+- assert_text_equals: {selector: '[data-testid="vault-state-badge"]', equals: empty}
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-browser-049
+- assert_text_equals: {selector: '[data-testid="vault-state-badge"]', equals: unlocked}
+- click: '[data-testid="settings-group-toggle-backup"]'
+- click: '[data-testid="backup-history-row"][data-file-name="portable-browser.taobak"] [data-testid="backup-history-restore"]'
+- assert_text: {selector: '[data-testid="backup-restore-files"]', contains: browser/portable-v1.json}
+- fill: {selector: '[data-testid="backup-restore-name"]', value: portable-browser.taobak}
+- fill: {selector: '[data-testid="backup-restore-vault-password"]', value: qa-browser-049-wrong}
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text_equals: {selector: '[data-testid="backup-restore-error"]', equals: Incorrect vault master password. Verification failed.}
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- fill: {selector: '[data-testid="backup-restore-vault-password"]', value: qa-browser-049}
+- native_confirm_restore_relaunch: null
+- wait_for: '[data-testid="vault-unlock-dialog"]'
+- assert_disabled: '[data-testid="vault-unlock-confirm"]'
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: qa-browser-049}
+- click: '[data-testid="vault-unlock-confirm"]'
+- assert_not_visible: '[data-testid="vault-unlock-dialog"]'
+- click: '[data-testid="side-tab-browser"]'
+- assert_text: {selector: '[data-testid="browser-identity"]', contains: QA Restored Identity}
+- click: '[data-testid="browser-identity"]'
+- assert_visible: '[data-testid="browser-identity-current"][data-identity-name="QA Restored Identity"]'
+- assert_attribute: {selector: '[data-testid="browser-identity-current"][data-identity-name="QA Restored Identity"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-identity-dialog"] [data-identity-select][data-identity-name="QA Restored Identity"]', equal: 1}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The relaunch selects the restored ordinary identity and does not present prior file grants or website sessions as portable data.
+    actions: [2, 4, 5, 7, 9, 11, 12, 14, 15, 16, 19, 20, 23, 24, 26, 28]
+    checkpoints:
+    - {step: 3, expectation: An isolated ordinary browser workspace is initially available.}
+    - {step: 6, expectation: The fresh on-demand Vault has no master password yet.}
+    - {step: 8, expectation: The real Vault setup dialog is visible.}
+    - {step: 10, expectation: The settings badge confirms password initialization.}
+    - {step: 17, expectation: The restore dialog rejects an incorrect current master password.}
+    - {step: 18, expectation: A rejected authorization never stages the restore.}
+    - {step: 13, expectation: Inspection identifies the exact schema-scoped browser member.}
+    - {step: 22, expectation: An empty unlock input cannot confirm the protected relaunched session.}
+    - {step: 25, expectation: The real Vault unlock dialog closes only after submitting the existing fixture master password.}
+    - {step: 27, expectation: The imported default identity is selected on the relaunched app.}
+    - {step: 29, expectation: The imported ordinary identity exists in the directory.}
+    - {step: 32, expectation: No renderer errors occur.}
+    - {step: 30, expectation: The restored choice is the pressed current ordinary identity.}
+    - {step: 31, expectation: The named restored choice appears exactly once in this directory.}
+    results: [3, 6, 8, 10, 13, 17, 18, 22, 25, 27, 29, 30, 31, 32]
+  visual:
+  - check: Verify the full restored identity name is readable and distinguishable in both normal and narrow layouts.
+    method: manual
+    reason: Real text, focus and viewport behavior need platform evidence.
+  native:
+  - check: Using isolated profiles on each platform verify the new physical ID differs from archived-fixture-id, the bookmark is present, and prior cookies, grants, tasks and leases are absent; leave an independent user-owned output intact.
+    method: manual
+    reason: The renderer cannot inspect native website stores, filesystem identity or committed output ownership.
+  - check: "In a disposable native profile, stop after staging a valid restore and make the identity directory temporarily unavailable. The next startup must report pending browser privacy cleanup, retain the restore journal and expose no browser session. Repair that same directory and restart without staging a second archive. Confirm the old document cannot reopen, the cold identity loses its real site login, and the unregistered legacy storage and user-saved files remain unchanged."
+    method: manual
+    reason: "This requires an actual restart, recoverable storage fault and an independent login observation in the chosen engine. Rust units separately check the journal retry and cold marker; a marker is not a native clear receipt."

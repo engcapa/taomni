@@ -11,6 +11,7 @@ fn record() -> TaskRecord {
         tab_id: Some("tab-1".into()),
         display_host: Some("example.org".into()),
         url: "https://example.org/report.pdf?sig=secret".into(),
+        anonymous_probe: true,
         expected_final_url: Some("https://example.org/report.pdf?sig=secret".into()),
         origin_method: Some("GET".into()),
         engine_transfer_id: None,

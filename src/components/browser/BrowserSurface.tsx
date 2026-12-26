@@ -1,6 +1,9 @@
+import {confirmAppDialog} from "../../lib/appDialogs";
+import {openFailedSystem,reviewLinuxSandbox} from "../../lib/ipc/browserSecurity";
+import {externalRecovery,failedOrigin} from "./errorRecovery";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Loader2 } from "lucide-react";
-import { useT } from "../../lib/i18n";
+import { getLocale, useT } from "../../lib/i18n";
 import { isTauriRuntime } from "../../lib/runtime";
 import {
   reportBrowserLayout,
@@ -48,11 +51,14 @@ export function BrowserSurface({ narrow, panelOpen }: BrowserSurfaceProps) {
   const visibleRef = useRef(surfaceVisible);
   visibleRef.current = surfaceVisible;
 
-  const reportNow = useCallback(() => {
+  const measureOwned = useCallback(() => {
     const el = containerRef.current;
-    if (!el) return;
-    reportBrowserLayout(measure(el), visibleRef.current);
+    return el?.isConnected ? { rect: measure(el), surfaceVisible: visibleRef.current } : null;
   }, []);
+  const reportNow = useCallback(() => {
+    const frame = measureOwned();
+    if (frame) reportBrowserLayout(frame.rect, frame.surfaceVisible, measureOwned);
+  }, [measureOwned]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -163,12 +169,22 @@ export function BrowserSurface({ narrow, panelOpen }: BrowserSurfaceProps) {
         <>
           <div className="browser-native-slot" data-testid="browser-native-view-slot" aria-hidden="true" />
           <BrowserErrorView
+            key={errorTab.id+":"+errorTab.navId}
             tab={errorTab}
             retryAllowed={Boolean(errorTab.retry?.replayable)}
             onRetry={retry}
             onBack={() => void executeBrowserCommand("back", { source: "error-view" })}
             onHome={openHome}
-            onOpenSystem={errorTab.committedUrl ? () => void executeBrowserCommand("openInSystem", { source: "error-view", tabId: errorTab.id }) : undefined}
+            onSandbox={errorTab.error?.detailId==="sandbox-consent-required"&&useBrowserStore.getState().identityBinding?.windowLabel==="main"&&useBrowserStore.getState().identityBinding?.context.kind==="regular"?async()=>{
+              const {leaseId,epoch}=useBrowserStore.getState();if(!leaseId)throw Error();
+              return reviewLinuxSandbox({leaseId,epoch,tabId:errorTab.id,navId:errorTab.navId},getLocale());
+            }:undefined}
+            onOpenSystem={externalRecovery(errorTab)?async()=>{
+              const {leaseId,epoch}=useBrowserStore.getState();
+              if(!leaseId)throw Error();
+              const subject={leaseId,epoch,tabId:errorTab.id,navId:errorTab.navId};
+              if(await confirmAppDialog({title:t("browser.errorOpenSystem"),message:t("browserSettings.security.systemExplain",{origin:failedOrigin(errorTab)??""}),confirmLabel:t("browser.errorOpenSystem"),cancelLabel:t("browser.cancel"),danger:true}))await openFailedSystem(subject);
+            }:undefined}
           />
         </>
       )}

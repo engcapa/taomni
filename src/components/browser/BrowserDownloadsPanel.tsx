@@ -1,3 +1,4 @@
+import { useDownloadDisplay } from "./useDownloadDisplay";
 import { useMemo, useState } from "react";
 import { AlertCircle, Download, FolderOpen, Pause, Play, RefreshCw, Trash2, X } from "lucide-react";
 import { useT } from "../../lib/i18n";
@@ -30,7 +31,9 @@ export function BrowserDownloadsPanel() {
   const [confirm, setConfirm] = useState<{ kind: "cancel" | "cleanup"; task: BrowserDownloadTask } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const sorted = useMemo(() => [...tasks].sort((a, b) => b.updatedAt - a.updatedAt), [tasks]);
+  const display=useDownloadDisplay();
+  const toggle=<><label><input type="checkbox" data-testid="browser-download-show-completed" checked={display.show} disabled={!display.enabled} onChange={e=>void display.change(e.target.checked)}/>{t("browser.identityShowCompleted")}</label>{display.error&&<p role="status">{t("browser.identityDisplayUnavailable")}</p>}</>;
+  const sorted = useMemo(() => tasks.filter(task=>display.show||task.state!=="completed").sort((a,b)=>b.updatedAt-a.updatedAt), [tasks,display.show]);
 
   const act = async (key: string, run: () => Promise<unknown>) => {
     if (busy) return;
@@ -71,6 +74,7 @@ export function BrowserDownloadsPanel() {
   if (sorted.length === 0) {
     return (
       <div className="browser-panel-empty" data-testid="browser-downloads-empty">
+        {toggle}
         <Download size={26} aria-hidden="true" />
         <strong>{t("browser.downloadsEmpty")}</strong>
         <span>{t("browser.downloadsEmptyHint")}</span>
@@ -80,6 +84,7 @@ export function BrowserDownloadsPanel() {
 
   return (
     <>
+      {toggle}
       {sorted.map((task) => {
         const progress = taskProgress(task);
         const terminal = TERMINAL_STATES.has(task.state);
@@ -92,6 +97,7 @@ export function BrowserDownloadsPanel() {
             data-testid="browser-download-task"
             data-task-id={task.id}
             data-file-name={task.fileName}
+            data-transport={task.transport}
             data-state={task.state}
           >
             <div className="browser-download-head">
@@ -142,6 +148,9 @@ export function BrowserDownloadsPanel() {
             {task.totalBytes === null && !terminal && (
               <div className="browser-download-hint">{t("browser.downloadIndeterminate")}</div>
             )}
+            {task.transport === "engine-managed" && !terminal && task.state !== "needsSource" && (
+              <div className="browser-download-hint">{t("browser.downloadNativeResponseHint")}</div>
+            )}
             {task.restarted && <div className="browser-download-hint" data-testid="browser-download-restarted">{t("browser.downloadRestarted")}</div>}
             {task.routeChanged && <div className="browser-download-hint" data-testid="browser-download-route-changed">{t("browser.downloadRouteChanged")}</div>}
             {task.state === "restartRequired" && (
@@ -153,7 +162,8 @@ export function BrowserDownloadsPanel() {
             {task.error && (
               <div className="browser-download-error" role="alert" data-testid="browser-download-error">
                 <AlertCircle size={14} aria-hidden="true" />
-                <span>{browserErrorText(task.error, t)}</span>
+                <span>{task.error.detailId === "download-origin-mark-failed"
+                  ? t("browser.downloadOriginMarkFailed") : browserErrorText(task.error, t)}</span>
               </div>
             )}
             <div className="browser-download-actions">

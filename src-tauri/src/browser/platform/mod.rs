@@ -26,9 +26,26 @@
 //! id and marshals every operation through `AppHandle::run_on_main_thread`.
 
 pub mod decide;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod history_selection;
 pub mod keymap;
+#[cfg(any(windows, target_os = "macos", test))]
+mod native_proxy;
+pub(crate) mod navigation;
 pub mod proxy;
 pub mod site;
+#[cfg(any(windows, test))]
+mod windows_observation;
+#[cfg(any(windows, test))]
+mod windows_options;
+#[cfg(any(windows, test))]
+pub(crate) mod windows_release;
+#[cfg(any(windows, test))]
+mod windows_resource;
+#[cfg(any(windows, test))]
+mod windows_retirement;
+#[cfg(any(windows, test))]
+mod windows_store;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
@@ -39,6 +56,12 @@ pub use linux::PlatformDriver;
 pub mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::PlatformDriver;
+
+// Exercise the same store/readback/refusal rules on non-Apple hosts without
+// claiming to execute an Apple framework operation there.
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "macos/route_proof.rs"]
+mod macos_route_proof_tests;
 
 #[cfg(target_os = "macos")]
 pub mod macos;

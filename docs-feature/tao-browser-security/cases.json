@@ -1,0 +1,163 @@
+{
+  "V-01": [
+    "TC-BROWSER-001",
+    "TC-BROWSER-003",
+    "TC-BROWSER-023",
+    "TC-BROWSER-024",
+    "TC-BROWSER-025"
+  ],
+  "V-02": [
+    "TC-BROWSER-002",
+    "TC-BROWSER-003",
+    "TC-BROWSER-018",
+    "TC-BROWSER-055",
+    "TC-BROWSER-064",
+    "TC-BROWSER-069"
+  ],
+  "V-03": [
+    "TC-BROWSER-009",
+    "TC-BROWSER-012",
+    "TC-BROWSER-024",
+    "TC-BROWSER-053",
+    "TC-BROWSER-054",
+    "TC-BROWSER-061"
+  ],
+  "V-04": [
+    "TC-BROWSER-006",
+    "TC-BROWSER-019",
+    "TC-BROWSER-020",
+    "TC-BROWSER-025",
+    "TC-BROWSER-039",
+    "TC-BROWSER-046",
+    "TC-BROWSER-055",
+    "TC-BROWSER-057",
+    "TC-BROWSER-061",
+    "TC-BROWSER-069",
+    "TC-BROWSER-070",
+    "TC-BROWSER-071",
+    "TC-BROWSER-073",
+    "TC-BROWSER-074",
+    "TC-BROWSER-075",
+    "TC-BROWSER-076"
+  ],
+  "V-05": [
+    "TC-BROWSER-007",
+    "TC-BROWSER-013",
+    "TC-BROWSER-036",
+    "TC-BROWSER-037",
+    "TC-BROWSER-038",
+    "TC-BROWSER-052"
+  ],
+  "V-06": [
+    "TC-BROWSER-013",
+    "TC-BROWSER-036",
+    "TC-BROWSER-038",
+    "TC-BROWSER-039",
+    "TC-BROWSER-052",
+    "TC-BROWSER-078"
+  ],
+  "V-07": [
+    "TC-BROWSER-023",
+    "TC-BROWSER-040",
+    "TC-BROWSER-044",
+    "TC-BROWSER-045",
+    "TC-BROWSER-047"
+  ],
+  "V-08": [
+    "TC-BROWSER-004",
+    "TC-BROWSER-005",
+    "TC-BROWSER-009",
+    "TC-BROWSER-014",
+    "TC-BROWSER-015",
+    "TC-BROWSER-016",
+    "TC-BROWSER-017",
+    "TC-BROWSER-040",
+    "TC-BROWSER-041",
+    "TC-BROWSER-042",
+    "TC-BROWSER-043",
+    "TC-BROWSER-046",
+    "TC-BROWSER-047"
+  ],
+  "V-09": [
+    "TC-BROWSER-021",
+    "TC-BROWSER-022",
+    "TC-BROWSER-025",
+    "TC-BROWSER-050",
+    "TC-BROWSER-051",
+    "TC-BROWSER-056",
+    "TC-BROWSER-057",
+    "TC-BROWSER-062"
+  ],
+  "V-10": [
+    "TC-BROWSER-010",
+    "TC-BROWSER-048",
+    "TC-BROWSER-049",
+    "TC-BROWSER-050",
+    "TC-BROWSER-058",
+    "TC-BROWSER-059"
+  ],
+  "V-11": [
+    "TC-BROWSER-008",
+    "TC-BROWSER-032",
+    "TC-BROWSER-052",
+    "TC-BROWSER-060",
+    "TC-BROWSER-070",
+    "TC-BROWSER-071",
+    "TC-FILE-OPEN-006"
+  ],
+  "V-12": [
+    "TC-BROWSER-033",
+    "TC-MOBILE-020",
+    "TC-MOBILE-021",
+    "TC-MOBILE-022",
+    "TC-MOBILE-023",
+    "TC-BROWSER-069"
+  ],
+  "V-13": [
+    "TC-BROWSER-003",
+    "TC-BROWSER-025",
+    "TC-BROWSER-055",
+    "TC-BROWSER-057",
+    "TC-BROWSER-063",
+    "TC-BROWSER-064",
+    "TC-BROWSER-065",
+    "TC-BROWSER-066",
+    "TC-BROWSER-067",
+    "TC-BROWSER-072",
+    "TC-BROWSER-077"
+  ],
+  "V-14": [
+    "TC-BROWSER-001",
+    "TC-BROWSER-004",
+    "TC-BROWSER-011",
+    "TC-BROWSER-014",
+    "TC-BROWSER-017",
+    "TC-BROWSER-037",
+    "TC-BROWSER-038",
+    "TC-BROWSER-044",
+    "TC-BROWSER-063",
+    "TC-BROWSER-064",
+    "TC-BROWSER-068",
+    "TC-UIC-DLG-browser-identity",
+    "TC-UIC-DLG-browser-retire-identity",
+    "TC-BROWSER-072"
+  ],
+  "V-15": [
+    "TC-BROWSER-001",
+    "TC-BROWSER-004",
+    "TC-BROWSER-005",
+    "TC-BROWSER-007",
+    "TC-BROWSER-013",
+    "TC-BROWSER-036",
+    "TC-BROWSER-040",
+    "TC-BROWSER-041",
+    "TC-BROWSER-044",
+    "TC-BROWSER-050",
+    "TC-BROWSER-058",
+    "TC-BROWSER-067",
+    "TC-BROWSER-073",
+    "TC-BROWSER-074",
+    "TC-BROWSER-075",
+    "TC-BROWSER-076"
+  ]
+}

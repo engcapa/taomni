@@ -51,7 +51,10 @@ fn html_protocol_is_get_only_token_and_owner_scoped_and_revocable() {
 #[test]
 fn html_local_descendants_load_but_all_traversal_and_bad_origins_are_denied() {
     let fixture = Fixture::new();
-    let path = fixture.html("中 文50%.html", "<h1>hello</h1>");
+    let path = fixture.html(
+        "中 文50%.html",
+        "<h1>hello</h1><link href='assets/app.css'><link href='50%25.css'>",
+    );
     fixture.write("assets/app.css", "h1{color:red}");
     fixture.write("50%.css", "body{}");
     let session = fixture.open_local("test-paths", &path);
@@ -124,13 +127,17 @@ fn html_local_descendants_load_but_all_traversal_and_bad_origins_are_denied() {
 fn html_protocol_rejects_file_and_directory_symlink_escapes_and_pins_root() {
     use std::os::unix::fs::symlink;
     let fixture = Fixture::new();
-    let path = fixture.html("index.html", "<p>root</p>");
+    let path = fixture.html(
+        "index.html",
+        "<p>root</p><link href='escape/secret.css'><link href='secret.css'>",
+    );
     let outside = tempfile::tempdir().unwrap();
     fs::write(outside.path().join("secret.css"), b"secret").unwrap();
     let root = path.parent().unwrap();
     symlink(outside.path(), root.join("escape")).unwrap();
     symlink(outside.path().join("secret.css"), root.join("secret.css")).unwrap();
     let session = fixture.open_local("test-symlinks", &path);
+    assert_eq!(get(&session.preview.url, OWNER).status(), StatusCode::OK);
     let prefix = token_prefix(&session.preview.url);
     for resource in ["escape/secret.css", "secret.css"] {
         assert_eq!(
@@ -256,13 +263,14 @@ fn html_csp_blocks_network_ipc_frames_forms_and_preserves_nonce_bridge() {
 #[test]
 fn html_and_resource_read_limits_are_bounded() {
     let fixture = Fixture::new();
-    let path = fixture.html("index.html", "<p>small</p>");
+    let path = fixture.html("index.html", "<p>small</p><link href='large.css'>");
     let resource = fixture.write("large.css", "");
     fs::File::create(&resource)
         .unwrap()
         .set_len(HARD_BYTES + 1)
         .unwrap();
     let session = fixture.open_local("test-limits", &path);
+    assert_eq!(get(&session.preview.url, OWNER).status(), StatusCode::OK);
     let prefix = token_prefix(&session.preview.url);
     assert_eq!(
         get(&format!("{prefix}/large.css"), OWNER).status(),
@@ -293,7 +301,10 @@ fn html_and_resource_read_limits_are_bounded() {
 #[test]
 fn entry_replacement_is_rejected_until_an_explicit_reload() {
     let fixture = Fixture::new();
-    let path = fixture.html("index.html", "<p>original version</p>");
+    let path = fixture.html(
+        "index.html",
+        "<p>original version</p><link href='assets/app.css'>",
+    );
     fixture.write("assets/app.css", "body{color:blue}");
     let opened = fixture.open_local("tab", &path);
     let old_url = opened.preview.url.clone();
@@ -372,4 +383,47 @@ fn temporary_copies_expose_only_the_owned_file_itself() {
         crate::browser::model::ErrorCode::NotFound
     );
     fixture.service.close_tab("temp-tab", OWNER).unwrap();
+}
+
+#[test]
+fn associated_scope_follows_declared_styles_and_never_grants_unlisted_files() {
+    let f = Fixture::new();
+    let html = f.html(
+        "report.html",
+        "<link href='styles/top.css'><script src='report.js'></script>",
+    );
+    f.write("styles/top.css", "body{background:url(../image.png)}");
+    f.write("image.png", "image");
+    f.write("report.js", "// benign script");
+    f.write("styles/other.css", "unused");
+    f.write("notes.txt", "not a document asset");
+    let opened = f.open_local("associated-report", &html);
+    let prefix = token_prefix(&opened.preview.url);
+    assert_eq!(get(&opened.preview.url, OWNER).status(), StatusCode::OK);
+    for (r, status) in [
+        ("notes.txt", StatusCode::FORBIDDEN),
+        ("styles/other.css", StatusCode::FORBIDDEN),
+        ("image.png", StatusCode::FORBIDDEN),
+        ("report.js", StatusCode::OK),
+        ("styles/top.css", StatusCode::OK),
+        ("image.png", StatusCode::OK),
+    ] {
+        assert_eq!(get(&format!("{prefix}/{r}"), OWNER).status(), status, "{r}");
+    }
+    let next = f
+        .service
+        .reload("associated-report", OWNER, false, true, "app", None)
+        .unwrap();
+    assert_eq!(
+        get(&format!("{prefix}/styles/top.css"), OWNER).status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        get(
+            &format!("{}/image.png", token_prefix(&next.preview.url)),
+            OWNER
+        )
+        .status(),
+        StatusCode::FORBIDDEN
+    );
 }

@@ -6,7 +6,7 @@ from qa_ui_auto.ci_sharding import schedule, validate_partition
 
 
 def cases(ids, fixtures=None):
-    return {cid: SimpleNamespace(fixtures=(fixtures or {}).get(cid, []), steps=[], tags=[]) for cid in ids}
+    return {cid: SimpleNamespace(id=cid, fixtures=(fixtures or {}).get(cid, []), steps=[], tags=[]) for cid in ids}
 
 
 def entry(ids, mode='native', platform='windows'):

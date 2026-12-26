@@ -16,7 +16,7 @@ import yaml
 
 from .feature_catalog import load_features
 from .linux_profiles import DEFAULT_LINUX_PROFILE, LINUX_PROFILES, profile_support
-from . import module_profile
+from . import ci_retry_pairs, module_profile
 from .module_qa_versions import LIFECYCLE_CASES
 from .nightly import (DEFAULT_SAMPLE_PERCENT, DEFAULT_WINDOWS_NIGHTS, WEEKDAYS,
                       night_label, platforms_for_night, select as nightly_select,
@@ -299,6 +299,8 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                                         ("tags", wanted_tags, tags)]:
         if supplied - available:
             raise ValueError(f"unknown {label}: {sorted(supplied-available)}")
+    pair_scope = ci_retry_pairs.parse(args, requested, platforms, modes, linux_profiles, dependencies, known,
+                                      dependency_order)
     scope = args.scope
     nightly_enabled = bool(getattr(args, "nightly_policy", False))
     nightly = None
@@ -388,6 +390,9 @@ def make_plan(args, *, cases=None, features=None) -> dict:
             # Only native desktops expand: browser retains its existing runner.
             profiles = linux_profiles if platform_key == "linux" and mode == "native" else [""]
             for profile_name in profiles:
+                only = pair_scope.required.get(ci_retry_pairs.key(platform_key, mode, profile_name), set()) if pair_scope else None
+                if only is not None and not only:
+                    continue
                 profile = LINUX_PROFILES.get(profile_name)
                 runner = profile.runner if profile else default_runner
                 combination = {"platform": platform_key, "mode": mode}
@@ -395,6 +400,8 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                     combination["linux_profile"] = profile_name
                 eligible = []
                 for cid in ordered:
+                    if only is not None and cid not in only:
+                        continue
                     case = by_id[cid]
                     if mode not in case.modes:
                         not_applicable.append({"case": cid, **combination,
@@ -536,6 +543,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
             "native_release": bool(getattr(args, "native_release", False)),
             "modular_rdp_p95": bool(getattr(args, "modular_rdp_p95", False)),
             **({"module_profile": installation} if installation else {}),
+            **({"paired_selection": pair_scope.receipt(entries)} if pair_scope else {}),
             "merge_base": ancestor, "scope": scope, "changed_paths": changed,
             "identity": execution_identity(Path.cwd()), "reasons": reasons, "impact": impact,
             "entries": entries, "gaps": gaps, "no_relevant_changes": not entries,
@@ -681,6 +689,7 @@ def aggregate(manifest: dict, root: Path) -> dict:
     ]
     return {"head": manifest["head"], "run_id": manifest.get("run_id"), "attempt": manifest.get("attempt"),
             "entries": entries, "groups": list(groups.values()), "build_hashes": build_hashes, "failures": failures,
+            **({"paired_selection": manifest["paired_selection"]} if "paired_selection" in manifest else {}),
             "gaps": manifest["gaps"], "nightly": manifest.get("nightly"),
             "not_applicable": manifest.get("not_applicable", []),
             "unreviewed": manifest["unreviewed"],
@@ -703,6 +712,7 @@ def main(argv=None):
                           ("module_profile", "default"), ("first_release_run", ""), ("event_name", "")]:
         plan.add_argument("--" + name.replace("_", "-"), default=os.environ.get("QA_" + name.upper()) or default)
     plan.add_argument("--browser-workers", type=int, default=int(os.environ.get("QA_BROWSER_WORKERS") or 2))
+    plan.add_argument("--exact-cases", action="store_true", default=os.environ.get("QA_EXACT_CASES", "").lower() in {"true", "1"})
     plan.add_argument("--native-release", action="store_true",
                       default=os.environ.get("QA_NATIVE_RELEASE", "").lower() in {"true", "1"})
     plan.add_argument("--modular-rdp-p95", action="store_true",
@@ -763,6 +773,7 @@ def main(argv=None):
             github_output("head", result["head"])
             if summary_path := os.environ.get("GITHUB_STEP_SUMMARY"):
                 lines = ["# QA selection", "", f"Scope: `{result['scope']}`; commit: `{result['head']}`.", ""]
+                lines += ci_retry_pairs.describe(result.get("paired_selection"))
                 if result["base"]:
                     lines += [f"Base: `{result['base']}`; merge base: `{result['merge_base']}`.", "",
                               "Changed paths: " + ", ".join(f"`{p}`" for p in result["changed_paths"]), ""]
@@ -786,6 +797,7 @@ def main(argv=None):
         result = aggregate(manifest, args.reports)
         write_json(args.reports / "ci-summary.json", result)
         lines = ["# QA platform results", "", f"Commit: `{result['head']}`", ""]
+        lines += ci_retry_pairs.describe(result.get("paired_selection"))
         lines.extend([
                  "| Combination | Selected | Passed | Failed | Skipped | Infrastructure errors |",
                  "|---|---:|---:|---:|---:|---:|"])

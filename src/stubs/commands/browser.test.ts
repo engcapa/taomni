@@ -1,9 +1,14 @@
+import {proxyEdit} from "../../lib/ipc/proxyEditor";
+import type { AppProxyConfig } from "../../lib/ipc/proxy";
+import type { BrowserLeaveRequirement } from "../../lib/ipc/browser";
+import { invoke as invokePreview } from "../tauri-core";
+import { resetProxyPreview } from "./browserStubGlobalProxy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invokeBrowser, resetBrowserStubTimersForTests } from "./browser";
 import { browserQa, resetBrowserStubForTests, STUB_STATE_KEY } from "./browserStubState";
 import { setLocalPreviewAdapter } from "./browserLocalBridge";
 import { BROWSER_QA_SCENARIO_KEY } from "../../lib/browser/stubPage";
-import type { BrowserAction, BrowserSnapshot } from "../../lib/ipc/browser";
+import { defaultBrowserPreferences, type BrowserAction, type BrowserPreferences, type BrowserSnapshot } from "../../lib/ipc/browser";
 
 interface MountResult {
   leaseId: string;
@@ -13,6 +18,18 @@ interface MountResult {
 }
 
 const ORIGIN = "http://127.0.0.1:41234";
+
+const wirePrefs = (p: BrowserPreferences) => ({
+  ...p, network: {...p.network, custom: proxyEdit(p.network.custom)},
+  localHtml: {...p.localHtml, network: {...p.localHtml.network, custom: proxyEdit(p.localHtml.network.custom)}},
+});
+async function configureAppProxy(port: number) {
+  const current = await invokePreview<AppProxyConfig>("get_app_proxy_config");
+  const config = proxyEdit({...current, enabled: true, host: "127.0.0.1", port});
+  const review = await invokePreview<BrowserLeaveRequirement>("browser_app_proxy_preflight", {expected: proxyEdit(current), config});
+  await invokePreview("save_app_proxy_config", {config, approvalToken: review.token});
+}
+
 
 async function openMain(): Promise<MountResult> {
   return invokeBrowser<MountResult>("browser_open", { mountId: "mount-1", protocol: 1 });
@@ -24,7 +41,8 @@ async function apply(mount: MountResult, action: BrowserAction, baseRevision = 0
     epoch: mount.epoch,
     baseRevision,
     requestId: `req-${Math.random().toString(36).slice(2)}`,
-    action,
+    action:action.type==="network.write"?{...action,network:{...action.network,custom:proxyEdit(action.network.custom)}}
+      :action.type==="preferences.write"?{...action,preferences:wirePrefs(action.preferences)}:action,
   });
 }
 
@@ -56,6 +74,7 @@ describe("browser preview IPC stub", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-16T10:00:00Z"));
     resetBrowserStubForTests();
+    resetProxyPreview();
     resetBrowserStubTimersForTests();
     seedScenario();
   });
@@ -64,6 +83,23 @@ describe("browser preview IPC stub", () => {
     resetBrowserStubTimersForTests();
     vi.useRealTimers();
     resetBrowserStubForTests();
+  });
+
+  it.each([
+    ["/qa-sandbox-host-denied", "sandbox-launch-host-denied"],
+    ["/qa-sandbox-no-display", "sandbox-launch-display-unavailable"],
+  ])("does not record a request or a replay when the original preview protects startup: %s", async (path, detailId) => {
+    seedScenario({limitedProcess:true});
+    const mount = await openMain(), tabId = mount.snapshot.group.tabs[0].id;
+    await apply(mount, {type:"navigate", tabId, url:ORIGIN + path});
+    await vi.advanceTimersByTimeAsync(90);
+    const tab = (await snapshot(mount)).group.tabs[0];
+    expect(tab).toMatchObject({phase:"failed", error:{code:"UNAVAILABLE", detailId, retryable:false}, retry:{replayable:false}});
+    expect(browserQa.requests.filter(r => r.url === ORIGIN + path)).toHaveLength(0);
+    await apply(mount, {type:"navigate",tabId,url:ORIGIN+"/a"});
+    await vi.advanceTimersByTimeAsync(90);
+    expect((await snapshot(mount)).group.tabs[0]).toMatchObject({phase:"ready",committedUrl:ORIGIN+"/a"});
+    expect(browserQa.requests.filter(r => r.url === ORIGIN + "/a")).toHaveLength(1);
   });
 
   it("creates one blank tab on first open and keeps the mount idempotent", async () => {
@@ -109,7 +145,12 @@ describe("browser preview IPC stub", () => {
     expect(snap.group.tabs[0].committedUrl).toBe(`${ORIGIN}/b`);
     expect(snap.group.tabs[0].canGoBack).toBe(true);
 
-    await apply(mount, { type: "back", tabId });
+    await expect(apply(mount, { type: "forward", tabId })).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await expect(apply(mount, { type: "back", tabId })).resolves.toMatchObject({
+      accepted: true, result: { requested: true },
+    });
+    // Submission does not itself commit the destination.
+    expect((await snapshot(mount)).group.tabs[0].committedUrl).toBe(`${ORIGIN}/b`);
     await vi.advanceTimersByTimeAsync(60);
     snap = await snapshot(mount);
     expect(snap.group.tabs[0].committedUrl).toBe(`${ORIGIN}/a`);
@@ -117,6 +158,20 @@ describe("browser preview IPC stub", () => {
 
     await expect(apply(mount, { type: "navigate", tabId, url: "javascript:alert(1)" })).rejects.toMatchObject({ code: "INVALID_URL" });
     expect(browserQa.navigations.filter((n) => n.url.includes("javascript"))).toHaveLength(0);
+  });
+
+  it("rejects missing history targets without changing the tab or starting a request", async () => {
+    const mount = await openMain();
+    const tabId = mount.snapshot.group.tabs[0].id;
+    for (const type of ["back", "forward"] as const) {
+      const before = await snapshot(mount);
+      const count = browserQa.navigations.length;
+      await expect(apply(mount, { type, tabId })).rejects.toMatchObject({
+        code: "UNAVAILABLE", detailId: "history-target-unavailable",
+      });
+      expect(await snapshot(mount)).toEqual(before);
+      expect(browserQa.navigations).toHaveLength(count);
+    }
   });
 
   it("follows redirects to the final URL and delivers late titles/history updates", async () => {
@@ -141,6 +196,17 @@ describe("browser preview IPC stub", () => {
     await vi.advanceTimersByTimeAsync(250);
     snap = await snapshot(mount);
     expect(snap.group.tabs[0].committedUrl).toBe(`${ORIGIN}/history/step2`);
+  });
+
+  it("keeps the one opted-in fixture navigation pending until the actual Stop action", async () => {
+    seedScenario({holdSlowDocumentUntilStop: true});
+    const mount=await openMain();const tabId=mount.snapshot.group.tabs[0].id;
+    await apply(mount,{type:"navigate",tabId,url:ORIGIN+"/slow"});
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await snapshot(mount)).group.tabs[0].phase).toBe("loading");
+    await apply(mount,{type:"stop",tabId});
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await snapshot(mount)).group.tabs[0].phase).toBe("stopped");
   });
 
   it("supports stopping a slow load and failing a closed loopback port", async () => {
@@ -243,6 +309,102 @@ describe("browser preview IPC stub", () => {
     expect(browserQa.navigations).toHaveLength(1);
   });
 
+  it("limits pending saves to ten and requires low-space consent without imposing a file size cap", async () => {
+    seedScenario({ download: {name: "large.bin", size: 5 * 1024 ** 3, lowSpace: true} });
+    const mount = await openMain();
+    const tabId = mount.snapshot.group.tabs[0].id;
+    for (let i = 0; i < 11; ++i) await apply(mount, {type:"navigate",tabId,url:ORIGIN+"/download"});
+    let snap=await snapshot(mount);
+    expect(snap.offers).toHaveLength(10);
+    const offer=snap.offers[0];
+    await apply(mount,{type:"download.choose",offerId:offer.offerId,path:"/tmp/large.bin"});
+    snap=await snapshot(mount);
+    expect(snap.downloads).toHaveLength(0);
+    expect(snap.decisions[0]).toMatchObject({kind:"risk",messageCode:"download-low-space"});
+    await apply(mount,{type:"download.answer",decisionId:snap.decisions[0].decisionId,choice:"allow-once"});
+    snap=await snapshot(mount);
+    expect(snap.downloads[0]).toMatchObject({fileName:"large.bin",totalBytes:5 * 1024 ** 3});
+    expect(snap.offers).toHaveLength(9);
+  });
+
+  it("asks for the exact new route and does not reconnect after a stale answer", async () => {
+    const mount=await openMain(),tabId=mount.snapshot.group.tabs[0].id;
+    // Following an unconfigured application proxy would still be direct.
+    await configureAppProxy(8312);
+    await apply(mount,{type:"navigate",tabId,url:ORIGIN+"/download"});
+    let snap=await snapshot(mount);
+    await apply(mount,{type:"download.choose",offerId:snap.offers[0].offerId,path:"/tmp/route.bin"});
+    let task=(await snapshot(mount)).downloads[0];
+    await apply(mount,{type:"download.pause",taskId:task.id});
+    await apply(mount,{type:"network.write",network:{...defaultBrowserPreferences().network,mode:"app"}});
+    await apply(mount,{type:"download.resume",taskId:task.id});
+    snap=await snapshot(mount);const first=snap.decisions[0];
+    expect(first).toMatchObject({kind:"route",routeLabel:"app",taskId:task.id});
+    await apply(mount,{type:"network.write",network:{...defaultBrowserPreferences().network,mode:"none"}});
+    await apply(mount,{type:"download.answer",decisionId:first.decisionId,choice:"use-route"});
+    snap=await snapshot(mount);expect(snap.downloads[0].state).toBe("paused");
+    expect(snap.decisions[0].decisionId).not.toBe(first.decisionId);
+    await apply(mount,{type:"download.answer",decisionId:snap.decisions[0].decisionId,choice:"cancel"});
+    await apply(mount,{type:"download.resume",taskId:task.id});
+    snap=await snapshot(mount);
+    await apply(mount,{type:"download.answer",decisionId:snap.decisions[0].decisionId,choice:"use-route"});
+    task=(await snapshot(mount)).downloads[0];expect(task.state).toBe("connecting");expect(task.route).toBe("none");
+  });
+
+  it.each(["standalone", "mounted"] as const)("requires task consent for an effective change through the %s preference entry", async entry => {
+    const mount = await openMain(), tabId = mount.snapshot.group.tabs[0].id;
+    const read = () => invokeBrowser<BrowserPreferences>("browser_preferences_read");
+    const write = (p: BrowserPreferences, revision = p.revision) => entry === "standalone"
+      ? invokeBrowser("browser_preferences_write", {expectedRevision: revision, preferences: wirePrefs(p)})
+      : apply(mount, {type: "preferences.write", expectedRevision: revision, preferences: p});
+    await apply(mount, {type: "navigate", tabId, url: ORIGIN + "/download"});
+    const offer = (await snapshot(mount)).offers[0];
+    await apply(mount, {type: "download.choose", offerId: offer.offerId, path: "/tmp/settings-route.bin"});
+    const id = (await snapshot(mount)).downloads[0].id;
+    await apply(mount, {type: "download.pause", taskId: id});
+    // An application with no proxy and an explicit direct route have the same actual egress.
+    let p = await read(); await write({...p, network: {...p.network, mode: "app"}});
+    await apply(mount, {type: "download.resume", taskId: id});
+    expect((await snapshot(mount)).decisions).toHaveLength(0);
+    await apply(mount, {type: "download.pause", taskId: id});
+    p = await read();
+    const next: BrowserPreferences = {...p, network: {...p.network, mode: "custom",
+      custom: {...p.network.custom, enabled: true, host: "127.0.0.1", port: 8313}}};
+    await write(next, p.revision - 1);
+    expect((await read()).network.mode).toBe("app");
+    await write(next);
+    await apply(mount, {type: "download.resume", taskId: id});
+    let snap = await snapshot(mount);
+    expect(snap.downloads[0]).toMatchObject({id, state: "paused", route: "none"});
+    expect(snap.decisions[0]).toMatchObject({kind: "route", taskId: id, routeLabel: "custom"});
+    await apply(mount, {type:"download.answer",decisionId:snap.decisions[0].decisionId,choice:"cancel"});
+    expect((await snapshot(mount)).downloads[0].state).toBe("paused");
+    await apply(mount, {type:"download.resume",taskId:id});snap=await snapshot(mount);
+    await apply(mount, {type:"download.answer",decisionId:snap.decisions[0].decisionId,choice:"use-route"});
+    expect((await snapshot(mount)).downloads[0]).toMatchObject({id, state:"connecting", route:"custom"});
+  });
+
+  it("pauses a following transfer only after an application-proxy change was actually approved", async () => {
+    const mount = await openMain(), tabId = mount.snapshot.group.tabs[0].id;
+    await apply(mount, {type:"network.write",network:{...defaultBrowserPreferences().network,mode:"app"}});
+    await apply(mount, {type:"navigate",tabId,url:ORIGIN+"/download"});
+    const offer = (await snapshot(mount)).offers[0];
+    await apply(mount, {type:"download.choose",offerId:offer.offerId,path:"/tmp/follow-app.bin"});
+    const initial = (await snapshot(mount)).downloads[0];
+    const current = await invokePreview<AppProxyConfig>("get_app_proxy_config");
+    const config = proxyEdit({...current,enabled:true,host:"127.0.0.1",port:8316});
+    await expect(invokePreview("save_app_proxy_config",{config,approvalToken:"not-a-review"}))
+      .rejects.toMatchObject({detailId:"proxy-preflight-stale"});
+    expect((await snapshot(mount)).downloads[0].state).not.toBe("paused");
+    await configureAppProxy(8316);
+    const paused = (await snapshot(mount)).downloads[0];
+    expect(paused).toMatchObject({id:initial.id,state:"paused",canResume:true,routeChanged:true});
+    await apply(mount,{type:"download.resume",taskId:initial.id});
+    const snap=await snapshot(mount);
+    expect(snap.decisions[0]).toMatchObject({kind:"route",taskId:initial.id,routeLabel:"app"});
+    expect(snap.downloads[0].receivedBytes).toBe(paused.receivedBytes);
+  });
+
   it("drives a download offer through save-location choose, overwrite decision and completion", async () => {
     seedScenario({ download: { name: "browser-qa.bin", size: 4096, sha256: "sha-1", existing: true } });
     const mount = await openMain();
@@ -328,16 +490,17 @@ describe("browser preview IPC stub", () => {
     await invokeBrowser("open_external_url", { url: "https://example.org/docs" });
     expect(browserQa.externalOpens).toEqual(["https://example.org/docs"]);
 
-    const prefs = await invokeBrowser<{ revision: number; searchTemplate: string }>("browser_preferences_read");
+    const prefs = await invokeBrowser<BrowserPreferences>("browser_preferences_read");
+    const safe={...prefs,network:{...prefs.network,custom:proxyEdit(prefs.network.custom)},localHtml:{...prefs.localHtml,network:{...prefs.localHtml.network,custom:proxyEdit(prefs.localHtml.network.custom)}}};
     const write = await invokeBrowser<{ accepted: boolean; conflict: boolean; revision: number }>("browser_preferences_write", {
       expectedRevision: prefs.revision,
-      preferences: { ...prefs, searchTemplate: "https://duckduckgo.com/?q={query}" },
+      preferences: { ...safe, searchTemplate: "https://duckduckgo.com/?q={query}" },
     });
     expect(write.accepted).toBe(true);
     expect(write.revision).toBe(prefs.revision + 1);
     const conflict = await invokeBrowser<{ accepted: boolean; conflict: boolean }>("browser_preferences_write", {
       expectedRevision: prefs.revision,
-      preferences: { ...prefs, linkTarget: "system" },
+      preferences: { ...safe, linkTarget: "system" },
     });
     expect(conflict.accepted).toBe(false);
     expect(conflict.conflict).toBe(true);

@@ -129,6 +129,18 @@ fn unavailable_proxy_fails_proxy_failed_without_direct_fallback_and_retry_uses_n
 
     harness.set_route(direct_route());
     harness.manager.retry(&task_id).unwrap();
+    let change = harness
+        .manager
+        .snapshot()
+        .2
+        .into_iter()
+        .find(|x| x.kind == "route")
+        .expect("leaving a proxy requires explicit consent");
+    assert_eq!(origin.request_count(), 0);
+    harness
+        .manager
+        .answer(&change.decision_id, "use-route")
+        .unwrap();
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), origin_body);
     assert_eq!(task.route, "direct");
@@ -182,6 +194,23 @@ fn resume_after_route_change_uses_the_current_route_and_marks_route_changed() {
     let route = http_proxy_route(proxy.port());
     harness.set_route(route.clone());
     harness.manager.resume(&task_id).unwrap();
+    let decision = harness
+        .manager
+        .snapshot()
+        .2
+        .into_iter()
+        .find(|d| d.kind == "route")
+        .expect("route approval");
+    assert_eq!(decision.task_id.as_deref(), Some(task_id.as_str()));
+    assert_eq!(
+        proxy.request_count(),
+        0,
+        "no bytes are requested on an unapproved route"
+    );
+    harness
+        .manager
+        .answer(&decision.decision_id, "use-route")
+        .unwrap();
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
     assert!(task.route_changed, "route version changed across resume");
@@ -250,6 +279,23 @@ fn on_network_changed_pauses_active_tasks_marks_route_changed_and_never_auto_res
 
     harness.set_route(http_proxy_route(proxy.port()));
     harness.manager.resume(&task_id).unwrap();
+    let decision = harness
+        .manager
+        .snapshot()
+        .2
+        .into_iter()
+        .find(|d| d.kind == "route")
+        .expect("route approval");
+    assert_eq!(decision.task_id.as_deref(), Some(task_id.as_str()));
+    assert_eq!(
+        proxy.request_count(),
+        0,
+        "no bytes are requested on an unapproved route"
+    );
+    harness
+        .manager
+        .answer(&decision.decision_id, "use-route")
+        .unwrap();
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
     assert!(task.route_changed);

@@ -175,7 +175,7 @@ impl BrowserService {
             )
         };
         let (downloads, offers, decisions) = match download {
-            Some(manager) => manager.snapshot(),
+            Some(manager) => manager.snapshot_for_window(window),
             None => (Vec::new(), Vec::new(), Vec::new()),
         };
         Some(BrowserSnapshot {
@@ -233,6 +233,25 @@ impl BrowserService {
                 std::mem::take(&mut inner.outbox)
             };
             for job in jobs {
+                let recipient = match &job {
+                    EmitJob::Snapshot { window }
+                    | EmitJob::Change { window, .. }
+                    | EmitJob::OpenRequest { window, .. }
+                    | EmitJob::Command { window, .. }
+                    | EmitJob::FocusWindow { window }
+                    | EmitJob::CloseWindow { window }
+                    | EmitJob::IdentityChange { window, .. }
+                    | EmitJob::ExitRequest { window, .. }
+                    | EmitJob::ExitStatus { window, .. } => Some(window),
+                    EmitJob::Preferences { .. } => None,
+                };
+                // The global exit transaction reports only a child's opaque window label,
+                // consent status and reason to the coordinator. Never relay a document,
+                // private address, renderer receipt or ordinary scoped event across owners.
+                let coordinator_status = matches!(&job, EmitJob::ExitStatus {window, event} if window == MAIN_WINDOW && event.receipt_id.is_none() && matches!(event.status.as_str(), "approved" | "cancelled" | "aborted" | "failed"));
+                if !coordinator_status && recipient.is_some_and(|w| !self.owns_event_window(w)) {
+                    continue;
+                }
                 match job {
                     EmitJob::Snapshot { window } => {
                         if let Some(change) = self.build_snapshot_event(&window) {
@@ -279,6 +298,14 @@ impl BrowserService {
                     }
                     EmitJob::Preferences { revision } => {
                         self.emit_preferences(&app, revision);
+                    }
+                    EmitJob::IdentityChange { window, revision } => {
+                        let payload = crate::browser::identity::IdentityChangeEvent { revision };
+                        let _ = app.emit_to(
+                            tauri::EventTarget::labeled(window),
+                            "browser://identity-change",
+                            payload,
+                        );
                     }
                     EmitJob::ExitRequest { window, event } => {
                         let _ = app.emit_to(
@@ -354,6 +381,11 @@ impl BrowserService {
                     name: "browser://preferences".into(),
                     payload: serde_json::json!({ "revision": revision }),
                 }),
+                EmitJob::IdentityChange { window, revision } => recorded.push(TestEvent {
+                    target: window,
+                    name: "browser://identity-change".into(),
+                    payload: serde_json::json!({ "revision": revision }),
+                }),
                 EmitJob::ExitRequest { window, event } => recorded.push(TestEvent {
                     target: window,
                     name: "browser://exit-request".into(),
@@ -379,7 +411,7 @@ impl BrowserService {
     fn emit_preferences(&self, app: &AppHandle, revision: u64) {
         let payload = PreferencesEvent { revision };
         for (label, _window) in app.webview_windows() {
-            if is_trusted_shell_label(&label) {
+            if is_trusted_shell_label(&label) && self.owns_event_window(&label) {
                 let _ = app.emit_to(
                     tauri::EventTarget::labeled(label),
                     "browser://preferences",
@@ -413,22 +445,24 @@ impl BrowserService {
         let Some(app) = self.app.get().cloned() else {
             return;
         };
+        if !self.owns_event_window(owner) {
+            return;
+        }
         let change = {
             let inner = self.lock();
-            if inner.down {
+            if inner.down
+                || !inner
+                    .download
+                    .as_ref()
+                    .is_some_and(|manager| manager.delta_belongs_to(owner, &delta))
+            {
                 return;
             }
-            let group_id = inner
-                .session
-                .active_lease_for(owner)
-                .map(|lease| lease.group_id.clone())
-                .or_else(|| {
-                    inner
-                        .session
-                        .group_for_window(owner)
-                        .map(|group| group.id.clone())
-                })
-                .unwrap_or_default();
+            let Some(lease) = inner.session.active_lease_for(owner) else {
+                // An unmounted owner reads its current projection on remount.
+                return;
+            };
+            let group_id = lease.group_id.clone();
             BrowserChange {
                 epoch: inner.session.epoch,
                 group_id,

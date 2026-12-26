@@ -1,0 +1,74 @@
+id: TC-BROWSER-056
+title: Remember a popup denial for one origin, then reset it from its committed site panel
+modes: [browser, native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, regression, privacy]
+ui_standard: [UI-DLG-07, UI-FBK-04]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-browser-056
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/popup'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- wait_for: '[data-testid="browser-popup-session"]'
+- assert_count: {selector: '[data-testid="browser-popup-once"]', equal: 1}
+- click: '[data-testid="browser-popup-deny-always"]'
+- assert_not_visible: '[data-testid="browser-popup-once"]'
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 1}
+- click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-origin"][data-origin="${fixture.browser_site_origin}"]'
+- assert_attribute: {selector: '[data-testid="browser-site-origin"]', name: data-origin, equals: '${fixture.browser_site_origin}'}
+- wait_for: '[data-testid="browser-site-rules"][data-rule-count="1"]'
+- assert_attribute: {selector: '[data-testid="browser-site-rules"]', name: data-rule-count, equals: '1'}
+- click: '[data-testid="browser-site-rule-revoke"]'
+- wait_for: '[data-testid="browser-site-rules"][data-rule-count="0"]'
+- assert_attribute: {selector: '[data-testid="browser-site-rules"]', name: data-rule-count, equals: '0'}
+- click: '[data-testid="browser-site-close"]'
+- click: '[data-testid="browser-reload"]'
+- wait_for: '[data-testid="browser-popup-once"]'
+- assert_count: {selector: '[data-testid="browser-popup-once"]', equal: 1}
+- click: '[data-testid="browser-popup-session"]'
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 2}
+- press: {selector: '[data-testid="browser-tab"][data-active="true"]', key: Home}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Popup Page}
+- click: '[data-testid="browser-reload"]'
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 3}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-09
+    requirement: The current identity can persist a negative decision for the timer popup on the exact source, inspect it, reset it, and decide independently on the next actual request.
+    ui_standard: [UI-DLG-07, UI-FBK-04]
+    actions: [3, 5, 6, 9, 12, 17, 20, 21, 24, 27, 29]
+    checkpoints:
+    - {step: 7, expectation: Session approval is also offered on the original request.}
+    - {step: 8, expectation: The original pending action is shown once and cannot be duplicated by a passive notice.}
+    - {step: 10, expectation: The first prompt closed after durable rejection.}
+    - {step: 11, expectation: Denial opened no target tab.}
+    - {step: 14, expectation: The panel belongs to the committed fixture origin.}
+    - {step: 16, expectation: The origin has exactly one decision.}
+    - {step: 19, expectation: Reset removed the rule.}
+    - {step: 22, expectation: A fresh request after reset prompts again.}
+    - {step: 23, expectation: The new real request has exactly one independent decision control.}
+    - {step: 25, expectation: The session approval opened the actual target.}
+    - {step: 26, expectation: Exactly one target opened for the second request.}
+    - {step: 28, expectation: The original source is active.}
+    - {step: 30, expectation: A subsequent request in this session opened its target without another prompt.}
+    - {step: 31, expectation: Exactly one target opened per admitted request.}
+    - {step: 32, expectation: No runtime errors.}
+    results: [7, 8, 10, 11, 14, 16, 19, 22, 23, 25, 26, 28, 30, 31, 32]
+  native:
+  - check: On WebView2 compare session and persistent decisions across identity switch, private-window closure and restart. Repeat with the same hostname on another port; do not inherit the original site's choice.
+    method: manual
+    reason: Only a real WebView2 original deferral and separate native store can establish execution and persistence boundaries.
+  visual:
+  - check: All five options and the reset action can be reached by keyboard in a narrow window.
+    method: manual
+    reason: Check the actual popup strip, focus and native layer ordering.

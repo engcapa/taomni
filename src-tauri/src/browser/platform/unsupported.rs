@@ -37,6 +37,10 @@ pub struct PlatformDriver {
 }
 
 impl PlatformDriver {
+    pub(crate) fn download_driver_id(&self) -> u64 {
+        0
+    }
+
     pub fn new(paths: ProfilePaths) -> Self {
         Self { _paths: paths }
     }
@@ -64,6 +68,10 @@ impl PlatformDriver {
 
     pub fn block_network(&self) -> Result<(), BrowserError> {
         Ok(())
+    }
+
+    pub fn accept_engine_download(&self, _transfer_id: &str) -> Result<(), BrowserError> {
+        Err(BrowserError::unavailable("engine-unavailable"))
     }
 
     pub fn engine_download_status(
@@ -106,7 +114,12 @@ impl PlatformDriver {
         Err(unsupported())
     }
 
-    pub fn navigate(&self, _tab_id: &str, _url: &str) -> Result<(), BrowserError> {
+    pub fn navigate(
+        &self,
+        _tab_id: &str,
+        _url: &str,
+        _view_epoch: u64,
+    ) -> Result<(), BrowserError> {
         Err(unsupported())
     }
 
@@ -170,6 +183,14 @@ impl PlatformDriver {
     }
 
     pub fn destroy_view(&self, _tab_id: &str) {}
+
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        _tab_id: &str,
+        _token: u64,
+    ) -> Result<bool, BrowserError> {
+        Err(unsupported())
+    }
 
     pub fn destroy_window(&self, _window_label: &str) {}
 

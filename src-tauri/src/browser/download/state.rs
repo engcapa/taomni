@@ -84,6 +84,8 @@ pub(crate) struct TaskRecord {
     /// engine captures expose where the response came from. Never exposed to
     /// the renderer; persisted only inside the encrypted journal.
     pub expected_final_url: Option<String>,
+    /// Core-issued anonymous GETs cannot follow a redirect on any attempt.
+    pub anonymous_probe: bool,
     /// Native request method as observed (`GET`, `POST`, `UNKNOWN`, ...). Never
     /// used to replay a request; stored for audit only.
     pub origin_method: Option<String>,
@@ -141,6 +143,8 @@ pub(crate) struct PreparedOffer {
     /// Canonical final URL identity from the native response (`None` for
     /// legacy callers that only supplied request metadata).
     pub expected_final_url: Option<String>,
+    /// Core-issued anonymous GETs cannot follow a redirect on any attempt.
+    pub anonymous_probe: bool,
     /// Original response MIME/Content-Type essence; a managed replay must
     /// match it (a login/error HTML page is rejected before any write).
     pub expected_mime: Option<String>,
@@ -159,15 +163,21 @@ pub(crate) struct OfferEntry {
     pub offer: DownloadOffer,
     pub owner_window: String,
     pub prepared: PreparedOffer,
+    pub risk_consent: Option<(PathBuf, DirIdentity, TargetIdentity, String)>,
+    pub _pending_slot: tokio::sync::OwnedSemaphorePermit,
 }
 
 #[derive(Clone)]
 pub(crate) struct DecisionEntry {
+    pub route: Option<(String, String, u64)>,
+    /// Verified task revision and expiration; a route/offer decision cannot be reused.
+    pub publish: Option<(u64, u64)>,
     pub decision: DownloadDecision,
     pub owner_window: String,
     pub offer_id: String,
     pub target_path: PathBuf,
-    pub overwrite: bool,
+    pub dir_identity: DirIdentity,
+    pub target_identity: TargetIdentity,
 }
 
 #[derive(Default)]
@@ -233,6 +243,7 @@ impl ManagerState {
 
 /// Shared service state behind `DownloadManager` and its background workers.
 pub(crate) struct Inner {
+    pub budget: Arc<super::quota::Budget>,
     pub paths: ProfilePaths,
     pub state: Mutex<ManagerState>,
     pub cv: Condvar,
@@ -242,6 +253,7 @@ pub(crate) struct Inner {
     pub engine: RwLock<Option<engine::EngineHooks>>,
     pub journal: Journal,
     pub offer_ttl_ms: AtomicU64,
+    pub reservations_loaded: AtomicBool,
     pub shutdown: AtomicBool,
     pub timer_started: AtomicBool,
     pub journal_block: Mutex<Option<BrowserError>>,
@@ -251,6 +263,7 @@ impl Inner {
     pub(crate) fn new(paths: ProfilePaths, offer_ttl_ms: u64) -> Arc<Self> {
         let journal = Journal::new(&paths);
         Arc::new(Self {
+            budget: super::quota::Budget::for_profile(&paths.config),
             paths,
             state: Mutex::new(ManagerState::default()),
             cv: Condvar::new(),
@@ -258,6 +271,7 @@ impl Inner {
             engine: RwLock::new(None),
             journal,
             offer_ttl_ms: AtomicU64::new(offer_ttl_ms),
+            reservations_loaded: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             timer_started: AtomicBool::new(false),
             journal_block: Mutex::new(None),
@@ -355,6 +369,9 @@ impl Inner {
 
     /// Persist all tasks atomically under the caller's state lock.
     pub(crate) fn persist(&self, state: &ManagerState) -> Result<(), BrowserError> {
+        if self.paths.private_browser() {
+            return Ok(());
+        }
         if let Some(blocked) = self.journal_block_error() {
             return Err(blocked);
         }

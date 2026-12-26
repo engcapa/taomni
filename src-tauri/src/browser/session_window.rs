@@ -29,6 +29,19 @@ impl BrowserService {
                 return;
             }
         }
+        if self.paths.private_browser() {
+            let i = self.lock();
+            if i.down || i.exiting || i.closing_windows.contains(label) {
+                return;
+            }
+            // Never use the ordinary merge-to-main timer for an unresponsive
+            // private renderer. A still-mounted shell gets its close request
+            // and reviews resources; a never-mounted, empty shell may close.
+            if !self.private_unmounted_empty(&i, label) {
+                api.prevent_close();
+            }
+            return;
+        }
         let (has_group, has_lease, involved) = {
             let inner = self.lock();
             if inner.down || inner.exiting || inner.closing_windows.contains(label) {
@@ -196,6 +209,12 @@ impl BrowserService {
         let _ = clear_window_close_hold(self, label);
         let closing = inner.closing_windows.remove(label);
         let exiting = inner.down || inner.exiting;
+        // A cached open result targeting this window, or attributed to this
+        // caller label (deterministic plugin labels can be reused), must not
+        // replay after the window instance is gone.
+        inner
+            .open_requests
+            .retain(|record| record.target_window != label && record.caller != label);
         let local = inner.local.clone();
         let download = inner.download.clone();
         let driver = inner.driver.clone();
@@ -237,7 +256,15 @@ impl BrowserService {
                     None,
                 );
             }
-            if exiting || closing {
+            if exiting || closing || self.paths.private_browser() {
+                if self.paths.private_browser() {
+                    if let Some(local) = local.as_ref() {
+                        let _ = local.close_window(label);
+                    }
+                    if let Some(driver) = driver.as_ref() {
+                        driver.destroy_window(label);
+                    }
+                }
                 inner.session.transfers.retain(|transfer| {
                     transfer.source_window != label && transfer.target_window != label
                 });
@@ -282,7 +309,7 @@ impl BrowserService {
             if let Some(driver) = driver.as_ref() {
                 driver.destroy_window(label);
             }
-            if label != MAIN_WINDOW && !exiting {
+            if label != MAIN_WINDOW && !exiting && !self.paths.private_browser() {
                 if let Some(download) = download.as_ref() {
                     let _ = download.transfer_owner(label, MAIN_WINDOW);
                 }

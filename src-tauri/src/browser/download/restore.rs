@@ -217,7 +217,13 @@ fn reconcile_engine_unfinished(inner: &Arc<Inner>, record: &mut TaskRecord, now:
     // A verified partial only needs the existing local publish reconciliation.
     if record.publish_pending && record.actual_sha256.is_some() {
         let actual = record.actual_sha256.clone().unwrap_or_default();
-        if publish::target_matches_digest(&record.target_path, &actual) {
+        if publish::target_matches_digest(&record.target_path, &actual)
+            && super::provenance::marked(
+                &record.target_path,
+                record.expected_final_url.as_deref().unwrap_or(&record.url),
+                &actual,
+            )
+        {
             record.state = DownloadState::Completed;
             record.completed_at = record.completed_at.or(Some(now));
             record.publish_pending = false;
@@ -330,7 +336,13 @@ fn reconcile_unfinished(record: &mut TaskRecord, was_active: bool, now: u64) {
     // already-published target from a pending local publication.
     if record.publish_pending && record.actual_sha256.is_some() {
         let actual = record.actual_sha256.clone().unwrap_or_default();
-        if publish::target_matches_digest(&record.target_path, &actual) {
+        if publish::target_matches_digest(&record.target_path, &actual)
+            && super::provenance::marked(
+                &record.target_path,
+                record.expected_final_url.as_deref().unwrap_or(&record.url),
+                &actual,
+            )
+        {
             record.state = DownloadState::Completed;
             record.completed_at = record.completed_at.or(Some(now));
             record.publish_pending = false;

@@ -1,6 +1,7 @@
 //! Browser IPC action, open-request and targeted-event payloads.
 
 use super::{BrowserNetworkPreferences, BrowserPreferences, BrowserRect, BrowserSnapshot, Caps};
+use crate::browser::identity::BrowserBinding;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -53,6 +54,9 @@ pub struct BrowserMount {
     pub group_id: String,
     pub caps: Caps,
     pub snapshot: BrowserSnapshot,
+    /// Optional window/context/lease binding (DEC-01). Older clients ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<BrowserBinding>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -185,6 +189,19 @@ pub struct LocalDocDecision {
     rename_all_fields = "camelCase"
 )]
 pub enum BrowserAction {
+    #[serde(rename = "permission.answer")]
+    PermissionAnswer {
+        tab_id: String,
+        request: String,
+        choice: taomni_browser_routing::site_permissions::Choice,
+    },
+    #[serde(rename = "protocol.details")]
+    ProtocolDetails {
+        tab_id: String,
+        request: String,
+        #[serde(default)]
+        reveal: bool,
+    },
     #[serde(rename = "popup.answer")]
     PopupAnswer {
         tab_id: String,

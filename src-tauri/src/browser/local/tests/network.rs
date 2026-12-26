@@ -44,6 +44,7 @@ async fn proxy_transport_rewrites_html_and_remote_relative_css_without_browser_c
         ),
     );
     let session = fixture.open("network-rewrite", &path, true, true, "none", None);
+    let session = fixture.grant_local(&session, &endpoint);
     let local = super::get(&session.preview.url, OWNER);
     assert_eq!(local.status(), StatusCode::OK);
     let body = body_text(&local);
@@ -154,6 +155,7 @@ async fn configured_proxy_failure_does_not_fall_back_to_reachable_direct_server(
     let fixture = Fixture::new();
     let path = fixture.html("index.html", "<p>hello</p>");
     let session = fixture.open("proxy-failure", &path, true, true, "custom", Some(proxy));
+    let session = fixture.grant_local(&session, &target);
     let response = get_net(&net_url(&session, &target), OWNER).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert!(body_text(&response).contains("selected proxy"));
@@ -163,7 +165,7 @@ async fn configured_proxy_failure_does_not_fall_back_to_reachable_direct_server(
 
 #[tokio::test]
 async fn selected_http_proxy_receives_absolute_request_and_not_browser_auth() {
-    let server = TestServer::spawn(1, |_, _| http_ok("text/plain", b"proxied"));
+    let server = TestServer::spawn(2, |_, _| http_ok("text/plain", b"proxied"));
     let proxy_port = url::Url::parse(&server.endpoint).unwrap().port().unwrap();
     let proxy = ResolvedProxy {
         kind: "http".into(),
@@ -174,8 +176,28 @@ async fn selected_http_proxy_receives_absolute_request_and_not_browser_auth() {
     };
     let fixture = Fixture::new();
     let path = fixture.html("index.html", "<p>hello</p>");
-    let session = fixture.open("proxy-success", &path, true, true, "custom", Some(proxy));
-    let response = get_net(&net_url(&session, "http://example.invalid/resource"), OWNER).await;
+    let session = fixture.open(
+        "proxy-success",
+        &path,
+        true,
+        true,
+        "custom",
+        Some(proxy.clone()),
+    );
+    let unverified = get_net(&net_url(&session, "http://example.invalid/resource"), OWNER).await;
+    assert_eq!(unverified.status(), StatusCode::FORBIDDEN);
+    assert!(body_text(&unverified).contains("No direct connection or local DNS lookup"));
+    // The existing proxy transport still sends the original authority, not
+    // a locally resolved replacement. The preview only delegates known IPs.
+    let compatibility =
+        crate::viewer::network::resource_client(Some(&proxy), reqwest::redirect::Policy::none())
+            .unwrap()
+            .get("http://example.invalid/resource")
+            .send()
+            .await
+            .unwrap();
+    assert_eq!(compatibility.bytes().await.unwrap().as_ref(), b"proxied");
+    let response = get_net(&net_url(&session, "http://203.0.113.42/resource"), OWNER).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.body().as_slice(), b"proxied");
     let requests = server.join();
@@ -184,7 +206,9 @@ async fn selected_http_proxy_receives_absolute_request_and_not_browser_auth() {
         "{}",
         requests[0]
     );
-    let lowered = requests[0].to_ascii_lowercase();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[1].starts_with("GET http://203.0.113.42/resource "));
+    let lowered = requests.join("\n").to_ascii_lowercase();
     assert!(!lowered.contains("authorization:"));
     assert!(!lowered.contains("cookie:"));
     assert!(!lowered.contains("referer:"));
@@ -198,6 +222,7 @@ async fn closing_token_cancels_inflight_network_read() {
     let fixture = Fixture::new();
     let path = fixture.html("index.html", "<p>hello</p>");
     let session = fixture.open("network-cancel", &path, true, true, "none", None);
+    let session = fixture.grant_local(&session, &endpoint);
     let url = net_url(&session, &endpoint);
     let tab_id = session.tab_id.clone();
     let request = tokio::spawn(async move { get_net(&url, OWNER).await });
@@ -218,7 +243,7 @@ async fn closing_token_cancels_inflight_network_read() {
 async fn oversized_network_responses_and_redirects_to_credentials_are_rejected() {
     let fixture = Fixture::new();
     let path = fixture.html("index.html", "<p>hello</p>");
-    let session = fixture.open("network-limit", &path, true, true, "none", None);
+    let mut session = fixture.open("network-limit", &path, true, true, "none", None);
 
     // 32 MiB content-length limit without streaming the body.
     let oversized = TestServer::spawn(1, |_, _| {
@@ -228,6 +253,7 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
         )
         .into_bytes()
     });
+    session = fixture.grant_local(&session, &oversized.endpoint);
     let response = get_net(
         &net_url(&session, &format!("{}/huge", oversized.endpoint)),
         OWNER,
@@ -251,6 +277,7 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
                 b"",
             )
         });
+        session = fixture.grant_local(&session, &redirector.endpoint);
         let request_url = format!("{}/start", redirector.endpoint);
         let response = get_net(&net_url(&session, &request_url), OWNER).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{label}");
@@ -265,6 +292,7 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
             http_ok("text/plain", b"redirected")
         }
     });
+    session = fixture.grant_local(&session, &redirector.endpoint);
     let response = get_net(
         &net_url(&session, &format!("{}/start", redirector.endpoint)),
         OWNER,
@@ -280,6 +308,7 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
     let loop_server = TestServer::spawn(6, |_, _| {
         raw_response("302 Found", &[("Location", "/loop")], b"")
     });
+    session = fixture.grant_local(&session, &loop_server.endpoint);
     let response = get_net(
         &net_url(&session, &format!("{}/loop", loop_server.endpoint)),
         OWNER,
@@ -296,7 +325,14 @@ async fn oversized_network_responses_and_redirects_to_credentials_are_rejected()
 async fn transport_resource_session_and_request_budgets_are_enforced() {
     // Per-resource limit (production: 32 MiB).
     let big = TestServer::spawn(1, |_, _| http_ok("text/plain", &vec![b'x'; 100]));
-    let network = Network::with_limits(None, 64, 1_000, 10).unwrap();
+    let network = Network::with_limits(None, 64, 1_000, 10)
+        .unwrap()
+        .with_origin(Some(
+            url::Url::parse(&big.endpoint)
+                .unwrap()
+                .origin()
+                .ascii_serialization(),
+        ));
     let ctx = crate::browser::local::PreviewContext::new(
         "0123456789abcdef0123456789abcdef",
         "nonce",
@@ -310,7 +346,14 @@ async fn transport_resource_session_and_request_budgets_are_enforced() {
 
     // Session byte budget (production: 128 MiB) cancels the session on overflow.
     let small = TestServer::spawn(2, |_, _| http_ok("text/plain", &vec![b'y'; 60]));
-    let network = Network::with_limits(None, 1_000, 100, 10).unwrap();
+    let network = Network::with_limits(None, 1_000, 100, 10)
+        .unwrap()
+        .with_origin(Some(
+            url::Url::parse(&small.endpoint)
+                .unwrap()
+                .origin()
+                .ascii_serialization(),
+        ));
     let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&small.endpoint);
     let first = network.fetch(&encoded, &ctx).await.unwrap();
     assert_eq!(first.0.len(), 60);
@@ -324,7 +367,14 @@ async fn transport_resource_session_and_request_budgets_are_enforced() {
 
     // Request count budget (production: 512 per session).
     let tiny = TestServer::spawn(2, |_, _| http_ok("text/plain", b"ok"));
-    let network = Network::with_limits(None, 1_000, 10_000, 2).unwrap();
+    let network = Network::with_limits(None, 1_000, 10_000, 2)
+        .unwrap()
+        .with_origin(Some(
+            url::Url::parse(&tiny.endpoint)
+                .unwrap()
+                .origin()
+                .ascii_serialization(),
+        ));
     let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&tiny.endpoint);
     assert_eq!(
         network.fetch(&encoded, &ctx).await.unwrap().0.as_slice(),
@@ -348,6 +398,7 @@ fn no_proxy_client_explicitly_disables_implicit_environment_routing() {
             let fixture = Fixture::new();
             let path = fixture.html("child.html", "<p>child</p>");
             let session = fixture.open("proxy-env-child", &path, true, true, "none", None);
+            let session = fixture.grant_local(&session, &target);
             let response = get_net(&net_url(&session, &target), OWNER).await;
             assert_eq!(response.status(), StatusCode::OK);
             assert_eq!(
@@ -403,4 +454,49 @@ fn no_proxy_client_explicitly_disables_implicit_environment_routing() {
         ..Default::default()
     };
     assert!(crate::proxy::resolve_strict_with_db(&invalid, None, None).is_err());
+}
+
+#[tokio::test]
+async fn local_scope_is_exact_revocable_and_never_needed_for_site_file_access() {
+    let f = Fixture::new();
+    let path = f.write("grant.html", b"<p>untouched</p>");
+    let s = f.open("dev-scope", &path, true, true, "none", None);
+    let dest = "http://127.0.0.1:7141/";
+    let denied = get_net(&net_url(&s, dest), OWNER).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    assert!(body_text(&denied).contains("no grant"));
+    let approved = f.grant_local(&s, dest);
+    assert_ne!(s.preview.token, approved.preview.token);
+    assert_eq!(
+        approved.preview.development_origin.as_deref(),
+        Some("http://127.0.0.1:7141")
+    );
+    assert_eq!(
+        get_net(&net_url(&s, dest), OWNER).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    for other in ["http://127.0.0.1:7142/", "http://localhost:7141/"] {
+        assert!(body_text(&get_net(&net_url(&approved, other), OWNER).await).contains("no grant"));
+    }
+    assert!(
+        f.service
+            .set_development_origin("wrong", "dev-scope", &approved.preview.token, None)
+            .is_err()
+    );
+    let revoked = f
+        .service
+        .set_development_origin(OWNER, "dev-scope", &approved.preview.token, None)
+        .unwrap();
+    assert!(revoked.preview.development_origin.is_none());
+    assert!(body_text(&get_net(&net_url(&revoked, dest), OWNER).await).contains("no grant"));
+    assert!(
+        f.service
+            .set_development_origin(OWNER, "dev-scope", &s.preview.token, Some(dest))
+            .is_err()
+    );
+    assert_eq!(
+        super::get(&revoked.preview.url, OWNER).status(),
+        StatusCode::OK
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "<p>untouched</p>");
 }

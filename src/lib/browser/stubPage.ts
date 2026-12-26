@@ -24,6 +24,8 @@ export interface BrowserQaDownload {
   name: string;
   size: number;
   sha256?: string;
+  mime?: string;
+  lowSpace?: boolean;
   /** Simulate an existing file so choosing it requires overwrite confirmation. */
   existing?: boolean;
   fail?: "proxy" | "needsSource" | "restart";
@@ -44,10 +46,16 @@ export interface BrowserQaScenario {
   preferences?: Partial<BrowserPreferences>;
   /** Paths under the simulated origin that fail to load (simulated network error). */
   failPaths?: string[];
+  /** One owned Stop-button scenario; ordinary preview navigations retain their normal delays. */
+  holdSlowDocumentUntilStop?: boolean;
   /** Request this many revision gaps/duplicates from the stub for recovery testing. */
   faults?: { skipRevisions?: number[]; conflictClear?: boolean };
   /** Loopback port that refuses connections (simulated unavailable page). */
   closedPort?: number;
+  /** Browser QA model only: synthetic TLS rejection, never an engine probe. */
+  rejectedTlsOrigin?: string;
+  /** Preview-only model, never a native process policy. */
+  limitedProcess?: boolean;
   /** Simulated layout/visibility probe values for tests. */
   layout?: { width?: number; height?: number };
 }

@@ -12,7 +12,7 @@ on:
         description: Commit/ref to test (empty = workflow ref)
         type: string
       base:
-        description: Explicit base commit/ref for impacted scope
+        description: "Impacted base ref; on an exact manual selected run, optional qa-retry-pairs-v1: JSON for per-platform case IDs"
         type: string
       platforms:
         description: Comma-separated linux,windows,macos
@@ -363,6 +363,8 @@ jobs:
       has_windows_native: ${{ steps.plan.outputs.has_windows_native }}
       macos_native_matrix: ${{ steps.plan.outputs.macos_native_matrix }}
       macos_build_matrix: ${{ steps.plan.outputs.macos_build_matrix }}
+      macos_inline: ${{ steps.macos-serial.outputs.enabled }}
+      macos_inline_matrix: ${{ steps.macos-serial.outputs.matrix }}
       has_macos_native: ${{ steps.plan.outputs.has_macos_native }}
       contracts_matrix: ${{ steps.plan.outputs.contracts_matrix }}
       has_contracts: ${{ steps.plan.outputs.has_contracts }}
@@ -371,6 +373,7 @@ jobs:
       macos_browser_matrix: ${{ steps.plan.outputs.macos_browser_matrix }}
       has_macos_browser: ${{ steps.plan.outputs.has_macos_browser }}
       native_matrix: ${{ steps.plan.outputs.native_matrix }}
+      pinned_browser_mail: ${{ steps.browser_mail.outputs.enabled }}
       build_matrix: ${{ steps.plan.outputs.build_matrix }}
       has_browser: ${{ steps.plan.outputs.has_browser }}
       has_native: ${{ steps.plan.outputs.has_native }}
@@ -407,7 +410,7 @@ jobs:
       - name: Mandatory crash regression selection and result contracts
         run: python -m unittest test_crash_regressions test_ui_contract_gen test_ui_contrast
       - name: Hosted platform selection and dependency recovery contracts
-        run: python -m unittest test_ci_selection.MacosRunnerSelectionTests test_ci_linux_apt
+        run: python -m unittest test_ci_selection.MacosRunnerSelectionTests test_ci_linux_apt test_browser_windows_target test_browser_windows_input test_browser_x11_target
       - name: Source paste and restore observation contracts
         run: python -m unittest test_fill_paste test_keyboard_steps test_native_contenteditable test_native_webdriver_transport test_native_restore_relaunch test_module_restore_observation test_module_restore_retained_observation
       - name: Official module artifact, trust boundary and lifecycle case contracts
@@ -419,6 +422,7 @@ jobs:
       - name: Plan exact cases and dependencies
         id: plan
         env:
+          QA_EXACT_CASES: ${{ inputs.exact_cases }}
           QA_SCOPE: ${{ inputs.scope || github.event_name == 'pull_request' && 'selected' || github.event_name == 'schedule' && 'all' || 'smoke' }}
           QA_BASE: ${{ inputs.base }}
           QA_PLATFORMS: ${{ inputs.platforms }}
@@ -440,6 +444,15 @@ jobs:
           # Preserve automatic suites except for explicitly scoped manual diagnostics.
           QA_TAGS: ${{ inputs.scope == '' && github.event_name == 'pull_request' && 'crash-regression,ui-contract' || (inputs.scope == 'selected' || inputs.scope == 'impacted') && !(github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.exact_cases && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '') && format('{0},crash-regression,ui-contract', inputs.tags) || inputs.tags }}
         run: python -m qa_ui_auto.ci plan
+      - name: Check whether Linux browser compatibility is the only signed Mail consumer
+        id: browser_mail
+        run: python -m qa_ui_auto.browser_mail plan qa-ui-auto-report/selection.json
+      - name: Select one allocation for an exact serial macOS shard
+        id: macos-serial
+        env:
+          QA_SERIAL_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && inputs.scope == 'selected' && inputs.shards == '1' && inputs.exact_cases && inputs.head == github.sha }}
+          QA_SERIAL_SHA: ${{ github.sha }}
+        run: python -m qa_ui_auto.ci_macos_host plan
       - uses: actions/upload-artifact@v4
         with:
           name: qa-selection-${{ steps.invocation.outputs.key }}
@@ -581,7 +594,7 @@ jobs:
 
   signed-mail:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-mail')
+    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-mail') && needs.plan.outputs.pinned_browser_mail != 'true'
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -957,6 +970,7 @@ jobs:
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
       matrix: ${{ needs.plan.outputs.linux_native_matrix }}
+      pinned_browser_mail: ${{ needs.plan.outputs.pinned_browser_mail == 'true' }}
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
@@ -989,7 +1003,7 @@ jobs:
 
   build-macos:
     needs: plan
-    if: needs.plan.outputs.has_macos_native == 'true'
+    if: needs.plan.outputs.has_macos_native == 'true' && needs.plan.outputs.macos_inline != 'true'
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
       matrix: ${{ needs.plan.outputs.macos_build_matrix }}
@@ -1001,12 +1015,15 @@ jobs:
 
   execute-macos-native:
     needs: [plan, build-macos, signed-modular-packages, signed-mfa-macos, signed-vnc-macos, signed-rdp-macos, signed-mail, signed-screenshot, signed-vnc-server, signed-servers, signed-voice, signed-sockscap, signed-taoffice-video, signed-taoffice-pdf, signed-taoffice-excel, signed-taoffice-word, signed-taoffice-project, signed-taoffice-ppt, signed-taoffice-visio, signed-calculator, signed-taoffice-image, signed-rdp-server-macos]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-macos.result == 'success' && (needs.signed-modular-packages.result == 'success' || needs.signed-modular-packages.result == 'skipped') && (needs.signed-mfa-macos.result == 'success' || needs.signed-mfa-macos.result == 'skipped') && (needs.signed-vnc-macos.result == 'success' || needs.signed-vnc-macos.result == 'skipped') && (needs.signed-rdp-macos.result == 'success' || needs.signed-rdp-macos.result == 'skipped') && (needs.signed-mail.result == 'success' || needs.signed-mail.result == 'skipped') && (needs.signed-screenshot.result == 'success' || needs.signed-screenshot.result == 'skipped') && (needs.signed-vnc-server.result == 'success' || needs.signed-vnc-server.result == 'skipped') && (needs.signed-servers.result == 'success' || needs.signed-servers.result == 'skipped') && (needs.signed-voice.result == 'success' || needs.signed-voice.result == 'skipped') && (needs.signed-sockscap.result == 'success' || needs.signed-sockscap.result == 'skipped') && (needs.signed-taoffice-video.result == 'success' || needs.signed-taoffice-video.result == 'skipped') && (needs.signed-taoffice-pdf.result == 'success' || needs.signed-taoffice-pdf.result == 'skipped') && (needs.signed-taoffice-excel.result == 'success' || needs.signed-taoffice-excel.result == 'skipped') && (needs.signed-taoffice-word.result == 'success' || needs.signed-taoffice-word.result == 'skipped') && (needs.signed-taoffice-project.result == 'success' || needs.signed-taoffice-project.result == 'skipped') && (needs.signed-taoffice-ppt.result == 'success' || needs.signed-taoffice-ppt.result == 'skipped') && (needs.signed-taoffice-visio.result == 'success' || needs.signed-taoffice-visio.result == 'skipped') && (needs.signed-taoffice-image.result == 'success' || needs.signed-taoffice-image.result == 'skipped') && (needs.signed-calculator.result == 'success' || needs.signed-calculator.result == 'skipped') && (needs.signed-rdp-server-macos.result == 'success' || needs.signed-rdp-server-macos.result == 'skipped') && needs.plan.outputs.has_macos_native == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build-macos.result == 'success' || (needs.plan.outputs.macos_inline == 'true' && needs.build-macos.result == 'skipped')) && (needs.signed-modular-packages.result == 'success' || needs.signed-modular-packages.result == 'skipped') && (needs.signed-mfa-macos.result == 'success' || needs.signed-mfa-macos.result == 'skipped') && (needs.signed-vnc-macos.result == 'success' || needs.signed-vnc-macos.result == 'skipped') && (needs.signed-rdp-macos.result == 'success' || needs.signed-rdp-macos.result == 'skipped') && (needs.signed-mail.result == 'success' || needs.signed-mail.result == 'skipped') && (needs.signed-screenshot.result == 'success' || needs.signed-screenshot.result == 'skipped') && (needs.signed-vnc-server.result == 'success' || needs.signed-vnc-server.result == 'skipped') && (needs.signed-servers.result == 'success' || needs.signed-servers.result == 'skipped') && (needs.signed-voice.result == 'success' || needs.signed-voice.result == 'skipped') && (needs.signed-sockscap.result == 'success' || needs.signed-sockscap.result == 'skipped') && (needs.signed-taoffice-video.result == 'success' || needs.signed-taoffice-video.result == 'skipped') && (needs.signed-taoffice-pdf.result == 'success' || needs.signed-taoffice-pdf.result == 'skipped') && (needs.signed-taoffice-excel.result == 'success' || needs.signed-taoffice-excel.result == 'skipped') && (needs.signed-taoffice-word.result == 'success' || needs.signed-taoffice-word.result == 'skipped') && (needs.signed-taoffice-project.result == 'success' || needs.signed-taoffice-project.result == 'skipped') && (needs.signed-taoffice-ppt.result == 'success' || needs.signed-taoffice-ppt.result == 'skipped') && (needs.signed-taoffice-visio.result == 'success' || needs.signed-taoffice-visio.result == 'skipped') && (needs.signed-taoffice-image.result == 'success' || needs.signed-taoffice-image.result == 'skipped') && (needs.signed-calculator.result == 'success' || needs.signed-calculator.result == 'skipped') && (needs.signed-rdp-server-macos.result == 'success' || needs.signed-rdp-server-macos.result == 'skipped') && needs.plan.outputs.has_macos_native == 'true' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
       # Run all 4 planned shards in one wave within GitHub's hosted macOS limit.
       max_parallel: 4
-      matrix: ${{ needs.plan.outputs.macos_native_matrix }}
+      matrix: ${{ needs.plan.outputs.macos_inline == 'true' && needs.plan.outputs.macos_inline_matrix || needs.plan.outputs.macos_native_matrix }}
+      inline_macos_build: ${{ needs.plan.outputs.macos_inline == 'true' }}
+      vendor_cache: ${{ inputs.vendor_cache }}
+      trusted_cache: ${{ inputs.trusted_cache }}
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}

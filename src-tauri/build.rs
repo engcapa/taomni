@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path;
 
 fn main() {
+    build_fetch_guard();
     embed_mobile_assets();
     enforce_asr_llm_isolation();
     compile_hbase_protos();
@@ -222,4 +223,42 @@ fn embed_mobile_assets() {
         source,
     )
     .unwrap();
+}
+
+/// The WebKit web process has a separate ABI from the GTK application.
+/// Embed the extension so packaging cannot silently pick up a different build.
+fn build_fetch_guard() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
+        return;
+    }
+    let source = "src/browser/platform/linux/fetch_guard.c";
+    println!("cargo:rerun-if-changed={source}");
+    println!("cargo:rerun-if-env-changed=CC");
+    let flags = std::process::Command::new("pkg-config")
+        .args(["--cflags", "--libs", "webkit2gtk-web-extension-4.1"])
+        .output()
+        .expect("pkg-config for WebKitGTK");
+    assert!(
+        flags.status.success(),
+        "WebKitGTK extension headers required"
+    );
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let status = std::process::Command::new(std::env::var_os("CC").unwrap_or_else(|| "cc".into()))
+        .args([
+            "-shared",
+            "-fPIC",
+            "-fvisibility=hidden",
+            "-Wl,-z,relro,-z,now",
+            source,
+            "-o",
+        ])
+        .arg(out.join("fetch_guard.so"))
+        .args(
+            std::str::from_utf8(&flags.stdout)
+                .unwrap()
+                .split_whitespace(),
+        )
+        .status()
+        .expect("compile WebKitGTK fetch guard");
+    assert!(status.success(), "WebKitGTK fetch guard build failed");
 }

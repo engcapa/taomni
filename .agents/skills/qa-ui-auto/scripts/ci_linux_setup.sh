@@ -21,8 +21,10 @@ if [[ "${QA_OPERATION:-run}" == run ]]; then
   if [[ "$profile" == ubuntu-26.04-wayland ]]; then
     webdriver_package=webkitgtk-webdriver
   fi
+  # The C SDK need not pull in the versioned typelib (Jammy amd64).
+  # Only the selected native fixtures actually import/initialize GTK.
   install_packages \
-    "$webdriver_package" python3-tk python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 \
+    "$webdriver_package" python3-tk python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 gir1.2-atspi-2.0 at-spi2-core \
     fonts-noto-cjk tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim \
     gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad dbus-x11
   if [[ "$profile" == *wayland ]]; then
@@ -32,7 +34,7 @@ if [[ "${QA_OPERATION:-run}" == run ]]; then
     install_packages gnome-shell ubuntu-session gnome-settings-daemon gnome-control-center yaru-theme-gnome-shell \
       xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk \
       pipewire wireplumber wayland-utils wl-clipboard fuse3 \
-      at-spi2-core gir1.2-atspi-2.0 fcitx5 fcitx5-frontend-gtk3 fcitx5-chinese-addons \
+      fcitx5 fcitx5-frontend-gtk3 fcitx5-chinese-addons \
       xwayland xclip imagemagick
   else
     install_packages xvfb xauth openbox xcompmgr wmctrl xdotool x11-utils \

@@ -28,6 +28,8 @@ export interface PluginBinaryTransfer {
 export interface PluginFrontendApi {
   native?: boolean;
   calculatorRateUpdates?: boolean;
+  /** Signed modules can request an ordinary GET link, never inspect browser data. */
+  openBrowserLink?: (url: string) => Promise<void>;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
   deferCleanup?: (command: string, payload?: unknown) => () => void;
   transfer?: PluginBinaryTransfer;
@@ -111,6 +113,14 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
   return {
     native,
     calculatorRateUpdates: slug === "calculator",
+    openBrowserLink: async (url) => {
+      if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
+      const {browserRequestOpen,nextBrowserRequestId}=await import("./ipc/browser");
+      const {applyBrowserOpenDisposition}=await import("./browser/openBrowser");
+      if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
+      const result=await browserRequestOpen({requestId:nextBrowserRequestId("plugin-link"),source:"signed-module",resource:{kind:"web",url}},{moduleId:`taomni-plugin-${slug}`});
+      if(!disposed&&isCurrent())applyBrowserOpenDisposition(result);
+    },
     transfer,
     invoke: async <T,>(command: string, payload?: unknown, options?: { signal?: AbortSignal }): Promise<T> => {
       const signal = options?.signal;

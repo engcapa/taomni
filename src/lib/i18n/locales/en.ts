@@ -48,6 +48,7 @@ const dict = {
     "includeMfa": "MFA accounts",
     "includePlugins": "Module data (including retained data)",
     "includeConfigs": "Application settings",
+    "includeBrowserHistory": "Optional ordinary browser history (requires an archive password and unlocked vault)",
     "includeLocalHistory": "Local file history",
     "emptyRange": "No data selected",
     "rangeHint": "Original messages include their embedded attachments. Downloaded attachments are separately cached files. Both require mail lists and cache. MFA accounts require the credential vault. Module data includes retained data after uninstall and requires the credential vault.",

@@ -95,8 +95,35 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: browser-native-isolation.png
 - assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/credential-navigation
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Navigation Policy Probe}
+- browser_site_click: {native_page: /credential-navigation, native_target: credential-link}
+- assert_site_requests: {path: /credential-target, count: 0, timeout_sec: 2}
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.endsWith('/credential-navigation')
+    expect_truthy: true
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 1}
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/b'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
+- assert_no_runtime_errors: null
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/frame'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Frame Host}
+- assert_site_requests: {path: /frame-child, count: 1, timeout_sec: 10}
+- assert_site_requests: {path: /frame-report, count: 1, timeout_sec: 10}
+- assert_no_runtime_errors: null
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Frame Host}
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/b'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page B}
+- assert_site_requests: {path: /b, count: 2, timeout_sec: 10}
+- assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard: [UI-PAT-14]
@@ -130,6 +157,30 @@ verification:
     - {step: 31, expectation: 'Retrying still reports an error instead of silently bypassing policy.'}
     - {step: 34, expectation: 'A later permitted HTTP navigation commits normally.'}
     results: [27, 28, 29, 31, 34]
+  - id: R4
+    ui_standard: [UI-PAT-14]
+    requirement: A normal page with HTTP, about:blank and srcdoc child frames commits while legal child frame requests succeed and do not pollute top-level attribution.
+    actions: [49, 50, 56, 57]
+    checkpoints:
+    - {step: 51, expectation: 'The frame host document commits with its final title.'}
+    - {step: 52, expectation: 'The legal HTTP child frame request reached the controlled origin.'}
+    - {step: 53, expectation: 'The legal srcdoc child frame report reached the controlled origin.'}
+    - {step: 55, expectation: 'The host still owns the tab after both child requests.'}
+    - {step: 58, expectation: 'Explicit navigation still commits after frame policy checks.'}
+    - {step: 59, expectation: 'Each explicit visit to Page B generated exactly one request.'}
+    - {step: 60, expectation: 'The shell reports no runtime errors after the second explicit visit.'}
+    results: [51, 52, 53, 55, 58, 59, 60]
+  - id: V-02-P1
+    ui_standard: [UI-FBK-03]
+    requirement: A credential-bearing page link is rejected before any destination request; the original address remains and safe navigation recovers.
+    actions: [38, 39, 41, 45, 46]
+    checkpoints:
+    - {step: 40, expectation: 'Controlled source document is loaded.'}
+    - {step: 42, expectation: 'The credential-bearing destination received no request.'}
+    - {step: 43, expectation: 'The source address remains.'}
+    - {step: 44, expectation: 'No extra tab was created.'}
+    - {step: 47, expectation: 'A later safe page successfully loads.'}
+    results: [40, 42, 43, 44, 47]
   visual:
   - check: Error view and permission-denied notice are legible in both themes.
     method: manual

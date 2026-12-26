@@ -101,6 +101,7 @@ fn create_container(parent: HWND) -> Result<HWND, BrowserError> {
 fn create_controller(
     env: &ICoreWebView2Environment,
     container: HWND,
+    private: bool,
 ) -> Result<ICoreWebView2Controller, BrowserError> {
     // WebView2 requires COM apartment initialization on the UI thread.
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
@@ -116,8 +117,24 @@ fn create_controller(
         },
     ));
     unsafe {
-        env.CreateCoreWebView2Controller(container, &handler)
-            .map_err(|_| BrowserError::unavailable("view"))?;
+        if private {
+            use windows::core::Interface;
+            let env10: ICoreWebView2Environment10 = env
+                .cast()
+                .map_err(|_| BrowserError::unavailable("private-store"))?;
+            let opts = env10
+                .CreateCoreWebView2ControllerOptions()
+                .map_err(|_| BrowserError::unavailable("private-store"))?;
+            opts.SetProfileName(windows::core::w!("TaomniPrivate"))
+                .and_then(|_| opts.SetIsInPrivateModeEnabled(true))
+                .map_err(|_| BrowserError::unavailable("private-store"))?;
+            env10
+                .CreateCoreWebView2ControllerWithOptions(container, &opts, &handler)
+                .map_err(|_| BrowserError::unavailable("private-store"))?;
+        } else {
+            env.CreateCoreWebView2Controller(container, &handler)
+                .map_err(|_| BrowserError::unavailable("view"))?;
+        }
     }
     match webview2_com::wait_with_pump(rx) {
         Ok(Ok(controller)) => Ok(controller),
@@ -125,12 +142,28 @@ fn create_controller(
     }
 }
 
-fn configure_settings(webview: &ICoreWebView2) {
-    let Ok(settings) = (unsafe { webview.Settings() }) else {
-        return;
-    };
+fn configure_settings(webview: &ICoreWebView2) -> Result<(), BrowserError> {
+    use windows::core::BOOL;
+    // The app shell retains its own messaging surface. Remote views have no
+    // host objects or message channel, even when the runtime default enables
+    // them. Read both settings back before the very first remote navigation.
+    let unavailable = || BrowserError::unavailable("remote-host-boundary");
+    let settings = unsafe { webview.Settings() }.map_err(|_| unavailable())?;
+    let mut messages = BOOL::default();
+    let mut objects = BOOL::default();
     unsafe {
-        let _ = settings.SetIsStatusBarEnabled(false);
+        settings
+            .SetIsWebMessageEnabled(false)
+            .and_then(|_| settings.SetAreHostObjectsAllowed(false))
+            .and_then(|_| settings.IsWebMessageEnabled(&mut messages))
+            .and_then(|_| settings.AreHostObjectsAllowed(&mut objects))
+    }
+    .map_err(|_| unavailable())?;
+    if messages.as_bool() || objects.as_bool() {
+        return Err(unavailable());
+    }
+    unsafe {
+        let _ = settings.SetIsStatusBarEnabled(true);
         let _ = settings.SetAreDevToolsEnabled(false);
         let _ = settings.SetIsZoomControlEnabled(false);
         let _ = settings.SetAreDefaultContextMenusEnabled(true);
@@ -153,11 +186,17 @@ fn configure_settings(webview: &ICoreWebView2) {
             let _ = settings5.SetIsPinchZoomEnabled(false);
         }
     }
+    // Keep the available built-in reputation service requested. Windows
+    // policy may still control effective availability; report it as a setting.
+    if let Ok(v) = settings.cast::<ICoreWebView2Settings8>() {
+        let _ = unsafe { v.SetIsReputationCheckingRequired(true) };
+    }
     if let Ok(settings6) = settings.cast::<ICoreWebView2Settings6>() {
         unsafe {
             let _ = settings6.SetIsSwipeNavigationEnabled(false);
         }
     }
+    Ok(())
 }
 
 /// Compute physical bounds for a view from the stored layout. `None` hides
@@ -199,55 +238,47 @@ pub(super) fn physical_bounds(
     ))
 }
 
-fn set_bounds(entry: &mut ViewEntry, bounds: (i32, i32, i32, i32)) -> Result<(), BrowserError> {
+pub(super) fn position_handles(
+    controller: &ICoreWebView2Controller,
+    container: HWND,
+    bounds: (i32, i32, i32, i32),
+) {
     let (x, y, width, height) = bounds;
     unsafe {
-        entry
-            .controller
-            .SetBounds(RECT {
-                left: 0,
-                top: 0,
-                right: width,
-                bottom: height,
-            })
-            .map_err(|_| BrowserError::unavailable("bounds"))?;
-        SetWindowPos(
-            entry.container,
+        let _ = controller.SetBounds(RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        });
+        let _ = SetWindowPos(
+            container,
             Some(HWND_TOP),
             x,
             y,
             width,
             height,
             SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-        )
-        .map_err(|_| BrowserError::unavailable("bounds"))?;
-    }
-    Ok(())
-}
-
-pub(super) fn show_entry(entry: &mut ViewEntry, bounds: (i32, i32, i32, i32)) {
-    set_bounds(entry, bounds).map_err(|_| ()).ok();
-    unsafe {
-        let _ = entry.controller.SetIsVisible(true);
-        let _ = ShowWindow(entry.container, SW_SHOWNOACTIVATE);
-        let _ = SetWindowPos(
-            entry.container,
-            Some(HWND_TOP),
-            0,
-            0,
-            0,
-            0,
-            windows::Win32::UI::WindowsAndMessaging::SWP_NOMOVE
-                | windows::Win32::UI::WindowsAndMessaging::SWP_NOSIZE
-                | SWP_NOACTIVATE,
         );
     }
 }
 
-pub(super) fn hide_entry(entry: &mut ViewEntry) {
+pub(super) fn reveal_container(container: HWND) {
     unsafe {
-        let _ = entry.controller.SetIsVisible(false);
-        let _ = ShowWindow(entry.container, SW_HIDE);
+        let _ = ShowWindow(container, SW_SHOWNOACTIVATE);
+    }
+}
+
+pub(super) fn reveal_controller(controller: &ICoreWebView2Controller) {
+    unsafe {
+        let _ = controller.SetIsVisible(true);
+    }
+}
+
+pub(super) fn hide_handles(controller: &ICoreWebView2Controller, container: HWND) {
+    unsafe {
+        let _ = controller.SetIsVisible(false);
+        let _ = ShowWindow(container, SW_HIDE);
     }
 }
 
@@ -263,31 +294,60 @@ pub(super) fn apply_window_visibility(inner: &PlatformInner, label: &str) {
     };
     let tabs = state::window_tabs(inner.id, label);
     for tab in tabs {
-        let Some((parent, bounds)) = state::with_view(inner.id, &tab, |entry| {
-            let bounds = if suppressed {
-                None
-            } else {
-                physical_bounds(inner, label, entry.parent)
-            };
-            (entry.parent, bounds)
-        }) else {
+        let Some((controller, container, bounds, quarantined)) =
+            state::with_view(inner.id, &tab, |entry| {
+                let bounds = if suppressed {
+                    None
+                } else {
+                    physical_bounds(inner, label, entry.parent)
+                };
+                Some((
+                    entry.controller.clone(),
+                    entry.container,
+                    bounds,
+                    entry.runtime.document_guard.quarantined(),
+                ))
+            })
+            .flatten()
+        else {
             continue;
         };
-        let _ = parent;
-        state::with_view(inner.id, &tab, |entry| {
-            match (active.as_deref() == Some(tab.as_str()), bounds) {
-                (true, Some(bounds)) => show_entry(entry, bounds),
-                _ => hide_entry(entry),
+        let show = active.as_deref() == Some(tab.as_str()) && !quarantined;
+        let still_live = || {
+            state::with_view(inner.id, &tab, |entry| {
+                (
+                    entry.container == container,
+                    !entry.runtime.crashed && !entry.runtime.document_guard.quarantined(),
+                )
+            })
+            .is_some_and(|(same, live)| super::super::navigation::allow_reveal(same, live))
+        };
+        match (show, bounds) {
+            (true, Some(bounds)) => {
+                position_handles(&controller, container, bounds);
+                if !still_live() {
+                    hide_handles(&controller, container);
+                    continue;
+                }
+                reveal_container(container);
+                if !still_live() {
+                    hide_handles(&controller, container);
+                    continue;
+                }
+                // No visibility native call follows SetIsVisible(true), so a
+                // synchronous rejection can hide without being shown again.
+                reveal_controller(&controller);
             }
-        });
+            _ => hide_handles(&controller, container),
+        }
     }
 }
 
 /// Destroy a view's COM objects and child window. Idempotent-safe.
-pub(super) fn close_entry(entry: ViewEntry) {
+pub(super) fn close_entry(mut entry: ViewEntry) {
+    entry.runtime.document_guard.invalidate_download();
+    super::retire_handles::stop_and_close(&entry.webview, &entry.controller);
     unsafe {
-        let _ = entry.webview.Stop();
-        let _ = entry.controller.Close();
         let _ = DestroyWindow(entry.container);
     }
     drop(entry);
@@ -309,24 +369,40 @@ pub(super) fn ensure_view_main(
 
     if let Some(existing) = state::with_view(inner.id, &tab, |entry| {
         let crashed = entry.runtime.crashed;
-        (crashed, entry.window_label.clone())
+        let quarantined = entry.runtime.document_guard.quarantined();
+        (
+            crashed,
+            quarantined,
+            entry.window_label.clone(),
+            entry.runtime.view_epoch,
+        )
     }) {
-        if !existing.0 {
-            if existing.1 != label {
+        if spec.view_epoch < existing.3 {
+            return Err(BrowserError::stale_owner("view-epoch"));
+        }
+        if !existing.0 && !existing.1 {
+            if existing.2 != label {
                 return Err(BrowserError::stale_owner("tab-window"));
             }
             let target = state::with_view(inner.id, &tab, |entry| {
-                unsafe {
-                    let _ = entry.controller.SetZoomFactor(zoom);
-                }
                 entry.runtime.zoom = zoom;
-                let same = entry.runtime.uri == url
-                    || entry
-                        .runtime
-                        .pending_nav
-                        .as_ref()
-                        .is_some_and(|pending| pending.uri == url);
-                if !url.trim().is_empty() && !same {
+                let epoch_changed = entry.runtime.view_epoch != spec.view_epoch;
+                if epoch_changed {
+                    entry.runtime.supersede_view_epoch(spec.view_epoch);
+                    entry.runtime.pending_nav = None;
+                    entry.runtime.failed_load = false;
+                    entry.runtime.blocked_nav = false;
+                }
+                let same = !epoch_changed
+                    && (entry.runtime.uri == url
+                        || entry
+                            .runtime
+                            .pending_nav
+                            .as_ref()
+                            .is_some_and(|pending| pending.uri == url));
+                let navigate = if !url.trim().is_empty() && !same {
+                    entry.runtime.document_guard.prepare_web();
+                    entry.runtime.document_guard.development_origin.issue(&url);
                     entry.runtime.pending_nav = Some(state::PendingNav {
                         uri: url.clone(),
                         method: Some("GET".to_string()),
@@ -335,12 +411,21 @@ pub(super) fn ensure_view_main(
                     });
                     entry.runtime.failed_load = false;
                     entry.runtime.blocked_nav = false;
-                    Some(entry.webview.clone())
+                    true
                 } else {
-                    None
-                }
-            })
-            .flatten();
+                    false
+                };
+                (
+                    entry.controller.clone(),
+                    navigate.then(|| entry.webview.clone()),
+                )
+            });
+            let Some((controller, target)) = target else {
+                return Err(super::not_found("tab"));
+            };
+            unsafe {
+                let _ = controller.SetZoomFactor(zoom);
+            }
             if let Some(webview) = target {
                 unsafe {
                     webview
@@ -350,8 +435,10 @@ pub(super) fn ensure_view_main(
             }
             return Ok(());
         }
-        // Crashed view: rebuild from scratch.
+        // Crashed or quarantined view: never reuse it in place; remove it
+        // before any synchronous native teardown callback can observe it.
         if let Some(entry) = state::remove_view(inner.id, &tab) {
+            super::popup::invalidate(inner, &tab);
             close_entry(entry);
             inner
                 .view_count
@@ -361,28 +448,30 @@ pub(super) fn ensure_view_main(
 
     // Ensure the environment matches the current route and no stale views of
     // this driver survive an environment swap.
-    let route_key = inner.route_key()?;
+    let snapshot = inner.route_snapshot()?;
+    let route_key = snapshot.key;
+    let installation = snapshot.installation;
     let env = match state::env_get(inner.id) {
-        Some((env, key)) if key == route_key => env,
+        Some((env, key)) if key == installation => env,
         Some(_) => {
             if !state::view_tabs(inner.id).is_empty() {
                 return Err(proxy_failed("route-restart-required"));
             }
             state::drop_env(inner.id);
-            let env = super::environment::create_environment(inner)?;
-            state::env_set(inner.id, env.clone(), route_key.clone());
+            let env = super::environment::create_environment(inner, &installation)?;
+            state::env_set(inner.id, env.clone(), installation.clone());
             env
         }
         None => {
-            let env = super::environment::create_environment(inner)?;
-            state::env_set(inner.id, env.clone(), route_key.clone());
+            let env = super::environment::create_environment(inner, &installation)?;
+            state::env_set(inner.id, env.clone(), installation.clone());
             env
         }
     };
-    inner.set_env_key(route_key);
+    inner.set_env_key(route_key.clone());
 
     let container = create_container(parent)?;
-    let controller = match create_controller(&env, container) {
+    let controller = match create_controller(&env, container, inner.paths.private_browser()) {
         Ok(controller) => controller,
         Err(error) => {
             unsafe {
@@ -401,13 +490,32 @@ pub(super) fn ensure_view_main(
             return Err(BrowserError::unavailable("view"));
         }
     };
-    configure_settings(&webview);
-    if let Err(error) = super::handlers::attach_handlers(&env, &webview, inner, &tab) {
+    // A requested UDF/regular mode is not proof of what this WebView uses.
+    // Never adopt a policy/driver override or publish a view with unknown scope.
+    let expected = super::SitePaths::for_profile(&inner.paths).data;
+    if let Err(error) =
+        super::store_binding::check_view(&webview, &expected, inner.paths.private_browser())
+            .and_then(|_| configure_settings(&webview))
+            .and_then(|_| super::handlers::attach_handlers(&env, &webview, inner, &tab))
+    {
         unsafe {
             let _ = controller.Close();
             let _ = DestroyWindow(container);
         }
         return Err(error);
+    }
+    // Passive evidence from this original view only. No profile, folder,
+    // identity, origin, cookie name or value is ever logged.
+    if inner
+        .app()
+        .is_some_and(|app| app.config().identifier == crate::QA_APP_ID)
+    {
+        let mode = if inner.paths.private_browser() {
+            "Private"
+        } else {
+            "Persistent"
+        };
+        log::info!(target: "taomni::qa::browser_store", "native site binding: Owned{mode}");
     }
     let bounds = physical_bounds(inner, &label, parent).unwrap_or((0, 0, 1, 1));
     unsafe {
@@ -421,6 +529,10 @@ pub(super) fn ensure_view_main(
         let _ = controller.SetIsVisible(false);
         let _ = ShowWindow(container, SW_HIDE);
     }
+    let mut runtime = ViewRuntime::new(zoom, spec.view_epoch);
+    runtime
+        .document_guard
+        .bind_download(inner.id, runtime.view_id, &tab, &label, route_key);
     let entry = ViewEntry {
         tab_id: tab.clone(),
         window_label: label.clone(),
@@ -428,7 +540,7 @@ pub(super) fn ensure_view_main(
         container,
         controller,
         webview: webview.clone(),
-        runtime: ViewRuntime::new(zoom),
+        runtime,
         find: None,
     };
     state::insert_view(inner.id, entry);
@@ -447,6 +559,7 @@ pub(super) fn ensure_view_main(
     }
     if !url.trim().is_empty() {
         state::with_view(inner.id, &tab, |entry| {
+            entry.runtime.document_guard.development_origin.issue(&url);
             entry.runtime.pending_nav = Some(state::PendingNav {
                 uri: url.clone(),
                 method: Some("GET".to_string()),
@@ -479,14 +592,41 @@ pub(super) fn navigate_main(
     inner: &std::sync::Arc<PlatformInner>,
     tab: &str,
     url: &str,
+    view_epoch: u64,
 ) -> Result<(), BrowserError> {
-    let webview = state::with_view(inner.id, tab, |entry| {
+    enum Target {
+        View(ICoreWebView2),
+        Rebuild {
+            parent: HWND,
+            label: String,
+            zoom: f64,
+        },
+    }
+    let target = state::with_view(inner.id, tab, |entry| -> Result<Target, BrowserError> {
+        if view_epoch < entry.runtime.view_epoch {
+            return Err(BrowserError::stale_owner("view-epoch"));
+        }
         if entry.runtime.crashed {
             return Err(
                 BrowserError::new(crate::browser::model::ErrorCode::EngineCrashed, true)
                     .detail("crashed"),
             );
         }
+        if entry.runtime.document_guard.quarantined() {
+            return Ok(Target::Rebuild {
+                parent: entry.parent,
+                label: entry.window_label.clone(),
+                zoom: entry.runtime.zoom,
+            });
+        }
+        if entry.runtime.view_epoch != view_epoch {
+            entry.runtime.supersede_view_epoch(view_epoch);
+        }
+        // Superseding request retires the old admitted navigation before the
+        // native Navigate call; the state borrow drops before that call.
+        entry.runtime.navigation.retire_active();
+        entry.runtime.document_guard.prepare_web();
+        entry.runtime.document_guard.development_origin.issue(&url);
         entry.runtime.pending_nav = Some(state::PendingNav {
             uri: url.to_string(),
             method: Some("GET".to_string()),
@@ -495,40 +635,31 @@ pub(super) fn navigate_main(
         });
         entry.runtime.failed_load = false;
         entry.runtime.blocked_nav = false;
-        Ok(entry.webview.clone())
+        Ok(Target::View(entry.webview.clone()))
     });
-    let webview = webview.ok_or_else(|| super::not_found("tab"))??;
-    unsafe {
-        webview
-            .Navigate(&HSTRING::from(url))
-            .map_err(|_| BrowserError::unavailable("navigate"))
+    let target = target.ok_or_else(|| super::not_found("tab"))??;
+    match target {
+        Target::View(webview) => unsafe {
+            webview
+                .Navigate(&HSTRING::from(url))
+                .map_err(|_| BrowserError::unavailable("navigate"))
+        },
+        Target::Rebuild {
+            parent,
+            label,
+            zoom,
+        } => ensure_view_main(
+            inner,
+            parent,
+            ViewSpec {
+                tab_id: tab.to_string(),
+                window_label: label,
+                url: url.to_string(),
+                zoom,
+                view_epoch,
+            },
+        ),
     }
-}
-
-pub(super) fn navigation_action_main(
-    inner: &std::sync::Arc<PlatformInner>,
-    tab: &str,
-    action: &'static str,
-) -> Result<(), BrowserError> {
-    let webview = state::with_view(inner.id, tab, |entry| {
-        if entry.runtime.crashed {
-            return Err(
-                BrowserError::new(crate::browser::model::ErrorCode::EngineCrashed, true)
-                    .detail("crashed"),
-            );
-        }
-        Ok(entry.webview.clone())
-    });
-    let webview = webview.ok_or_else(|| super::not_found("tab"))??;
-    let result = unsafe {
-        match action {
-            "back" => webview.GoBack(),
-            "forward" => webview.GoForward(),
-            "reload" => webview.Reload(),
-            _ => Ok(()),
-        }
-    };
-    result.map_err(|_| BrowserError::unavailable("navigation"))
 }
 
 pub(super) fn stop_main(

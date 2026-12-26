@@ -38,6 +38,7 @@
 //! covers the forwarder with local mock upstreams.
 
 mod forward;
+mod limits;
 mod upstream;
 
 use forward::*;
@@ -51,12 +52,6 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-/// Realm advertised by the forwarder's 407 challenge. The WebKit `authenticate`
-/// handler only supplies the forwarder token for proxy challenges that carry
-/// this realm; upstream proxy or site challenges with another realm are
-/// cancelled and reported to Core.
-pub const AUTH_REALM: &str = "taomni-browser";
-
 const MAX_HEAD_BYTES: usize = 64 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HEAD_TIMEOUT: Duration = Duration::from_secs(20);
@@ -69,15 +64,28 @@ fn proxy_failed(detail: &str) -> BrowserError {
 }
 
 /// In-memory credentials WebKit presents to the forwarder. Random per route.
-#[derive(Debug, Clone)]
+#[derive(Clone, zeroize::ZeroizeOnDrop)]
 pub struct ProxyToken {
+    /// Public challenge nonce, independent from both random credentials.
+    pub realm: String,
     pub username: String,
     pub password: String,
+}
+
+impl std::fmt::Debug for ProxyToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProxyToken([redacted])")
+    }
 }
 
 impl ProxyToken {
     pub fn generate() -> Self {
         Self {
+            realm: format!(
+                "{}{}",
+                taomni_browser_routing::proxy_challenge::RELAY_REALM_PREFIX,
+                uuid::Uuid::new_v4().simple()
+            ),
             username: uuid::Uuid::new_v4().simple().to_string(),
             password: uuid::Uuid::new_v4().simple().to_string(),
         }
@@ -108,13 +116,20 @@ pub enum UpstreamKind {
 }
 
 /// Resolved upstream proxy endpoint (credentials stay in memory only).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, zeroize::ZeroizeOnDrop)]
 pub struct UpstreamProxy {
+    #[zeroize(skip)]
     pub kind: UpstreamKind,
     pub host: String,
     pub port: u16,
     pub username: String,
     pub password: String,
+}
+
+impl std::fmt::Debug for UpstreamProxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("UpstreamProxy([redacted])")
+    }
 }
 
 impl UpstreamProxy {
@@ -125,24 +140,19 @@ impl UpstreamProxy {
         let Some(proxy) = &route.proxy else {
             return Ok(None);
         };
-        let kind = match proxy.kind.as_str() {
-            "http" => UpstreamKind::Http,
-            "socks5" => UpstreamKind::Socks5,
-            _ => return Err(proxy_failed("proxy-kind")),
-        };
-        let host = proxy.host.trim();
-        if host.is_empty()
-            || proxy.port == 0
-            || host
-                .chars()
-                .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '/' || ch == '@')
-        {
-            return Err(proxy_failed("proxy-endpoint"));
-        }
+        use taomni_browser_routing::proxy_endpoint::{Endpoint, ProxyKind};
+        let endpoint =
+            Endpoint::parse(&proxy.kind, &proxy.host, proxy.port).map_err(proxy_failed)?;
+        endpoint
+            .authenticated(&proxy.username, &proxy.password)
+            .map_err(proxy_failed)?;
         Ok(Some(Self {
-            kind,
-            host: host.to_string(),
-            port: proxy.port,
+            kind: match endpoint.kind {
+                ProxyKind::Http => UpstreamKind::Http,
+                ProxyKind::Socks5 => UpstreamKind::Socks5,
+            },
+            host: endpoint.host,
+            port: endpoint.port,
             username: proxy.username.clone(),
             password: proxy.password.clone(),
         }))
@@ -409,6 +419,8 @@ async fn accept_loop(
     token: Arc<ProxyToken>,
     mut shutdown: watch::Receiver<bool>,
 ) {
+    let slots = limits::Slots::new();
+    let mut tasks = tokio::task::JoinSet::new();
     loop {
         if *shutdown.borrow() {
             break;
@@ -416,6 +428,7 @@ async fn accept_loop(
         tokio::select! {
             biased;
             _ = shutdown.changed() => break,
+            _ = tasks.join_next(), if !tasks.is_empty() => {}
             accepted = listener.accept() => {
                 match accepted {
                     Ok((stream, peer)) => {
@@ -423,12 +436,24 @@ async fn accept_loop(
                             drop(stream);
                             continue;
                         }
+                        let Some(held)=slots.reserve() else {
+                            // No nonessential work or waiting queue when saturated.
+                            let _=stream.try_write(b"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+                            continue;
+                        };
                         let _ = stream.set_nodelay(true);
                         let upstream = upstream.clone();
                         let token = token.clone();
                         let client_shutdown = shutdown.clone();
-                        tokio::spawn(async move {
-                            let _ = handle_client(stream, upstream, token, client_shutdown).await;
+                        tasks.spawn(async move {
+                            let _held=held;
+                            let mut cancellation=client_shutdown.clone();
+                            if *cancellation.borrow() { return; }
+                            tokio::select! {
+                                biased;
+                                _=cancellation.changed()=>{},
+                                _=tokio::time::timeout(limits::TOTAL,handle_client(stream, upstream, token, client_shutdown))=>{},
+                            }
                         });
                     }
                     Err(_) => {
@@ -441,6 +466,9 @@ async fn accept_loop(
             }
         }
     }
+    // Do not report this route retired while a handler still owns its socket
+    // or either connection permit.
+    tasks.shutdown().await;
 }
 
 #[cfg(test)]

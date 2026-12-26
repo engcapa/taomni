@@ -18,7 +18,6 @@ import {
   listenBrowserChanges,
   listenBrowserOpenRequests,
   listenBrowserPreferences,
-  nextBrowserRequestId,
   toBrowserError,
   type BrowserAction,
   type BrowserApplyResult,
@@ -38,7 +37,8 @@ import {
   reduceBrowserChange,
   type BrowserProjection,
 } from "../lib/browser/browserChangeReducer";
-import { receiveAddressDrafts } from "../lib/browser/addressDrafts";
+import { addressHandoffId, mountHandoffInbox, receiveAddressDrafts } from "../lib/browser/addressDrafts";
+import { carryUneditedDraftMarks } from "../lib/browser/addressHandoffOwnership";
 import { currentBrowserWindowLabelSync } from "../lib/browser/browserWindow";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../lib/settingsNavigation";
 import {
@@ -55,7 +55,16 @@ import {
   setBrowserWindowHidden,
 } from "../lib/browser/browserLayout";
 import { BROWSER_PENDING_GRANT_TTL_MS, emptyBrowserCaps } from "../lib/browser/browserConstants";
+import { browserIdentityDraft,listenBrowserIdentityChanges } from "../lib/ipc/browserIdentity";
+import {
+  createBrowserIdentityActions,
+  initialIdentityState,
+  type BrowserIdentityState,
+} from "./browserIdentityState";
+import { actionRequestId, noticeFromFailure, shouldNotifyFailure } from "./browserStoreNotices";
+import { confirmsHistoryRequest, isHistoryAction, ownsHistoryNotice } from "./browserHistoryReceipt";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import {deliverNotice} from "./browserNoticeDelivery";
 import type {
   BrowserBookmarkDialogState,
   BrowserLocalNavState,
@@ -82,7 +91,7 @@ export interface BrowserTransferState {
 
 export type BrowserStatus = "idle" | "mounting" | "ready" | "error";
 
-export interface BrowserStoreState {
+export interface BrowserStoreState extends BrowserIdentityState {
   status: BrowserStatus;
   mountId: string | null;
   leaseId: string | null;
@@ -183,36 +192,6 @@ export function selectPendingRestore(state: BrowserStoreState): BrowserSnapshot[
   return state.snapshot?.pendingRestore ?? null;
 }
 
-function noticeFromFailure(action: BrowserAction, error: BrowserError): string {
-  if (error.code === "NOT_FOUND" && action.type.startsWith("download.")) return "download-offer-expired";
-  switch (error.code) {
-    case "PROXY_FAILED": return "proxy-failed";
-    case "TLS_FAILED": return "tls-failed";
-    case "TIMEOUT": return "timeout";
-    case "POLICY_DENIED": return "policy-denied";
-    case "STALE_OWNER": return "stale-owner";
-    case "INVALID_URL": return "invalid-url";
-    case "ENGINE_CRASHED": return "engine-crashed";
-    case "SOURCE_CHANGED": return "transfer-failed";
-    default: break;
-  }
-  if (action.type === "transfer.prepare" || action.type === "transfer.ready" || action.type === "transfer.abort") return "transfer-failed";
-  if (action.type.startsWith("local.")) return "local-open-failed";
-  if (action.type.startsWith("download.")) return "download-answer-failed";
-  return "action-failed";
-}
-
-const SILENT_FAILURE_ACTIONS = new Set<BrowserAction["type"]>(["layout", "focus", "history.read", "library.read", "preferences.read", "network.read"]);
-
-function shouldNotifyFailure(action: BrowserAction): boolean {
-  return !SILENT_FAILURE_ACTIONS.has(action.type);
-}
-
-function actionRequestId(action: BrowserAction): string {
-  if (action.type === "local.open" && action.requestId) return action.requestId;
-  return nextBrowserRequestId(action.type.replace(/[^a-z0-9]+/gi, "-"));
-}
-
 /** Drop expired pending grants and already-consumed duplicates. */
 function prunePendingGrants(): void {
   const cutoff = now();
@@ -239,12 +218,10 @@ function markConsumed(grantId: string): void {
   }
 }
 
-async function registerListeners(): Promise<{ stop: () => void }> {
+async function registerListeners(onChange: (change: BrowserChange) => void): Promise<{ stop: () => void }> {
   const stops: UnlistenFn[] = [];
   try {
-    stops.push(await listenBrowserChanges((change) => {
-      useBrowserStore.getState().applyBrowserChange(change);
-    }));
+    stops.push(await listenBrowserChanges(onChange));
     stops.push(await listenBrowserOpenRequests((event: BrowserOpenRequestEvent) => {
       if (event.resource.kind === "local") {
         void applyLocalOpenGrant(event.resource.grantId, { requestId: event.operationId });
@@ -257,6 +234,9 @@ async function registerListeners(): Promise<{ stop: () => void }> {
       } catch {
         /* CustomEvent may be unavailable in tests */
       }
+    }));
+    stops.push(await listenBrowserIdentityChanges((event) => {
+      useBrowserStore.getState().applyIdentityChangeEvent(event);
     }));
   } catch (error) {
     for (const stop of stops) {
@@ -355,6 +335,7 @@ export function resetBrowserStoreForTests(): void {
   noticeCounter = 0;
   resetBrowserLayoutStateForTests();
   useBrowserStore.setState({
+    ...initialIdentityState(),
     status: "idle",
     mountId: null,
     leaseId: null,
@@ -384,6 +365,8 @@ export function resetBrowserStoreForTests(): void {
 }
 
 export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
+  ...initialIdentityState(),
+  ...createBrowserIdentityActions({ get, set }),
   status: "idle",
   mountId: null,
   leaseId: null,
@@ -428,7 +411,12 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     set({ status: "mounting", mountId, windowLabel, loadError: null, epoch: 0, leaseId: null, snapshot: null });
     let listeners: { stop: () => void } | null = null;
     try {
-      listeners = await registerListeners();
+      const inbox = mountHandoffInbox();
+      listeners = await registerListeners((change) => {
+        if (generation !== mountGeneration) return;
+        if (get().status === "mounting" && change.kind === "address") inbox.remember(change);
+        else get().applyBrowserChange(change);
+      });
       if (generation !== mountGeneration) {
         listeners.stop();
         return null;
@@ -461,8 +449,10 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         find: null,
         pendingRestoreDismissed: mount.snapshot.pendingRestore?.promptDismissed ?? false,
         loadError: null,
+        identityBinding: mount.binding ?? null,
       });
-      for (const id of mount.pendingHandoffs ?? []) void receiveAddressDrafts(get, id);
+      if (mount.binding) void get().refreshIdentityList().catch(() => undefined);
+      for (const id of inbox.drain(mount)) void receiveAddressDrafts(get, id);
       flushBrowserLayout(true);
       await drainPendingLocalGrants();
       return generation === mountGeneration ? mount : null;
@@ -503,6 +493,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       bookmarkDialog: null,
       clearDialogOpen: false,
       restoreBusy: false,
+      identityBinding: null,
+      identitySwitch: null,
+      identityError: null,
+      identityDirectory: null,
+      identityRevision: 0,
     });
     if (leaseId) {
       // Revoke the captured lease; a failed revoke (already gone) is harmless.
@@ -564,11 +559,16 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       if (!result.accepted && result.revision > latest.revision) {
         await get().refreshBrowserSnapshot();
       }
+      if (isHistoryAction(action) && !confirmsHistoryRequest(result) && ownsHistoryNotice(state, get(), action)) {
+        get().pushNotice({ code: "history-unconfirmed", tabId: action.tabId });
+      }
       return result;
     } catch (error) {
       const browserError = toBrowserError(error);
       const latest = get();
-      if (latest.leaseId === leaseId && shouldNotifyFailure(action)) {
+      if (isHistoryAction(action)) {
+        if (ownsHistoryNotice(state, latest, action)) get().pushNotice({ code: noticeFromFailure(action, browserError), tabId: action.tabId });
+      } else if (latest.leaseId === leaseId && latest.epoch === epoch && shouldNotifyFailure(action)) {
         get().pushNotice({ code: noticeFromFailure(action, browserError), tabId: activeTabOf(latest.snapshot)?.id });
       }
       throw browserError;
@@ -590,7 +590,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (change.epoch !== state.epoch) return;
     if (state.groupId && change.groupId && change.groupId !== state.groupId) return;
     if (change.kind === "address") {
-      void receiveAddressDrafts(get, (change.delta as { transferId: string }).transferId);
+      const id = addressHandoffId(change);
+      if (id && state.groupId && change.groupId === state.groupId) void receiveAddressDrafts(get, id);
       return;
     }
     const projection: BrowserProjection = {
@@ -627,14 +628,10 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       action: notice.action,
       createdAt: notice.createdAt ?? now(),
     };
-    const existing = get().notices;
-    // Collapse repeated popup/permission notices for the same page within 2s.
-    const duplicate = existing.find((item) =>
-      item.code === entry.code && item.tabId === entry.tabId && item.detailId === entry.detailId && entry.createdAt - item.createdAt < 2000,
-    );
-    if (duplicate) return duplicate.id;
-    set({ notices: [...existing.slice(-7), entry] });
-    return entry.id;
+    const state = get();
+    const result = deliverNotice(state.notices, entry, state.snapshot, state.epoch);
+    if (result.notices !== state.notices) set({notices:result.notices});
+    return result.id;
   },
 
   dismissNotice(id) {
@@ -654,10 +651,13 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   },
 
   setAddressDraft(tabId, value) {
+    const state=get();
+    if(state.leaseId&&Boolean(state.addressDrafts[tabId])!==Boolean(value))void browserIdentityDraft(state.leaseId,state.epoch,tabId,Boolean(value)).catch(()=>{});
     set((state) => {
       const next = { ...state.addressDrafts };
       if (value === null) delete next[tabId];
       else next[tabId] = value;
+      carryUneditedDraftMarks(state.addressDrafts, next, tabId);
       return { addressDrafts: next };
     });
   },

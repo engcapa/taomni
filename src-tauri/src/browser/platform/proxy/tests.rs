@@ -161,7 +161,12 @@ fn http_upstream_connect_challenges_token_then_sends_basic_auth() {
         .unwrap();
     let (challenge, _) = read_head_blocking(&mut unauthenticated);
     assert_eq!(status_code(&challenge), "407");
-    assert!(challenge.contains("Proxy-Authenticate: Basic realm=\"taomni-browser\""));
+    assert!(challenge.contains(&format!(
+        "Proxy-Authenticate: Basic realm=\"{}\"",
+        forwarder.token().realm
+    )));
+    assert!(!challenge.contains(&forwarder.token().username));
+    assert!(!challenge.contains(&forwarder.token().password));
 
     // WebKit retries with the token; the forwarder adds upstream auth.
     let mut client = connect_blocking(forwarder.addr());
@@ -441,7 +446,7 @@ fn plain_http_via_socks5_rewrites_origin_form_and_closes_connection() {
 }
 
 #[test]
-fn socks5_auth_failure_returns_502_to_client() {
+fn socks5_auth_failure_closes_client_without_synthetic_document_or_fallback() {
     let (socks_addr, _observed) = spawn_socks5_server("su", "sp", true);
     let forwarder = LocalProxyForwarder::start(&route(
         "socks5",
@@ -458,8 +463,12 @@ fn socks5_auth_failure_returns_502_to_client() {
         token_header(&forwarder)
     );
     client.write_all(request.as_bytes()).unwrap();
-    let (response, _) = read_head_blocking(&mut client);
-    assert_eq!(status_code(&response), "502");
+    let mut wire = Vec::new();
+    client.read_to_end(&mut wire).unwrap();
+    assert!(
+        wire.is_empty(),
+        "SOCKS rejection is a transport failure, not a page or a retry"
+    );
 }
 
 #[test]
@@ -551,6 +560,11 @@ fn target_parsing_and_token_matching_are_strict() {
     assert_eq!(plain.host, "example.test");
     assert_eq!(plain.port, 8080);
     assert_eq!(plain.path_and_query, "/a?b=1");
+    assert_eq!(plain.authority, "example.test:8080");
+    let normalized = parse_plain_target("http://EXAMPLE.test:80/project/../report?q=1").unwrap();
+    assert_eq!(normalized.absolute, "http://example.test/report?q=1");
+    assert_eq!(normalized.authority, "example.test");
+    assert_eq!(normalized.path_and_query, "/report?q=1");
     assert!(parse_plain_target("https://example.test/").is_none());
     assert!(parse_plain_target("http://user:pass@example.test/").is_none());
     assert!(parse_plain_target("/relative").is_none());

@@ -17,6 +17,7 @@ ui_standard:
 - UI-LST-07
 - UI-DLG-06
 - UI-DST-02
+- UI-FBK-04
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -176,6 +177,18 @@ steps:
     path: /cookie/check
     count: 1
     timeout_sec: 5
+- click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-origin"][data-origin="${fixture.browser_site_origin}"][data-private-mode="false"]'
+- assert_attribute:
+    selector: '[data-testid="browser-site-origin"]'
+    name: data-origin
+    equals: ${fixture.browser_site_origin}
+- assert_attribute:
+    selector: '[data-testid="browser-site-origin"]'
+    name: data-private-mode
+    equals: 'false'
+- click: '[data-testid="browser-site-close"]'
+- assert_regular_store_continuity: record
 - native_restart_app:
     expect_generic_browser_leave: true
     macos_browser_exit_count: 1
@@ -207,6 +220,19 @@ steps:
 - press:
     selector: '[data-testid="browser-address"]'
     key: Enter
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
+- click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-origin"][data-origin="${fixture.browser_site_origin}"][data-private-mode="false"]'
+- assert_attribute:
+    selector: '[data-testid="browser-site-origin"]'
+    name: data-origin
+    equals: ${fixture.browser_site_origin}
+- assert_attribute:
+    selector: '[data-testid="browser-site-origin"]'
+    name: data-private-mode
+    equals: 'false'
+- assert_regular_store_continuity: compare
+- click: '[data-testid="browser-site-close"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Cookie Identity Present
@@ -350,7 +376,7 @@ steps:
 - screenshot: browser-r04-cookie-clear.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard:
@@ -475,31 +501,31 @@ verification:
     - 74
     - 77
     - 78
-    - 86
-    - 93
-    - 95
-    - 96
-    - 100
+    - 92
+    - 99
     - 101
-    - 103
-    - 107
-    - 110
+    - 102
     - 113
-    - 117
+    - 114
+    - 116
     - 120
-    - 121
-    - 125
-    - 127
-    - 131
+    - 123
+    - 126
+    - 130
     - 133
-    - 136
-    - 139
-    - 141
-    - 142
-    - 145
-    - 151
-    - 153
+    - 134
+    - 138
+    - 140
+    - 144
+    - 146
+    - 149
+    - 152
     - 154
+    - 155
+    - 158
+    - 164
+    - 166
+    - 167
     checkpoints:
     - step: 79
       expectation: Setting cookies shows the Cookies Set page.
@@ -507,88 +533,153 @@ verification:
       expectation: The first check page shows Cookie Identity Present.
     - step: 84
       expectation: The origin observed the first check with both persistent and session cookies.
-    - step: 90
+    - step: 96
       expectation: After a clean restart the restore card is shown before any old site is contacted.
-    - step: 91
+    - step: 97
       expectation: No cookie-check request reached the origin before the restore decision.
-    - step: 92
-      expectation: No additional cookie-set request reached the origin during restart.
     - step: 98
-      expectation: The post-restart check is observed by the origin with the persistent cookie and no session cookie.
-    - step: 99
-      expectation: Exactly two check requests existed after the post-restart manual visit.
-    - step: 108
-      expectation: The history-clear dialog opens.
-    - step: 109
-      expectation: The history-clear dialog focuses Cancel initially.
+      expectation: No additional cookie-set request reached the origin during restart.
     - step: 111
-      expectation: Confirming the settings history clear returns a data result.
+      expectation: The post-restart check is observed by the origin with the persistent cookie and no session cookie.
     - step: 112
-      expectation: Clearing history reports that browsing data was cleared.
-    - step: 118
-      expectation: The history panel is empty after history clear.
+      expectation: Exactly two check requests existed after the post-restart manual visit.
+    - step: 121
+      expectation: The history-clear dialog opens.
     - step: 122
-      expectation: The check page still reports the signed-in identity after history clear.
-    - step: 123
-      expectation: The origin observes the persistent cookie on the check after history clear.
+      expectation: The history-clear dialog focuses Cancel initially.
     - step: 124
-      expectation: Three check requests existed after the history-clear login check.
-    - step: 129
-      expectation: The saved bookmark remains after history clear.
-    - step: 134
-      expectation: The site-data confirmation dialog opens.
+      expectation: Confirming the settings history clear returns a data result.
+    - step: 125
+      expectation: Clearing history reports that browsing data was cleared.
+    - step: 131
+      expectation: The history panel is empty after history clear.
     - step: 135
-      expectation: The site-data confirmation focuses Cancel initially.
+      expectation: The check page still reports the signed-in identity after history clear.
+    - step: 136
+      expectation: The origin observes the persistent cookie on the check after history clear.
     - step: 137
-      expectation: Confirming the site-data clear returns a data result.
-    - step: 138
-      expectation: Clearing site data reports that browsing data was cleared.
-    - step: 143
-      expectation: The page after site-data clear shows Login Required.
-    - step: 144
-      expectation: The origin observes the post-clear check with no cookie and anonymous identity.
-    - step: 149
-      expectation: After another restart the restore card appears before any old site request.
+      expectation: Three check requests existed after the history-clear login check.
+    - step: 142
+      expectation: The saved bookmark remains after history clear.
+    - step: 147
+      expectation: The site-data confirmation dialog opens.
+    - step: 148
+      expectation: The site-data confirmation focuses Cancel initially.
     - step: 150
-      expectation: No cookie-check request reaches the origin before the second restore decision.
-    - step: 155
-      expectation: The page still shows Login Required after restart, so the cleared login state was not revived.
+      expectation: Confirming the site-data clear returns a data result.
+    - step: 151
+      expectation: Clearing site data reports that browsing data was cleared.
     - step: 156
-      expectation: The origin observes the post-restart check with no cookie.
+      expectation: The page after site-data clear shows Login Required.
     - step: 157
+      expectation: The origin observes the post-clear check with no cookie and anonymous identity.
+    - step: 162
+      expectation: After another restart the restore card appears before any old site request.
+    - step: 163
+      expectation: No cookie-check request reaches the origin before the second restore decision.
+    - step: 168
+      expectation: The page still shows Login Required after restart, so the cleared login state was not revived.
+    - step: 169
+      expectation: The origin observes the post-restart check with no cookie.
+    - step: 170
       expectation: The total check count confirms only the five explicit checks were made.
-    - step: 158
+    - step: 171
       expectation: Cookie, history and site-data clear flows leave runtime errors empty.
     results:
     - 79
     - 83
     - 84
-    - 90
-    - 91
-    - 92
+    - 96
+    - 97
     - 98
-    - 99
-    - 108
-    - 109
     - 111
     - 112
-    - 118
+    - 121
     - 122
-    - 123
     - 124
-    - 129
-    - 134
+    - 125
+    - 131
     - 135
+    - 136
     - 137
-    - 138
-    - 143
-    - 144
-    - 149
+    - 142
+    - 147
+    - 148
     - 150
-    - 155
+    - 151
     - 156
     - 157
-    - 158
+    - 162
+    - 163
+    - 168
+    - 169
+    - 170
+    - 171
+  - id: R-SITE-CONTEXT
+    requirement: The ordinary current-document information names the same controlled origin and declares non-private
+      intent before and after the clean restart. These UI observations cannot substitute for the independent origin
+      cookie receipts.
+    ui_standard:
+    - UI-FBK-04
+    actions:
+    - 86
+    - 90
+    - 92
+    - 101
+    - 102
+    - 104
+    - 109
+    checkpoints:
+    - step: 88
+      expectation: The original authenticated page belongs to the controlled cookie origin.
+    - step: 89
+      expectation: Core reports non-private browsing for that committed page.
+    - step: 106
+      expectation: Only the manually reopened controlled origin is being compared after restart.
+    - step: 107
+      expectation: Core still reports non-private browsing; subsequent server receipts must independently prove persistence
+        and session expiry.
+    - step: 111
+      expectation: After closing site information, the real origin independently reports a valid persistent cookie
+        and no session cookie.
+    results:
+    - 88
+    - 89
+    - 106
+    - 107
+    - 111
+  # The optional native fixtureStorageLabel is a diagnostic only; matching
+  # directories or a retained noncredential marker never satisfy cookie assertions.
+  - id: R-STORE-CONTINUITY
+    requirement: The same reset regular application identity directory survives a clean confirmed restart. On Linux
+      and Windows the native engine data directory is also unchanged. Windows additionally requires the exact original
+      site environment to report normal resource release before the replacement binds. This metadata must accompany real
+      before/after origin cookie and session evidence; it never reads a cookie store.
+    ui_standard:
+    - UI-FBK-04
+    actions:
+    - 78
+    - 86
+    - 92
+    - 102
+    - 104
+    checkpoints:
+    - step: 84
+      expectation: The controlled origin first saw both test cookie classes.
+    - step: 91
+      expectation: The original ordinary application site owner and, when addressable, its actual engine directory
+        are observed.
+    - step: 108
+      expectation: The restarted process uses the same physical ordinary directories; missing, replaced or ambiguous
+        folders cannot pass. Windows must also have one normal release from the original regular site engine
+        before the replacement regular binding, never just a clean shell process exit.
+    - step: 111
+      expectation: Independently, the real origin must now see the persistent cookie only.
+    results:
+    - 84
+    - 91
+    - 108
+    - 111
   visual:
   - check: History rows, search, clear dialog and delete/result controls remain legible in both themes.
     method: manual

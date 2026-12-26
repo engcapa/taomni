@@ -221,7 +221,40 @@ fn create_backup_locked(
     let mut staged_files: Vec<StagedFile> = Vec::new();
 
     // Determine what to include based on scope
+    let include_browser_history = custom_options
+        .as_ref()
+        .is_some_and(|o| o.include_browser_history);
     let flags = resolve_scope_flags(scope, custom_options);
+    if include_browser_history
+        && (!flags.configs || password.as_ref().is_none_or(|p| p.trim().is_empty()))
+    {
+        return Err(
+            "Optional browser history requires configuration backup and an archive password".into(),
+        );
+    }
+    if include_browser_history
+        && !matches!(
+            state.core.vault.status()?.state,
+            crate::vault::VaultStateKind::Unlocked
+        )
+    {
+        return Err("Unlock the vault before including browser history".into());
+    }
+    if flags.configs {
+        if let Some(portable) = state
+            .core
+            .browser
+            .portable_snapshot(include_browser_history)
+            .map_err(|e| e.detail_id.unwrap_or_else(|| "browser-backup".into()))?
+        {
+            let disk_path = temp_staging_dir.join("browser-portable-v1.json");
+            crate::browser::portable_backup::write_stage(&portable, &disk_path)?;
+            staged_files.push(StagedFile {
+                archive_path: "browser/portable-v1.json".into(),
+                disk_path,
+            });
+        }
+    }
 
     // The global Vault lease precedes mail/store mutexes. Release this short
     // barrier before ordinary snapshots, packing, encryption and upload.
@@ -261,6 +294,7 @@ fn create_backup_locked(
         drop(conn);
         let snapshot = rusqlite::Connection::open(&snap_dest).map_err(|e| e.to_string())?;
         portable_mail_paths(&snapshot)?;
+        crate::browser::portable_backup::omit_legacy_snapshot_rows(&snapshot)?;
         super::server_configs::omit_rollback_rows(&snapshot, module_owned_rows)?;
         let profile = state
             .plugins

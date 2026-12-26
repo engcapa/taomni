@@ -543,7 +543,7 @@ steps:
     equals: 'true'
 - click: '[data-testid="browser-address"]'
 - eval_readonly:
-    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/s07')
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value === 'https://draft.example/s07'
     expect_truthy: true
     timeout_sec: 10
 - assert_file_open_bytes:
@@ -556,7 +556,7 @@ steps:
 - screenshot: browser-s01-s07-transfer-ids.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard:
@@ -872,8 +872,8 @@ verification:
     - step: 221
       expectation: The user-created blank tab is still pinned after reattach.
     - step: 223
-      expectation: After reattach the active blank tab's address bar still shows the typed but unsubmitted draft, proving the preserved tab ID
-        kept the user's address draft.
+      expectation: After the one reattach and focus on the returned active blank tab, its address input must show exactly the original
+        unsubmitted draft. Preserved tab IDs, an empty input or the committed address alone do not prove that the draft survived.
     - step: 224
       expectation: Reattach leaves report.html bytes unchanged on disk.
     - step: 225

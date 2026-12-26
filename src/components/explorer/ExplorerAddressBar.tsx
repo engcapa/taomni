@@ -99,7 +99,10 @@ export function ExplorerAddressBar({ tabId, pane, home, search, addressRef, onFi
         {search.query && <IconButton type="button" data-testid="explorer-search-clear" label={label("清除搜索", "Clear search")} onClick={() => search.setQuery("")}><X /></IconButton>}
       </label>
     </div>
-    {search.active && <div className="ex-search-status" data-testid="explorer-search-status" data-state={search.error ? "error" : search.searching ? "searching" : search.cancelled ? "cancelled" : "done"}>
+    {search.active && <div className="ex-search-status" data-testid="explorer-search-status"
+      data-query={search.query.trim()} data-recursive={search.recursive}
+      data-result-count={!search.searching && !search.cancelled && !search.error ? search.results.length : undefined}
+      data-state={search.error ? "error" : search.searching ? "searching" : search.cancelled ? "cancelled" : "done"}>
       {search.error ? <><span role="alert">{search.error}</span><button type="button" data-testid="explorer-search-retry" onClick={search.retry}>{label("重试", "Retry")}</button></>
         : search.searching ? <span role="status">{label("正在搜索", "Searching")}… · {search.scanned.toLocaleString()} {label("项已扫描", "scanned")}</span>
           : <span role="status">{search.cancelled ? label("已取消", "Cancelled") + " · " : ""}{search.results.length.toLocaleString()} {label("个结果", "results")} · {search.scanned.toLocaleString()} {label("项已扫描", "scanned")}{search.truncated ? label("（已达 1000 项结果上限）", " (1000-result limit reached)") : ""}</span>}

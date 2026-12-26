@@ -64,21 +64,53 @@ pub(crate) fn sync_visible_tab(
     if !visible {
         return;
     }
-    let active = active_id
+    let _ = apply_native_target(driver, window, native_target(group, active_id));
+}
+
+/// Native lifecycle and deferred load outcomes do not select a tab. Retain
+/// their own state updates without replacing or hiding another selected page.
+pub(super) fn sync_document_event_tab(
+    service: &Arc<BrowserService>,
+    inner: &Inner,
+    window: &str,
+    group_id: &str,
+    event_tab: &str,
+) {
+    let Some(group) = inner.session.group(group_id) else {
+        return;
+    };
+    super::document_presentation::refresh_for_selected(
+        &group.window_label,
+        group.active_tab().map(|tab| tab.id.as_str()),
+        window,
+        event_tab,
+        || {
+            let transport = super::view_transport::inner_transport(service, inner);
+            super::view_transport::sync_visible(transport.as_ref(), inner, window, group_id, None);
+        },
+    );
+}
+
+pub(super) fn native_target<'a>(group: &'a GroupState, active_id: Option<&str>) -> Option<&'a str> {
+    active_id
         .and_then(|id| group.tabs.iter().find(|tab| tab.id == id))
-        .or_else(|| group.active_tab());
-    let show = active.filter(|tab| {
-        tab.kind == TabKind::Web
-            && tab.view_ready
-            && !matches!(tab.phase, TabPhase::Failed | TabPhase::Crashed)
-    });
-    match show {
-        Some(tab) => {
-            let _ = driver.show_tab(window, &tab.id);
-        }
-        None => {
-            let _ = driver.hide_window_views(window);
-        }
+        .or_else(|| group.active_tab())
+        .filter(|tab| {
+            tab.kind == TabKind::Web
+                && tab.view_ready
+                && !matches!(tab.phase, TabPhase::Failed | TabPhase::Crashed)
+        })
+        .map(|tab| tab.id.as_str())
+}
+
+pub(super) fn apply_native_target(
+    driver: &super::driver::Driver,
+    window: &str,
+    target: Option<&str>,
+) -> Result<(), BrowserError> {
+    match target {
+        Some(tab_id) => driver.show_tab(window, tab_id),
+        None => driver.hide_window_views(window),
     }
 }
 
@@ -101,12 +133,14 @@ pub(crate) fn load_tab_view_traced(
     let Some((group_index, tab_index)) = inner.session.locate_tab(tab_id) else {
         return false;
     };
-    let url = {
-        let tab = &inner.session.groups[group_index].tabs[tab_index];
-        tab.pending_url
+    let (url, view_epoch) = {
+        let tab = &mut inner.session.groups[group_index].tabs[tab_index];
+        let url = tab
+            .pending_url
             .clone()
             .or_else(|| tab.committed_url.clone())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        (url, tab.request_view_epoch())
     };
     #[cfg(test)]
     let nav_id = inner.session.groups[group_index].tabs[tab_index].nav_id;
@@ -132,6 +166,13 @@ pub(crate) fn load_tab_view_traced(
     if let Some(error) = inner.session.load_schedule.test_fail_next.take() {
         return mark_load_failed(inner, tab_id, error);
     }
+    #[cfg(test)]
+    if inner.session.load_schedule.test_ensure_success {
+        if let Some(tab) = inner.session.tab_mut(tab_id) {
+            tab.view_ready = true;
+        }
+        return true;
+    }
     let Some(app) = app else {
         return true;
     };
@@ -150,6 +191,7 @@ pub(crate) fn load_tab_view_traced(
         window_label,
         url,
         zoom,
+        view_epoch,
     };
     match driver.ensure_view(app, spec) {
         Ok(()) => {

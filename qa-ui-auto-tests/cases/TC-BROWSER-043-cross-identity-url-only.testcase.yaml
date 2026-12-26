@@ -1,0 +1,121 @@
+id: TC-BROWSER-043
+title: Reopen a normal GET address in a separate identity without moving the original tab
+description: 'AC-08: use the browser identity menu on a controlled committed GET, reopen only its URL, observe the independent load,
+  and switch back to the unchanged original group. Local grants and POST are not transferable.'
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- identity
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-DLG-06
+- UI-FBK-04
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-043
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/a
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- click: '[data-testid="browser-identity"]'
+- fill:
+    selector: '[data-testid="browser-identity-name"]'
+    value: Address Only
+- click: '[data-testid="browser-identity-create"]'
+- click: '[data-testid="browser-identity-reopen"][data-identity-name="Address Only"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Address Only
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- assert_browser_requests:
+    path: /a
+    count: 2
+    timeout_sec: 15
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-identity-option"][data-identity-name="Default"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Default
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Page A
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 1
+- assert_browser_requests:
+    path: /a
+    count: 2
+    timeout_sec: 10
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    requirement: Only the validated URL is opened, without transferring history, local grants, form data or login state.
+    actions:
+    - 3
+    - 5
+    - 6
+    - 8
+    - 9
+    - 10
+    - 11
+    - 15
+    - 16
+    checkpoints:
+    - step: 7
+      expectation: Source page has committed.
+    - step: 12
+      expectation: The destination identity is selected.
+    - step: 13
+      expectation: The destination opened the URL.
+    - step: 14
+      expectation: Only the two independent GET navigations were observed.
+    - step: 17
+      expectation: The source identity is restored.
+    - step: 18
+      expectation: Original active page remains present.
+    - step: 19
+      expectation: No second tab was added to the source.
+    - step: 20
+      expectation: Switching back did not issue another GET.
+    - step: 21
+      expectation: There are no runtime errors.
+    results:
+    - 7
+    - 12
+    - 13
+    - 14
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+  visual:
+  - check: The selected identity remains visible in the toolbar; the picker can be operated with the keyboard.
+    method: manual
+    reason: Actual platform accessibility and narrow-window appearance require maintained engine runs.
+  native:
+  - check: Reject explicit re-open where the engine cannot establish a benign committed GET.
+    method: manual
+    reason: Secure refusal for unknown methods, local documents and non-GET histories is not evidence that cross-platform requests ran.

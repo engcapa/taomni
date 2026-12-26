@@ -40,6 +40,15 @@ pub fn validate_web_url(raw: &str) -> Result<Url, BrowserError> {
     Ok(parsed)
 }
 
+/// Trusted native link hints must not copy a page-provided title, path, query
+/// or fragment into the shell. The source URL is not itself a navigation grant.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn hover_origin(raw: &str) -> Option<String> {
+    validate_web_url(raw)
+        .ok()
+        .map(|u| u.origin().ascii_serialization())
+}
+
 fn validate_parsed_url(parsed: &Url) -> Result<(), BrowserError> {
     match parsed.scheme() {
         "http" | "https" => {}
@@ -68,7 +77,17 @@ pub fn is_reserved_address(url: &Url) -> bool {
         return true;
     };
     let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if host == "169.254.169.254" || host == "metadata.google.internal" {
+    let space = taomni_browser_routing::address_space::target(url);
+    if space == taomni_browser_routing::address_space::Space::Invalid
+        || url.host().is_some_and(|h| match h {
+            url::Host::Ipv4(ip) => ip.octets() == [169, 254, 169, 254],
+            url::Host::Ipv6(ip) => ip
+                .to_ipv4_mapped()
+                .is_some_and(|v| v.octets() == [169, 254, 169, 254]),
+            _ => false,
+        })
+        || host == "metadata.google.internal"
+    {
         return true;
     }
     let reserved_hosts = [
@@ -87,8 +106,7 @@ pub fn is_reserved_address(url: &Url) -> bool {
     if host.ends_with(".taomni.localhost") || host.ends_with(".tauri.localhost") {
         return true;
     }
-    let loopback = matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]" | "::1")
-        || host.starts_with("127.");
+    let loopback = space == taomni_browser_routing::address_space::Space::Loopback;
     if loopback {
         if let Some(port) = url.port_or_known_default() {
             if reserved_loopback_ports().contains(&port) {
@@ -97,6 +115,48 @@ pub fn is_reserved_address(url: &Url) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod local_address_tests {
+    #[test]
+    fn hover_shows_only_the_canonical_host_and_never_a_private_target_or_credential() {
+        let origin = super::hover_origin;
+        assert_eq!(
+            origin("https://EXAMPLE.TEST:8443/private-name?q=hidden#item").as_deref(),
+            Some("https://example.test:8443")
+        );
+        assert_eq!(
+            origin("https://example.test:443/path").as_deref(),
+            Some("https://example.test")
+        );
+        for value in [
+            "https://user@example.test/",
+            "tauri://localhost/home",
+            "https://tauri.localhost/",
+            "mailto:person@example.test",
+            "invalid",
+        ] {
+            assert!(origin(value).is_none());
+        }
+    }
+    #[test]
+    fn reserved_services_stay_closed_even_on_alternative_literal_and_development_hostnames() {
+        for raw in [
+            "http://work.localhost:1980/",
+            "http://[::ffff:127.0.0.1]:1980/",
+            "http://[::ffff:169.254.169.254]/",
+            "http://0.0.0.0/",
+        ] {
+            assert!(super::validate_web_url(raw).is_err(), "{raw}");
+        }
+        for raw in [
+            "http://work.localhost:7131/",
+            "http://127.example.org:1980/",
+        ] {
+            assert!(super::validate_web_url(raw).is_ok(), "{raw}");
+        }
+    }
 }
 
 fn reserved_loopback_ports() -> Vec<u16> {
@@ -467,39 +527,9 @@ pub fn display_host(raw: &str) -> Option<String> {
         .and_then(|parsed| parsed.host_str().map(|host| host.to_ascii_lowercase()))
 }
 
-/// Safe suggested filename: strip directories, controls, reserved device names
-/// and platform-forbidden characters; keep a bounded length.
-pub fn sanitize_download_filename(raw: &str) -> String {
-    let without_dirs = raw.rsplit(['/', '\\']).next().unwrap_or(raw).trim();
-    let mut cleaned: String = without_dirs
-        .chars()
-        .filter(|ch| !ch.is_control() && !matches!(ch, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
-        .collect();
-    cleaned = cleaned
-        .trim_matches(|ch: char| ch == '.' || ch == ' ')
-        .to_string();
-    if cleaned.is_empty() {
-        cleaned = "download".into();
-    }
-    let stem_upper = cleaned.split('.').next().unwrap_or("").to_ascii_uppercase();
-    let reserved = [
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    ];
-    if reserved.contains(&stem_upper.as_str()) {
-        cleaned = format!("_{cleaned}");
-    }
-    if cleaned.chars().count() > 160 {
-        let extension = cleaned.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
-        let base: String = cleaned.chars().take(150).collect();
-        cleaned = if extension.is_empty() {
-            base
-        } else {
-            format!("{base}.{}", extension.chars().take(16).collect::<String>())
-        };
-    }
-    cleaned
-}
+mod filenames;
+pub use filenames::sanitize_download_filename;
+pub(crate) use filenames::{download_risk, safe_selected_filename};
 
 #[cfg(test)]
 mod tests {
