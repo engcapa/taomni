@@ -538,3 +538,33 @@ describe("buildWebLinkMenuItems", () => {
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
   });
 });
+
+describe("Mail host routing", () => {
+  it("keeps module routing separate from an identical descriptive source", async () => {
+    const { openMailWebLinkViaHost } = await import("../mail/webLinks");
+    const href = "https://example.test/mail";
+    await openWebLink({ href, source: "mail" });
+    expect(mocks.browserRequestOpen).toHaveBeenCalledWith(expect.objectContaining({ source: "mail" }));
+    const result = await openMailWebLinkViaHost(href, "mail");
+    expect(result).toEqual({ ok: true, target: "internal" });
+    expect(mocks.browserRequestOpen).toHaveBeenLastCalledWith(
+      expect.objectContaining({ resource: { kind: "web", url: href } }),
+      { moduleId: "taomni-plugin-mail" },
+    );
+    await openMailWebLinkViaHost(href, "mail");
+    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("pins the Mail registration across source labels and respects a system override", async () => {
+    const { openMailWebLinkViaHost } = await import("../mail/webLinks");
+    const href = "https://example.test/reader";
+    await openMailWebLinkViaHost(href, "reader", "internal", "mail-gesture");
+    expect(mocks.browserRequestOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "reader", requestId: "mail-gesture" }),
+      { moduleId: "taomni-plugin-mail" },
+    );
+    await openMailWebLinkViaHost(href, "reader", "system", "external-gesture");
+    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(href);
+  });
+});

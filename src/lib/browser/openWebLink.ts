@@ -65,6 +65,8 @@ export interface OpenWebLinkRequest {
   href: string;
   /** Origin surface, used for logging/QA and dedupe isolation. */
   source: WebLinkSource;
+  /** Host-supplied registration ID. Core verifies the caller and enabled manifest. */
+  moduleId?: string;
   /** Omit or `"default"` to follow the preference; explicit values override once. */
   target?: WebLinkTarget;
   /** Gesture id shared by click/keyboard/menu handlers for duplicate suppression. */
@@ -398,25 +400,23 @@ function dedupeKeyFor(request: OpenWebLinkRequest, href: string): { key: string;
   // An explicit target is a distinct intent (for example a menu choice), so it
   // is part of the fallback key; repeated plain clicks share the default key.
   const target = request.target === "internal" || request.target === "system" ? request.target : "default";
-  return { key: `auto:${source}:${target}:${href}`, windowMs: LINK_DEDUPE_WINDOW_MS };
+  return { key: JSON.stringify([request.moduleId, source, target, href]), windowMs: LINK_DEDUPE_WINDOW_MS };
 }
 
 // ── Dispatch ─────────────────────────────────────────────────────────────────
 
-interface DispatchArgs {
-  href: string;
-  source: WebLinkSource;
-  target?: WebLinkTarget;
-  requestId: string;
-}
+type DispatchArgs = OpenWebLinkRequest & { requestId: string };
 
 async function dispatchInternal(args: DispatchArgs): Promise<OpenWebLinkResult> {
   try {
-    const result = await browserRequestOpen({
+    const request = {
       requestId: args.requestId,
       source: args.source,
-      resource: { kind: "web", url: args.href },
-    });
+      resource: { kind: "web" as const, url: args.href },
+    };
+    const result = args.moduleId
+      ? await browserRequestOpen(request, { moduleId: args.moduleId })
+      : await browserRequestOpen(request);
     applyBrowserOpenDisposition(result);
     return { ok: true, target: "internal", result, requestId: args.requestId };
   } catch (error) {
@@ -512,7 +512,7 @@ export async function openWebLink(request: OpenWebLinkRequest): Promise<OpenWebL
   const source = typeof request.source === "string" && request.source ? request.source : "workspace";
   const { key, windowMs } = dedupeKeyFor(request, validated.href);
   return runDeduped(key, windowMs, () =>
-    executeOpen({ href: validated.href, source, target: request.target, requestId }),
+    executeOpen({ href: validated.href, source, target: request.target, requestId, moduleId: request.moduleId }),
   );
 }
 
