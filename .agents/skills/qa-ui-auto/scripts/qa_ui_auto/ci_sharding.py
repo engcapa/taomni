@@ -6,9 +6,30 @@ from copy import deepcopy
 import json
 import math
 from pathlib import Path
+import statistics
 
 COSTS = Path('qa-ui-auto-tests/ci/durations.json')
 SHARED = {'ssh', 'ssh_posix', 'vnc', 'ard'}
+# Browser shards aim for this wall-time budget per runner when the planner
+# chooses an automatic shard count.  Native shards keep their existing
+# per-case budget below.
+AUTO_BROWSER_WALL_SECONDS = 900
+AUTO_BROWSER_PARALLEL_CAPS = {
+    ('linux', 'selected'): 3,
+    ('windows', 'selected'): 3,
+    ('macos', 'selected'): 2,
+    ('linux', 'all'): 4,
+    ('windows', 'all'): 5,
+    ('macos', 'all'): 3,
+}
+AUTO_NATIVE_CAPS = {
+    ('linux', 'selected'): 4,
+    ('windows', 'selected'): 4,
+    ('macos', 'selected'): 2,
+    ('linux', 'all'): 4,
+    ('windows', 'all'): 4,
+    ('macos', 'all'): 4,
+}
 
 
 def components(ids, dependencies):
@@ -77,8 +98,15 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
         ids = entry['selected_ids']
         groups.append({'id': entry['id'], 'selected_ids': ids})
         weights = costs.get(entry['id'], {})
+        base_cost = 30.0 if entry['mode'] == 'native' else 15.0
+        known = [max(1.0, float(weights[cid])) for cid in ids if cid in weights]
+        # Unmeasured cases fall back to the measured median, but never below
+        # the established per-mode baseline so a tiny known sample cannot
+        # under-estimate new cases.
+        default_cost = max(base_cost, statistics.median(known)) if known else base_cost
+        default_cost = max(1.0, default_cost)
         def cost(cid):
-            return max(1.0, float(weights.get(cid, 30 if entry['mode'] == 'native' else 15)))
+            return max(1.0, float(weights.get(cid, default_cost)))
         units = components(ids, dependencies)
         buckets = {}
         for unit in units:
@@ -89,26 +117,37 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
         if shards == '1':
             buckets = {'serial' if 'serial' in buckets else 'parallel': units}
         counts = {k: 1 for k in buckets}
-        limit = 4 if shards == 'auto' else int(shards)
-        limit = max(limit, len(buckets))
         total = sum(cost(cid) for cid in ids)
+        platform = entry.get('platform_key', '')
+        bucket_scope = 'selected' if scope == 'selected' else 'all'
         if shards == 'auto':
-            # Selected native cases have no shared desktop across VMs; one build
-            # serves all shards, so longer independent selections fan out once
-            # estimated runtime justifies the per-VM setup cost.
-            desired = (
-                min(limit, len(units), max(1, math.ceil(total / 180)))
-                if scope == 'selected' and entry['mode'] == 'native'
-                else min(limit, max(len(buckets), math.ceil(total / 900)))
-            )
+            if entry['mode'] == 'native':
+                cap = AUTO_NATIVE_CAPS.get((platform, bucket_scope), 4)
+                desired = min(cap, len(units),
+                              max(1, math.ceil(total / (180 if scope == 'selected' else 900))))
+                if buckets:
+                    key = next(iter(buckets))
+                    counts[key] = min(desired, len(buckets[key]))
+            else:
+                serial_cost = sum(cost(cid) for unit in buckets.get('serial', []) for cid in unit)
+                parallel_cost = sum(cost(cid) for unit in buckets.get('parallel', []) for cid in unit)
+                if 'serial' in buckets:
+                    needed = max(1, math.ceil(serial_cost / AUTO_BROWSER_WALL_SECONDS))
+                    counts['serial'] = min(needed, 1, len(buckets['serial']))
+                if 'parallel' in buckets:
+                    needed = max(1, math.ceil(parallel_cost / (AUTO_BROWSER_WALL_SECONDS * browser_workers)))
+                    cap = AUTO_BROWSER_PARALLEL_CAPS.get((platform, bucket_scope), 3)
+                    counts['parallel'] = min(needed, cap, len(buckets['parallel']))
         else:
+            limit = int(shards)
+            limit = max(limit, len(buckets))
             desired = min(limit, len(units))
-        while sum(counts.values()) < desired:
-            choices = [k for k in buckets if counts[k] < len(buckets[k])]
-            if not choices:
-                break
-            key = max(choices, key=lambda k: sum(cost(cid) for u in buckets[k] for cid in u) / counts[k] / (browser_workers if k == 'parallel' else 1))
-            counts[key] += 1
+            while sum(counts.values()) < desired:
+                choices = [k for k in buckets if counts[k] < len(buckets[k])]
+                if not choices:
+                    break
+                key = max(choices, key=lambda k: sum(cost(cid) for u in buckets[k] for cid in u) / counts[k] / (browser_workers if k == 'parallel' else 1))
+                counts[key] += 1
         partitions = []
         for key, batch in sorted(buckets.items()):
             bins = [[] for _ in range(counts[key])]

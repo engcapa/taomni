@@ -1,8 +1,6 @@
 name: Workspace native idle rendering diagnosis
 
 on:
-  push:
-    branches: ['qa/workspace-idle-diagnostic/*']
   workflow_dispatch:
     inputs:
       functional_run:

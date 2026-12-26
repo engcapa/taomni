@@ -89,9 +89,7 @@ class SessionConfigFixtureTest(unittest.TestCase):
                 with patch.dict(os.environ, expected):
                     session_config.setup_unreachable_proxy(self.ctx)
                     path = Path(self.ctx.values["unreachable_proxy_path"])
-                    base = self.root / "native-appconfig"
-                    if system != "Linux":
-                        base = base / QA_APP_ID
+                    base = self.root / "native-appconfig" / QA_APP_ID
                     self.assertEqual(path, base / "taomni" / "proxy.json")
                     self.assertTrue(json.loads(path.read_text())["enabled"])
                     session_config.teardown_unreachable_proxy(self.ctx)

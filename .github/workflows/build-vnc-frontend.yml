@@ -27,6 +27,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Match the selected frontend inputs to the trusted workflow revision
+        id: inputs
         env:
           MODULE_SOURCE: ${{ inputs.source }}
           MODULE_SLUG: ${{ inputs.module }}
@@ -77,15 +78,35 @@ jobs:
               echo 'The selected frontend inputs differ from the trusted workflow revision.' >&2
               exit 1
             }
+          # Content key for the built frontend bundle. Unchanged inputs reuse
+          # the uploaded renderer instead of rebuilding wasm/Rust toolchains.
+          paths=(
+            package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches
+            scripts/stage-vnc-frontend.py
+            "src-tauri/plugins/$MODULE_SLUG/renderer"
+            "src-tauri/plugins/$MODULE_SLUG/vite.config.ts"
+            "src-tauri/plugins/$MODULE_SLUG/package.json"
+            "${dependencies[@]}"
+          )
+          digest="$( { printf '%s\n' "$MODULE_SLUG"; git ls-files -s -- "${paths[@]}"; } | sha256sum | cut -d' ' -f1 )"
+          echo "key=module-frontend-$MODULE_SLUG-$digest" >> "$GITHUB_OUTPUT"
+      - name: Restore built module frontend
+        id: frontend-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: src-tauri/plugins/${{ inputs.module }}/dist/frontend
+          key: ${{ steps.inputs.outputs.key }}
       - uses: pnpm/action-setup@v4
+        if: steps.frontend-cache.outputs.cache-hit != 'true'
         with:
           version: 10
       - uses: actions/setup-node@v4
+        if: steps.frontend-cache.outputs.cache-hit != 'true'
         with:
           node-version: 22
           cache: pnpm
       - name: Prepare the Craft and Office converter WebAssembly toolchain
-        if: contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module)
+        if: contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module) && steps.frontend-cache.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -96,7 +117,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/${archive%.tar.gz}" >> "$GITHUB_PATH"
       - name: Build the selected Office binary import converter
-        if: inputs.module == 'taoffice-word' || inputs.module == 'taoffice-ppt'
+        if: (inputs.module == 'taoffice-word' || inputs.module == 'taoffice-ppt') && steps.frontend-cache.outputs.cache-hit != 'true'
         env:
           MODULE_SLUG: ${{ inputs.module }}
         run: |
@@ -108,13 +129,13 @@ jobs:
             taoffice-ppt) bash src-tauri/plugins/taoffice-ppt/legacy-ppt-wasm/build.sh ;;
           esac
       - name: Build the pinned Image WebAssembly engine
-        if: inputs.module == 'taoffice-image'
+        if: inputs.module == 'taoffice-image' && steps.frontend-cache.outputs.cache-hit != 'true'
         run: |
           rustup target add wasm32-unknown-unknown
           rustup component add rust-docs
           bash src-tauri/plugins/taoffice-image/heif-wasm/build.sh
       - name: Build the pinned libvisio WebAssembly decoder
-        if: inputs.module == 'taoffice-visio'
+        if: inputs.module == 'taoffice-visio' && steps.frontend-cache.outputs.cache-hit != 'true'
         run: |
           # All decoder prerequisites come from Ubuntu. Third-party feeds on
           # the hosted image are unrelated to this toolchain.
@@ -130,16 +151,28 @@ jobs:
           "$sdk/emsdk" activate 4.0.23
           source "$sdk/emsdk_env.sh"
           bash src-tauri/plugins/taoffice-visio/wasm/build.sh
-      - name: Build the frontend and bind its bytes to the selected source
+      - name: Build the frontend bundle
+        if: steps.frontend-cache.outputs.cache-hit != 'true'
+        env:
+          MODULE_SLUG: ${{ inputs.module }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vite build --config "src-tauri/plugins/$MODULE_SLUG/vite.config.ts"
+      - name: Bind frontend bytes to the selected source
         env:
           MODULE_SOURCE: ${{ inputs.source }}
           MODULE_SLUG: ${{ inputs.module }}
           FRONTEND_TOOLING: ${{ github.workflow_sha }}
         run: |
-          pnpm install --frozen-lockfile
-          pnpm exec vite build --config "src-tauri/plugins/$MODULE_SLUG/vite.config.ts"
           python scripts/stage-vnc-frontend.py "src-tauri/plugins/$MODULE_SLUG/dist/frontend" \
             --receipt "$MODULE_SOURCE" "$FRONTEND_TOOLING" "$MODULE_SLUG"
+      - name: Save built module frontend
+        if: steps.frontend-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: src-tauri/plugins/${{ inputs.module }}/dist/frontend
+          key: ${{ steps.inputs.outputs.key }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact }}

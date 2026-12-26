@@ -91,7 +91,7 @@ export function FeishuAdapterSettings({ mobileEnabled }: { mobileEnabled: boolea
       <label className="block">{t("feishuSettings.proxy")}<select data-testid="feishu-proxy-mode" className="taomni-input w-full" value={draft.proxy_mode} onChange={e => patch({ proxy_mode: e.target.value as Config["proxy_mode"] })}>
         <option value="app">{t("feishuSettings.proxyApp")}</option><option value="custom">{t("feishuSettings.proxyCustom")}</option><option value="none">{t("feishuSettings.proxyNone")}</option>
       </select></label>
-      {draft.proxy_mode === "custom" && <div data-testid="feishu-custom-proxy"><AppProxyPanel value={draft.custom_proxy} onSave={async custom_proxy => patch({ custom_proxy })} testHost="open.feishu.cn" /></div>}
+      {draft.proxy_mode === "custom" && <div data-testid="feishu-custom-proxy"><AppProxyPanel value={draft.custom_proxy} onDraft={custom_proxy => patch({ custom_proxy })} testHost="open.feishu.cn" /></div>}
     </fieldset>
     <div className="flex gap-2 flex-wrap">
       <button type="button" data-testid="feishu-save" className="border rounded px-3 py-1.5" disabled={busy || running || !dirty} onClick={() => void act(async () => {

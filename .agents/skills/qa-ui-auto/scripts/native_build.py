@@ -177,11 +177,15 @@ def requires_signed_mail(capabilities: list[str]) -> bool:
 
 def module_build_options(capabilities: list[str]) -> dict[str, bool]:
     modular_release = "modular-release" in capabilities
+    # The rdp-probe binary is only consumed by RDP server/baseline fixtures.
+    rdp_probe = any(capability in {"rdp", "rdp-baseline", "xrdp"} for capability in capabilities)
     return {"signed_mail": not modular_release and requires_signed_mail(capabilities),
-            "modular_release": modular_release}
+            "modular_release": modular_release,
+            "rdp_probe": rdp_probe}
 
 
-def recipe_identity(*, signed_mail: bool = False, modular_release: bool = False) -> str:
+def recipe_identity(*, signed_mail: bool = False, modular_release: bool = False,
+                    rdp_probe: bool = True) -> str:
     try:
         config_rel = str(QA_CONFIG.relative_to(ROOT)).replace("\\", "/")
     except ValueError:
@@ -191,15 +195,18 @@ def recipe_identity(*, signed_mail: bool = False, modular_release: bool = False)
         [config_rel, ".agents/skills/qa-ui-auto/scripts/native_build.py"],
     )
     if modular_release:
-        return hashlib.sha256(f"{recipe}:modular-release".encode()).hexdigest()
-    if signed_mail:
-        return hashlib.sha256(f"{recipe}:signed-mail".encode()).hexdigest()
+        recipe = hashlib.sha256(f"{recipe}:modular-release".encode()).hexdigest()
+    elif signed_mail:
+        recipe = hashlib.sha256(f"{recipe}:signed-mail".encode()).hexdigest()
+    if not rdp_probe:
+        recipe = hashlib.sha256(f"{recipe}:no-rdp-probe".encode()).hexdigest()
     return recipe
 
 
 def reusable_cache_key(*, platform_key: str, arch: str, runner: str, profile: str,
-                       signed_mail: bool = False, modular_release: bool = False) -> str:
-    recipe = recipe_identity(signed_mail=signed_mail, modular_release=modular_release)
+                       signed_mail: bool = False, modular_release: bool = False,
+                       rdp_probe: bool = True) -> str:
+    recipe = recipe_identity(signed_mail=signed_mail, modular_release=modular_release, rdp_probe=rdp_probe)
     return (
         f"runtime-reuse-v1-{platform_key}-{arch.lower()}-{runner}-{profile}-"
         f"{source_identity(ROOT)[:16]}-{recipe[:16]}"
@@ -207,11 +214,13 @@ def reusable_cache_key(*, platform_key: str, arch: str, runner: str, profile: st
 
 
 def build_inputs(*, release: bool = False, env: dict[str, str] | None = None,
-                 signed_mail: bool = False, modular_release: bool = False) -> dict:
+                 signed_mail: bool = False, modular_release: bool = False,
+                 rdp_probe: bool = True) -> dict:
     effective_env = configured_environment(env)
     return {
         "source_sha256": source_identity(ROOT),
-        "recipe_sha256": recipe_identity(signed_mail=signed_mail, modular_release=modular_release),
+        "recipe_sha256": recipe_identity(signed_mail=signed_mail, modular_release=modular_release,
+                                         rdp_probe=rdp_probe),
         "platform": stable_platform(),
         "profile": "release" if release else "debug",
         "cargo": subprocess.check_output(["cargo", "--version"], text=True, env=effective_env).strip(),
@@ -263,7 +272,9 @@ def check_build(*, release: bool = False, inputs: dict | None = None) -> dict:
 
 
 @contextmanager
-def tauri_config_path(*, signed_mail: bool = False, modular_release: bool = False):
+def tauri_config_path(*, signed_mail: bool = False, modular_release: bool = False,
+                      rdp_probe: bool = True):
+    del rdp_probe
     overlay = json.loads(QA_CONFIG.read_text(encoding="utf-8"))
     if overlay.get("identifier") != QA_APP_ID or overlay.get("mainBinaryName") != "taomni":
         raise ValueError("QA overlay must declare the independent QA ID and taomni binary name")
@@ -285,7 +296,7 @@ def tauri_config_path(*, signed_mail: bool = False, modular_release: bool = Fals
 
 
 def build_qa(*, release: bool = False, force: bool = False, signed_mail: bool = False,
-             modular_release: bool = False) -> Path:
+             modular_release: bool = False, rdp_probe: bool = True) -> Path:
     pnpm = shutil.which("pnpm")
     if not pnpm:
         raise ValueError("pnpm not found on PATH")
@@ -294,7 +305,8 @@ def build_qa(*, release: bool = False, force: bool = False, signed_mail: bool = 
     binary = qa_binary(release=release)
     record_path = identity_path(binary)
     env = configured_environment()
-    module_options = {"signed_mail": signed_mail, "modular_release": modular_release}
+    module_options = {"signed_mail": signed_mail, "modular_release": modular_release,
+                      "rdp_probe": rdp_probe}
     inputs = build_inputs(release=release, env=env, **module_options)
     if not force:
         reuse = check_build(release=release, inputs=inputs)
@@ -335,7 +347,8 @@ def build_qa(*, release: bool = False, force: bool = False, signed_mail: bool = 
             command.append("--debug")
         command.extend(["--", "--locked"])
         subprocess.run(command, cwd=ROOT, env=env, check=True)
-    subprocess.run(probe, cwd=ROOT, env=env, check=True)
+    if rdp_probe:
+        subprocess.run(probe, cwd=ROOT, env=env, check=True)
     tool_hashes = {}
     for package, name, suffix, key in PLATFORM_HELPERS.get(platform.system(), ()):
         helper = ["cargo", "build", "--locked", "--manifest-path", "src-tauri/Cargo.toml",
@@ -353,7 +366,7 @@ def build_qa(*, release: bool = False, force: bool = False, signed_mail: bool = 
         "profile": "release" if release else "debug",
         "command": command,
         "tauri_features": features,
-        "rdp_probe_command": probe,
+        "rdp_probe_command": probe if rdp_probe else [],
         "source_sha256": inputs["source_sha256"],
         "build_inputs": inputs,
         "build_duration_sec": time.monotonic() - started,

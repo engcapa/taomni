@@ -34,9 +34,25 @@ runs:
       run: pnpm install --frozen-lockfile
     - shell: bash
       run: python -m pip install -r .agents/skills/qa-ui-auto/requirements-ci.txt
-    - if: inputs.mode == 'browser'
+    - name: Configure Playwright browser cache path
+      if: inputs.mode == 'browser'
+      shell: bash
+      run: echo "PLAYWRIGHT_BROWSERS_PATH=${{ runner.temp }}/qa-playwright-browsers" >> "$GITHUB_ENV"
+    - name: Cache Playwright Chromium
+      if: inputs.mode == 'browser'
+      id: playwright-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/qa-playwright-browsers
+        key: playwright-chromium-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.agents/skills/qa-ui-auto/requirements-ci.txt') }}
+    - name: Install Playwright Chromium
+      if: inputs.mode == 'browser'
       shell: bash
       run: |
+        if [[ "${{ steps.playwright-cache.outputs.cache-hit }}" == 'true' ]]; then
+          if [[ "$RUNNER_OS" == "Linux" ]]; then python -m playwright install-deps chromium; fi
+          exit 0
+        fi
         for attempt in 1 2 3; do
           python -m playwright install --with-deps chromium && break
           if [ "$attempt" -eq 3 ]; then exit 1; fi

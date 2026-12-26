@@ -115,16 +115,20 @@ class CrashRegressionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "explicit cases unavailable"):
                     make_plan(args, cases=self.cases, features=self.features)
 
-    def test_pr_and_focused_workflow_entries_keep_crash_suite(self):
+    def test_manual_and_scheduled_workflow_entries_keep_crash_suite(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())
         plan = workflow["jobs"]["plan"]
-        self.assertNotIn("if", plan, "PR planning must not be skipped")
+        self.assertNotIn("if", plan, "Planning must not be skipped for manual or scheduled runs")
         env = next(s["env"] for s in plan["steps"] if s.get("name") == "Plan exact cases and dependencies")
-        self.assertIn("github.event_name == 'pull_request' && 'selected'", env["QA_SCOPE"])
-        self.assertIn("github.event_name == 'pull_request' && 'crash-regression,ui-contract'", env["QA_TAGS"])
+        self.assertIn("github.event_name == 'schedule' && 'all'", env["QA_SCOPE"])
+        self.assertNotIn("pull_request", env["QA_SCOPE"])
+        self.assertNotIn("pull_request", env["QA_TAGS"])
         self.assertIn("inputs.scope == 'selected' || inputs.scope == 'impacted'", env["QA_TAGS"])
         self.assertIn("format('{0},crash-regression,ui-contract', inputs.tags)", env["QA_TAGS"])
         triggers = workflow.get("on", workflow.get(True))
+        self.assertNotIn("pull_request", triggers)
+        self.assertNotIn("push", triggers)
+        self.assertIn("schedule", triggers)
         dispatch_inputs = triggers["workflow_dispatch"]["inputs"]
         self.assertNotIn("quick", dispatch_inputs)
         self.assertNotIn("QA_QUICK", env)
@@ -134,9 +138,6 @@ class CrashRegressionTests(unittest.TestCase):
         self.assertNotIn("inputs.quick", env["QA_TAGS"])
         self.assertEqual(workflow["jobs"]["summarize"]["name"], "qa-ui-auto-platforms-result")
         self.assertNotIn("!inputs.quick", workflow["jobs"]["publish-issues"]["if"])
-        paths = triggers["pull_request"]["paths"]
-        for path in ["src/**", "src-tauri/src/**", "src-tauri/crates/**", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**", "src-tauri/Cargo.lock"]:
-            self.assertIn(path, paths)
 
     def test_failed_or_missing_case_summary_fails_all_scopes(self):
         jobs = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]

@@ -150,7 +150,6 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
         if (seq === persistSeq.current) {
           cfgRef.current = next;
           setCfg(next);
-          setMsg(null);
         }
         return true;
       };

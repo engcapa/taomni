@@ -229,7 +229,10 @@ jobs:
         if: needs.source.outputs.host_package != ''
         with:
           workspaces: src-tauri -> target
-          shared-key: modular-official-${{ inputs.module || 'hello-plugin' }}-${{ matrix.target }}-${{ matrix.os }}
+          # Share dependency intermediates across modules for the same target
+          # instead of keeping one ~0.4 GB cache per module.
+          shared-key: modular-official-${{ matrix.target }}-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Prepare Perl for the Windows desktop client TLS build
         if: (env.QA_MODULE == 'vnc-client' || env.QA_MODULE == 'rdp-client' || env.QA_MODULE == 'rdp-server') && runner.os == 'Windows'
         shell: pwsh

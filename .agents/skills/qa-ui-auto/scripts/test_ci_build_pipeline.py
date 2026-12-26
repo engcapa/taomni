@@ -61,7 +61,7 @@ class BuildPipelineTests(unittest.TestCase):
         job = platforms['jobs']['frontend-contracts']
         self.assertEqual(job['needs'], 'plan')
         self.assertEqual(job['strategy']['matrix']['shard'], [1, 2, 3, 4])
-        self.assertIn("github.event_name == 'pull_request'", job['if'])
+        self.assertNotIn("pull_request", job['if'])
         self.assertIn("github.event_name == 'schedule'", job['if'])
         steps = job['steps']
         refactor_step = next(s for s in steps if s.get('name') == 'Frontend refactor and QA script unit contracts')
@@ -86,7 +86,7 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(checks['needs'], 'plan')
         self.assertIn("inputs.scope == 'selected'", checks['if'])
         self.assertIn("needs.plan.outputs.has_native == 'true'", checks['if'])
-        self.assertIn("github.event_name != 'pull_request'", checks['if'])
+        self.assertNotIn("pull_request", checks['if'])
         self.assertIn("github.event_name != 'schedule'", checks['if'])
         self.assertEqual(checks['steps'][0]['with']['ref'], '${{ needs.plan.outputs.head }}')
         self.assertIn('pnpm exec tsc -b && pnpm check:refactor',
@@ -114,13 +114,11 @@ class BuildPipelineTests(unittest.TestCase):
                     self.assertEqual(data['failures'][0]['case'], 'infrastructure')
                     self.assertEqual(data['infrastructure_errors'][0]['entry'], 'native-contracts')
 
-    def test_each_platform_waits_for_its_producer_and_optional_signed_input_without_other_core_builds(self):
+    def test_each_platform_waits_for_its_producer_and_native_shards_wait_on_owned_artifacts(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
         for platform in ('linux', 'windows', 'macos'):
-            dependencies = ['plan', f'build-{platform}', 'signed-modular-packages']
             for module in ('mfa', 'vnc', 'rdp'):
                 signer = f'signed-{module}-{platform}'
-                dependencies.append(signer)
                 self.assertIn(signer, jobs['summarize']['needs'])
                 self.assertIn(f"contains(needs.plan.outputs.{platform}_native_matrix, 'signed-{module}')", jobs[signer]['if'])
                 self.assertEqual(jobs[signer]['with']['module'],
@@ -134,17 +132,22 @@ class BuildPipelineTests(unittest.TestCase):
             self.assertIn(f"contains(needs.plan.outputs.{platform}_native_matrix, 'signed-local-rdp')",
                           jobs[rdp_server_signer]['if'])
             self.assertIn(rdp_server_signer, jobs['summarize']['needs'])
-            self.assertEqual(
-                jobs[f'execute-{platform}-native']['needs'],
-                dependencies + [
-                    'signed-mail', 'signed-screenshot', 'signed-vnc-server', 'signed-servers',
-                    'signed-voice', 'signed-sockscap', 'signed-taoffice-video', 'signed-taoffice-pdf',
-                    'signed-taoffice-excel', 'signed-taoffice-word', 'signed-taoffice-project',
-                    'signed-taoffice-ppt', 'signed-taoffice-visio', 'signed-calculator', 'signed-taoffice-image', rdp_server_signer,
-                ],
-            )
+            # Native shards start as soon as their own platform build exists;
+            # optional signed modules are awaited per shard by artifact name so a
+            # cancelled macOS module can no longer skip Linux/Windows native QA.
+            self.assertEqual(jobs[f'execute-{platform}-native']['needs'], ['plan', f'build-{platform}'])
+            self.assertNotIn('signed-', jobs[f'execute-{platform}-native']['if'])
             self.assertIn(f'execute-{platform}-native', jobs['summarize']['needs'])
             self.assertIn(f'build-{platform}', jobs['summarize']['needs'])
+        entry = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-entry.yml').read_text())
+        signed_downloads = [step for step in entry['jobs']['entry']['steps']
+                            if ('production-signed' in str(step.get('name', '')))]
+        other_signed = [step for step in entry['jobs']['entry']['steps']
+                        if str(step.get('name', '')).startswith("Download this invocation's signed")]
+        signed_downloads.extend(other_signed)
+        self.assertEqual(len(signed_downloads), 20)
+        for step in signed_downloads:
+            self.assertEqual(step.get('uses'), './.github/actions/qa-wait-artifact', step.get('name'))
         self.assertEqual(jobs['native-contracts']['needs'], 'plan')
         self.assertIn('native-contracts', jobs['summarize']['needs'])
         self.assertIn('tool-contracts', jobs['summarize']['needs'])
@@ -374,7 +377,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         pack = self.step(self.entry, 'Package Cargo dependencies')
         self.assertIn("steps.trusted-cargo.outputs.run-id == ''", pack['if'])
         upload = next(step for step in steps if step.get('name') == 'Retain Cargo dependencies')
-        self.assertEqual(upload['with']['retention-days'], 3)
+        self.assertEqual(upload['with']['retention-days'], 7)
         entry_env = self.entry['jobs']['entry']['env']
         self.assertEqual(entry_env['QA_DEFAULT_BRANCH'], '${{ github.event.repository.default_branch }}')
 
@@ -397,3 +400,26 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
             self.assertEqual(call['vendor_cache'], '${{ inputs.vendor_cache }}', name)
         workflow_text = (ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text()
         self.assertIn("vendor_cache: {type: string, default: 'true'}", workflow_text)
+
+    def test_module_frontend_and_playwright_builds_are_cached(self):
+        frontend = yaml.safe_load((ROOT / '.github/workflows/build-vnc-frontend.yml').read_text())
+        steps = frontend['jobs']['frontend']['steps']
+        restore = next(step for step in steps if step.get('id') == 'frontend-cache')
+        self.assertEqual(restore['uses'], 'actions/cache/restore@v4')
+        self.assertEqual(restore['with']['path'], 'src-tauri/plugins/${{ inputs.module }}/dist/frontend')
+        self.assertIn('steps.inputs.outputs.key', restore['with']['key'])
+        build = next(step for step in steps if step.get('name') == 'Build the frontend bundle')
+        self.assertIn("steps.frontend-cache.outputs.cache-hit != 'true'", build['if'])
+        bind = next(step for step in steps if step.get('name') == 'Bind frontend bytes to the selected source')
+        self.assertNotIn('frontend-cache', str(bind.get('if', '')))
+        save = next(step for step in steps if step.get('name') == 'Save built module frontend')
+        self.assertEqual(save['uses'], 'actions/cache/save@v4')
+        runtime = yaml.safe_load((ROOT / '.github/actions/qa-runtime/action.yml').read_text())['runs']['steps']
+        cache = next(step for step in runtime if step.get('id') == 'playwright-cache')
+        self.assertEqual(cache['uses'], 'actions/cache@v4')
+        install = next(step for step in runtime if step.get('name') == 'Install Playwright Chromium')
+        self.assertIn('PLAYWRIGHT_BROWSERS_PATH', str(runtime))
+        self.assertIn("steps.playwright-cache.outputs.cache-hit", install['run'])
+        platforms = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())
+        self.assertEqual(platforms[True]['workflow_dispatch']['inputs']['browser_workers']['default'], 3)
+        self.assertNotIn('pull_request', platforms[True])

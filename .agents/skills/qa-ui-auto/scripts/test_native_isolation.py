@@ -261,7 +261,7 @@ class NativeIsolationTest(unittest.TestCase):
             }])
             self.assertEqual(registry["installations"][0]["location"], str(java_home))
             self.assertEqual(registry["installations"][0]["version"], "21.0.12.1")
-            session_factory.return_value.start.assert_called_once_with()
+            session_factory.return_value.start.assert_called_once_with(open_files=None)
 
             evidence = json.loads(
                 (root / "run" / "native-isolation.json").read_text(encoding="utf-8")
@@ -577,7 +577,7 @@ class NativeIsolationTest(unittest.TestCase):
                 session = Mock()
                 session.console_entries.return_value = []
                 harness.create_session.side_effect = (
-                    lambda: (order.append("create_session"), session)[1]
+                    lambda **_: (order.append("create_session"), session)[1]
                 )
                 case = SimpleNamespace(
                     id="TC-RESET-ORDER", title="reset ordering probe", tags=[],
@@ -604,7 +604,7 @@ class NativeIsolationTest(unittest.TestCase):
                         root,
                         False,
                     )
-                self.assertEqual(results[0]["status"], "passed")
+                self.assertEqual(results[0]["status"], "passed", results[0])
                 self.assertIn("fixture.setup", order)
                 self.assertIn("create_session", order)
                 self.assertLess(order.index("fixture.setup"), order.index("create_session"))

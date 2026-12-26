@@ -48,7 +48,7 @@ class BuildCheckTest(unittest.TestCase):
 
     def test_modular_release_has_no_legacy_features_and_its_own_recipe(self):
         options = native_build.module_build_options(["signed-mail", "modular-release"])
-        self.assertEqual(options, {"signed_mail": False, "modular_release": True})
+        self.assertEqual(options, {"signed_mail": False, "modular_release": True, "rdp_probe": False})
         with native_build.tauri_config_path(**options) as (path, features):
             overlay = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(overlay["identifier"], native_build.QA_APP_ID)

@@ -215,21 +215,49 @@ class VendorTreeDigestTests(unittest.TestCase):
 
 
 class CacheKeyTests(unittest.TestCase):
-    def test_disabled_switch_keeps_the_established_archive_key(self):
-        with fixed_cache_key_inputs(), patch.dict(os.environ, {"QA_VENDOR_CACHE": ""}):
-            self.assertEqual(cache_key("release", "ubuntu-24.04", vendor_cache=False), LEGACY_CACHE_KEY)
-            self.assertEqual(cache_key("release", "ubuntu-24.04"), LEGACY_CACHE_KEY)
+    def lock(self, root: Path, external_version: str = "1.0.0", workspace_version: str = "0.6.12") -> None:
+        write_file(root, "src-tauri/Cargo.lock", (
+            'version = 4\n\n'
+            '[[package]]\nname = "taomni"\nversion = "' + workspace_version + '"\n\n'
+            '[[package]]\nname = "serde"\nversion = "' + external_version + '"\n'
+            'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+            'checksum = "abc123"\n'
+        ))
+
+    def test_workspace_bumps_and_runner_images_keep_the_archive_key(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            first_root, second_root = Path(first), Path(second)
+            self.lock(first_root, workspace_version="0.6.12")
+            self.lock(second_root, workspace_version="0.6.13")
+            with fixed_cache_key_inputs():
+                base = cache_key("release", "ubuntu-24.04", vendor_cache=False, root=first_root)
+                self.assertTrue(base.startswith("qa-cargo-dependencies-v2-ubuntu-24.04-release-"))
+                self.assertEqual(base, cache_key("release", "ubuntu-24.04", vendor_cache=False, root=second_root))
+                with patch.dict(os.environ, {"ImageVersion": "other-image"}):
+                    self.assertEqual(base, cache_key("release", "ubuntu-24.04", vendor_cache=False, root=first_root))
+
+    def test_external_dependency_changes_invalidate_the_archive_key(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            first_root, second_root = Path(first), Path(second)
+            self.lock(first_root, external_version="1.0.0")
+            self.lock(second_root, external_version="1.0.1")
+            with fixed_cache_key_inputs():
+                base = cache_key("release", "ubuntu-24.04", vendor_cache=False, root=first_root)
+                changed = cache_key("release", "ubuntu-24.04", vendor_cache=False, root=second_root)
+                self.assertNotEqual(base, changed)
+                self.assertNotEqual(base, cache_key("debug", "ubuntu-24.04", vendor_cache=False, root=first_root))
 
     def test_enabled_switch_keys_vendored_content(self):
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
             first_root, second_root = Path(first), Path(second)
+            self.lock(first_root)
+            self.lock(second_root)
             write_file(first_root, "src-tauri/vendor/wry/src/lib.rs", "pub fn a() {}\n")
             write_file(second_root, "src-tauri/vendor/wry/src/lib.rs", "pub fn b() {}\n")
             write_file(second_root, "src-tauri/src/main.rs", "fn main() {}\n")
             with fixed_cache_key_inputs(), patch.dict(os.environ, {"QA_VENDOR_CACHE": "1"}):
                 disabled = cache_key("release", "ubuntu-24.04", vendor_cache=False, root=first_root)
                 enabled = cache_key("release", "ubuntu-24.04", vendor_cache=True, root=first_root)
-                self.assertEqual(disabled, LEGACY_CACHE_KEY)
                 self.assertNotEqual(enabled, disabled)
                 self.assertEqual(enabled, cache_key("release", "ubuntu-24.04", root=first_root))
                 self.assertEqual(enabled, cache_key(

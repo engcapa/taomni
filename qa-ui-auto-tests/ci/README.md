@@ -1,8 +1,10 @@
 # Hosted QA UI automation
 
 `.github/workflows/qa-ui-auto-platforms.yml` is independent of the existing E2E,
-native and release workflows. Product PRs now automatically execute the mandatory
-[crash regression suite](crash-regressions.md). Focused manual runs include it,
+native and release workflows. It runs only on manual `workflow_dispatch` and the
+scheduled nightly (`schedule`); pull-request and push triggers are disabled so
+product PRs no longer execute hosted QA. Manual `scope=selected` runs include the
+mandatory [crash regression suite](crash-regressions.md) and the ui-contract tag,
 and every scope fails when actual cases fail. Default runners are Ubuntu 24.04 x64, Windows 2025 x64
 and macOS 15 ARM64. Each can run browser and native cases. Linux native supports
 the optional desktop profiles below; release builds and packaging are unchanged.

@@ -1,11 +1,6 @@
 name: Workspace native performance comparison
 
 on:
-  # A new workflow cannot be dispatched until it exists on the default branch.
-  # Push this exact, functionally verified SHA to qa/workspace-performance/<run-id>
-  # to run the comparison before merge, without creating a different source commit.
-  push:
-    branches: ['qa/workspace-performance/*']
   workflow_dispatch:
     inputs:
       functional_run:

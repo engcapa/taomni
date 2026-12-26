@@ -525,7 +525,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
         raise ValueError("selection contains no runnable cases")
     from .ci_sharding import schedule
     entries, groups, builds = schedule(entries, by_id, dependencies, scope=scope,
-        shards=getattr(args, "shards", "auto"), browser_workers=getattr(args, "browser_workers", 2),
+        shards=getattr(args, "shards", "auto"), browser_workers=getattr(args, "browser_workers", 3),
         modular_release=bool(installation))
     if installation_profile == "full":
         for entry in entries:
@@ -702,7 +702,7 @@ def main(argv=None):
                           ("case_ids", ""), ("features", ""), ("tags", ""),
                           ("module_profile", "default"), ("first_release_run", ""), ("event_name", "")]:
         plan.add_argument("--" + name.replace("_", "-"), default=os.environ.get("QA_" + name.upper()) or default)
-    plan.add_argument("--browser-workers", type=int, default=int(os.environ.get("QA_BROWSER_WORKERS") or 2))
+    plan.add_argument("--browser-workers", type=int, default=int(os.environ.get("QA_BROWSER_WORKERS") or 3))
     plan.add_argument("--native-release", action="store_true",
                       default=os.environ.get("QA_NATIVE_RELEASE", "").lower() in {"true", "1"})
     plan.add_argument("--modular-rdp-p95", action="store_true",
