@@ -81,12 +81,14 @@ export interface OrchestrationUiState {
     projectId: string;
     baseRef: string;
     leadAgent: string;
+    allowWrite?: boolean;
   }) => Promise<boolean>;
   approvePlan: (
     runId: string,
     decision: "approve" | "cancel",
     expectedProjectId?: string,
     expectedBaseRef?: string,
+    approvedScope?: string[],
   ) => Promise<boolean>;
   decideApproval: (approval: OrchestrationApproval, decision: "allow" | "deny") => Promise<boolean>;
   transferApprovalOwner: (approvalId: string) => Promise<boolean>;
@@ -264,13 +266,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   setNewRunOpen: (newRunOpen) => set({ newRunOpen }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 
-  createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent }) => {
+  createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent, allowWrite }) => {
     const trimmed = objective.trim();
     const trimmedProject = projectId.trim();
     if (!trimmed || !trimmedProject || !get().connected || !get().subscriptionId) return false;
     const generation = get().generation;
     const atomic = get().capabilities.includes("run.plan");
     const runResp = await orchestrationRequest<{ runId: string; taskId?: string }>(atomic ? "run.plan" : "run.create", {
+      ...(atomic ? { requestedScope: allowWrite ? ["worktree:read", "worktree:write"] : ["worktree:read"] } : {}),
       projectId: trimmedProject,
       baseRef: baseRef.trim() || "main",
       objective: trimmed,
@@ -332,11 +335,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return true;
   },
 
-  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef) => {
+  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef, approvedScope) => {
     const state = get();
     if (!state.connected) return false;
     const generation = state.generation;
     const params: Record<string, unknown> = { runId, decision };
+    if (approvedScope) params.approvedScope = approvedScope;
     if (expectedProjectId) params.expectedProjectId = expectedProjectId;
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);

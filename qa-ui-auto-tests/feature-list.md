@@ -16012,6 +16012,17 @@ files:
 - src-tauri/src/orchestration/dispatch.rs
 - src-tauri/src/orchestration/store/mod.rs
 - src/components/agents/FleetRunContext.tsx
+- src/components/agents/FleetRunTools.tsx
+- src-tauri/src/orchestration/live_reads.rs
+- src-tauri/src/orchestration/pr_poll.rs
+- src-tauri/src/orchestration/preview_server.rs
+- src-tauri/src/orchestration/automation_loop.rs
+- src-tauri/src/orchestration/automation_rt.rs
+- src-tauri/src/orchestration/dispatch_ext.rs
+- src-tauri/src/orchestration/dispatch_cmd.rs
+- src-tauri/src/orchestration/domain_dispatch.rs
+- src-tauri/src/orchestration/domain_dispatch_p2.rs
+- src-tauri/src/orchestration/store/upgrade.rs
 - src/components/tao/home/DockRow.tsx
 - src-tauri/src/orchestration/local.rs
 - src-tauri/src/orchestration/plans.rs
@@ -16059,6 +16070,42 @@ controls:
   kind: display
 - id: agents-dispatch-open
   selector: '[data-testid="agents-dispatch-open"]'
+  kind: interactive
+- id: fleet-new-run-scope
+  selector: '[data-testid="fleet-new-run-scope"]'
+  kind: interactive
+- id: fleet-plan-grant
+  selector: '[data-testid="fleet-plan-grant"]'
+  kind: interactive
+- id: fleet-run-tools
+  selector: '[data-testid="fleet-run-tools"]'
+  kind: interactive
+- id: fleet-limit
+  selector: '[data-testid="fleet-limit"]'
+  kind: interactive
+- id: fleet-budget-set
+  selector: '[data-testid="fleet-budget-set"]'
+  kind: interactive
+- id: fleet-budget-read
+  selector: '[data-testid="fleet-budget-read"]'
+  kind: interactive
+- id: fleet-tools-result
+  selector: '[data-testid="fleet-tools-result"]'
+  kind: display
+- id: fleet-tools-close
+  selector: '[data-testid="fleet-tools-close"]'
+  kind: interactive
+- id: fleet-capture
+  selector: '[data-testid="fleet-capture"]'
+  kind: interactive
+- id: fleet-restore
+  selector: '[data-testid="fleet-restore"]'
+  kind: interactive
+- id: fleet-pr-preview
+  selector: '[data-testid="fleet-pr-preview"]'
+  kind: interactive
+- id: fleet-race-create
+  selector: '[data-testid="fleet-race-create"]'
   kind: interactive
 - id: fleet-runtime-health
   selector: '[data-testid="fleet-runtime-health"]'
@@ -16544,6 +16591,10 @@ files:
   - mobile-web/src/TaskView.tsx
   - mobile-web/src/PairForm.tsx
   - mobile-web/src/InstanceView.tsx
+  - mobile-web/src/OrchestrationPanel.tsx
+  - mobile-web/src/WorkspaceActions.tsx
+  - mobile-web/src/orchDrafts.ts
+  - src-tauri/src/mobile/orchestration_routes.rs
   - mobile-web/src/SavedSessionsPanel.tsx
   - mobile-web/src/SessionResults.tsx
   - mobile-web/src/TerminalComposer.tsx
@@ -16564,6 +16615,36 @@ files:
   - mobile-web/src/useSnapshot.ts
   - src/lib/i18n/locales/mobileSettings.ts
 controls:
+  - id: mobile-open-orchestration
+    selector: '[data-testid="mobile-open-orchestration"]'
+    kind: interactive
+  - id: mobile-orchestration-panel
+    selector: '[data-testid="mobile-orchestration-panel"]'
+    kind: display
+  - id: mobile-orch-refresh
+    selector: '[data-testid="mobile-orch-refresh"]'
+    kind: interactive
+  - id: mobile-orch-workspace-select
+    selector: '[data-testid="mobile-orch-workspace-select"]'
+    kind: interactive
+  - id: mobile-orch-folder
+    selector: '[data-testid="mobile-orch-folder"]'
+    kind: interactive
+  - id: mobile-orch-workspace-actions
+    selector: '[data-testid="mobile-orch-workspace-actions"]'
+    kind: interactive
+  - id: mobile-orch-create
+    selector: '[data-testid="mobile-orch-create"]'
+    kind: interactive
+  - id: mobile-orch-clone
+    selector: '[data-testid="mobile-orch-clone"]'
+    kind: interactive
+  - id: mobile-orch-inspect
+    selector: '[data-testid="mobile-orch-inspect"]'
+    kind: interactive
+  - id: mobile-orch-commit
+    selector: '[data-testid="mobile-orch-commit"]'
+    kind: interactive
   - id: mobile-offline-note
     selector: '[data-testid="mobile-offline-note"]'
     kind: display

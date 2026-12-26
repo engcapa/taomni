@@ -19,6 +19,15 @@ def probe(endpoint, pairing_code, case_dir):
             page.get_by_test_id('mobile-pair-submit').click()
             expect(page.get_by_test_id('mobile-empty-sessions')).to_be_visible()
             expect(page.get_by_test_id('mobile-connection')).to_have_text('已连接')
+            with page.expect_response(lambda response: response.url.endswith('/orchestration/snapshot')) as pending:
+                page.get_by_test_id('mobile-open-orchestration').click()
+            response = pending.value
+            assert response.ok and response.json()['deviceCapabilities']['operate'] is False
+            expect(page.get_by_test_id('mobile-orchestration-panel')).to_be_visible()
+            expect(page.get_by_test_id('mobile-orch-error')).to_have_count(0)
+            for control in ('workspace-select', 'folder', 'create', 'clone', 'commit'):
+                expect(page.get_by_test_id('mobile-orch-' + control)).to_have_count(0)
+            page.get_by_test_id('mobile-open-orchestration').click()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=str(Path(case_dir) / 'mobile-real-headless-phone.png'), full_page=True)
             page.get_by_test_id('mobile-instances-back').click()
@@ -43,4 +52,4 @@ def probe(endpoint, pairing_code, case_dir):
             context.close()
         finally:
             browser.close()
-    return {'mobile_real_web': True, 'viewport': '390x844', 'offline_shell': True, 'offline_notice': True, 'online_recovery': True}
+    return {'observe_only_orchestration': True, 'mobile_real_web': True, 'viewport': '390x844', 'offline_shell': True, 'offline_notice': True, 'online_recovery': True}

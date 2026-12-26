@@ -211,6 +211,7 @@ impl OrchestrationStore {
                 "diff-review".into(),
                 "usage-ledger".into(),
                 "p3.controls".into(),
+                "run.tools".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
             ],
@@ -276,7 +277,9 @@ impl OrchestrationStore {
                  'previewHash', json_extract(h.allowed_item_ids_json, '$.previewHash'),
                  'fields', json(COALESCE((SELECT json_group_array(json_extract(value, '$.itemId')) FROM json_each(json_extract(h.allowed_item_ids_json, '$.selectedItems'))), '[]')),
                  'omittedCount', COALESCE(json_array_length(h.omitted_ranges_json), 0)
-              ) FROM handoffs h WHERE h.source_task_id = t.id ORDER BY h.updated_at DESC LIMIT 1)
+              ) FROM handoffs h WHERE h.source_task_id = t.id ORDER BY h.updated_at DESC LIMIT 1),
+             (SELECT race_id FROM races WHERE race_id=json_extract(t.spec_json,'$.raceId')
+                 AND run_id=t.run_id AND winner_task_id IS NULL)
              FROM tasks t LEFT JOIN dispatches d ON d.id=t.active_dispatch_id
              WHERE ?1 IS NULL OR t.run_id = ?1 ORDER BY t.created_at DESC, t.rowid";
         let mut stmt = self
@@ -307,6 +310,7 @@ impl OrchestrationStore {
                 "baseCommit": r.get::<_, Option<String>>(21)?,
                 "planOnly": plan_only != 0,
                 "handoff": handoff,
+                "openRaceId": r.get::<_,Option<String>>(24)?,
                 "attemptCount": r.get::<_, i64>(8)?,
                 "retryFailureStreak": r.get::<_, i64>(9)?,
                 "failureReason": r.get::<_, Option<String>>(10)?,

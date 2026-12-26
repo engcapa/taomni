@@ -77,6 +77,7 @@ export interface OrchestrationTask {
   operationId?: string | null;
   retryBlocked?: boolean;
   planOnly?: boolean;
+  openRaceId?: string | null;
   handoff?: {
     handoffId?: string;
     sourceTaskId?: string;

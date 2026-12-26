@@ -11,6 +11,7 @@ interface FleetNewRunModalProps {
     projectId: string;
     baseRef: string;
     leadAgent: string;
+    allowWrite?: boolean;
   }) => Promise<boolean>;
 }
 
@@ -22,6 +23,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
   const [projectId, setProjectId] = useState("");
   const [baseRef, setBaseRef] = useState("main");
   const [leadAgent, setLeadAgent] = useState(LEAD_AGENTS[0]);
+  const [write, setWrite] = useState(false);
   const builtIn = leadAgent === "Taomni Built-in";
   const { connected, capabilities, error } = useOrchestrationStore();
   const canInspect = capabilities.includes("local.inspect");
@@ -34,7 +36,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
     if (!valid || submitting) return;
     setSubmitting(true);
     try {
-      await onSubmit({ objective, projectId, baseRef, leadAgent });
+      await onSubmit({ objective, projectId, baseRef, leadAgent, allowWrite: !builtIn && write });
     } finally {
       setSubmitting(false);
     }
@@ -122,6 +124,14 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
             </select>
           </div>
         </div>
+        {!builtIn && capabilities.includes("run.plan") && <label className="block">
+          {t("orchestration.scope")}
+          <select className="taomni-input w-full" data-testid="fleet-new-run-scope"
+            value={write ? "edit" : "read"} onChange={(event) => setWrite(event.target.value === "edit")}>
+            <option value="read">{t("orchestration.scopeRead")}</option>
+            <option value="edit">{t("orchestration.scopeEdit")}</option>
+          </select>
+        </label>}
         {error && <p role="alert">{builtIn && /^orch\.error\.(invalidPath|git|invalidCommit)/.test(error) ? t("orchestration.gitUnavailable") : error}</p>}
         {builtIn && !projectId.trim().startsWith("/") && <p>{t("orchestration.localPath")}</p>}
         {objective.trim() && (
@@ -139,7 +149,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
               </>}
             </ol>
             <p data-testid="fleet-plan-scope" className="mt-2">
-              {t(builtIn ? "orchestration.limited" : "orchestration.scopeNote")}
+              {t(builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
             </p>
           </div>
         )}

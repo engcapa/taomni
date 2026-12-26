@@ -1,5 +1,5 @@
 id: TC-AGENT-033
-title: Native Fleet plan preview approval and cancellation flow
+title: Native Fleet plan cancellation, permission ceiling and precise Run budget
 description: Exercise the real native Fleet run.plan -> planOnly preview -> explicit cancel and explicit approve controls against SQLite in com.taomni.app.qa.
 modes:
 - native
@@ -53,11 +53,37 @@ steps:
 - fill:
     selector: '[data-testid="fleet-new-run-base"]'
     value: HEAD
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
 - click: '[data-testid="fleet-new-run-submit"]'
 - wait_for: '[data-testid="fleet-plan-approval-card"]'
 - assert_text:
     selector: '[data-testid="fleet-plan-approval-card"]'
     contains: ${fixture.git_diff_repo}
+- assert_text:
+    selector: '[data-testid="fleet-plan-approval-card"]'
+    contains: worktree:write
+- select_option:
+    selector: '[data-testid="fleet-plan-grant"]'
+    value: read
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-limit"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '1.000000001'
+- click: '[data-testid="fleet-budget-set"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: $1.000000001
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: USD
+- click: '[data-testid="fleet-tools-close"]'
+- wait_for:
+    selector: '[data-testid="fleet-limit"]'
+    state: hidden
 - click: '[data-testid="fleet-plan-approve"]'
 - wait_for:
     selector: '[data-testid="fleet-plan-approval-card"]'
@@ -92,7 +118,7 @@ verification:
     - 16
     - 18
   - id: R2
-    requirement: Explicit approval on a real Git repository clears the bound plan preview.
+    requirement: Request worktree write access on a bound plan then narrow the approval to read only.
     ui_standard:
     - UI-BTN-01
     - UI-PAT-06
@@ -103,21 +129,52 @@ verification:
     - 22
     - 23
     - 24
-    - 27
+    - 25
+    - 29
+    - 39
     checkpoints:
-    - step: 25
-      expectation: Second plan preview displays the approval card.
     - step: 26
+      expectation: Second plan preview displays the approval card.
+    - step: 27
       expectation: Bound project path appears inside the preview card.
     - step: 28
+      expectation: The review card exposes the requested worktree write ceiling.
+    - step: 40
       expectation: Approving transitions the plan out of planOnly and hides the preview card.
-    - step: 30
+    - step: 42
       expectation: No uncaught renderer or promise errors occurred.
     results:
-    - 25
     - 26
+    - 27
     - 28
+    - 40
+    - 42
+  - id: R3
+    requirement: Run tools persist a fractional USD limit and read it back via the native ledger.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-PAT-06
+    actions:
     - 30
+    - 32
+    - 33
+    - 35
+    - 37
+    checkpoints:
+    - step: 31
+      expectation: Run tools opens with the budget input.
+    - step: 34
+      expectation: The saved limit preserves all nine decimal places.
+    - step: 36
+      expectation: The ledger returns its independent USD breakdown.
+    - step: 38
+      expectation: Closing returns to the plan review.
+    results:
+    - 31
+    - 34
+    - 36
+    - 38
   visual:
   - check: Layout, contrast and clipping
     method: manual

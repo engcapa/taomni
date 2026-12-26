@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { WorkspaceActions } from "./WorkspaceActions";
+import { loadDrafts, saveDrafts, type ReplyDraft } from "./orchDrafts";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText, request, type Instance } from "./api";
 
 export interface MobileOrchCapabilities {
@@ -31,76 +33,83 @@ export interface MobileOrchSnapshot {
   allowedCloneOrigins?: string[];
 }
 
-function draftStorageKey(instanceId: string): string {
-  return `taomni.mobile.orchDrafts.${instanceId}`;
+type Props = { instance: Instance; online: boolean };
+type Question = MobileOrchSnapshot["snapshot"]["questions"][number];
+
+export function OrchestrationPanel(props: Props) {
+  return <DevicePanel key={JSON.stringify([props.instance.id, props.instance.deviceId, props.instance.endpoint])} {...props} />;
 }
 
-function loadSavedDrafts(instanceId: string): Record<string, string> {
-  try {
-    const raw = window.localStorage.getItem(draftStorageKey(instanceId));
-    if (raw) {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const out: Record<string, string> = {};
-      for (const [k, v] of Object.entries(parsed)) {
-        if (typeof v === "string") out[k] = v;
-      }
-      return out;
-    }
-  } catch {
-    // Ignore restricted storage errors.
-  }
-  return {};
-}
-
-function saveDrafts(instanceId: string, drafts: Record<string, string>): void {
-  try {
-    window.localStorage.setItem(draftStorageKey(instanceId), JSON.stringify(drafts));
-  } catch {
-    // Ignore restricted storage errors.
-  }
-}
-
-export function OrchestrationPanel({ instance, online }: { instance: Instance; online: boolean }) {
+function DevicePanel({ instance, online }: Props) {
   const [data, setData] = useState<MobileOrchSnapshot | null>(null);
   const [error, setError] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>(() => loadSavedDrafts(instance.id));
+  const [drafts, setDrafts] = useState<Record<string, ReplyDraft>>({});
+  const [memoryOnly, setMemoryOnly] = useState(false);
+  const [synced, setSynced] = useState(false);
+  const [sending, setSending] = useState(false);
+  const seq = useRef(0);
+  const latestSnapshot = useRef(false);
+  const latest = useRef(drafts);
   const [selectedRoot, setSelectedRoot] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  const updateDraft = (qid: string, value: string) => {
-    setDrafts((prev) => {
-      const next = { ...prev, [qid]: value };
-      saveDrafts(instance.id, next);
-      return next;
-    });
+  const updateDraft = (q: Question, text: string) => {
+    if (!data) return;
+    const next = { ...latest.current };
+    if (text) {
+      next[q.id] = { text, dispatchId: q.dispatchId, revision: q.revision, generation: data.snapshot.generation };
+    } else delete next[q.id];
+    latest.current = next;
+    setDrafts(next);
+    void saveDrafts(instance, next).then((saved) => setMemoryOnly(!saved));
+  };
+  const conflict = (q: Question) => {
+    const draft = drafts[q.id];
+    return draft && (draft.generation !== data?.snapshot.generation ||
+      draft.dispatchId !== q.dispatchId || draft.revision !== q.revision);
   };
 
   const load = useCallback(() => {
-    void request<MobileOrchSnapshot>(instance, "/orchestration/snapshot")
-      .then((res) => {
-        setData(res);
-        setError("");
-        const roots = res.authorizedWorkspaceRoots ?? [];
-        if (roots.length > 0) {
-          setSelectedRoot((cur) => (cur && roots.includes(cur) ? cur : roots[0]));
-        }
-      })
-      .catch((err) => setError(errorText(err)));
-  }, [instance]);
+    if (!online && latestSnapshot.current) {
+      setSynced(false);
+      return;
+    }
+    const ticket = ++seq.current;
+    setSynced(false);
+    void Promise.all([
+      request<MobileOrchSnapshot>(instance, "/orchestration/snapshot"),
+      loadDrafts(instance).catch(() => { setMemoryOnly(true); return {}; }),
+    ]).then(([res, saved]) => {
+      if (ticket !== seq.current) return;
+      latest.current = saved;
+      setDrafts(saved);
+      latestSnapshot.current = true;
+      setData(res);
+      setSynced(online);
+      setError("");
+      const roots = res.authorizedWorkspaceRoots ?? [];
+      setSelectedRoot((cur) => roots.includes(cur) ? cur : roots[0] ?? "");
+    }).catch((err) => { if (ticket === seq.current) setError(errorText(err)); });
+  }, [instance, online]);
 
   useEffect(() => {
     load();
+    return () => { ++seq.current; };
   }, [load]);
 
   const caps = data?.deviceCapabilities ?? { observe: true, reply: false, approve: false, operate: false };
   const roots = data?.authorizedWorkspaceRoots ?? [];
-  const effectiveTargetDir = selectedRoot || roots[0] || "";
+  const [folder, setFolder] = useState("");
+  const root = selectedRoot || roots[0] || "";
+  const effectiveTargetDir = root && /^[\p{L}\p{N}_-][\p{L}\p{N}_.-]{0,99}$/u.test(folder) && !folder.endsWith(".")
+    ? root.replace(/[\\/]+$/, "") + (root.includes("\\") ? "\\" : "/") + folder : "";
   const openQuestions = (data?.snapshot.questions ?? []).filter((q) => q.status === "open");
   const openApprovals = (data?.snapshot.approvals ?? []).filter((a) => a.state === "open");
 
   const submitAnswer = async (q: MobileOrchSnapshot["snapshot"]["questions"][number]) => {
-    const body = (drafts[q.id] ?? "").trim();
-    if (!body || !online || !caps.reply || !data) return;
+    const body = (drafts[q.id]?.text ?? "").trim();
+    if (!body || !online || !synced || sending || conflict(q) || !caps.reply || !data) return;
+    setSending(true);
     try {
       await request(instance, "/orchestration/answer", {
         questionId: q.id,
@@ -109,11 +118,13 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
         expectedGeneration: data.snapshot.generation,
         body,
       });
-      updateDraft(q.id, "");
+      updateDraft(q, "");
       setStatusMsg("答复已提交");
       load();
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -122,7 +133,8 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
     decision: "allow" | "deny",
   ) => {
     // Strictly never queue or replay approvals while offline!
-    if (!online || !caps.approve || !data) return;
+    if (!online || !synced || sending || !caps.approve || !data) return;
+    setSending(true);
     try {
       await request(instance, "/orchestration/approve", {
         approvalId: a.id,
@@ -138,17 +150,21 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
       load();
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      setSending(false);
     }
   };
 
   const handoverToDesktop = async (runId: string) => {
-    if (!online || !caps.operate || !effectiveTargetDir) return;
+    if (!online || !synced || sending || !caps.operate || !effectiveTargetDir) return;
+    setSending(true);
     try {
       const res = await request<{ handover?: boolean; targetDir?: string }>(
         instance,
         "/orchestration/workspace",
         {
           action: "handover",
+          expectedGeneration: data?.snapshot.generation,
           targetDir: effectiveTargetDir,
           runId,
         },
@@ -156,6 +172,8 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
       setStatusMsg(`已请求接续至桌面端（${res.targetDir ?? effectiveTargetDir}）`);
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -163,7 +181,7 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
     <section className="card" data-testid="mobile-orchestration-panel">
       <div className="section-heading">
         <h2>编排监督 · Runs ({data?.snapshot.runs.length ?? 0})</h2>
-        <button type="button" data-testid="mobile-orch-refresh" onClick={load}>
+        <button type="button" data-testid="mobile-orch-refresh" disabled={sending} onClick={load}>
           刷新
         </button>
       </div>
@@ -177,9 +195,11 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
           {statusMsg}
         </p>
       )}
+      {memoryOnly && <p role="alert">设备加密存储不可用，草稿仅在当前页面保留。</p>}
+      {online && !synced && <button type="button" onClick={load}>重新同步</button>}
       {!online && (
         <p className="security-note" data-testid="mobile-orch-offline-guard">
-          离线模式：答复草稿已保留在本地；批准操作不可离线提交或重连自动补发。
+          离线可编辑草稿，重新连接后需核对目标并手动提交。
         </p>
       )}
 
@@ -189,8 +209,9 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
           <select
             id="mobile-orch-workspace-select"
             data-testid="mobile-orch-workspace-select"
-            value={effectiveTargetDir}
-            onChange={(e) => setSelectedRoot(e.target.value)}
+            value={root}
+            disabled={sending}
+            onChange={(e) => { setSelectedRoot(e.target.value); setFolder(""); setStatusMsg(""); }}
           >
             {roots.map((root) => (
               <option key={root} value={root}>
@@ -198,6 +219,15 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
               </option>
             ))}
           </select>
+          <label>工作区子目录
+            <input data-testid="mobile-orch-folder" value={folder} disabled={sending}
+              onChange={(event) => { setFolder(event.target.value); setStatusMsg(""); }} />
+          </label>
+          {folder && !effectiveTargetDir && <p role="alert">请填写单个目录名。</p>}
+          {effectiveTargetDir && data && <WorkspaceActions key={JSON.stringify([effectiveTargetDir, data.snapshot.generation])}
+            instance={instance} generation={data.snapshot.generation} target={effectiveTargetDir}
+            origins={data.allowedCloneOrigins ?? []} disabled={!online || !synced || sending}
+            setSending={setSending} />}
         </div>
       )}
 
@@ -209,7 +239,7 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
             <button
               type="button"
               data-testid={`mobile-orch-deny-${a.id}`}
-              disabled={!online || !caps.approve}
+              disabled={!online || !synced || sending || !caps.approve}
               onClick={() => void decideApproval(a, "deny")}
             >
               拒绝
@@ -218,7 +248,7 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
               type="button"
               className="primary"
               data-testid={`mobile-orch-allow-${a.id}`}
-              disabled={!online || !caps.approve}
+              disabled={!online || !synced || sending || !caps.approve}
               onClick={() => void decideApproval(a, "allow")}
             >
               批准
@@ -230,18 +260,25 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
       {openQuestions.map((q) => (
         <article key={q.id} className="card" data-testid={`mobile-orch-question-${q.id}`}>
           <p>{q.body}</p>
+          {conflict(q) && <div role="alert">
+            原问题版本或目标已变化，请重新核对草稿。
+            <button type="button" disabled={sending || (online && !synced)} onClick={() => updateDraft(q, drafts[q.id].text)}>沿用草稿</button>
+            <button type="button" disabled={sending || (online && !synced)} onClick={() => updateDraft(q, "")}>丢弃草稿</button>
+          </div>}
           <textarea
+            aria-label="答复草稿"
+            disabled={Boolean(conflict(q)) || sending || (online && !synced)}
             rows={2}
             data-testid={`mobile-orch-draft-${q.id}`}
-            value={drafts[q.id] ?? ""}
-            onChange={(e) => updateDraft(q.id, e.target.value)}
+            value={drafts[q.id]?.text ?? ""}
+            onChange={(e) => updateDraft(q, e.target.value)}
             placeholder="输入答复草稿…"
           />
           <button
             type="button"
             className="primary"
             data-testid={`mobile-orch-answer-${q.id}`}
-            disabled={!online || !caps.reply || !(drafts[q.id] ?? "").trim()}
+            disabled={!online || !synced || sending || Boolean(conflict(q)) || !caps.reply || !(drafts[q.id]?.text ?? "").trim()}
             onClick={() => void submitAnswer(q)}
           >
             发送答复
@@ -258,7 +295,7 @@ export function OrchestrationPanel({ instance, online }: { instance: Instance; o
             <button
               type="button"
               data-testid={`mobile-orch-handover-${run.id}`}
-              disabled={!online || !effectiveTargetDir}
+              disabled={!online || !synced || sending || !effectiveTargetDir}
               onClick={() => void handoverToDesktop(run.id)}
             >
               交接桌面

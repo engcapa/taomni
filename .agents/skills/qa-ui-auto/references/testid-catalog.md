@@ -3886,6 +3886,18 @@
 - `[data-testid="open-tabs-filter"]` — interactive — F-WS-6.open-tabs-filter
 - `[data-testid="agents-platform-view"]` — display — F-WS-6.agents-platform-view
 - `[data-testid="agents-dispatch-open"]` — interactive — F-WS-6.agents-dispatch-open
+- `[data-testid="fleet-new-run-scope"]` — interactive — F-WS-6.fleet-new-run-scope
+- `[data-testid="fleet-plan-grant"]` — interactive — F-WS-6.fleet-plan-grant
+- `[data-testid="fleet-run-tools"]` — interactive — F-WS-6.fleet-run-tools
+- `[data-testid="fleet-limit"]` — interactive — F-WS-6.fleet-limit
+- `[data-testid="fleet-budget-set"]` — interactive — F-WS-6.fleet-budget-set
+- `[data-testid="fleet-budget-read"]` — interactive — F-WS-6.fleet-budget-read
+- `[data-testid="fleet-tools-result"]` — display — F-WS-6.fleet-tools-result
+- `[data-testid="fleet-tools-close"]` — interactive — F-WS-6.fleet-tools-close
+- `[data-testid="fleet-capture"]` — interactive — F-WS-6.fleet-capture
+- `[data-testid="fleet-restore"]` — interactive — F-WS-6.fleet-restore
+- `[data-testid="fleet-pr-preview"]` — interactive — F-WS-6.fleet-pr-preview
+- `[data-testid="fleet-race-create"]` — interactive — F-WS-6.fleet-race-create
 - `[data-testid="fleet-runtime-health"]` — display — F-WS-6.fleet-runtime-health
 - `[data-testid="fleet-tab-feed"]` — interactive — F-WS-6.fleet-tab-feed
 - `[data-testid="fleet-tab-usage"]` — interactive — F-WS-6.fleet-tab-usage
@@ -4037,6 +4049,16 @@
 
 ## mobile/control-plane (F-MOBILE-1)
 
+- `[data-testid="mobile-open-orchestration"]` — interactive — F-MOBILE-1.mobile-open-orchestration
+- `[data-testid="mobile-orchestration-panel"]` — display — F-MOBILE-1.mobile-orchestration-panel
+- `[data-testid="mobile-orch-refresh"]` — interactive — F-MOBILE-1.mobile-orch-refresh
+- `[data-testid="mobile-orch-workspace-select"]` — interactive — F-MOBILE-1.mobile-orch-workspace-select
+- `[data-testid="mobile-orch-folder"]` — interactive — F-MOBILE-1.mobile-orch-folder
+- `[data-testid="mobile-orch-workspace-actions"]` — interactive — F-MOBILE-1.mobile-orch-workspace-actions
+- `[data-testid="mobile-orch-create"]` — interactive — F-MOBILE-1.mobile-orch-create
+- `[data-testid="mobile-orch-clone"]` — interactive — F-MOBILE-1.mobile-orch-clone
+- `[data-testid="mobile-orch-inspect"]` — interactive — F-MOBILE-1.mobile-orch-inspect
+- `[data-testid="mobile-orch-commit"]` — interactive — F-MOBILE-1.mobile-orch-commit
 - `[data-testid="mobile-offline-note"]` — display — F-MOBILE-1.mobile-offline-note
 - `[data-testid="mobile-instance-availability"]` — display — F-MOBILE-1.mobile-instance-availability
 - `[data-testid="mobile-control-warning"]` — display — F-MOBILE-1.mobile-control-warning

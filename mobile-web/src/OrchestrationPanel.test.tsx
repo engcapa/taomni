@@ -56,12 +56,13 @@ describe("Mobile OrchestrationPanel (TASK-19 / R3-05 / R3-13)", () => {
     const { rerender, unmount } = render(<OrchestrationPanel instance={instance} online={false} />);
     await screen.findByTestId("mobile-orch-approval-appr-1");
 
-    // Offline: approval buttons disabled, draft editable and persisted to localStorage!
+    // Offline approvals are disabled. Draft storage must not expose plaintext.
     expect(screen.getByTestId("mobile-orch-allow-appr-1")).toBeDisabled();
     expect(screen.getByTestId("mobile-orch-offline-guard")).toBeInTheDocument();
     fireEvent.change(screen.getByTestId("mobile-orch-draft-q-1"), { target: { value: "Keep 24h" } });
     expect(screen.getByTestId("mobile-orch-answer-q-1")).toBeDisabled();
 
+    expect(JSON.stringify(window.localStorage)).not.toContain("Keep 24h");
     // Unmount and remount online -> offline draft recovered, approval NOT auto-sent!
     unmount();
     render(<OrchestrationPanel instance={instance} online={true} />);
@@ -73,12 +74,17 @@ describe("Mobile OrchestrationPanel (TASK-19 / R3-05 / R3-13)", () => {
     const rootSelect = screen.getByTestId("mobile-orch-workspace-select");
     expect(rootSelect).toHaveValue("/srv/profile/mobile-workspaces");
     fireEvent.change(rootSelect, { target: { value: "/srv/profile/extra-root" } });
+    expect(screen.getByTestId("mobile-orch-handover-run-1")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("mobile-orch-folder"), { target: { value: "../outside" } });
+    expect(screen.getByTestId("mobile-orch-handover-run-1")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("mobile-orch-folder"), { target: { value: "billing" } });
     fireEvent.click(screen.getByTestId("mobile-orch-handover-run-1"));
     await waitFor(() => expect(screen.getByTestId("mobile-orch-status")).toHaveTextContent("/srv/profile/extra-root"));
     const handoverReq = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/orchestration/workspace"));
     expect(JSON.parse(String(handoverReq?.[1]?.body))).toEqual({
       action: "handover",
-      targetDir: "/srv/profile/extra-root",
+      targetDir: "/srv/profile/extra-root/billing",
+      expectedGeneration: "g1",
       runId: "run-1",
     });
 
@@ -98,4 +104,52 @@ describe("Mobile OrchestrationPanel (TASK-19 / R3-05 / R3-13)", () => {
     });
     void rerender;
   });
+});
+
+it("requires review when the question changes and isolates drafts by device", async () => {
+  let revision = "1";
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({
+    snapshot: { generation: "g1", runs: [], approvals: [], tasks: [],
+      questions: [{ id: "q2", dispatchId: "d", revision, status: "open", body: "Confirm?" }] },
+    deviceCapabilities: { observe: true, reply: true },
+  })));
+  const view = render(<OrchestrationPanel instance={instance} online={false} />);
+  fireEvent.change(await screen.findByLabelText("答复草稿"), { target: { value: "offline" } });
+  revision = "2";
+  view.rerender(<OrchestrationPanel instance={instance} online />);
+  await screen.findByText("沿用草稿");
+  expect(screen.getByText("发送答复")).toBeDisabled();
+  expect(fetchMock.mock.calls.every(([url]) => String(url).endsWith("/snapshot"))).toBe(true);
+  fireEvent.click(screen.getByText("沿用草稿"));
+  expect(screen.getByText("发送答复")).toBeEnabled();
+  view.rerender(<OrchestrationPanel instance={{ ...instance, deviceId: "other" }} online />);
+  expect(await screen.findByLabelText("答复草稿")).toHaveValue("");
+});
+
+it("binds mobile commits to the inspected git HEAD, authorized folder, generation and literal file list", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).endsWith("/snapshot")) return new Response(JSON.stringify({
+      snapshot: { generation: "g2", runs: [], tasks: [], approvals: [], questions: [] },
+      deviceCapabilities: { observe: true, operate: true },
+      authorizedWorkspaceRoots: ["/authorized"],
+    }));
+    const { action } = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ action, headOid: action === "inspect" ? "abc" : "def", committedFiles: ["a.txt"] }));
+  });
+  render(<OrchestrationPanel instance={instance} online />);
+  fireEvent.change(await screen.findByTestId("mobile-orch-folder"), { target: { value: "repo" } });
+  fireEvent.click(screen.getByText(/管理工作区/));
+  fireEvent.click(screen.getByText("读取提交基线"));
+  await screen.findByText("HEAD · abc");
+  for (const [label, value] of [["作者", "Dev"], ["邮箱", "dev@example.invalid"], ["提交说明", "Fix"],
+    ["相对路径，每行一个文件", "a.txt"]]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByText("仅提交以上文件"));
+  await screen.findByText(/已提交 def/);
+  expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({
+    action: "commit", targetDir: "/authorized/repo", files: ["a.txt"], authorName: "Dev",
+    authorEmail: "dev@example.invalid", expectedGeneration: "g2", expectedHeadOid: "abc", commitMessage: "Fix",
+  });
+  expect(screen.queryByText("仅提交以上文件")).toBeNull();
 });

@@ -308,7 +308,7 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     fireEvent.click(screen.getByTestId("fleet-plan-approve"));
     await waitFor(() =>
       expect(requests("run.approve")).toEqual([
-        { runId: "run-billing-1", decision: "approve", expectedProjectId: "billing-api", expectedBaseRef: "main" },
+        { runId: "run-billing-1", decision: "approve", approvedScope: ["worktree:read"], expectedProjectId: "billing-api", expectedBaseRef: "main" },
       ]),
     );
 
@@ -437,4 +437,31 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     fireEvent.click(revokeBtn);
     await waitFor(() => expect(requests("mcp.grant_revoke")).toHaveLength(1));
   });
+});
+
+it("keeps exact nano-USD and restores a captured tree only into a new worktree", async () => {
+  const snap = await snapshot();
+  snap.capabilities = ["run.tools"];
+  snap.windowLabel = "main";
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") return snap;
+    const request = args?.request as Request | undefined;
+    if (request?.command === "budget.set") return { ok: true, result: request.params };
+    if (request?.command === "checkpoint.capture") return { ok: true, result: { treeOid: "abcd", skippedFiles: [] } };
+    if (request?.command === "checkpoint.restore") return { ok: true, result: { restoredPath: "/new-tree" } };
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  const limit = await screen.findByTestId("fleet-limit");
+  fireEvent.change(limit, { target: { value: "1.0000000001" } });
+  expect(screen.getByTestId("fleet-budget-set")).toBeDisabled();
+  fireEvent.change(limit, { target: { value: "1.000000001" } });
+  fireEvent.click(screen.getByTestId("fleet-budget-set"));
+  await screen.findByTestId("fleet-tools-result");
+  expect(requests("budget.set")).toEqual([{ scopeKey: "run:run-billing-1", limitNano: "1000000001" }]);
+  fireEvent.click(screen.getByTestId("fleet-capture"));
+  fireEvent.click(await screen.findByTestId("fleet-restore"));
+  await waitFor(() => expect(screen.getByTestId("fleet-tools-result")).toHaveTextContent("/new-tree"));
+  expect(requests("checkpoint.restore")).toEqual([{ repoRoot: "billing-api", treeOid: "abcd", mode: "new_worktree" }]);
 });

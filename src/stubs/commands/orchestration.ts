@@ -273,7 +273,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         title: `Analyze & scope: ${objective.slice(0, 48)}`,
         agentId: leadAgent,
         branch: `task/${taskId.toLowerCase()}`,
-        requestedScope: ["worktree:read"],
+        requestedScope: Array.isArray(params.requestedScope) ? params.requestedScope.map(String) : ["worktree:read"],
         dependsOn: [],
         planOnly: true,
         state: "ready",
@@ -322,6 +322,9 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         run.state = "settled";
       } else {
         for (const t of planned) {
+          if (Array.isArray(params.approvedScope)) {
+            t.requestedScope = t.requestedScope?.filter((item) => (params.approvedScope as string[]).includes(item));
+          }
           t.planOnly = false;
           t.revision = String(Number(t.revision) + 1);
         }

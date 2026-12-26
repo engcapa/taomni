@@ -15,6 +15,7 @@ import type {
 import { useOrchestrationStore, type DiffAnnotation } from "../../stores/orchestrationStore";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
 import { FleetApproval, useDeadline } from "./FleetApproval";
+import { FleetRunTools } from "./FleetRunTools";
 import { FleetDiffReview } from "./FleetDiffReview";
 import { Button } from "../ui/Button";
 
@@ -62,8 +63,11 @@ export function FleetTaskDetail({
   onResolveAnnotation,
 }: FleetTaskDetailProps) {
   const t = useT();
+  const [editTask, setEditTask] = useState<string | null>(null);
   const [changesOnly, setChangesOnly] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [toolTarget, setToolTarget] = useState("");
+  const hasTools = useOrchestrationStore((s) => s.capabilities.includes("run.tools"));
   const generation = useOrchestrationStore((s) => s.generation);
   const connected = useOrchestrationStore((s) => s.connected);
   const discard = useOrchestrationStore((s) => s.discardAnnotation);
@@ -166,6 +170,14 @@ export function FleetTaskDetail({
           {(task.summary || task.progressNote) && <p className="text-xs text-[var(--taomni-text-muted)]">{task.summary || task.progressNote}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {hasTools && label === "main" && run && <>
+            <Button disabled={!connected} data-testid="fleet-run-tools"
+              onClick={() => setToolTarget(JSON.stringify([generation, run.id, task.id]))}>
+              {t("orchestration.runTools")}
+            </Button>
+            {toolTarget === JSON.stringify([generation, run.id, task.id]) &&
+              <FleetRunTools run={run} task={task} onClose={() => setToolTarget("")} />}
+          </>}
           {canStop && (
             <Button
               disabled={!connected}
@@ -229,6 +241,15 @@ export function FleetTaskDetail({
               </>
             )}
           </dl>
+          {task.requestedScope?.includes("worktree:write") && <label className="block">
+            {t("orchestration.approvedScope")}
+            <select className="taomni-input w-full" data-testid="fleet-plan-grant"
+              value={editTask === task.id ? "edit" : "read"} disabled={Boolean(busyAction)}
+              onChange={(event) => setEditTask(event.target.value === "edit" ? task.id : null)}>
+              <option value="read">{t("orchestration.scopeRead")}</option>
+              <option value="edit">{t("orchestration.scopeEdit")}</option>
+            </select>
+          </label>}
           <div className="flex items-center gap-2">
             {run.leadAgent !== "Taomni Built-in" && (
               <Button
@@ -238,7 +259,9 @@ export function FleetTaskDetail({
                 disabled={!connected || Boolean(busyAction)}
                 onClick={() => {
                   setBusyAction("plan-approve");
-                  void approvePlan(run.id, "approve", run.projectId, run.baseRef).finally(() => setBusyAction(null));
+                  void approvePlan(run.id, "approve", run.projectId, run.baseRef,
+                    editTask === task.id && task.requestedScope?.includes("worktree:write")
+                      ? ["worktree:read", "worktree:write"] : ["worktree:read"]).finally(() => setBusyAction(null));
                 }}
               >
                 {t("orchestration.planApproveRun")}
