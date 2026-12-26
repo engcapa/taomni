@@ -287,8 +287,11 @@ impl OrchestrationSupervisor {
             (dir, None)
         };
 
-        let extra_env =
+        let mut extra_env =
             build_worker_env(&self.service, &self.config, &claim, &agent_id, &lease_file);
+        if self.managed {
+            extra_env.push(("TAOMNI_MANAGED_PROVIDER".into(), "1".into()));
+        }
         let resume_spec: Value =
             serde_json::from_str(&spec_raw).unwrap_or_else(|_| serde_json::json!({}));
         let explicit_model = resume_spec
@@ -303,6 +306,7 @@ impl OrchestrationSupervisor {
             &claim,
             &agent_id,
             explicit_model.as_deref(),
+            super::run_budget::launch_limit(&resume_spec),
             read_only,
             cwd,
             Some(resume_sid),
@@ -570,8 +574,11 @@ impl OrchestrationSupervisor {
                 return Err(err);
             }
         };
-        let extra_env =
+        let mut extra_env =
             build_worker_env(&self.service, &self.config, &claim, &agent_id, &lease_file);
+        if self.managed {
+            extra_env.push(("TAOMNI_MANAGED_PROVIDER".into(), "1".into()));
+        }
         let brief = self
             .service
             .with_store(|s| {
@@ -601,6 +608,7 @@ impl OrchestrationSupervisor {
             &claim,
             &agent_id,
             explicit_model.as_deref(),
+            super::run_budget::launch_limit(&spec_val),
             read_only,
             cwd,
             None,

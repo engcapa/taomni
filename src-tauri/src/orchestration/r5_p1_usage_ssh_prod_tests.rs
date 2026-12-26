@@ -171,7 +171,7 @@ for raw in sys.stdin:
 
     {
         let svc = Arc::new(OrchestrationService::open_persistent(&profile, "gen-r5-07").unwrap());
-        let sup = OrchestrationSupervisor::new(
+        let sup = OrchestrationSupervisor::fixture(
             svc.clone(),
             SupervisorConfig {
                 claude_binary: fake_claude.to_string_lossy().into_owned(),

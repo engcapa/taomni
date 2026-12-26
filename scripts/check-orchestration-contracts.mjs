@@ -4,6 +4,7 @@
  * Verifies that `contracts/orchestration.v1.schema.json`, `schema_export.rs::COMMANDS`,
  * `taomni-cli/src/main.rs`, and `src/lib/orchestration/ipc.ts` stay strictly synchronized.
  */
+import { cliContractErrors } from "./orchestration-cli-contract.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,14 +47,11 @@ if (!cliRs.includes('"taomni.orchestration.contract.v1"')) {
 }
 
 // Verify every command emitted by taomni-cli exists in the authoritative contract enum.
-const cliCmdMatches = [...cliRs.matchAll(/"([a-z]+\.[a-z_]+)"/g)]
-  .map((m) => m[1])
-  .filter((c) => !c.startsWith("cli.") && !c.startsWith("orch.") && !c.startsWith("taomni."));
-for (const cmd of new Set(cliCmdMatches)) {
-  if (!schemaCommands.includes(cmd)) {
-    errors.push(`taomni-cli emits command '${cmd}' not present in orchestration.v1.schema.json`);
-  }
-}
+errors.push(...cliContractErrors(cliRs, schemaCommands, [
+  read("src-tauri/src/orchestration/live_reads.rs"),
+  read("src-tauri/src/orchestration/domain_dispatch.rs"),
+  read("src-tauri/src/orchestration/domain_dispatch_p2.rs"),
+]));
 
 // CR-20: Verify EVERY wire command in schema_export.rs::COMMANDS has an explicit Rust dispatch handler
 // across dispatch_cmd.rs, dispatch_ext.rs, and service.rs (no unimplemented/ghost wire commands!).

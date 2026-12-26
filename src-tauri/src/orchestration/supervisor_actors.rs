@@ -47,7 +47,7 @@ impl WorkerActor {
                 let a_bg = a.clone();
                 let owned = text.to_string();
                 tokio::spawn(async move {
-                    let _ = a_bg.prompt(&owned).await;
+                    a_bg.supervised_prompt(&owned).await;
                 });
                 Ok(())
             }
@@ -326,6 +326,7 @@ pub(crate) async fn spawn_and_submit_actor(
     claim: &ClaimedDispatch,
     agent_id: &str,
     explicit_model: Option<&str>,
+    max_usd: Option<String>,
     read_only: bool,
     cwd: PathBuf,
     resume_session_id: Option<String>,
@@ -359,15 +360,15 @@ pub(crate) async fn spawn_and_submit_actor(
             let sandbox = plan.sandbox.clone();
             let a = Arc::new(CodexActor::spawn(plan).await?);
             let rx = a.subscribe();
-            if let Err(e) = a
+            let opened = a
                 .start_or_resume_thread(
                     resume_session_id.as_deref(),
                     &cwd_str,
                     &approval_policy,
                     &sandbox,
                 )
-                .await
-            {
+                .await;
+            if let Err(e) = verify_session(opened, resume_session_id.as_deref()) {
                 let _ = a.stop().await;
                 return Err(e);
             }
@@ -403,22 +404,22 @@ pub(crate) async fn spawn_and_submit_actor(
                 .await?,
             );
             let rx = a.subscribe();
-            if let Err(e) = a
+            let opened = a
                 .ensure_session(resume_session_id.as_deref(), &cwd_str)
-                .await
-            {
+                .await;
+            if let Err(e) = verify_session(opened, resume_session_id.as_deref()) {
                 let _ = a.stop().await;
                 return Err(e);
             }
             let a_bg = a.clone();
             let prompt_bg = prompt.to_string();
             tokio::spawn(async move {
-                let _ = a_bg.prompt(&prompt_bg).await;
+                a_bg.supervised_prompt(&prompt_bg).await;
             });
             Ok((WorkerActor::Acp(a), rx, resolved))
         }
         ResolvedAdapter::ClaudeCode => {
-            let plan = build_claude_launch_plan(
+            let mut plan = build_claude_launch_plan(
                 config.claude_binary.clone(),
                 cwd,
                 claim.epoch as u64,
@@ -429,8 +430,29 @@ pub(crate) async fn spawn_and_submit_actor(
                 config.proxy_url.clone(),
                 extra_env,
             );
+            if let Some(amount) = max_usd {
+                plan.extra_args.extend(["--max-budget-usd".into(), amount]);
+            }
+            let check_resume = plan.resume_session_id.is_some();
             let a = Arc::new(CcActor::spawn(plan).await?);
             let rx = a.subscribe();
+            if check_resume {
+                let verified = tokio::time::timeout(std::time::Duration::from_secs(8), async {
+                    while a.session_id().is_none() && a.resume_mismatch().is_none() {
+                        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                    }
+                    a.verify_resume_session().await
+                })
+                .await;
+                if !matches!(verified, Ok(Ok(super::adapters::ResumeOutcome::Resumed))) {
+                    let _ = a.stop().await;
+                    return Err(OrchestrationError::new(
+                        ErrorCode::Conflict,
+                        false,
+                        "orch.error.resumeContextMissing",
+                    ));
+                }
+            }
             if let Err(e) = a.submit_prompt(prompt).await {
                 let _ = a.stop().await;
                 return Err(e);
@@ -440,12 +462,30 @@ pub(crate) async fn spawn_and_submit_actor(
     }
 }
 
+fn verify_session(
+    result: Result<(String, super::adapters::ResumeOutcome), OrchestrationError>,
+    expected: Option<&str>,
+) -> Result<(), OrchestrationError> {
+    let (id, status) = result?;
+    if !matches!(status, super::adapters::ResumeOutcome::Resumed)
+        || id.trim().is_empty()
+        || expected.is_some_and(|s| s != id)
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::Conflict,
+            false,
+            "orch.error.resumeContextMissing",
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn write_private_lease_file(
     base_dir: &Path,
     dispatch_id: &str,
     token: &str,
 ) -> Result<PathBuf, OrchestrationError> {
-    let dir = base_dir.join(".leases");
+    let dir = base_dir.join(".leases").join(dispatch_id);
     std::fs::create_dir_all(&dir).map_err(|_| {
         OrchestrationError::new(
             ErrorCode::RuntimeUnavailable,
@@ -459,7 +499,14 @@ pub(crate) fn write_private_lease_file(
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
     }
     let path = dir.join(format!("{dispatch_id}.lease"));
-    std::fs::write(&path, format!("{token}\n")).map_err(|_| {
+    let write = || -> std::io::Result<()> {
+        use std::io::Write;
+        let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+        writeln!(file, "{token}")?;
+        file.persist(&path)?;
+        Ok(())
+    };
+    write().map_err(|_| {
         OrchestrationError::new(
             ErrorCode::RuntimeUnavailable,
             false,
@@ -472,4 +519,20 @@ pub(crate) fn write_private_lease_file(
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
     }
     Ok(path)
+}
+
+#[test]
+fn resume_requires_an_exact_positive_provider_receipt() {
+    use super::adapters::ResumeOutcome::*;
+    for status in [
+        ContextMissing,
+        Incompatible,
+        Ambiguous,
+        AuthenticationRequired,
+    ] {
+        assert!(verify_session(Ok(("expected".into(), status)), Some("expected")).is_err());
+    }
+    assert!(verify_session(Ok(("replacement".into(), Resumed)), Some("expected")).is_err());
+    assert!(verify_session(Ok(("".into(), Resumed)), None).is_err());
+    assert!(verify_session(Ok(("expected".into(), Resumed)), Some("expected")).is_ok());
 }

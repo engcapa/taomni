@@ -451,6 +451,21 @@ impl OrchestrationStore {
         // R3-11: Default to strict when a budget policy is configured and estimate is missing
         // unless caller explicitly opted into `strictBudget: false` with a known non-zero estimate!
         let strict = explicit_strict.unwrap_or(true);
+        let est_nano = if spec["turnMode"] == "strict" {
+            let agent: String = self
+                .conn
+                .query_row("SELECT agent_id FROM tasks WHERE id=?1", [task_id], |r| {
+                    r.get(0)
+                })
+                .map_err(|e| store_err("budget provider", e))?;
+            est_nano.filter(|n| {
+                *n > 0
+                    && super::run_budget::supports_cap(&agent)
+                    && super::run_budget::launch_limit(&spec).is_some()
+            })
+        } else {
+            est_nano
+        };
 
         let mut reserved_scopes = Vec::new();
         for scope_key in &active_scopes {

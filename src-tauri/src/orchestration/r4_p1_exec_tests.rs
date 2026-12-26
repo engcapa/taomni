@@ -172,7 +172,7 @@ for raw in sys.stdin:
     );
 
     let svc = Arc::new(OrchestrationService::open_persistent(dir.path(), "gen-r4-07").unwrap());
-    let sup = OrchestrationSupervisor::new(
+    let sup = OrchestrationSupervisor::fixture(
         svc.clone(),
         SupervisorConfig {
             claude_binary: worker_bin.to_string_lossy().into_owned(),
@@ -567,7 +567,7 @@ for raw in sys.stdin:
     );
 
     let svc = Arc::new(OrchestrationService::open_persistent(dir.path(), "gen-r4-08").unwrap());
-    let sup = OrchestrationSupervisor::new(
+    let sup = OrchestrationSupervisor::fixture(
         svc.clone(),
         SupervisorConfig {
             claude_binary: fake_claude.to_string_lossy().into_owned(),

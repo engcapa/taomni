@@ -21,10 +21,13 @@ fn classify_stop_reason(stop_reason: &str) -> &'static str {
         "auth_required"
     } else if lower == "interrupted" || lower == "cancelled" || lower == "canceled" {
         "cancelled"
-    } else if lower == "failed" || lower.starts_with("error") {
-        "failed"
-    } else {
+    } else if matches!(
+        lower.as_str(),
+        "completed" | "end_turn" | "success" | "stop_sequence"
+    ) {
         "normal"
+    } else {
+        "failed"
     }
 }
 
@@ -466,4 +469,24 @@ impl OrchestrationSupervisor {
         }
         Ok(None)
     }
+}
+
+#[test]
+fn incomplete_or_unknown_provider_end_cannot_count_as_success() {
+    for reason in [
+        "",
+        "max_tokens",
+        "refusal",
+        "max_turn_requests",
+        "error:missing_status",
+    ] {
+        assert_eq!(classify_stop_reason(reason), "failed");
+    }
+    for reason in ["end_turn", "success", "completed"] {
+        assert_eq!(classify_stop_reason(reason), "normal");
+    }
+    assert_eq!(
+        classify_stop_reason("authentication_failed"),
+        "auth_required"
+    );
 }

@@ -138,6 +138,7 @@ impl AcpActor {
         let r_shared = shared.clone();
         let r_events = events_tx.clone();
         let r_writer = writer_tx.clone();
+        let reader_stopped = stopped.clone();
         let epoch = plan.attempt_epoch;
         let gen_id = plan.context_generation;
         let reader_task = tokio::spawn(async move {
@@ -154,6 +155,17 @@ impl AcpActor {
                         };
                         let has_id = val.get("id").is_some_and(|v| !v.is_null());
                         let method = val.get("method").and_then(Value::as_str);
+                        if let Some(session) =
+                            val.pointer("/params/sessionId").and_then(Value::as_str)
+                        {
+                            let st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                            if st.session_id.as_deref() != Some(session) {
+                                if has_id {
+                                    let _=r_writer.send(json!({"jsonrpc":"2.0","id":val["id"],"error":{"code":-32602,"message":"session mismatch"}}).to_string());
+                                }
+                                continue;
+                            }
+                        }
                         match (has_id, method) {
                             (true, None) => {
                                 if let Some(id) = val.get("id").and_then(Value::as_u64) {
@@ -247,13 +259,14 @@ impl AcpActor {
                             }
                             (false, Some("session/state_update")) => {
                                 // ACP v2 state-driven idle signal (never mixed with v1 prompt return).
-                                if val.pointer("/params/state").and_then(Value::as_str)
-                                    == Some("idle")
+                                if plan.requested_version == AcpProtocolVersion::V2
+                                    && val.pointer("/params/state").and_then(Value::as_str)
+                                        == Some("idle")
                                 {
                                     let stop_reason = val
                                         .pointer("/params/stopReason")
                                         .and_then(Value::as_str)
-                                        .unwrap_or("end_turn")
+                                        .unwrap_or("error:missing_stop_reason")
                                         .to_string();
                                     emit_acp(
                                         &r_shared,
@@ -274,6 +287,18 @@ impl AcpActor {
                 let _ = tx.send(Err("acp stdout closed".into()));
             }
             st.pending_permissions.clear();
+            drop(st);
+            if !reader_stopped.load(Ordering::Acquire) {
+                emit_acp(
+                    &r_shared,
+                    &r_events,
+                    epoch,
+                    gen_id,
+                    AdapterEvent::Disconnected {
+                        reason: "acp_transport_closed".into(),
+                    },
+                );
+            }
         });
 
         let actor = Self {
@@ -311,7 +336,12 @@ impl AcpActor {
                 "orch.error.acpWriterClosed",
             )
         })?;
-        match tokio::time::timeout(Duration::from_secs(15), rx).await {
+        match tokio::time::timeout(
+            Duration::from_secs(if method == "session/prompt" { 1800 } else { 15 }),
+            rx,
+        )
+        .await
+        {
             Ok(Ok(Ok(val))) => Ok(val),
             Ok(Ok(Err(msg))) => {
                 Err(
@@ -408,14 +438,14 @@ impl AcpActor {
                 )
                 .await;
             return match res {
-                Ok(_) => {
+                Ok(result) if result.get("sessionId").is_none_or(|id| id == resume) => {
                     self.shared
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .session_id = Some(resume.to_string());
                     Ok((resume.to_string(), ResumeOutcome::Resumed))
                 }
-                Err(_) => Ok((String::new(), ResumeOutcome::ContextMissing)),
+                _ => Ok((String::new(), ResumeOutcome::ContextMissing)),
             };
         }
         let val = self
@@ -437,6 +467,29 @@ impl AcpActor {
             .unwrap_or_else(|e| e.into_inner())
             .session_id = Some(sid.clone());
         Ok((sid, ResumeOutcome::Resumed))
+    }
+
+    pub(super) async fn supervised_prompt(&self, text: &str) {
+        emit_acp(
+            &self.shared,
+            &self.events_tx,
+            self.attempt_epoch,
+            self.context_generation,
+            AdapterEvent::PromptAccepted {
+                turn_id: format!("acp-{}", self.next_id.load(Ordering::Acquire)),
+            },
+        );
+        if self.prompt(text).await.is_err() {
+            emit_acp(
+                &self.shared,
+                &self.events_tx,
+                self.attempt_epoch,
+                self.context_generation,
+                AdapterEvent::Disconnected {
+                    reason: "acp_prompt_unconfirmed".into(),
+                },
+            );
+        }
     }
 
     pub async fn prompt(&self, text: &str) -> Result<String, OrchestrationError> {
@@ -464,7 +517,7 @@ impl AcpActor {
         let stop_reason = res
             .get("stopReason")
             .and_then(Value::as_str)
-            .unwrap_or("end_turn")
+            .unwrap_or("error:missing_stop_reason")
             .to_string();
         // Only ACP v1 concludes foreground work on prompt response; v2 waits for `state_update: idle`.
         if version == AcpProtocolVersion::V1 {
@@ -631,154 +684,5 @@ fn emit_acp(
 }
 
 #[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
-    use std::path::Path;
-
-    fn write_fake_acp(dir: &Path) -> PathBuf {
-        let script = dir.join("fake_acp.py");
-        let code = r#"#!/usr/bin/env python3
-import json, os, sys
-def emit(o):
-    sys.stdout.write(json.dumps(o) + "\n")
-    sys.stdout.flush()
-ver = int(os.environ.get("FAKE_ACP_VER", "1"))
-load_ok = os.environ.get("FAKE_ACP_LOAD", "0") == "1"
-for raw in sys.stdin:
-    if not raw.strip():
-        continue
-    msg = json.loads(raw)
-    m, mid = msg.get("method"), msg.get("id")
-    if m == "initialize":
-        emit({"jsonrpc":"2.0","id":mid,"result":{"protocolVersion":ver,"agentInfo":{"name":"fake-acp","version":"1.2"},"agentCapabilities":{"loadSession":load_ok}}})
-    elif m == "session/new":
-        emit({"jsonrpc":"2.0","id":mid,"result":{"sessionId":"acp-s1"}})
-    elif m == "session/prompt":
-        txt = msg["params"]["prompt"][0]["text"]
-        if txt.startswith("WRITE:"):
-            fname = txt.split(":",1)[1]
-            emit({"jsonrpc":"2.0","id":"perm-acp-1","method":"session/request_permission","params":{"toolCall":{"toolCallId":"tc-1","title":"Write"},"options":[{"optionId":"allow_once"},{"optionId":"allow_always"},{"optionId":"reject_once"}]}})
-            resp = json.loads(sys.stdin.readline())
-            opt = resp["result"]["outcome"]["optionId"]
-            if opt == "allow_once":
-                with open(os.path.join(os.getcwd(), fname), "w") as fh:
-                    fh.write("acp-wrote")
-        emit({"jsonrpc":"2.0","id":mid,"result":{"stopReason":"end_turn"}})
-"#;
-        std::fs::write(&script, code).unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        script
-    }
-
-    #[tokio::test]
-    async fn acp_v1_two_turns_resident_only_permission_guard_and_v2_mismatch_rejection() {
-        let dir = tempfile::tempdir().unwrap();
-        let wt = dir.path().join("wt-acp");
-        std::fs::create_dir_all(&wt).unwrap();
-        let bin = write_fake_acp(dir.path());
-
-        // Requesting ACP v2 against a v1 server MUST fail negotiation (never masquerade!).
-        let mismatch = AcpActor::spawn(AcpLaunchPlan {
-            binary: bin.to_string_lossy().into_owned(),
-            args: vec![],
-            worktree_cwd: wt.clone(),
-            requested_version: AcpProtocolVersion::V2,
-            attempt_epoch: 1,
-            context_generation: 1,
-            proxy_url: None,
-            extra_env: vec![("FAKE_ACP_VER".into(), "1".into())],
-        })
-        .await;
-        assert_eq!(mismatch.err().unwrap().code, ErrorCode::Conflict);
-
-        // ACP v1 without loadSession -> resident_only; explicit resume returns Incompatible!
-        let actor = Arc::new(
-            AcpActor::spawn(AcpLaunchPlan {
-                binary: bin.to_string_lossy().into_owned(),
-                args: vec![],
-                worktree_cwd: wt.clone(),
-                requested_version: AcpProtocolVersion::V1,
-                attempt_epoch: 1,
-                context_generation: 1,
-                proxy_url: None,
-                extra_env: vec![
-                    ("FAKE_ACP_VER".into(), "1".into()),
-                    ("FAKE_ACP_LOAD".into(), "0".into()),
-                ],
-            })
-            .await
-            .unwrap(),
-        );
-        assert_eq!(actor.negotiated().unwrap().resume_strategy, "resident_only");
-        assert_eq!(
-            actor
-                .ensure_session(Some("old-sid"), &wt.to_string_lossy())
-                .await
-                .unwrap()
-                .1,
-            ResumeOutcome::Incompatible
-        );
-        let (sid, _) = actor
-            .ensure_session(None, &wt.to_string_lossy())
-            .await
-            .unwrap();
-        assert_eq!(sid, "acp-s1");
-
-        // Turn 1: auto-picking allow_always is denied; explicit allow_once writes file on disk.
-        let mut rx = actor.subscribe();
-        let actor_prompt = actor.clone();
-        let prompt_task =
-            tokio::spawn(async move { actor_prompt.prompt("WRITE:acp_ok.txt").await });
-        loop {
-            if matches!(
-                rx.recv().await.unwrap().event,
-                AdapterEvent::RequiresAction { .. }
-            ) {
-                break;
-            }
-        }
-        let k1 = actor.pending_permissions()[0].key.clone();
-        // Calling allow_always without user_explicitly_chose_always is blocked!
-        assert_eq!(
-            validate_acp_permission_choice(
-                &["allow_once".into(), "allow_always".into()],
-                "allow_always",
-                false
-            )
-            .unwrap_err()
-            .code,
-            ErrorCode::ScopeDenied
-        );
-        actor
-            .answer_permission(&k1, "allow_once", false)
-            .await
-            .unwrap();
-        assert_eq!(prompt_task.await.unwrap().unwrap(), "end_turn");
-        assert_eq!(
-            std::fs::read_to_string(wt.join("acp_ok.txt")).unwrap(),
-            "acp-wrote"
-        );
-
-        // Turn 2: reject_once leaves disk clean.
-        let actor_prompt2 = actor.clone();
-        let prompt_task2 =
-            tokio::spawn(async move { actor_prompt2.prompt("WRITE:acp_no.txt").await });
-        loop {
-            if matches!(
-                rx.recv().await.unwrap().event,
-                AdapterEvent::RequiresAction { .. }
-            ) {
-                break;
-            }
-        }
-        let k2 = actor.pending_permissions()[0].key.clone();
-        actor
-            .answer_permission(&k2, "reject_once", false)
-            .await
-            .unwrap();
-        assert_eq!(prompt_task2.await.unwrap().unwrap(), "end_turn");
-        assert!(!wt.join("acp_no.txt").exists());
-        assert!(actor.stop().await.confirmed_exited);
-    }
-}
+#[path = "acp_actor_tests.rs"]
+mod tests;

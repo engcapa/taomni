@@ -51,6 +51,7 @@ pub struct OrchestrationSupervisor {
     pub(super) worktrees: Arc<WorktreeManager>,
     pub(super) config: SupervisorConfig,
     pub(super) codex_binary: Option<String>,
+    pub(super) managed: bool,
     pub(super) acp_binary: Option<String>,
     pub(super) workers: Mutex<HashMap<String, ActiveWorker>>,
 }
@@ -63,7 +64,17 @@ impl OrchestrationSupervisor {
             config,
             codex_binary: None,
             acp_binary: None,
+            managed: true,
             workers: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Standalone protocol fixtures have no running IPC listener.
+    #[cfg(test)]
+    pub(super) fn fixture(service: Arc<OrchestrationService>, config: SupervisorConfig) -> Self {
+        Self {
+            managed: false,
+            ..Self::new(service, config)
         }
     }
 

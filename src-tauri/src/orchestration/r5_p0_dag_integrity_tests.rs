@@ -104,7 +104,7 @@ async fn r5_06_dag_downstream_verify_blocks_missing_partial_inconsistent_quarant
     let worker_bin = write_verify_worker(&dir.path().join("r506-worker.py"));
 
     let svc = Arc::new(OrchestrationService::open_persistent(dir.path(), "gen-r5-06").unwrap());
-    let sup = OrchestrationSupervisor::new(
+    let sup = OrchestrationSupervisor::fixture(
         svc.clone(),
         SupervisorConfig {
             claude_binary: worker_bin,

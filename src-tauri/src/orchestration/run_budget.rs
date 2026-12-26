@@ -1,0 +1,95 @@
+//! Explicit per-turn ceilings for supervised plans. A reservation is not a provider limit.
+use super::contract::{ErrorCode, OrchestrationError};
+use super::scheduler::store_err;
+use super::store::OrchestrationStore;
+use super::supervisor_actors::{ResolvedAdapter, resolve_provider_model};
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Value, json};
+
+fn invalid() -> OrchestrationError {
+    OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidBudget")
+}
+pub(super) fn configure(
+    store: &mut OrchestrationStore,
+    scope: &str,
+    total: u128,
+    p: &Value,
+) -> Result<(), OrchestrationError> {
+    if p.get("turnNano").is_none() && p.get("turnMode").is_none() {
+        return Ok(());
+    }
+    let run = scope.strip_prefix("run:").ok_or_else(invalid)?;
+    let amount = p["turnNano"]
+        .as_str()
+        .and_then(|s| s.parse::<u128>().ok())
+        .filter(|n| *n > 0 && *n <= total && *n <= 999_999_999_999_999_999)
+        .ok_or_else(invalid)?;
+    let mode = p["turnMode"]
+        .as_str()
+        .filter(|m| matches!(*m, "strict" | "reserve"))
+        .ok_or_else(invalid)?;
+    // Reconfigure only tasks that have no live actor. Existing reservations stay intact.
+    let updated=store.conn.execute("UPDATE tasks SET spec_json=json_set(spec_json,
+        '$.estimatedTurnNano',?2,'$.turnMode',?3,'$.strictBudget',json('true'))
+        WHERE run_id=?1 AND active_dispatch_id IS NULL AND state NOT IN ('completed','cancelled','failed')
+        AND json_extract(spec_json,'$.raceId') IS NULL",
+        params![run,amount.to_string(),mode]).map_err(|e|store_err("configure turn budget",e))?;
+    if updated == 0 {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, OrchestrationError> {
+    let mut result = json!(store.query_budget_status(scope)?);
+    let blocked: Option<String> = store
+        .conn
+        .query_row(
+            "SELECT reason FROM budget_blocks WHERE scope_key=?1
+        ORDER BY blocked_at_ms DESC LIMIT 1",
+            [scope],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| store_err("budget block reason", e))?;
+    if let Some(reason) = blocked {
+        result["blocked"] = json!(true);
+        result["blockReason"] = json!(reason);
+    }
+    Ok(result)
+}
+
+pub(super) fn supports_cap(agent: &str) -> bool {
+    resolve_provider_model(agent, None)
+        .is_ok_and(|m| matches!(m.adapter, ResolvedAdapter::ClaudeCode))
+}
+
+pub(super) fn launch_limit(spec: &Value) -> Option<String> {
+    if spec["turnMode"] != "strict" {
+        return None;
+    }
+    let nano = spec["estimatedTurnNano"].as_str()?.parse::<u128>().ok()?;
+    Some(format!(
+        "{}.{:09}",
+        nano / 1_000_000_000,
+        nano % 1_000_000_000
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_turn_limit_is_not_a_float_or_an_estimate() {
+        assert_eq!(
+            launch_limit(&json!({"turnMode":"strict","estimatedTurnNano":"1000000001"})).as_deref(),
+            Some("1.000000001")
+        );
+        assert_eq!(
+            launch_limit(&json!({"turnMode":"reserve","estimatedTurnNano":"1000000001"})),
+            None
+        );
+        assert!(!supports_cap("Codex"));
+        assert!(supports_cap("Claude Code"));
+    }
+}

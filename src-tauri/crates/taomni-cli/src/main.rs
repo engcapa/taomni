@@ -20,6 +20,7 @@ Pass --lease-stdin and supply the scoped lease on an inherited private pipe. Nev
 
 Commands:
 - `taomni-cli orchestration status --lease-stdin --json`
+- `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
 - `taomni-cli orchestration task-list [--run-id <id>] --lease-stdin --json`
 - `taomni-cli orchestration task-create --run-id <id> --title <t> --agent <a> [--parent-task-id <id>] [--scope <s>] [--spec-file <p>] --lease-stdin --json`
 - `taomni-cli orchestration progress --task-id <id> --note <text> --lease-stdin --json`
@@ -245,6 +246,15 @@ fn parse_subcommand(
 ) -> Result<(&'static str, Value), (&'static str, String)> {
     match subcmd {
         "status" => Ok(("settings.get", json!({}))),
+        "redis-version" => {
+            let session = flag_value(args, "--session-id")
+                .filter(|id| !id.trim().is_empty() && id.len() <= 256)
+                .ok_or(("cli.missingSessionId", "missing --session-id".into()))?;
+            Ok((
+                "domain.execute",
+                json!({"action":"redis.info_readonly","engine":"redis","targetSessionId":session}),
+            ))
+        }
         "task-list" => {
             let mut p = json!({});
             if let Some(r) = flag_value(args, "--run-id") {
@@ -610,4 +620,16 @@ mod tests {
         assert_eq!(cmd, "task.create");
         assert_eq!(params["requestedScope"], json!(["worktree:read"]));
     }
+}
+
+#[test]
+fn redis_version_requests_only_a_released_snapshot() {
+    assert!(parse_subcommand("redis-version", &[]).is_err());
+    let (cmd, p) =
+        parse_subcommand("redis-version", &["--session-id".into(), "s1".into()]).unwrap();
+    assert_eq!(cmd, "domain.execute");
+    assert_eq!(
+        p,
+        json!({"action":"redis.info_readonly","engine":"redis","targetSessionId":"s1"})
+    );
 }

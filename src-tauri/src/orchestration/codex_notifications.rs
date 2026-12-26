@@ -8,13 +8,28 @@ pub(super) fn handle_codex_notification(
     epoch: u64,
     gen_id: u64,
 ) {
+    {
+        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
+        if params["threadId"]
+            .as_str()
+            .is_some_and(|id| Some(id) != st.thread_id.as_deref())
+            || params
+                .pointer("/turn/id")
+                .or_else(|| params.get("turnId"))
+                .and_then(Value::as_str)
+                .is_some_and(|id| Some(id) != st.active_turn_id.as_deref())
+            || (method == "turn/completed" && st.active_turn_id.is_none())
+        {
+            return;
+        }
+    }
     match method {
         "turn/completed" => {
             let status = params
                 .pointer("/turn/status")
                 .or_else(|| params.get("status"))
                 .and_then(Value::as_str)
-                .unwrap_or("completed")
+                .unwrap_or("error:missing_status")
                 .to_string();
             {
                 let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());

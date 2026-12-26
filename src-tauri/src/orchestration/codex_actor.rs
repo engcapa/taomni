@@ -203,7 +203,7 @@ impl CodexActor {
                                         // R4-09: Update thread_id & active_turn_id synchronously BEFORE reading the
                                         // next stdout notification line so `thread/tokenUsage/updated` and
                                         // `turn/completed` ALWAYS carry authoritative session_ref & turn_ref!
-                                        if error.is_none() {
+                                        if error.is_none() && st.pending_rpc.contains_key(&num_id) {
                                             if let Some(ref val) = result {
                                                 if let Some(tid) = val
                                                     .pointer("/thread/id")
@@ -513,12 +513,15 @@ impl CodexActor {
             .pointer("/turn/id")
             .or_else(|| res.get("turnId"))
             .and_then(Value::as_str)
-            .unwrap_or("turn-codex")
+            .filter(|id| !id.trim().is_empty())
+            .ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::EffectUnknown,
+                    false,
+                    "orch.error.codexMissingTurnId",
+                )
+            })?
             .to_string();
-        self.shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .active_turn_id = Some(turn_id.clone());
         emit_codex(
             &self.shared,
             &self.events_tx,

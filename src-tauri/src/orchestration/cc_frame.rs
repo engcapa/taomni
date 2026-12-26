@@ -90,31 +90,32 @@ pub(super) fn handle_stdout_frame(
                     .to_string();
                 let mismatch = {
                     let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
-                    if !sid.is_empty() {
-                        st.session_id = Some(sid.clone());
-                    }
-                    if let Some(expected) = expected_resume_id {
-                        if sid != expected {
-                            st.resume_mismatch = Some(ResumeOutcome::ContextMissing);
-                            true
-                        } else {
-                            false
-                        }
+                    if sid.trim().is_empty()
+                        || expected_resume_id.is_some_and(|expected| sid != expected)
+                        || st
+                            .session_id
+                            .as_deref()
+                            .is_some_and(|current| sid != current)
+                    {
+                        st.resume_mismatch = Some(ResumeOutcome::ContextMissing);
+                        true
                     } else {
+                        st.session_id = Some(sid);
                         false
                     }
                 };
-                emit_envelope(
-                    shared,
-                    events_tx,
-                    attempt_epoch,
-                    context_generation,
-                    AdapterEvent::Initialized {
-                        provider: "claude-code".into(),
-                        version,
-                    },
-                );
-                if mismatch {
+                if !mismatch {
+                    emit_envelope(
+                        shared,
+                        events_tx,
+                        attempt_epoch,
+                        context_generation,
+                        AdapterEvent::Initialized {
+                            provider: "claude-code".into(),
+                            version,
+                        },
+                    );
+                } else {
                     emit_envelope(
                         shared,
                         events_tx,
@@ -326,7 +327,7 @@ pub(super) fn handle_stdout_frame(
             let subtype = val
                 .get("subtype")
                 .and_then(Value::as_str)
-                .unwrap_or("success");
+                .unwrap_or("error:missing_subtype");
             let error_field = val.get("error").and_then(Value::as_str).unwrap_or("");
             let result_text = val.get("result").and_then(Value::as_str).unwrap_or("");
             let stop_reason = if error_field == "authentication_failed"

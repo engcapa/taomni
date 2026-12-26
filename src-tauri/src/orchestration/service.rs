@@ -79,6 +79,7 @@ pub struct SubscriptionHandle {
 
 pub struct OrchestrationService {
     previews: Arc<super::preview_server::Previews>,
+    pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
     store: Mutex<OrchestrationStore>,
@@ -87,7 +88,7 @@ pub struct OrchestrationService {
     data_dir: Option<PathBuf>,
     _writer_lease: Option<WriterLease>,
     read_only: bool,
-    vault_epoch: AtomicU64,
+    pub(super) vault_epoch: Arc<AtomicU64>,
     vault_locked: AtomicBool,
     frozen: AtomicBool,
     pub(crate) plugin_registry: Arc<Mutex<super::domain_gates::CorePluginCommandRegistry>>,
@@ -110,6 +111,7 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             instance_id: format!("inst-{}", Uuid::new_v4().simple()),
@@ -117,7 +119,7 @@ impl OrchestrationService {
             data_dir: Some(data_dir.to_path_buf()),
             _writer_lease: Some(lease),
             read_only: false,
-            vault_epoch: AtomicU64::new(1),
+            vault_epoch: Arc::new(AtomicU64::new(1)),
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
             plugin_registry: Arc::new(Mutex::new(
@@ -145,6 +147,7 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             instance_id: format!("ro-{}", Uuid::new_v4().simple()),
@@ -152,7 +155,7 @@ impl OrchestrationService {
             data_dir: Some(data_dir.to_path_buf()),
             _writer_lease: None,
             read_only: true,
-            vault_epoch: AtomicU64::new(1),
+            vault_epoch: Arc::new(AtomicU64::new(1)),
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
             plugin_registry: Arc::new(Mutex::new(
@@ -177,6 +180,7 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             instance_id: format!("inst-{}", Uuid::new_v4().simple()),
@@ -184,7 +188,7 @@ impl OrchestrationService {
             data_dir: None,
             _writer_lease: None,
             read_only: false,
-            vault_epoch: AtomicU64::new(1),
+            vault_epoch: Arc::new(AtomicU64::new(1)),
             vault_locked: AtomicBool::new(false),
             frozen: AtomicBool::new(false),
             plugin_registry: Arc::new(Mutex::new(

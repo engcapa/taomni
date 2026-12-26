@@ -241,6 +241,7 @@ pub(super) fn dispatch_extended_command(
                 OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidBudget")
             })?;
             let reset_at = req.params.get("resetAtMs").and_then(Value::as_i64);
+            super::run_budget::configure(store, &scope_key, limit_nano, &req.params)?;
             store.set_budget_policy(&scope_key, limit_nano, reset_at, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
@@ -252,7 +253,7 @@ pub(super) fn dispatch_extended_command(
         }
         "budget.status" => {
             let scope_key = req_str(&req.params, "scopeKey")?;
-            let st = store.query_budget_status(&scope_key)?;
+            let st = super::run_budget::status(store, &scope_key)?;
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
                 seq,

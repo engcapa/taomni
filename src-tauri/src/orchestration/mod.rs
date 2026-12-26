@@ -75,6 +75,7 @@ mod pr_poll;
 mod preview_server;
 #[cfg(test)]
 mod protocol_vectors_tests;
+mod provider_guard;
 #[cfg(test)]
 mod r3_regression_tests;
 #[cfg(test)]
@@ -107,10 +108,12 @@ pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;
 pub mod reviews;
+mod run_budget;
 pub mod scheduler;
 pub mod schema_export;
 pub mod service;
 pub mod service_client;
+mod session_grants;
 pub mod spike;
 pub mod store;
 pub mod supervisor;

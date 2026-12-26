@@ -69,7 +69,7 @@ pub fn configure_windowless_command(
             "orch.error.invalidWorktreeCwd",
         ));
     }
-    let mut cmd = Command::new(binary);
+    let mut cmd = super::provider_guard::command(binary, worktree_cwd, extra_env)?;
     cmd.args(args)
         .current_dir(worktree_cwd)
         .stdin(Stdio::piped())
@@ -91,11 +91,6 @@ pub fn configure_windowless_command(
             .env("HTTPS_PROXY", proxy)
             .env("ALL_PROXY", proxy)
             .env("NO_PROXY", "127.0.0.1,localhost");
-    }
-    for (k, v) in extra_env {
-        if !k.trim().is_empty() {
-            cmd.env(k, v);
-        }
     }
     Ok(cmd)
 }

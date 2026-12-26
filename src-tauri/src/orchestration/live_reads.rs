@@ -73,6 +73,32 @@ impl OrchestrationService {
         req: &OrchestrationRequest,
     ) -> Result<(u64, Value), OrchestrationError> {
         let epoch = self.vault_epoch();
+        if principal.role == super::contract::PrincipalRole::Worker {
+            return self.commit(|store| {
+                super::admission::authorize(store, principal, req)?;
+                if self.is_vault_locked() || self.is_frozen() || self.vault_epoch() != epoch {
+                    return Err(denied());
+                }
+                let now = super::store::now_ms();
+                let result = self.session_grants.lock().map_err(|_| denied())?.take(
+                    principal,
+                    &req.params,
+                    epoch,
+                    now,
+                )?;
+                let seq = store
+                    .append_event(
+                        principal.run_id.as_deref(),
+                        &principal.subject,
+                        1,
+                        "domain.session.consumed",
+                        &json!({"action":"redis.info_readonly"}),
+                        now,
+                    )
+                    .map_err(|e| super::scheduler::store_msg_err(&e))?;
+                Ok((seq, result))
+            });
+        }
         let check = || {
             if self.is_vault_locked() || epoch != self.vault_epoch() || self.is_frozen() {
                 return Err(OrchestrationError::new(
@@ -113,16 +139,27 @@ impl OrchestrationService {
         if result.to_string().len() > 128 * 1024 {
             return Err(unavailable());
         }
+        let grant = req.params.get("grantDispatchId").is_some();
         let seq = self.commit(|store| {
             check()?;
             super::admission::authorize(store, principal, req)?;
+            if grant {
+                self.session_grants.lock().map_err(|_| denied())?.grant(
+                    store,
+                    &req.params,
+                    &result,
+                    &req.request_id,
+                    epoch,
+                    super::store::now_ms(),
+                )?;
+            }
             store
                 .append_event(
                     None,
                     &principal.subject,
                     1,
                     "domain.session.read",
-                    &json!({"action":action}),
+                    &json!({"action":action,"grantDispatchId":req.params["grantDispatchId"]}),
                     super::store::now_ms(),
                 )
                 .map_err(|e| super::scheduler::store_msg_err(&e))
