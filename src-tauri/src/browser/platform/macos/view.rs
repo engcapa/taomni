@@ -7,7 +7,7 @@
 //! controllers, message handlers or custom scheme handlers.
 
 use super::delegates::{DownloadDelegate, NavigationDelegate, UiDelegate, webview_url};
-use super::navigation::{bind_issued_result, load_and_bind};
+use super::navigation::load_and_bind;
 use super::state::{self, ViewEntry, ViewRuntime};
 use super::{PlatformInner, not_found, proxy_failed};
 use crate::browser::driver::ViewSpec;
@@ -405,60 +405,14 @@ pub(super) fn navigate_main(
     }
 }
 
-pub(super) fn navigation_action_main(
-    inner: &Arc<PlatformInner>,
-    tab: &str,
-    action: &'static str,
-) -> Result<(), BrowserError> {
-    let setup = state::with_view(inner.id, tab, |entry| {
-        super::environment::verify_view_binding(inner, &entry.webview)?;
-        if entry.runtime.crashed {
-            return Err(crashed_error());
-        }
-        if entry.runtime.document_guard.quarantined() {
-            return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("view-quarantined"));
-        }
-        if !entry.can_issue_navigation() {
-            return Err(
-                BrowserError::new(ErrorCode::Unavailable, true).detail("view-identity-saturated")
-            );
-        }
-        entry.runtime.document_guard.prepare_web();
-        let epoch = entry.runtime.view_epoch;
-        let previous = entry
-            .begin_navigation_issue(epoch)
-            .map_err(|_| BrowserError::unavailable("view-identity-saturated"))?;
-        Ok((entry.webview.clone(), previous))
-    });
-    let (webview, previous) = setup.ok_or_else(|| not_found("tab"))??;
-    let returned = unsafe {
-        match action {
-            "back" => webview.goBack(),
-            "forward" => webview.goForward(),
-            "reload" => webview.reload(),
-            _ => None,
-        }
-    };
-    let uri_key = Some(state::navigation_uri_key(&webview_url(&webview)));
-    let missing = returned.is_none();
-    bind_issued_result(inner, tab, &webview, returned, previous, uri_key)?;
-    if missing {
-        // WebKit returns nil when it did not provide a navigation; the
-        // binding above has already rolled back the unissued identity.
-        return Err(BrowserError::unavailable(if action == "reload" {
-            "navigation-not-started"
-        } else {
-            "history-not-submitted"
-        }));
-    }
-    Ok(())
-}
+pub(super) use super::navigation::navigation_action_main;
 
 pub(super) fn stop_main(inner: &Arc<PlatformInner>, tab: &str) -> Result<(), BrowserError> {
     let webview = state::with_view(inner.id, tab, |entry| {
         if entry.runtime.crashed {
             None
         } else {
+            entry.runtime.history.clear_selection();
             Some(entry.webview.clone())
         }
     })

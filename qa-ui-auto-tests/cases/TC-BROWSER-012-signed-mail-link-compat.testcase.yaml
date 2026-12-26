@@ -6,7 +6,12 @@ description: >-
   signed Mail consumer, plan 3 reuses Mail 0.1.61 from GitHub Release v0.6.7.
   The workflow downloads the pinned archive and minisig without rebuilding Mail,
   checks both SHA-256 pins and records plugin and tested core commits separately.
-  Mixed Mail and other platform runs require a matching signed build. Installs and enables the signed Mail
+  Explicit local Intel macOS QA can reuse the pinned darwin-x86_64 archive of
+  Mail 0.1.61 from the signed v0.6.7 release with QA_LOCAL_MACOS_RELEASE_MAIL=1.
+  Both asset digests and plugin/core provenance must match the local compatibility
+  contract. This exception is disabled in hosted CI and does not satisfy a
+  matching-source signed gate. Mixed Mail and other hosted platform runs require
+  a matching signed build. Installs and enables the signed Mail
   module, connects to the controlled local mail_server fixture, delivers a
   message containing an https link and confirms that loading and selecting the
   message never opens a browser tab or the built-in browser, in both the default

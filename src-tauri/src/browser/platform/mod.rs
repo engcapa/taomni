@@ -26,6 +26,8 @@
 //! id and marshals every operation through `AppHandle::run_on_main_thread`.
 
 pub mod decide;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod history_selection;
 pub mod keymap;
 #[cfg(any(windows, target_os = "macos", test))]
 mod native_proxy;

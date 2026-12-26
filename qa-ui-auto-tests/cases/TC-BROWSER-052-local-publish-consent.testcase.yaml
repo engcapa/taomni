@@ -2,6 +2,7 @@ id: TC-BROWSER-052
 title: Keep an external file and publish the already verified download beside it
 description: AC-05/06. On Linux, Shift-click starts an anonymous Core download. A third party creates the chosen target while a real slow download is paused. Explicit local retry and keep-both preserve both files; mounted units handle keyboard/default and fresh-path bindings.
 modes: [native]
+native_platforms: [Linux]
 covers: [F-BROWSER-1]
 tags: [p0, browser, downloads]
 fixtures: [reset_db, browser_site]

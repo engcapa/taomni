@@ -16,6 +16,9 @@ def run(ctx, phase):
         raise StepError("Unexpected development origin review")
     if getattr(ctx, "dry_run", False):
         return "dry-run"
+    if platform.system() == "Darwin":
+        from .html_origin_macos import run as run_macos
+        return run_macos(ctx, phase)
     if platform.system() != "Linux":
         return "GTK review applies only to Linux"
     from .browser_probes import _xdotool

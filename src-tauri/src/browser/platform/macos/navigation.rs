@@ -193,3 +193,84 @@ pub(super) fn load_and_bind(
         }
     }
 }
+
+/// Submit the exact native history item, not the currently displayed (often
+/// still previous) URL. Local-origin admission remains a one-shot proof tied
+/// to this view and a GET previously committed at both list items.
+pub(super) fn navigation_action_main(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    action: &'static str,
+) -> Result<(), BrowserError> {
+    use super::history::MoveTarget;
+    use crate::browser::model::ErrorCode;
+    let setup = state::with_view(inner.id, tab, |entry| {
+        super::environment::verify_view_binding(inner, &entry.webview)?;
+        if entry.runtime.crashed {
+            return Err(BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed"));
+        }
+        if entry.runtime.document_guard.quarantined() {
+            return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("view-quarantined"));
+        }
+        if !entry.can_issue_navigation() {
+            return Err(
+                BrowserError::new(ErrorCode::Unavailable, true).detail("view-identity-saturated")
+            );
+        }
+        let target = match action {
+            "back" | "forward" => Some(
+                MoveTarget::from_webview(&entry.webview, action == "back")
+                    .ok_or_else(|| BrowserError::unavailable("history-target-unavailable"))?,
+            ),
+            "reload" => None,
+            _ => return Err(BrowserError::unavailable("navigation-action")),
+        };
+        let current = webview_url(&entry.webview);
+        let uri = target
+            .as_ref()
+            .map_or(current.as_str(), |target| target.url.as_str());
+        super::environment::verify_navigation_binding(inner, &entry.webview, uri)?;
+        let epoch = entry.runtime.view_epoch;
+        let eligible = !entry.runtime.failed_load
+            && entry.runtime.pending_nav.is_none()
+            && !entry.runtime.issuing
+            && entry.runtime.uri == current
+            && entry
+                .runtime
+                .navigation
+                .committed_document_identity(epoch)
+                .is_some();
+        entry.runtime.document_guard.prepare_web();
+        let previous = entry
+            .begin_navigation_issue(epoch)
+            .map_err(|_| BrowserError::unavailable("view-identity-saturated"))?;
+        if eligible && let Some(target) = target.as_ref() {
+            entry.runtime.history.select(epoch, &current, target);
+        }
+        let uri_key = Some(state::navigation_uri_key(uri));
+        Ok((entry.webview.clone(), previous, target, uri_key))
+    });
+    let (webview, previous, target, uri_key) = setup.ok_or_else(|| super::not_found("tab"))??;
+    let returned = unsafe {
+        if let Some(target) = target.as_ref() {
+            webview.goToBackForwardListItem(target.item())
+        } else {
+            webview.reload()
+        }
+    };
+    let missing = returned.is_none();
+    bind_issued_result(inner, tab, &webview, returned, previous, uri_key)?;
+    if missing {
+        state::with_view(inner.id, tab, |entry| {
+            if std::ptr::eq(&*entry.webview, &*webview) {
+                entry.runtime.history.clear_selection();
+            }
+        });
+        return Err(BrowserError::unavailable(if action == "reload" {
+            "navigation-not-started"
+        } else {
+            "history-not-submitted"
+        }));
+    }
+    Ok(())
+}

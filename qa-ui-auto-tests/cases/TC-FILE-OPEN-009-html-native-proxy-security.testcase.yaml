@@ -5,7 +5,7 @@ description: AC16/17/22. Real packaged local HTML opens as one browser local tab
   direct fallback. A slow origin independently observes connection cancellation after the browser local tab closes. No direct
   Rust invocation, forged product state or parent iframe-DOM inspection substitutes for WebView requests. Settings are operated
   through Settings -> Browser -> Local HTML and the shared browser local proxy editor. Windows requires a real symlink or
-  junction; unavailable setup fails rather than skipping.
+  junction; unavailable setup fails rather than skipping. Linux and macOS explicitly review the exact run-owned development origin using the native dialog before probing its allowed network traffic.
 modes:
 - native
 covers:

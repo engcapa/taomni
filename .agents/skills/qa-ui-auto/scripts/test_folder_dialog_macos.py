@@ -30,7 +30,11 @@ const button = (name) => ({role:()=> 'AXButton',name:()=>name, enabled:()=>name 
 const field = {role:()=> 'AXTextField',exists:()=>goTo};
 Object.defineProperty(field,'value',{get:()=>()=>location,set:(value)=>{location=value;actions.push(value);}});
 const locationSheet = {textFields:()=>now >= (config.slowGoTo ? 800 : 0) ? [field] : []};
-const normalPanel = {buttons:()=>[button(actionName),button('Cancel')],
+const normalPanel = {buttons:()=>{
+    if(config.renameBeforeConfirm && savedName==='export.html')savedName='changed.html';
+    return [button(actionName),button('Cancel')];
+  },
+  uiElements:()=>{if(config.slowDirectory)actions.push('traversed file directory');return [];},
   sheets:()=>goTo ? [locationSheet] : [], textFields:()=>config.kind === 'save' ? [nameField] : [], groups:()=>[]};
 const nativeLayout = (role, children) => ({role:()=>role, uiElements:children});
 const locationArea = nativeLayout("AXLayoutArea", ()=>[field]);
@@ -40,7 +44,7 @@ const inner = nativeLayout("AXLayoutArea", ()=>[nameField,button(actionName),but
   ...(goTo ? [remoteLocation] : [])]);
 const remote = nativeLayout("AXRemoteView", ()=>[inner]);
 const panel = config.remoteLayout ? nativeLayout("AXSheet", ()=>[remote]) : normalPanel;
-const main = {sheets:()=>!opened ? [] : config.standalone ? (goTo ? [locationSheet] : []) : [panel],
+const main = {sheets:()=>!opened ? [] : config.standalone ? (goTo ? [locationSheet] : []) : config.duplicatePanels ? [panel,panel] : [panel],
   subrole:()=>config.standalone ? 'AXDialog' : 'AXStandardWindow',
   name:()=>config.standalone ? env.QA_PICKER_TITLE : 'Taomni',
   uiElements:()=>{throw new Error('must never traverse the main WebView')},
@@ -130,6 +134,19 @@ class MacFolderDialogContracts(unittest.TestCase):
         observed = self.run_helper(action="cancel", kind="save", cancelAfterPath=True)
         self.assertNotIn("error", observed)
         self.assertEqual(observed["actions"], ["g", "/qa/fixture/project with spaces", 36, "name:export.html", "Cancel"])
+
+    def test_direct_save_controls_do_not_traverse_directory_content(self):
+        observed = self.run_helper(action="choose", kind="save", slowDirectory=True)
+        self.assertNotIn("error", observed)
+        self.assertEqual(observed["actions"], ["g", "/qa/fixture/project with spaces", 36, "name:export.html", "Save"])
+
+    def test_ambiguous_panels_and_changed_save_name_fail_closed(self):
+        duplicate = self.run_helper(action="choose", kind="save", duplicatePanels=True)
+        self.assertIn("No unique file chooser", duplicate["error"])
+        self.assertEqual(duplicate["actions"], [])
+        changed = self.run_helper(action="choose", kind="save", renameBeforeConfirm=True)
+        self.assertIn("filename changed", changed["error"])
+        self.assertEqual(changed["actions"], ["g", "/qa/fixture/project with spaces", 36, "name:export.html"])
 
     def test_ambiguous_executable_owner_prevents_all_os_input(self):
         observed = self.run_helper(action="choose", duplicate=True)

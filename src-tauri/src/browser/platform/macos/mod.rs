@@ -23,6 +23,7 @@ mod delegates;
 mod downloads;
 mod environment;
 mod find;
+mod history;
 mod navigation;
 mod network_framework;
 mod route_proof;

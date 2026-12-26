@@ -685,6 +685,6 @@ verification:
     method: manual
     reason: Functional assertions own navigation; screenshots support visual review.
   native:
-  - check: The packaged WebKitGTK view commits real loopback navigations, history and redirects while the shell address bar mirrors them.
+  - check: The packaged native WebView commits real loopback navigations, Back/Forward and redirects while the shell address bar mirrors them. For WKWebView, the Back and Forward actions revisit the exact previously committed GET items within the live development origin.
     method: automated
     reason: Native run uses the real controlled origin and native WebView; browser mode only proves renderer projection.

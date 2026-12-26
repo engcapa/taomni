@@ -67,3 +67,32 @@ class SignedMailEntry(unittest.TestCase):
             for cid, target in [("TC-MODULES-101", pin.PLATFORM), (pin.CASE, "windows-x86_64")]:
                 with self.assertRaisesRegex(RuntimeError, "compatibility"):
                     pin.release_input(root, cid, target)
+
+    def test_explicit_local_intel_release_is_bound_to_case_platform_and_exact_pins(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import json
+        import os
+        from qa_ui_auto import browser_mail as pin
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "provenance.json").write_text(json.dumps(pin.LOCAL_MACOS_RECEIPT))
+            with patch.dict(os.environ, {}, clear=True):
+                with self.assertRaisesRegex(RuntimeError, "compatibility"):
+                    pin.release_input(root, pin.CASE, pin.LOCAL_MACOS_PLATFORM)
+                with patch.dict(os.environ, {"QA_LOCAL_MACOS_RELEASE_MAIL": "1"}):
+                    with patch.object(pin, "verify_files") as verify:
+                        self.assertTrue(pin.release_input(root, pin.CASE, pin.LOCAL_MACOS_PLATFORM))
+                        verify.assert_called_once_with(root, pin.LOCAL_MACOS_RECEIPT, pin.LOCAL_MACOS_SIGNATURE_SHA256)
+                        verify.reset_mock()
+                        for case, platform in [("TC-MODULES-101", pin.LOCAL_MACOS_PLATFORM),
+                                               (pin.CASE, "darwin-aarch64"), (pin.CASE, pin.PLATFORM)]:
+                            with self.assertRaisesRegex(RuntimeError, "compatibility"):
+                                pin.release_input(root, case, platform)
+                        for env in [{"GITHUB_ACTIONS": "true"}, {"RUNNER_ENVIRONMENT": "github-hosted"}]:
+                            with patch.dict(os.environ, env), self.assertRaisesRegex(RuntimeError, "compatibility"):
+                                pin.release_input(root, pin.CASE, pin.LOCAL_MACOS_PLATFORM)
+                        verify.assert_not_called()
+                    (root / pin.LOCAL_MACOS_ARCHIVE).write_bytes(b"changed")
+                    with self.assertRaisesRegex(RuntimeError, "digest"):
+                        pin.release_input(root, pin.CASE, pin.LOCAL_MACOS_PLATFORM)

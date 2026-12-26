@@ -126,6 +126,16 @@ pub(super) fn handle_navigation_policy(
     if super::super::environment::verify_navigation_binding(&inner, webview, &uri).is_err() {
         if target_frame
             .as_ref()
+            .is_none_or(|f| unsafe { f.isMainFrame() })
+        {
+            state::with_view(inner.id, &tab, |entry| {
+                if std::ptr::eq(&*entry.webview, webview) {
+                    entry.runtime.history.clear_selection();
+                }
+            });
+        }
+        if target_frame
+            .as_ref()
             .is_some_and(|f| unsafe { f.isMainFrame() })
         {
             let _ = finish_rejection(&inner, &tab, webview, &uri, LoadFailureKind::Proxy);
@@ -134,6 +144,11 @@ pub(super) fn handle_navigation_policy(
         return;
     }
     let Some(frame) = target_frame else {
+        state::with_view(inner.id, &tab, |entry| {
+            if std::ptr::eq(&*entry.webview, webview) {
+                entry.runtime.history.clear_selection();
+            }
+        });
         // No target frame means a new window, not a subframe. Route the
         // request once through the existing managed-window policy; never
         // let WebKit create an unmanaged view or change the opener state.
@@ -151,11 +166,24 @@ pub(super) fn handle_navigation_policy(
             && entry.runtime.pending_nav.as_ref().is_some_and(|p| {
                 state::navigation_uri_key(&p.uri) == state::navigation_uri_key(&uri)
             });
+        let live = &entry.runtime.document_guard.development_origin;
+        let history = main_frame
+            .then(|| {
+                entry.runtime.history.take_scope(
+                    live,
+                    view_epoch,
+                    &uri,
+                    !should_download
+                        && nav == objc2_web_kit::WKNavigationType::BackForward
+                        && method == "GET",
+                )
+            })
+            .flatten();
         decide::scoped_navigation(
             &uri,
-            Some(&entry.runtime.document_guard.development_origin),
+            Some(history.as_ref().unwrap_or(live)),
             source.as_deref(),
-            explicit,
+            explicit || history.is_some(),
         )
     })
     .unwrap_or_else(|| decide::scoped_navigation(&uri, None, None, false));

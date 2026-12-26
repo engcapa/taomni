@@ -43,6 +43,7 @@ pub(super) struct ViewRuntime {
     pub navigation_objects: HashMap<u64, Retained<WKNavigation>>,
     /// Main-frame response policy expectations keyed by logical navigation id.
     pub response_expectations: ResponseExpectationTable,
+    pub history: super::history::ViewHistory,
     /// Retained WKNavigation object matching `navigation.active_id()`.
     pub active_navigation: Option<Retained<WKNavigation>>,
     /// True while a native load call is in progress (synchronous callbacks are
@@ -75,6 +76,7 @@ impl ViewRuntime {
             navigation_ids: NavigationIdTable::default(),
             navigation_objects: HashMap::new(),
             response_expectations: ResponseExpectationTable::default(),
+            history: Default::default(),
             active_navigation: None,
             issuing: false,
             deferred_starts: Vec::new(),
@@ -191,6 +193,7 @@ impl ViewEntry {
 
     pub(super) fn supersede_view_epoch(&mut self, epoch: u64) {
         if epoch != self.runtime.view_epoch {
+            self.runtime.history.clear_selection();
             if let Some(id) = self.runtime.navigation.active_id() {
                 self.runtime.navigation_ids.retire(id);
             }
@@ -203,6 +206,7 @@ impl ViewEntry {
     }
 
     pub(super) fn retire_active_navigation(&mut self) {
+        self.runtime.history.clear_selection();
         if let Some(id) = self.runtime.navigation.active_id() {
             self.runtime.navigation_ids.retire(id);
         }
@@ -227,6 +231,7 @@ impl ViewEntry {
         }
         self.retire_response_expectation();
         let previous = self.runtime.navigation.begin_issue_checked(epoch)?;
+        self.runtime.history.clear_selection();
         self.runtime.issuing = true;
         self.runtime.deferred_starts.clear();
         self.runtime.deferred_failures.clear();
@@ -302,6 +307,7 @@ impl ViewEntry {
             .map(|nav| nav.user_gesture)
             .unwrap_or(false);
         let valid = decide::validate_target_url(&url).ok()?;
+        self.runtime.history.started(id, &valid, method.as_deref());
         self.ensure_response_expectation(id);
         self.runtime.document_guard.begin_web();
         Some(StartEmission {
@@ -316,6 +322,7 @@ impl ViewEntry {
     /// rejection: retire its identity and clear its response expectation so a
     /// later unrelated ID-bearing callback cannot forge a terminal event.
     pub(super) fn cancel_provisional_navigation(&mut self) {
+        self.runtime.history.clear_selection();
         let active = self.runtime.navigation.active();
         let Some(active) = active.filter(|active| !active.committed) else {
             return;

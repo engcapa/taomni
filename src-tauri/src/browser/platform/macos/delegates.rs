@@ -229,6 +229,7 @@ pub(super) fn fail_event_with_id(
                 .navigation
                 .accept_failure(current, Some(navigation_id))?;
             entry.runtime.active_navigation = None;
+            entry.runtime.history.clear_selection();
             entry.runtime.failed_load = true;
             Some((
                 view_epoch,
@@ -393,6 +394,7 @@ define_class!(
                     return None;
                 }
                 entry.retain_active_navigation(navigation);
+                entry.runtime.history.redirected(id);
                 Some(epoch)
             })
             .flatten();
@@ -449,6 +451,7 @@ define_class!(
                 entry.runtime.document_guard.development_origin.committed(&valid);
                 entry.runtime.document_guard.accept_web_document();
                 entry.runtime.uri = valid.clone();
+                entry.runtime.history.committed(webview, id, &valid);
                 entry.runtime.failed_load = false;
                 CommitOutcome::Committed(epoch, valid)
             })
@@ -512,6 +515,7 @@ define_class!(
                 entry.retain_active_navigation(navigation);
                 entry.runtime.document_guard.development_origin.committed(&valid);
                 entry.runtime.document_guard.accept_web_document();
+                entry.runtime.history.committed(webview, id, &valid);
                 FinishOutcome::Finished(epoch, valid)
             })
             .unwrap_or(FinishOutcome::Ignore);
