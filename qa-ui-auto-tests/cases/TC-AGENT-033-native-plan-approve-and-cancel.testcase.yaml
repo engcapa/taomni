@@ -55,6 +55,25 @@ steps:
 - wait_for:
     selector: '[data-testid="fleet-plan-approval-card"]'
     state: hidden
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Native built-in guard test
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: native-builtin-repo
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Taomni Built-in
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_visible: '[data-testid="fleet-plan-cancel"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- wait_for:
+    selector: '[data-testid="fleet-plan-approval-card"]'
+    state: hidden
 - screenshot: tc-agent-033.png
 - assert_no_runtime_errors: null
 verification:
@@ -84,16 +103,23 @@ verification:
     - 15
     - 17
   - id: R2
-    requirement: Explicitly approving a native Fleet plan atomically clears planOnly via run.approve.
+    requirement: Explicitly approving a native Fleet plan atomically clears planOnly via run.approve, while Built-in plans hide model approval and allow clean cancellation.
     ui_standard:
     - UI-BTN-01
     - UI-PAT-06
+    - UI-SEL-01
     actions:
     - 18
     - 20
     - 21
     - 22
     - 25
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    - 36
     checkpoints:
     - step: 23
       expectation: Second plan preview displays the approval card.
@@ -101,22 +127,35 @@ verification:
       expectation: Bound project path appears inside the preview card.
     - step: 26
       expectation: Approving transitions the plan out of planOnly and hides the preview card.
-    - step: 28
+    - step: 33
+      expectation: Built-in inspection plan displays the preview card.
+    - step: 34
+      expectation: Built-in plan hides the external model approve button.
+    - step: 35
+      expectation: Built-in plan retains the cancel control.
+    - step: 37
+      expectation: Cancelling the Built-in plan settles and hides the preview card.
+    - step: 39
       expectation: No uncaught renderer or promise errors occurred.
     results:
     - 23
     - 24
     - 26
-    - 28
+    - 33
+    - 34
+    - 35
+    - 37
+    - 39
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
-  - check: Native SQLite run.plan -> run.approve atomic transition
+  - check: Native SQLite run.plan -> run.approve atomic transition and Built-in approval isolation
     method: automated
     reason: Exercises real com.taomni.app.qa IPC and SQLite writer.
 ui_standard:
 - UI-BTN-01
 - UI-DLG-04
 - UI-PAT-06
+- UI-SEL-01

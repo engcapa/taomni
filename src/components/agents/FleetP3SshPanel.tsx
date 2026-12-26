@@ -140,7 +140,6 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
           </span>
         )}
         <Button
-          size="sm"
           variant="primary"
           data-testid="fleet-p3-ssh-register"
           busy={saving}

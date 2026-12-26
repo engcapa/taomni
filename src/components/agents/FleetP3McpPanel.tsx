@@ -132,7 +132,6 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
               {t("orchestration.p3McpTokenOnceTitle")}
             </span>
             <Button
-              size="sm"
               data-testid="fleet-p3-mcp-token-dismiss"
               onClick={() => setTokenOnce(null)}
             >
@@ -192,7 +191,6 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
         />
         {error && <span role="alert" className="text-[var(--taomni-danger)]">{error}</span>}
         <Button
-          size="sm"
           variant="primary"
           data-testid="fleet-p3-mcp-issue"
           busy={saving}
@@ -219,7 +217,6 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
               </span>
               {g.active ? (
                 <Button
-                  size="sm"
                   variant="danger"
                   data-testid={`fleet-p3-mcp-revoke-${g.grantId}`}
                   busy={revokingId === g.grantId}

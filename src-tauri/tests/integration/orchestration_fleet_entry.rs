@@ -455,3 +455,331 @@ async fn orchestration_fleet_product_entry_plan_approve_cancel_revision_race_and
         .unwrap();
     assert!(winner.is_some());
 }
+
+fn write_r4_dag_worker(dir: &Path, launch_log: &Path) -> PathBuf {
+    let p = dir.join("r4-dag-worker.py");
+    let code = format!(
+        r#"#!/usr/bin/env python3
+import json, os, re, subprocess, sys, time
+
+LAUNCH_LOG = {log_path:?}
+with open(LAUNCH_LOG, "a") as lf:
+    lf.write(os.environ.get("TAOMNI_TASK_ID", "unknown") + "\n")
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+def run_cli(args):
+    cli = os.environ["TAOMNI_CLI_BIN"]
+    lease_file = os.environ["TAOMNI_LEASE_FILE"]
+    with open(lease_file, "r") as lf:
+        lease = lf.read()
+    p = subprocess.run([cli, "orchestration", *args, "--lease-stdin", "--json"],
+                       input=lease, text=True, capture_output=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"cli {{args}} failed rc={{p.returncode}}: {{p.stdout}} {{p.stderr}}")
+    return json.loads(p.stdout)
+
+def current_rev(run_id, task_id):
+    res = run_cli(["task-list", "--run-id", run_id])
+    for t in res.get("result", {{}}).get("tasks", []):
+        if t.get("id") == task_id:
+            return str(t.get("revision", "1"))
+    return "1"
+
+def handle_prompt(prompt_text):
+    m = re.search(r"TAIL_MARKER=([A-Z0-9_]+)", prompt_text)
+    if not m:
+        raise RuntimeError(f"tail marker missing from prompt: {{prompt_text[:200]}}")
+    marker = m.group(1)
+    if "PHASE: implement" in prompt_text:
+        os.makedirs("src", exist_ok=True)
+        with open("src/tail_feature.txt", "w") as fh:
+            fh.write(marker + "\n")
+    elif "PHASE: verify" in prompt_text:
+        if not os.path.exists("src/tail_feature.txt"):
+            raise RuntimeError("verify worktree missing upstream materialized src/tail_feature.txt!")
+        actual = open("src/tail_feature.txt").read().strip()
+        if actual != marker:
+            raise RuntimeError(f"verify marker mismatch: {{actual}} != {{marker}}")
+
+task_id = os.environ["TAOMNI_TASK_ID"]
+dispatch_id = os.environ["TAOMNI_DISPATCH_ID"]
+run_id = os.environ["TAOMNI_RUN_ID"]
+sid = f"sid-r4-{{dispatch_id}}"
+
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    if msg.get("jsonrpc") == "2.0" and "method" in msg:
+        method = msg["method"]
+        req_id = msg.get("id")
+        if method == "initialize":
+            emit({{"jsonrpc": "2.0", "id": req_id, "result": {{"userAgent": "codex-r4"}}}})
+        elif method == "thread/start":
+            emit({{"jsonrpc": "2.0", "id": req_id, "result": {{"thread": {{"id": sid}}}}}})
+        elif method == "turn/start":
+            prompt_text = msg["params"]["input"][0]["text"]
+            emit({{"jsonrpc": "2.0", "id": req_id, "result": {{"turn": {{"id": "turn-r4-1"}}}}}})
+            handle_prompt(prompt_text)
+            emit({{"jsonrpc": "2.0", "method": "turn/completed", "params": {{"turn": {{"id": "turn-r4-1", "status": "completed"}}}}}})
+            time.sleep(0.03)
+            rev = current_rev(run_id, task_id)
+            run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", rev, "--outcome", "succeeded"])
+            break
+        continue
+    if msg.get("type") != "user":
+        continue
+    prompt_text = msg.get("message", {{}}).get("content", "")
+    emit({{"type": "system", "subtype": "init", "session_id": sid, "tools": ["Write"]}})
+    handle_prompt(prompt_text)
+    emit({{"type": "result", "subtype": "success", "session_id": sid, "is_error": False, "usage": {{"input_tokens": 40, "output_tokens": 15}}}})
+    time.sleep(0.03)
+    rev = current_rev(run_id, task_id)
+    run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", rev, "--outcome", "succeeded"])
+    break
+"#,
+        log_path = launch_log.to_string_lossy()
+    );
+    std::fs::write(&p, code).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    p
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn orchestration_r4_long_objective_dag_artifacts_builtin_isolation_and_recovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    init_disposable_git_repo(&repo);
+    let data_dir = dir.path().join("profile");
+    let wt_base = dir.path().join("worktrees");
+    let launch_log = dir.path().join("external_launches.log");
+    let cli_bin = ensure_taomni_cli_binary();
+    let worker_bin = write_r4_dag_worker(dir.path(), &launch_log);
+    let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
+
+    let svc = Arc::new(OrchestrationService::open_persistent(&data_dir, "fleet-r4-e2e").unwrap());
+    let client = OrchestrationClient::new(svc.clone());
+    client.configure_supervisor(
+        SupervisorConfig {
+            claude_binary: worker_bin.to_string_lossy().into_owned(),
+            cli_binary: Some(cli_bin),
+            worktree_base_dir: wt_base,
+            default_repo_root: None,
+            proxy_url: None,
+        },
+        Some(worker_bin.to_string_lossy().into_owned()),
+        None,
+    );
+    assert!(client.start_listener().unwrap());
+    client.start_background_loops().unwrap();
+
+    // 1. R4-01: Built-in plan cannot be approved for external scheduling & local.inspect runs with 0 external launches.
+    let bi_plan = client.execute(
+        &human,
+        req(
+            "r4-bi-plan",
+            "run.plan",
+            json!({
+                "projectId": repo.to_string_lossy(),
+                "baseRef": "main",
+                "objective": "Built-in read-only checkout verification",
+                "leadAgent": "Taomni Built-in"
+            }),
+        ),
+    );
+    assert!(bi_plan.ok, "{bi_plan:?}");
+    let bi_run_id = bi_plan.result.unwrap()["runId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let bi_approve = client.execute(
+        &human,
+        req(
+            "r4-bi-approve",
+            "run.approve",
+            json!({
+                "runId": bi_run_id,
+                "decision": "approve",
+                "expectedProjectId": repo.to_string_lossy(),
+                "expectedBaseRef": "main"
+            }),
+        ),
+    );
+    assert!(
+        !bi_approve.ok,
+        "R4-01: Built-in run MUST NOT accept model run.approve"
+    );
+    let bi_inspect = client.execute(
+        &human,
+        req(
+            "r4-bi-inspect",
+            "local.inspect",
+            json!({ "runId": bi_run_id }),
+        ),
+    );
+    assert!(
+        bi_inspect.ok,
+        "R4-01: local.inspect must succeed: {bi_inspect:?}"
+    );
+    assert!(
+        !launch_log.exists(),
+        "R4-01: Built-in inspect MUST produce 0 external actor launches!"
+    );
+
+    // 2. R4-07: Non-existent filesystem path rejected immediately at run.plan;
+    //    unconfigured symbolic code Run fails permanently (`attemptCount == 1`) without spin-retrying.
+    let bad_path = client.execute(
+        &human,
+        req(
+            "r4-bad-path",
+            "run.plan",
+            json!({
+                "projectId": "/nonexistent/taomni/r4-14/missing-repo",
+                "baseRef": "main",
+                "objective": "Should reject invalid repo path",
+                "leadAgent": "Claude Code"
+            }),
+        ),
+    );
+    assert!(
+        !bad_path.ok,
+        "invalid filesystem repo path must be rejected"
+    );
+
+    let sym_run = client.execute(
+        &human,
+        req(
+            "r4-sym-run",
+            "run.create",
+            json!({
+                "projectId": "unmapped-symbolic-repo",
+                "baseRef": "main",
+                "objective": "Permanent failure recovery check",
+                "leadAgent": "Claude Code"
+            }),
+        ),
+    );
+    let sym_run_id = sym_run.result.unwrap()["runId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let sym_tid = client
+        .execute(
+            &human,
+            req(
+                "r4-sym-task",
+                "task.create",
+                json!({
+                    "runId": sym_run_id,
+                    "title": "Code task missing repo",
+                    "agentId": "Claude Code",
+                    "requestedScope": ["worktree:write"]
+                }),
+            ),
+        )
+        .result
+        .unwrap()["taskId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let fail_dl = Instant::now() + Duration::from_secs(10);
+    loop {
+        let snap = client.subscribe("main").unwrap();
+        if let Some(t) = snap
+            .tasks
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == sym_tid && t["state"] == "failed")
+        {
+            assert_eq!(t["attemptCount"].as_i64().unwrap_or(0), 1);
+            break;
+        }
+        assert!(
+            Instant::now() < fail_dl,
+            "symbolic missing-repo task must fail permanently"
+        );
+        tokio::time::sleep(Duration::from_millis(60)).await;
+    }
+
+    // 3. R4-07: Long objective (>200 chars, marker ONLY at tail) -> Implement writes marker ->
+    //    Verify reads materialized downstream worktree & succeeds ONLY because artifact propagated!
+    let long_objective = format!(
+        "{} Ensure downstream verify reads preserved worktree artifact with TAIL_MARKER=R4_14_VERIFIED_TAIL",
+        "Detailed multi-stage specification context padding ".repeat(4)
+    );
+    assert!(long_objective.len() > 200);
+    let dag_plan = client.execute(
+        &human,
+        req(
+            "r4-dag-plan",
+            "run.plan",
+            json!({
+                "projectId": repo.to_string_lossy(),
+                "baseRef": "main",
+                "objective": long_objective,
+                "leadAgent": "Claude Code"
+            }),
+        ),
+    );
+    assert!(dag_plan.ok, "{dag_plan:?}");
+    let dag_run_id = dag_plan.result.unwrap()["runId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        client
+            .execute(
+                &human,
+                req(
+                    "r4-dag-approve",
+                    "run.approve",
+                    json!({
+                        "runId": dag_run_id,
+                        "decision": "approve",
+                        "expectedProjectId": repo.to_string_lossy(),
+                        "expectedBaseRef": "main"
+                    }),
+                ),
+            )
+            .ok
+    );
+
+    let dag_dl = Instant::now() + Duration::from_secs(20);
+    loop {
+        let snap = client.subscribe("main").unwrap();
+        let settled = snap
+            .runs
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == dag_run_id && r["state"] == "settled");
+        let completed = snap
+            .tasks
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["runId"] == dag_run_id && t["state"] == "completed")
+            .count();
+        if settled && completed == 3 {
+            break;
+        }
+        assert!(
+            Instant::now() < dag_dl,
+            "R4-07 long-objective DAG failed to settle (settled={settled}, completed={completed})"
+        );
+        tokio::time::sleep(Duration::from_millis(80)).await;
+    }
+
+    // Confirm exactly 3 external launches happened (all from the approved DAG Run, 0 from Built-in).
+    let launches = std::fs::read_to_string(&launch_log).unwrap_or_default();
+    assert_eq!(launches.lines().count(), 3);
+    client.shutdown();
+}

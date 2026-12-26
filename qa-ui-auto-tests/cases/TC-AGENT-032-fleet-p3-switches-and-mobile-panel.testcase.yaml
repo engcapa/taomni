@@ -1,6 +1,6 @@
 id: TC-AGENT-032
-title: Fleet P3 independent default-OFF toggles and paired mobile authorization panel
-description: Verify SSH, Bots/IM, and External MCP switches default OFF, toggle independently without affecting siblings, persist across Settings reopen, and render paired mobile device authorization controls cleanly in both browser and native modes.
+title: Fleet P3 default-OFF toggles, operational SSH/IM/MCP configuration panels, and mobile authorization
+description: Verify SSH, Bots/IM, and External MCP switches default OFF, toggle independently, expose operational registration/policy/grant management with one-time MCP token display & revocation, persist across Settings reopen, and render paired mobile device authorization controls cleanly in both browser and native modes.
 modes:
 - browser
 - native
@@ -12,7 +12,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 160
+timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-agent-032
@@ -45,11 +45,30 @@ steps:
     selector: '[data-testid="fleet-p3-im-switch"]'
     name: aria-checked
     equals: 'false'
+- wait_for: '[data-testid="fleet-p3-ssh-panel"]'
+- fill:
+    selector: '[data-testid="fleet-p3-ssh-env-id"]'
+    value: env-qa-1
+- fill:
+    selector: '[data-testid="fleet-p3-ssh-host"]'
+    value: 127.0.0.1
+- fill:
+    selector: '[data-testid="fleet-p3-ssh-account"]'
+    value: taomni-ro
+- fill:
+    selector: '[data-testid="fleet-p3-ssh-fingerprint"]'
+    value: SHA256:qaFingerprint0123456789
+- fill:
+    selector: '[data-testid="fleet-p3-ssh-root"]'
+    value: /var/taomni/wt
+- click: '[data-testid="fleet-p3-ssh-register"]'
+- wait_for: '[data-testid="fleet-p3-ssh-item-env-qa-1"]'
 - click: '[data-testid="fleet-p3-ssh-switch"]'
 - assert_attribute:
     selector: '[data-testid="fleet-p3-ssh-switch"]'
     name: aria-checked
     equals: 'false'
+- assert_not_visible: '[data-testid="fleet-p3-ssh-panel"]'
 - click: '[data-testid="fleet-p3-im-switch"]'
 - assert_attribute:
     selector: '[data-testid="fleet-p3-im-switch"]'
@@ -59,11 +78,33 @@ steps:
     selector: '[data-testid="fleet-p3-mcp-switch"]'
     name: aria-checked
     equals: 'false'
+- wait_for: '[data-testid="fleet-p3-im-panel"]'
+- fill:
+    selector: '[data-testid="fleet-p3-im-policy-id"]'
+    value: pol-qa-1
+- fill:
+    selector: '[data-testid="fleet-p3-im-channels"]'
+    value: oc_qa
+- fill:
+    selector: '[data-testid="fleet-p3-im-senders"]'
+    value: ou_lead
+- fill:
+    selector: '[data-testid="fleet-p3-im-approvers"]'
+    value: ou_app
+- fill:
+    selector: '[data-testid="fleet-p3-im-templates"]'
+    value: triage
+- fill:
+    selector: '[data-testid="fleet-p3-im-template-repos"]'
+    value: triage=/tmp/repo-qa
+- click: '[data-testid="fleet-p3-im-save"]'
+- wait_for: '[data-testid="fleet-p3-im-item-pol-qa-1"]'
 - click: '[data-testid="fleet-p3-im-switch"]'
 - assert_attribute:
     selector: '[data-testid="fleet-p3-im-switch"]'
     name: aria-checked
     equals: 'false'
+- assert_not_visible: '[data-testid="fleet-p3-im-panel"]'
 - click: '[data-testid="fleet-p3-mcp-switch"]'
 - assert_attribute:
     selector: '[data-testid="fleet-p3-mcp-switch"]'
@@ -77,6 +118,24 @@ steps:
     selector: '[data-testid="fleet-p3-im-switch"]'
     name: aria-checked
     equals: 'false'
+- wait_for: '[data-testid="fleet-p3-mcp-panel"]'
+- assert_visible: '[data-testid="fleet-p3-mcp-status"]'
+- fill:
+    selector: '[data-testid="fleet-p3-mcp-subject"]'
+    value: qa-ext-client
+- fill:
+    selector: '[data-testid="fleet-p3-mcp-run-ids"]'
+    value: run-qa-1
+- fill:
+    selector: '[data-testid="fleet-p3-mcp-project-roots"]'
+    value: /tmp/repo-qa
+- click: '[data-testid="fleet-p3-mcp-issue"]'
+- wait_for: '[data-testid="fleet-p3-mcp-token-once"]'
+- click: '[data-testid="fleet-p3-mcp-token-dismiss"]'
+- assert_not_visible: '[data-testid="fleet-p3-mcp-token-once"]'
+- wait_for: '[data-testid^="fleet-p3-mcp-item-"]'
+- click: '[data-testid^="fleet-p3-mcp-revoke-"]'
+- assert_not_visible: '[data-testid^="fleet-p3-mcp-revoke-"]'
 - assert_visible: '[data-testid="fleet-mobile-devices"]'
 - press: Escape
 - wait_for:
@@ -88,6 +147,7 @@ steps:
     selector: '[data-testid="fleet-p3-mcp-switch"]'
     name: aria-checked
     equals: 'true'
+- assert_not_visible: '[data-testid="fleet-p3-mcp-token-once"]'
 - click: '[data-testid="fleet-p3-mcp-switch"]'
 - assert_attribute:
     selector: '[data-testid="fleet-p3-mcp-switch"]'
@@ -99,17 +159,31 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: All three P3 integration switches start OFF and each toggles ON and OFF independently without enabling siblings.
+    requirement: All three P3 integration switches start OFF, toggle independently, and reveal operational SSH and IM configuration forms that persist entries.
     ui_standard:
+    - UI-BTN-01
     - UI-CHK-03
     - UI-DLG-04
+    - UI-INP-05
     actions:
     - 9
     - 14
-    - 17
+    - 18
     - 19
+    - 20
+    - 21
     - 22
-    - 24
+    - 23
+    - 25
+    - 28
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
     checkpoints:
     - step: 11
       expectation: SSH remote environment toggle starts OFF.
@@ -119,56 +193,106 @@ verification:
       expectation: External MCP toggle starts OFF.
     - step: 15
       expectation: SSH toggle switches ON while IM stays OFF.
-    - step: 18
+    - step: 17
+      expectation: Operational SSH registration panel renders when enabled.
+    - step: 24
+      expectation: Registered SSH environment appears in the persisted list.
+    - step: 26
       expectation: SSH toggle switches back OFF.
-    - step: 20
+    - step: 27
+      expectation: SSH panel hides once disabled.
+    - step: 29
       expectation: Bots/IM toggle switches ON while MCP stays OFF.
-    - step: 23
+    - step: 31
+      expectation: Operational IM policy and template-repo binding panel renders.
+    - step: 39
+      expectation: Saved IM policy appears in the persisted policy list.
+    - step: 41
       expectation: Bots/IM toggle switches back OFF.
-    - step: 25
-      expectation: External MCP toggle switches ON while SSH and IM remain OFF.
+    - step: 42
+      expectation: IM panel hides once disabled.
     results:
     - 11
     - 12
     - 13
     - 15
-    - 18
-    - 20
-    - 23
-    - 25
-  - id: R2
-    requirement: P3 toggle state persists across closing and reopening Settings, can be toggled back OFF, and mobile authorization controls render without runtime errors.
-    ui_standard:
-    - UI-CHK-03
-    - UI-DLG-04
-    - UI-PAT-06
-    actions:
+    - 17
+    - 24
+    - 26
+    - 27
     - 29
     - 31
-    - 34
+    - 39
+    - 41
+    - 42
+  - id: R2
+    requirement: External MCP panel displays live listener status, issues a one-time dismissible grant token, revokes active grants, persists toggle state without re-exposing the token across Settings reopen, and renders mobile authorization cleanly.
+    ui_standard:
+    - UI-BTN-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-INP-05
+    - UI-PAT-06
+    actions:
+    - 43
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 57
+    - 60
+    - 62
+    - 66
     checkpoints:
-    - step: 28
+    - step: 44
+      expectation: External MCP toggle switches ON while SSH and IM remain OFF.
+    - step: 47
+      expectation: Operational External MCP panel renders when enabled.
+    - step: 48
+      expectation: Live External MCP listener status badge is visible.
+    - step: 53
+      expectation: Issuing a grant displays its one-time bearer token banner.
+    - step: 55
+      expectation: Dismissing the token clears it from the view.
+    - step: 56
+      expectation: Issued MCP grant is listed with active metadata.
+    - step: 58
+      expectation: Revoking the grant removes the active revoke control.
+    - step: 59
       expectation: Paired mobile device authorization panel is visible inside Runtime Settings.
-    - step: 33
+    - step: 64
       expectation: External MCP toggle stays ON after reopening Runtime Settings.
-    - step: 35
+    - step: 65
+      expectation: Dismissed one-time MCP token never reappears after reopen.
+    - step: 67
       expectation: External MCP toggle returns to OFF cleanly.
-    - step: 37
+    - step: 69
       expectation: No uncaught renderer or promise errors occurred.
     results:
-    - 28
-    - 33
-    - 35
-    - 37
+    - 44
+    - 47
+    - 48
+    - 53
+    - 55
+    - 56
+    - 58
+    - 59
+    - 64
+    - 65
+    - 67
+    - 69
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
-  - check: SQLite persistence of P3 feature toggles and live mobile_status IPC
+  - check: SQLite persistence of P3 switches, SSH/IM/MCP operational commands, live loopback MCP listener status, and mobile_status IPC
     method: automated
     reason: Runs in both browser and native modes against real com.taomni.app.qa SQLite store.
 ui_standard:
+- UI-BTN-01
 - UI-CHK-03
 - UI-DLG-04
+- UI-INP-05
 - UI-PAT-06

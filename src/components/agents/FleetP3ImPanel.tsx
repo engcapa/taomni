@@ -152,7 +152,6 @@ export function FleetP3ImPanel({ connected }: FleetP3ImPanelProps) {
           </span>
         )}
         <Button
-          size="sm"
           variant="primary"
           data-testid="fleet-p3-im-save"
           busy={saving}

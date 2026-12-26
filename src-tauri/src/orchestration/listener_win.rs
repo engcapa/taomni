@@ -400,8 +400,8 @@ mod tests {
         let lease = svc
             .leases
             .issue(
-                "coord:win",
-                PrincipalRole::Coordinator,
+                "worker:win",
+                PrincipalRole::Worker,
                 svc.generation(),
                 svc.instance_id(),
                 Some(run_id),

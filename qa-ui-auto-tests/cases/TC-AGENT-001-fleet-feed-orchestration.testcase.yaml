@@ -36,6 +36,9 @@ steps:
 - fill:
     selector: '[data-testid="fleet-new-run-objective"]'
     value: Verify payment callback idempotency
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: payments-service
 - click: '[data-testid="fleet-new-run-submit"]'
 - assert_not_visible: '[data-testid="fleet-new-run-modal"]'
 - wait_for: '[data-testid="fleet-task-detail"]'
@@ -95,10 +98,11 @@ verification:
     - 10
     - 13
     - 14
-    - 20
+    - 15
     - 21
-    - 23
-    - 25
+    - 22
+    - 24
+    - 26
     checkpoints:
     - step: 8
       expectation: '{"wait_for": "[data-testid=\"agents-platform-view\"]"}'
@@ -106,74 +110,74 @@ verification:
       expectation: '{"wait_for": "[data-testid=\"fleet-new-run-modal\"]"}'
     - step: 12
       expectation: Initial focus is on the required objective.
-    - step: 15
-      expectation: '{"assert_not_visible": "[data-testid=\"fleet-new-run-modal\"]"}'
     - step: 16
-      expectation: '{"wait_for": "[data-testid=\"fleet-task-detail\"]"}'
+      expectation: '{"assert_not_visible": "[data-testid=\"fleet-new-run-modal\"]"}'
     - step: 17
-      expectation: The detail belongs to the just-created analysis, not a seeded task.
+      expectation: '{"wait_for": "[data-testid=\"fleet-task-detail\"]"}'
     - step: 18
-      expectation: New tasks display the local plan document.
+      expectation: The detail belongs to the just-created analysis, not a seeded task.
     - step: 19
+      expectation: New tasks display the local plan document.
+    - step: 20
       expectation: Review lines contain the current task objective.
-    - step: 22
+    - step: 23
       expectation: '{"wait_for": "[data-testid=\"fleet-diff-annotation-draft\"]"}'
-    - step: 24
+    - step: 25
       expectation: '{"wait_for": "[data-testid=\"fleet-diff-annotation-sent\"]"}'
-    - step: 26
-      expectation: '{"wait_for": "[data-testid=\"fleet-diff-annotation-resolved\"]"}'
     - step: 27
+      expectation: '{"wait_for": "[data-testid=\"fleet-diff-annotation-resolved\"]"}'
+    - step: 28
       expectation: The resolved comment retains the submitted text.
     results:
     - 8
     - 11
     - 12
-    - 15
     - 16
     - 17
     - 18
     - 19
-    - 22
-    - 24
-    - 26
+    - 20
+    - 23
+    - 25
     - 27
+    - 28
   - id: R2
     requirement: The settings dialog changes the displayed slot limit and Usage opens and returns to the same task.
     ui_standard:
     - UI-INP-05
     - UI-LST-06
     actions:
-    - 28
-    - 30
+    - 29
     - 31
-    - 34
-    - 37
+    - 32
+    - 35
+    - 38
     checkpoints:
-    - step: 29
+    - step: 30
       expectation: '{"wait_for": "[data-testid=\"fleet-settings-modal\"]"}'
-    - step: 32
-      expectation: '{"assert_not_visible": "[data-testid=\"fleet-settings-modal\"]"}'
     - step: 33
+      expectation: '{"assert_not_visible": "[data-testid=\"fleet-settings-modal\"]"}'
+    - step: 34
       expectation: '{"assert_text": {"selector": "[data-testid=\"fleet-runtime-health\"]", "contains": "/ 2"}}'
-    - step: 35
-      expectation: '{"wait_for": "[data-testid=\"fleet-usage-view\"]"}'
     - step: 36
+      expectation: '{"wait_for": "[data-testid=\"fleet-usage-view\"]"}'
+    - step: 37
       expectation: '{"assert_visible": "[data-testid=\"usage-total-usd\"]"}'
-    - step: 38
-      expectation: '{"wait_for": "[data-testid=\"fleet-feed-list\"]"}'
     - step: 39
-      expectation: The original analysis is still selected after returning from Usage.
+      expectation: '{"wait_for": "[data-testid=\"fleet-feed-list\"]"}'
     - step: 40
+      expectation: The original analysis is still selected after returning from Usage.
+    - step: 41
       expectation: '{"assert_no_runtime_errors": null}'
     results:
-    - 29
-    - 32
+    - 30
     - 33
-    - 35
+    - 34
     - 36
-    - 38
+    - 37
     - 39
     - 40
+    - 41
   visual:
   - check: Fleet Feed layout, modals, diff review rows, and Usage & Cost cards render cleanly without clipping or
       token mismatch.

@@ -1,6 +1,6 @@
 id: TC-AGENT-031
-title: Fleet diff viewed-blob separation and confirmed two-step cross-domain handoff ack
-description: Browser preview verifying viewed-blob toggle stays independent of annotation batch state and handoff.confirm enters pending state until explicit handoff.ack confirms recipient delivery.
+title: Fleet diff viewed-blob separation and pending-only source handoff confirmation
+description: Browser preview verifying viewed-blob toggle stays independent of annotation batch state and source-side handoff.confirm enters pending state without allowing Desktop Human to self-ack recipient delivery.
 modes:
 - browser
 covers:
@@ -36,9 +36,8 @@ steps:
 - click: '[data-testid="fleet-task-item-T-145"]'
 - wait_for: '[data-testid="fleet-handoff-card"]'
 - click: '[data-testid="fleet-handoff-approve"]'
-- wait_for: '[data-testid="fleet-handoff-ack"]'
-- click: '[data-testid="fleet-handoff-ack"]'
-- wait_for: '[data-testid="fleet-handoff-injected"]'
+- wait_for: '[data-testid="fleet-handoff-confirmed"]'
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
 - screenshot: tc-agent-031.png
 - assert_no_runtime_errors: null
 verification:
@@ -63,36 +62,35 @@ verification:
     - 13
     - 14
   - id: R2
-    requirement: Confirming a sanitized cross-domain handoff enters pending state until explicit recipient handoff.ack confirms injection.
+    requirement: Confirming a sanitized cross-domain handoff enters pending state and never marks injected from source UI without real recipient ack.
     ui_standard:
     - UI-BTN-01
     - UI-PAT-06
     actions:
     - 15
     - 17
-    - 19
     checkpoints:
     - step: 16
       expectation: Handoff preview card lists recipient and sanitized fields.
     - step: 18
-      expectation: Recipient acknowledgment button appears while delivery is pending.
-    - step: 20
-      expectation: Injected state renders only after handoff.ack succeeds.
-    - step: 22
+      expectation: Handoff confirmation transitions to pending delivery status.
+    - step: 19
+      expectation: Injected badge remains hidden without real target-session handoff.ack.
+    - step: 21
       expectation: No uncaught renderer or promise errors occurred.
     results:
     - 16
     - 18
-    - 20
-    - 22
+    - 19
+    - 21
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
-  - check: Real Git diff blob tracking and SQLite handoff delivery
+  - check: Real Git diff blob tracking and SQLite recipient-bound handoff.ack
     method: external
-    reason: Verified by Rust diff_review, handoff_rt, wire_flows_tests, and integration suites.
+    reason: Verified by Rust diff_review, handoff_rt, r4_p0_auth_handoff_tests, and integration suites.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-03

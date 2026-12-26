@@ -30,6 +30,10 @@ steps:
 - fill:
     selector: '[data-testid="fleet-new-run-objective"]'
     value: Never submit this plan
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: cancel-draft-repo
 - assert_enabled: '[data-testid="fleet-new-run-submit"]'
 - press: Escape
 - assert_not_visible: '[data-testid="fleet-new-run-modal"]'
@@ -53,7 +57,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: The sidebar draft can be dismissed before submission.
+    requirement: The sidebar draft requires an explicit project path and can be dismissed before submission.
     ui_standard:
     - UI-PAT-01
     - UI-DLG-04
@@ -63,47 +67,51 @@ verification:
     - 11
     - 13
     - 15
+    - 17
     checkpoints:
     - step: 12
       expectation: No dispatch is possible for spaces alone.
     - step: 14
-      expectation: A valid draft can still be cancelled.
+      expectation: Objective alone without explicit project path keeps dispatch disabled.
     - step: 16
+      expectation: A valid draft with explicit project path can still be cancelled.
+    - step: 18
       expectation: The sidebar form is dismissed.
-    - step: 17
+    - step: 19
       expectation: The feed remains empty.
     results:
     - 12
     - 14
     - 16
-    - 17
+    - 18
+    - 19
   - id: R2
     requirement: New forms start empty and cancelled forms leave no tasks.
     ui_standard:
     - UI-PAT-01
     - UI-DLG-04
     actions:
-    - 18
-    - 21
-    - 22
-    - 24
-    checkpoints:
-    - step: 20
-      expectation: No stale objective survived dismissal.
-    - step: 23
-      expectation: The toolbar form is also dismissed.
-    - step: 25
-      expectation: Neither cancellation created a task.
-    - step: 26
-      expectation: The native feed is still empty.
-    - step: 28
-      expectation: No uncaught renderer or promise errors occurred.
-    results:
     - 20
     - 23
-    - 25
+    - 24
     - 26
+    checkpoints:
+    - step: 22
+      expectation: No stale objective survived dismissal.
+    - step: 25
+      expectation: The toolbar form is also dismissed.
+    - step: 27
+      expectation: Neither cancellation created a task.
+    - step: 28
+      expectation: The native feed is still empty.
+    - step: 30
+      expectation: No uncaught renderer or promise errors occurred.
+    results:
+    - 22
+    - 25
+    - 27
     - 28
+    - 30
   visual:
   - check: Layout, contrast and clipping
     method: manual

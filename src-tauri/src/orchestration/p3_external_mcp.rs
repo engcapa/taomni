@@ -241,10 +241,12 @@ impl OrchestrationStore {
     }
 
     pub fn list_external_mcp_grants(&self) -> Result<Value, OrchestrationError> {
+        let now = super::store::now_ms();
+        let current_gen = self.generation.clone();
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT grant_id, subject, mode, resource_scope_json, expires_at_ms, revoked_at_ms, created_at_ms
+                "SELECT grant_id, subject, mode, resource_scope_json, expires_at_ms, revoked_at_ms, created_at_ms, created_generation
                  FROM p3_external_mcp_grants ORDER BY created_at_ms DESC",
             )
             .map_err(|e| store_err("list mcp grants", e))?;
@@ -252,14 +254,22 @@ impl OrchestrationStore {
             .query_map([], |r| {
                 let scope_raw: String = r.get(3)?;
                 let scope: Value = serde_json::from_str(&scope_raw).unwrap_or(Value::Null);
+                let expires_at_ms: i64 = r.get(4)?;
+                let revoked_at_ms: Option<i64> = r.get(5)?;
+                let created_generation: String = r.get(7)?;
+                let active = revoked_at_ms.is_none()
+                    && expires_at_ms > now
+                    && !created_generation.is_empty()
+                    && created_generation == current_gen;
                 Ok(json!({
                     "grantId": r.get::<_, String>(0)?,
                     "subject": r.get::<_, String>(1)?,
                     "mode": r.get::<_, String>(2)?,
                     "resourceScope": scope,
-                    "expiresAtMs": r.get::<_, i64>(4)?,
-                    "revokedAtMs": r.get::<_, Option<i64>>(5)?,
-                    "createdAtMs": r.get::<_, i64>(6)?
+                    "expiresAtMs": expires_at_ms,
+                    "revokedAtMs": revoked_at_ms,
+                    "createdAtMs": r.get::<_, i64>(6)?,
+                    "active": active
                 }))
             })
             .map_err(|e| store_err("map mcp grants", e))?

@@ -28,6 +28,9 @@ steps:
 - fill:
     selector: '[data-testid="fleet-new-run-objective"]'
     value: Silver identity check
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: silver-service
 - click: '[data-testid="fleet-new-run-submit"]'
 - assert_not_visible: '[data-testid="fleet-new-run-modal"]'
 - assert_text:
@@ -68,52 +71,53 @@ verification:
     - 12
     - 13
     - 14
+    - 15
     checkpoints:
     - step: 11
       expectation: The original release is unresolved.
-    - step: 15
-      expectation: Creation finishes.
     - step: 16
-      expectation: The new analysis is selected.
+      expectation: Creation finishes.
     - step: 17
-      expectation: The five existing and three proposed tasks coexist.
+      expectation: The new analysis is selected.
     - step: 18
-      expectation: The release still has exactly one stable identity.
+      expectation: The five existing and three proposed tasks coexist.
     - step: 19
+      expectation: The release still has exactly one stable identity.
+    - step: 20
       expectation: The new analysis has no external release decision.
     results:
     - 11
-    - 15
     - 16
     - 17
     - 18
     - 19
+    - 20
   - id: R2
     requirement: Selecting either task displays only its own decision.
     ui_standard:
     - UI-PAT-06
     - UI-LST-06
     actions:
-    - 20
-    - 23
+    - 21
     - 24
+    - 25
     checkpoints:
-    - step: 21
-      expectation: The original task can still be selected.
     - step: 22
+      expectation: The original task can still be selected.
+    - step: 23
       expectation: Its external decision remains pending.
-    - step: 25
-      expectation: The two tasks remain independently addressable.
     - step: 26
+      expectation: The two tasks remain independently addressable.
+    - step: 27
       expectation: The new analysis cannot reconcile the old operation.
-    - step: 28
+    - step: 29
       expectation: No uncaught renderer or promise errors occurred.
     results:
-    - 21
     - 22
-    - 25
+    - 23
     - 26
-    - 28
+    - 27
+    - 29
   visual:
   - check: Layout, contrast and clipping
     method: manual

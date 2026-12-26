@@ -23,6 +23,9 @@ steps:
 - fill:
     selector: '[data-testid="fleet-new-run-objective"]'
     value: Recheck plan revisions
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: review-restart-repo
 - assert_text:
     selector: '[data-testid="fleet-plan-scope"]'
     contains: read-only
@@ -100,80 +103,81 @@ verification:
     actions:
     - 6
     - 8
-    - 10
-    - 13
+    - 9
+    - 11
     - 14
     - 15
-    - 17
-    - 19
-    checkpoints:
-    - step: 9
-      expectation: No implicit file mutation is granted.
-    - step: 12
-      expectation: The native renderer binds to the actual plan.
-    - step: 16
-      expectation: Draft stored on the selected plan.
-    - step: 18
-      expectation: Discard receipt removes the note.
-    - step: 20
-      expectation: Refresh does not restore the discarded note.
-    results:
-    - 9
-    - 12
     - 16
     - 18
     - 20
+    checkpoints:
+    - step: 10
+      expectation: No implicit file mutation is granted.
+    - step: 13
+      expectation: The native renderer binds to the actual plan.
+    - step: 17
+      expectation: Draft stored on the selected plan.
+    - step: 19
+      expectation: Discard receipt removes the note.
+    - step: 21
+      expectation: Refresh does not restore the discarded note.
+    results:
+    - 10
+    - 13
+    - 17
+    - 19
+    - 21
   - id: R2
     requirement: Restart restores only the delivered note and allows durable resolution.
     ui_standard:
     - UI-PAT-06
     - UI-LST-06
     actions:
-    - 21
     - 22
     - 23
-    - 25
-    - 30
-    - 32
-    - 34
-    - 37
-    - 42
-    - 44
+    - 24
+    - 26
+    - 31
+    - 33
+    - 35
+    - 38
+    - 43
+    - 45
     checkpoints:
-    - step: 24
+    - step: 25
       expectation: The remaining note has a new anchor.
-    - step: 27
-      expectation: Mailbox accepted the expected body.
     - step: 28
+      expectation: Mailbox accepted the expected body.
+    - step: 29
       expectation: Sent notes cannot be silently discarded.
-    - step: 36
+    - step: 37
       expectation: The original plan exists once.
-    - step: 38
-      expectation: One queued note survived restart.
     - step: 39
-      expectation: The exact surviving note is restored.
+      expectation: One queued note survived restart.
     - step: 40
-      expectation: The restored note retains its location.
+      expectation: The exact surviving note is restored.
     - step: 41
+      expectation: The restored note retains its location.
+    - step: 42
       expectation: The earlier draft is absent.
-    - step: 45
-      expectation: The resolved annotation survives refresh.
     - step: 46
+      expectation: The resolved annotation survives refresh.
+    - step: 47
       expectation: Resolved notes leave the outstanding group.
-    - step: 48
+    - step: 49
       expectation: No uncaught renderer or promise errors occurred.
     results:
-    - 24
-    - 27
+    - 25
     - 28
-    - 36
-    - 38
+    - 29
+    - 37
     - 39
     - 40
     - 41
-    - 45
+    - 42
     - 46
-    - 48
+    - 47
+    - 49
   visual:
   - check: Layout, contrast and clipping
     method: manual

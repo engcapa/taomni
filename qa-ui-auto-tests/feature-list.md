@@ -16025,6 +16025,19 @@ files:
 - src-tauri/src/orchestration/store/schema.rs
 - src-tauri/src/orchestration/usage.rs
 - src/components/agents/usageTokens.ts
+- src/components/agents/FleetP3ControlsSection.tsx
+- src/components/agents/FleetP3SshPanel.tsx
+- src/components/agents/FleetP3ImPanel.tsx
+- src/components/agents/FleetP3McpPanel.tsx
+- src/stubs/commands/orchestrationP3.ts
+- src-tauri/src/orchestration/authority.rs
+- src-tauri/src/orchestration/supervisor_context.rs
+- src-tauri/src/orchestration/budget_reconcile.rs
+- src-tauri/src/orchestration/p3_ssh_env.rs
+- src-tauri/src/orchestration/p3_ssh_transport.rs
+- src-tauri/src/orchestration/p3_im_bridge.rs
+- src-tauri/src/orchestration/p3_external_mcp.rs
+- src-tauri/src/orchestration/p3_external_mcp_rpc.rs
 controls:
 - id: global-search-input
   selector: '[data-testid="global-search-input"]'
@@ -16267,9 +16280,6 @@ controls:
 - id: fleet-plan-cancel
   selector: '[data-testid="fleet-plan-cancel"]'
   kind: interactive
-- id: fleet-handoff-ack
-  selector: '[data-testid="fleet-handoff-ack"]'
-  kind: interactive
 - id: fleet-handoff-injected
   selector: '[data-testid="fleet-handoff-injected"]'
   kind: display
@@ -16284,6 +16294,119 @@ controls:
   kind: interactive
 - id: fleet-p3-mcp-switch
   selector: '[data-testid="fleet-p3-mcp-switch"]'
+  kind: interactive
+- id: fleet-p3-ssh-panel
+  selector: '[data-testid="fleet-p3-ssh-panel"]'
+  kind: display
+- id: fleet-p3-ssh-env-id
+  selector: '[data-testid="fleet-p3-ssh-env-id"]'
+  kind: interactive
+- id: fleet-p3-ssh-host
+  selector: '[data-testid="fleet-p3-ssh-host"]'
+  kind: interactive
+- id: fleet-p3-ssh-port
+  selector: '[data-testid="fleet-p3-ssh-port"]'
+  kind: interactive
+  optional: true
+- id: fleet-p3-ssh-account
+  selector: '[data-testid="fleet-p3-ssh-account"]'
+  kind: interactive
+- id: fleet-p3-ssh-fingerprint
+  selector: '[data-testid="fleet-p3-ssh-fingerprint"]'
+  kind: interactive
+- id: fleet-p3-ssh-root
+  selector: '[data-testid="fleet-p3-ssh-root"]'
+  kind: interactive
+- id: fleet-p3-ssh-register
+  selector: '[data-testid="fleet-p3-ssh-register"]'
+  kind: interactive
+- id: fleet-p3-ssh-list
+  selector: '[data-testid="fleet-p3-ssh-list"]'
+  kind: display
+  optional: true
+- id: fleet-p3-ssh-item
+  selector: '[data-testid^="fleet-p3-ssh-item-"]'
+  kind: display
+  aliases:
+  - '[data-testid="fleet-p3-ssh-item-env-qa-1"]'
+- id: fleet-p3-im-panel
+  selector: '[data-testid="fleet-p3-im-panel"]'
+  kind: display
+- id: fleet-p3-im-policy-id
+  selector: '[data-testid="fleet-p3-im-policy-id"]'
+  kind: interactive
+- id: fleet-p3-im-platform
+  selector: '[data-testid="fleet-p3-im-platform"]'
+  kind: interactive
+  optional: true
+- id: fleet-p3-im-channels
+  selector: '[data-testid="fleet-p3-im-channels"]'
+  kind: interactive
+- id: fleet-p3-im-senders
+  selector: '[data-testid="fleet-p3-im-senders"]'
+  kind: interactive
+- id: fleet-p3-im-approvers
+  selector: '[data-testid="fleet-p3-im-approvers"]'
+  kind: interactive
+- id: fleet-p3-im-templates
+  selector: '[data-testid="fleet-p3-im-templates"]'
+  kind: interactive
+- id: fleet-p3-im-template-repos
+  selector: '[data-testid="fleet-p3-im-template-repos"]'
+  kind: interactive
+- id: fleet-p3-im-save
+  selector: '[data-testid="fleet-p3-im-save"]'
+  kind: interactive
+- id: fleet-p3-im-list
+  selector: '[data-testid="fleet-p3-im-list"]'
+  kind: display
+  optional: true
+- id: fleet-p3-im-item
+  selector: '[data-testid^="fleet-p3-im-item-"]'
+  kind: display
+  aliases:
+  - '[data-testid="fleet-p3-im-item-pol-qa-1"]'
+- id: fleet-p3-mcp-panel
+  selector: '[data-testid="fleet-p3-mcp-panel"]'
+  kind: display
+- id: fleet-p3-mcp-status
+  selector: '[data-testid="fleet-p3-mcp-status"]'
+  kind: display
+- id: fleet-p3-mcp-token-once
+  selector: '[data-testid="fleet-p3-mcp-token-once"]'
+  kind: display
+- id: fleet-p3-mcp-token-dismiss
+  selector: '[data-testid="fleet-p3-mcp-token-dismiss"]'
+  kind: interactive
+- id: fleet-p3-mcp-subject
+  selector: '[data-testid="fleet-p3-mcp-subject"]'
+  kind: interactive
+- id: fleet-p3-mcp-mode
+  selector: '[data-testid="fleet-p3-mcp-mode"]'
+  kind: interactive
+  optional: true
+- id: fleet-p3-mcp-run-ids
+  selector: '[data-testid="fleet-p3-mcp-run-ids"]'
+  kind: interactive
+- id: fleet-p3-mcp-project-roots
+  selector: '[data-testid="fleet-p3-mcp-project-roots"]'
+  kind: interactive
+- id: fleet-p3-mcp-ttl-hours
+  selector: '[data-testid="fleet-p3-mcp-ttl-hours"]'
+  kind: interactive
+  optional: true
+- id: fleet-p3-mcp-issue
+  selector: '[data-testid="fleet-p3-mcp-issue"]'
+  kind: interactive
+- id: fleet-p3-mcp-list
+  selector: '[data-testid="fleet-p3-mcp-list"]'
+  kind: display
+  optional: true
+- id: fleet-p3-mcp-item
+  selector: '[data-testid^="fleet-p3-mcp-item-"]'
+  kind: display
+- id: fleet-p3-mcp-revoke
+  selector: '[data-testid^="fleet-p3-mcp-revoke-"]'
   kind: interactive
 - id: fleet-mobile-devices
   selector: '[data-testid="fleet-mobile-devices"]'
