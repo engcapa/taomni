@@ -150,7 +150,7 @@ impl OrchestrationStore {
             "baseRef": reg.base_ref
         })
         .to_string();
-        self.conn
+        let inserted=self.conn
             .execute(
                 "INSERT INTO automation_triggers
                  (id, kind, owner, project_id, timezone, schedule, config_json, enabled, last_slot_sec, next_at_ms, updated_at_ms)
@@ -160,7 +160,8 @@ impl OrchestrationStore {
                    schedule = excluded.schedule,
                    config_json = excluded.config_json,
                    enabled = 1,
-                   updated_at_ms = excluded.updated_at_ms",
+                   updated_at_ms = excluded.updated_at_ms
+                 WHERE owner=excluded.owner AND project_id=excluded.project_id AND kind=excluded.kind",
                 params![
                     reg.id,
                     reg.kind,
@@ -173,6 +174,13 @@ impl OrchestrationStore {
                 ],
             )
             .map_err(|e| store_err("register automation trigger", e))?;
+        if inserted != 1 {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.triggerOwnerMismatch",
+            ));
+        }
         Ok(())
     }
 
@@ -205,7 +213,7 @@ impl OrchestrationStore {
             .conn
             .query_row(
                 "SELECT owner, project_id, config_json, enabled, last_slot_sec
-                 FROM automation_triggers WHERE id = ?1",
+                 FROM automation_triggers WHERE id = ?1 AND kind='cron'",
                 [trigger_id],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
@@ -221,7 +229,7 @@ impl OrchestrationStore {
         if enabled == 0 {
             return Ok(TriggerFireOutcome::Disabled);
         }
-        if last_slot == Some(canonical_utc_slot_sec) {
+        if last_slot.is_some_and(|slot| slot >= canonical_utc_slot_sec) {
             return Ok(TriggerFireOutcome::SkippedDuplicate);
         }
         if active_run_exists {
@@ -315,7 +323,7 @@ impl OrchestrationStore {
     ) -> Result<TriggerFireOutcome, OrchestrationError> {
         verify_webhook_hmac_sha256(secret, raw_body, signature_header)?;
         let now_sec = now_ms / 1000;
-        if (now_sec - sent_at_sec).abs() > WEBHOOK_FRESHNESS_WINDOW_SECS {
+        if now_sec.abs_diff(sent_at_sec) > WEBHOOK_FRESHNESS_WINDOW_SECS as u64 {
             return Err(OrchestrationError::new(
                 ErrorCode::Expired,
                 false,
@@ -442,8 +450,8 @@ impl OrchestrationStore {
         let parent: Option<Option<String>> = self
             .conn
             .query_row(
-                "SELECT parent_task_id FROM tasks WHERE id = ?1",
-                [task_id],
+                "SELECT parent_task_id FROM tasks WHERE id = ?1 AND run_id = ?2",
+                [task_id, run_id],
                 |r| r.get(0),
             )
             .optional()
@@ -465,17 +473,24 @@ impl OrchestrationStore {
             }
             Some(None) => {}
         }
-        self.conn
+        let inserted=self.conn
             .execute(
                 "INSERT INTO pr_watches
                  (pr_key, run_id, task_id, host, repo_id, pr_number, head_oid, base_ref,
                   review_cursor, comment_only_streak, consecutive_read_failures, paused, pause_reason,
                   terminated, last_checked_ms, last_full_sweep_ms, etag, updated_at_ms)
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8,NULL,0,0,0,NULL,0,?9,?9,NULL,?9)
-                 ON CONFLICT(pr_key) DO UPDATE SET head_oid = excluded.head_oid, updated_at_ms = excluded.updated_at_ms",
+                 ON CONFLICT(pr_key) DO NOTHING",
                 params![pr_key, run_id, task_id, host, repo_id, pr_number, head_oid, base_ref, now],
             )
             .map_err(|e| store_err("insert pr_watch", e))?;
+        if inserted != 1 {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.watchExists",
+            ));
+        }
         Ok(())
     }
 

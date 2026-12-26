@@ -4,7 +4,6 @@
 use super::*;
 use crate::mobile::auth::{Auth, DeviceCapabilities};
 use crate::orchestration::approval::OperationPlan;
-use crate::orchestration::automation_rt::TriggerRegistration;
 use crate::orchestration::contract::CreateRunParams;
 use crate::runtime::bootstrap::bootstrap;
 use crate::runtime::paths::ProfilePaths;
@@ -315,6 +314,18 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .await
         .unwrap();
     assert_eq!(r_create.status(), 200);
+    let inspect = http
+        .post(format!("{base}/api/v1/orchestration/workspace"))
+        .bearer_auth(&token)
+        .json(&json!({"action":"inspect","targetDir":ws,"expectedGeneration":orch_gen}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(inspect.status(), 200);
+    assert_eq!(
+        inspect.json::<serde_json::Value>().await.unwrap()["headOid"],
+        "UNBORN"
+    );
     std::fs::write(ws.join("included.txt"), "ship-this\n").unwrap();
     std::fs::write(ws.join("pre_staged.txt"), "user-staged-before-mobile\n").unwrap();
     std::fs::write(ws.join("untracked.tmp"), "do-not-stage\n").unwrap();
@@ -381,34 +392,28 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
 
     // 6. Webhook raw-byte HMAC ingress + dedupe.
     let wh_secret = "super-secret-hook-key";
-    state
-        .core
-        .orchestration
-        .service()
-        .commit(|s| {
-            s.register_automation_trigger(
-                &TriggerRegistration {
-                    id: "wh-live".into(),
-                    kind: "webhook".into(),
-                    owner: "human".into(),
-                    project_id: ws.to_string_lossy().into_owned(),
-                    timezone: "UTC".into(),
-                    schedule: "webhook".into(),
-                    template_objective: "Webhook run".into(),
-                    lead_agent: "Claude Code".into(),
-                    base_ref: "main".into(),
-                },
-                now_ms(),
-            )?;
-            s.conn
-                .execute(
-                    "UPDATE automation_triggers SET config_json = json_set(config_json, '$.secret', ?2) WHERE id = ?1",
-                    rusqlite::params!["wh-live", wh_secret],
-                )
-                .map_err(|e| crate::orchestration::scheduler::store_err("set wh secret", e))?;
-            Ok(())
-        })
-        .unwrap();
+    let vault = &state.core.vault;
+    if !vault.is_initialized().unwrap() {
+        vault.init("Webhook-test-only-2026!").unwrap();
+    }
+    let reference = vault
+        .put("orchestration-webhook", "integration", wh_secret)
+        .unwrap()
+        .reference;
+    let actor =
+        crate::orchestration::contract::AuthenticatedPrincipal::desktop_human("main", now_ms());
+    let registered = state.core.orchestration.service().execute(
+        &actor,
+        crate::orchestration::contract::OrchestrationRequest {
+            request_id: "webhook-test".into(),
+            command: "trigger.register".into(),
+            protocol: crate::orchestration::contract::ORCHESTRATION_PROTOCOL_V1.into(),
+            params: json!({"id":"wh-live","kind":"webhook","projectId":ws,"baseRef":"main",
+              "templateObjective":"Webhook run","leadAgent":"Claude Code","timezone":"UTC",
+              "schedule":"webhook","secretRef":reference}),
+        },
+    );
+    assert!(registered.ok, "{registered:?}");
 
     let raw_payload = br#"{"event":"push","branch":"main"}"#;
     let mut mac = Hmac::<Sha256>::new_from_slice(wh_secret.as_bytes()).unwrap();

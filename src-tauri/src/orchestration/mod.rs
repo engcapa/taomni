@@ -71,6 +71,7 @@ mod p3_tests;
 mod plans;
 pub mod plugin_bridge;
 pub mod policy;
+mod pr_poll;
 mod preview_server;
 #[cfg(test)]
 mod protocol_vectors_tests;

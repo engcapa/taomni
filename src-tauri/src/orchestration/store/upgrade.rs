@@ -40,3 +40,19 @@ pub(super) fn migrate_v8(conn: &Connection) -> Result<(), String> {
     ).map_err(|e| format!("schema v8: {e}"))?;
     tx.commit().map_err(|e| e.to_string())
 }
+
+pub(super) fn migrate_v9(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS pr_poll_state(
+           pr_key TEXT PRIMARY KEY REFERENCES pr_watches(pr_key) ON DELETE CASCADE,
+           due_ms INTEGER NOT NULL,
+           checks_hash TEXT, conflict INTEGER, queued INTEGER
+         );
+         UPDATE automation_triggers SET enabled=0,config_json=json_remove(config_json,'$.secret')
+           WHERE kind='webhook' AND json_valid(config_json) AND json_type(config_json,'$.secret') IS NOT NULL;
+         PRAGMA user_version=9;",
+    )
+    .map_err(|e| format!("schema v9: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())
+}

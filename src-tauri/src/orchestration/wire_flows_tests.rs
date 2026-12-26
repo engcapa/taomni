@@ -691,3 +691,58 @@ fn session_reads_require_the_desktop_and_matching_live_handles() {
         );
     }
 }
+
+#[test]
+fn scheduled_work_and_pr_watches_are_bound_to_their_owner_and_target() {
+    let svc = OrchestrationService::open_in_memory("schedule").unwrap();
+    let h = human();
+    let schedule = json!({"id":"nightly","projectId":"demo","kind":"cron","timezone":"UTC",
+        "owner":"untrusted","schedule":"30 1 * * *","templateObjective":"Audit",
+        "leadAgent":"Claude Code","baseRef":"main"});
+    assert!(exec(&svc, &h, "reg", "trigger.register", schedule.clone()).ok);
+    let mut different = schedule;
+    different["projectId"] = json!("elsewhere");
+    assert!(!exec(&svc, &h, "other", "trigger.register", different).ok);
+    let disable = json!({"id":"nightly","enabled":false});
+    assert!(exec(&svc, &h, "disable", "trigger.register", disable).ok);
+    svc.with_store(|s| {
+        let data: (String, bool) = s
+            .conn
+            .query_row(
+                "SELECT owner,enabled FROM automation_triggers WHERE id='nightly'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|e| e.to_string())?;
+        assert_eq!(data, (h.subject.clone(), false));
+        Ok(())
+    })
+    .unwrap();
+    let plan = exec(
+        &svc,
+        &h,
+        "plan",
+        "run.plan",
+        json!({
+            "projectId":"demo","objective":"Watch","baseRef":"main","leadAgent":"Codex"
+        }),
+    )
+    .result
+    .unwrap();
+    let mut watch = json!({"prKey":"org/repo#1","repoId":"org/repo","prNumber":1,
+        "runId":plan["runId"],"taskId":plan["taskId"],"headOid":"abc","host":"https://example.invalid"});
+    assert!(!exec(&svc, &h, "foreign", "pr.watch", watch.clone()).ok);
+    watch["host"] = json!("github.com");
+    assert!(exec(&svc, &h, "open", "pr.watch", watch.clone()).ok);
+    for mode in ["pause", "resume"] {
+        watch["mode"] = json!(mode);
+        assert_eq!(
+            exec(&svc, &h, mode, "pr.watch", watch.clone())
+                .result
+                .unwrap()["watching"],
+            mode == "resume"
+        );
+    }
+    watch["runId"] = json!("other");
+    assert!(!exec(&svc, &h, "cross", "pr.watch", watch).ok);
+}

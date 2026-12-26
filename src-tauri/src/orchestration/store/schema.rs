@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 8;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 9;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (
@@ -758,6 +758,9 @@ pub fn initialize_connection(conn: &Connection) -> Result<(), String> {
     }
     if version < 8 {
         super::upgrade::migrate_v8(conn)?;
+    }
+    if version < 9 {
+        super::upgrade::migrate_v9(conn)?;
     }
     Ok(())
 }

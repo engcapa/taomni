@@ -269,9 +269,68 @@ pub(super) fn dispatch_extended_command(
                     "orch.error.humanRequired",
                 ));
             }
-            let reg: TriggerRegistration = parse_params(&req.params)?;
+            let id = req_str(&req.params, "id")?;
+            if let Some(value) = req.params.get("enabled") {
+                let enabled = value.as_bool().ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidTrigger",
+                    )
+                })?;
+                let changed=store.conn.execute("UPDATE automation_triggers SET enabled=?1,updated_at_ms=?2 WHERE id=?3 AND owner=?4",
+                    rusqlite::params![enabled,now,id,principal.subject]).map_err(|e|super::scheduler::store_err("toggle trigger",e))?;
+                if changed != 1 {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::NotFound,
+                        false,
+                        "orch.error.triggerNotFound",
+                    ));
+                }
+                return Ok((
+                    store.watermark_seq().unwrap_or(0),
+                    json!({"triggerId":id,"enabled":enabled}),
+                    None,
+                    id,
+                ));
+            }
+            if req.params.get("secret").is_some() {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.vaultRefRequired",
+                ));
+            }
+            let mut input = req.params.clone();
+            input["owner"] = json!(principal.subject);
+            let reg: TriggerRegistration = parse_params(&input)?;
+            if !matches!(reg.kind.as_str(), "webhook" | "cron")
+                || (reg.kind == "cron"
+                    && !super::automation_loop::valid_schedule(&reg.schedule, &reg.timezone))
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidTrigger",
+                ));
+            }
             let id = reg.id.clone();
             store.register_automation_trigger(&reg, now)?;
+            if reg.kind == "webhook" {
+                let reference = req_str(&req.params, "secretRef")?;
+                if !reference
+                    .strip_prefix("vault:")
+                    .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+                {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.vaultRefRequired",
+                    ));
+                }
+                store.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.secretRef',?2) WHERE id=?1",
+                    rusqlite::params![id,reference]).map_err(|e|super::scheduler::store_err("bind webhook Vault reference",e))?;
+            }
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
                 seq,
@@ -329,6 +388,54 @@ pub(super) fn dispatch_extended_command(
                 .get("prNumber")
                 .and_then(Value::as_i64)
                 .unwrap_or(1);
+            if host != "github.com"
+                || !super::pr_poll::valid_repo(&repo_id)
+                || pr_number <= 0
+                || pr_key != format!("{repo_id}#{pr_number}")
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidWatch",
+                ));
+            }
+            match req
+                .params
+                .get("mode")
+                .and_then(Value::as_str)
+                .unwrap_or("start")
+            {
+                mode @ ("pause" | "resume") => {
+                    let paused = mode == "pause";
+                    let changed=store.conn.execute("UPDATE pr_watches SET paused=?1,
+                        pause_reason=CASE WHEN ?1 THEN 'manual' ELSE NULL END,
+                        consecutive_read_failures=0,comment_only_streak=0,updated_at_ms=MAX(updated_at_ms+1,?2)
+                        WHERE pr_key=?3 AND run_id=?4 AND task_id=?5 AND terminated=0 AND host='github.com' AND repo_id=?6 AND pr_number=?7",
+                        rusqlite::params![paused,now,pr_key,run_id,task_id,repo_id,pr_number])
+                        .map_err(|e|super::scheduler::store_err("toggle watch",e))?;
+                    if changed != 1 {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::NotFound,
+                            false,
+                            "orch.error.watchNotFound",
+                        ));
+                    }
+                    return Ok((
+                        store.watermark_seq().unwrap_or(0),
+                        json!({"prKey":pr_key,"watching":!paused}),
+                        None,
+                        pr_key,
+                    ));
+                }
+                "start" => {}
+                _ => {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidWatch",
+                    ));
+                }
+            }
             let head_oid = req_str(&req.params, "headOid")?;
             let base_ref = req
                 .params

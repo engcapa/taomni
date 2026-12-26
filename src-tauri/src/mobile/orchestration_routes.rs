@@ -354,7 +354,34 @@ pub async fn workspace_op(
     let authorized_roots = s.runtime.authorized_workspace_roots(data_dir);
     let target = resolve_authorized_workspace_target(&body.target_dir, &authorized_roots)?;
 
+    if matches!(body.action.as_str(), "commit" | "inspect") {
+        let top = WorktreeManager::run_safe_git(&target, &["rev-parse", "--show-toplevel"])
+            .map_err(|_| "workspace_not_repository")?;
+        if std::fs::canonicalize(top).map_err(|_| "path_denied")? != target {
+            return Err("workspace_not_repository".into());
+        }
+    }
     match body.action.as_str() {
+        "inspect" => {
+            let oid = WorktreeManager::run_safe_git(&target, &["rev-parse", "--verify", "HEAD"])
+                .or_else(|_| {
+                    let branch = WorktreeManager::run_safe_git(&target, &["symbolic-ref", "HEAD"])
+                        .map_err(|_| "git_head_unavailable")?;
+                    let refs = WorktreeManager::run_safe_git(
+                        &target,
+                        &["for-each-ref", "--format=%(refname)"],
+                    )
+                    .map_err(|_| "git_head_unavailable")?;
+                    if refs.lines().any(|s| s == branch) {
+                        return Err("git_head_unavailable");
+                    }
+                    Ok("UNBORN".to_owned())
+                })
+                .map_err(|_: &str| "git_head_unavailable")?;
+            Ok(Json(
+                json!({"action":"inspect","targetDir":target,"headOid":oid}),
+            ))
+        }
         "create" => {
             if target.exists() {
                 return Err("workspace_already_exists".into());
@@ -475,7 +502,27 @@ pub async fn workspace_op(
             })))
         }
         "handover" => {
-            let run_id = body.run_id.as_deref().unwrap_or("handover");
+            let run_id = body
+                .run_id
+                .as_deref()
+                .filter(|id| !id.is_empty())
+                .ok_or("missing_run_id")?;
+            if !target.is_dir() {
+                return Err("workspace_not_found".into());
+            }
+            let service = s.core.state().core.orchestration.service().clone();
+            let exists = service
+                .with_store(|store| {
+                    Ok(store
+                        .list_runs_json()
+                        .map_err(|e| e.message_key)?
+                        .as_array()
+                        .is_some_and(|rows| rows.iter().any(|r| r["id"] == run_id)))
+                })
+                .unwrap_or(false);
+            if !exists {
+                return Err("run_not_found".into());
+            }
             s.runtime.events.publish(json!({
                 "type": "orchestration_handover",
                 "deviceId": device_id,
@@ -520,7 +567,7 @@ pub async fn webhook_ingress(
         .ok_or("unauthorized")?;
 
     let svc = s.core.state().core.orchestration.service();
-    let secret: String = svc
+    let secret_ref: String = svc
         .with_store(|st| {
             let cfg_raw: String = st
                 .conn
@@ -531,7 +578,7 @@ pub async fn webhook_ingress(
                 )
                 .map_err(|e| e.to_string())?;
             let cfg: Value = serde_json::from_str(&cfg_raw).unwrap_or_default();
-            cfg.get("secret")
+            cfg.get("secretRef")
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned)
                 .ok_or_else(|| "missing_webhook_secret".to_string())
@@ -539,16 +586,43 @@ pub async fn webhook_ingress(
         .map_err(|_| "unauthorized")?;
 
     let now = now_ms();
-    if ((now / 1000) - ts_sec).abs() > WEBHOOK_FRESHNESS_WINDOW_SECS {
+    let epoch = svc.vault_epoch();
+    let secret = s
+        .core
+        .state()
+        .core
+        .vault
+        .resolve_for_kind(&secret_ref, "orchestration-webhook")
+        .map_err(|_| "unauthorized")?
+        .filter(|key| !key.is_empty())
+        .ok_or("unauthorized")?;
+    if (now / 1000).abs_diff(ts_sec) > WEBHOOK_FRESHNESS_WINDOW_SECS as u64 {
         return Err("unauthorized".into());
     }
     verify_webhook_hmac_sha256(secret.as_bytes(), raw_body.as_ref(), signature)
         .map_err(|_| "unauthorized")?;
 
-    let vault_locked = svc.is_vault_locked();
     let outcome = svc
         .commit(|st| {
-            let cond = st.evaluate_trigger_host_conditions(&trigger_id, vault_locked)?;
+            let bound: bool = st
+                .conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM automation_triggers WHERE id=?1 AND kind='webhook'
+                AND enabled=1 AND json_extract(config_json,'$.secretRef')=?2)",
+                    rusqlite::params![trigger_id, secret_ref],
+                    |r| r.get(0),
+                )
+                .map_err(|e| {
+                    crate::orchestration::scheduler::store_err("verify webhook binding", e)
+                })?;
+            if !bound || svc.vault_epoch() != epoch || svc.is_vault_locked() {
+                return Err(crate::orchestration::contract::OrchestrationError::new(
+                    crate::orchestration::contract::ErrorCode::Unauthorized,
+                    false,
+                    "unauthorized",
+                ));
+            }
+            let cond = st.evaluate_trigger_host_conditions(&trigger_id, false)?;
             st.ingest_webhook_delivery(
                 &trigger_id,
                 &delivery_id,
