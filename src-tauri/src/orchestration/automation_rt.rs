@@ -678,7 +678,7 @@ impl OrchestrationStore {
             .map_err(|e| store_err("update pr_watch tick", e))?;
 
         if woke {
-            let _ = self
+            let wake_seq = self
                 .append_event(
                     Some(&run_id),
                     &task_id,
@@ -693,6 +693,9 @@ impl OrchestrationStore {
                     now,
                 )
                 .map_err(|e| store_msg_err(&e))?;
+            self.conn.execute("INSERT INTO pr_revision_queue(pr_key,head,wake_seq) VALUES(?1,?2,?3)
+                ON CONFLICT(pr_key) DO UPDATE SET head=excluded.head,wake_seq=excluded.wake_seq,plan=NULL",
+                params![pr_key,poll.head_oid,wake_seq as i64]).map_err(|e|store_err("queue PR revision",e))?;
         }
 
         Ok(PrWatchTickResult {

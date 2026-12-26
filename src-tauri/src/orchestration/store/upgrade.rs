@@ -56,3 +56,26 @@ pub(super) fn migrate_v9(conn: &Connection) -> Result<(), String> {
     .map_err(|e| format!("schema v9: {e}"))?;
     tx.commit().map_err(|e| e.to_string())
 }
+
+pub(super) fn migrate_v10(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS mobile_handovers(
+        id TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+        generation TEXT NOT NULL,device TEXT NOT NULL,target TEXT NOT NULL,
+        state TEXT NOT NULL,expires INTEGER NOT NULL,created INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS mobile_handovers_run ON mobile_handovers(run_id,created);
+    CREATE TABLE IF NOT EXISTS pr_delivery(
+        id TEXT PRIMARY KEY, generation TEXT NOT NULL, actor TEXT NOT NULL,
+        binding TEXT NOT NULL, phase TEXT NOT NULL, result TEXT, expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS pr_revision_queue(
+        pr_key TEXT PRIMARY KEY REFERENCES pr_watches(pr_key) ON DELETE CASCADE,
+        head TEXT NOT NULL, wake_seq INTEGER NOT NULL, plan TEXT
+    );
+    PRAGMA user_version=10;",
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}

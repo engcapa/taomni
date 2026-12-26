@@ -26,6 +26,7 @@ pub(super) fn dispatch_extended_command(
     host: &DispatchHostContext,
 ) -> Result<(u64, Value, Option<&'static str>, String), OrchestrationError> {
     match req.command.as_str() {
+        "handover.decide" => store.decide_mobile_handover(principal, &req.params, now),
         "handoff.prepare" => {
             let source_task_id = req_str(&req.params, "sourceTaskId")?;
             let source_revision = req

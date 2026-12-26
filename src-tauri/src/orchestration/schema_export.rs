@@ -49,6 +49,8 @@ pub const COMMANDS: &[&str] = &[
     "race.create",
     "race.select",
     "pr.preview",
+    "pr.delivery",
+    "handover.decide",
     "pr.watch",
     "trigger.register",
     "trigger.fire",

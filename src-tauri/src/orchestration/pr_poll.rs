@@ -269,7 +269,7 @@ pub async fn poll_github_pr_snapshot(
 
 // Resolve the same Settings file and saved session as the desktop on each due sweep.
 // Explicitly disable ambient HTTP(S)_PROXY and never recover a proxy error with a direct client.
-fn github_client(service: &OrchestrationService) -> Result<Client, String> {
+pub(super) fn github_client(service: &OrchestrationService) -> Result<Client, String> {
     let config =
         crate::proxy::AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path())?;
     let host = service.live_reads.as_ref().ok_or("Core unavailable")?;

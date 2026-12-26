@@ -598,6 +598,14 @@ impl OrchestrationService {
         #[cfg(not(target_os = "linux"))]
         let pin = None;
         let now = now_ms();
+        if request.command == "pr.delivery" {
+            return match self.delivery(principal, &request) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
         if super::live_reads::matches_request(&request) {
             return match self.read_live_session(principal, &request) {
                 Ok((seq, result)) => {

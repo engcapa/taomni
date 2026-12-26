@@ -202,6 +202,7 @@ pub async fn run_automation_sweep_once(
     }
 
     let polled = super::pr_poll::sweep(service, http, pr_api_base_override, now).await;
+    super::pr_revision::consume(service, now);
     (fired, polled)
 }
 

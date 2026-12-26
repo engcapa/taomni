@@ -343,6 +343,7 @@ impl OrchestrationStore {
         dst.execute_batch(
             "UPDATE approvals SET canonical_args_json=NULL;
             UPDATE external_mcp_write_ops SET content_text='';
+            DELETE FROM mobile_handovers; DELETE FROM pr_delivery WHERE phase='preview';
             PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);",
         )
         .map_err(|e| format!("redact backup: {e}"))?;

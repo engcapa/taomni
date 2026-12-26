@@ -232,13 +232,19 @@ impl OrchestrationStore {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, project_id, base_ref, objective, lead_agent, policy_version, state, created_at
+                "SELECT id, project_id, base_ref, objective, lead_agent, policy_version, state, created_at,
+                 (SELECT json_object('id',h.id,'targetDir',h.target,'expires',h.expires,
+                   'state',CASE WHEN h.state='pending' AND h.expires<=?2 THEN 'expired' ELSE h.state END)
+                  FROM mobile_handovers h WHERE h.generation=?1 AND h.run_id=runs.id
+                  ORDER BY created DESC,rowid DESC LIMIT 1)
                  FROM runs ORDER BY created_at DESC",
             )
             .map_err(|e| store_err("list runs prepare failed", e))?;
         let items: Vec<Value> = stmt
-            .query_map([], |r| {
+            .query_map(rusqlite::params![self.generation(),super::store::now_ms()], |r| {
+                let handover:Option<String>=r.get(8)?;
                 Ok(json!({
+                    "mobileHandover":handover.and_then(|s|serde_json::from_str::<Value>(&s).ok()),
                     "id": r.get::<_, String>(0)?,
                     "projectId": r.get::<_, String>(1)?,
                     "baseRef": r.get::<_, String>(2)?,

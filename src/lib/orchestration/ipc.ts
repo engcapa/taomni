@@ -24,6 +24,7 @@ export interface OrchestrationResponse<T = Record<string, unknown>> {
 }
 
 export interface OrchestrationRun {
+  mobileHandover?: { id: string; targetDir: string; state: string; expires: number } | null;
   id: string;
   projectId: string;
   baseRef: string;

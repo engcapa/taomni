@@ -511,18 +511,11 @@ pub async fn workspace_op(
                 return Err("workspace_not_found".into());
             }
             let service = s.core.state().core.orchestration.service().clone();
-            let exists = service
-                .with_store(|store| {
-                    Ok(store
-                        .list_runs_json()
-                        .map_err(|e| e.message_key)?
-                        .as_array()
-                        .is_some_and(|rows| rows.iter().any(|r| r["id"] == run_id)))
+            let request_id = service
+                .commit(|store| {
+                    store.request_mobile_handover(&device_id, run_id, &target, now_ms())
                 })
-                .unwrap_or(false);
-            if !exists {
-                return Err("run_not_found".into());
-            }
+                .map_err(|_| "handover_target_conflict")?;
             s.runtime.events.publish(json!({
                 "type": "orchestration_handover",
                 "deviceId": device_id,
@@ -533,6 +526,7 @@ pub async fn workspace_op(
             Ok(Json(json!({
                 "action": "handover",
                 "target": "desktop",
+                "id":request_id,
                 "runId": run_id,
                 "targetDir": target
             })))

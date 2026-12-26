@@ -746,3 +746,6 @@ fn scheduled_work_and_pr_watches_are_bound_to_their_owner_and_target() {
     watch["runId"] = json!("other");
     assert!(!exec(&svc, &h, "cross", "pr.watch", watch).ok);
 }
+
+#[path = "lifecycle_tests.rs"]
+mod lifecycle_tests;

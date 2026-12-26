@@ -53,6 +53,7 @@ pub(crate) mod live_reads;
 mod local;
 pub mod mailbox;
 mod mcp_recovery;
+mod mobile_handover;
 #[cfg(all(test, target_os = "linux"))]
 mod p0a_tests;
 mod p3_dispatch;
@@ -71,7 +72,9 @@ mod p3_tests;
 mod plans;
 pub mod plugin_bridge;
 pub mod policy;
+mod pr_delivery;
 mod pr_poll;
+mod pr_revision;
 mod preview_server;
 #[cfg(test)]
 mod protocol_vectors_tests;

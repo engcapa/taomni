@@ -94,7 +94,7 @@ fn r3_16_every_wire_command_enforces_authority_matrix_and_dispatches_real_handle
     };
 
     // 1. Every schema command must have a real handler (never unknownCommand).
-    assert_eq!(COMMANDS.len(), 66);
+    assert_eq!(COMMANDS.len(), 68);
     for (idx, cmd) in COMMANDS.iter().enumerate() {
         let resp = exec(&svc, &h, &format!("h-{idx}"), cmd, json!({}));
         if let Some(err) = resp.error {
