@@ -142,6 +142,11 @@ impl Book {
         self.revision
     }
     pub fn decision(&self, d: &Ledger, k: &Key) -> Option<bool> {
+        // Origin-only rules cannot prove the native WebRTC route. Never
+        // replay a stored exception, including one from an older ledger.
+        if k.capability == Capability::Webrtc {
+            return Some(false);
+        }
         self.session
             .get(k)
             .or_else(|| {
@@ -165,6 +170,9 @@ impl Book {
     ) -> Result<bool, &'static str> {
         if !k.valid() {
             return Err("site-origin");
+        }
+        if k.capability == Capability::Webrtc && choice.allows() {
+            return Err("webrtc-route-unverified");
         }
         let r = Rule {
             key: k.clone(),
@@ -227,12 +235,52 @@ impl Book {
         for (k, r) in &self.session {
             rows.insert(k.clone(), (r.clone(), "session"));
         }
-        rows.into_values().collect()
+        rows.into_values()
+            .filter(|(rule, _)| !(rule.allow && rule.key.capability == Capability::Webrtc))
+            .collect()
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn webrtc_cannot_be_authorized_by_an_origin_only_decision() {
+        let key = Key::at("https://example.test", Capability::Webrtc).unwrap();
+        let mut book = Book::default();
+        let mut ledger = Ledger::default();
+        for private in [false, true] {
+            for choice in [Choice::AllowOnce, Choice::AllowSession, Choice::AlwaysAllow] {
+                assert_eq!(
+                    book.apply(&mut ledger, key.clone(), choice, private, 1),
+                    Err("webrtc-route-unverified")
+                );
+            }
+        }
+        assert_eq!(book.revision(), 0);
+        assert!(book.all(&ledger).is_empty());
+        ledger
+            .set(Rule {
+                key: key.clone(),
+                allow: true,
+                since: 0,
+            })
+            .unwrap();
+        assert_eq!(book.decision(&ledger, &key), Some(false));
+        assert!(book.list(&ledger, &key.origin).is_empty());
+        let popup = Key::at(&key.origin, Capability::Popup).unwrap();
+        assert!(
+            book.apply(&mut ledger, popup.clone(), Choice::AlwaysAllow, false, 2)
+                .unwrap()
+        );
+        assert_eq!(book.decision(&ledger, &popup), Some(true));
+        assert!(
+            !book
+                .apply(&mut ledger, key.clone(), Choice::AlwaysDeny, false, 3)
+                .unwrap()
+        );
+        assert_eq!(book.list(&ledger, &key.origin).len(), 2);
+    }
+
     #[test]
     fn all_five_choices_scope_and_independent_private_lifetime() {
         let key = Key::at("https://Example.test:443/a?fixture", Capability::Camera).unwrap();
