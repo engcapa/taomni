@@ -210,4 +210,39 @@ describe("NotepadEditor UI workbench", () => {
     });
     expect(screen.queryByTestId("notepad-doc-list-item-a.txt")).toBeNull();
   });
+
+  it("focuses the editor area by default when a Notepad tab mounts or activates, while preserving keyboard tab navigation", () => {
+    vi.useFakeTimers();
+    try {
+      const doc = makeDoc({ key: "untitled://new-1", path: "untitled://new-1", content: "" });
+      useDocumentStore.setState({ documents: { [doc.key]: doc } });
+      const tablist = document.createElement("div");
+      tablist.setAttribute("role", "tablist");
+      const tab = document.createElement("div");
+      tab.setAttribute("role", "tab");
+      tab.tabIndex = 0;
+      tablist.append(tab);
+      document.body.append(tablist);
+      tab.focus();
+
+      const { rerender } = render(
+        <NotepadEditor document={doc} active onError={vi.fn()} onCursorChange={vi.fn()} />,
+      );
+      act(() => { vi.advanceTimersToNextFrame(); });
+      const content = screen.getByTestId("viewer-editor").querySelector<HTMLElement>(".cm-content");
+      expect(content).not.toBeNull();
+      expect(document.activeElement).toBe(content);
+
+      // Preserve keyboard navigation when the user is moving through tabs with arrow keys.
+      tablist.dataset.keyboardNavigation = "true";
+      tab.focus();
+      rerender(<NotepadEditor document={doc} active={false} onError={vi.fn()} onCursorChange={vi.fn()} />);
+      rerender(<NotepadEditor document={doc} active onError={vi.fn()} onCursorChange={vi.fn()} />);
+      act(() => { vi.advanceTimersToNextFrame(); });
+      expect(document.activeElement).toBe(tab);
+      tablist.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

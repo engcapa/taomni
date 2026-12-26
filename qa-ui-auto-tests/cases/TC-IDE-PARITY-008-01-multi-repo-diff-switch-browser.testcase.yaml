@@ -6,6 +6,7 @@ description: ED-PARITY-008 V-008-01/V-008-02 browser half. The parity008_git fix
   dirty text and selection survive the round trip. Real Git bytes and on-disk zero writes are TC-IDE-PARITY-008-03 (native).
 covers:
 - F26.2
+ui_standard: [UI-FND-12, UI-KEY-04]
 tags:
 - git
 - code-workspace
@@ -24,7 +25,7 @@ steps:
 - wait_for: '[data-testid="tao-home-history-popover"]'
 - click: '[data-testid="tao-home-history-tab-workspaces"]'
 - click: '[data-testid="tao-home-history-row"][data-workspace-path="${fixture.parity008_root}"]'
-- wait_for: '[data-testid="code-workspace-editor"] .cm-content'
+- click: '[data-testid="notepad-open-code-editor"]'
 - click: '[data-testid="code-workspace-editor"] .cm-content'
 - press: Mod+End
 - type: edit-kept
@@ -96,12 +97,18 @@ steps:
     name: data-repo-root
     equals: ${fixture.parity008_root}/repo-b
 - screenshot: tc-ide-parity-008-01-repo-b.png
+- click: '[data-testid="git-diff-right-scroll"] .cm-content'
+- press: ArrowRight
+- assert_focus_within: '[data-testid="git-diff-right-scroll"]'
+- assert_computed_style: {selector: '[data-testid="git-diff-right-scroll"] .cm-cursor-primary', property: border-left-width, equals: 2px}
+- assert_computed_style: {selector: '[data-testid="git-diff-right-scroll"] .cm-cursorLayer', property: animation-duration, equals: 1s}
+- assert_count: {selector: '[data-testid="git-diff-left-scroll"] .cm-cursorLayer', equal: 0}
 - parity008_trace:
     writes: 0
     pending: 0
     last_pair_repo: ${fixture.parity008_root}/repo-b
 - click: '[data-testid="nav-mode-workspaces"]'
-- click: '[data-testid="workspace-tab"][data-tab-kind="code"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="file"][data-tab-title="same.txt"]'
 - wait_for: '[data-testid="code-workspace-editor"] .cm-content'
 - assert_items:
     selector: '[data-testid="code-workspace-editor"] .cm-line'
@@ -118,6 +125,16 @@ steps:
 verification:
   review: reviewed
   requirements:
+  - id: worktree-caret
+    ui_standard: [UI-FND-12, UI-KEY-04]
+    requirement: Moving in the editable worktree keeps the insertion caret on the right and leaves HEAD read-only.
+    actions: [41, 42]
+    results: [43, 44, 45, 46]
+    checkpoints:
+    - {step: 43, expectation: The working tree owns focus.}
+    - {step: 44, expectation: The working tree shows a two-pixel caret.}
+    - {step: 45, expectation: The caret uses the shared one-second cadence.}
+    - {step: 46, expectation: The HEAD pane has no drawn caret layer.}
   - id: ED-PARITY-008-V1
     requirement: 两仓库 Changes 分组/分支/路径正确；repo-a→repo-b 切换后标题、HEAD oid、工作区标签、1/3→3/3 与 diff 文本全部来自当前仓库，无 Git 写请求。
     actions:
@@ -156,12 +173,12 @@ verification:
       expectation: '{"assert_pattern": {"selector": "[data-testid=\"git-diff-viewer\"]", "regex": "(?s)^(?!.*repo-a).*repo-b HEAD.*repo-b WORKTREE"}}'
     - step: 38
       expectation: '{"assert_disabled": "[data-testid=\"workspace-diff-next-file\"]"}'
-    - step: 41
+    - step: 47
       expectation: '{"parity008_trace": {"writes": 0, "pending": 0, "last_pair_repo": "${fixture.parity008_root}/repo-b"}}'
     results:
     - 37
     - 38
-    - 41
+    - 47
   - id: ED-PARITY-008-V2
     requirement: 打开 Git diff 并切换仓库后回到编辑器，dirty 文本与选区保持。
     actions:
@@ -170,22 +187,22 @@ verification:
     - 10
     - 11
     - 15
-    - 43
+    - 49
     checkpoints:
     - step: 12
       expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a WORKTREE", "shared line", "edit-kept"]}}'
     - step: 13
       expectation: '{"wait_for": "[data-editor-tab-key][data-active=\"true\"][data-dirty=\"true\"]"}'
-    - step: 45
+    - step: 51
       expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a WORKTREE", "shared line", "edit-kept"]}}'
-    - step: 46
+    - step: 52
       expectation: '{"assert_visible": "[data-editor-tab-key][data-active=\"true\"][data-dirty=\"true\"]"}'
-    - step: 48
+    - step: 54
       expectation: '{"assert_count": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-selectionBackground", "min": 1}}'
     results:
-    - 45
-    - 46
-    - 48
+    - 51
+    - 52
+    - 54
   visual:
   - check: 截图中标题、n/N 导航、两侧标签/结果树与高亮无截断遮挡；与 IDEA 参照的视觉差异单独记录于 comparison record。
     method: manual

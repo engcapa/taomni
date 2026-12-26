@@ -3,6 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildNotepadExtensions, createNotepadCompartments } from "./extensions";
 import { buildRectangularSelection } from "./columnSelection";
+import { setOverwriteModeEffect } from "./overwriteAndVirtualSpace";
 import { setMarkHighlightsEffect } from "./marksAndTokens";
 // @ts-expect-error Node builtin is confined to unit tests, not the DOM application.
 import { readFileSync } from "node:fs";
@@ -170,6 +171,33 @@ describe("notepad selection theme (matches the Markdown source editor)", () => {
     const unfocused = parseCssColor(resolveColorVar(marker, getComputedStyle(marker).backgroundColor));
     expect(contrastRatio(text, compositeOver(focused, canvas))).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(text, compositeOver(unfocused, canvas))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(["light", "dark"] as const)("keeps the %s caret distinct from the canvas and active line", (theme) => {
+    setAppTheme(theme);
+    const editor = mountView();
+    const layer = editor.dom.querySelector<HTMLElement>(".cm-cursorLayer")!;
+    expect(layer.style.animationDuration).toBe("1000ms");
+    const canvas = parseCssColor(cssVariable(editor.dom, "--taomni-bg")).slice(0, 3) as Rgb;
+    const caret = parseCssColor(cssVariable(editor.dom, "--taomni-editor-caret")).slice(0, 3) as Rgb;
+    const line = editor.contentDOM.querySelector(".cm-activeLine")!;
+    const activeLine = compositeOver(parseCssColor(getComputedStyle(line).backgroundColor), canvas);
+    expect(contrastRatio(caret, canvas)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(caret, activeLine)).toBeGreaterThanOrEqual(3);
+
+    // As for selectionMarker, jsdom needs a stand-in for each measured rectangle.
+    const markers = ["primary", "secondary"].map((kind) => {
+      const marker = document.createElement("div");
+      marker.className = `cm-cursor cm-cursor-${kind}`;
+      layer.append(marker);
+      return marker;
+    });
+    for (const [overwrite, width] of [[false, "2px"], [true, "7px"], [false, "2px"]] as const) {
+      editor.dispatch({ effects: setOverwriteModeEffect.of(overwrite) });
+      for (const marker of markers) {
+        expect(getComputedStyle(marker).borderLeftWidth).toBe(width);
+      }
+    }
   });
 
   it("covers every rectangular multi-range with the focused token and suppresses the active-line occluder", () => {

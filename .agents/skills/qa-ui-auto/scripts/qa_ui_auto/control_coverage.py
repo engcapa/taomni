@@ -67,7 +67,7 @@ from qa_ui_auto.testcase import discover, step_verb_and_args  # noqa: E402
 
 INTERACTIVE_VERBS = {
     "mobile_service_probe", "mobile_browser_probe",
-    "middle_click",
+    "middle_click", "mouse_wheel",
     "click", "dblclick", "right_click", "hover", "drag_to", "drag_path", "native_click",
     "native_pointer_drag", "native_window_drag", "os_file_drag",
     "native_folder_dialog", "native_file_dialog", "native_copy", "native_paste", "terminal_file_link",

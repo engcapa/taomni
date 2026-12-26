@@ -1,4 +1,4 @@
-import { Bot, PictureInPicture, PictureInPicture2, RefreshCw } from "lucide-react";
+import { Bot, Fullscreen, PictureInPicture, PictureInPicture2, RefreshCw } from "lucide-react";
 import {
   FT_BUTTON_ACTIVE_OVERRIDE, FT_BUTTON_STYLE, FT_ICON_BUTTON_STYLE, FT_SEPARATOR_STYLE,
   ScreenshotMenuButton, TabActions, useT,
@@ -33,7 +33,7 @@ export interface RdpPanelViewProps {
   network: RdpNetworkInfo | null;
   barReveal: number;
   minimizeWindow: () => void;
-  toggleOsFullscreen: () => void;
+  maximized: boolean;
   viewportRef: import("react").RefObject<HTMLDivElement | null>;
   canvasRef: import("react").RefObject<HTMLCanvasElement | null>;
   canvasClass: "rdp-canvas rdp-canvas-fit" | "rdp-canvas rdp-canvas-one";
@@ -66,7 +66,7 @@ export function RdpPanelView(inputs: RdpPanelViewProps) {
     network,
     barReveal,
     minimizeWindow,
-    toggleOsFullscreen,
+    maximized,
     viewportRef,
     canvasRef,
     canvasClass,
@@ -78,6 +78,8 @@ export function RdpPanelView(inputs: RdpPanelViewProps) {
       ref={containerRef}
       className="rdp-panel"
       data-testid="rdp-panel"
+      data-maximized={maximized}
+      data-fullscreen={currentFullscreen}
       data-frontend-source={import.meta.url}
       tabIndex={0}
       onKeyDown={input.onKey(true)}
@@ -90,7 +92,10 @@ export function RdpPanelView(inputs: RdpPanelViewProps) {
       }}
       style={{
         outline: "none",
-        position: "relative",
+        overflow: "hidden",
+        ...(visible && status === "connected" && (maximized || currentFullscreen)
+          ? { position: "fixed", inset: 0, zIndex: "var(--taomni-z-docked-overlay)" }
+          : { position: "relative" }),
         width: "100%",
         height: "100%",
         background: "var(--taomni-term-bg, #000)",
@@ -170,7 +175,7 @@ export function RdpPanelView(inputs: RdpPanelViewProps) {
         {/* View group — how the desktop is scaled and sized. The remote
             desktop auto-resizes to the viewport on its own (ResizeObserver
             below), so there is no manual resize button: scale toggle picks
-            fit-vs-1:1, the view button toggles OS fullscreen. */}
+            fit-vs-1:1, the view button maximizes in this window. */}
         <button
           type="button"
           data-testid="rdp-scale-toggle"
@@ -192,6 +197,12 @@ export function RdpPanelView(inputs: RdpPanelViewProps) {
         </button>
         {detachedWindowControls && (
           <>
+            <button type="button" data-testid="detached-os-fullscreen"
+              onClick={detachedWindowControls.onToggleOsFullscreen}
+              title={t("rdp.osFullscreen") + " (F11)"} aria-label={t("rdp.osFullscreen")}
+              style={FT_ICON_BUTTON_STYLE}>
+              <Fullscreen size={14} />
+            </button>
             <ScreenshotMenuButton />
             <span style={FT_SEPARATOR_STYLE} aria-hidden="true" />
             <button
@@ -209,17 +220,22 @@ export function RdpPanelView(inputs: RdpPanelViewProps) {
         )}
       </TabActions>
 
-      {currentFullscreen && visible && status === "connected" && (
+      {visible && status === "connected" && (
         <RdpConnectionBar
           title={conn?.serverName || host}
           network={network}
           revealSignal={barReveal}
           onCtrlAltDel={input.sendCtrlAltDel}
-          onMinimize={minimizeWindow}
-          onRestore={toggleOsFullscreen}
+          onMinimize={detachedWindowControls ? minimizeWindow : undefined}
+          maximized={maximized}
+          fullscreen={currentFullscreen}
+          onFullscreen={detachedWindowControls?.onToggleOsFullscreen}
+          onRestore={cycleView}
+          onScale={() => setScaleMode((mode) => mode === "fit" ? "one" : "fit")}
+          scaleLabel={scaleMode === "fit" ? t("rdp.scaleOne") : t("rdp.scaleFit")}
           onDisconnect={() => {
             connection.disconnectSession();
-            toggleOsFullscreen();
+            if (currentFullscreen) detachedWindowControls?.onToggleOsFullscreen();
           }}
         />
       )}

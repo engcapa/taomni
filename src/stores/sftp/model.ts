@@ -7,6 +7,7 @@ export interface PaneState {
   path: string;
   entries: FileEntry[];
   selection: string[];
+  revealHiddenSelection?: boolean;
   loading: boolean;
   error: string | null;
   skippedEntryCount: number;
@@ -95,7 +96,7 @@ export interface SftpStoreState {
    * and reinstalls its full history so back/forward keep working.
    */
   restorePane: (sessionId: string, side: PaneSide, navigation: PaneNavigation) => Promise<void>;
-  setSelection: (sessionId: string, side: PaneSide, selection: string[]) => void;
+  setSelection: (sessionId: string, side: PaneSide, selection: string[], revealHiddenSelection?: boolean) => void;
   toggleHidden: (sessionId: string, side: PaneSide) => void;
   setError: (sessionId: string, error: string | null) => void;
 }

@@ -199,7 +199,10 @@ try {
     log("Go to Folder submitted");
     waitFor(() => !field.exists(), "Go to Folder did not finish navigation");
     log("Go to Folder sheet closed");
-    const current = waitFor(findPanel, "Native chooser unavailable after directory navigation");
+    // Open panels can temporarily stop enumerating buttons while the
+    // directory refreshes. Keep the original PID-scoped specifiers.
+    const current = kind === "save"
+      ? waitFor(findPanel, "Native chooser unavailable after directory navigation") : panel;
     assertOwner();
     if (kind === "save") {
       const name = filenameField(current.owner);
@@ -211,13 +214,16 @@ try {
     waitFor(() => target.enabled(), "Native chooser action button unavailable");
     // Re-resolve the unique owned panel once immediately before input. Its
     // actual filename must still match; never accept another modal or replay.
-    const confirm = waitFor(findPanel, "Native chooser changed before action");
+    const confirm = kind === "save"
+      ? waitFor(findPanel, "Native chooser changed before action") : panel;
+    if (candidatePanels().length !== 1) throw new Error("Native chooser changed before action");
     assertOwner();
     if (kind === "save" && filenameField(confirm.owner).value() !== filename) {
       throw new Error("NSSavePanel filename changed before action");
     }
     const button = cancelAfterPath ? confirm.cancel : confirm.action;
-    if (!button.enabled()) throw new Error("Native chooser action became unavailable");
+    const labels = cancelAfterPath ? ["Cancel"] : actionNames;
+    if (!labels.includes(button.name()) || !button.enabled()) throw new Error("Native chooser action became unavailable");
     button.click();
   }
   // Closing the actual native modal is a stronger (and much cheaper) check

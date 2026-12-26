@@ -22,9 +22,17 @@ async fn document_size(
 /// Public manual mode, real user-equivalent OS wheel input, pauses, Finish
 /// and Cancel. The complete PNG is compared with the retained source page.
 #[tauri::command]
-pub async fn screenshot_qa_scroll_manual(app: AppHandle) -> Result<String, String> {
+pub async fn screenshot_qa_scroll_manual(
+    app: AppHandle,
+    horizontal: Option<bool>,
+) -> Result<String, String> {
     ensure_qa(&app)?;
     let _cleanup = ScenarioCleanup(app.clone());
+    if horizontal == Some(true) {
+        return scroll_horizontal::run(&app)
+            .await
+            .map_err(|e| format!("{e:#}"));
+    }
     let mut trace = ScenarioTrace::new("scroll-manual-phases.json");
     let (fixture, display, region) = open_fixture(&app, "scroll")
         .await

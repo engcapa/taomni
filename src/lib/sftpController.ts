@@ -23,6 +23,7 @@ import {
   sftpWriteFileText,
   type FileEntry,
   type FsSide,
+  type TransferCompletePayload,
 } from "./sftp";
 import { newTransferId, useTransferStore } from "../stores/transferStore";
 import { useSftpStore, type PaneSide } from "../stores/sftpStore";
@@ -42,17 +43,29 @@ export function useSftpController(sessionId: string) {
   const patchTransfer = useTransferStore((s) => s.patch);
   const setTransferState = useTransferStore((s) => s.setState);
 
-  const startTransferTracking = useCallback(
-    async (transferId: string, refreshSide: PaneSide) => {
-      // We must await listener registration BEFORE returning, otherwise a
-      // backend (or stub) that emits the completion event synchronously can
-      // race past the listeners and leave the queue row stuck as "queued".
-      let unlistenProgress: (() => void) | null = null;
-      let unlistenComplete: (() => void) | null = null;
-      let unlistenPaused: (() => void) | null = null;
+  const runTransfer = useCallback(
+    async (transferId: string, refreshSide: PaneSide, start: () => Promise<void>) => {
+      const listeners: Array<() => void> = [];
+      let finished = false;
+      const complete = (payload: TransferCompletePayload) => {
+        if (finished) return;
+        finished = true;
+        for (const unlisten of listeners) unlisten();
+        if (payload.success) {
+          setTransferState(transferId, "done");
+          setStatus(`Transfer complete: ${transferId}`);
+          void refreshPane(sessionId, refreshSide);
+        } else {
+          const error = payload.error ?? "transfer failed";
+          const cancelled = /^(?:transfer )?cancel(?:led|ed)\b/i.test(error);
+          setTransferState(transferId, cancelled ? "cancelled" : "error", error);
+        }
+      };
 
-      const [progressUnlisten, pausedUnlisten, completeUnlisten] = await Promise.all([
-        listenSftpProgress(transferId, (payload) => {
+      try {
+        // Listen before dispatch, including for synchronous browser completions.
+        listeners.push(await listenSftpProgress(transferId, (payload) => {
+          if (finished) return;
           patchTransfer(transferId, {
             bytes: payload.bytes,
             size: payload.total,
@@ -63,38 +76,17 @@ export function useSftpController(sessionId: string) {
             ...(payload.resumeBytes !== undefined ? { resumeBytes: payload.resumeBytes } : {}),
             ...(payload.restarted !== undefined ? { restarted: payload.restarted } : {}),
           });
-        }),
-        listenSftpPaused(transferId, (payload) => {
-          // Backend pinged us that the worker is now suspended; mirror that
-          // into the UI so the badge flips from "running" to "paused".
-          patchTransfer(transferId, {
-            bytes: payload.bytes,
-            rate: 0,
-            eta: 0,
-            state: "paused",
-          });
-        }),
-        listenSftpComplete(transferId, (payload) => {
-          if (payload.success) {
-            setTransferState(transferId, "done");
-            setStatus(`Transfer complete: ${transferId}`);
-            void refreshPane(sessionId, refreshSide);
-          } else {
-            const isCancel = (payload.error || "").toLowerCase().includes("cancel");
-            setTransferState(
-              transferId,
-              isCancel ? "cancelled" : "error",
-              payload.error ?? "transfer failed",
-            );
-          }
-          unlistenProgress?.();
-          unlistenComplete?.();
-          unlistenPaused?.();
-        }),
-      ]);
-      unlistenProgress = progressUnlisten;
-      unlistenPaused = pausedUnlisten;
-      unlistenComplete = completeUnlisten;
+        }));
+        listeners.push(await listenSftpPaused(transferId, (payload) => {
+          if (!finished) patchTransfer(transferId, { bytes: payload.bytes, rate: 0, eta: 0, state: "paused" });
+        }));
+        listeners.push(await listenSftpComplete(transferId, complete));
+        await start();
+      } catch (err) {
+        // Session lookup can reject before a native worker emits completion.
+        complete({ success: false, error: err instanceof Error ? err.message : String(err) });
+        throw err;
+      }
     },
     [patchTransfer, refreshPane, sessionId, setStatus, setTransferState],
   );
@@ -128,18 +120,19 @@ export function useSftpController(sessionId: string) {
       });
       // Await listener registration so any synchronous completion event from
       // the stub layer cannot race past the listeners.
-      await startTransferTracking(transferId, "remote");
       try {
-        if (isDir) {
-          await sftpUploadDir(sessionId, transferId, entry.path, remotePath);
-        } else {
-          await sftpUpload(sessionId, transferId, entry.path, remotePath, !!opts.openAfter);
-        }
+        await runTransfer(transferId, "remote", async () => {
+          if (isDir) {
+            await sftpUploadDir(sessionId, transferId, entry.path, remotePath);
+          } else {
+            await sftpUpload(sessionId, transferId, entry.path, remotePath, !!opts.openAfter);
+          }
+        });
       } catch (err) {
         setStatus(`Upload failed: ${err instanceof Error ? err.message : err}`);
       }
     },
-    [addTransfer, sessionId, setStatus, startTransferTracking],
+    [addTransfer, sessionId, setStatus, runTransfer],
   );
 
   const uploadBlob = useCallback(
@@ -163,25 +156,26 @@ export function useSftpController(sessionId: string) {
         state: "queued",
         startedAt: Date.now(),
       });
-      await startTransferTracking(transferId, "remote");
       try {
-        const arrayBuffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(arrayBuffer);
-        let binary = "";
-        const CHUNK = 0x8000;
-        for (let i = 0; i < bytes.length; i += CHUNK) {
-          binary += String.fromCharCode.apply(
-            null,
-            Array.from(bytes.subarray(i, Math.min(i + CHUNK, bytes.length))),
-          );
-        }
-        const b64 = btoa(binary);
-        await sftpUploadBytes(sessionId, transferId, file.name, remotePath, b64);
+        await runTransfer(transferId, "remote", async () => {
+          const arrayBuffer = await file.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          let binary = "";
+          const CHUNK = 0x8000;
+          for (let i = 0; i < bytes.length; i += CHUNK) {
+            binary += String.fromCharCode.apply(
+              null,
+              Array.from(bytes.subarray(i, Math.min(i + CHUNK, bytes.length))),
+            );
+          }
+          const b64 = btoa(binary);
+          await sftpUploadBytes(sessionId, transferId, file.name, remotePath, b64);
+        });
       } catch (err) {
         setStatus(`Upload failed: ${err instanceof Error ? err.message : err}`);
       }
     },
-    [addTransfer, sessionId, setStatus, startTransferTracking],
+    [addTransfer, sessionId, setStatus, runTransfer],
   );
 
   const download = useCallback(
@@ -208,10 +202,9 @@ export function useSftpController(sessionId: string) {
                 localPath, remotePath: entry.path, size: entry.size, bytes: 0,
                 rate: 0, eta: 0, state: "queued", startedAt: Date.now(), openAfter: true,
               });
-              await startTransferTracking(transferId, "local");
               // Backend open_after launches the OS app; all opening now belongs
               // to the shared service after the download has finished.
-              await sftpDownload(sessionId, transferId, entry.path, localPath, false);
+              await runTransfer(transferId, "local", () => sftpDownload(sessionId, transferId, entry.path, localPath, false));
             },
           }, { context: "sftp-remote" });
         } catch (err) {
@@ -260,18 +253,19 @@ export function useSftpController(sessionId: string) {
         startedAt: Date.now(),
         openAfter: isDir ? false : opts.openAfter,
       });
-      await startTransferTracking(transferId, "local");
       try {
-        if (isDir) {
-          await sftpDownloadDir(sessionId, transferId, entry.path, localPath);
-        } else {
-          await sftpDownload(sessionId, transferId, entry.path, localPath, false);
-        }
+        await runTransfer(transferId, "local", async () => {
+          if (isDir) {
+            await sftpDownloadDir(sessionId, transferId, entry.path, localPath);
+          } else {
+            await sftpDownload(sessionId, transferId, entry.path, localPath, false);
+          }
+        });
       } catch (err) {
         setStatus(`Download failed: ${err instanceof Error ? err.message : err}`);
       }
     },
-    [addTransfer, sessionId, setStatus, startTransferTracking],
+    [addTransfer, sessionId, setStatus, runTransfer],
   );
 
   const mkdir = useCallback(
@@ -330,7 +324,9 @@ export function useSftpController(sessionId: string) {
       await sftpPauseTransfer(transferId);
       // Reflect the pause optimistically so the UI updates even if the backend
       // chunk loop hasn't observed the flag yet.
-      patchTransfer(transferId, { state: "paused", rate: 0, eta: 0 });
+      if (useTransferStore.getState().byId(transferId)?.state === "running") {
+        patchTransfer(transferId, { state: "paused", rate: 0, eta: 0 });
+      }
     } catch (err) {
       setStatus(`Pause failed: ${err instanceof Error ? err.message : err}`);
     }
@@ -339,7 +335,9 @@ export function useSftpController(sessionId: string) {
   const resumeTransfer = useCallback(async (transferId: string) => {
     try {
       await sftpResumeTransfer(transferId);
-      patchTransfer(transferId, { state: "running" });
+      if (useTransferStore.getState().byId(transferId)?.state === "paused") {
+        patchTransfer(transferId, { state: "running" });
+      }
     } catch (err) {
       setStatus(`Resume failed: ${err instanceof Error ? err.message : err}`);
     }
@@ -370,35 +368,36 @@ export function useSftpController(sessionId: string) {
       resumeBytes: undefined,
       restarted: undefined,
     });
-    await startTransferTracking(transferId, direction === "upload" ? "remote" : "local");
     try {
-      if (direction === "upload") {
-        if (isDir) {
-          await sftpUploadDir(sessionId, transferId, localPath, remotePath);
-        } else {
-          await sftpUpload(sessionId, transferId, localPath, remotePath, !!openAfter);
-        }
-      } else {
-        if (isDir) {
-          await sftpDownloadDir(sessionId, transferId, remotePath, localPath);
-        } else {
-          if (openAfter) {
-            await openTemporaryFile({
-              key: JSON.stringify(["sftp", sessionId, remotePath]),
-              fileName: remotePath.split("/").pop() || "download",
-              source: "remote-temp", retryPath: localPath, retainPartialOnFailure: true,
-              readOnlyReason: getLocale().startsWith("zh") ? "远程文件 · 只读副本" : "Remote file · read-only copy",
-              download: () => sftpDownload(sessionId, transferId, remotePath, localPath, false),
-            }, { context: "sftp-remote" });
+      await runTransfer(transferId, direction === "upload" ? "remote" : "local", async () => {
+        if (direction === "upload") {
+          if (isDir) {
+            await sftpUploadDir(sessionId, transferId, localPath, remotePath);
           } else {
-            await sftpDownload(sessionId, transferId, remotePath, localPath, false);
+            await sftpUpload(sessionId, transferId, localPath, remotePath, !!openAfter);
+          }
+        } else {
+          if (isDir) {
+            await sftpDownloadDir(sessionId, transferId, remotePath, localPath);
+          } else {
+            if (openAfter) {
+              await openTemporaryFile({
+                key: JSON.stringify(["sftp", sessionId, remotePath]),
+                fileName: remotePath.split("/").pop() || "download",
+                source: "remote-temp", retryPath: localPath, retainPartialOnFailure: true,
+                readOnlyReason: getLocale().startsWith("zh") ? "远程文件 · 只读副本" : "Remote file · read-only copy",
+                download: () => sftpDownload(sessionId, transferId, remotePath, localPath, false),
+              }, { context: "sftp-remote" });
+            } else {
+              await sftpDownload(sessionId, transferId, remotePath, localPath, false);
+            }
           }
         }
-      }
+      });
     } catch (err) {
       setStatus(`Retry failed: ${err instanceof Error ? err.message : err}`);
     }
-  }, [patchTransfer, sessionId, setStatus, startTransferTracking]);
+  }, [patchTransfer, sessionId, setStatus, runTransfer]);
 
   const chmod = useCallback(
     async (path: string, mode: number, side: FsSide) => {

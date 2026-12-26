@@ -123,6 +123,9 @@ def setup(ctx: Any) -> None:
             {"root": BROWSER_ROOT, "files": WORKTREE},
         )
         values["parity008_root"] = BROWSER_ROOT
+        for name in ("repo-a", "repo-b"):
+            key = name.replace("-", "_")
+            values[f"parity008_{key}_option"] = f"{BROWSER_ROOT}/{name}"
         manifest: dict[str, Any] = {"workspace": BROWSER_ROOT, "provider": "browser parity008 controlled", "files": WORKTREE}
     elif mode == "native":
         workspace, manifest = create_native_fixture(Path(tempfile.gettempdir()) / "taomni-qa-parity008")
@@ -132,6 +135,7 @@ def setup(ctx: Any) -> None:
             key = name.replace("-", "_")
             repo = manifest["repos"][name]
             values[f"parity008_{key}"] = (workspace / name).as_posix()
+            values[f"parity008_{key}_option"] = str(workspace / name)
             values[f"parity008_{key}_head"] = repo["head"]
             values[f"parity008_{key}_head7"] = repo["head"][:7]
             values[f"parity008_{key}_index_sha256"] = repo["indexSha256"]

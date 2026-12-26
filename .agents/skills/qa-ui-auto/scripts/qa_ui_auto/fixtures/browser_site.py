@@ -201,7 +201,10 @@ def _setup(ctx):
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     meta = pages.PAYLOAD_META
+    proxy_kind = getattr(servers, "route_proxy_kind", "http")
     ctx.values.update(
+        browser_site_proxy_kind=proxy_kind,
+        browser_site_proxy_kind_position="last" if proxy_kind == "socks5" else "first",
         browser_site_origin=servers.origin,
         browser_site_log=str(servers.log),
         browser_site_manifest=str(manifest_path),

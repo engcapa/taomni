@@ -1,7 +1,7 @@
 import { GitSidebar } from "../git/GitSidebar";
 import { ExplorerTerminalDock } from "./ExplorerTerminalDock";
 import { AlertCircle } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { sftpLocalHome, formatBytes } from "../../lib/sftp";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { getAppPlatform } from "../../lib/runtime";
@@ -12,6 +12,8 @@ import { ExplorerCommandBar } from "./ExplorerCommandBar";
 import { ExplorerNavTree } from "./ExplorerNavTree";
 import { ExplorerFileList } from "./ExplorerFileList";
 import { ExplorerStatusBar } from "./ExplorerStatusBar";
+import { ExplorerSftpDialog } from "./ExplorerSftpDialog";
+import { ExplorerSftpContext } from "./explorerSftp";
 import { ExplorerDialogs } from "./ExplorerDialogs";
 import { ExplorerContext } from "./ExplorerContext";
 import { ExplorerPreviewPane } from "./preview/ExplorerPreviewPane";
@@ -47,6 +49,8 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
   const label = useExplorerLabels();
   const t = useT();
   const preferences = useExplorerPreferences();
+  const send = useContext(ExplorerSftpContext);
+  const [uploadPaths, setUploadPaths] = useState<string[] | null>(null);
   const operations = useExplorerOperations(tabId, workspaceId);
   const pane = useExplorerDirectory(tabId, initialPath, operations.notify);
   const search = useExplorerSearch(pane?.path ?? initialPath, preferences.showHidden, pane?.entries);
@@ -74,7 +78,18 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
     if (!pane) return;
     if (pane.showHidden !== preferences.showHidden) useSftpStore.getState().toggleHidden(tabId, "local");
   }, [tabId, pane?.showHidden, preferences.showHidden]);
-  const visible = useMemo(() => search.active ? search.results : pane?.entries.filter((entry) => (preferences.showHidden || !entry.isHidden) && entry.name.toLowerCase().includes(search.query.trim().toLowerCase())) ?? [], [pane?.entries, preferences.showHidden, search.active, search.results, search.query]);
+  // An explicitly revealed hidden file stays visible only while selected.
+  // Leave the user's global visibility preference and unrelated files alone.
+  const revealHidden = !preferences.showHidden && pane?.revealHiddenSelection;
+  const revealed = revealHidden ? pane.selection : undefined;
+  const visible = useMemo(() => {
+    if (search.active) return search.results;
+    const needle = search.query.trim().toLowerCase();
+    const hidden = new Set(revealed);
+    return pane?.entries.filter((entry) =>
+      (preferences.showHidden || !entry.isHidden || hidden.has(entry.path))
+      && entry.name.toLowerCase().includes(needle)) ?? [];
+  }, [pane?.entries, preferences.showHidden, search.active, search.results, search.query, revealed]);
   const selected = useMemo(() => {
     const paths = new Set(pane?.selection ?? []);
     return visible.filter((entry) => paths.has(entry.path));
@@ -104,7 +119,7 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
     }
   }, [onOpenTerminal, pane?.path, initialPath, operations.notify]);
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || operations.deletePrompt || operations.properties || operations.newFile) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || uploadPaths || operations.deletePrompt || operations.properties || operations.newFile) return;
     const target = event.target as HTMLElement;
     const editable = !!target.closest("input,textarea,select,[contenteditable=true]");
     const mac = getAppPlatform() === "macos";
@@ -168,10 +183,10 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
           <LocalFileBrowserPanel tabId={tabId} initialPath={initialPath} explorer={{
             renderView: ExplorerFileList,
             sortState: { key: preferences.sortKey, dir: preferences.sortDir, onChange: (sortKey, sortDir) => setExplorerPreferences({ sortKey, sortDir }) },
-            entriesOverride: search.active ? search.results : undefined,
+            entriesOverride: search.active || revealHidden ? visible : undefined,
             filterText: search.active ? "" : search.query, onFilterTextChange: search.setQuery,
             onItemDoubleClick: (entry) => void operations.open(entry),
-            onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId),
+            onItemContext: (entry, _anchor, selection) => explorerItemMenu(selection.length ? selection : [entry], pane?.path ?? initialPath, operations, label, openExplorerAt, terminal, workspaceId, send ? setUploadPaths : undefined, send ?? undefined),
             onEmptyContext: () => explorerEmptyMenu(pane?.path ?? initialPath, operations, label, () => void useSftpStore.getState().refreshPane(tabId, "local")),
           }} />
           {previewVisible && !narrow && preferences.previewPosition === "right" && <div className="ex-split" role="separator" aria-orientation="vertical" aria-label={label("调整预览宽度", "Resize preview")} onPointerDown={(event) => resize(event, "preview")} />}
@@ -191,6 +206,8 @@ function DirectoryShell({ tabId, initialPath, workspaceId, active = true, onOpen
         returnFocus={() => root.current?.querySelector<HTMLElement>('[data-testid="explorer-file-list"]')?.focus()}
         errorAction={(message) => <CopyErrorDetails message={message} />} testId="explorer-toast" />
       <ExplorerDialogs operations={operations} />
+      {uploadPaths && send && <ExplorerSftpDialog paths={uploadPaths} send={send} onClose={() => setUploadPaths(null)}
+        opener={root.current?.querySelector<HTMLElement>('[data-testid="explorer-file-list"]')} />}
     </div>
   </ExplorerContext.Provider>;
 }

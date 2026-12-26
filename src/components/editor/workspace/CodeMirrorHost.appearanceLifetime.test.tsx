@@ -60,6 +60,9 @@ it("shares styles across editor panes and still applies changed appearance to a 
     expect(view.contentDOM).toHaveAttribute("data-editor-color-scheme", "high-contrast");
     expect(view.contentDOM).toHaveAttribute("data-editor-ligatures", "true");
     expect(view.dom.className).not.toBe(initialClasses);
+    expect(getComputedStyle(view.dom).getPropertyValue("--taomni-code-caret")).toBe("#ffff00");
+    const other = second.container.querySelector(".cm-editor")!;
+    expect(getComputedStyle(other).getPropertyValue("--taomni-code-caret")).not.toBe("#ffff00");
     expect(second.container.querySelector(".cm-content")).toHaveAttribute("data-editor-color-scheme", "app");
     expect(styles.writes.length).toBeGreaterThan(0);
   } finally {

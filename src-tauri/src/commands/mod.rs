@@ -115,6 +115,8 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         "git_probe_path"
         | "git_init_repo"
         | "git_snapshot"
+        | "git_list_worktrees"
+        | "git_update_worktree"
         | "git_diff"
         | "git_blob_pair"
         | "git_blame_lines"

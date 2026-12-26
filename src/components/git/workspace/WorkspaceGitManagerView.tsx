@@ -224,6 +224,9 @@ export function WorkspaceGitManagerView(inputs: WorkspaceGitManagerViewProps) {
                 snapshots={repositories.snapshots}
               />
             ) : undefined}
+            worktreeRepositories={repositories.scopedRoots.map(({ repoRoot }) => ({
+              repoRoot, snapshot: repositories.snapshots[repoRoot]?.snapshot ?? undefined,
+            }))}
             workspaceTagsView={repositories.repoScopeIsMulti ? (
               <WorkspaceTagsView
                 roots={repositories.scopedRoots}

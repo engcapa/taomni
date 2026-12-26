@@ -312,7 +312,7 @@ export function TunnelManager({ onStatusMessage, onClose }: Props) {
   return (
     <div
       data-testid="tunnel-manager"
-      className="w-full h-full flex flex-col"
+      className="w-full min-w-0 h-full flex flex-col"
       style={{ background: "var(--taomni-bg)", color: "var(--taomni-text)" }}
     >
       {/* Header */}
@@ -344,9 +344,9 @@ export function TunnelManager({ onStatusMessage, onClose }: Props) {
       )}
 
       {/* Table */}
-      <div className="flex-1 min-h-0 overflow-auto px-3 py-3">
+      <div className="tunnel-list-viewport flex-1 min-h-0 overflow-auto px-3 py-3">
         <div
-          className="rounded border overflow-hidden"
+          className="min-w-max rounded border overflow-hidden"
           style={{ borderColor: "var(--taomni-divider)", background: "var(--taomni-panel-bg)" }}
         >
           <table data-testid="tunnel-list" className="w-full text-ui-body border-collapse">

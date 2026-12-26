@@ -1,0 +1,64 @@
+id: TC-EXPLORER-026
+title: OS file open reuses an already-running Taomni instance for the same profile
+description: Native-only verification that launching the verified QA executable with local file paths while the same isolated profile is already running forwards the files over profile-scoped IPC, exits the secondary process cleanly, and opens the files as tabs inside the existing window across repeated handoffs.
+covers: [F-EXPLORER-1, F-FILEOPEN-1]
+modes: [native]
+native_platforms: [Linux, Windows]
+fixtures: [reset_db, explorer_files]
+tags: [explorer, file-open, native-boundary, regression, crash-regression]
+ui_standard: [UI-LST-01, UI-LST-06]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="side-tab-explorer"]'
+- host_open_files_in_running_app:
+    paths:
+    - ${fixture.explorer_source}/alpha.txt
+    - ${fixture.explorer_previews}/notes.txt
+    timeout_sec: 20
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-tab-title="notes.txt"][aria-selected="true"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="viewer-editor"] .cm-content', contains: Explorer preview text}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]', equal: 2}
+- host_open_files_in_running_app:
+    paths:
+    - ${fixture.explorer_source}/beta.txt
+    timeout_sec: 20
+- wait_for: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-tab-title="beta.txt"][aria-selected="true"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="viewer-editor"] .cm-content', contains: Beta moves once without losing bytes.}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 3}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]', equal: 2}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="source"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]${fixture.explorer_source_match} [data-name="beta.txt"][aria-selected="true"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: first-handoff
+    ui_standard: [UI-LST-06]
+    requirement: Launching a second process with files for an already-running profile forwards them to the primary instance and opens both files in Explorer.
+    actions: [1, 2, 3]
+    checkpoints:
+    - {step: 4, expectation: The running window switches to Explorer without spawning a second window.}
+    - {step: 5, expectation: The last forwarded file becomes the active document tab.}
+    - {step: 6, expectation: The active editor displays the forwarded file bytes.}
+    - {step: 7, expectation: Both distinct forwarded files open as viewer tabs.}
+    - {step: 8, expectation: Both parent directories open one browser tab each.}
+    results: [4, 5, 6, 7, 8]
+  - id: repeated-handoff
+    ui_standard: [UI-LST-01, UI-LST-06]
+    requirement: A subsequent OS file open reuses the same primary instance and existing directory tab without duplicating tabs or raising errors.
+    actions: [9, 14]
+    checkpoints:
+    - {step: 10, expectation: The newly forwarded file activates in the same window.}
+    - {step: 11, expectation: The editor displays the new file content.}
+    - {step: 12, expectation: Viewer tab count increases from 2 to 3.}
+    - {step: 13, expectation: The existing source directory tab is reused instead of duplicated.}
+    - {step: 15, expectation: Switching to the source tab shows the newly opened file selected.}
+    - {step: 16, expectation: No renderer errors occurred.}
+    results: [10, 11, 12, 13, 15, 16]
+  visual:
+  - {check: Active viewer tabs and selected source row, method: automated, reason: "Exact tab counts, active titles, editor text, and selected row attributes are asserted after each handoff."}
+  native:
+  - {check: Profile-scoped IPC handoff between real OS processes, method: automated, reason: Spawns the verified QA executable twice against the running isolated profile and verifies exit code 0 and in-window delivery.}

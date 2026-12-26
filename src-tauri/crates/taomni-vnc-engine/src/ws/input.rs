@@ -1,7 +1,12 @@
 use super::*;
 
 pub(super) fn serialize_cursor(cursor: DecodedCursor) -> Result<String, String> {
-    if cursor.width == 0 || cursor.height == 0 {
+    // A nonempty shape with a fully transparent mask would hide the
+    // pointer indefinitely if advertised as a usable CSS cursor.
+    if cursor.width == 0
+        || cursor.height == 0
+        || cursor.rgba.chunks_exact(4).all(|pixel| pixel[3] == 0)
+    {
         return serde_json::to_string(&WsOutgoingText::Cursor {
             visible: false,
             hotspot_x: 0,

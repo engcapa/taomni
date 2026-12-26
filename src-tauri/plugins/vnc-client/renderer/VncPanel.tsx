@@ -21,7 +21,6 @@ import { CLIPBOARD_KEYSTROKE_BATCH, CLIPBOARD_KEYSTROKE_LIMIT, CLIPBOARD_SYNC_MI
 import { networkSettingsUsesTunnel } from "./panel/connectionPolicy";
 import type { DelayedPointerDown } from "./panel/types";
 import { useVncConnection } from "./panel/useVncConnection";
-import { useVncFullScreen } from "./panel/useVncFullScreen";
 import { useVncKeyboard } from "./panel/useVncKeyboard";
 import { useVncPointer } from "./panel/useVncPointer";
 import { useVncSpecialKeys } from "./panel/useVncSpecialKeys";
@@ -175,10 +174,12 @@ export default function VncPanel({
   const sendCtrlAltDel = useCallback(() => {
     sendKeyCombo([VNC_KEYSYM.controlL, VNC_KEYSYM.altL, VNC_KEYSYM.delete]);
   }, [sendKeyCombo]);
-  const { fullScreen, canFullScreen, toggleFullScreen, screenFullScreen } = useVncFullScreen({
-    detachedWindowControls,
-    visible,
-  });
+  const [maximized, setMaximized] = useState(false);
+  const toggleMaximize = useCallback(() => setMaximized((value) => !value), []);
+  const fullScreen = detachedWindowControls?.osFullscreen ?? false;
+  useEffect(() => {
+    if (!visible || conn?.status !== "connected") setMaximized(false);
+  }, [visible, conn?.status]);
 
   const updateViewer = useCallback((patch: Partial<VncViewerOptions>) => {
     const next = { ...viewerRef.current, ...patch };
@@ -232,7 +233,7 @@ export default function VncPanel({
     sessionMenu.showAt(left, top, buildVncSessionMenuItems(
       {
         fullScreen,
-        canFullScreen,
+        maximized,
         viewOnly,
         ctrlLatched,
         altLatched,
@@ -242,7 +243,8 @@ export default function VncPanel({
         clipboardToServer: allowClipboardSend,
       },
       {
-        toggleFullScreen,
+        toggleMaximize,
+        toggleFullScreen: detachedWindowControls?.onToggleOsFullscreen,
         sendF8: () => sendKeyCombo([VNC_KEYSYM.f8]),
         sendCtrlAltDel,
         toggleCtrl: () => setKeyLatched(VNC_KEYSYM.controlL, !latchedKeysymsRef.current.has(VNC_KEYSYM.controlL)),
@@ -259,9 +261,9 @@ export default function VncPanel({
       tr,
     ));
   }, [
-    allowClipboardSend, altLatched, canFullScreen, changePreserveAspect, changeScaling, closeConnection,
+    allowClipboardSend, altLatched, maximized, detachedWindowControls, changePreserveAspect, changeScaling, closeConnection,
     ctrlLatched, fullScreen, preserveAspect, requestFullRefresh, scaling, sendCtrlAltDel, sendKeyCombo,
-    sessionMenu, setKeyLatched, setPictureQuality, toggleFullScreen, viewOnly, viewer.pictureQuality,
+    sessionMenu, setKeyLatched, setPictureQuality, toggleMaximize, viewOnly, viewer.pictureQuality,
   ]);
   const sendClipboardAsKeysRef = useRef<() => void>(() => { });
   const openSessionMenuRef = useRef(openSessionMenu);
@@ -564,26 +566,21 @@ export default function VncPanel({
       data-vnc-full-frame-ms={paintStats?.fullFrame
         ? `${paintStats.fullFrame.receiveMs.toFixed(2)}+${paintStats.fullFrame.paintMs.toFixed(2)}`
         : undefined}
+      data-maximized={maximized}
       data-vnc-fullscreen={fullScreen ? "true" : "false"}
       data-vnc-special-keys={captureSpecialKeys ? "captured" : "off"}
       style={{
         width: "100%",
         height: "100%",
-        overflow: displaySize.scrolls ? "auto" : "hidden",
+        overflow: "hidden",
         display: "flex",
         backgroundColor: "var(--taomni-term-bg, #1a1a2e)",
         position: "relative",
-        // Screen-level full screen covers the whole WebView (tab strip, title
-        // bar and status bar included) while the OS window is full screen.
-        ...(screenFullScreen
-          ? { position: "fixed", inset: 0, width: "100vw", height: "100vh", zIndex: "var(--taomni-z-modal, 1000)" }
+        ...(visible && showCanvas && (maximized || fullScreen)
+          ? { position: "fixed", inset: 0, zIndex: "var(--taomni-z-docked-overlay)" }
           : {}),
       }}
     >
-      {/* Tab-action toolbar. Always rendered so a dropped session can still be
-          restored; the scale control needs the live canvas, so it's gated on
-          the connection state. System capture lives in the main window bar
-          or the detached window's action slot. */}
       <TabActions active={visible}>
         {showCanvas && (
           <>
@@ -608,17 +605,12 @@ export default function VncPanel({
             >
               {scaling === "auto" ? <Maximize size={14} /> : <Minimize size={14} />}
             </button>
-            {!detachedWindowControls && canFullScreen && (
-              <button type="button"
-                data-testid="vnc-fullscreen"
-                onClick={toggleFullScreen}
-                style={FT_ICON_BUTTON_STYLE}
-                title={fullScreen ? t("vnc.exitFullScreen") : t("vnc.fullScreen")}
-                aria-label={fullScreen ? t("vnc.exitFullScreen") : t("vnc.fullScreen")}
-              >
-                {fullScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              </button>
-            )}
+            <button type="button" data-testid="vnc-maximize" onClick={toggleMaximize}
+              style={FT_ICON_BUTTON_STYLE}
+              title={maximized ? t("rdp.restore") : t("rdp.maximize")}
+              aria-label={maximized ? t("rdp.restore") : t("rdp.maximize")}>
+              {maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
             <button type="button"
               data-testid="vnc-session-menu"
               onClick={(event) => {
@@ -710,11 +702,14 @@ export default function VncPanel({
         />
       )}
 
-      {fullScreen && showCanvas && (
+      {visible && showCanvas && (
         <VncFullScreenToolbar
           scaledTo100={scaling !== "auto"}
           viewOnly={viewOnly}
-          onExitFullScreen={toggleFullScreen}
+          maximized={maximized}
+          fullScreen={fullScreen}
+          onToggleMaximize={toggleMaximize}
+          onToggleFullScreen={detachedWindowControls?.onToggleOsFullscreen}
           onToggleScale={() => changeScaling(scaling === "auto" ? 100 : "auto")}
           onSendCtrlAltDel={sendCtrlAltDel}
           onOpenMenu={(x, y) => openSessionMenu(x, y)}
@@ -722,34 +717,36 @@ export default function VncPanel({
         />
       )}
 
-      <canvas
-        ref={canvasRef}
-        data-testid="vnc-canvas"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointer}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={() => stopNativePointer()}
-        onFocus={() => {
-          canvasFocusedRef.current = true;
-          setCanvasFocused(true);
-          if (!viewOnly && conn?.status === "connected") void syncLocalClipboardToServer("canvas-focus");
-        }}
-        onBlur={() => {
-          canvasFocusedRef.current = false;
-          setCanvasFocused(false);
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-        onAuxClick={(e) => e.preventDefault()}
-        style={{
-          display: showCanvas ? "block" : "none",
-          ...canvasStyle,
-          touchAction: "none",
-          userSelect: "none",
-        }}
-        tabIndex={0}
-      />
+      <div style={{ display: "flex", flex: 1, minWidth: 0, overflow: displaySize.scrolls ? "auto" : "hidden" }}>
+        <canvas
+          ref={canvasRef}
+          data-testid="vnc-canvas"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointer}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={() => stopNativePointer()}
+          onFocus={() => {
+            canvasFocusedRef.current = true;
+            setCanvasFocused(true);
+            if (!viewOnly && conn?.status === "connected") void syncLocalClipboardToServer("canvas-focus");
+          }}
+          onBlur={() => {
+            canvasFocusedRef.current = false;
+            setCanvasFocused(false);
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          onAuxClick={(e) => e.preventDefault()}
+          style={{
+            display: showCanvas ? "block" : "none",
+            ...canvasStyle,
+            touchAction: "none",
+            userSelect: "none",
+          }}
+          tabIndex={0}
+        />
+      </div>
       {sessionMenu.render}
       {infoOpen && (
         <VncSessionInfoDialog

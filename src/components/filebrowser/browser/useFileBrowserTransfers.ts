@@ -1,3 +1,4 @@
+import { remotePathForTerminalCwd } from "./preferences";
 import { useCallback, useEffect, useRef } from "react";
 import { useT } from "../../../lib/i18n";
 import { parentPath, sftpStat, type FileEntry } from "../../../lib/sftp";
@@ -55,11 +56,10 @@ export function useFileBrowserTransfers(context: UseFileBrowserTransfersContext)
 
   useEffect(() => {
     const request = props.pendingUploadRequest;
-    if (!request) return;
+    if (!request || request.remoteDir === null) return;
     if (handledUploadRequestRef.current === request.id) return;
     if (!session?.attached) return;
 
-    handledUploadRequestRef.current = request.id;
     let cancelled = false;
     let finished = false;
     const finishRequest = () => {
@@ -69,14 +69,42 @@ export function useFileBrowserTransfers(context: UseFileBrowserTransfersContext)
     };
 
     void (async () => {
-      const currentRemotePath = useSftpStore.getState().sessions[props.sessionId]?.remote.path ?? "/";
-      const remoteDir = request.remoteDir || currentRemotePath;
+      // StrictMode replays a freshly mounted sidebar's effects. Claim the
+      // batch only after the mounting effect survives its first cleanup.
+      await Promise.resolve();
+      if (cancelled) return;
+      handledUploadRequestRef.current = request.id;
+      const attached = useSftpStore.getState().sessions[props.sessionId];
+      if (!attached?.attached) {
+        finishRequest();
+        return;
+      }
+      const currentRemotePath = attached.remote.path;
+      const target = request.remoteDir;
+      const remoteDir = typeof target === "string" ? target
+        : target?.kind === "terminal" ? remotePathForTerminalCwd(target.cwd, attached.homeDir)
+        : attached.homeDir;
+      if (!remoteDir) {
+        setStatus(t("fileBrowser.statusUploadFailed", { error: t("status.terminalCwdUnknown") }));
+        finishRequest();
+        return;
+      }
       try {
         if (currentRemotePath !== remoteDir) {
           await navigate(props.sessionId, "remote", remoteDir);
         }
       } catch (err) {
         setStatus(t("fileBrowser.statusNavigateFailed", { error: String(err) }));
+        finishRequest();
+        return;
+      }
+      if (cancelled) return;
+      // Navigation errors are normally recorded on the pane, not thrown.
+      const remote = useSftpStore.getState().sessions[props.sessionId]?.remote;
+      if (!remote || remote.loading || remote.error || remote.path !== remoteDir) {
+        setStatus(t("fileBrowser.statusNavigateFailed", { error: remote?.error || remoteDir }));
+        finishRequest();
+        return;
       }
 
       let localDir: string | null = null;
@@ -90,6 +118,7 @@ export function useFileBrowserTransfers(context: UseFileBrowserTransfersContext)
               await navigate(props.sessionId, "local", localDir);
             }
           }
+          if (cancelled) return;
           await controller.upload(entry, remoteDir);
         } catch (err) {
           setStatus(t("fileBrowser.statusUploadFailed", { error: err instanceof Error ? err.message : String(err) }));
@@ -103,7 +132,7 @@ export function useFileBrowserTransfers(context: UseFileBrowserTransfersContext)
       cancelled = true;
       // The request is one-shot. Closing the sidebar discards paths that have
       // not started yet so remounting cannot enqueue the same batch again.
-      finishRequest();
+      if (handledUploadRequestRef.current === request.id) finishRequest();
     };
   }, [
     controller.upload,

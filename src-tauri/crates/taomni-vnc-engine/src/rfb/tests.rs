@@ -252,7 +252,7 @@ fn start_ard_fixture(expected: (&'static str, &'static str)) -> (u16, thread::Jo
         stream.write_all(b"RFB 003.889\n").unwrap();
         let mut client_banner = [0u8; 12];
         stream.read_exact(&mut client_banner).unwrap();
-        assert_eq!(&client_banner, b"RFB 003.008\n");
+        assert_eq!(&client_banner, b"RFB 003.889\n");
         stream.write_all(&[2, 30, 2]).unwrap();
         let mut chosen = [0u8; 1];
         stream.read_exact(&mut chosen).unwrap();
@@ -300,7 +300,8 @@ fn connect_ard(port: u16, username: Option<&str>, password: &str) -> Result<Serv
         DecodeLimits::default(),
     )?;
     let init = connection.authenticate(username, Some(password))?;
-    assert_eq!(connection.protocol_version(), "3.8");
+    assert_eq!(connection.protocol_version(), "3.889");
+    assert!(connection.apple_rfb());
     Ok(init)
 }
 
@@ -450,6 +451,7 @@ fn runtime_mode_clears_the_handshake_read_timeout() {
         DecodeLimits::default(),
         VncSecurityPolicy::AllowNone,
         8,
+        false,
         None,
         None,
     )
@@ -494,6 +496,7 @@ fn buffered_runtime_reads_decode_many_small_hextile_tiles() {
         DecodeLimits::default(),
         VncSecurityPolicy::AllowNone,
         8,
+        false,
         None,
         None,
     )
@@ -554,6 +557,7 @@ fn decodes_pointer_position_pseudo_encoding_without_a_pixel_payload() {
         DecodeLimits::default(),
         VncSecurityPolicy::AllowNone,
         8,
+        false,
         None,
         None,
     )
@@ -616,6 +620,7 @@ fn decodes_visible_and_hidden_x_cursor_pseudo_encodings() {
         DecodeLimits::default(),
         VncSecurityPolicy::AllowNone,
         8,
+        false,
         None,
         None,
     )

@@ -140,6 +140,7 @@ def setup(ctx: Any) -> None:
         "explorer_source_match": path_attribute_match(operations + "/source"),
         "explorer_previews_match": path_attribute_match(preview),
         "explorer_previews_folder_match": path_attribute_match(preview + "/folder"),
+        "explorer_folder_suffix": str(Path("source") / "folder") if native else "source/folder",
         "explorer_source_folder_match": path_attribute_match(operations + "/source/folder"),
         "explorer_trash": operations + "/trash", "explorer_previews": preview,
         "explorer_workspace": workspace_input(base, preview),
@@ -155,6 +156,23 @@ def setup(ctx: Any) -> None:
     }
     ctx.case_dir.mkdir(parents=True, exist_ok=True)
     (ctx.case_dir / "explorer-files-fixture.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def setup_upload(ctx: Any) -> None:
+    """Unique names keep uploads separate on a disposable SSH account."""
+    platform_workspace_root.setup(ctx)
+    root = Path(ctx.values["platform_workspace_root"]) / "upload"
+    token = uuid4().hex[:12]
+    for key in ("first", "second"):
+        folder = root / f"qa-{key}-{token}"
+        (folder / "nested").mkdir(parents=True)
+        (folder / "nested" / "marker.txt").write_bytes(f"{key}-{token}".encode())
+        ctx.values[f"upload_{key}"] = folder.name
+    for key in ("alpha", "beta"):
+        file = root / f"qa-upload-{key}-{token}.txt"
+        file.write_bytes(f"{key}-{token}".encode())
+        ctx.values[f"upload_{key}"] = file.name
+    ctx.values["upload_root"] = root.as_posix()
 
 
 def setup_large(ctx: Any) -> None:
@@ -184,3 +202,35 @@ def setup_search_native(ctx: Any) -> None:
 def teardown(ctx: Any) -> None:
     # Keep native bytes + original manifest with the run; browser dies with context.
     platform_workspace_root.teardown(ctx)
+
+
+def setup_open_files(ctx: Any) -> None:
+    """Deliver a single launcher batch at the OS or browser IPC boundary."""
+    setup(ctx)
+    preview = ctx.values["explorer_previews"]
+    source = ctx.values["explorer_source"]
+    if ctx.case_id == "TC-EXPLORER-025":
+        from .taoffice_pdf import document
+        path = preview + "/report.pdf"
+        if ctx.cfg["app"]["mode"] == "native":
+            Path(path).write_bytes(document())
+            ctx.open_files = [str(Path(path))]
+        else:
+            ctx.page.evaluate("""async ({path, bytes}) => {
+              const vfs = await import('/src/stubs/localVfs.ts');
+              await vfs.vfsWriteBytes(path, new Uint8Array(bytes).buffer);
+              localStorage.setItem("taomni.preview.openFiles", JSON.stringify([path]));
+            }""", {"path": path, "bytes": list(document())})
+        return
+    name = "打开 100% #1.txt"
+    files = [source + "/alpha.txt", source + "/beta.txt", source + "/alpha.txt",
+             preview + "/missing.md", preview + "/" + name]
+    if ctx.cfg["app"]["mode"] == "native":
+        Path(files[-1]).write_text("OS selection preview", encoding="utf-8")
+        ctx.open_files = [str(Path(path)) for path in files]
+    else:
+        ctx.page.evaluate("""async paths => {
+          const vfs = await import('/src/stubs/localVfs.ts');
+          await vfs.vfsWriteText(paths.at(-1), "OS selection preview");
+          localStorage.setItem("taomni.preview.openFiles", JSON.stringify(paths));
+        }""", files)

@@ -150,7 +150,7 @@ export function TagsView({
 
   return (
     <div className="h-full min-h-0 flex flex-col" data-testid="git-tags-view">
-      <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-[var(--taomni-divider)]">
+      <div className="min-h-9 shrink-0 flex flex-wrap items-center gap-1 px-2 py-1 border-b border-[var(--taomni-divider)]">
         <div className="relative w-56 min-w-40 shrink-0">
           <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-[var(--taomni-text-muted)]" />
           <input

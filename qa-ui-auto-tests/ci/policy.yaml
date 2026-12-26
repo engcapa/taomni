@@ -72,6 +72,8 @@ smoke:
 - TC-TAOFFICE-052
 - TC-TAOFFICE-053
 - TC-TAOFFICE-054
+- TC-EXPLORER-024
+- TC-EXPLORER-026
 unavailable: {}
 requires_plugin:
   TC-CALC-001: calculator
@@ -267,6 +269,8 @@ cases:
 - TC-UIC-DLG-browser-retire-identity
 - TC-PANELS-001
 - TC-PANELS-002
+- TC-GIT-WORKTREES-001
+- TC-GIT-WORKTREES-002
 - TC-PANELS-003
 - TC-SURFACE-008
 - TC-SURFACE-007
@@ -483,6 +487,18 @@ cases:
 - TC-EXPLORER-014
 - TC-EXPLORER-015
 - TC-EXPLORER-016
+- TC-EXPLORER-017
+- TC-EXPLORER-018
+- TC-EXPLORER-019
+- TC-EXPLORER-020
+- TC-EXPLORER-021
+- TC-SFTP-1023
+- TC-EXPLORER-022
+- TC-EXPLORER-023
+- TC-EXPLORER-024
+- TC-EXPLORER-025
+- TC-EXPLORER-026
+- TC-UIC-DLG-explorer-sftp
 - TC-UIC-DLG-explorer-global-search
 - TC-FILE-OPEN-041
 - TC-MODULES-001
@@ -770,6 +786,8 @@ cases:
 - TC-UIC-036-screenshot-keyboard-controls
 - TC-UIC-037-workspace-keymap-layers
 - TC-UIC-038-app-crash-recovery
+- TC-UIC-039-new-tab-editor-focus
+- TC-UIC-040-taoffice-open-editor-focus-browser
 - TC-UIC-DLG-explorer-new-file
 - TC-UIC-DLG-pdf-password-browser
 - TC-UIC-DLG-pdf-password-native
@@ -781,6 +799,7 @@ cases:
 - TC-TAOFFICE-203
 - TC-TAOFFICE-204
 - TC-TAOFFICE-205
+- TC-TAOFFICE-206
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001
@@ -995,9 +1014,11 @@ cases:
 - TC-SHOT-N20
 - TC-SHOT-N21
 - TC-SHOT-031
+- TC-SHOT-041
 - TC-SHOT-032
 - TC-SHOT-033
 - TC-SHOT-N16
+- TC-SHOT-N31
 - TC-SHOT-N17
 - TC-SHOT-N18
 - TC-SHOT-028
@@ -1135,6 +1156,8 @@ cases:
 - TC-157
 - TC-158
 - TC-159
+- TC-160
+- TC-161
 - TC-AI-001
 - TC-AI-002
 - TC-AI-003
@@ -1533,6 +1556,7 @@ cases:
 - TC-NP-006
 - TC-NP-007
 - TC-NP-008
+- TC-NP-009
 - TC-NP-101
 - TC-NP-102
 - TC-NP-103

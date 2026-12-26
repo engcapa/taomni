@@ -101,7 +101,7 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
       {tabs.map(({ id, fileViewer, fileWorkspace }) => fileViewer && <div key={id} className="file-workspace-pane absolute inset-0"
         hidden={fileWorkspace !== workspace || id !== active}>
         <WorkspaceToolbarContext.Provider value={workspace !== "notepad" && fileWorkspace === workspace && id === active ? actions : null}>
-          <ViewerShell viewer={fileViewer} detachHost={fileWorkspace === workspace && id === active ? detachHost : null}
+          <ViewerShell onChildClose={() => useExplorerStore.getState().closeTab(id)} viewer={fileViewer} detachHost={fileWorkspace === workspace && id === active ? detachHost : null}
             active={fileWorkspace === workspace && id === active}
             pdfSurface={fileWorkspace === "taoffice-pdf" ? pdfSurface : null}
             workspaceTab={fileWorkspace && fileWorkspace !== "notepad" ? { id, workspace: fileWorkspace } : undefined}

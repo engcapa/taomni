@@ -13,7 +13,6 @@ import {
   appendTab,
   browserError,
   bumpRevision,
-  emptyCaps,
   emitSnapshot,
   ensureBlankTab,
   ensureGroup,
@@ -254,7 +253,7 @@ export function removeStubTabs(
   label: string,
   group: BrowserGroup,
   removedIds: readonly string[],
-  mode: "close" | "closeOthers" | "closeRight" | "closeAll",
+  mode: "close" | "closeOthers" | "closeRight" | "closeAll" | "window",
   anchorId?: string,
 ): { closedTabs: string[]; activeTabId: string | null } {
   const activeBefore = group.activeTabId;
@@ -269,7 +268,10 @@ export function removeStubTabs(
   if (state.closedStack.length > 20) state.closedStack.splice(0, state.closedStack.length - 20);
   group.tabs = group.tabs.filter((tab) => !removed.has(tab.id));
   normalizeOrders(group);
-  if (mode === "closeAll") {
+  if (mode === "window") {
+    delete state.groups[label];
+    group.activeTabId = null;
+  } else if (mode === "closeAll") {
     const blank = ensureBlankTab(state, label);
     group.activeTabId = blank.id;
   } else if (mode === "closeOthers") {
@@ -465,8 +467,8 @@ export function stubClosePrepare(state: BrowserStubState, group: BrowserGroup, l
         throw browserError("STALE_OWNER", false, "exit-stale");
       }
       const exitBatchId = exitBatch?.batchId;
-      const destructive = exitBatchId ? true : kind === "window" ? (label === "main" || !emptyCaps().liveMove) : true;
-      const probed = destructive ? scenarioLeave(tabs) : { leave: [], supported: true };
+      const destructive = true;
+      const probed = scenarioLeave(tabs);
       const operationId = nextId(state, "closeguard");
       const guard: StubCloseGuard = {
         operationId, label, groupId: group.id, kind, revision: state.revision, createdAt: Date.now(),
@@ -571,9 +573,12 @@ export function stubCloseCommit(state: BrowserStubState, group: BrowserGroup, la
         if (label === "main") {
           return result(state, requestId, { operationId, cancelled: false, blocked: false, mode: "confirmed", closedTabs: [], activeTabId: group.activeTabId, merged: false, closing: false });
         }
-        const terminal = commitStubTransfer(state, label, group, guard.tabIds, "main");
-        return result(state, requestId, { ...terminal, operationId, cancelled: false, blocked: false,
-          mode: "merge", merged: true, closing: !state.groups[label], closedTabs: [], activeTabId: null });
+        const { closedTabs } = removeStubTabs(state, label, group, guard.tabIds, "window");
+        bumpRevision(state);
+        saveState(state);
+        emitEmptySnapshot(state, label, group.id);
+        return result(state, requestId, { operationId, cancelled: false, blocked: false,
+          mode: "closed", merged: false, closing: true, closedTabs, activeTabId: null });
       }
       const mode: "close" | "closeOthers" | "closeRight" | "closeAll" =
         guard.kind === "tab" ? "close" : guard.kind === "others" ? "closeOthers" : guard.kind === "right" ? "closeRight" : "closeAll";

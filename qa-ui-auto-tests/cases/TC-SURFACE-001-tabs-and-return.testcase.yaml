@@ -47,10 +47,26 @@ steps:
 - switch_window: {selector: '[data-testid="side-tab-sessions"]', close_with: '[data-testid="detached-reattach"]', timeout_sec: 30}
 - wait_for: '[data-testid="terminal-pane"]'
 - assert_count: {selector: '[data-testid="tab-item"][data-tab-type="terminal"][data-active="true"]', equal: 1}
+- click: '[data-testid="side-tab-tools"]'
+- drag_to: {from: '[data-testid="tab-item"][data-tab-type="nettools"]', by: {dx: 5, dy: 140, steps: 10}}
+- switch_window: {selector: '[data-testid="plugin-tab-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="tunnel-exit"]'
+- switch_window: {selector: '[data-testid="side-tab-tools"]', close_with: '[data-testid="tunnel-exit"]', timeout_sec: 30}
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="nettools"]', equal: 0}
+- assert_count: {selector: '[data-testid="tab-item"]', equal: 1}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: CLOSE
+    ui_standard: [UI-TAB-03]
+    requirement: Exit closes the detached tool and preserves the other tool in the parent.
+    actions: [41, 42, 43, 45]
+    results: [46, 47, 48]
+    checkpoints:
+    - {step: 46, expectation: The closed tool has no tab in main.}
+    - {step: 47, expectation: The sibling tool stays open.}
+    - {step: 48, expectation: Both return and close complete without runtime errors.}
   - id: NAV
     ui_standard: [UI-TAB-01]
     requirement: Switch modes and open the shared session editor in Mail mode.
@@ -72,8 +88,8 @@ verification:
     - {step: 37, expectation: The terminal has a separate window.}
     - {step: 39, expectation: The terminal pane returns to Sessions.}
     - {step: 40, expectation: One terminal is active after reattachment.}
-    - {step: 41, expectation: No runtime errors.}
-    results: [21, 23, 24, 37, 39, 40, 41]
+    - {step: 48, expectation: No runtime errors.}
+    results: [21, 23, 24, 37, 39, 40, 48]
   visual:
   - check: Inspect active tab, focus and layout.
     method: manual

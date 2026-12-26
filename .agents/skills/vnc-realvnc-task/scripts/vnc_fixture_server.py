@@ -52,6 +52,21 @@ try:
 except ImportError:  # JPEG sub-encoding is optional
     Image = None
 
+from vnc_apple_clipboard import (
+    EVENT2_SCROLL_WHEEL,
+    MISC_STATUS_CLIPBOARD_CHANGED,
+    MISC_STATUS_HEARTBEAT,
+    MSG_APPLE_AUTO_PASTEBOARD,
+    MSG_APPLE_CLIPBOARD_FETCH,
+    MSG_APPLE_CLIPBOARD_SEND,
+    MSG_APPLE_EVENT2,
+    MSG_APPLE_VIEWER_INFO,
+    build_apple_clipboard_send,
+    build_misc_status,
+    parse_apple_clipboard_payload,
+    parse_apple_scroll_wheel,
+    parse_viewer_info_mask,
+)
 from vnc_des import vnc_auth_response
 
 ENC_RAW = 0
@@ -271,6 +286,7 @@ class Server:
         self.frozen = threading.Event()
         self.reject_auth = args.reject_auth
         self.auth_delay_ms = args.auth_delay_ms
+        self.apple_rfb = False
         self.watch_path: str | None = None
         self.password = os.environ.get(args.password_env, "") if args.password_env else ""
         names = {"text": CLIP_TEXT, "rtf": CLIP_RTF, "html": CLIP_HTML}
@@ -304,6 +320,9 @@ class Client:
         self.send_lock = threading.Lock()
         self.bytes_sent = 0
         self.updates_sent = 0
+        self.apple_rfb = False
+        self.apple_auto_pasteboard = False
+        self.apple_server_clipboard = ""
 
     # ── helpers ────────────────────────────────────────────────────────
     def recv_exact(self, n: int) -> bytes:
@@ -353,7 +372,9 @@ class Client:
     # ── handshake ──────────────────────────────────────────────────────
     def handshake(self) -> bool:
         args = self.server.args
-        self.send(f"RFB 003.{args.version:03d}\n".encode())
+        self.apple_rfb = self.server.apple_rfb
+        banner = b"RFB 003.889\n" if self.apple_rfb else f"RFB 003.{args.version:03d}\n".encode()
+        self.send(banner)
         client_version = self.recv_exact(12).decode("latin-1").strip()
         minor = int(client_version[-3:]) if client_version.startswith("RFB 003.") else 3
         sec = 2 if args.security == "vncauth" else 1
@@ -410,7 +431,7 @@ class Client:
                 self.tight.quality = quality[0] if quality else None
                 self.tight.set_level(level[0] if level else 6)
                 self.log.write(self.id, "set_encodings", encodings=self.encodings)
-                if ENC_EXT_CLIPBOARD in self.encodings and self.server.args.ext_clipboard:
+                if ENC_EXT_CLIPBOARD in self.encodings and self.server.args.ext_clipboard and not self.apple_rfb:
                     formats = self.server.clip_formats
                     sizes = [16 * 1024 * 1024] * bin(formats).count("1")
                     body = struct.pack(f">I{len(sizes)}I", CLIP_CAPS | CLIP_REQUEST | CLIP_NOTIFY | CLIP_PROVIDE | formats,
@@ -435,6 +456,39 @@ class Client:
                     self.log.write(self.id, "cut_text", length=length, text=text.decode("utf-8", "replace"))
                 else:
                     self.handle_ext_clipboard(self.recv_exact(-length))
+            elif kind == MSG_APPLE_VIEWER_INFO and self.apple_rfb:
+                _, size = struct.unpack(">BH", self.recv_exact(3))
+                body = self.recv_exact(size)
+                has_misc, has_clip = parse_viewer_info_mask(body)
+                self.log.write(self.id, "apple_viewer_info", size=size,
+                               has_misc_status=has_misc, has_clipboard_send=has_clip)
+            elif kind == MSG_APPLE_AUTO_PASTEBOARD and self.apple_rfb:
+                _, selector, _ = struct.unpack(">BHI", self.recv_exact(7))
+                self.apple_auto_pasteboard = selector == 1
+                self.log.write(self.id, "apple_auto_pasteboard", selector=selector)
+            elif kind == MSG_APPLE_CLIPBOARD_FETCH and self.apple_rfb:
+                promise_only = self.recv_exact(7)[0]
+                self.log.write(self.id, "apple_clipboard_fetch", promise_only=bool(promise_only))
+                self.queue(build_apple_clipboard_send(self.apple_server_clipboard))
+                self.log.write(self.id, "apple_clipboard_sent", text=self.apple_server_clipboard)
+            elif kind == MSG_APPLE_CLIPBOARD_SEND and self.apple_rfb:
+                _, promise, _, _reserved, uncomp_len, comp_len = struct.unpack(">BBBIII", self.recv_exact(15))
+                payload = self.recv_exact(comp_len)
+                sync_flush, values = parse_apple_clipboard_payload(payload)
+                self.log.write(self.id, "apple_clipboard_recv", promise=promise, sync_flush=sync_flush,
+                               uncomp_len=uncomp_len, text=values.get("text"),
+                               html=values.get("html"), rtf=values.get("rtf"))
+            elif kind == MSG_APPLE_EVENT2 and self.apple_rfb:
+                _, rest_len, version, event_kind = struct.unpack(">BHHH", self.recv_exact(7))
+                if rest_len < 4 or rest_len > 4096:
+                    raise ConnectionError(f"invalid Apple event2 length {rest_len}")
+                body = self.recv_exact(rest_len - 4)
+                if version == 1 and event_kind == EVENT2_SCROLL_WHEEL:
+                    self.log.write(self.id, "apple_scroll", version=version, event_kind=event_kind,
+                                   **parse_apple_scroll_wheel(body))
+                else:
+                    self.log.write(self.id, "apple_event2", version=version, event_kind=event_kind,
+                                   rest_len=rest_len)
             else:
                 raise ConnectionError(f"unknown client message {kind}")
 
@@ -642,6 +696,7 @@ def handle_command(server: Server, line: str) -> str:
         server.frozen.clear()
         server.reject_auth = server.args.reject_auth
         server.auth_delay_ms = server.args.auth_delay_ms
+        server.apple_rfb = False
         server.scene.resize(server.args.width, server.args.height, notify=False)
     elif verb == "resize":
         width, height = (int(v) for v in rest.split())
@@ -656,6 +711,14 @@ def handle_command(server: Server, line: str) -> str:
             client.server_clipboard_sync = verb == "extclip-sync"
             notify = struct.pack(">I", CLIP_NOTIFY | CLIP_TEXT)
             client.queue(b"\x03\0\0\0" + struct.pack(">i", -len(notify)) + notify)
+    elif verb == "apple-rfb":
+        server.apple_rfb = rest.strip() == "on"
+    elif verb == "appleclip":
+        for client in clients:
+            if client.apple_rfb:
+                client.apple_server_clipboard = rest
+                client.queue(build_misc_status(MISC_STATUS_HEARTBEAT))
+                client.queue(build_misc_status(MISC_STATUS_CLIPBOARD_CHANGED))
     elif verb == "bell":
         for client in clients:
             client.queue(b"\x02")

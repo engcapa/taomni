@@ -6,7 +6,7 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 
 export interface VncSessionMenuState {
   fullScreen: boolean;
-  canFullScreen: boolean;
+  maximized: boolean;
   viewOnly: boolean;
   ctrlLatched: boolean;
   altLatched: boolean;
@@ -18,7 +18,8 @@ export interface VncSessionMenuState {
 }
 
 export interface VncSessionMenuActions {
-  toggleFullScreen: () => void;
+  toggleMaximize: () => void;
+  toggleFullScreen?: () => void;
   sendF8: () => void;
   sendCtrlAltDel: () => void;
   toggleCtrl: () => void;
@@ -66,12 +67,18 @@ export function buildVncSessionMenuItems(
     },
     { label: "", separator: true },
     {
+      label: state.maximized ? t("rdp.restore") : t("rdp.maximize"),
+      testId: "vnc-menu-maximize",
+      checked: state.maximized,
+      disabled: state.fullScreen,
+      onClick: actions.toggleMaximize,
+    },
+    ...(actions.toggleFullScreen ? [{
       label: state.fullScreen ? t("vnc.exitFullScreen") : t("vnc.fullScreen"),
       testId: "vnc-menu-fullscreen",
       checked: state.fullScreen,
-      disabled: !state.canFullScreen,
       onClick: actions.toggleFullScreen,
-    },
+    }] : []),
     { label: "", separator: true },
     {
       label: t("vnc.sendF8"),

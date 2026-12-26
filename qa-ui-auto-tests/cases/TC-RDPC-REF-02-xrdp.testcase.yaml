@@ -1,7 +1,7 @@
 id: TC-RDPC-REF-02-xrdp
 title: Taomni RDP client renders and controls a real xrdp reference desktop
 description: 'AC-E07/E08: connect the product client to a disposable reference account, confirm its certificate, assert decoded magenta/cyan pixels with negotiated bulk compression
-  and click to flip the target. Exercise full screen, quality evidence, restore and disconnect, including client-build compatibility with xrdp 0.9 desktop resize/reactivation,
+  and click to flip the target. Exercise window maximization, quality evidence, restore and disconnect, including client-build compatibility with xrdp 0.9 desktop resize/reactivation,
   activation-time bulk history resets and in-flight compressed pointer updates, and retaining RemoteFX repaint through frontend dimension updates at non-tile-aligned desktop
   sizes. Retain QA-only protocol/render diagnostics and bounded server packet evidence for failed resize analysis. Disable NLA in the saved session because xrdp uses TLS/Client
   Info logon rather than CredSSP. DEC-07 authorizes sudo xrdp provisioning only on the hosted Linux runner.'
@@ -21,6 +21,7 @@ fixtures:
 - xrdp_server_required
 - release_build_required
 timeout_sec: 480
+ui_standard: [UI-BTN-07]
 steps:
 - open: ${cfg.app.base_url}
 - click: '[data-testid="side-tab-sessions"]'
@@ -144,8 +145,7 @@ steps:
         max: 4
 - click: '[data-testid="rdp-bar-restore"]'
 - wait_for:
-    selector: '[data-testid="rdp-connection-bar"]'
-    state: detached
+    selector: '[data-testid="rdp-panel"][data-maximized="false"][data-fullscreen="false"] [data-testid="rdp-connection-bar"]'
     timeout_sec: 15
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="rdp-view-cycle"]'
@@ -162,6 +162,13 @@ steps:
 verification:
   review: reviewed
   requirements:
+  - id: restore
+    ui_standard: [UI-BTN-07]
+    requirement: Restore the maximized viewer with its local toolbar and keep the session available.
+    actions: [40]
+    results: [41]
+    checkpoints:
+    - {step: 41, expectation: The viewer has returned to the pane with its connection bar available.}
   - id: R1
     requirement: The product client connects with bulk compression enabled and decodes the reference desktop's known target pixels.
     actions:
@@ -223,7 +230,7 @@ verification:
     - step: 39
       expectation: '{"assert_json_file": {"path": "reference-fullscreen.json", "expect": {"quality_level": {"min": 0, "max": 4}}}}'
     - step: 41
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 45
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 48
@@ -302,7 +309,7 @@ verification:
     - step: 39
       expectation: '{"assert_json_file": {"path": "reference-fullscreen.json", "expect": {"quality_level": {"min": 0, "max": 4}}}}'
     - step: 41
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 45
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 48
@@ -381,7 +388,7 @@ verification:
     - step: 39
       expectation: '{"assert_json_file": {"path": "reference-fullscreen.json", "expect": {"quality_level": {"min": 0, "max": 4}}}}'
     - step: 41
-      expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"]", "state": "detached", "timeout_sec": 15}}'
+      expectation: The viewer fills its original pane again and retains its floating controls.
     - step: 45
       expectation: '{"wait_for": {"selector": "[data-testid=\"rdp-connection-bar\"][data-visible=\"true\"]", "timeout_sec": 15}}'
     - step: 48

@@ -89,6 +89,7 @@ export function editorAppearanceExtension(
   if (colors) {
     root.backgroundColor = colors["--taomni-code-bg"];
     root.color = colors["--taomni-code-text"];
+    root["--taomni-code-caret"] = colors["--taomni-code-caret"];
   }
   const extension: Extension = [
     EditorView.theme({
@@ -101,12 +102,6 @@ export function editorAppearanceExtension(
       ...(colors ? {
         ".cm-content, .cm-line": {
           color: colors["--taomni-code-text"],
-        },
-        ".cm-content": {
-          caretColor: colors["--taomni-code-caret"],
-        },
-        ".cm-cursor": {
-          borderLeftColor: colors["--taomni-code-caret"],
         },
         ".cm-gutters": {
           backgroundColor: colors["--taomni-code-gutter-bg"],

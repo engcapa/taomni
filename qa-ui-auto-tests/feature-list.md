@@ -3963,6 +3963,7 @@ controls:
 - 状态：进度条、速度、ETA、状态徽章
 - 操作：暂停 / 恢复 / 取消 / 重试
 - 暂停事件 `sftp-paused-{id}` 即时反馈
+- TC-SFTP-1023 覆盖 SSH 压缩上传、取消后重试及二进制与文本回读校验。手动清理只移除当前队列已完成、已取消和失败的记录。
 - 文件夹传输：双向 `sftp_upload_dir` / `sftp_download_dir`（预先 dir_size 计算总量，按文件聚合进度）
 - 跨窗口同步：`BroadcastChannel taomni.sftp.sync` 镜像同源窗口的传输队列
 - 入队时记录 `kind: file | dir`，重试路由到正确命令
@@ -4294,6 +4295,9 @@ controls:
   - id: panel-root
     selector: '[data-testid="tunnel-manager"]'
     kind: display
+  - id: tunnel-list-viewport
+    selector: .tunnel-list-viewport
+    kind: display
   - id: tunnel-list
     selector: '[data-testid="tunnel-list"]'
     kind: display
@@ -4442,7 +4446,7 @@ controls: []   # backend-only — RFB protocol + WebSocket bridge; the canvas su
 
 ### 9.2 RFB 握手与认证 ✅
 - 安全类型：None（仅显式 `allow-none`）、VNC password、RFB 18 anonymous TLS + 内层安全协商、RealVNC RA2 / RA2ne（128 / 256 位 AES）、Apple Remote Desktop（RFB 30，macOS 屏幕共享：会话填写 macOS 账户名时用 DH + AES-128 发送账户密码；未填用户名时有 VNCAuth 则用 VNCAuth；会话本身不加密，同样先弹未加密警告；TC-152 在 macOS runner 上连真实屏幕共享）
-- macOS 屏幕共享宣告 `RFB 003.889`，按 3.8 协商
+- macOS 屏幕共享宣告 `RFB 003.889` 时原样回显 `RFB 003.889`（保持标准 3.8 认证与帧编码），并启用 Apple 原生 `0x21`/`0x15`/`0x14`/`0x0b`/`0x1f`（`Z_SYNC_FLUSH`）双向剪贴板同步（TC-160 native fixture）
 - 凭据按需询问：没有密码时不回应 VNCAuth、RA2/RA2ne、ARD 的挑战，以 `credentials-required`（认证阶段、不重试）结束这次尝试，由会话内认证表单询问；None 不需要任何输入（VNC-AUTH-002，DEC-VNC-21）
 - RA2 子模式：USER_PASS、PASS-only；公钥位长度合法性校验（1024–8192 bit）
 - TCP 建连使用独立 15 秒 deadline；RFB 安全协商和认证使用 45 秒 timeout，支持服务端认证限速/延迟，并将超时标记为可重试的 authentication/security 阶段错误
@@ -4466,6 +4470,7 @@ controls: []   # backend-only — RFB protocol + WebSocket bridge; the canvas su
 
 ### 9.5 输入处理 ✅
 - 鼠标：左/中/右键、滚轮、拖拽（pointer capture）；Windows 上画布无按键时 relay 直接采样系统光标位置，绕开 WebView 按刷新对齐的 pointermove（VNC-PERF-005，`TAOMNI_VNC_NATIVE_POINTER=0` 关闭）
+- Apple RFB 003.889（macOS 屏幕共享）：中键/右键位按 Apple 编号交换，右键发送 bit 1；滚轮以 `0x17` kind 11 ScrollWheel（每格 10 点 / 1 行，含水平轴）发送，避免 `0x05` 滚轮位每格仅 1 像素；TigerVNC/vino 等标准服务器保持原始 RFB 掩码与滚轮位（TC-161 native fixture）
 - 键盘：菜单键（默认 F8，可改或关闭）打开会话菜单，AltGr 发送 ISO_Level3_Shift。Windows 会话启用特殊键直通且画布获得焦点时，低级键盘钩子把 Win、Alt+Tab、Alt+Esc、Ctrl+Esc 和 PrtScn 转发到远端。启用签名 VNC 模块后，由模块宿主启动同版本目录的辅助程序，随失焦或会话关闭结束。
 - 剪贴板：双向同步，自动切换 Extended / Legacy；连接时不推送本地剪贴板，指针进入画布、窗口重新获得焦点或本地复制时发送变化，远端写入本机后不回送（VNC-CLIP-001）
 
@@ -4492,6 +4497,26 @@ files:
   - src/stubs/vncClient.ts
   - .agents/skills/vnc-realvnc-task/scripts/vnc_fixture_server.py
 controls:
+  - id: vnc-fullscreen-toolbar
+    selector: '[data-testid="vnc-fullscreen-toolbar"]'
+    kind: display
+    optional: true
+  - id: vnc-fullscreen-hotzone
+    selector: '[data-testid="vnc-fullscreen-hotzone"]'
+    kind: interactive
+    optional: true
+  - id: vnc-menu-maximize
+    selector: '[data-testid="vnc-menu-maximize"]'
+    kind: interactive
+    optional: true
+  - id: vnc-bar-fullscreen
+    selector: '[data-testid="vnc-bar-fullscreen"]'
+    kind: interactive
+    optional: true
+  - id: vnc-bar-maximize
+    selector: '[data-testid="vnc-bar-maximize"]'
+    kind: interactive
+    optional: true
   # Detach/reattach/fullscreen controls rendered by VncPanel are owned by
   # F-Detach-1 to avoid duplicate selector ownership.
   - id: panel-root
@@ -4510,8 +4535,8 @@ controls:
     selector: '[data-testid="vnc-send-cad"]'
     kind: interactive
     optional: true          # connected, not view-only (VNC-INPUT-002)
-  - id: fullscreen
-    selector: '[data-testid="vnc-fullscreen"]'
+  - id: maximize-in-window
+    selector: '[data-testid="vnc-maximize"]'
     kind: interactive
     optional: true          # connected tab sessions (VNC-SESS-001 / DEC-VNC-10)
   - id: session-menu
@@ -4603,8 +4628,9 @@ controls:
 -->
 
 - Canvas 画面渲染；RealVNC 对齐缩放：自动（只缩小）/ 适应窗口 / 适应宽度 / 适应高度 / 25–400%，100% 为一个远端像素对应一个设备像素，可保持宽高比（VNC-VIEW-001）
-- F8 会话菜单与工具栏菜单按钮：关闭连接、全屏、发送 F8、发送 Ctrl+Alt+Del、以按键发送剪贴板、Ctrl/Alt 锁定、缩放、画质、刷新屏幕、会话信息、属性（VNC-SESS-001、VNC-INPUT-002、VNC-PERF-004；TC-153 native 用 F8 打开菜单、切到 Low 并发送 F8）
-- 屏幕级全屏：Esc 发往远端，顶端热区滑出工具栏、离开即收起，退出恢复原窗口状态（VNC-VIEW-002）
+- F8 会话菜单与工具栏菜单按钮：关闭连接、窗口内最大化、独立窗口全屏、发送 F8、发送 Ctrl+Alt+Del、以按键发送剪贴板、Ctrl/Alt 锁定、缩放、画质、刷新屏幕、会话信息、属性（VNC-SESS-001、VNC-INPUT-002、VNC-PERF-004；TC-153 native 用 F8 打开菜单、切到 Low 并发送 F8）
+- 主窗口和独立窗口均支持窗口内最大化、还原和顶部悬浮工具栏，仅独立窗口提供系统全屏。Esc 发往远端。
+- 连接后持续 500 毫秒没有可见光标图形时显示小定位点，收到有效图形后恢复远端指针。
 - 连接生命周期浮层：每次连接前的未加密警告（可选不再提示）、认证表单（只在服务器要求密码时出现，提交后的重连沿用已确认的未加密警告，VNC-AUTH-002）、Stop、断线后自动重连倒计时、KeepAlive 探测（VNC-SESS-003）
 - 会话内 Properties：画质、view-only、缩放、菜单键、特殊键直通、剪贴板方向与连接时推送、共享会话、未加密警告、自动重连、响铃，写回会话，需要时提示重连生效（VNC-CONN-001）
 - 会话信息：桌面名、尺寸、像素格式、请求/最近编码、线路速度、更新/帧速率、协议、安全、连接类型（VNC-SESS-002）
@@ -4641,6 +4667,14 @@ files:
   - src/lib/rdp.ts
   - src/types/rdp.ts
 controls:
+  - id: rdp-bar-fullscreen
+    selector: '[data-testid="rdp-bar-fullscreen"]'
+    kind: interactive
+    optional: true
+  - id: rdp-bar-scale
+    selector: '[data-testid="rdp-bar-scale"]'
+    kind: interactive
+    optional: true
   - id: panel-root
     selector: '[data-testid="rdp-panel"]'
     kind: display
@@ -4693,7 +4727,7 @@ controls:
     kind: interactive
   - id: view-cycle
     selector: '[data-testid="rdp-view-cycle"]'
-    kind: interactive       # one button cycles normal → maximized → fullscreen
+    kind: interactive       # maximize or restore within this window
   - id: ctrl-alt-del
     selector: '[data-testid="rdp-ctrl-alt-del"]'
     kind: interactive
@@ -4735,7 +4769,7 @@ controls:
     optional: true       # only in OS full screen while connected
 -->
 
-全屏连接栏的按钮在本地响应 Tab、Enter 和 Space。画布和 IME 输入继续向远端投递按键。连接状态文字及工具栏跟随当前窗口主题和界面字号。
+顶部悬浮连接栏的按钮在本地响应 Tab、Enter 和 Space。画布和 IME 输入继续向远端投递按键。连接状态文字及工具栏跟随当前窗口主题和界面字号。
 
 - Tauri desktop 模式下通过 IronRDP 0.17 驱动真实 RDP 会话：CredSSP/NLA、active-stage 图像解码、键盘/鼠标/滚轮输入、画布绘制
 - 传输路径支持 direct TCP、HTTP/SOCKS5 proxy，以及 RD Gateway（MS-TSGU）代码路径；RD Gateway 当前无真实环境，只以 unit test + ignored live smoke 作为验收
@@ -4743,7 +4777,7 @@ controls:
 - resize 优先使用 DisplayControl DVC；服务器不开放该通道时保持同一 WS/control session 并按新桌面尺寸重连
 - RDP options 表单已持久化 domain、color depth、NLA/performance、clipboard、audio、drive redirection、RD Gateway 配置
 - 浏览器预览模式只提供 desktop-only stub；真实协议连接和画面验证必须在 Tauri/native 或 Rust live test 环境下执行
-- OS 全屏连接栏（仿 mstsc）：固定、连接质量（服务端 Network Characteristics Result 的 RTT/带宽 → 4 格）、主机名、Ctrl+Alt+Del、最小化、还原、断开；未固定时 2.5 s 后收起，顶部 4 px 热区、Tab 聚焦或 Ctrl+Alt+Home 重新显示；窗口模式工具栏也有 Ctrl+Alt+Del。TC-RDPJ-01 用同一 QA 构建的客户端连接自家服务端联合验证
+- 窗口内最大化与顶部悬浮连接栏（仅独立窗口支持系统全屏）：固定、连接质量（服务端 Network Characteristics Result 的 RTT/带宽 → 4 格）、主机名、Ctrl+Alt+Del、最小化、还原、断开；未固定时 2.5 s 后收起，顶部 4 px 热区、Tab 聚焦或 Ctrl+Alt+Home 重新显示；窗口模式工具栏也有 Ctrl+Alt+Del。TC-RDPJ-01 用同一 QA 构建的客户端连接自家服务端联合验证
 - TC-111 检查 Browser 重连操作后仍保留单个 RDP 画布。原生 TC-RDPJ-01-client-server-loopback 检查断开后的重连使用原证书确认，再次完成 NLA，并把第二次画布点击转给宿主桌面。
 - TC-MODULES-056 检查签名 RDP 模块连接、停用后释放、重新启用后沿用证书确认和恢复输入，以及缺少 RD Gateway 用户名的错误。重连后测量 40 次点击到签名查看器收到画面的延迟。TC-MODULES-057 检查网关选项与原标签启停。
 - TC-MODULES-058 检查旧版备份中的证书记录经启动还原进入保留的 RDP 数据库，核心会话一并恢复。
@@ -6476,7 +6510,7 @@ controls:
 - 终端分离保留后端 PTY/SSH 会话（`preserveSessionOnUnmountRef` + detach-pending 标志跳过 `closeTerminal`），新窗口通过 `consumeDetachedHandoff` adopt 既有连接而非重新拨号
 - 分离窗口由 `DetachedSessionWindow` 承载：镜像主窗口主题 / 字体副作用，提供 `detached-reattach`（把会话送回主窗口）与 `detached-os-fullscreen`
 - 终端面板另提供 `terminal-maximize`（在非分屏模式下最大化/还原当前终端 pane）
-- 模块窗口只传递清理后的 locator；原生 close-request 与返回按钮共用幂等回挂，回挂后立即卸载原模块，即使窗口关闭失败也不保留第二个可操作副本。browser reload 不触发回挂，preview 通过显式按钮返回；浏览器 OS 关闭自动回挂仍未覆盖。
+- 关闭独立会话、模块或浏览器窗口时结束其中的标签。只有显式重新附加才将标签送回主窗口。文档沿用未保存确认，浏览器预检超时可重试。
 - **e2e 测试限制**：分离会 spawn 新窗口并销毁源标签，属破坏性操作，用例只在最后一步点击（参照 TC-043/TC-111）；reattach / detached-window 内部控件需真实分离窗口或 Tauri 环境，浏览器冒烟无法挂载，留待 native/手动回归
 
 ---
@@ -12830,8 +12864,14 @@ controls:
 id: F26.1
 status: done
 area: git/diff
-components: [GitPanel, CommitLog, WorkspaceCommitLog, CompareView, DiffPane, DiffViewer]
+components: [GitPanel, GitSidebar, WorktreesView, WorktreeForm, CommitLog, WorkspaceCommitLog, CompareView, DiffPane, DiffViewer]
 files:
+  - src/components/git/GitSidebar.tsx
+  - src/components/git/panel/GitPanelView.tsx
+  - src/components/git/panel/WorktreesView.tsx
+  - src/components/git/panel/WorktreeForm.tsx
+  - src/lib/gitWorktrees.ts
+  - src-tauri/src/git/linked_worktrees.rs
   - src/components/git/GitPanel.tsx
   - src/components/git/CommitLog.tsx
   - src/components/git/WorkspaceCommitLog.tsx
@@ -12849,6 +12889,69 @@ files:
   - src/components/git/workspace/changeMenu.ts
   - src/components/git/DiffViewer.tsx
 controls:
+  - id: git-branch-row
+    selector: '[data-testid="git-branch-row"]'
+    kind: interactive
+  - id: workspace-repo-selector-menu
+    selector: '[data-testid="workspace-repo-selector-menu"]'
+    kind: interactive
+  - id: git-worktrees-tab
+    selector: '[data-testid="git-worktrees-tab"]'
+    kind: interactive
+  - id: git-worktrees-view
+    selector: '[data-testid="git-worktrees-view"]'
+    kind: display
+  - id: git-worktree-row
+    selector: '[data-testid="git-worktree-row"]'
+    kind: interactive
+  - id: git-worktree-form
+    selector: '[data-testid="git-worktree-form"]'
+    kind: display
+  - id: git-worktree-add
+    selector: '[data-testid="git-worktree-add"]'
+    kind: interactive
+  - id: git-worktree-directory
+    selector: '[data-testid="git-worktree-directory"]'
+    kind: interactive
+  - id: git-worktree-branch
+    selector: '[data-testid="git-worktree-branch"]'
+    kind: interactive
+  - id: git-worktree-revision
+    selector: '[data-testid="git-worktree-revision"]'
+    kind: interactive
+  - id: git-worktree-submit
+    selector: '[data-testid="git-worktree-submit"]'
+    kind: interactive
+  - id: git-worktree-repository
+    selector: '[data-testid="git-worktree-repository"]'
+    kind: interactive
+  - id: git-worktree-search
+    selector: '[data-testid="git-worktree-search"]'
+    kind: interactive
+  - id: git-worktree-refresh
+    selector: '[data-testid="git-worktree-refresh"]'
+    kind: interactive
+  - id: context-menu-item-lock
+    selector: '[data-testid="context-menu-item-lock"]'
+    kind: interactive
+  - id: git-worktree-lock
+    selector: '[data-testid="git-worktree-lock"]'
+    kind: interactive
+  - id: git-worktree-unlock
+    selector: '[data-testid="git-worktree-unlock"]'
+    kind: interactive
+  - id: git-worktree-open
+    selector: '[data-testid="git-worktree-open"]'
+    kind: interactive
+  - id: git-worktree-copy
+    selector: '[data-testid="git-worktree-copy"]'
+    kind: interactive
+  - id: git-worktree-move
+    selector: '[data-testid="git-worktree-move"]'
+    kind: interactive
+  - id: git-worktree-remove
+    selector: '[data-testid="git-worktree-remove"]'
+    kind: interactive
   - id: git-change-row
     selector: '[data-testid="git-change-row"]'
     kind: interactive
@@ -14361,6 +14464,12 @@ controls:
     kind: interactive
   - id: screenshot-annotation-resize-se
     selector: '[data-testid="screenshot-annotation-resize-se"]'
+    kind: interactive
+  - id: screenshot-scroll-axis-vertical
+    selector: '[data-testid="screenshot-scroll-axis-vertical"]'
+    kind: interactive
+  - id: screenshot-scroll-axis-horizontal
+    selector: '[data-testid="screenshot-scroll-axis-horizontal"]'
     kind: interactive
   - id: screenshot-scroll-mode-auto
     selector: '[data-testid="screenshot-scroll-mode-auto"]'
@@ -16725,6 +16834,11 @@ files:
   - src/components/explorer/explorerTabIcon.css
   - src/components/tabbar/tabs/tabContextMenu.ts
   - src/components/explorer/ExplorerTabsFilter.tsx
+  - src/components/explorer/ExplorerSftpDialog.tsx
+  - src/components/explorer/explorerSftp.ts
+  - src/components/explorer/explorerSftpMenu.ts
+  - src/components/filebrowser/browser/ExplorerUploadPanel.tsx
+  - src/lib/sftpUploadHandoff.ts
   - src/components/explorer/ExplorerShell.tsx
   - src/components/explorer/ExplorerNewFileDialog.tsx
   - src/components/explorer/useExplorerOperations.ts
@@ -16751,6 +16865,60 @@ files:
   - src-tauri/src/filebrowser/local_ops/mod.rs
   - src-tauri/src/filebrowser/local_ops/search.rs
 controls:
+  - id: explorer-sftp-session
+    selector: '[data-testid="explorer-sftp-session"]'
+    kind: interactive
+  - id: explorer-sftp-home
+    selector: '[data-testid="explorer-sftp-home"]'
+    kind: interactive
+  - id: explorer-sftp-terminal
+    selector: '[data-testid="explorer-sftp-terminal"]'
+    kind: interactive
+  - id: explorer-sftp-tmp
+    selector: '[data-testid="explorer-sftp-tmp"]'
+    kind: interactive
+  - id: explorer-sftp-other
+    selector: '[data-testid="explorer-sftp-other"]'
+    kind: interactive
+  - id: explorer-sftp-selection
+    selector: '[data-testid="explorer-sftp-selection"]'
+    kind: display
+  - id: explorer-sftp-paths
+    selector: '[data-testid="explorer-sftp-paths"]'
+    kind: display
+  - id: sftp-explorer-item
+    selector: '[data-testid="sftp-explorer-item"]'
+    kind: interactive
+  - id: sftp-explorer-prompt
+    selector: '[data-testid="sftp-explorer-prompt"]'
+    kind: display
+  - id: sftp-explorer-destination
+    selector: '[data-testid="sftp-explorer-destination"]'
+    kind: display
+  - id: sftp-explorer-upload
+    selector: '[data-testid="sftp-explorer-upload"]'
+    kind: interactive
+  - id: sftp-explorer-cancel
+    selector: '[data-testid="sftp-explorer-cancel"]'
+    kind: interactive
+  - id: explorer-sftp-cancel
+    selector: '[data-testid="explorer-sftp-cancel"]'
+    kind: interactive
+  - id: explorer-sftp-open
+    selector: '[data-testid="explorer-sftp-open"]'
+    kind: interactive
+  - id: explorer-sftp-saved
+    selector: '[data-testid="explorer-sftp-saved"]'
+    kind: interactive
+  - id: explorer-sftp-search
+    selector: '[data-testid="explorer-sftp-search"]'
+    kind: interactive
+  - id: explorer-sftp-dialog
+    selector: '[data-testid="explorer-sftp-dialog"]'
+    kind: display
+  - id: explorer-context-send-sftp
+    selector: '[data-testid="explorer-context-send-sftp"]'
+    kind: interactive
   - id: explorer-global-file-search
     selector: '[data-testid="explorer-global-file-search"]'
     kind: interactive
@@ -17329,6 +17497,8 @@ controls:
 
 File Explorer 是 Sessions 下方的独立工作区，Tools 面板不再提供入口；主菜单、工作区导航、项目树、本地终端、Home 与历史恢复统一跳转到这里。目录与支持内部查看的文件共用独立标签，只有显式选择 Code Workspace 或系统应用才离开。新建支持 TXT、MD、HTML、CSS、JS、TS、JSON；搜索支持普通文本、递归、`*`/`?`/`**`/字符类、两种路径分隔符、相对路径、错误重试、进度与取消。Explorer 激活后是 rail-only 表面：左侧重复的 Explorer 边栏与 `toggle-left-sidebar` 不再渲染，切回 Sessions/Workspaces 后各模式的侧栏控件恢复；标签使用 Sessions 同款 `.taomni-tab` 样式、类型图标与共享顺序右键菜单，空白处按下即关闭菜单。TC-EXPLORER-001..011 覆盖导航、预览、选择、文件操作、恢复、多类型新建、真实磁盘搜索、标签溢出分页/过滤、Overview 纳入与删除方式选择、rail-only 侧栏与 Sessions 对齐标签/菜单空白关闭；当前执行证据见 `docs-feature/file-explorer/implementation.md`，不以静态清单宣称原生通过。
 
+TC-EXPLORER-024 覆盖系统“打开方式”传入本地文件后，文件浏览器打开文档、按目录复用标签、选择文件、显示预览并报告失效路径。TC-EXPLORER-025 验证缺少 PDF 模块时保留文档标签并提示安装，用户主动进入模块商店。TC-EXPLORER-026 验证应用已运行时再次通过系统打开文件会复用同 profile 已有实例并交付到现有窗口。
+TC-EXPLORER-017 覆盖多选文件夹发送到 SFTP、搜索未打开的 SSH 会话和取消。TC-EXPLORER-018 和 TC-EXPLORER-019 分别验证独立窗口与已打开的 SSH 侧栏预选本地项目、等待确认目标目录并递归上传。TC-EXPLORER-020 验证单个文件、多个文件和文件夹混选的预览与取消，TC-EXPLORER-021 验证独立窗口将混选的文件和文件夹上传到服务器。TC-EXPLORER-022 验证已打开会话的默认目录确认、其他目录的勾选与取消。TC-EXPLORER-023 验证 POSIX 终端所在目录和 /tmp 快捷发送。TC-UIC-DLG-explorer-sftp 验证选择窗口的焦点循环与回焦。
 TC-EXPLORER-015 覆盖两个本机文件名搜索入口、显式提交、目录导航与通过模糊名称打开文件。TC-EXPLORER-016 核对独立系统索引探针与检索结果。TC-UIC-DLG-explorer-global-search 验证键盘焦点循环和返回。
 
 ## 全局文件打开 / 预览 / 编辑
@@ -17392,6 +17562,7 @@ TC-TAOFFICE-149/150 验证 WordCraft 的长段落换页、手动分页、奇偶�
 TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
 TC-TAOFFICE-116/117 验证键盘新建 ZIP 与 7z、原生文件选择、在独立归档副本增删成员及精确提取。
 
+TC-TAOFFICE-206 验证 Word、Excel、PowerPoint 顶部功能区可直接切换分类，保留菜单入口，快捷栏默认显示新建和打开。
 TC-TAOFFICE-204 验证 Word 和 PowerPoint 的快速访问功能区在打开另一个文档时沿用同一编辑器的设置。
 TC-TAOFFICE-205 验证 Excel 空工作区的新建按钮与 GridCraft 内 Ctrl+N 均在独立标签打开新工作簿，不替换当前文件。
 
@@ -20225,7 +20396,7 @@ controls:
   - id: viewer-close-dialog
     selector: '[data-testid="viewer-close-dialog"]'
     kind: display
-    note: Viewers with explicit save or discard decisions use this confirmation. Local Notepad drafts close after recovery storage succeeds.
+    note: Viewers with explicit save or discard decisions (including File Explorer and Tao Notepad workspace dirty and untitled drafts) use this confirmation. Application exit and Code Workspace Notepad drafts close after recovery storage succeeds.
   - id: viewer-close-save
     selector: '[data-testid="viewer-close-save"]'
     kind: interactive
@@ -20325,9 +20496,11 @@ controls:
   - id: markdown-live
     selector: '[data-testid="markdown-live"]'
     kind: display
+    aliases: ['.fv-md-live-surface .cm-cursorLayer']
   - id: markdown-source
     selector: '[data-testid="markdown-source"]'
     kind: display
+    aliases: ['.fv-md-source-surface .cm-content']
   - id: markdown-split
     selector: '[data-testid="markdown-split"]'
     kind: display
@@ -20812,6 +20985,8 @@ TC-FILE-OPEN-045 覆盖深色主题下 Markdown Live 编辑、源码与分栏模
 
 ### 16.1 Notepad 工作台外壳与文件生命周期
 
+TC-NP-009 覆盖 Notepad、Markdown 源码和 Code Workspace 的插入光标，检查主题切换、键盘定位、焦点和减少动态效果设置。
+
 <!-- feature
 id: F-NOTEPAD-1
 title: Notepad Workbench Shell and File Lifecycle
@@ -20948,6 +21123,7 @@ controls:
   - id: notepad-active-editor
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="viewer-editor"]'
     kind: interactive
+    aliases: ['.np-workbench .cm-content']
   - id: notepad-context-undo
     selector: '[data-testid="notepad-context-undo"]'
     kind: display
@@ -22681,6 +22857,11 @@ controls:
     selector: '[data-testid="browser-proxy-custom-summary"]'
     kind: display
     optional: true
+  - id: browser-proxy-kind
+    selector: '[data-testid^="browser-proxy-kind-"]'
+    aliases:
+    - '[data-testid="browser-proxy-kind-${fixture.browser_site_proxy_kind}"]'
+    kind: interactive
   - id: browser-proxy-mode-session
     selector: '[data-testid="browser-proxy-mode-session"]'
     kind: interactive
@@ -23025,6 +23206,11 @@ controls:
     optional: true
   - id: browser-app-proxy-enable-row
     selector: '[data-testid="app-proxy-enabled"]'
+    kind: interactive
+  - id: browser-app-proxy-kind
+    selector: '[data-search-id="app-proxy"] input[name$="-kind"]'
+    aliases:
+    - '[data-search-id="app-proxy"] label:${fixture.browser_site_proxy_kind_position}-child input[name$="-kind"]'
     kind: interactive
   - id: browser-app-proxy-host
     selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'

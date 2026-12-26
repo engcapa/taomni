@@ -7,6 +7,13 @@ from qa_ui_auto.steps import StepError
 
 
 class MacOfficeInputTests(unittest.TestCase):
+    def test_deckcraft_targets_new_slide_before_the_single_edit_click(self):
+        with patch.object(office_macos, "OfficeWindow") as factory:
+            office_macos.edit(Mock(), "deckcraft")
+            self.assertEqual(factory.return_value.input.call_args_list, [
+                call(196, 96, "hover"), call(196, 96),
+            ])
+
     def test_paste_settles_after_os_delivery(self):
         with (patch("qa_ui_auto.host_clipboard.set_text"),
               patch("qa_ui_auto.host_clipboard.get_text", return_value="键盘"),

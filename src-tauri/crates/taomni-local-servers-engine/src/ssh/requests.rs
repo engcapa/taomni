@@ -7,11 +7,11 @@ use super::forwarding::resolve_listen_addr;
 use super::sftp_handler::SftpHandler;
 use russh::Channel;
 use russh::ChannelId;
-use russh::keys::PublicKey;
 use russh::server::Auth;
 use russh::server::Handler as ServerHandler;
 use russh::server::Msg;
 use russh::server::Session;
+use russh::server::VerifiedPublicKey;
 use std::future::Future;
 use std::io::Write as _;
 use tokio::net::TcpListener;
@@ -62,7 +62,7 @@ impl ServerHandler for SshConnection {
     fn auth_publickey(
         &mut self,
         user: &str,
-        offered: &PublicKey,
+        offered: VerifiedPublicKey<'_>,
     ) -> impl Future<Output = Result<Auth, Self::Error>> + Send {
         async move {
             if !self.policy.user_allowed(user) {
@@ -72,7 +72,7 @@ impl ServerHandler for SshConnection {
                 ));
                 return Ok(reject());
             }
-            if self.policy.public_key_ok(offered) {
+            if self.policy.public_key_ok(offered.public_key) {
                 if !self.try_acquire_session_slot() {
                     self.log.line(format!(
                         "publickey auth rejected: max sessions ({}) reached",
@@ -96,13 +96,17 @@ impl ServerHandler for SshConnection {
     fn channel_open_session(
         &mut self,
         channel: Channel<Msg>,
+        reply: russh::server::ChannelOpenHandle,
         _session: &mut Session,
-    ) -> impl Future<Output = Result<bool, Self::Error>> + Send {
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send {
         async move {
             // Park the channel; either a shell or an sftp subsystem will claim it.
-            let mut pending = self.pending_channels.lock().await;
-            pending.insert(channel.id(), channel);
-            Ok(true)
+            self.pending_channels
+                .lock()
+                .await
+                .insert(channel.id(), channel);
+            reply.accept().await;
+            Ok(())
         }
     }
 
@@ -115,15 +119,19 @@ impl ServerHandler for SshConnection {
         port_to_connect: u32,
         originator_address: &str,
         originator_port: u32,
+        reply: russh::server::ChannelOpenHandle,
         _session: &mut Session,
-    ) -> impl Future<Output = Result<bool, Self::Error>> + Send {
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send {
         async move {
             if port_to_connect == 0 || port_to_connect > u32::from(u16::MAX) {
                 self.log.line(format!(
                     "direct-tcpip rejected: invalid port {} (from {}:{})",
                     port_to_connect, originator_address, originator_port
                 ));
-                return Ok(false);
+                reply
+                    .reject(russh::ChannelOpenFailure::AdministrativelyProhibited)
+                    .await;
+                return Ok(());
             }
             let host = host_to_connect.to_string();
             let port = port_to_connect as u16;
@@ -133,6 +141,7 @@ impl ServerHandler for SshConnection {
             let origin = format!("{}:{}", originator_address, originator_port);
             self.log
                 .line(format!("direct-tcpip → {} (origin {})", dest, origin));
+            reply.accept().await;
             tokio::spawn(async move {
                 let tcp = match TcpStream::connect((host.as_str(), port)).await {
                     Ok(s) => s,
@@ -146,7 +155,7 @@ impl ServerHandler for SshConnection {
                 bridge_tcp_and_channel(tcp, channel, cancel, log, format!("direct-tcpip {}", dest))
                     .await;
             });
-            Ok(true)
+            Ok(())
         }
     }
 

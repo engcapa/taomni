@@ -6,6 +6,12 @@
     }
   },
   "bundle": {
+    "windows": {
+      "wix": {
+        "fragmentPaths": ["wix/open-with.wxs"],
+        "componentRefs": ["TaomniOpenWith"]
+      }
+    },
     "resources": ["resources/licenses/*"]
   }
 }

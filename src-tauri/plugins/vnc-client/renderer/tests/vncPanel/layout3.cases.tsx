@@ -310,41 +310,28 @@ export function registerVncPanelLayout3Cases() {
       ]);
     });
 
-    it("enters screen full screen without Tauri's resize-border window and restores the window", async () => {
-      const tauri = window as unknown as { __TAURI_INTERNALS__?: unknown; };
-      tauri.__TAURI_INTERNALS__ = {};
-      const calls: string[] = [];
-      const state = { maximized: true, fullscreen: false, resizable: true };
-      mocks.window.current = {
-        isMaximized: async () => state.maximized,
-        isFullscreen: async () => state.fullscreen,
-        isResizable: async () => state.resizable,
-        unmaximize: async () => { calls.push("unmaximize"); state.maximized = false; },
-        maximize: async () => { calls.push("maximize"); state.maximized = true; },
-        setResizable: async (value: boolean) => { calls.push(`setResizable(${value})`); state.resizable = value; },
-        setFullscreen: async (value: boolean) => { calls.push(`setFullscreen(${value})`); state.fullscreen = value; },
-      };
-      try {
-        const { canvas } = await renderConnected();
-        act(() => {
-          fireEvent.keyDown(canvas, { key: "F8", code: "F8" });
-        });
-        await act(async () => {
-          fireEvent.click(screen.getByTestId("vnc-menu-fullscreen"));
-          await vi.advanceTimersByTimeAsync(0);
-        });
-        expect(screen.getByTestId("vnc-panel").dataset.vncFullscreen).toBe("true");
-        expect(calls).toEqual(["unmaximize", "setResizable(false)", "setFullscreen(true)"]);
-        await act(async () => {
-          fireEvent.click(screen.getByTestId("vnc-fs-exit"));
-          await vi.advanceTimersByTimeAsync(0);
-        });
-        expect(screen.getByTestId("vnc-panel").dataset.vncFullscreen).toBe("false");
-        expect(calls.slice(3)).toEqual(["setFullscreen(false)", "setResizable(true)", "maximize"]);
-      } finally {
-        delete tauri.__TAURI_INTERNALS__;
-        mocks.window.current = null;
-      }
+    it("maximizes inside the main WebView and restores without a host fullscreen action", async () => {
+      const { canvas } = await renderConnected();
+      const panel = screen.getByTestId("vnc-panel");
+      expect(screen.queryByTestId("vnc-bar-fullscreen")).toBeNull();
+      fireEvent.keyDown(canvas, { key: "F8", code: "F8" });
+      expect(screen.queryByTestId("vnc-menu-fullscreen")).toBeNull();
+      fireEvent.click(screen.getByTestId("vnc-menu-maximize"));
+      expect(panel.dataset.maximized).toBe("true");
+      expect(panel.dataset.vncFullscreen).toBe("false");
+      expect(panel.style.position).toBe("fixed");
+      fireEvent.click(screen.getByTestId("vnc-bar-maximize"));
+      expect(panel.style.position).toBe("relative");
+      expect(screen.getByTestId("vnc-canvas")).toBe(canvas);
+    });
+
+    it("keeps detached fullscreen separate from panel maximization", async () => {
+      const controls = { osFullscreen: false, onToggleOsFullscreen: vi.fn(), onReattach: vi.fn() };
+      await renderConnected({ detachedWindowControls: controls });
+      fireEvent.click(screen.getByTestId("vnc-bar-maximize"));
+      expect(controls.onToggleOsFullscreen).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("vnc-bar-fullscreen"));
+      expect(controls.onToggleOsFullscreen).toHaveBeenCalledOnce();
     });
 
     it("still sends a plain Ctrl press on Windows", async () => {

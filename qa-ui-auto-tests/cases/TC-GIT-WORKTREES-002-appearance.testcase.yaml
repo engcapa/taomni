@@ -1,0 +1,89 @@
+id: TC-GIT-WORKTREES-002
+title: Explorer worktrees retain keyboard access at both interface font sizes
+covers: [F26.1, F-EXPLORER-1]
+fixtures: [reset_db, parity008_git]
+modes: [browser]
+tags: [git, explorer, regression]
+ui_standard: [UI-FND-13, UI-FND-03a, UI-TAB-02, UI-INP-07]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-worktree-appearance
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- press: {selector: '#ui-font-size-slider', key: Home}
+- assert_localstorage: {key: taomni.uiFontSize, equals: '10'}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-list"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.parity008_root}/repo-a'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- click: '[data-testid="git-sidebar-show"][aria-disabled="false"]'
+- click: '[data-testid="git-tags-tab"]'
+- press: {selector: '[data-testid="git-tags-tab"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="git-worktrees-tab"]'
+- wait_for: '[data-testid="git-worktree-row"][data-current="true"]'
+- click: 'button[aria-label="Cycle application theme"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_computed_style: {selector: '[data-testid="git-worktrees-tab"]', property: font-size, equals: 10px}
+- assert_solid_text_contrast: {selector: '[data-testid="git-worktree-row"] strong', minimum: 4.5, composite_ancestors: true}
+- click: '[data-testid="ribbon-settings"]'
+- press: {selector: '#ui-font-size-slider', key: End}
+- assert_localstorage: {key: taomni.uiFontSize, equals: '18'}
+- click: '[data-testid="side-tab-explorer"]'
+- click: 'button[aria-label="Cycle application theme"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_computed_style: {selector: '[data-testid="git-worktrees-tab"]', property: font-size, equals: 18px}
+- assert_solid_text_contrast: {selector: '[data-testid="git-worktree-row"] strong', minimum: 4.5, composite_ancestors: true}
+- screenshot: worktrees-large-dark.png
+- click: '[data-testid="git-worktree-refresh"]'
+- click: '[data-testid="git-worktree-add"]'
+- assert_focus_on: '[data-testid="git-worktree-directory"]'
+- fill: {selector: '[data-testid="git-worktree-directory"]', value: ../sample}
+- fill: {selector: '[data-testid="git-worktree-branch"]', value: review}
+- assert_enabled: '[data-testid="git-worktree-submit"]'
+- press: {selector: '[data-testid="git-worktree-revision"]', key: Escape}
+- assert_focus_on: '[data-testid="git-worktree-add"]'
+- assert_count: {selector: '[data-testid="git-worktree-row"]', equal: 1}
+- press: {selector: '[data-testid="git-worktrees-tab"]', key: End}
+- assert_focus_on: '[data-testid="git-settings-tab"]'
+- click: '[data-testid="git-worktrees-tab"]'
+- click: '[data-testid="git-worktree-copy"]'
+- assert_text: {selector: '[data-testid="git-worktrees-view"] [role="status"]', contains: Copied worktree path}
+- click: '[data-testid="git-worktree-open"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="same.txt"]'
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: appearance
+    ui_standard: [UI-FND-13, UI-FND-03a, UI-TAB-02]
+    requirement: Arrow navigation from Tags reaches the worktree tab and the selected checkout stays readable under both appearance settings.
+    actions: [5, 12, 13, 14, 17, 21, 22, 24, 25]
+    checkpoints:
+    - {step: 15, expectation: The adjacent worktree tab has focus.}
+    - {step: 18, expectation: Light theme is active.}
+    - {step: 19, expectation: The tab uses 10px.}
+    - {step: 20, expectation: The selected branch meets the contrast requirement.}
+    - {step: 26, expectation: Dark theme is active.}
+    - {step: 27, expectation: The tab uses 18px.}
+    - {step: 28, expectation: The selected branch retains readable contrast.}
+    results: [15, 18, 19, 20, 26, 27, 28]
+  - id: form
+    ui_standard: [UI-INP-07, UI-TAB-02]
+    requirement: Cancelling a filled worktree form preserves the list and gives focus back to the add button.
+    actions: [30, 31, 33, 34, 36, 39, 41, 42, 44]
+    checkpoints:
+    - {step: 32, expectation: The directory is focused.}
+    - {step: 35, expectation: The filled form can be submitted.}
+    - {step: 37, expectation: Escape returns focus to New worktree.}
+    - {step: 38, expectation: The checkout count is unchanged.}
+    - {step: 40, expectation: End moves focus to Settings.}
+    - {step: 43, expectation: Copying the selected worktree path reports success.}
+    - {step: 45, expectation: Explorer shows the repository file.}
+    - {step: 46, expectation: No runtime errors occurred.}
+    results: [32, 35, 37, 38, 40, 43, 45, 46]
+  visual:
+  - {check: Worktree legibility, method: automated, reason: Computed text size and contrast are measured on both themes.}
+  native:
+  - {check: Disk changes, method: not-applicable, reason: TC-GIT-WORKTREES-001 verifies the actual disk operations.}

@@ -121,7 +121,7 @@ impl ActiveSftp {
                 .scp_download(
                     remote,
                     local,
-                    super::scp::Progress {
+                    super::progress::Progress {
                         app,
                         id: transfer_id,
                         handle,
@@ -194,7 +194,7 @@ impl ActiveSftp {
                 .scp_download(
                     remote,
                     local,
-                    super::scp::Progress {
+                    super::progress::Progress {
                         app: &app,
                         id: &transfer_id,
                         handle: &handle,

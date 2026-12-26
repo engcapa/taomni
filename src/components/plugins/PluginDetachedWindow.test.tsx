@@ -50,15 +50,15 @@ describe("independent module WebView lifecycle", () => {
     expect(screen.getByTestId("module-pane")).toHaveTextContent(tab.id);
   });
 
-  it("prevents native close, broadcasts the original identity once and relinquishes the source view", async () => {
+  it("destroys the native child without publishing a reattach", async () => {
     render(<PluginDetachedWindow id={tab.id} />);
     await waitFor(() => expect(mocks.onClose).toHaveBeenCalledTimes(1));
     const event = { preventDefault: vi.fn() };
     await act(async () => mocks.onClose.mock.calls[0][0](event));
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    expect(mocks.publish).toHaveBeenCalledExactlyOnceWith("plugin", tab.id, tab);
+    expect(mocks.publish).not.toHaveBeenCalled();
     expect(mocks.close).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("module-pane")).toBeNull();
+    expect(screen.queryByTestId("plugin-tab-returned")).toBeNull();
   });
 
   it("keeps only the main view active if OS close fails and retries close without a duplicate reattach", async () => {
@@ -70,7 +70,7 @@ describe("independent module WebView lifecycle", () => {
     expect(screen.getByTestId("plugin-tab-returned")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("plugin-tab-reattach"));
     await waitFor(() => expect(mocks.close).toHaveBeenCalledTimes(2));
-    expect(mocks.publish).toHaveBeenCalledTimes(1);
+    expect(mocks.publish).toHaveBeenCalledExactlyOnceWith("plugin", tab.id, tab);
   });
 
   it("unlistens a registration that completes after teardown", async () => {

@@ -20,3 +20,6 @@ pub use connection::{
 };
 
 pub use authentication::{KbdInteractivePrompter, KbdInteractiveRequest, KbdPrompt, SshAuth};
+
+#[cfg(test)]
+mod channel_tests;

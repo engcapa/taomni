@@ -65,6 +65,7 @@ pub mod pin_tools;
 #[cfg(any(target_os = "windows", test))]
 mod save_dialog_observation;
 pub mod scroll_exit;
+mod scroll_horizontal;
 pub mod scroll_manual;
 #[cfg(target_os = "linux")]
 mod wayland;

@@ -25,7 +25,26 @@ pub enum ScrollMode {
     Manual,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ScrollAxis {
+    #[default]
+    Vertical,
+    Horizontal,
+}
+
+impl ScrollAxis {
+    pub fn accepts(self, width: u32, height: u32) -> bool {
+        let (length, breadth) = match self {
+            Self::Vertical => (height, width),
+            Self::Horizontal => (width, height),
+        };
+        length >= super::limits::MIN_REGION_HEIGHT && breadth >= 8
+    }
+}
+
 pub struct ScrollControl {
+    pub axis: ScrollAxis,
     pub stop: AtomicBool,
     pub cancel: AtomicBool,
     pub frames: AtomicU32,
@@ -43,11 +62,16 @@ impl Default for ScrollControl {
 
 impl ScrollControl {
     pub fn new(mode: ScrollMode) -> Self {
+        Self::with_axis(mode, ScrollAxis::Vertical)
+    }
+
+    pub fn with_axis(mode: ScrollMode, axis: ScrollAxis) -> Self {
         Self {
+            axis,
             stop: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             frames: AtomicU32::new(0),
-            automatic: AtomicBool::new(mode == ScrollMode::Auto),
+            automatic: AtomicBool::new(axis == ScrollAxis::Vertical && mode == ScrollMode::Auto),
             needs_overlap: AtomicBool::new(false),
             waiting_for_content: AtomicBool::new(false),
             input_error: std::sync::Mutex::new(None),
@@ -63,8 +87,10 @@ impl ScrollControl {
     }
 
     pub fn set_mode(&self, mode: ScrollMode) {
-        self.automatic
-            .store(mode == ScrollMode::Auto, Ordering::SeqCst);
+        self.automatic.store(
+            self.axis == ScrollAxis::Vertical && mode == ScrollMode::Auto,
+            Ordering::SeqCst,
+        );
     }
 
     pub(super) fn set_input_error(&self, message: String) {
@@ -75,6 +101,7 @@ impl ScrollControl {
         serde_json::json!({
             "frames": self.frames.load(Ordering::SeqCst),
             "mode": self.mode(),
+            "axis": self.axis,
             "needsOverlap": self.needs_overlap.load(Ordering::SeqCst),
             "waitingForContent": self.waiting_for_content.load(Ordering::SeqCst),
             "inputError": self.input_error.lock().unwrap_or_else(|e| e.into_inner()).clone(),

@@ -65,6 +65,7 @@ from . import workspace_restore_sessions
 from . import bookmark_assets
 from . import clickhouse_required
 from . import ssh_features_required
+from . import compressed_upload
 from . import ssh_posix_required
 from . import session_config
 from . import x11_session_required
@@ -218,6 +219,7 @@ REGISTRY: dict[str, Fixture] = {
     "ssh_required": Fixture("ssh_required", ssh_required.setup),
     "ssh_posix_required": Fixture("ssh_posix_required", ssh_posix_required.setup),
     "sftp_required": Fixture("sftp_required", sftp_required.setup),
+    "compressed_upload": Fixture("compressed_upload", compressed_upload.setup, compressed_upload.teardown),
     "ssh_features_required": Fixture("ssh_features_required", ssh_features_required.setup),
     "unreachable_app_proxy": Fixture("unreachable_app_proxy", session_config.setup_unreachable_proxy, session_config.teardown_unreachable_proxy),
     "x11_session_required": Fixture("x11_session_required", x11_session_required.setup),
@@ -237,8 +239,10 @@ REGISTRY: dict[str, Fixture] = {
     "workspace_file_clipboard": Fixture("workspace_file_clipboard", workspace_file_clipboard.setup, workspace_file_clipboard.teardown),
     "explorer_index_probe": Fixture("explorer_index_probe", explorer_index_probe.setup, platform_workspace_root.teardown),
     "explorer_global_search": Fixture("explorer_global_search", explorer_global_search.setup, platform_workspace_root.teardown),
+    "explorer_upload": Fixture("explorer_upload", explorer_files.setup_upload, explorer_files.teardown),
     "explorer_files": Fixture("explorer_files", explorer_files.setup, explorer_files.teardown),
     "html_system_handoff": Fixture("html_system_handoff", html_system_handoff.setup, html_system_handoff.teardown),
+    "explorer_open_files": Fixture("explorer_open_files", explorer_files.setup_open_files, explorer_files.teardown),
     "file_open_files": Fixture("file_open_files", file_open_files.setup, file_open_files.teardown),
     "file_open_mail": Fixture("file_open_mail", file_open_files.setup_mail, mail_server.teardown),
     "markdown_native": Fixture("markdown_native", markdown_native.setup, markdown_native.teardown),

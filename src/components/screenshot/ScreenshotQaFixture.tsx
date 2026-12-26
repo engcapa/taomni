@@ -33,7 +33,7 @@ declare global {
  */
 export function ScreenshotQaFixture({ route }: { route: string }) {
   if (route === "ocr") return <OcrFixture />;
-  return <PixelFixture animated={route === "anim"} />;
+  return <PixelFixture animated={route === "anim"} horizontal={route === "horizontal"} />;
 }
 
 const ROWS = 32;
@@ -98,7 +98,7 @@ function paintAnimation(ctx: CanvasRenderingContext2D, width: number, height: nu
   }
 }
 
-function PixelFixture({ animated }: { animated: boolean }) {
+function PixelFixture({ animated, horizontal }: { animated: boolean; horizontal: boolean }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
@@ -109,8 +109,8 @@ function PixelFixture({ animated }: { animated: boolean }) {
     if (!ctx) return;
     // WebKit's overlay scrollbar can cover pixels without reducing clientWidth.
     // Keep its entire gutter outside both the drawn canvas and capture region.
-    const width = root.clientWidth - (animated ? 0 : 8);
-    const height = animated ? root.clientHeight : ROWS * 48;
+    const width = horizontal ? ROWS * 48 : root.clientWidth - (animated ? 0 : 8);
+    const height = animated || horizontal ? root.clientHeight : ROWS * 48;
     const scale = window.devicePixelRatio || 1;
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
@@ -138,7 +138,11 @@ function PixelFixture({ animated }: { animated: boolean }) {
     const draw = () => {
       paintContext.setTransform(scale, 0, 0, scale, 0, 0);
       if (animated) paintAnimation(paintContext, width, height, id, nonce);
-      else paintPage(paintContext, width);
+      else if (horizontal) {
+        paintContext.translate(0, height);
+        paintContext.rotate(-Math.PI / 2);
+        paintPage(paintContext, height);
+      } else paintPage(paintContext, width);
       const dataUrl = frameCanvas.toDataURL("image/png");
       if (animated) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -156,11 +160,11 @@ function PixelFixture({ animated }: { animated: boolean }) {
       if (timer !== undefined) window.clearInterval(timer);
       if (window.__qaScreenshotSource === source) delete window.__qaScreenshotSource;
     };
-  }, [animated]);
+  }, [animated, horizontal]);
   return (
     // Keep the native scene consistent with the retained canvas original while
     // real OS wheel input moves the pointer through the fixture.
-    <div ref={rootRef} data-testid="screenshot-qa-fixture-ready" className="screenshot-qa-capture-target" style={{ position: "fixed", inset: 0, paddingRight: animated ? 0 : 8, overflowY: animated ? "hidden" : "scroll", scrollBehavior: "auto", cursor: "none" }}>
+    <div ref={rootRef} data-testid="screenshot-qa-fixture-ready" className="screenshot-qa-capture-target" style={{ position: "fixed", inset: 0, paddingRight: animated || horizontal ? 0 : 8, overflow: horizontal ? "hidden" : undefined, overflowY: animated || horizontal ? "hidden" : "scroll", scrollBehavior: "auto", cursor: "none" }}>
       <canvas ref={canvasRef} style={{ display: "block" }} />
     </div>
   );

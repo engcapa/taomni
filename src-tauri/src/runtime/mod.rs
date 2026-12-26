@@ -5,6 +5,8 @@ pub(crate) mod generation;
 pub(crate) mod mail_maintenance;
 pub(crate) mod mfa_maintenance;
 pub(crate) mod mfa_restart;
+pub(crate) mod open_files;
+pub(crate) mod open_files_ipc;
 pub(crate) mod paths;
 pub(crate) mod profile;
 mod reaper;

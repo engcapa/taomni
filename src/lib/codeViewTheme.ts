@@ -143,7 +143,6 @@ export const codeViewTheme = EditorView.theme({
   },
   ".cm-content": {
     color: "var(--taomni-code-text)",
-    caretColor: "var(--taomni-code-caret)",
     padding: "8px 0",
   },
   ".cm-line": {
@@ -179,9 +178,6 @@ export const codeViewTheme = EditorView.theme({
   ".cm-selectionMatch": {
     backgroundColor: "var(--taomni-code-selection-match-bg)",
     outline: "1px solid var(--taomni-code-selection-match-border)",
-  },
-  ".cm-cursor": {
-    borderLeftColor: "var(--taomni-code-caret)",
   },
   "&.cm-focused .cm-matchingBracket": {
     backgroundColor: "var(--taomni-code-bracket-match-bg)",

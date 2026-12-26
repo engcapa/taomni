@@ -61,6 +61,9 @@
   --taomni-hover: #f1f5f9;
   --taomni-selected: #dbeafe;
   --taomni-selected-border: #93c5fd;
+  --taomni-editor-caret-on-light: #1d4ed8;
+  --taomni-editor-caret-on-dark: #9cdbff;
+  --taomni-editor-caret: var(--taomni-editor-caret-on-light);
   --taomni-editor-selection-bg: rgba(37, 99, 235, 0.26);
   --taomni-editor-selection-unfocused-bg: rgba(37, 99, 235, 0.14);
   --taomni-editor-selection-text: #0f172a;
@@ -104,7 +107,7 @@
   --taomni-code-find-match-bg: rgba(245, 158, 11, 0.42);
   --taomni-code-find-match-fg: #7c2d12;
   --taomni-code-find-match-border: rgba(217, 119, 6, 0.72);
-  --taomni-code-caret: #1d4ed8;
+  --taomni-code-caret: var(--taomni-editor-caret);
   --taomni-code-bracket-match-bg: rgba(34, 197, 94, 0.18);
   --taomni-code-bracket-match-border: rgba(34, 197, 94, 0.4);
   --taomni-code-bracket-error-bg: rgba(220, 38, 38, 0.12);
@@ -252,6 +255,7 @@ html[data-app-theme="dark"] {
   --taomni-hover: #282a30;
   --taomni-selected: #293b55;
   --taomni-selected-border: #5c8fd6;
+  --taomni-editor-caret: var(--taomni-editor-caret-on-dark);
   --taomni-editor-selection-bg: rgba(92, 143, 214, 0.4);
   --taomni-editor-selection-unfocused-bg: rgba(92, 143, 214, 0.22);
   --taomni-editor-selection-text: #eef2f7;
@@ -288,7 +292,7 @@ html[data-app-theme="dark"] {
   --taomni-code-find-match-bg: rgba(225, 177, 75, 0.5);
   --taomni-code-find-match-fg: #fff8e7;
   --taomni-code-find-match-border: rgba(245, 200, 90, 0.78);
-  --taomni-code-caret: #aeafad;
+  --taomni-code-caret: var(--taomni-editor-caret);
   --taomni-code-bracket-match-bg: rgba(77, 141, 94, 0.28);
   --taomni-code-bracket-match-border: rgba(128, 185, 138, 0.42);
   --taomni-code-bracket-error-bg: rgba(224, 108, 117, 0.18);

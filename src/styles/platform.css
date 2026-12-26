@@ -292,3 +292,10 @@ html[data-app-theme="dark"] .taomni-main-window {
 .taomni-workspace-tab, .taomni-main-window .taomni-control-bar .taomni-tab { height: max(28px, calc(var(--taomni-ui-font-size) + 13px)); }
 
 .taomni-tab-filter-menu { z-index: var(--taomni-z-popover); }
+
+/* Keep the middle of the top edge reachable by the remote toolbar while
+   retaining the window move/resize strips on either side and both corners. */
+.taomni-main-window:has(:is(.rdp-panel, .vnc-container)[data-maximized="true"])
+  :is([data-testid="main-window-top-drag-region"], [data-resize-direction="North"]) {
+  clip-path: polygon(0 0, 25% 0, 25% 100%, 75% 100%, 75% 0, 100% 0, 100% 100%, 0 100%);
+}

@@ -3,6 +3,8 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::git::git_probe_path,
         crate::git::git_init_repo,
         crate::git::git_snapshot,
+        crate::git::git_list_worktrees,
+        crate::git::git_update_worktree,
         crate::git::git_diff,
         crate::git::git_blob_pair,
         crate::git::git_blame_lines,

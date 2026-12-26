@@ -60,7 +60,7 @@ describe("browser transfer and exit receipts", () => {
     vi.useRealTimers();
     resetBrowserStubForTests();
   });
-  it("E1 keeps the actual transfer id and result through system merge", async () => {
+  it("E1 closes the detached group without starting a transfer", async () => {
     const previous = location.href;
     try {
       history.replaceState(null, "", "#browser=child6");
@@ -69,9 +69,9 @@ describe("browser transfer and exit receipts", () => {
       const { operationId } = prepared.result as { operationId: string };
       const committed = await apply(child, { type: "close.commit",
         operationId, decisions: [], confirmedLeave: [] });
-      expect(committed.result).toMatchObject({ mode: "merge", merged: true, closing: true,
-        transferId: expect.any(String), movedTabIds: child.snapshot.group.tabs.map((tab) => tab.id),
-        stayTabIds: [] });
+      expect(committed.result).toMatchObject({ mode: "closed", merged: false, closing: true,
+        closedTabs: child.snapshot.group.tabs.map((tab) => tab.id) });
+      expect(committed.result).not.toHaveProperty("transferId");
     } finally {
       history.replaceState(null, "", previous);
     }

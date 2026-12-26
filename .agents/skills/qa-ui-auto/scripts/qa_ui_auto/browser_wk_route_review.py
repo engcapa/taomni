@@ -40,7 +40,7 @@ def _observed_fixture(ctx, requested):
     origin = manifest.get("origin")
     alias = getattr(fc, "browser_site_loopback_alias", None)
     allowed = {f"http://127.0.0.1:{servers.origin_port}"}
-    if isinstance(alias, str) and re.fullmatch(r"qa-[a-f0-9]{32}\.test", alias):
+    if isinstance(alias, str) and re.fullmatch(r"qa-[a-f0-9]{32}\.(?:test|local)", alias):
         allowed.add(f"http://{alias}:{servers.origin_port}")
     closed = manifest.get("closedPort")
     if (manifest.get("mode") != "native" or origin not in allowed or servers.origin != origin
@@ -66,6 +66,7 @@ def complete_wk_route(ctx, requested, status_script):
         time.sleep(0.1)
     else:
         raise StepError("Original WebKit route review was not presented")
+    restored_focus = False
     presentation = row.get("presentation")
     if (not isinstance(presentation, str) or not re.fullmatch(r"[1-9][0-9]{0,15}", presentation)
             or int(presentation) > (1 << 53) - 1 or not all(row.get(k) is True for k in _REQUIRED)):
@@ -85,6 +86,12 @@ def complete_wk_route(ctx, requested, status_script):
                 and state.get("ready") is True and state.get("mode") == requested):
             # Only a UI transition. The original downstream request and
             # independent proxy/origin assertions remain mandatory.
-            return f"Reviewed one original WebKit view and settled on {requested}"
+            if state.get("focused") is not False:
+                return f"Reviewed one original WebKit view and settled on {requested}"
+            if not restored_focus:
+                window = ctx.session.endpoint("/window")
+                handle = ctx.session.request("GET", window)
+                ctx.session.request("POST", window, {"handle": handle})
+                restored_focus = True
         time.sleep(0.1)
     raise StepError("Original WebKit route review did not settle")

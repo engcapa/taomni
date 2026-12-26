@@ -328,7 +328,7 @@ export function useVncConnection(context: UseVncConnectionContext) {
                 );
                 break;
               case "cursor":
-                cursorShapeReceivedRef.current = true;
+                cursorShapeReceivedRef.current = msg.visible;
                 setRemoteCursorCss(vncCursorToCss(msg));
                 break;
               case "pointer_pos":

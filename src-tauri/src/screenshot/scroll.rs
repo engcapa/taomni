@@ -1,5 +1,6 @@
-//! Scrolling ("long") screenshot: capture a region, synthesize wheel scrolls
-//! over its scrollable content, capture again, and stitch by vertical overlap.
+//! Scrolling ("long") screenshot: capture a region, stitch overlapping frames.
+//! Vertical captures can synthesize wheel events. Horizontal captures follow
+//! manual scrolling, locking the direction on the first verified displacement.
 //!
 //! Stitching model. Each frame of the region is split into a static header
 //! (rows identical across frames, e.g. a sticky toolbar), a scrolling body
@@ -35,7 +36,7 @@ mod tests;
 
 pub use limits::MIN_REGION_HEIGHT;
 
-pub use control::{ScrollCaptureResult, ScrollControl, ScrollMode};
+pub use control::{ScrollAxis, ScrollCaptureResult, ScrollControl, ScrollMode};
 
 pub use capture::{scroll_capture, scroll_capture_controlled, scroll_capture_with};
 

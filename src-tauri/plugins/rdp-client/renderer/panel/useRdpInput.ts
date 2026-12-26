@@ -8,16 +8,14 @@ export interface UseRdpInputContext {
   connection: ReturnType<typeof useRdpConnection>;
   visible: boolean;
   conn: import("../rdpStore").RdpConnectionState;
-  toggleOsFullscreen: () => void;
-  detachedWindowControls: { onReattach: () => void; onToggleOsFullscreen: () => void; osFullscreen: boolean; } | undefined;
-  osFullscreen: boolean;
+  toggleView: () => void;
   setBarReveal: import("react").Dispatch<import("react").SetStateAction<number>>;
   imeInputRef: import("react").RefObject<HTMLTextAreaElement | null>;
   canvasRef: import("react").RefObject<HTMLCanvasElement | null>;
 }
 
 export function useRdpInput(context: UseRdpInputContext) {
-  const { connection, visible, conn, toggleOsFullscreen, detachedWindowControls, osFullscreen, setBarReveal, canvasRef, imeInputRef } = context;
+  const { connection, visible, conn, toggleView, setBarReveal, canvasRef, imeInputRef } = context;
 
   /* ── Input handlers ──────────────────────────────────────────────── */
 
@@ -64,15 +62,14 @@ export function useRdpInput(context: UseRdpInputContext) {
       }
 
       // Local view shortcuts intercepted before reaching the remote desktop:
-      //   F11 → toggle host-window OS fullscreen
-      //   Ctrl+Alt+Home → show the full-screen connection bar (mstsc)
+      //   F11 → maximize an attached panel or toggle detached fullscreen
+      //   Ctrl+Alt+Home → show the connection bar (mstsc)
       if (code === "F11") {
         e.preventDefault();
-        if (down && !e.nativeEvent.repeat) toggleOsFullscreen();
+        if (down && !e.nativeEvent.repeat) toggleView();
         return;
       }
-      const fullscreen = detachedWindowControls?.osFullscreen ?? osFullscreen;
-      if (fullscreen && code === "Home" && e.ctrlKey && e.altKey) {
+      if (code === "Home" && e.ctrlKey && e.altKey) {
         e.preventDefault();
         if (down) setBarReveal((n) => n + 1);
         return;
@@ -105,11 +102,9 @@ export function useRdpInput(context: UseRdpInputContext) {
       canvasRef,
       imeInputRef,
       conn?.status,
-      detachedWindowControls?.osFullscreen,
-      osFullscreen,
       connection.sendBinary,
       syncClipboardForRemotePaste,
-      toggleOsFullscreen,
+      toggleView,
       visible,
     ],
   );

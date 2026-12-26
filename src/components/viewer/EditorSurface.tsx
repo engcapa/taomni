@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
-import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, type Panel } from "@codemirror/view";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, type Panel } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, defaultHighlightStyle, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import { editorSelection } from "../../lib/editor/editorSelection";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useFileOpenPreferences } from "../../lib/openFile/preferences";
 import type { ViewerDocument } from "../../lib/viewer";
@@ -22,12 +23,11 @@ export interface EditorSurfaceProps {
 const EMPTY_EXTENSIONS: Extension[] = [];
 const theme = EditorView.theme({
   "&": { height: "100%", fontSize: "var(--fv-font-size, 13px)", backgroundColor: "var(--bg)", color: "var(--text)" },
-  ".cm-content": { fontFamily: "var(--taomni-code-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)", padding: "8px 0", minHeight: "100%", caretColor: "var(--accent-s)" },
+  ".cm-content": { fontFamily: "var(--taomni-code-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)", padding: "8px 0", minHeight: "100%" },
   ".cm-scroller": { overflow: "auto", lineHeight: "1.65" },
   ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--muted)", border: "none", minWidth: "52px" },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 14px 0 8px" },
   ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--hover, var(--taomni-hover))" },
-  ".cm-cursor": { borderLeftColor: "var(--accent-s)" },
   // Beat CodeMirror's built-in &light.cm-focused > .cm-scroller > .cm-selectionLayer
   // .cm-selectionBackground (#d7d4f0) and unfocused (#d9d9d9) rules so dark themes
   // keep readable text contrast instead of washing out the selection.
@@ -90,7 +90,7 @@ export function EditorSurface({ document: current, extensions = EMPTY_EXTENSIONS
         keymap.of([{ key: "Mod-s", run: () => { void Promise.resolve(callbacks.current.onSave ? callbacks.current.onSave() : useDocumentStore.getState().save(currentRef.current.path)).catch(() => {}); return true; } },
           ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
         parts.editable.of([EditorState.readOnly.of(currentRef.current.readOnly), EditorView.editable.of(!currentRef.current.readOnly)]),
-        parts.selection.of(nativeSelection ? [] : drawSelection()),
+        parts.selection.of(nativeSelection ? [] : editorSelection),
         parts.wrap.of(settings.wrap ? EditorView.lineWrapping : []), parts.extra.of(extensions), parts.language.of([]), theme,
         EditorView.contentAttributes.of({ "data-testid": "viewer-editor-content", "aria-label": "File content" }),
         EditorView.updateListener.of((update) => {
@@ -130,7 +130,7 @@ export function EditorSurface({ document: current, extensions = EMPTY_EXTENSIONS
   useEffect(() => {
     view.current?.dispatch({ effects: [
       compartments.current.editable.reconfigure([EditorState.readOnly.of(current.readOnly), EditorView.editable.of(!current.readOnly)]),
-      compartments.current.selection.reconfigure(nativeSelection ? [] : drawSelection()),
+      compartments.current.selection.reconfigure(nativeSelection ? [] : editorSelection),
       compartments.current.wrap.reconfigure(preferences.wrap ? EditorView.lineWrapping : []),
       compartments.current.extra.reconfigure(extensions),
     ] });

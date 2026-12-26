@@ -1,3 +1,4 @@
+import { scrollCaptureZh } from "./scrollCapture";
 import { fileSearchZh } from "./fileSearch";
 import { recoveryZh } from "./recovery";
 import { notesWorkspaceZhCN } from "./notesWorkspace";
@@ -1598,7 +1599,7 @@ export const zhCN: DeepPartial<typeof en> = {
     chmodEntriesLabel: "{count} 项",
     transferTitle: "传输",
     transferClear: "清理",
-    transferClearTitle: "清理已完成",
+    transferClearTitle: "清理已完成、已取消和失败的传输",
     transferEmptyText: "暂无活动或最近的传输。",
     transferPause: "暂停",
     transferConnecting: "正在连接",
@@ -2347,7 +2348,7 @@ export const zhCN: DeepPartial<typeof en> = {
     connectionStopped: "已停止连接",
     continue: "继续",
     endSession: "结束会话",
-    fullScreenToolbar: "全屏工具栏",
+    fullScreenToolbar: "远程桌面工具栏",
     infoQuality: "画质",
     infoQualityValue: "{preset}（当前 {level}）",
     ok: "确定",
@@ -3549,7 +3550,6 @@ export const zhCN: DeepPartial<typeof en> = {
     defaultHide: "默认截图会隐藏 Taomni 窗口",
     toolMove: "选择 / 移动标注",
     deleteAnnotation: "删除标注（Delete）",
-    scrollInstructions: "选择自动或手动滚动。按 Esc 完成并保留已截取内容；Windows 也可单击鼠标右键完成。点击“取消”返回原截图。整屏或大选区放不下提示窗时，提示窗会隐藏，选区保持不变。",
     scrollStart: "开始滚动截图",
     scrollProgress: "滚动截图 · 已捕获 {count} 帧",
     scrollFinish: "完成截图",
@@ -3689,13 +3689,7 @@ export const zhCN: DeepPartial<typeof en> = {
     colorGreen: "绿色",
     colorBlue: "蓝色",
     colorWhite: "白色",
-    scrollMode: "滚动方式",
-    scrollAuto: "自动滚动",
-    scrollManual: "手动滚动",
-    scrollManualHint: "建议每 0.5 秒滚动一格，每次不超过选区高度的 1/3；等缩略图加载后再继续。鼠标放在选区内的空白处可避免视频预览。快速滚动可能丢失重叠；完成后点击“完成截图”。",
-    scrollOverlapHint: "滚动过快或页面内容变化，未能确认重叠。请稍微向上滚回，等页面加载后，每 0.5 秒滚动一格；每次保留至少 2/3 上一屏内容。截图仍在进行。",
-    scrollUseManual: "改为手动",
-    scrollUseAuto: "改为自动",
+    ...scrollCaptureZh,
     colorOrange: "橙色",
     colorCyan: "青色",
     colorPurple: "紫色",

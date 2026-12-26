@@ -1,3 +1,4 @@
+import type { SftpPendingUploadRequest } from "../../components/filebrowser/FileBrowser";
 import { useCallback, useEffect, useRef } from "react";
 import { type TerminalLocalPathUploadRequest } from "../../components/terminal/TerminalPanel";
 import { t as tr } from "../../lib/i18n";
@@ -19,6 +20,15 @@ export function useMainTerminalIntegration(context: UseMainTerminalIntegrationCo
   const { layout } = context;
 
   const toggleAttachedSidebar = useCallback((tabId: string) => {
+    // Closing before authentication finishes must not leave an upload
+    // waiting for the next time this SSH tab opens its sidebar.
+    layout.setPendingSftpUploadRequests((prev) => {
+      const id = `attached-${tabId}`;
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     layout.setAttachedSidebars((prev) => ({ ...prev, [tabId]: !prev[tabId] }));
   }, []);
 
@@ -152,14 +162,8 @@ export function useMainTerminalIntegration(context: UseMainTerminalIntegrationCo
     return true;
   }, [layout.setStatusMessage]);
 
-  const handleTerminalLocalPathUpload = useCallback(
-    async (tabId: string, request: TerminalLocalPathUploadRequest): Promise<void> => {
-      if (request.paths.length === 0) return;
-      const remoteDir = request.cwd ?? layout.terminalCwdsRef.current[tabId] ?? null;
-      if (!remoteDir) {
-        throw new Error(tr("status.terminalCwdUnknown"));
-      }
-
+  const queueSidebarUpload = useCallback(
+    (tabId: string, paths: string[], remoteDir: SftpPendingUploadRequest["remoteDir"]) => {
       const sftpSessionId = `attached-${tabId}`;
       const id = ++layout.sftpUploadRequestSeqRef.current;
       layout.setTerminalSplitActive(false);
@@ -168,12 +172,25 @@ export function useMainTerminalIntegration(context: UseMainTerminalIntegrationCo
         ...prev,
         [sftpSessionId]: {
           id,
-          paths: request.paths,
+          paths,
           remoteDir,
         },
       }));
     },
-    [layout.setTerminalSplitActive, tr],
+    [layout.setTerminalSplitActive, layout.setAttachedSidebars, layout.setPendingSftpUploadRequests, layout.sftpUploadRequestSeqRef],
+  );
+
+  const handleTerminalLocalPathUpload = useCallback(
+    async (tabId: string, request: TerminalLocalPathUploadRequest): Promise<void> => {
+      if (request.paths.length === 0) return;
+      const remoteDir = request.cwd ?? layout.terminalCwdsRef.current[tabId] ?? null;
+      if (!remoteDir) {
+        throw new Error(tr("status.terminalCwdUnknown"));
+      }
+
+      queueSidebarUpload(tabId, request.paths, remoteDir);
+    },
+    [queueSidebarUpload, layout.terminalCwdsRef],
   );
 
   const broadcastToSelectedTerminals = useCallback((data: string, sourceTabId?: string) => {
@@ -203,6 +220,7 @@ export function useMainTerminalIntegration(context: UseMainTerminalIntegrationCo
     handleTerminalCwd,
     handleTerminalOutput,
     handleTerminalLocalPathUpload,
+    queueSidebarUpload,
     queryTerminalCwd,
     requestTerminalCwd,
   };

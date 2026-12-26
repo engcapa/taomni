@@ -308,6 +308,8 @@ describe("DiffViewer split viewport behavior", () => {
     const editors = Array.from(container.querySelectorAll<HTMLElement>(".cm-editor"));
     const rightView = EditorView.findFromDOM(editors[editors.length - 1]);
     expect(rightView).toBeTruthy();
+    expect(editors[0].querySelector(".cm-cursorLayer")).toBeNull();
+    expect(rightView!.dom.querySelector(".cm-cursorLayer")?.getAttribute("style")).toContain("1000ms");
     rightView!.dispatch({ changes: { from: 0, to: rightView!.state.doc.length, insert: "edited\n" } });
     await waitFor(() => expect(screen.getByTestId("git-diff-save-worktree")).not.toBeDisabled());
 

@@ -31,6 +31,7 @@ const field = {role:()=> 'AXTextField',exists:()=>goTo};
 Object.defineProperty(field,'value',{get:()=>()=>location,set:(value)=>{location=value;actions.push(value);}});
 const locationSheet = {textFields:()=>now >= (config.slowGoTo ? 800 : 0) ? [field] : []};
 const normalPanel = {buttons:()=>{
+    if(config.refresh && navigated && opened) throw Error('directory is refreshing');
     if(config.renameBeforeConfirm && savedName==='export.html')savedName='changed.html';
     return [button(actionName),button('Cancel')];
   },
@@ -62,7 +63,7 @@ function scoped(node) {
   }});
 }
 let frontmost = false;
-Object.defineProperty(owner, "frontmost", {get:()=>()=>frontmost, set:(v)=>{frontmost=v === true;}});
+Object.defineProperty(owner, "frontmost", {get:()=>()=>frontmost && !(config.loseFocus && navigated), set:(v)=>{frontmost=v === true;}});
 const events = {processes:{whose:(query)=>{
   if(Object.keys(query).length !== 1 || query.unixId !== 123) throw new Error("Unowned process lookup");
   return [scoped(owner)];
@@ -99,6 +100,16 @@ class MacFolderDialogContracts(unittest.TestCase):
         observed = self.run_helper(action="choose", slowGoTo=True)
         self.assertNotIn("error", observed)
         self.assertEqual(observed["actions"], ["g", "/qa/fixture/project with spaces", 36, "Open"])
+
+    def test_open_uses_the_owned_button_while_the_directory_refreshes(self):
+        observed = self.run_helper(action="choose", kind="open", refresh=True)
+        self.assertNotIn("error", observed)
+        self.assertEqual(observed["actions"], ["g", "/qa/fixture/project with spaces", 36, "Open"])
+
+    def test_focus_loss_after_navigation_prevents_submission(self):
+        observed = self.run_helper(action="choose", kind="open", loseFocus=True)
+        self.assertIn("lost focus", observed["error"])
+        self.assertNotIn("Open", observed["actions"])
 
     def test_cancel_never_types_or_accepts_a_directory(self):
         observed = self.run_helper(action="cancel")

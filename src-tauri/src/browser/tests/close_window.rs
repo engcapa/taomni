@@ -115,7 +115,7 @@ fn main_window_exit_preflight_confirm_is_non_destructive_and_leave_retries_in_pl
 
 #[test]
 fn detached_close_hold_falls_back_only_when_preflight_never_starts() {
-    // Fallback: a held close request with no close.prepare merges after expiry.
+    // A timeout alone cannot authorize destruction or a transfer.
     let h = Harness::new();
     let (main_lease, t1, target_lease, target_window) = detached_window_with_tab(&h);
     assert!(
@@ -128,31 +128,13 @@ fn detached_close_hold_falls_back_only_when_preflight_never_starts() {
     assert!(window_close_pending(&h.service, &target_window));
     h.service
         .expire_window_close_hold_at(&target_window, hold.created_at);
-    let main_snapshot = h.snapshot("main", &main_lease);
-    let ids: Vec<&str> = main_snapshot
-        .group
-        .tabs
-        .iter()
-        .map(|tab| tab.id.as_str())
-        .collect();
-    assert!(ids.contains(&t1.as_str()));
-    assert_eq!(
-        main_snapshot.group.active_tab_id.as_deref(),
-        Some(t1.as_str())
-    );
+    assert!(h.tab("main", &main_lease, &t1).is_none());
+    assert!(h.tab(&target_window, &target_lease, &t1).is_some());
+    assert!(h.service.lock().session.transfers.is_empty());
     assert!(
-        h.service
-            .lock()
-            .session
-            .groups
+        !h.events()
             .iter()
-            .all(|group| group.window_label != target_window)
-    );
-    let events = h.events();
-    assert!(
-        events
-            .iter()
-            .any(|event| event.name == "browser://close" && event.target == target_window)
+            .any(|event| event.name == "browser://close")
     );
 
     // Prepared hold: close.prepare attaches; expiry must not merge; cancel keeps
@@ -194,7 +176,7 @@ fn detached_close_hold_falls_back_only_when_preflight_never_starts() {
     assert!(!window_close_pending(&h.service, &target_window));
     assert!(h.tab(&target_window, &target_lease, &t1).is_some());
 
-    // Explicit window close commit now merges back to main and closes the
+    // Explicit window close commit destroys only the
     // detached window.
     let prepared = h.apply(
         &target_window,
@@ -220,14 +202,11 @@ fn detached_close_hold_falls_back_only_when_preflight_never_starts() {
     );
     assert!(committed.accepted, "window commit: {committed:?}");
     let result = committed.result.unwrap();
-    assert_eq!(result["mode"], "merge");
-    assert_eq!(result["merged"], true);
+    assert_eq!(result["mode"], "closed");
+    assert_eq!(result["merged"], false);
     assert_eq!(result["closing"], true);
-    let main_snapshot = h.snapshot("main", &main_lease);
-    assert_eq!(
-        main_snapshot.group.active_tab_id.as_deref(),
-        Some(t1.as_str())
-    );
+    assert_eq!(result["closedTabs"], serde_json::json!([t1]));
+    assert!(h.tab("main", &main_lease, &t1).is_none());
     assert!(
         h.service
             .browser_snapshot(&target_window, &target_lease.lease_id, target_lease.epoch)
@@ -236,13 +215,13 @@ fn detached_close_hold_falls_back_only_when_preflight_never_starts() {
 }
 
 #[test]
-fn detached_window_close_protects_dirty_local_tab_before_merge() {
+fn detached_window_close_protects_dirty_local_tab_and_probes_live_web_pages() {
     let (h, main_lease, mock) = main_with_mock(true);
     let local = open_local(&h, &main_lease, "draft.html", "<p>draft</p>");
     let local_path = local.path.clone();
     let web = h.open_url(&main_lease, "https://example.org/one", "One");
     // The web page has a native view. Moving the whole group is a lossless
-    // live move, so a window-close merge does not require leave confirmation.
+    // live move. Closing must still obtain leave confirmation.
     h.service.lock().session.tab_mut(&web).unwrap().view_ready = true;
     mock.hold(&[web.as_str()]);
     mock.block_leave(&web, "example.org");
@@ -293,10 +272,8 @@ fn detached_window_close_protects_dirty_local_tab_before_merge() {
     let value = prepared.result.unwrap();
     let op = value["operationId"].as_str().unwrap().to_string();
     assert_eq!(value["platformLeaveSupported"], true);
-    assert!(
-        value["leave"].as_array().unwrap().is_empty(),
-        "lossless live merge does not probe/destroy pages"
-    );
+    assert_eq!(value["destructive"], true);
+    assert_eq!(value["leave"][0]["tabId"], web);
     assert_eq!(value["dirty"][0]["tabId"], local.id.as_str());
     assert_eq!(value["dirty"][0]["canSave"], true);
 
@@ -316,7 +293,7 @@ fn detached_window_close_protects_dirty_local_tab_before_merge() {
     assert!(h.tab("main", &main_lease, &web).is_none());
     assert_eq!(h.service.lock().session.transfers.len(), 0);
 
-    // New close request: save the local document; merge back to main.
+    // New close request: save the local document and confirm page leave.
     let prepared = h.apply(
         &target_window,
         &target_lease,
@@ -336,38 +313,30 @@ fn detached_window_close_protects_dirty_local_tab_before_merge() {
         BrowserAction::CloseCommit {
             operation_id: op,
             decisions: vec![decision(&local.id, 4, "saved")],
-            confirmed_leave: vec![],
+            confirmed_leave: vec![web.clone()],
         },
     );
     assert!(committed.accepted, "window close commit: {committed:?}");
     let result = committed.result.unwrap();
-    assert_eq!(result["mode"], "merge");
-    assert_eq!(result["merged"], true);
+    assert_eq!(result["mode"], "closed");
+    assert_eq!(result["merged"], false);
     assert_eq!(result["closing"], true);
     let main_snapshot = h.snapshot("main", &main_lease);
-    let moved_ids: Vec<&str> = main_snapshot
-        .group
-        .tabs
-        .iter()
-        .map(|tab| tab.id.as_str())
-        .collect();
-    assert_eq!(
-        moved_ids,
-        before.iter().map(String::as_str).collect::<Vec<_>>()
+    assert_eq!(result["closedTabs"], serde_json::json!(before));
+    assert!(
+        main_snapshot
+            .group
+            .tabs
+            .iter()
+            .all(|tab| !before.contains(&tab.id))
     );
-    assert_eq!(
-        main_snapshot.group.active_tab_id.as_deref(),
-        Some(web.as_str())
-    );
-    let merged_local = h.tab("main", &main_lease, &local.id).unwrap();
-    assert!(merged_local.local.unwrap().needs_open);
-    // The local file was not deleted and its backing path survived handoff.
+    assert!(h.service.lock().session.transfers.is_empty());
     assert!(Path::new(&local_path).exists());
     assert!(
         main_snapshot.pending_restore.is_none(),
-        "merge is not a recovery card"
+        "intentional close is not recovery"
     );
-    let events = super::handoff::settle_source(&h, &target_window);
+    let events = h.events();
     assert!(
         events
             .iter()

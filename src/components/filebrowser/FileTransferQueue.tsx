@@ -271,7 +271,7 @@ export function FileTransferQueue({
           type="button"
           className="px-1.5 py-0.5 hover:bg-[var(--taomni-hover)] rounded inline-flex items-center gap-1 text-ui-caption"
           title={t("fileBrowser.transferClearTitle")}
-          onClick={clearCompleted}
+          onClick={() => clearCompleted(sessionId)}
         >
           <Eraser className="w-3 h-3" /> {t("fileBrowser.transferClear")}
         </button>

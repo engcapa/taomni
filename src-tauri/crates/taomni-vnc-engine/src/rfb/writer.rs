@@ -1,3 +1,6 @@
+use super::apple_input::{
+    apple_button_mask, build_pointer_event, build_scroll_wheel_message, split_pointer_mask,
+};
 use super::*;
 
 impl RfbWriter {
@@ -71,21 +74,37 @@ impl RfbWriter {
     }
 
     /// Send PointerEvent.
+    ///
+    /// Apple Screen Sharing (`RFB 003.889`) swaps the middle/right button
+    /// bits and treats a `0x05` wheel bit as a one-pixel scroll, so Apple
+    /// sessions receive translated Apple masks and `0x17` ScrollWheel
+    /// messages. Standard servers keep the raw standard RFB mask.
     pub fn send_pointer_event(&mut self, x: u16, y: u16, buttons: u8) -> Result<(), String> {
         if self.width == 0 || self.height == 0 || x >= self.width || y >= self.height {
             return Err("pointer coordinates are outside the remote framebuffer".into());
         }
-        let mut msg = [0u8; 6];
-        msg[0] = 5;
-        msg[1] = buttons;
-        msg[2..4].copy_from_slice(&x.to_be_bytes());
-        msg[4..6].copy_from_slice(&y.to_be_bytes());
-
+        if self.apple_rfb {
+            return self.send_apple_pointer_event(x, y, buttons);
+        }
+        let msg = build_pointer_event(x, y, buttons);
         self.write_all(&msg)
             .map_err(|e| format!("write pointer event: {}", e))?;
         self.flush().map_err(|e| format!("flush: {}", e))?;
 
         Ok(())
+    }
+
+    fn send_apple_pointer_event(&mut self, x: u16, y: u16, buttons: u8) -> Result<(), String> {
+        let (base, scroll) = split_pointer_mask(buttons);
+        let pointer = build_pointer_event(x, y, apple_button_mask(base));
+        self.write_all(&pointer)
+            .map_err(|e| format!("write pointer event: {}", e))?;
+        if let Some((delta_x, delta_y)) = scroll {
+            let wheel = build_scroll_wheel_message(x, y, delta_x, delta_y);
+            self.write_all(&wheel)
+                .map_err(|e| format!("write Apple scroll wheel: {}", e))?;
+        }
+        self.flush().map_err(|e| format!("flush: {}", e))
     }
 
     /// Send ClientCutText (clipboard).
@@ -140,6 +159,33 @@ impl RfbWriter {
         self.flush().map_err(|e| format!("flush: {}", e))?;
 
         Ok(())
+    }
+
+    pub fn apple_rfb(&self) -> bool {
+        self.apple_rfb
+    }
+
+    /// Request the current macOS NSPasteboard contents (`0x0b`).
+    pub fn send_apple_clipboard_fetch(&mut self) -> Result<(), String> {
+        let msg = crate::apple_clipboard::build_clipboard_fetch();
+        self.write_all(&msg)
+            .map_err(|e| format!("write Apple clipboard fetch: {}", e))?;
+        self.flush().map_err(|e| format!("flush: {}", e))
+    }
+
+    /// Push local clipboard text/rich flavors to macOS NSPasteboard (`0x1f`).
+    pub fn send_apple_clipboard_send(
+        &mut self,
+        formats: &crate::clipboard::ClipboardFormats,
+    ) -> Result<(), String> {
+        let Some(msg) =
+            crate::apple_clipboard::build_clipboard_send(formats, &DecodeLimits::default())?
+        else {
+            return Ok(());
+        };
+        self.write_all(&msg)
+            .map_err(|e| format!("write Apple clipboard send: {}", e))?;
+        self.flush().map_err(|e| format!("flush: {}", e))
     }
 
     pub(super) fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {

@@ -1,10 +1,10 @@
 //! R02 close coordinator actions: prepare / commit / cancel for single-tab
-//! and batch closes, window close merge-back, and the atomic batch commit.
+//! and batch closes, detached window closes, and the atomic batch commit.
 
 use super::close_guard::{
     CloseGuard, CloseKind, DecisionOutcome, ExitBatch, ExitRequestEvent, ExitStatusEvent,
-    ExitWindow, ExitWindowStatus, FrozenDoc, FrozenTab, MergeContext, WindowCloseHold, dirty_json,
-    drop_guard, freeze_tabs, item_json, leave_covered, leave_json, leave_state_str,
+    ExitWindow, ExitWindowStatus, FrozenDoc, FrozenTab, WindowCloseHold, close_detached_window_now,
+    dirty_json, drop_guard, freeze_tabs, item_json, leave_covered, leave_json, leave_state_str,
     probe_leave_for, prune_expired, revalidate_close_tabs, validate_close_decisions,
     validate_close_docs, validate_exit_main_docs, with_guards,
 };
@@ -143,15 +143,8 @@ impl BrowserService {
         let frozen = freeze_tabs(inner, &ctx.group_id, &target_ids)?;
         let frozen_docs = validate_close_docs(&frozen, docs)?;
         let transport = inner_transport(self, inner);
-        let destructive = if exit_child {
-            // App exit destroys every native view, even on live-move platforms.
-            true
-        } else {
-            match kind {
-                CloseKind::Window => window == MAIN_WINDOW || !transport.live_move(),
-                _ => true,
-            }
-        };
+        // System close destroys the views even on platforms supporting live moves.
+        let destructive = true;
         let probe = if destructive && transport.engine_present() {
             probe_leave_for(transport.as_ref(), &frozen)
         } else {
@@ -245,7 +238,7 @@ impl BrowserService {
     pub(crate) fn act_close_commit(
         self: &Arc<Self>,
         inner: &mut Inner,
-        app: Option<&AppHandle>,
+        _app: Option<&AppHandle>,
         ctx: &ActionCtx,
         operation_id: &str,
         decisions: &[LocalDocDecision],
@@ -311,11 +304,7 @@ impl BrowserService {
             }
         }
         let transport = inner_transport(self, inner);
-        let destructive = match guard.kind {
-            CloseKind::Window => ctx.window == MAIN_WINDOW || !transport.live_move(),
-            _ => true,
-        };
-        if destructive && transport.engine_present() {
+        if transport.engine_present() {
             // Re-probe inside the commit critical section: a page that started
             // blocking, navigated, was replaced or can no longer be verified
             // must not slip through on an earlier confirmation.
@@ -352,64 +341,26 @@ impl BrowserService {
                 }),
             ));
         }
-        if guard.kind == CloseKind::Window {
+        if guard.kind == CloseKind::Window && ctx.window == MAIN_WINDOW {
             drop_guard(self, &guard.operation_id, &guard.owner, true);
-            if ctx.window == MAIN_WINDOW {
-                let active = inner
-                    .session
-                    .group(&guard.group_id)
-                    .and_then(|group| group.active_tab_id.clone());
-                let revision = inner.session.revision;
-                return Ok(BrowserApplyResult::with_result(
-                    revision,
-                    serde_json::json!({
-                        "operationId": guard.operation_id,
-                        "cancelled": false,
-                        "blocked": false,
-                        "mode": "confirmed",
-                        "closedTabs": [],
-                        "activeTabId": active,
-                        "merged": false,
-                        "closing": false,
-                    }),
-                ));
-            }
-            let context = MergeContext {
-                frozen: guard.tabs.clone(),
-                docs: guard.docs.clone(),
-                confirmed_reload: true,
-                leave: guard.leave.clone(),
-                platform_leave_supported: guard.platform_leave_supported,
-                confirmed_leave: confirmed_leave.to_vec(),
-            };
-            let started = self.begin_merge_to_main(inner, app, &ctx.window, Some(context));
+            let active = inner
+                .session
+                .group(&guard.group_id)
+                .and_then(|group| group.active_tab_id.clone());
             let revision = inner.session.revision;
-            let mut payload = serde_json::json!({
-                "operationId": guard.operation_id,
-                "cancelled": false,
-                "blocked": false,
-                "mode": "merge",
-                "closedTabs": [],
-                "activeTabId": inner.session.group(&guard.group_id).and_then(|g| g.active_tab_id.clone()),
-                "merged": started.merged,
-                "closing": started.closing,
-                "transferId": started.transfer_id,
-            });
-            if let Some(id) = started.transfer_id.as_deref() {
-                if let Some(terminal) = super::close_guard::transfer_terminal(self, id) {
-                    payload.as_object_mut().unwrap().extend(
-                        super::session_transfer::terminal_response(&terminal, false)
-                            .as_object()
-                            .unwrap()
-                            .clone(),
-                    );
-                } else if inner.session.transfer(id).is_none() {
-                    return Err(
-                        BrowserError::new(ErrorCode::StaleOwner, false).detail("transfer-stale")
-                    );
-                }
-            }
-            return Ok(BrowserApplyResult::with_result(revision, payload));
+            return Ok(BrowserApplyResult::with_result(
+                revision,
+                serde_json::json!({
+                    "operationId": guard.operation_id,
+                    "cancelled": false,
+                    "blocked": false,
+                    "mode": "confirmed",
+                    "closedTabs": [],
+                    "activeTabId": active,
+                    "merged": false,
+                    "closing": false,
+                }),
+            ));
         }
         drop_guard(self, &guard.operation_id, &guard.owner, true);
         let (closed_tabs, active_after) = self.execute_close_tabs(
@@ -430,7 +381,7 @@ impl BrowserService {
                 "closedTabs": closed_tabs,
                 "activeTabId": active_after,
                 "merged": false,
-                "closing": false,
+                "closing": guard.kind == CloseKind::Window,
             }),
         ))
     }
@@ -570,9 +521,7 @@ impl BrowserService {
                 (active_kept.or(anchor), false)
             }
             CloseKind::All => (None, true),
-            CloseKind::Window => {
-                return Err(BrowserError::new(ErrorCode::Unsupported, true).detail("close-window"));
-            }
+            CloseKind::Window => (None, false),
         };
         if inner.session.group(group_id).is_none() {
             return Err(BrowserError::stale_owner("group"));
@@ -583,6 +532,13 @@ impl BrowserService {
         for tab in &closed_tabs {
             record_closed(inner, tab);
             destroy_tab_resources(inner, &tab.id, window);
+        }
+        if guard.kind == CloseKind::Window {
+            inner.session.remove_group(group_id);
+            inner.session.bump();
+            self.persist_checkpoint(inner, MAIN_WINDOW);
+            close_detached_window_now(inner, window);
+            return Ok((closed_tabs.into_iter().map(|tab| tab.id).collect(), None));
         }
         {
             let group = inner

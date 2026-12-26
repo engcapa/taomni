@@ -387,7 +387,7 @@ fn detached_close_hold_timeout_keeps_local_edits_and_allows_retry() {
                 .contains("close-timeout-retry")
     }));
 
-    // Retry: a fresh close request runs full preflight and merges on commit.
+    // Retry: a fresh close request runs full preflight and closes on commit.
     let (_hold2, created2) = ensure_window_close_hold(&h.service, &target_window);
     assert!(created2);
     let prepared = h.apply(
@@ -413,37 +413,23 @@ fn detached_close_hold_timeout_keeps_local_edits_and_allows_retry() {
         },
     );
     let result = committed.result.unwrap();
-    assert_eq!(result["mode"], "merge");
-    assert!(h.tab("main", &main_lease, &det_local.id).is_some());
+    assert_eq!(result["mode"], "closed");
+    assert!(h.tab("main", &main_lease, &det_local.id).is_none());
+    assert_eq!(result["closing"], true);
 }
 
 #[test]
-fn timeout_auto_merge_is_marked_as_timeout_not_user_confirmation() {
+fn timeout_never_starts_a_transfer_or_discards_a_tab() {
     let h = Harness::new();
-    let (_main_lease, t1, _target_lease, target_window) = detached_window_with_tab(&h);
-    // Main has not measured yet, so the fallback merge stays pending and its
-    // guard is observable.
-    h.events();
+    let (main_lease, t1, target_lease, target_window) = detached_window_with_tab(&h);
     let (hold, created) = ensure_window_close_hold(&h.service, &target_window);
     assert!(created);
     h.service
         .expire_window_close_hold_at(&target_window, hold.created_at);
-    let guard = with_guards(&h.service, |store| {
-        store
-            .transfer_guards
-            .iter()
-            .find(|guard| guard.source_window == target_window)
-            .cloned()
-    });
-    let guard = guard.expect("timeout fallback should start a pending merge");
-    assert!(
-        guard.auto_timeout,
-        "timeout fallback flagged separately from user confirmation"
-    );
-    assert_eq!(guard.confirmed_reload, true);
-    assert_eq!(
-        h.tab("main", &_main_lease, &t1).is_some()
-            || h.tab(&target_window, &_target_lease, &t1).is_some(),
-        true
-    );
+    assert!(!window_close_pending(&h.service, &target_window));
+    assert!(with_guards(&h.service, |store| store
+        .transfer_guards
+        .is_empty()));
+    assert!(h.tab("main", &main_lease, &t1).is_none());
+    assert!(h.tab(&target_window, &target_lease, &t1).is_some());
 }

@@ -89,7 +89,7 @@ def edit(ctx, app):
     selector = _visible_selector(ctx.session)
     if app == "deckcraft":
         from .native_click import native_click
-        return native_click(ctx, {"selector": selector, "position": {"x": 196, "y": 64}})
+        return native_click(ctx, {"selector": selector, "position": {"x": 196, "y": 96}})
     from .native_steps import _do_native_keys
     marker = "z" if second else "q"
     keys = (["End", "Enter", marker] if second else ["End", marker]) if app == "wordcraft" else [marker, "Enter"]

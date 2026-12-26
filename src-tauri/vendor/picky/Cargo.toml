@@ -192,7 +192,7 @@ version = "0.10"
 optional = true
 
 [dependencies.curve25519-dalek]
-version = "=5.0.0-rc.0"
+version = "5.0"
 
 [dependencies.des]
 version = "0.9"
@@ -202,20 +202,20 @@ optional = true
 version = "0.11"
 
 [dependencies.ecdsa]
-version = "=0.17.0-rc.18"
+version = "0.17"
 
 [dependencies.ed25519]
 version = "3"
 
 [dependencies.ed25519-dalek]
-version = "=3.0.0-rc.0"
+version = "3.0"
 features = [
     "hazmat",
     "rand_core",
 ]
 
 [dependencies.elliptic-curve]
-version = "=0.14.0-rc.33"
+version = "0.14"
 
 [dependencies.ff]
 version = "0.14"
@@ -248,15 +248,15 @@ features = ["oid"]
 package = "md-5"
 
 [dependencies.p256]
-version = "=0.14.0-rc.10"
+version = "0.14"
 features = ["ecdh"]
 
 [dependencies.p384]
-version = "=0.14.0-rc.10"
+version = "0.14"
 features = ["ecdh"]
 
 [dependencies.p521]
-version = "=0.14.0-rc.10"
+version = "0.14"
 features = ["ecdh"]
 
 [dependencies.pbkdf2]
@@ -278,16 +278,10 @@ features = [
 ]
 
 [dependencies.pkcs1]
-version = "=0.8.0-rc.4"
+version = "0.8"
 
 [dependencies.pkcs8]
 version = "0.11"
-
-[dependencies.primefield]
-version = "=0.14.0-rc.10"
-
-[dependencies.primeorder]
-version = "=0.14.0-rc.10"
 
 [dependencies.rand]
 version = "0.10"
@@ -305,21 +299,9 @@ features = ["blocking"]
 optional = true
 default-features = false
 
-[dependencies.rfc6979]
-version = "=0.5.0-rc.5"
-
 [dependencies.rsa]
-version = "=0.10.0-rc.18"
-features = ["std"]
-
-[dependencies.rustcrypto-ff]
-version = "=0.14.0-rc.1"
-
-[dependencies.rustcrypto-ff_derive]
-version = "=0.14.0-rc.0"
-
-[dependencies.rustcrypto-group]
-version = "=0.14.0-rc.1"
+version = "0.10"
+features = ["std", "pkcs1v15"]
 
 [dependencies.serde]
 version = "1"
@@ -352,7 +334,7 @@ version = "0.3"
 optional = true
 
 [dependencies.x25519-dalek]
-version = "=3.0.0-rc.0"
+version = "3.0"
 features = ["static_secrets"]
 
 [dependencies.zeroize]

@@ -68,7 +68,7 @@ class BrowserInputTests(unittest.TestCase):
 
 class CompleteRouteTests(unittest.TestCase):
     def setUp(self):
-        self.state = dict(warning=False, editing=False, ready=True, mode="custom")
+        self.state = dict(warning=False, editing=False, ready=True, mode="custom", focused=True)
         self.ctx = Mock()
         self.ctx.session.execute.return_value = self.state
 
@@ -79,9 +79,30 @@ class CompleteRouteTests(unittest.TestCase):
         complete_route(self.ctx, "custom")
         confirm.assert_called_once_with(self.ctx, "switch")
 
-    # GTK is the live route adapter. All prior strict no-warning, readiness
-    # and no-click assertions remain; changed WK installations have a separate
-    # mandatory source-qualified review regression.
+    @patch("qa_ui_auto.browser_leave.platform.system", return_value="Darwin")
+    @patch("qa_ui_auto.browser_wk_route_review._observed_fixture", return_value="observe")
+    @patch("qa_ui_auto.browser_leave.time.sleep")
+    def test_reacquires_only_the_current_macos_window_after_the_rebuild(self, _, fixture, __):
+        from qa_ui_auto.browser_leave import complete_route
+        from qa_ui_auto.browser_wk_route_review import _REQUIRED
+        session = self.ctx.session
+        shown = dict.fromkeys(_REQUIRED, True)
+        shown.update(state="shown", presentation="42")
+        for mode in ("custom", "app"):
+            session.reset_mock()
+            settled = dict(self.state, mode=mode)
+            session.execute.side_effect = [shown, dict(settled, focused=False), settled]
+            session.endpoint.return_value = "/session/qa/window"
+            session.request.return_value = "settings-owner"
+            complete_route(self.ctx, mode)
+            fixture.assert_called_with(self.ctx, mode)
+            session.click.assert_called_once_with('[data-testid="browser-leave-dialog"][open] '
+                                                  '[data-testid="browser-leave-confirm"][data-presentation="42"]')
+            self.assertEqual(session.request.call_args_list, [
+                call("GET", "/session/qa/window"),
+                call("POST", "/session/qa/window", {"handle": "settings-owner"}),
+            ])
+
     @patch("qa_ui_auto.browser_leave.platform.system", return_value="Linux")
     @patch("qa_ui_auto.browser_leave.controlled_origin")
     @patch("qa_ui_auto.browser_leave.time.sleep")

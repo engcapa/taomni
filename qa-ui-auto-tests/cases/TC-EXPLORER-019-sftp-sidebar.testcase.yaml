@@ -1,0 +1,77 @@
+id: TC-EXPLORER-019
+title: An open SSH tab receives two Explorer folders in its SFTP sidebar
+description: Use a disposable SSH account with writable SFTP home. Each run creates uniquely named fixture folders there.
+covers: [F-EXPLORER-1, F7.1, F7.4]
+modes: [native]
+fixtures: [reset_db, explorer_upload, ssh_required, sftp_required]
+tags: [explorer, sftp, native-boundary]
+ui_standard: [UI-MNU-09, UI-CHK-01, UI-BTN-04]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-explorer-send
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- fill: {selector: '[data-testid="session-host"]', value: '${cfg.ssh.host}'}
+- fill: {selector: '[data-testid="session-port"]', value: '${cfg.ssh.port}'}
+- set_check: {selector: '[data-testid="session-specify-username"]', checked: true}
+- fill: {selector: '[data-testid="session-user"]', value: '${cfg.ssh.user}'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: QA folder destination}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="QA folder destination"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="QA folder destination"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- fill: {selector: '[data-testid="auth-password"]', value: '${env.QA_SSH_PASSWORD}'}
+- click: '[data-testid="auth-submit"]'
+- wait_for: {selector: '[data-testid="terminal-pane"][data-terminal-active="true"][data-terminal-ready="true"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.upload_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="${fixture.upload_first}"]'
+- click: '[data-testid="explorer-file-row"][data-name="${fixture.upload_first}"]'
+- press: {selector: '[data-testid="explorer-file-list"]', key: Shift+ArrowDown}
+- right_click: '[data-testid="explorer-file-row"][data-name="${fixture.upload_first}"]'
+- click: '[data-testid="explorer-context-send-sftp"]'
+- assert_count: {selector: '[data-testid="explorer-sftp-saved"]', equal: 0}
+- click: '[data-testid="explorer-sftp-open"]'
+- assert_visible: '[data-testid="terminal-pane"][data-terminal-active="true"]'
+- assert_visible: '[data-testid="sftp-close"]'
+- wait_for: '[data-testid="sftp-explorer-prompt"]'
+- assert_count: {selector: '[data-testid="sftp-local-list"] [data-testid="sftp-explorer-item"]:checked', equal: 2}
+- assert_count: {selector: '[data-testid="sftp-transfer-queue"] [data-transfer-state]', equal: 0}
+- wait_for: '[data-testid="sftp-explorer-upload"]:enabled'
+- click: '[data-testid="sftp-explorer-upload"]'
+- wait_for: {selector: '[data-testid="sftp-transfer-queue"] [data-transfer-state="done"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.upload_first}"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.upload_second}"]', timeout_sec: 30}
+- assert_count: {selector: '[data-testid="sftp-transfer-queue"] [data-transfer-state="done"]', equal: 2}
+- dblclick: '[data-testid="sftp-remote-list"] tr[title$="/${fixture.upload_first}"]'
+- dblclick: '[data-testid="sftp-remote-list"] tr[title$="/nested"]'
+- wait_for: '[data-testid="sftp-remote-list"] tr[title$="/marker.txt"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: send
+    requirement: An open SSH tab receives two Explorer folders in its SFTP sidebar and exposes the nested marker in a fresh remote listing.
+    ui_standard: [UI-MNU-09, UI-CHK-01, UI-BTN-04]
+    actions: [3, 4, 9, 11, 13, 16, 18, 20, 22, 24, 25, 26, 27, 29, 36, 41, 42]
+    checkpoints:
+    - {step: 28, expectation: The open SSH session is absent from saved destinations.}
+    - {step: 30, expectation: The original SSH tab is active.}
+    - {step: 31, expectation: The attached sidebar is visible.}
+    - {step: 33, expectation: All original sources are checked in the local pane.}
+    - {step: 34, expectation: The connected window has not queued a transfer.}
+    - {step: 37, expectation: The folder transfer finishes.}
+    - {step: 38, expectation: The first folder appears remotely.}
+    - {step: 39, expectation: The second folder appears remotely.}
+    - {step: 40, expectation: Exactly two transfers completed.}
+    - {step: 43, expectation: The remote subfolder contains the fixture file.}
+    results: [28, 30, 31, 33, 34, 37, 38, 39, 40, 43]
+  native:
+  - {check: Recursive transfer., method: automated, reason: Native IPC reads local disk and uploads to a real SFTP service.}
+  visual:
+  - {check: Destination surface., method: automated, reason: Inspect the owning window and its remote rows.}

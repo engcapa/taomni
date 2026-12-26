@@ -16,6 +16,7 @@ modes:
 fixtures:
 - reset_db
 timeout_sec: 45
+ui_standard: [UI-BTN-07]
 steps:
 - open: ${cfg.app.base_url}
 - click: '[data-testid="side-tab-sessions"]'
@@ -57,7 +58,7 @@ steps:
 - assert_visible: '[data-testid="rdp-status"]'
 - click: '[data-testid="rdp-scale-toggle"]'
 - click: '[data-testid="titlebar-actions-more"]'
-- assert_visible: '[data-testid="rdp-view-cycle"]'
+- assert_visible: '[data-testid="rdp-view-cycle"][aria-label="Maximize in window"], [data-testid="rdp-view-cycle"][aria-label="窗口内最大化"]'
 - click: '[data-testid="rdp-view-cycle"]'
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="rdp-reconnect"]'
@@ -72,6 +73,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-BTN-07]
     requirement: Saved RDP session opens the RDP panel and toolbar：按步骤执行后，所有声明的可观察结果均满足。
     actions:
     - 1

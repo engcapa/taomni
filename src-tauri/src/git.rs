@@ -1,3 +1,5 @@
+mod linked_worktrees;
+pub use linked_worktrees::*;
 mod worktree_commands;
 pub use worktree_commands::*;
 mod clone;

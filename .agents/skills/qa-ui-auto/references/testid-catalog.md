@@ -577,6 +577,8 @@
 - `[data-testid="browser-clear-site-data"]` — interactive [optional] — F-BROWSER-1.browser-clear-site-data
 - `[data-testid="browser-clear-downloads"]` — interactive [optional] — F-BROWSER-1.browser-clear-downloads
 - `[data-testid="browser-proxy-custom-summary"]` — display [optional] — F-BROWSER-1.browser-proxy-custom-summary
+- `[data-testid^="browser-proxy-kind-"]` — interactive — F-BROWSER-1.browser-proxy-kind
+  ↳ `[data-testid="browser-proxy-kind-${fixture.browser_site_proxy_kind}"]` — alias
 - `[data-testid="browser-proxy-mode-session"]` — interactive [optional] — F-BROWSER-1.browser-proxy-mode-session
 - `[data-testid="browser-proxy-session"]` — interactive [optional] — F-BROWSER-1.browser-proxy-session
 - `[data-testid="browser-proxy-test"]` — interactive [optional] — F-BROWSER-1.browser-proxy-test
@@ -670,6 +672,8 @@
 - `[data-testid="browser-tab-menu-open-system"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-open-system
 - `[data-testid="browser-tab-menu"]` — display [optional] — F-BROWSER-1.browser-tab-menu
 - `[data-testid="app-proxy-enabled"]` — interactive — F-BROWSER-1.browser-app-proxy-enable-row
+- `[data-search-id="app-proxy"] input[name$="-kind"]` — interactive — F-BROWSER-1.browser-app-proxy-kind
+  ↳ `[data-search-id="app-proxy"] label:${fixture.browser_site_proxy_kind_position}-child input[name$="-kind"]` — alias
 - `[data-search-id="app-proxy"] input[aria-label="Proxy host"]` — interactive — F-BROWSER-1.browser-app-proxy-host
 - `[data-search-id="app-proxy"] input[aria-label="Port"]` — interactive — F-BROWSER-1.browser-app-proxy-port
 - `[data-testid="app-proxy-port-error"][role="alert"]` — display — F-BROWSER-1.browser-app-proxy-port-error
@@ -1601,6 +1605,7 @@
 - `[data-testid="notepad-save-as-input"]` — interactive — F-NOTEPAD-1.notepad-save-as-input
 - `[data-testid="notepad-save-as-confirm"]` — interactive — F-NOTEPAD-1.notepad-save-as-confirm
 - `[data-testid="file-viewer"][data-active="true"] [data-testid="viewer-editor"]` — interactive — F-NOTEPAD-1.notepad-active-editor
+  ↳ `.np-workbench .cm-content` — alias
 - `[data-testid="notepad-context-undo"]` — display — F-NOTEPAD-1.notepad-context-undo
 - `[data-testid="notepad-context-redo"]` — display — F-NOTEPAD-1.notepad-context-redo
 - `[data-testid="notepad-context-cut"]` — display — F-NOTEPAD-1.notepad-context-cut
@@ -1794,6 +1799,24 @@
 
 ## files/explorer (F-EXPLORER-1)
 
+- `[data-testid="explorer-sftp-session"]` — interactive — F-EXPLORER-1.explorer-sftp-session
+- `[data-testid="explorer-sftp-home"]` — interactive — F-EXPLORER-1.explorer-sftp-home
+- `[data-testid="explorer-sftp-terminal"]` — interactive — F-EXPLORER-1.explorer-sftp-terminal
+- `[data-testid="explorer-sftp-tmp"]` — interactive — F-EXPLORER-1.explorer-sftp-tmp
+- `[data-testid="explorer-sftp-other"]` — interactive — F-EXPLORER-1.explorer-sftp-other
+- `[data-testid="explorer-sftp-selection"]` — display — F-EXPLORER-1.explorer-sftp-selection
+- `[data-testid="explorer-sftp-paths"]` — display — F-EXPLORER-1.explorer-sftp-paths
+- `[data-testid="sftp-explorer-item"]` — interactive — F-EXPLORER-1.sftp-explorer-item
+- `[data-testid="sftp-explorer-prompt"]` — display — F-EXPLORER-1.sftp-explorer-prompt
+- `[data-testid="sftp-explorer-destination"]` — display — F-EXPLORER-1.sftp-explorer-destination
+- `[data-testid="sftp-explorer-upload"]` — interactive — F-EXPLORER-1.sftp-explorer-upload
+- `[data-testid="sftp-explorer-cancel"]` — interactive — F-EXPLORER-1.sftp-explorer-cancel
+- `[data-testid="explorer-sftp-cancel"]` — interactive — F-EXPLORER-1.explorer-sftp-cancel
+- `[data-testid="explorer-sftp-open"]` — interactive — F-EXPLORER-1.explorer-sftp-open
+- `[data-testid="explorer-sftp-saved"]` — interactive — F-EXPLORER-1.explorer-sftp-saved
+- `[data-testid="explorer-sftp-search"]` — interactive — F-EXPLORER-1.explorer-sftp-search
+- `[data-testid="explorer-sftp-dialog"]` — display — F-EXPLORER-1.explorer-sftp-dialog
+- `[data-testid="explorer-context-send-sftp"]` — interactive — F-EXPLORER-1.explorer-context-send-sftp
 - `[data-testid="explorer-global-file-search"]` — interactive — F-EXPLORER-1.explorer-global-file-search
 - `[data-testid="global-search-files"]` — interactive — F-EXPLORER-1.global-search-files
 - `[data-testid="file-search-dialog"]` — display — F-EXPLORER-1.file-search-dialog
@@ -2926,7 +2949,9 @@
 - `[data-testid="image-reveal"]` — interactive — F-FILEOPEN-1.image-reveal
 - `[data-testid="markdown-editor"]` — display — F-FILEOPEN-1.markdown-editor
 - `[data-testid="markdown-live"]` — display — F-FILEOPEN-1.markdown-live
+  ↳ `.fv-md-live-surface .cm-cursorLayer` — alias
 - `[data-testid="markdown-source"]` — display — F-FILEOPEN-1.markdown-source
+  ↳ `.fv-md-source-surface .cm-content` — alias
 - `[data-testid="markdown-split"]` — display — F-FILEOPEN-1.markdown-split
 - `[data-testid="markdown-mode-live"]` — interactive — F-FILEOPEN-1.markdown-mode-live
 - `[data-testid="markdown-mode-source"]` — interactive — F-FILEOPEN-1.markdown-mode-source
@@ -3078,6 +3103,27 @@
 
 ## git/diff (F26.1)
 
+- `[data-testid="git-branch-row"]` — interactive — F26.1.git-branch-row
+- `[data-testid="workspace-repo-selector-menu"]` — interactive — F26.1.workspace-repo-selector-menu
+- `[data-testid="git-worktrees-tab"]` — interactive — F26.1.git-worktrees-tab
+- `[data-testid="git-worktrees-view"]` — display — F26.1.git-worktrees-view
+- `[data-testid="git-worktree-row"]` — interactive — F26.1.git-worktree-row
+- `[data-testid="git-worktree-form"]` — display — F26.1.git-worktree-form
+- `[data-testid="git-worktree-add"]` — interactive — F26.1.git-worktree-add
+- `[data-testid="git-worktree-directory"]` — interactive — F26.1.git-worktree-directory
+- `[data-testid="git-worktree-branch"]` — interactive — F26.1.git-worktree-branch
+- `[data-testid="git-worktree-revision"]` — interactive — F26.1.git-worktree-revision
+- `[data-testid="git-worktree-submit"]` — interactive — F26.1.git-worktree-submit
+- `[data-testid="git-worktree-repository"]` — interactive — F26.1.git-worktree-repository
+- `[data-testid="git-worktree-search"]` — interactive — F26.1.git-worktree-search
+- `[data-testid="git-worktree-refresh"]` — interactive — F26.1.git-worktree-refresh
+- `[data-testid="context-menu-item-lock"]` — interactive — F26.1.context-menu-item-lock
+- `[data-testid="git-worktree-lock"]` — interactive — F26.1.git-worktree-lock
+- `[data-testid="git-worktree-unlock"]` — interactive — F26.1.git-worktree-unlock
+- `[data-testid="git-worktree-open"]` — interactive — F26.1.git-worktree-open
+- `[data-testid="git-worktree-copy"]` — interactive — F26.1.git-worktree-copy
+- `[data-testid="git-worktree-move"]` — interactive — F26.1.git-worktree-move
+- `[data-testid="git-worktree-remove"]` — interactive — F26.1.git-worktree-remove
 - `[data-testid="git-change-row"]` — interactive — F26.1.git-change-row
 - `[data-testid="git-change-status"]` — display — F26.1.git-change-status
 - `[data-testid="git-log-file-status"]` — display — F26.1.git-log-file-status
@@ -4714,6 +4760,8 @@
 
 ## rdp (F9.7)
 
+- `[data-testid="rdp-bar-fullscreen"]` — interactive [optional] — F9.7.rdp-bar-fullscreen
+- `[data-testid="rdp-bar-scale"]` — interactive [optional] — F9.7.rdp-bar-scale
 - `[data-testid="rdp-panel"]` — display — F9.7.panel-root
 - `[data-testid="rdp-status"]` — display — F9.7.status
 - `[data-testid="rdp-panel"] .rdp-overlay` — display — F9.7.status-overlay
@@ -4878,6 +4926,8 @@
 - `[data-testid="screenshot-annotation-resize-ne"]` — interactive — F27.1.screenshot-annotation-resize-ne
 - `[data-testid="screenshot-annotation-resize-sw"]` — interactive — F27.1.screenshot-annotation-resize-sw
 - `[data-testid="screenshot-annotation-resize-se"]` — interactive — F27.1.screenshot-annotation-resize-se
+- `[data-testid="screenshot-scroll-axis-vertical"]` — interactive — F27.1.screenshot-scroll-axis-vertical
+- `[data-testid="screenshot-scroll-axis-horizontal"]` — interactive — F27.1.screenshot-scroll-axis-horizontal
 - `[data-testid="screenshot-scroll-mode-auto"]` — interactive — F27.1.screenshot-scroll-mode-auto
 - `[data-testid="screenshot-scroll-mode-manual"]` — interactive — F27.1.screenshot-scroll-mode-manual
 - `[data-testid="screenshot-scroll-switch-mode"]` — interactive — F27.1.screenshot-scroll-switch-mode
@@ -6146,6 +6196,7 @@
 
 - `[data-testid="sidebar-tool-tunneling"]` — interactive — F8.2.sidebar-entry
 - `[data-testid="tunnel-manager"]` — display — F8.2.panel-root
+- `.tunnel-list-viewport` — display — F8.2.tunnel-list-viewport
 - `[data-testid="tunnel-list"]` — display — F8.2.tunnel-list
 - `[data-testid="tunnel-new"]` — interactive — F8.2.new-tunnel
   ↳ `button:has-text("New SSH tunnel")` — alias
@@ -6248,12 +6299,17 @@
 
 ## vnc (F9.6)
 
+- `[data-testid="vnc-fullscreen-toolbar"]` — display [optional] — F9.6.vnc-fullscreen-toolbar
+- `[data-testid="vnc-fullscreen-hotzone"]` — interactive [optional] — F9.6.vnc-fullscreen-hotzone
+- `[data-testid="vnc-menu-maximize"]` — interactive [optional] — F9.6.vnc-menu-maximize
+- `[data-testid="vnc-bar-fullscreen"]` — interactive [optional] — F9.6.vnc-bar-fullscreen
+- `[data-testid="vnc-bar-maximize"]` — interactive [optional] — F9.6.vnc-bar-maximize
 - `[data-testid="vnc-panel"]` — display — F9.6.panel-root
   ↳ `[data-testid="vnc-panel"][data-frontend-source]` — alias
 - `[data-testid="vnc-canvas"]` — display — F9.6.canvas
 - `[data-testid="vnc-scale-toggle"]` — interactive [optional] — F9.6.scale-toggle
 - `[data-testid="vnc-send-cad"]` — interactive [optional] — F9.6.send-ctrl-alt-del
-- `[data-testid="vnc-fullscreen"]` — interactive [optional] — F9.6.fullscreen
+- `[data-testid="vnc-maximize"]` — interactive [optional] — F9.6.maximize-in-window
 - `[data-testid="vnc-session-menu"]` — interactive [optional] — F9.6.session-menu
 - `[data-testid="vnc-menu-properties"]` — interactive — F9.6.vnc-menu-properties
 - `[data-testid="vnc-prop-quality"]` — interactive — F9.6.vnc-prop-quality

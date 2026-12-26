@@ -29,7 +29,7 @@ export interface FileBrowserProps {
   onOpenTerminalHere?: (path: string) => void;
   /** Deployment path mappings for this session. */
   pathMappings?: import("../../../types").SftpPathMapping[];
-  /** One-shot upload request created by an attached SSH terminal paste/drop. */
+  /** One-shot upload request from Explorer or an attached terminal. */
   pendingUploadRequest?: SftpPendingUploadRequest | null;
   onPendingUploadRequestHandled?: (requestId: number) => void;
 }
@@ -37,5 +37,6 @@ export interface FileBrowserProps {
 export interface SftpPendingUploadRequest {
   id: number;
   paths: string[];
-  remoteDir: string;
+  /** null stages Explorer paths until the user explicitly chooses a folder. */
+  remoteDir: string | { kind: "home" } | { kind: "terminal"; cwd: string } | null;
 }

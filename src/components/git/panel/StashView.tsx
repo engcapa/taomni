@@ -4,6 +4,7 @@ import { EmptyState,DiffPane } from "./controls";
 
 
 export function StashView({
+  compact,
   snapshot,
   selected,
   setSelected,
@@ -17,6 +18,7 @@ export function StashView({
   onPop,
   onDrop,
 }: {
+  compact?: boolean;
   snapshot: GitSnapshot|null;
   selected: GitStashEntry|null;
   setSelected: (stash: GitStashEntry) => void;
@@ -32,9 +34,9 @@ export function StashView({
 }) {
   const stashes=snapshot?.stashes??[];
   return (
-    <PanelGroup orientation="horizontal" id="git-stash-layout">
-      <Panel id="stash-list" defaultSize={34} minSize={24} className="min-w-0 min-h-0 flex flex-col border-r border-[var(--taomni-divider)]">
-        <div className="h-9 shrink-0 flex items-center gap-2 px-2 border-b border-[var(--taomni-divider)]">
+    <PanelGroup orientation={compact ? "vertical" : "horizontal"} id="git-stash-layout">
+      <Panel id="stash-list" defaultSize="34%" minSize="24%" className="min-w-0 min-h-0 flex flex-col border-r border-[var(--taomni-divider)]">
+        <div className="min-h-9 py-1 shrink-0 flex flex-wrap items-center gap-2 px-2 border-b border-[var(--taomni-divider)]">
           <button className="taomni-btn h-7 px-2" type="button" disabled={busy} onClick={onSave}>Stash</button>
           <label className="flex items-center gap-1 text-ui-body">
             <input type="checkbox" checked={includeUntracked} onChange={(event) => setIncludeUntracked(event.target.checked)} />
@@ -56,9 +58,9 @@ export function StashView({
           ))}
         </div>
       </Panel>
-      <PanelResizeHandle className="w-[3px] bg-[var(--taomni-divider)] hover:bg-[var(--taomni-accent)] cursor-col-resize" />
-      <Panel id="stash-diff" defaultSize={66} minSize={35} className="min-w-0 min-h-0 flex flex-col">
-        <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-[var(--taomni-divider)]">
+      <PanelResizeHandle className={`${compact ? "h-1 cursor-row-resize" : "w-[3px] cursor-col-resize"} bg-[var(--taomni-divider)] hover:bg-[var(--taomni-accent)]`} />
+      <Panel id="stash-diff" defaultSize="66%" minSize="35%" className="min-w-0 min-h-0 flex flex-col">
+        <div className="min-h-9 py-1 shrink-0 flex flex-wrap items-center gap-1 px-2 border-b border-[var(--taomni-divider)]">
           <span className="font-semibold text-ui-body truncate">{selected?.selector??"Stash"}</span>
           <div className="flex-1" />
           <button className="taomni-btn h-7 px-2" type="button" disabled={busy||!selected} onClick={onApply}>Apply</button>

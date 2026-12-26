@@ -27,9 +27,10 @@ impl RfbConnection {
         self.read_exact(&mut buf)
             .map_err(|e| format!("read protocol version: {}", e))?;
 
-        let (reply, negotiated_minor) = negotiate_protocol_version(&buf)?;
+        let (reply, negotiated_minor, apple_rfb) = negotiate_protocol_version(&buf)?;
 
         self.proto_minor = negotiated_minor;
+        self.apple_rfb = apple_rfb;
 
         self.write_all(&reply)
             .map_err(|e| format!("write protocol version: {}", e))?;

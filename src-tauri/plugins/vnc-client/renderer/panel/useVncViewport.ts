@@ -3,6 +3,13 @@ import { computeVncDisplaySize } from "../../../../../src/lib/vnc/viewerProtocol
 import type { VncScaling } from "../../../../../src/lib/vnc/viewerProtocol";
 
 
+// Servers can draw a cursor into the framebuffer, send a separate shape,
+// or temporarily supply neither. Keep the canvas cursor hidden briefly so a
+// server-provided shape can arrive, then use the platform pointer as a visible
+// fallback. This avoids a permanently missing pointer with macOS Screen
+// Sharing, which can send a hidden shape without a follow-up PointerPos.
+const CURSOR_FALLBACK = "default";
+
 export interface UseVncViewportContext {
   containerRef: import("react").RefObject<HTMLDivElement | null>;
   scaling: VncScaling;
@@ -17,6 +24,15 @@ export function useVncViewport(context: UseVncViewportContext) {
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [devicePixelRatio, setDevicePixelRatio] = useState(() => window.devicePixelRatio || 1);
 
+
+  const [fallbackVisible, setFallbackVisible] = useState(false);
+  useEffect(() => {
+    setFallbackVisible(false);
+    if (conn?.status !== "connected" || remoteCursorCss !== "none") return;
+    const timer = window.setTimeout(() => setFallbackVisible(true), 300);
+    return () => window.clearTimeout(timer);
+  }, [conn?.status, conn?.sessionId, remoteCursorCss]);
+  const cursor = fallbackVisible && remoteCursorCss === "none" ? CURSOR_FALLBACK : remoteCursorCss;
 
   // ── Viewport tracking for scaling ─────────────────────────────────
   useEffect(() => {
@@ -54,7 +70,7 @@ export function useVncViewport(context: UseVncViewportContext) {
     // Center when smaller than the viewport; scroll from the top-left edge
     // when larger (auto margins collapse to 0 in an overflowing flex box).
     margin: "auto",
-    cursor: conn?.status === "connected" ? remoteCursorCss : "default",
+    cursor: conn?.status === "connected" ? cursor : "default",
     maxWidth: "none",
     maxHeight: "none",
   };

@@ -238,6 +238,14 @@ export function TabBar({
     [tabs, sessions, tabFilter],
   );
   const [keyboardNavigation, setKeyboardNavigation] = useState(false);
+  const keyboardNavigatingTabIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (keyboardNavigatingTabIdRef.current !== activeTabId) {
+      keyboardNavigatingTabIdRef.current = null;
+      setKeyboardNavigation(false);
+    }
+  }, [activeTabId]);
 
   useEffect(() => {
     if (editingTabId && !tabs.some((t) => t.id === editingTabId)) {
@@ -276,6 +284,8 @@ export function TabBar({
   });
 
   const handleQuickLaunch = () => {
+    keyboardNavigatingTabIdRef.current = null;
+    setKeyboardNavigation(false);
     if (!shellsLoaded || mergedShells.length === 0) {
       onStartLocalTerminal();
       return;
@@ -287,6 +297,8 @@ export function TabBar({
   const handleOpenLaunchMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    keyboardNavigatingTabIdRef.current = null;
+    setKeyboardNavigation(false);
     const rect = event.currentTarget.getBoundingClientRect();
 
     const shellItems: MenuItem[] = mergedShells.length > 0
@@ -514,7 +526,13 @@ export function TabBar({
         data-keyboard-navigation={keyboardNavigation ? "true" : undefined}
         aria-label={t("tabs.openTabs")}
         className="taomni-tab-scroll flex items-end min-w-0 overflow-x-auto overflow-y-hidden"
-        onPointerDownCapture={() => setKeyboardNavigation(false)}
+        onPointerDownCapture={() => { keyboardNavigatingTabIdRef.current = null; setKeyboardNavigation(false); }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            keyboardNavigatingTabIdRef.current = null;
+            setKeyboardNavigation(false);
+          }
+        }}
         onWheel={(event) => {
           const el = event.currentTarget;
           if (maxScrollLeft(el) > 0 && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
@@ -527,6 +545,7 @@ export function TabBar({
           const target = event.key === "Home" ? visibleTabs[0] : event.key === "End" ? visibleTabs.at(-1) : visibleTabs[(index + (event.key === "ArrowRight" ? 1 : -1) + visibleTabs.length) % visibleTabs.length];
           if (target) {
             event.preventDefault();
+            keyboardNavigatingTabIdRef.current = target.id;
             setKeyboardNavigation(true);
             setActiveTab(target.id);
             tabElementRefs.current.get(target.id)?.focus();

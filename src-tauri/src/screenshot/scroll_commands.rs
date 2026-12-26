@@ -32,21 +32,31 @@ pub async fn screenshot_scroll_capture(
     width: u32,
     height: u32,
     mode: Option<scroll::ScrollMode>,
+    axis: Option<scroll::ScrollAxis>,
 ) -> Result<ScrollCaptureResult, String> {
     // Retain ownership until the worker and stop listener have both left, even
     // if closing the overlay clears ToolState while cancellation is pending.
     let _capture_lease = capture_lease()?;
     // Fail while the selection UI can still show the instructions, before
     // hiding it or creating topmost controls. Never prompt from the worker.
-    let mode = mode.unwrap_or_default();
-    if mode == scroll::ScrollMode::Auto {
+    let axis = axis.unwrap_or_default();
+    let control = Arc::new(scroll::ScrollControl::with_axis(
+        mode.unwrap_or_default(),
+        axis,
+    ));
+    if control.mode() == scroll::ScrollMode::Auto {
         scroll::ensure_control_permission().map_err(internal_error)?;
     }
     let display = capture::resolve_display(&app, display_id.as_deref()).map_err(internal_error)?;
     let requested = capture::clamp_region(display.width, display.height, (x, y, width, height));
     let (region, position) = scroll_layout(&app, &display, requested)?;
     let rect = surfaces::region_rect(&display, region);
-    let control = Arc::new(scroll::ScrollControl::new(mode));
+    if !axis.accepts(region.2, region.3) {
+        return Err(format!(
+            "scroll capture region is too small ({}x{})",
+            region.2, region.3
+        ));
+    }
     {
         let mut state = tool_state();
         if state.scroll.is_some() || state.recorder_open {
@@ -149,10 +159,14 @@ pub async fn screenshot_scroll_status() -> Result<Option<serde_json::Value>, Str
 
 #[tauri::command]
 pub async fn screenshot_set_scroll_mode(mode: scroll::ScrollMode) -> Result<(), String> {
-    if mode == scroll::ScrollMode::Auto {
-        scroll::ensure_control_permission().map_err(internal_error)?;
-    }
-    if let Some(control) = &tool_state().scroll {
+    let control = tool_state().scroll.clone();
+    if let Some(control) = control {
+        if mode == scroll::ScrollMode::Auto {
+            if control.axis == scroll::ScrollAxis::Horizontal {
+                return Err("Horizontal capture supports manual scrolling only".into());
+            }
+            scroll::ensure_control_permission().map_err(internal_error)?;
+        }
         control.set_mode(mode);
     }
     Ok(())

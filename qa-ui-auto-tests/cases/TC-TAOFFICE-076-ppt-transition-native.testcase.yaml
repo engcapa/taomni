@@ -29,14 +29,14 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_point: {x: 123, y: 207}
 - craft_canvas_keys: {keys: [End]}
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: ppt-tab-transitions, contains: Transitions, region: {x: 0, y: 24, width: 170, height: 290}}
 # Home places New Slide under the same point as Fade on Transitions.
 # Require the visible Transitions ribbon before clicking the compact tile.
-- assert_craft_canvas_text: {name: ppt-transition-ribbon, contains: Preview, region: {x: 0, y: 32, width: 94, height: 85}}
-- craft_canvas_point: {x: 177, y: 65}
+- assert_craft_canvas_text: {name: ppt-transition-ribbon, contains: Preview, region: {x: 0, y: 48, width: 220, height: 110}}
+- craft_canvas_point: {x: 177, y: 97}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
@@ -60,7 +60,7 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_point: {x: 123, y: 207}
 - craft_canvas_keys: {keys: [End]}
 - assert_craft_canvas_text: {name: ppt-transition-reopen, contains: Delivery appendix}
 - assert_no_runtime_errors: null

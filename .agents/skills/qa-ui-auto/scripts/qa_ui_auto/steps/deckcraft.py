@@ -217,7 +217,7 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
 
     if kind == "transition":
         for lx in (230.0, 180.0, 280.0, 330.0, 130.0):
-            canvas.click(position={"x": lx * sx, "y": 74.0 * sy})
+            canvas.click(position={"x": lx * sx, "y": 106.0 * sy})
             cur = poll(
                 "async () => { const d = await window.deckcraft.docInspect(); return d.slides[d.selection.slide]?.transition ?? null; }",
                 lambda v: v == target,
@@ -229,7 +229,7 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
     if kind == "animation":
         candidates = (128.0, 182.0, 236.0, 290.0) if target == "appear" else (182.0, 128.0, 236.0, 290.0)
         for lx in candidates:
-            canvas.click(position={"x": lx * sx, "y": 74.0 * sy})
+            canvas.click(position={"x": lx * sx, "y": 106.0 * sy})
             effects = poll(
                 """async () => {
                     const d = await window.deckcraft.docInspect();
@@ -245,9 +245,9 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
     if kind == "layout":
         # Open Home -> Slides -> Layout button (immediately right of New Slide at x=196) then pick matching tile.
         for btn_x in (256.0, 240.0, 272.0):
-            canvas.click(position={"x": btn_x * sx, "y": 58.0 * sy})
+            canvas.click(position={"x": btn_x * sx, "y": 90.0 * sy})
             for tx in (380.0, 280.0, 480.0):
-                canvas.click(position={"x": tx * sx, "y": 145.0 * sy})
+                canvas.click(position={"x": tx * sx, "y": 177.0 * sy})
                 cur = poll(
                     "async () => { const d = await window.deckcraft.docInspect(); return d.slides[d.selection.slide]?.layout ?? null; }",
                     lambda v: v == target,
@@ -258,13 +258,13 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
 
     # kind == "shape": open Insert -> Shapes menu and select preset tool.
     # Coordinates measured from the current ribbon: Shapes button centre near
-    # (392, 77); popup icon grid starts near (385, 159) with ~24x28 pitch.
+    # (392, 109); popup icon grid starts near (385, 191) with ~24x28 pitch.
     for btn_x in (392.0, 405.0, 380.0, 356.0):
-        canvas.click(position={"x": btn_x * sx, "y": 77.0 * sy})
+        canvas.click(position={"x": btn_x * sx, "y": 109.0 * sy})
         # Lines / Basic Shapes tile rows appear in the popup below the Shapes button.
         for ty in (159.0, 183.0, 207.0, 231.0, 255.0, 279.0, 303.0, 327.0, 351.0, 375.0, 399.0, 423.0):
             for dx in (23.0, 51.0, 79.0, 107.0, 135.0, 163.0, 191.0, 219.0):
-                canvas.click(position={"x": (btn_x + dx - 30.0) * sx, "y": ty * sy})
+                canvas.click(position={"x": (btn_x + dx - 30.0) * sx, "y": (ty + 32) * sy})
                 tool = None
                 for _ in range(5):
                     tool = canvas.evaluate("async () => (await window.deckcraft.uiInspect()).tool", timeout=8000)
@@ -277,7 +277,7 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
                 if isinstance(tool, dict) and isinstance(tool.get("Shape"), dict) and tool["Shape"].get("preset") == target:
                     return
                 # Reopen Shapes popup if clicking selected another tool and dismissed it.
-                canvas.click(position={"x": btn_x * sx, "y": 77.0 * sy})
+                canvas.click(position={"x": btn_x * sx, "y": 109.0 * sy})
     raise StepError(f"click_deckcraft_gallery could not activate shape tool {target!r}")
 
 

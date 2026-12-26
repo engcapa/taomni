@@ -157,7 +157,10 @@
           "workspace_explorer",
           "workspace_drop_import",
           "workspace_file_clipboard",
+          "explorer_upload",
+          "compressed_upload",
           "explorer_files",
+          "explorer_open_files",
           "file_open_files",
           "html_system_handoff",
           "markdown_quality",
@@ -796,6 +799,29 @@
         },
         "hover": {
           "$ref": "#/$defs/hover_arg"
+        },
+        "mouse_wheel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selector"
+          ],
+          "properties": {
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deltaX": {
+              "type": "integer",
+              "minimum": -1200,
+              "maximum": 1200
+            },
+            "deltaY": {
+              "type": "integer",
+              "minimum": -1200,
+              "maximum": 1200
+            }
+          }
         },
         "control_wheel": {
           "type": "object",
@@ -1468,6 +1494,9 @@
             "reading",
             "landscape"
           ]
+        },
+        "assert_craft_ribbon": {
+          "enum": ["wordcraft", "gridcraft", "deckcraft"]
         },
         "craft_toolbar_open_command": {
           "type": "object",
@@ -3120,6 +3149,9 @@
         "host_write_file": {
           "$ref": "#/$defs/host_write_file_arg"
         },
+        "host_open_files_in_running_app": {
+          "$ref": "#/$defs/host_open_files_in_running_app_arg"
+        },
         "native_clipboard_owner": {
           "$ref": "#/$defs/native_clipboard_owner_arg"
         },
@@ -4038,6 +4070,7 @@
                 "scroll-permission-error",
                 "capture-permission-error",
                 "scroll-manual",
+                "scroll-horizontal",
                 "scroll-exit",
                 "pin-tools",
                 "pin-arrangement",
@@ -6778,6 +6811,27 @@
         "copy_from": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "host_open_files_in_running_app_arg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paths"
+      ],
+      "properties": {
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "timeout_sec": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       }
     },

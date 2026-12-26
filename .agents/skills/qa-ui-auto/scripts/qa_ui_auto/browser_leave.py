@@ -32,8 +32,9 @@ def controlled_origin(ctx):
         return origin
     alias = getattr(fixture, "browser_site_loopback_alias", "")
     servers = getattr(fixture, "browser_site_servers", None)
-    if (manifest.get("mode") == "native" and servers is not None
-            and re.fullmatch(r"qa-[a-f0-9]{32}\.test", alias)
+    if (manifest.get("mode") == "native" and platform.system() == "Darwin"
+            and servers is not None
+            and re.fullmatch(r"qa-[a-f0-9]{32}\.(?:test|local)", alias)
             and origin == servers.origin == f"http://{alias}:{servers.origin_port}"):
         return origin
     if (manifest.get("mode") == "native" and platform.system() == "Linux"
@@ -76,7 +77,7 @@ const mode = document.querySelector('[data-testid="browser-proxy-mode"]');
 return {
   warning: !!document.querySelector('[data-testid="browser-leave-dialog"][open]'),
   editing: !!document.querySelector('[data-testid="browser-proxy-modal"][open]'),
-  ready: !!mode && !mode.disabled, mode: mode?.value
+  ready: !!mode && !mode.disabled, mode: mode?.value, focused: document.hasFocus()
 };
 """
 

@@ -1,5 +1,5 @@
 id: TC-FILE-OPEN-001
-title: Explorer opens Tao Notepad, saves exact bytes and keeps a draft on close
+title: Explorer opens Tao Notepad, saves exact bytes and confirms closing a draft
 description: AC04/05/08/18/21. Real Explorer double-click and preview/edit entries share one canonical viewer. Edits, Save, Ctrl/Cmd+S,
   draft retention and reopen assert the restored text and original file bytes. Browser byte oracle reads IndexedDB VFS
   only; native disk effects are asserted independently in 002/003.
@@ -88,6 +88,8 @@ steps:
 
       '
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
 - assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 - assert_localstorage: {key: taomni.viewer.drafts.v1, contains: Unsaved close guard}
@@ -169,48 +171,50 @@ verification:
     - 26
   - id: R2
     ui_standard: [UI-DST-05, UI-TAB-03]
-    requirement: Closing a named Notepad tab keeps unsaved edits without prompting. Reopen restores them and focused Ctrl/Cmd+S saves to the file.
-    actions: [27, 28, 33, 35, 41, 42]
+    requirement: Closing a dirty text file in File Explorer prompts to save or keep the draft. Keeping the draft closes the tab, reopen restores it, and focused Ctrl/Cmd+S saves to the file.
+    actions: [27, 28, 30, 35, 37, 43, 44]
     checkpoints:
     - step: 29
-      expectation: The close button removes the dirty viewer tab.
-    - step: 30
-      expectation: Closing the Notepad tab shows no draft decision.
+      expectation: Closing the dirty Explorer viewer tab prompts for a save/keep-draft/discard decision.
     - step: 31
-      expectation: The closed tab's unsaved text is stored for recovery.
+      expectation: Choosing Keep draft removes the dirty viewer tab.
     - step: 32
-      expectation: Closing leaves the previously saved bytes intact.
+      expectation: The close confirmation dialog dismisses after keeping the draft.
+    - step: 33
+      expectation: The closed tab's unsaved text is stored for recovery.
     - step: 34
+      expectation: Closing leaves the previously saved bytes intact.
+    - step: 36
       expectation: Switching back to Explorer reveals the original browser tab.
-    - step: 37
+    - step: 39
       expectation: Reopen marks the restored file as dirty.
-    - step: 38
+    - step: 40
       expectation: Reopen shows the exact draft text.
-    - step: 43
+    - step: 45
       expectation: The cursor reports line 2, column 1 after the line-terminated edit.
-    - step: 44
-      expectation: Focused save chord writes exactly the edited text.
     - step: 46
+      expectation: Focused save chord writes exactly the edited text.
+    - step: 48
       expectation: Entry and dirty-close lifecycle has no uncaught runtime errors.
-    results: [29, 30, 31, 32, 34, 37, 38, 43, 44, 46]
+    results: [29, 31, 32, 33, 34, 36, 39, 40, 45, 46, 48]
   - id: R3
     requirement: Binary errors keep a real system-app action; browser inability to launch the OS app is explicit and recoverable, not
       a silent blank page.
     actions:
-    - 48
     - 50
     - 52
+    - 54
     checkpoints:
-    - step: 53
-      expectation: System-app failure is visible and actionable in browser mode.
-    - step: 54
-      expectation: Viewer error remains available after the handled launch failure.
     - step: 55
+      expectation: System-app failure is visible and actionable in browser mode.
+    - step: 56
+      expectation: Viewer error remains available after the handled launch failure.
+    - step: 57
       expectation: Fallback error has no unhandled exception.
     results:
-    - 53
-    - 54
     - 55
+    - 56
+    - 57
   visual:
   - check: Viewer toolbar and status after draft recovery
     method: manual

@@ -1,0 +1,77 @@
+id: TC-EXPLORER-023
+title: An open POSIX SSH tab offers its terminal folder and uploads a unique file to /tmp
+covers: [F-EXPLORER-1, F7.1, F7.4]
+modes: [native]
+fixtures: [reset_db, explorer_upload, ssh_posix_required]
+tags: [explorer, sftp, native-boundary]
+ui_standard: [UI-MNU-09, UI-DLG-04, UI-DLG-12]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-explorer-send
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- fill: {selector: '[data-testid="session-host"]', value: '${cfg.ssh_posix.host}'}
+- fill: {selector: '[data-testid="session-port"]', value: '${cfg.ssh_posix.port}'}
+- set_check: {selector: '[data-testid="session-specify-username"]', checked: true}
+- fill: {selector: '[data-testid="session-user"]', value: '${cfg.ssh_posix.user}'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: QA folder destination}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="QA folder destination"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="QA folder destination"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- fill: {selector: '[data-testid="auth-password"]', value: '${env.QA_POSIX_SSH_PASSWORD}'}
+- click: '[data-testid="auth-submit"]'
+- wait_for: {selector: '[data-testid="terminal-pane"][data-terminal-active="true"][data-terminal-ready="true"]', timeout_sec: 60}
+- terminal_input:
+    selector: '[data-testid="terminal-pane"][data-terminal-active="true"] .xterm-helper-textarea'
+    text: cd / && printf '\033]7;file://localhost/\007\nEXPLORER_CWD_READY\n'
+    submit: true
+    verify:
+      selector: '[data-testid="terminal-pane"]'
+      regex: '(?m)^EXPLORER_CWD_READY\r?$'
+      timeout_sec: 30
+      attempts: 3
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.upload_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="${fixture.upload_alpha}"]'
+- right_click: '[data-testid="explorer-file-row"][data-name="${fixture.upload_alpha}"]'
+- click: '[data-testid="explorer-sftp-session"]'
+- assert_text_equals: {selector: '[data-testid="explorer-sftp-terminal"]', equals: 'Terminal folder · /'}
+- click: '[data-testid="explorer-sftp-terminal"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: 'Terminal folder · /'}
+- press: Escape
+- assert_not_visible: '[data-testid="confirm-dialog"]'
+- right_click: '[data-testid="explorer-file-row"][data-name="${fixture.upload_alpha}"]'
+- click: '[data-testid="explorer-sftp-session"]'
+- click: '[data-testid="explorer-sftp-tmp"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: '/tmp'}
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: {selector: '[data-testid="sftp-remote-list"] tr[title="/tmp/${fixture.upload_alpha}"]', timeout_sec: 60}
+- assert_count: {selector: '[data-testid="sftp-transfer-queue"] [data-transfer-state="done"]', equal: 1}
+- assert_not_visible: '[data-testid="sftp-explorer-prompt"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: explicit-target
+    requirement: The menu reads the live remote shell directory and sends exactly once to the confirmed Unix temporary directory.
+    ui_standard: [UI-MNU-09, UI-DLG-04, UI-DLG-12]
+    actions: [13, 16, 18, 19, 21, 23, 25, 26, 28, 30, 32, 33, 34, 36]
+    checkpoints:
+    - {step: 27, expectation: The menu shows the reported shell directory.}
+    - {step: 29, expectation: The confirmation retains the terminal folder.}
+    - {step: 31, expectation: Escape cancels the first action.}
+    - {step: 35, expectation: The second confirmation shows the temporary directory.}
+    - {step: 37, expectation: The uploaded file appears under /tmp.}
+    - {step: 38, expectation: Exactly one transfer completed.}
+    - {step: 39, expectation: No second destination selection is required.}
+    results: [27, 29, 31, 35, 37, 38, 39]
+  native:
+  - {check: POSIX SSH and SFTP., method: automated, reason: Exercise a live shell and the remote upload.}
+  visual:
+  - {check: Directory names., method: automated, reason: Check menu labels and the final remote row.}

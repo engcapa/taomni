@@ -1,5 +1,6 @@
 //! VNC client wire protocols, capabilities, and frame decoding.
 
+pub mod apple_clipboard;
 pub mod clipboard;
 pub mod encodings;
 pub mod framebuffer;

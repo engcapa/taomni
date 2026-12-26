@@ -187,6 +187,7 @@ pub fn run() {
         webview_recovery::terminated(webview.app_handle(), webview.label(), "renderer-exited");
     });
     builder
+        .manage(runtime::open_files::OpenFiles::startup())
         .manage(app_exit::ExitGate::default())
         .manage(webview_recovery::Recovery::default())
         // Auto-update: unconditional (unlike the debug-only log plugin below).
@@ -203,6 +204,24 @@ pub fn run() {
             // is initialized. Production identifiers never activate it, so a
             // stray NEWMOB_* environment cannot redirect a normal install.
             activate_qa_profile(&app.config().identifier);
+            let data_dir = resolved_app_data_dir(app.handle()).map_err(std::io::Error::other)?;
+            migrate::migrate_app_data_dir(&data_dir);
+            let startup_open_files = app.state::<runtime::open_files::OpenFiles>().peek_pending();
+            let open_files_server = match tauri::async_runtime::block_on(
+                runtime::open_files_ipc::try_handoff_or_bind(&data_dir, &startup_open_files),
+            ) {
+                Ok(runtime::open_files_ipc::HandoffOutcome::Forwarded) => {
+                    app.state::<app_exit::ExitGate>().allow_platform_exit();
+                    app.handle().exit(0);
+                    return Ok(());
+                }
+                Ok(runtime::open_files_ipc::HandoffOutcome::Primary(server)) => Some(server),
+                Ok(runtime::open_files_ipc::HandoffOutcome::SecondaryNoOp) => None,
+                Err(error) => {
+                    tracing::warn!(%error, "open-files single-instance IPC unavailable; continuing startup");
+                    None
+                }
+            };
             let boot = match runtime::bootstrap::desktop(app.handle()) {
                 Err(error @ runtime::profile::ProfileStartupError::ModeInUse) => {
                     eprintln!("Taomni: {error}");
@@ -215,6 +234,14 @@ pub fn run() {
             screenshot::init(app.handle());
             app.manage(boot.state);
             app.manage(boot.runtime);
+            if let Some(server) = open_files_server {
+                let runtime = app.state::<runtime::ApplicationRuntime>();
+                let app_handle = app.handle().clone();
+                let cancel = runtime.tasks.cancellation();
+                runtime.tasks.spawn("open-files-ipc", async move {
+                    server.serve(app_handle, cancel).await;
+                });
+            }
             runtime::desktop::attach(app.handle()).map_err(std::io::Error::other)?;
 
             if cfg!(debug_assertions) || qa_profile_active() {
@@ -303,6 +330,10 @@ pub fn run() {
         .build(context)
         .expect("error while running tauri application")
         .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { ref urls } = event {
+                runtime::open_files::opened(app_handle, urls);
+            }
             if let tauri::RunEvent::ExitRequested { code, ref api, .. } = event {
                 runtime::shutdown::handle_exit_requested(app_handle, code, api);
             }

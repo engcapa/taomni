@@ -1,6 +1,11 @@
 use super::paths::initial_dir_from;
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+const CLIPBOARD_READER_TIMEOUT: Duration = Duration::from_secs(2);
+const CLIPBOARD_READER_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 #[cfg(target_os = "linux")]
 #[path = "unix_file_clipboard.rs"]
@@ -330,13 +335,136 @@ pub fn clipboard_read_files() -> Result<Vec<String>, String> {
 }
 
 fn run_clipboard_reader(program: &str, args: &[&str]) -> Result<Option<String>, String> {
-    match Command::new(program).args(args).output() {
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(format!("{program}: {err}")),
-        Ok(output) if output.status.success() => {
-            super::clipboard_text::decode_payload(program, output.stdout)
+    run_clipboard_reader_with_timeout(program, args, CLIPBOARD_READER_TIMEOUT)
+}
+
+fn run_clipboard_reader_with_timeout(
+    program: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<Option<String>, String> {
+    let mut child = match Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(format!("{program}: {err}")),
+        Ok(child) => child,
+    };
+
+    let stdout_reader = child.stdout.take().map(|mut stdout| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            stdout.read_to_end(&mut buf).map(|_| buf)
+        })
+    });
+
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    tracing::warn!(
+                        program,
+                        timeout_ms = timeout.as_millis() as u64,
+                        "clipboard reader timed out; killed hung helper"
+                    );
+                    break None;
+                }
+                std::thread::sleep(CLIPBOARD_READER_POLL_INTERVAL);
+            }
+            Err(err) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                if let Some(handle) = stdout_reader {
+                    let _ = handle.join();
+                }
+                return Err(format!("{program}: {err}"));
+            }
         }
-        Ok(_) => Ok(None),
+    };
+
+    let stdout = match stdout_reader {
+        Some(handle) => match handle.join() {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(err)) => {
+                if status.is_some() {
+                    return Err(format!("{program} stdout: {err}"));
+                }
+                Vec::new()
+            }
+            Err(_) => return Err(format!("{program}: stdout reader thread panicked")),
+        },
+        None => Vec::new(),
+    };
+
+    match status {
+        Some(status) if status.success() => super::clipboard_text::decode_payload(program, stdout),
+        _ => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod clipboard_reader_tests {
+    use super::run_clipboard_reader_with_timeout;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn returns_stdout_payload_before_timeout() {
+        let result = run_clipboard_reader_with_timeout(
+            "sh",
+            &["-c", "printf 'taomni-clip-ok'"],
+            Duration::from_secs(2),
+        );
+        assert_eq!(result, Ok(Some("taomni-clip-ok".to_string())));
+    }
+
+    #[test]
+    fn drains_payload_larger_than_os_pipe_buffer() {
+        let result = run_clipboard_reader_with_timeout(
+            "sh",
+            &["-c", "head -c 131072 /dev/zero | tr '\\0' 'a'"],
+            Duration::from_secs(5),
+        )
+        .expect("large payload should not error");
+        let text = result.expect("large payload should be present");
+        assert_eq!(text.len(), 131_072);
+        assert!(text.bytes().all(|b| b == b'a'));
+    }
+
+    #[test]
+    fn kills_hung_helper_when_timeout_elapses() {
+        let started = Instant::now();
+        let result =
+            run_clipboard_reader_with_timeout("sleep", &["30"], Duration::from_millis(150));
+        let elapsed = started.elapsed();
+        assert_eq!(result, Ok(None));
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "hung helper was not terminated promptly: {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn returns_none_for_missing_binary_and_nonzero_exit() {
+        assert_eq!(
+            run_clipboard_reader_with_timeout(
+                "taomni-nonexistent-clipboard-helper-xyz",
+                &[],
+                Duration::from_secs(1),
+            ),
+            Ok(None)
+        );
+        assert_eq!(
+            run_clipboard_reader_with_timeout("sh", &["-c", "exit 1"], Duration::from_secs(1)),
+            Ok(None)
+        );
     }
 }
 

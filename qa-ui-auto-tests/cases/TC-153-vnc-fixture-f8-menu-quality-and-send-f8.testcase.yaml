@@ -16,7 +16,8 @@ modes:
 fixtures:
 - reset_db
 - vnc_required
-timeout_sec: 150
+ui_standard: [UI-BTN-07, UI-SRF-03]
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
 - click: '[data-testid="side-tab-sessions"]'
@@ -76,9 +77,48 @@ steps:
     path: ${fixture.vnc_events}
     contains: '"type": "key", "down": true, "keysym": 65477, "keysym_hex": "0xffc5"'
 - screenshot: 153-vnc-low-quality-session.png
+- click: '[data-testid="titlebar-actions-more"]'
+- click: '[data-testid="vnc-detach"]'
+- switch_window: {selector: '[data-testid="detached-session-window"][data-detached-kind="vnc"]', timeout_sec: 30}
+- click: '[data-testid="vnc-unencrypted-continue"]'
+- fill: {selector: '[data-testid="vnc-auth-password"]', value: '${env.QA_VNC_PASSWORD}'}
+- click: '[data-testid="vnc-auth-ok"]'
+- wait_for: {selector: '[data-testid="vnc-canvas"][width][height]', timeout_sec: 30}
+- mouse_path:
+    points:
+    - {selector: '[data-testid="vnc-fullscreen-hotzone"]', pause_ms: 350}
+- wait_for: '[data-testid="vnc-fullscreen-toolbar"][data-visible="true"]'
+- click: '[data-testid="vnc-bar-maximize"]'
+- wait_for: '[data-testid="vnc-panel"][data-maximized="true"][data-vnc-fullscreen="false"]'
+- mouse_path:
+    points:
+    - {selector: '[data-testid="vnc-panel"]', pause_ms: 400}
+    - {selector: '[data-testid="vnc-fullscreen-hotzone"]', pause_ms: 350}
+- click: '[data-testid="vnc-bar-fullscreen"]'
+- wait_for: '[data-testid="vnc-panel"][data-vnc-fullscreen="true"]'
+- screenshot: detached-vnc-fullscreen.png
+- mouse_path:
+    points:
+    - {selector: '[data-testid="vnc-panel"]', pause_ms: 400}
+    - {selector: '[data-testid="vnc-fullscreen-hotzone"]', pause_ms: 350}
+- click: '[data-testid="vnc-bar-fullscreen"]'
+- wait_for: '[data-testid="vnc-panel"][data-maximized="true"][data-vnc-fullscreen="false"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: detached
+    ui_standard: [UI-BTN-07, UI-SRF-03]
+    requirement: The detached toolbar supports both local maximization and system fullscreen and restores the previous view.
+    actions: [33, 34, 35, 36, 37, 38, 40, 42, 44, 45, 48, 49]
+    results: [39, 41, 43, 46, 50, 51]
+    checkpoints:
+    - {step: 39, expectation: The detached viewer reconnects to the same server.}
+    - {step: 41, expectation: The floating toolbar opens in an ordinary detached window.}
+    - {step: 43, expectation: Maximizing leaves OS fullscreen off.}
+    - {step: 46, expectation: The detached bar enters OS fullscreen.}
+    - {step: 50, expectation: Exiting fullscreen returns to the maximized viewer.}
+    - {step: 51, expectation: The viewer remains free of runtime errors.}
   - id: R1
     requirement: On a connected VNC session the menu key (F8) opens the session menu.
     actions:

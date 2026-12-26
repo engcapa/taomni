@@ -1,63 +1,17 @@
 //! SCP wire protocol and shell metadata. SCP mode does not request an SFTP
 //! subsystem. Remote metadata requires Python 3; transfers require scp.
 use super::connection::ActiveSftp;
-use super::progress::{emit_paused, emit_progress};
+use super::progress::Progress;
 use crate::filebrowser::transfer::TransferHandle;
 use crate::terminal::ssh::SshAuth;
 use serde::de::DeserializeOwned;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
-use tauri::AppHandle;
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 pub(super) trait ByteStream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> ByteStream for T {}
 pub(super) type Stream = Box<dyn ByteStream>;
-
-pub(super) struct Progress<'a> {
-    pub app: &'a AppHandle,
-    pub id: &'a str,
-    pub handle: &'a TransferHandle,
-    pub total: u64,
-    pub completed: &'a AtomicU64,
-    pub started: Instant,
-}
-impl Progress<'_> {
-    pub(super) fn phase(&self, phase: &str, resume_bytes: u64, restarted: bool) {
-        use tauri::Emitter;
-        let _ = self.app.emit(
-            &format!("sftp-progress-{}", self.id),
-            serde_json::json!({
-                "bytes": self.completed.load(Ordering::SeqCst), "total": self.total,
-                "rate": 0, "eta": 0, "phase": phase,
-                "resumeBytes": resume_bytes, "restarted": restarted,
-            }),
-        );
-    }
-    pub(super) async fn ready(&self) -> Result<(), String> {
-        if self.handle.is_cancelled() {
-            return Err("transfer cancelled".into());
-        }
-        if self.handle.is_paused() {
-            emit_paused(
-                self.app,
-                self.id,
-                self.completed.load(Ordering::SeqCst),
-                self.total,
-            );
-            self.handle.wait_while_paused().await;
-        }
-        if self.handle.is_cancelled() {
-            return Err("transfer cancelled".into());
-        }
-        Ok(())
-    }
-    pub(super) fn advance(&self, bytes: usize) {
-        let count = self.completed.fetch_add(bytes as u64, Ordering::SeqCst) + bytes as u64;
-        emit_progress(self.app, self.id, count, self.total, self.started);
-    }
-}
 
 pub(super) fn quote(value: &str) -> Result<String, String> {
     if value.contains('\0') {

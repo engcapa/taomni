@@ -1,7 +1,8 @@
 id: TC-FILE-OPEN-047
-title: Notepad closes and restores small and oversized drafts automatically
+title: Explorer prompts on close and restores small and oversized kept drafts
 description: >-
-  Regression for closing a dirty Notepad file without a draft confirmation.
+  Regression for closing a dirty text file in File Explorer by choosing Keep
+  draft in the close confirmation dialog.
   Two flows run against the file-open fixture. A small buffer must land in the
   bounded localStorage draft and restore after reopen and a document reload, and a
   730 KB buffer above the localStorage cap that must fall back to the native
@@ -63,10 +64,11 @@ steps:
     name: data-dirty
     equals: 'true'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
-- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 - assert_localstorage:
     key: taomni.viewer.drafts.v1
     contains: KEEP-DRAFT-SMALL
@@ -97,10 +99,11 @@ steps:
 # Close the restored small draft and switch back to Explorer, which retains
 # the fixture directory and the large file row.
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
-- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 # Oversized buffer (730 KB, above the 512 KiB localStorage cap): the native
 # Notepad snapshot must take over so the draft stays recoverable.
 - click: '[data-testid="side-tab-explorer"]'
@@ -119,10 +122,11 @@ steps:
     name: data-dirty
     equals: 'true'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
-- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/draft-large.txt
     sha256: ${fixture.file_open_draft_large_sha}
@@ -166,45 +170,45 @@ verification:
   requirements:
   - id: R1
     ui_standard: [UI-DST-05, UI-TAB-03]
-    requirement: Closing the small draft stores it in localStorage without prompting. Reopening the same file restores the draft with the saved bytes intact.
-    actions: [1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 15, 17, 22, 24]
+    requirement: Closing the small draft in File Explorer prompts to save, discard, keep draft, or cancel; choosing Keep draft stores it in localStorage and reopening restores the draft with saved bytes intact.
+    actions: [1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 15, 17, 19, 23, 25]
     checkpoints:
     - {step: 16, expectation: Editing marks the file as unsaved.}
-    - {step: 18, expectation: The dirty editor closes.}
-    - {step: 19, expectation: No draft decision appears.}
-    - {step: 20, expectation: The small draft text was written to localStorage.}
-    - {step: 21, expectation: The stored draft identifies the original file.}
-    - {step: 23, expectation: Explorer retains its browser tab after leaving Notepad.}
-    - {step: 25, expectation: Reopening the file announces the restored changes in an accessible status.}
-    - {step: 26, expectation: The restored buffer contains the kept marker.}
-    - {step: 27, expectation: The original disk bytes are unchanged.}
-    results: [16, 18, 19, 20, 21, 23, 25, 26, 27]
+    - {step: 18, expectation: The close confirmation dialog appears for the dirty File Explorer tab.}
+    - {step: 20, expectation: Choosing Keep draft closes the dirty editor.}
+    - {step: 21, expectation: The small draft text was written to localStorage.}
+    - {step: 22, expectation: The stored draft identifies the original file.}
+    - {step: 24, expectation: Explorer retains its browser tab after closing the editor.}
+    - {step: 26, expectation: Reopening the file announces the restored changes in an accessible status.}
+    - {step: 27, expectation: The restored buffer contains the kept marker.}
+    - {step: 28, expectation: The original disk bytes are unchanged.}
+    results: [16, 18, 20, 21, 22, 24, 26, 27, 28]
   - id: R2
     requirement: The small draft survives a document reload and the saved file retains its original bytes.
-    actions: [28]
+    actions: [29]
     checkpoints:
-    - {step: 29, expectation: The reloaded app marks the restored draft as unsaved.}
-    - {step: 30, expectation: The reloaded buffer still contains the kept marker.}
-    - {step: 31, expectation: The host file bytes stay original after the reload.}
-    results: [29, 30, 31]
+    - {step: 30, expectation: The reloaded app marks the restored draft as unsaved.}
+    - {step: 31, expectation: The reloaded buffer still contains the kept marker.}
+    - {step: 32, expectation: The host file bytes stay original after the reload.}
+    results: [30, 31, 32]
   - id: R3
     ui_standard: [UI-FBK-01, UI-DST-05, UI-TAB-03]
-    requirement: Closing a draft above the localStorage cap keeps a native Notepad snapshot without prompting. Recovery works after reopen and reload with the host file intact.
-    actions: [32, 35, 38, 40, 41, 42, 44, 48, 50, 52, 53, 56, 58, 59]
+    requirement: Closing an oversized draft above the localStorage cap in File Explorer prompts and choosing Keep draft saves a native Notepad snapshot. Recovery works after reopen and reload with the host file intact.
+    actions: [33, 35, 37, 40, 42, 43, 44, 46, 48, 51, 53, 55, 56, 59, 61, 62]
     checkpoints:
-    - {step: 45, expectation: The oversized draft tab closes.}
-    - {step: 46, expectation: No draft decision appears for the oversized buffer.}
-    - {step: 47, expectation: The oversized buffer closes with the disk bytes unchanged.}
-    - {step: 51, expectation: Reopening announces recovery of the oversized buffer.}
-    - {step: 54, expectation: The restored oversized buffer contains the kept marker.}
-    - {step: 55, expectation: The oversized host file bytes are unchanged after reopen.}
-    - {step: 57, expectation: The restored oversized document is still marked unsaved after reload.}
-    - {step: 60, expectation: The reloaded oversized buffer still contains the kept marker.}
-    - {step: 61, expectation: The oversized host file bytes are unchanged after reload.}
-    - {step: 62, expectation: The informational notice expires while the editor stays open.}
-    - {step: 63, expectation: The active tab still displays its unsaved marker.}
-    - {step: 65, expectation: The workflow raises no uncaught runtime errors.}
-    results: [45, 46, 47, 51, 54, 55, 57, 60, 61, 62, 63, 65]
+    - {step: 47, expectation: The close confirmation dialog appears for the oversized buffer.}
+    - {step: 49, expectation: Choosing Keep draft closes the oversized draft tab.}
+    - {step: 50, expectation: The oversized buffer closes with the disk bytes unchanged.}
+    - {step: 54, expectation: Reopening announces recovery of the oversized buffer.}
+    - {step: 57, expectation: The restored oversized buffer contains the kept marker.}
+    - {step: 58, expectation: The oversized host file bytes are unchanged after reopen.}
+    - {step: 60, expectation: The restored oversized document is still marked unsaved after reload.}
+    - {step: 63, expectation: The reloaded oversized buffer still contains the kept marker.}
+    - {step: 64, expectation: The oversized host file bytes are unchanged after reload.}
+    - {step: 65, expectation: The informational notice expires while the editor stays open.}
+    - {step: 66, expectation: The active tab still displays its unsaved marker.}
+    - {step: 68, expectation: The workflow raises no uncaught runtime errors.}
+    results: [47, 49, 50, 54, 57, 58, 60, 63, 64, 65, 66, 68]
   visual:
   - check: Reopened editor and dirty tab after the recovery notification expires.
     method: manual
