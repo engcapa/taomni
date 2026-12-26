@@ -104,6 +104,48 @@ class LeaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             remote.renew(self.db, args, 6000)
 
+    def test_worker_stops_after_expiry_using_only_the_registered_program(self):
+        cmd, _ = remote.reserve(self.db, self.start, self.config, 100)
+        with (
+            patch.object(remote, "own_group", return_value="/user/" + remote.unit(cmd)),
+            patch.object(remote, "now", side_effect=[150, 10001]),
+            patch.object(remote.subprocess, "Popen") as launch,
+        ):
+            proc = launch.return_value
+            proc.poll.return_value = None
+            proc.returncode = -9
+            remote.worker(self.db, self.config, cmd)
+            self.assertEqual(launch.call_args.args[0], ["/usr/bin/true"])
+            self.assertEqual(launch.call_args.kwargs["cwd"], self.start.root)
+            self.assertFalse(launch.call_args.kwargs.get("shell", False))
+            proc.kill.assert_called_once_with()
+            proc.wait.assert_called_once_with(timeout=2)
+        row = remote.lookup(self.db, self.ident, cmd)
+        self.assertEqual((row["phase"], row["stop"], row["exit_code"]), ("exited", 1, -9))
+
+    def test_stop_before_worker_scheduling_suppresses_launch(self):
+        cmd, _ = remote.reserve(self.db, self.start, self.config, 100)
+        remote.status(self.db, remote.parse(["stop", "--exec-id", self.ident]))
+        with (
+            patch.object(remote, "own_group", return_value="/user/" + remote.unit(cmd)),
+            patch.object(remote.subprocess, "Popen") as launch,
+        ):
+            remote.worker(self.db, self.config, cmd)
+            launch.assert_not_called()
+        row = remote.lookup(self.db, self.ident)
+        self.assertEqual((row["phase"], row["launched"]), ("exited", 0))
+
+    def test_worker_refuses_changed_task_mapping(self):
+        cmd, _ = remote.reserve(self.db, self.start, self.config, 100)
+        self.config["tasks"]["T"] = ["/usr/bin/false"]
+        with (
+            patch.object(remote, "own_group", return_value="/user/" + remote.unit(cmd)),
+            patch.object(remote.subprocess, "Popen") as launch,
+            self.assertRaises(ValueError),
+        ):
+            remote.worker(self.db, self.config, cmd)
+        launch.assert_not_called()
+
     def test_probe_contract_mismatch_and_invalid_execution_id(self):
         with self.assertRaises(ValueError):
             remote.parse(["probe", "--contract", "v0"])

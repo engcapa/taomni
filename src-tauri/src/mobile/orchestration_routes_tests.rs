@@ -393,9 +393,11 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
     // 6. Webhook raw-byte HMAC ingress + dedupe.
     let wh_secret = "super-secret-hook-key";
     let vault = &state.core.vault;
-    if !vault.is_initialized().unwrap() {
-        vault.init("Webhook-test-only-2026!").unwrap();
-    }
+    // Bootstrap also guards sensitive operations with the plugin service lease.
+    state
+        .plugins
+        .initialize_vault(vault, "Webhook-test-only-2026!")
+        .unwrap();
     let reference = vault
         .put("orchestration-webhook", "integration", wh_secret)
         .unwrap()
@@ -414,6 +416,24 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         },
     );
     assert!(registered.ok, "{registered:?}");
+    state
+        .core
+        .orchestration
+        .service()
+        .with_store(|s| {
+            let cfg: String = s
+                .conn
+                .query_row(
+                    "SELECT config_json FROM automation_triggers WHERE id='wh-live'",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            assert!(cfg.contains(&reference));
+            assert!(!cfg.contains(wh_secret));
+            Ok(())
+        })
+        .unwrap();
 
     let raw_payload = br#"{"event":"push","branch":"main"}"#;
     let mut mac = Hmac::<Sha256>::new_from_slice(wh_secret.as_bytes()).unwrap();
@@ -421,6 +441,21 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
     let sig = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
     let ts_now = (now_ms() / 1000).to_string();
 
+    state.plugins.lock_vault(vault).unwrap();
+    let locked = http
+        .post(format!("{base}/api/v1/orchestration/webhooks/wh-live"))
+        .header("x-taomni-delivery", "deliv-1")
+        .header("x-hub-signature-256", &sig)
+        .header("x-taomni-timestamp", &ts_now)
+        .body(raw_payload.to_vec())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(locked.status(), 401);
+    state
+        .plugins
+        .unlock_vault(vault, "Webhook-test-only-2026!")
+        .unwrap();
     let r_wh1 = http
         .post(format!("{base}/api/v1/orchestration/webhooks/wh-live"))
         .header("x-taomni-delivery", "deliv-1")
