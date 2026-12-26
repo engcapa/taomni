@@ -373,6 +373,7 @@ jobs:
       macos_browser_matrix: ${{ steps.plan.outputs.macos_browser_matrix }}
       has_macos_browser: ${{ steps.plan.outputs.has_macos_browser }}
       native_matrix: ${{ steps.plan.outputs.native_matrix }}
+      pinned_browser_mail: ${{ steps.browser_mail.outputs.enabled }}
       build_matrix: ${{ steps.plan.outputs.build_matrix }}
       has_browser: ${{ steps.plan.outputs.has_browser }}
       has_native: ${{ steps.plan.outputs.has_native }}
@@ -443,6 +444,9 @@ jobs:
           # Preserve automatic suites except for explicitly scoped manual diagnostics.
           QA_TAGS: ${{ inputs.scope == '' && github.event_name == 'pull_request' && 'crash-regression,ui-contract' || (inputs.scope == 'selected' || inputs.scope == 'impacted') && !(github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.exact_cases && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '') && format('{0},crash-regression,ui-contract', inputs.tags) || inputs.tags }}
         run: python -m qa_ui_auto.ci plan
+      - name: Check whether Linux browser compatibility is the only signed Mail consumer
+        id: browser_mail
+        run: python -m qa_ui_auto.browser_mail plan qa-ui-auto-report/selection.json
       - name: Select one allocation for an exact serial macOS shard
         id: macos-serial
         env:
@@ -590,7 +594,7 @@ jobs:
 
   signed-mail:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-mail')
+    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-mail') && needs.plan.outputs.pinned_browser_mail != 'true'
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -966,6 +970,7 @@ jobs:
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
       matrix: ${{ needs.plan.outputs.linux_native_matrix }}
+      pinned_browser_mail: ${{ needs.plan.outputs.pinned_browser_mail == 'true' }}
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}

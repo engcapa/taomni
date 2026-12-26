@@ -7,6 +7,7 @@ on:
       artifact_key: {type: string, required: true}
       first_release_run: {type: string, default: ''}
       operation: {type: string, default: run}
+      pinned_browser_mail: {type: boolean, default: false}
       inline_macos_build: {type: boolean, default: false}
       max_parallel: {type: number, default: 8}
       run_rdp_unit_contracts: {type: boolean, default: true}
@@ -839,8 +840,13 @@ jobs:
         with:
           name: qa-modular-package-${{ steps.module_platform.outputs.platform }}-${{ inputs.artifact_key }}-rdp
           path: qa-ui-auto-report/official-rdp-input
+      - name: Fetch pinned production-signed Mail for Linux browser compatibility
+        if: inputs.pinned_browser_mail && inputs.operation == 'run' && matrix.mode == 'native' && contains(matrix.capabilities, 'signed-mail')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m qa_ui_auto.browser_mail fetch qa-ui-auto-report/official-mail-input
       - name: Download this invocation's production-signed Mail module
-        if: inputs.operation == 'run' && !inputs.inline_macos_build && matrix.mode == 'native' && contains(matrix.capabilities, 'signed-mail')
+        if: inputs.operation == 'run' && !inputs.pinned_browser_mail && !inputs.inline_macos_build && matrix.mode == 'native' && contains(matrix.capabilities, 'signed-mail')
         uses: ./.github/actions/qa-download-artifact
         with:
           name: qa-modular-package-${{ steps.module_platform.outputs.platform }}-${{ inputs.artifact_key }}-mail

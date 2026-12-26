@@ -39,3 +39,31 @@ class SignedMailEntry(unittest.TestCase):
         self.assertEqual(steps[i + 5]['assert_text']['contains'], 'example.test/mail-link')
         self.assertEqual(steps[i + 6:i + 8], [no_tabs, no_workspace])
         self.assertEqual(validate_contract(case), [])
+
+    def test_release_only_for_linux_browser_compatibility(self):
+        from types import SimpleNamespace
+        from qa_ui_auto.browser_mail import CASE, use_release
+        cases = {cid: SimpleNamespace(fixtures=["module_signed_mail_archive"])
+                 for cid in [CASE, "TC-MODULES-101"]}
+        cases["other"] = SimpleNamespace(fixtures=[])
+        entry = dict(mode="native", platform_key="linux", arch="X64",
+                     capabilities=["signed-mail"], selected_ids=[CASE, "other"])
+        self.assertTrue(use_release({"entries": [entry]}, cases))
+        self.assertFalse(use_release({"entries": [entry], "module_profile": "full"}, cases))
+        for change in [dict(platform_key="macos"), dict(arch="ARM64"),
+                       dict(selected_ids=[CASE, "TC-MODULES-101"]), dict(selected_ids=["other"])]:
+            self.assertFalse(use_release({"entries": [entry, dict(entry, **change)]}, cases))
+
+    def test_release_cannot_replace_other_mail_or_accept_changed_assets(self):
+        from tempfile import TemporaryDirectory
+        import json
+        from qa_ui_auto import browser_mail as pin
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "provenance.json").write_text(json.dumps(pin.RECEIPT))
+            (root / pin.ARCHIVE).write_bytes(b"changed")
+            with self.assertRaisesRegex(RuntimeError, "digest"):
+                pin.release_input(root, pin.CASE, pin.PLATFORM)
+            for cid, target in [("TC-MODULES-101", pin.PLATFORM), (pin.CASE, "windows-x86_64")]:
+                with self.assertRaisesRegex(RuntimeError, "compatibility"):
+                    pin.release_input(root, cid, target)

@@ -2,7 +2,11 @@ id: TC-BROWSER-012
 title: Signed Mail link handling keeps default link routing and never opens links while loading mail
 description: >-
   AC-09 / AC-R06 Mail compatibility path. Native-only and requires the trusted signed Mail
-  package (module_signed_mail_archive). Installs and enables the signed Mail
+  package (module_signed_mail_archive). For Linux x86_64 compatibility runs with no other
+  signed Mail consumer, plan 3 reuses Mail 0.1.61 from GitHub Release v0.6.7.
+  The workflow downloads the pinned archive and minisig without rebuilding Mail,
+  checks both SHA-256 pins and records plugin and tested core commits separately.
+  Mixed Mail and other platform runs require a matching signed build. Installs and enables the signed Mail
   module, connects to the controlled local mail_server fixture, delivers a
   message containing an https link and confirms that loading and selecting the
   message never opens a browser tab or the built-in browser, in both the default
@@ -11,7 +15,7 @@ description: >-
   override) without opening links during load/selection; an old signed Mail
   package keeps its previous external-open behavior. Actual link clicks, the
   shared menu, old-Mail external behavior and startup/reopen need the trusted
-  signed dispatch with matching source and are recorded separately below; this case runs only with the matching trusted
+  signed dispatch with matching source and are recorded separately below; this passive case requires a verified
   signed package and does not verify explicit external link dispatch. TC-BROWSER-009 owns the non-Mail mounted-window
   link path (R06) with controlled-origin request counts.
 modes: [native]
