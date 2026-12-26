@@ -79,6 +79,9 @@ mod preview_server;
 #[cfg(test)]
 mod protocol_vectors_tests;
 mod provider_guard;
+#[cfg(target_os = "linux")]
+mod provider_home;
+mod provider_private;
 #[cfg(test)]
 mod r3_regression_tests;
 #[cfg(test)]

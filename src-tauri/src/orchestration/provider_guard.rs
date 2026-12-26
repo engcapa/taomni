@@ -1,23 +1,28 @@
 //! Production Fleet actors get an allowlisted environment and a private mount namespace.
 //! Provider flags remain useful defense in depth. They cannot replace OS enforcement.
-use super::contract::{ErrorCode, OrchestrationError};
+use super::contract::OrchestrationError;
+use super::provider_private::unavailable as denied;
+use std::collections::HashSet;
 use std::path::Path;
 use tokio::process::Command;
-
-fn denied() -> OrchestrationError {
-    OrchestrationError::new(
-        ErrorCode::ToolUnavailable,
-        false,
-        "orch.error.providerIsolationUnavailable",
-    )
-}
 
 pub(super) fn command(
     binary: &str,
     cwd: &Path,
     env: &[(String, String)],
 ) -> Result<Command, OrchestrationError> {
-    let managed = env.iter().any(|(k, _)| k == "TAOMNI_MANAGED_PROVIDER");
+    let mut keys = HashSet::new();
+    for (key, value) in env {
+        if !keys.insert(key.as_str())
+            || (matches!(
+                key.as_str(),
+                "TAOMNI_MANAGED_PROVIDER" | "TAOMNI_PROVIDER_RESUME" | "TAOMNI_WORKTREE_READ_ONLY"
+            ) && value != "1")
+        {
+            return Err(denied());
+        }
+    }
+    let managed = keys.contains("TAOMNI_MANAGED_PROVIDER");
     let mut cmd = if managed {
         sandbox(binary, cwd, env)?
     } else {
@@ -33,7 +38,10 @@ pub(super) fn command(
         }
     }
     for (key, value) in env {
-        if key == "TAOMNI_MANAGED_PROVIDER" {
+        if matches!(
+            key.as_str(),
+            "TAOMNI_MANAGED_PROVIDER" | "TAOMNI_PROVIDER_INSTANCE" | "TAOMNI_PROVIDER_RESUME"
+        ) {
             continue;
         }
         if !matches!(
@@ -68,7 +76,8 @@ fn sandbox(
     cwd: &Path,
     env: &[(String, String)],
 ) -> Result<Command, OrchestrationError> {
-    use std::os::unix::fs::{DirBuilderExt, FileTypeExt};
+    use super::provider_private::{private_directory, private_file, valid_dispatch_id};
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
     use std::path::PathBuf;
     let get = |k: &str| {
         env.iter()
@@ -79,52 +88,105 @@ fn sandbox(
     let profile = Path::new(get("TAOMNI_PROFILE_DIR")?);
     let lease = Path::new(get("TAOMNI_LEASE_FILE")?);
     let id = get("TAOMNI_DISPATCH_ID")?;
+    let provider = get("TAOMNI_PROVIDER_INSTANCE")?;
     let program = which::which(binary)
         .map_err(|_| denied())?
         .canonicalize()
         .map_err(|_| denied())?;
     let root = cwd.canonicalize().map_err(|_| denied())?;
+    let lease_dir = lease.parent().ok_or_else(denied)?;
+    let lease_root = lease_dir.parent().ok_or_else(denied)?;
+    let system_paths = [
+        "/usr",
+        "/lib",
+        "/lib64",
+        "/bin",
+        "/etc",
+        "/proc",
+        "/dev",
+        "/sys",
+        "/home/worker",
+    ];
+    let overlaps = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
     if root != cwd
         || !profile.is_absolute()
-        || root.starts_with("/usr")
+        || profile.canonicalize().map_err(|_| denied())? != profile
+        || system_paths.iter().any(|p| overlaps(&root, Path::new(p)))
+        || root == Path::new("/tmp")
         || profile.starts_with(&root)
         || !program.is_file()
-        || program.starts_with(&root)
-        || id.is_empty()
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-        || !lease.is_file()
-        || lease.parent().and_then(Path::file_name) != Some(id.as_ref())
+        || program.starts_with(profile)
+        || program.starts_with(lease_root)
+        || !valid_dispatch_id(id)
+        || overlaps(&program, &root)
+        || overlaps(&root, lease_root)
+        || lease_root.file_name() != Some(".leases".as_ref())
+        || lease_dir.file_name() != Some(id.as_ref())
+        || lease.file_name() != Some(format!("{id}.lease").as_ref())
     {
         return Err(denied());
     }
-    let home = profile.join("provider-homes").join(id);
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&home)
-        .map_err(|_| denied())?;
-    if home.canonicalize().map_err(|_| denied())? != home {
-        return Err(denied());
-    }
+    private_directory(lease_root)?;
+    private_directory(lease_dir)?;
+    private_file(lease)?;
     let discovery = profile.join("orchestration.discovery.json");
+    private_file(&discovery)?;
     let record: super::ipc::DiscoveryRecord =
         serde_json::from_slice(&std::fs::read(&discovery).map_err(|_| denied())?)
             .map_err(|_| denied())?;
     let socket = PathBuf::from(record.endpoint);
-    if !socket.starts_with("/tmp")
-        || !socket
-            .symlink_metadata()
-            .is_ok_and(|m| m.file_type().is_socket())
+    if record.protocol != super::contract::ORCHESTRATION_PROTOCOL_V1
+        || record.transport != "uds"
+        || record.generation.is_empty()
+        || record.instance_id.is_empty()
+        || !socket.starts_with("/tmp")
+        || socket.canonicalize().map_err(|_| denied())? != socket
+        || !socket.symlink_metadata().is_ok_and(|m| {
+            m.file_type().is_socket()
+                && m.uid() == unsafe { libc::geteuid() }
+                && m.mode() & 0o077 == 0
+        })
+        || overlaps(&root, &socket)
+        || ["provider-homes", "provider-bindings", "provider-login"]
+            .iter()
+            .any(|name| overlaps(&root, &profile.join(name)))
     {
         return Err(denied());
     }
+    private_directory(socket.parent().ok_or_else(denied)?)?;
+    let cli = get("TAOMNI_CLI_BIN").ok().map(PathBuf::from);
+    if let Some(cli) = &cli {
+        if !cli.is_absolute()
+            || cli.canonicalize().map_err(|_| denied())? != *cli
+            || !cli.is_file()
+            || overlaps(cli, &root)
+            || overlaps(cli, lease_root)
+        {
+            return Err(denied());
+        }
+    }
+    let network = std::env::var("TAOMNI_ORCH_PROVIDER_NETWORK").as_deref() == Ok("allow");
+    let read_only = get("TAOMNI_WORKTREE_READ_ONLY").is_ok();
+    let home = super::provider_home::prepare(&super::provider_home::HomeContext {
+        profile,
+        dispatch: id,
+        generation: &record.generation,
+        provider,
+        program: &program,
+        worktree: &root,
+        read_only,
+        network,
+        resume: get("TAOMNI_PROVIDER_RESUME").is_ok(),
+    })?;
     // A missing/disabled bubblewrap must fail launch. Never retry the naked program.
     let mut cmd = Command::new("/usr/bin/bwrap");
     cmd.args([
         "--die-with-parent",
         "--unshare-all",
+        "--unshare-user",
+        "--unshare-pid",
+        "--disable-userns",
+        "--new-session",
         "--cap-drop",
         "ALL",
         "--proc",
@@ -134,7 +196,7 @@ fn sandbox(
         "--tmpfs",
         "/tmp",
     ]);
-    if std::env::var("TAOMNI_ORCH_PROVIDER_NETWORK").as_deref() == Ok("allow") {
+    if network {
         cmd.arg("--share-net");
     }
     for src in [
@@ -151,12 +213,12 @@ fn sandbox(
             cmd.args(["--ro-bind", src, src]);
         }
     }
-    for path in [lease.parent().ok_or_else(denied)?, &discovery, &socket] {
+    for path in [lease_dir, &discovery, &socket] {
         cmd.arg("--ro-bind").arg(path).arg(path);
     }
-    if let Ok(cli) = get("TAOMNI_CLI_BIN") {
-        if !Path::new(cli).starts_with("/usr") {
-            cmd.args(["--ro-bind", cli, cli]);
+    if let Some(cli) = cli {
+        if !cli.starts_with("/usr") {
+            cmd.arg("--ro-bind").arg(&cli).arg(&cli);
         }
     }
     if !program.starts_with("/usr") {
@@ -165,12 +227,21 @@ fn sandbox(
     cmd.arg("--bind")
         .arg(home)
         .arg("/home/worker")
-        .args(["--setenv", "HOME", "/home/worker"])
-        .arg(if get("TAOMNI_WORKTREE_READ_ONLY").is_ok() {
-            "--ro-bind"
-        } else {
-            "--bind"
-        })
+        .args([
+            "--setenv",
+            "HOME",
+            "/home/worker",
+            "--setenv",
+            "XDG_CONFIG_HOME",
+            "/home/worker/.config",
+            "--setenv",
+            "XDG_CACHE_HOME",
+            "/home/worker/.cache",
+            "--setenv",
+            "XDG_DATA_HOME",
+            "/home/worker/.local/share",
+        ])
+        .arg(if read_only { "--ro-bind" } else { "--bind" })
         .arg(&root)
         .arg(&root)
         .arg("--chdir")
@@ -202,14 +273,15 @@ mod tests {
 #[cfg(all(test, target_os = "linux"))]
 #[test]
 fn managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only() {
+    use super::supervisor_actors::write_private_lease_file;
+    use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixListener;
     let temp = tempfile::tempdir_in("/tmp").unwrap();
     let profile = temp.path().join("profile");
-    let lease = profile.join("leases/d/d.lease");
-    std::fs::create_dir_all(lease.parent().unwrap()).unwrap();
-    std::fs::write(&lease, "fixture").unwrap();
+    let lease = write_private_lease_file(&profile, "d", "fixture").unwrap();
     let endpoint = temp.path().join("fleet.sock");
     let _listener = UnixListener::bind(&endpoint).unwrap();
+    std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600)).unwrap();
     let record = super::ipc::DiscoveryRecord {
         generation: "g".into(),
         protocol: super::contract::ORCHESTRATION_PROTOCOL_V1.into(),
@@ -217,11 +289,9 @@ fn managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only() {
         endpoint: endpoint.display().to_string(),
         instance_id: "instance".into(),
     };
-    std::fs::write(
-        profile.join("orchestration.discovery.json"),
-        serde_json::to_vec(&record).unwrap(),
-    )
-    .unwrap();
+    let discovery = profile.join("orchestration.discovery.json");
+    std::fs::write(&discovery, serde_json::to_vec(&record).unwrap()).unwrap();
+    std::fs::set_permissions(&discovery, std::fs::Permissions::from_mode(0o600)).unwrap();
     let cwd = temp.path().join("task");
     std::fs::create_dir(&cwd).unwrap();
     let mut env = vec![
@@ -229,6 +299,7 @@ fn managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only() {
         ("TAOMNI_LEASE_FILE".into(), lease.display().to_string()),
         ("TAOMNI_DISPATCH_ID".into(), "d".into()),
         ("TAOMNI_MANAGED_PROVIDER".into(), "1".into()),
+        ("TAOMNI_PROVIDER_INSTANCE".into(), "codex".into()),
     ];
     for flag in ["--bind", "--ro-bind"] {
         let cmd = command("/usr/bin/true", &cwd, &env).unwrap();
@@ -239,6 +310,14 @@ fn managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only() {
             args.windows(3)
                 .any(|v| v[0] == flag && v[1] == cwd.as_os_str() && v[2] == cwd.as_os_str())
         );
-        env.push(("TAOMNI_WORKTREE_READ_ONLY".into(), "1".into()));
+        assert!(args.contains(&"--unshare-pid".as_ref()));
+        assert!(args.contains(&"--disable-userns".as_ref()));
+        super::provider_home::remove_terminal_home(&profile, "d").unwrap();
+        if flag == "--bind" {
+            env.push(("TAOMNI_WORKTREE_READ_ONLY".into(), "1".into()));
+        }
     }
+    assert!(command("/usr/bin/true", lease.parent().unwrap(), &env).is_err());
+    env.push(("TAOMNI_DISPATCH_ID".into(), "other".into()));
+    assert!(command("/usr/bin/true", &cwd, &env).is_err());
 }

@@ -331,7 +331,7 @@ pub(crate) async fn spawn_and_submit_actor(
     cwd: PathBuf,
     resume_session_id: Option<String>,
     prompt: &str,
-    extra_env: Vec<(String, String)>,
+    mut extra_env: Vec<(String, String)>,
 ) -> Result<
     (
         WorkerActor,
@@ -341,6 +341,18 @@ pub(crate) async fn spawn_and_submit_actor(
     OrchestrationError,
 > {
     let resolved = resolve_provider_model(agent_id, explicit_model)?;
+    if extra_env
+        .iter()
+        .any(|(key, _)| key == "TAOMNI_MANAGED_PROVIDER")
+    {
+        extra_env.push((
+            "TAOMNI_PROVIDER_INSTANCE".into(),
+            resolved.provider_instance.into(),
+        ));
+        if resume_session_id.is_some() {
+            extra_env.push(("TAOMNI_PROVIDER_RESUME".into(), "1".into()));
+        }
+    }
     match resolved.adapter {
         ResolvedAdapter::Codex => {
             let bin = codex_binary.unwrap_or("codex").to_string();
@@ -485,40 +497,49 @@ pub(crate) fn write_private_lease_file(
     dispatch_id: &str,
     token: &str,
 ) -> Result<PathBuf, OrchestrationError> {
-    let dir = base_dir.join(".leases").join(dispatch_id);
-    std::fs::create_dir_all(&dir).map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.leaseDirCreate",
-        )
-    })?;
+    if !super::provider_private::valid_dispatch_id(dispatch_id) {
+        return Err(super::provider_private::unavailable());
+    }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        use super::provider_private::{ensure_private_directory, unavailable, write_private_file};
+        std::fs::create_dir_all(base_dir).map_err(|_| unavailable())?;
+        let base = base_dir.canonicalize().map_err(|_| unavailable())?;
+        let leases = base.join(".leases");
+        ensure_private_directory(&leases)?;
+        let dir = leases.join(dispatch_id);
+        ensure_private_directory(&dir)?;
+        let path = dir.join(format!("{dispatch_id}.lease"));
+        write_private_file(&path, format!("{token}\n").as_bytes())?;
+        Ok(path)
     }
-    let path = dir.join(format!("{dispatch_id}.lease"));
-    let write = || -> std::io::Result<()> {
-        use std::io::Write;
-        let mut file = tempfile::NamedTempFile::new_in(&dir)?;
-        writeln!(file, "{token}")?;
-        file.persist(&path)?;
-        Ok(())
-    };
-    write().map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.leaseWriteFailed",
-        )
-    })?;
-    #[cfg(unix)]
+    #[cfg(not(unix))]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        let dir = base_dir.join(".leases").join(dispatch_id);
+        std::fs::create_dir_all(&dir).map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::RuntimeUnavailable,
+                false,
+                "orch.error.leaseDirCreate",
+            )
+        })?;
+        let path = dir.join(format!("{dispatch_id}.lease"));
+        let write = || -> std::io::Result<()> {
+            use std::io::Write;
+            let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+            writeln!(file, "{token}")?;
+            file.persist(&path)?;
+            Ok(())
+        };
+        write().map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::RuntimeUnavailable,
+                false,
+                "orch.error.leaseWriteFailed",
+            )
+        })?;
+        Ok(path)
     }
-    Ok(path)
 }
 
 #[test]
