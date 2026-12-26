@@ -265,9 +265,16 @@ pub fn execute_utility_domain_action(
             for (doc_id, text) in search_corpus {
                 if text.to_ascii_lowercase().contains(&q) {
                     let clean = filter.redact(text);
+                    let offset = clean.to_ascii_lowercase().find(&q).unwrap_or_default();
+                    let begin = clean[..offset]
+                        .char_indices()
+                        .rev()
+                        .nth(79)
+                        .map(|(i, _)| i)
+                        .unwrap_or(0);
                     hits.push(json!({
                         "docId": doc_id,
-                        "snippet": clean.chars().take(240).collect::<String>()
+                        "snippet": clean[begin..].chars().take(240).collect::<String>()
                     }));
                 }
             }

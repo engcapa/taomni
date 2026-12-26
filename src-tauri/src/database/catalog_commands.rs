@@ -71,18 +71,33 @@ pub async fn db_list_tables(
     catalog: Option<String>,
 ) -> Result<Vec<TableInfo>, String> {
     let session = get_session(&state, &session_id).await?;
-    match &session.handle {
-        DbHandle::MySql(pool) => sql::list_tables_mysql(pool, schema.as_deref()).await,
-        DbHandle::StarRocks(pool) => sql::list_tables_mysql(pool, schema.as_deref()).await,
-        DbHandle::Postgres(pool) => sql::list_tables_postgres(pool, schema.as_deref()).await,
-        DbHandle::PanWeiDB(client) => panwei::list_tables(client, schema.as_deref()).await,
-        DbHandle::Oracle(client) => oracle::list_tables(client, schema.as_deref()).await,
-        DbHandle::SqlServer(client) => sql::list_tables_sqlserver(client, schema.as_deref()).await,
-        DbHandle::ClickHouse(client) => clickhouse::list_tables(client, schema.as_deref()).await,
-        DbHandle::Presto(client) => {
-            presto::list_tables(client, catalog.as_deref(), schema.as_deref()).await
+    session.catalog_tables(schema, catalog).await
+}
+
+impl super::DbSession {
+    /// Reuse the fixed catalog commands without exposing a SQL execution interface.
+    pub(crate) async fn catalog_tables(
+        &self,
+        schema: Option<String>,
+        catalog: Option<String>,
+    ) -> Result<Vec<TableInfo>, String> {
+        match &self.handle {
+            DbHandle::MySql(pool) => sql::list_tables_mysql(pool, schema.as_deref()).await,
+            DbHandle::StarRocks(pool) => sql::list_tables_mysql(pool, schema.as_deref()).await,
+            DbHandle::Postgres(pool) => sql::list_tables_postgres(pool, schema.as_deref()).await,
+            DbHandle::PanWeiDB(client) => panwei::list_tables(client, schema.as_deref()).await,
+            DbHandle::Oracle(client) => oracle::list_tables(client, schema.as_deref()).await,
+            DbHandle::SqlServer(client) => {
+                sql::list_tables_sqlserver(client, schema.as_deref()).await
+            }
+            DbHandle::ClickHouse(client) => {
+                clickhouse::list_tables(client, schema.as_deref()).await
+            }
+            DbHandle::Presto(client) => {
+                presto::list_tables(client, catalog.as_deref(), schema.as_deref()).await
+            }
+            DbHandle::Redis(_) => Err("Redis has no tables".into()),
         }
-        DbHandle::Redis(_) => Err("Redis has no tables".into()),
     }
 }
 

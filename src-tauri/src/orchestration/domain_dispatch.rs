@@ -499,31 +499,105 @@ pub(super) fn execute_domain_command(
             let canon_root = std::fs::canonicalize(root_str).map_err(|_| {
                 OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidPath")
             })?;
+            let query = req_str(&req.params, "query")?;
+            if query.trim().is_empty() || query.len() > 512 {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidQuery",
+                ));
+            }
             let mut real_docs: Vec<(String, String)> = Vec::new();
-            let walker = ignore::WalkBuilder::new(&canon_root)
-                .follow_links(false)
-                .hidden(false)
-                .max_filesize(Some(256 * 1024))
-                .build();
-            for entry in walker.flatten() {
-                if real_docs.len() >= 500 {
-                    break;
+            let source = req
+                .params
+                .get("source")
+                .and_then(Value::as_str)
+                .unwrap_or("files");
+            if source == "git" {
+                // Git history can expose files outside a checkout. Require a distinct human choice.
+                if !is_desktop_human(principal) || req.params["humanConfirmed"] != true {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.historyNotGranted",
+                    ));
                 }
-                let path = entry.path();
-                if path.is_dir() || path.components().any(|c| c.as_os_str() == ".git") {
-                    continue;
-                }
-                if let Ok(meta) = std::fs::symlink_metadata(path) {
-                    if meta.file_type().is_symlink() || !meta.is_file() {
-                        continue;
+                let history = super::worktree_mgr::WorktreeManager::run_safe_git(
+                    &canon_root,
+                    &[
+                        "log",
+                        "--no-show-signature",
+                        "-n",
+                        "100",
+                        "--format=%H %s",
+                        "HEAD",
+                        "--",
+                    ],
+                )?;
+                for line in history.lines() {
+                    if let Some((oid, subject)) = line.split_once(' ') {
+                        real_docs
+                            .push((format!("git:{oid}"), subject.chars().take(4096).collect()));
                     }
                 }
-                if let (Ok(rel), Ok(text)) = (
-                    path.strip_prefix(&canon_root),
-                    std::fs::read_to_string(path),
-                ) {
-                    real_docs.push((rel.to_string_lossy().replace('\\', "/"), text));
+            } else if source == "files" {
+                let mut budget = 8 * 1024 * 1024usize;
+                let walker = ignore::WalkBuilder::new(&canon_root)
+                    .follow_links(false)
+                    .hidden(true)
+                    .max_filesize(Some(256 * 1024))
+                    .build();
+                for entry in walker.flatten() {
+                    if real_docs.len() >= 500 {
+                        break;
+                    }
+                    let path = entry.path();
+                    if path.is_dir() || path.components().any(|c| c.as_os_str() == ".git") {
+                        continue;
+                    }
+                    let Ok(meta) = std::fs::symlink_metadata(path) else {
+                        continue;
+                    };
+                    if !meta.is_file() || meta.len() > 256 * 1024 || meta.len() > budget as u64 {
+                        continue;
+                    }
+                    let Ok(rel) = path.strip_prefix(&canon_root) else {
+                        continue;
+                    };
+                    if rel
+                        .components()
+                        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+                    {
+                        continue;
+                    }
+                    let Ok(safe) =
+                        super::controlled_exec::resolve_contained_path(&canon_root, rel, true)
+                    else {
+                        continue;
+                    };
+                    use std::io::Read;
+                    let Ok(file) = std::fs::File::open(safe) else {
+                        continue;
+                    };
+                    let mut text = String::new();
+                    let limit = budget.min(256 * 1024);
+                    if file
+                        .take((limit + 1) as u64)
+                        .read_to_string(&mut text)
+                        .is_ok()
+                        && text.len() <= limit
+                        && !text.contains('\0')
+                    {
+                        budget -= text.len();
+                        real_docs.push((rel.to_string_lossy().replace('\\', "/"), text));
+                    }
                 }
+            } else {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidSearchSource",
+                ));
             }
             let refs: Vec<(&str, &str)> = real_docs
                 .iter()

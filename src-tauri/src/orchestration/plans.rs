@@ -168,6 +168,37 @@ impl OrchestrationStore {
         Ok((run_id, ids.remove(0), seq))
     }
 
+    /// Every stage must already permit the entire selected subset.
+    pub(super) fn narrow_plan_scope(&mut self, run: &str, scope: &[String]) -> Result<()> {
+        let invalid = || {
+            OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.invalidApprovedScope",
+            )
+        };
+        if scope.len() > 2
+            || scope.first() == scope.get(1)
+            || !scope.iter().any(|s| s == "worktree:read")
+            || scope
+                .iter()
+                .any(|s| !matches!(s.as_str(), "worktree:read" | "worktree:write"))
+        {
+            return Err(invalid());
+        }
+        let raw = serde_json::to_string(scope).map_err(|_| invalid())?;
+        let widened: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks t WHERE t.run_id=?1 AND json_extract(spec_json,'$.planOnly')=1
+             AND EXISTS(SELECT value FROM json_each(?2) EXCEPT SELECT value FROM json_each(t.requested_scope_json)))",
+             params![run,raw], |r|r.get(0)).map_err(|e|store_err("verify scope ceiling",e))?;
+        if widened {
+            return Err(invalid());
+        }
+        self.conn.execute("UPDATE tasks SET requested_scope_json=?2 WHERE run_id=?1 AND json_extract(spec_json,'$.planOnly')=1",
+            params![run,raw]).map_err(|e|store_err("apply scope ceiling",e))?;
+        Ok(())
+    }
+
     fn planned_tasks(&self, run_id: &str, include_running: bool) -> Result<Vec<String>> {
         self.conn
             .prepare(
@@ -332,25 +363,7 @@ impl OrchestrationStore {
                     approved_oid = Some(live_oid.clone());
                 }
                 if let Some(scope) = approved_scope {
-                    let allowed_set = ["worktree:read", "worktree:write", "worktree:exec"];
-                    if scope.is_empty() || scope.iter().any(|a| !allowed_set.contains(&a.as_str()))
-                    {
-                        return Err(OrchestrationError::new(
-                            ErrorCode::ScopeDenied,
-                            false,
-                            "orch.error.invalidApprovedScope",
-                        ));
-                    }
-                    let scope_json = serde_json::to_string(scope)
-                        .unwrap_or_else(|_| "[\"worktree:read\"]".into());
-                    for tid in &planned_ids {
-                        self.conn
-                            .execute(
-                                "UPDATE tasks SET requested_scope_json = ?2 WHERE id = ?1",
-                                params![tid, scope_json],
-                            )
-                            .map_err(|e| store_err("update approved scope", e))?;
-                    }
+                    self.narrow_plan_scope(run_id, scope)?;
                 }
                 for tid in &planned_ids {
                     self.conn

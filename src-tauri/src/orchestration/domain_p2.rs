@@ -380,27 +380,12 @@ pub fn execute_p2_infra_action(
                     "orch.error.approvalRequired",
                 ));
             }
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.loopbackBindFailed",
-                )
-            })?;
-            let bound_addr = listener.local_addr().map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.loopbackBindFailed",
-                )
-            })?;
-            drop(listener);
-            Ok(json!({
-                "action": action,
-                "bindAddr": bound_addr.ip().to_string(),
-                "allocatedPort": bound_addr.port(),
-                "ttlSecs": ttl
-            }))
+            // A successful bind alone gives the caller no usable service or lifecycle.
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.networkHostRequired",
+            ))
         }
         "backup.status" | "backup.trigger" => Err(OrchestrationError::new(
             ErrorCode::ToolUnavailable,

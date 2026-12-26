@@ -151,3 +151,39 @@ pub async fn lsp_build_workspace(
     );
     Ok(status)
 }
+
+impl LspManager {
+    /// Read an already attached document. Never start a server or accept a command from Fleet.
+    pub(crate) async fn inspect_document(
+        &self,
+        workspace: String,
+        root: String,
+        path: String,
+        symbols: bool,
+    ) -> Result<serde_json::Value, String> {
+        let doc = resolve_document(workspace, Some(root), path, None, 0)?;
+        let session = self
+            .active_session(&doc, None, None)
+            .await
+            .ok_or("no active session")?;
+        if symbols {
+            let result = session
+                .request(
+                    "textDocument/documentSymbol",
+                    serde_json::json!({"textDocument":{"uri":doc.uri}}),
+                )
+                .await?;
+            let mut values = Vec::new();
+            super::navigation::collect_document_symbols(&result, 0, &mut values);
+            let truncated = values.len() > 200;
+            values.truncate(200);
+            Ok(serde_json::json!({"symbols":values, "truncated":truncated}))
+        } else {
+            let entries = session.diagnostics.read().await;
+            let values = entries.get(&doc.uri).ok_or("diagnostics unavailable")?;
+            Ok(
+                serde_json::json!({"diagnostics":&values[..values.len().min(200)], "truncated":values.len()>200}),
+            )
+        }
+    }
+}

@@ -597,3 +597,97 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
     let drain = svc.on_plugin_disable_or_upgrade("mail", now_ms()).unwrap();
     assert!(drain.data_preserved);
 }
+
+#[test]
+fn plan_scope_can_only_shrink_at_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    let svc = OrchestrationService::open_persistent(dir.path(), "r6").unwrap();
+    let h = human();
+    let plan = exec(
+        &svc,
+        &h,
+        "p",
+        "run.plan",
+        json!({
+            "projectId":"fixture", "baseRef":"main", "objective":"Audit",
+            "leadAgent":"Codex", "requestedScope":["worktree:read"]
+        }),
+    )
+    .result
+    .unwrap();
+    for (id, scope) in [
+        ("e", json!(["worktree:read", "worktree:exec"])),
+        ("w", json!(["worktree:read", "worktree:write"])),
+        ("malformed", json!(true)),
+    ] {
+        assert!(
+            !exec(
+                &svc,
+                &h,
+                id,
+                "run.approve",
+                json!({"runId":plan["runId"],"approvedScope":scope})
+            )
+            .ok
+        );
+    }
+    assert!(svc.commit(|s| s.claim_next(now_ms())).unwrap().is_none());
+    assert!(
+        exec(
+            &svc,
+            &h,
+            "ok",
+            "run.approve",
+            json!({"runId":plan["runId"],"approvedScope":["worktree:read"]})
+        )
+        .ok
+    );
+    let snap = svc.subscribe("main").unwrap();
+    assert_eq!(
+        snap.tasks
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["requestedScope"] == json!(["worktree:read"]))
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn session_reads_require_the_desktop_and_matching_live_handles() {
+    let svc = OrchestrationService::open_in_memory("live-reads").unwrap();
+    let h = human();
+    for action in [
+        "db.list_tables",
+        "redis.info_readonly",
+        "sftp.read",
+        "lsp.symbols",
+        "storage.list_objects",
+    ] {
+        let mut params = json!({"action":action,"engine":"postgres","targetSessionId":"pending"});
+        assert_eq!(
+            exec(&svc, &h, "unconfirmed", "domain.execute", params.clone())
+                .error
+                .unwrap()
+                .code,
+            ErrorCode::ScopeDenied
+        );
+        params["humanConfirmed"] = json!(true);
+        assert_eq!(
+            exec(&svc, &h, "unbound", "domain.execute", params.clone())
+                .error
+                .unwrap()
+                .code,
+            ErrorCode::ToolUnavailable
+        );
+        params["boundSessionId"] = json!("pending");
+        assert_eq!(
+            exec(&svc, &h, "forged", "domain.execute", params)
+                .error
+                .unwrap()
+                .code,
+            ErrorCode::ScopeDenied
+        );
+    }
+}

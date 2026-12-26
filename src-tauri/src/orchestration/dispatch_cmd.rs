@@ -39,6 +39,7 @@ pub(super) struct DispatchHostContext {
     pub used_hotp_rounds: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     pub core_plugins:
         std::sync::Arc<std::sync::Mutex<super::domain_gates::CorePluginCommandRegistry>>,
+    pub previews: std::sync::Arc<super::preview_server::Previews>,
     pub live_plugins: Option<std::sync::Arc<crate::plugin::PluginRegistry>>,
 }
 
@@ -78,6 +79,20 @@ pub(super) fn dispatch_command(
             now,
         )? {
             IdempotencyCheck::Cached(val) => {
+                if req.command == "domain.execute"
+                    && matches!(
+                        req.params["action"].as_str(),
+                        Some("server.start" | "server.status")
+                    )
+                {
+                    let id = req_str(&val, "serverId")?;
+                    let state = host.previews.status(principal, &id, false)?;
+                    return Ok((
+                        store.watermark_seq().unwrap_or(0),
+                        state,
+                        Some("idempotent_replay"),
+                    ));
+                }
                 let seq = store.watermark_seq().unwrap_or(0);
                 return Ok((seq, val, Some("idempotent_replay")));
             }
@@ -94,8 +109,17 @@ pub(super) fn dispatch_command(
 
     let (seq, result, next, entity_ref) = match req.command.as_str() {
         "run.plan" => {
-            let input: CreateRunParams = parse_params(&req.params)?;
+            let mut raw = req.params.clone();
+            let ceiling = raw
+                .as_object_mut()
+                .and_then(|obj| obj.remove("requestedScope"))
+                .map(|v| parse_params::<Vec<String>>(&v))
+                .transpose()?;
+            let input: CreateRunParams = parse_params(&raw)?;
             let (run_id, task_id, seq) = store.create_plan(&principal.subject, &input, now)?;
+            if let Some(scope) = ceiling {
+                store.narrow_plan_scope(&run_id, &scope)?;
+            }
             if input.lead_agent == "Taomni Built-in" {
                 let (root, oid) = pin.ok_or_else(|| {
                     OrchestrationError::new(ErrorCode::Unauthorized, false, "orch.error.roleDenied")
@@ -126,16 +150,11 @@ pub(super) fn dispatch_command(
                 .unwrap_or("approve");
             let expected_project = req.params.get("expectedProjectId").and_then(Value::as_str);
             let expected_base = req.params.get("expectedBaseRef").and_then(Value::as_str);
-            let approved_scope: Option<Vec<String>> = req
+            let approved_scope = req
                 .params
                 .get("approvedScope")
-                .and_then(Value::as_array)
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(Value::as_str)
-                        .map(ToOwned::to_owned)
-                        .collect()
-                });
+                .map(parse_params::<Vec<String>>)
+                .transpose()?;
             let (count, seq) = store.approve_or_cancel_plan(
                 &run_id,
                 &principal.subject,

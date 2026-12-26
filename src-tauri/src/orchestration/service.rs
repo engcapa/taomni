@@ -78,6 +78,8 @@ pub struct SubscriptionHandle {
 }
 
 pub struct OrchestrationService {
+    previews: Arc<super::preview_server::Previews>,
+    pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
     store: Mutex<OrchestrationStore>,
     instance_id: String,
@@ -106,6 +108,8 @@ impl OrchestrationService {
         let store = OrchestrationStore::open(&db_path, generation.clone())?;
         let (events_tx, _) = broadcast::channel(512);
         Ok(Self {
+            previews: Default::default(),
+            live_reads: None,
             leases: Default::default(),
             store: Mutex::new(store),
             instance_id: format!("inst-{}", Uuid::new_v4().simple()),
@@ -139,6 +143,8 @@ impl OrchestrationService {
         let store = OrchestrationStore::open_read_only(&db_path, generation.clone())?;
         let (events_tx, _) = broadcast::channel(512);
         Ok(Self {
+            previews: Default::default(),
+            live_reads: None,
             leases: Default::default(),
             store: Mutex::new(store),
             instance_id: format!("ro-{}", Uuid::new_v4().simple()),
@@ -169,6 +175,8 @@ impl OrchestrationService {
         let store = OrchestrationStore::open_in_memory(generation.clone())?;
         let (events_tx, _) = broadcast::channel(512);
         Ok(Self {
+            previews: Default::default(),
+            live_reads: None,
             leases: Default::default(),
             store: Mutex::new(store),
             instance_id: format!("inst-{}", Uuid::new_v4().simple()),
@@ -217,6 +225,7 @@ impl OrchestrationService {
     }
 
     pub fn on_vault_unlocked(&self) {
+        self.previews.unlock(self.vault_epoch());
         self.vault_locked.store(false, Ordering::Release);
     }
 
@@ -281,6 +290,7 @@ impl OrchestrationService {
     pub fn on_vault_locked(&self, now: i64) -> Result<usize, OrchestrationError> {
         self.vault_locked.store(true, Ordering::Release);
         let new_epoch = self.vault_epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        self.previews.close();
         let revoked_leases = self.leases.revoke_all();
         if self.read_only {
             return Ok(revoked_leases);
@@ -350,6 +360,7 @@ impl OrchestrationService {
     /// Stop admitting new dispatches and clear subscriptions during graceful shutdown (§2.2).
     pub fn shutdown(&self) {
         self.frozen.store(true, Ordering::Release);
+        self.previews.close();
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.clear();
         }
@@ -517,6 +528,7 @@ impl OrchestrationService {
                 used_hotp_rounds: self.used_hotp_rounds.clone(),
                 core_plugins: self.plugin_registry.clone(),
                 live_plugins: self.live_plugin_registry(),
+                previews: self.previews.clone(),
             };
             let res = self.store_guard().and_then(|mut store| {
                 super::admission::authorize(&store, principal, &request)?;
@@ -582,6 +594,14 @@ impl OrchestrationService {
         #[cfg(not(target_os = "linux"))]
         let pin = None;
         let now = now_ms();
+        if super::live_reads::matches_request(&request) {
+            return match self.read_live_session(principal, &request) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
         if request.command == "mcp.server_status" {
             let res = self.with_store(|s| {
                 super::admission::authorize(s, principal, &request).map_err(|e| e.message_key)?;
@@ -652,6 +672,7 @@ impl OrchestrationService {
             used_hotp_rounds: self.used_hotp_rounds.clone(),
             core_plugins: self.plugin_registry.clone(),
             live_plugins: self.live_plugin_registry(),
+            previews: self.previews.clone(),
         };
         let result = self.commit(|store| {
             super::admission::authorize(store, principal, &request)?;

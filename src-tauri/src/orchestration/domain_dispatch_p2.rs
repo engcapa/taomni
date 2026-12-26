@@ -74,8 +74,28 @@ pub(super) fn execute_p2_domain_command(
             };
             execute_p2_infra_action(action, &req.params, false, person_only_verified, prefix)
         }
-        "document.edit" | "notes.write" | "archive.extract" | "dap.evaluate" | "tunnel.start"
-        | "server.start" => {
+        "server.start" | "server.status" | "server.stop" => {
+            authorize_domain_action(
+                grant,
+                action,
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
+            if action == "server.start" {
+                host.previews
+                    .start(principal, &req.params, host.vault_epoch)
+            } else {
+                host.previews.status(
+                    principal,
+                    &req_str(&req.params, "serverId")?,
+                    action == "server.stop",
+                )
+            }
+        }
+        "document.edit" | "notes.write" | "archive.extract" | "dap.evaluate" | "tunnel.start" => {
             let dest = if matches!(action, "document.edit" | "notes.write" | "archive.extract") {
                 "local:workspace"
             } else {

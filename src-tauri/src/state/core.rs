@@ -44,7 +44,7 @@ impl CoreState {
             paths.clone(),
             profile.generation.as_str().to_string(),
         );
-        let orch_service = crate::orchestration::OrchestrationService::open_persistent(
+        let mut orch_service = crate::orchestration::OrchestrationService::open_persistent(
             &paths.data,
             profile.generation.as_str(),
         )
@@ -61,6 +61,17 @@ impl CoreState {
         orch_service.attach_ssh_transport(Arc::new(
             crate::orchestration::p3_ssh_transport::RusshRemoteTransport::with_vault(vault.clone()),
         ));
+        let db_connections = Arc::new(RwLock::new(HashMap::new()));
+        let sftp_sessions = Arc::new(RwLock::new(HashMap::new()));
+        let oss_sessions = Arc::new(RwLock::new(HashMap::new()));
+        orch_service.live_reads = Some(crate::orchestration::live_reads::LiveReads {
+            db: Arc::downgrade(&db_connections),
+            sftp: Arc::downgrade(&sftp_sessions),
+            storage: Arc::downgrade(&oss_sessions),
+            lsp: Arc::downgrade(&lsp),
+            vault: Arc::downgrade(&vault),
+            proxy_db: db.path().map(std::path::PathBuf::from),
+        });
         let orchestration = crate::orchestration::OrchestrationClient::new(Arc::new(orch_service));
         Self {
             paths,
@@ -80,14 +91,14 @@ impl CoreState {
                 local_directory_runtime: Arc::new(Mutex::new(HashMap::new())),
             },
             files: FileRuntime {
-                sftp_sessions: Arc::new(RwLock::new(HashMap::new())),
+                sftp_sessions,
                 transfers: Arc::new(RwLock::new(HashMap::new())),
-                oss_sessions: Arc::new(RwLock::new(HashMap::new())),
+                oss_sessions,
                 read_handles: Arc::new(Mutex::new(HashMap::new())),
                 write_handles: Arc::new(Mutex::new(HashMap::new())),
             },
             database: DatabaseRuntime {
-                db_connections: Arc::new(RwLock::new(HashMap::new())),
+                db_connections,
                 hbase_sessions: Arc::new(RwLock::new(HashMap::new())),
             },
             agent: AgentRuntime {
