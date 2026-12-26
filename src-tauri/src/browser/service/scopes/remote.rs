@@ -8,7 +8,7 @@ use crate::browser::{
 use tauri::Manager;
 pub(crate) const LABEL: &str = "mobile-remote-browser";
 const ID: &str = "remote:desktop";
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) struct RemoteInputTarget {
     actor: Arc<BrowserService>,
     driver: Arc<Driver>,
@@ -17,7 +17,7 @@ pub(crate) struct RemoteInputTarget {
     nav_id: u64,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 impl RemoteInputTarget {
     fn matches(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.actor, &other.actor)
@@ -30,7 +30,7 @@ impl RemoteInputTarget {
 
 impl BrowserRuntime {
     /// Input must never create a new actor or follow a reused window label.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     pub(crate) fn remote_input_target(&self) -> Result<RemoteInputTarget, BrowserError> {
         use crate::browser::model::{TabKind, TabPhase};
         let missing = || BrowserError::stale_owner("remote-input");
@@ -63,7 +63,7 @@ impl BrowserRuntime {
         })
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     pub(crate) fn focus_remote_input(&self, target: RemoteInputTarget) -> Result<(), BrowserError> {
         let verify = || {
             if !target.matches(&self.remote_input_target()?) {
@@ -261,7 +261,7 @@ fn remote_size(w: &tauri::WebviewWindow) -> Result<(f64, f64), BrowserError> {
 mod tests {
     use super::*;
     use crate::browser::{platform::site::SitePaths, tests::harness::Harness};
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     #[test]
     fn remote_input_cannot_follow_a_replaced_actor_view_or_navigation() {
         let h = Harness::new();
@@ -309,7 +309,7 @@ mod tests {
     fn remote_is_not_a_shell_identity_or_private_store_and_late_close_cannot_retire_a_new_actor() {
         let h = Harness::new();
         let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         {
             assert!(rt.remote_input_target().is_err());
             assert!(!rt.registry.lock().unwrap().services.contains_key(ID));
@@ -358,7 +358,7 @@ mod tests {
                 None,
             )
             .unwrap();
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         assert!(rt.remote_input_target().is_err(), "blank remote page");
         let context = mount.binding.unwrap().context;
         assert_eq!(

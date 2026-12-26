@@ -85,3 +85,70 @@ pub(super) fn attach(
     }
     Ok(())
 }
+
+/// WebView2 completes the initial navigation with 407 *before* it submits
+/// the answer to the listener challenge. The failed navigation is retired
+/// normally. Delay only the terminal UI event to allow the engine's own
+/// authenticated navigation to supersede it. Never replay a request here.
+pub(super) fn defer_relay_failure(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    epoch: u64,
+    id: u64,
+    url: &str,
+    error: &BrowserError,
+) -> bool {
+    let Ok(route) = inner.route_snapshot() else {
+        return false;
+    };
+    if !route.authenticated || inner.is_blocked() || url.is_empty() {
+        return false;
+    }
+    let Some(view_id) = super::state::with_view(inner.id, tab, |entry| {
+        entry.runtime.pending_relay_failure = Some(id);
+        entry.runtime.view_id
+    }) else {
+        return false;
+    };
+    let weak = Arc::downgrade(inner);
+    let tab = tab.to_owned();
+    let url = url.to_owned();
+    let error = error.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let Some(inner) = weak.upgrade() else { return };
+        let Some(app) = inner.app() else { return };
+        let _ = app.run_on_main_thread(move || {
+            if inner.is_blocked() || inner.route_key().ok().as_ref() != Some(&route.key) {
+                return;
+            }
+            let pending = super::state::with_view(inner.id, &tab, |entry| {
+                let r = &mut entry.runtime;
+                if r.view_id != view_id
+                    || r.view_epoch != epoch
+                    || r.crashed
+                    || r.document_guard.quarantined()
+                    || !r.failed_load
+                    || r.pending_relay_failure != Some(id)
+                    || r.navigation.active().is_some()
+                {
+                    return false;
+                }
+                r.pending_relay_failure = None;
+                true
+            });
+            if pending == Some(true) {
+                inner.emit_view(
+                    epoch,
+                    crate::browser::driver::DriverEvent::LoadFailed {
+                        tab_id: tab,
+                        url,
+                        is_main_frame: true,
+                        error,
+                    },
+                );
+            }
+        });
+    });
+    true
+}

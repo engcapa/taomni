@@ -17,9 +17,29 @@ pub(super) fn browser_arguments(proxy_url: Option<&str>) -> String {
     arguments
 }
 
+#[cfg(any(windows, test))]
+pub(super) fn map_fixture(arguments: &mut String, port: &str) {
+    if let Ok(port @ 1024..) = port.parse::<u16>() {
+        arguments.push_str(&format!(
+            " --host-resolver-rules=\"MAP browser.taomni.test:{port} 127.0.0.1:{port}\""
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fixture_dns_is_restricted_to_one_unprivileged_port() {
+        let mut args = browser_arguments(None);
+        for invalid in ["", "0", "443", "65536", "9000, MAP * localhost"] {
+            map_fixture(&mut args, invalid);
+            assert_eq!(args, browser_arguments(None));
+        }
+        map_fixture(&mut args, "50001");
+        assert!(args.ends_with("MAP browser.taomni.test:50001 127.0.0.1:50001\""));
+    }
+
     #[test]
     fn neither_route_disables_system_reputation_or_adds_an_implicit_proxy_fallback() {
         let direct = browser_arguments(None);

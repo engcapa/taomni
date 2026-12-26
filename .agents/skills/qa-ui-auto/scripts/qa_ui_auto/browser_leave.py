@@ -27,6 +27,9 @@ def controlled_origin(ctx):
     manifest = _read_manifest(ctx)
     origin = manifest.get("origin", "")
     fixture = getattr(ctx, "fixture_context", None)
+    from .fixtures.browser_route_origin import owned_windows_origin
+    if manifest.get("mode") == "native" and owned_windows_origin(fixture, origin):
+        return origin
     alias = getattr(fixture, "browser_site_loopback_alias", "")
     servers = getattr(fixture, "browser_site_servers", None)
     if (manifest.get("mode") == "native" and servers is not None

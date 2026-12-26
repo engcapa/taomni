@@ -180,7 +180,7 @@ pub async fn send_window_input(
 
     // The Tauri host is inert. Pin the actual remote document across OS
     // activation, then give the native child focus immediately before input.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     let remote = if target.id.strip_prefix("tauri:") == Some(REMOTE_BROWSER_LABEL) {
         Some(
             app.state::<crate::AppState>()
@@ -201,10 +201,10 @@ pub async fn send_window_input(
 
     let text = request.text;
     let submit = request.submit;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     let input_app = app.clone();
     tokio::task::spawn_blocking(move || {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         if let Some(remote) = remote {
             input_app
                 .state::<crate::AppState>()

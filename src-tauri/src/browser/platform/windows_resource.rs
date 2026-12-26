@@ -6,6 +6,7 @@ pub(super) enum Refusal {
     MissingRequest,
     UnknownAddress,
     Reserved,
+    Credentials,
     NoOriginalOwner,
     NoBrowserSource,
     ScopeNotAdmitted,

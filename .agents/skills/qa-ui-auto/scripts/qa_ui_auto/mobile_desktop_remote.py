@@ -158,11 +158,46 @@ def _finish_receipt(ctx, receipt):
         owner.values['mobile_desktop_remote_receipt'] = str(path)
 
 
+def setup_target(ctx):
+    import os
+    import platform
+    if platform.system() != "Windows" or ctx.case_id != "TC-BROWSER-033":
+        return
+    from .fixtures.browser_route_origin import map_windows_fixture
+    ctx.remote_target = _start_target_server()
+    try:
+        ctx.remote_origin = map_windows_fixture(ctx, ctx.remote_target[0])
+        # The owned driver must inherit the current listener before launch.
+        ctx.remote_previous_path = os.environ.get("PATH", "")
+        empty = Path(ctx.case_dir).resolve() / "remote-driver-env"
+        empty.mkdir()
+        os.environ["PATH"] = ctx.remote_previous_path + os.pathsep + str(empty)
+    except Exception:
+        teardown_target(ctx)
+        raise
+
+
+def teardown_target(ctx):
+    import os
+    from .fixtures.browser_route_origin import restore_origin
+    if hasattr(ctx, "remote_previous_path"):
+        os.environ["PATH"] = ctx.remote_previous_path
+        del ctx.remote_previous_path
+    if hasattr(ctx, "remote_target"):
+        restore_origin(ctx)
+        server = ctx.remote_target[0]
+        del ctx.remote_target
+        server.shutdown()
+        server.server_close()
+
+
 def run(ctx, endpoint, pairing_code):
     report = Path(ctx.case_dir).resolve()
     receipt = {'passed': False, 'checks': [], 'window_count': 0, 'display_count': 0, 'event_count': 0}
-    server, lock, state = _start_target_server()
-    target_url = f'http://127.0.0.1:{server.server_address[1]}/'
+    fixture = getattr(ctx, "fixture_context", None)
+    owned = getattr(fixture, "remote_target", None)
+    server, lock, state = owned or _start_target_server()
+    target_url = fixture.remote_origin + "/" if owned else f'http://127.0.0.1:{server.server_address[1]}/'
     try:
         code_value = pairing_code.strip()
         status, _, pair_data = mobile_wire.http(
@@ -308,8 +343,9 @@ def run(ctx, endpoint, pairing_code):
         _focus_main_window(ctx)
         receipt['passed'] = True
     finally:
-        server.shutdown()
-        server.server_close()
+        if not owned:
+            server.shutdown()
+            server.server_close()
         receipt.update(_target_counts(_snapshot(lock, state)))
         _finish_receipt(ctx, receipt)
     return ', '.join(receipt['checks'])

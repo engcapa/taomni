@@ -90,8 +90,19 @@ pub(super) fn create_environment(
     sites.ensure()?;
     let data_dir = windows::core::HSTRING::from(sites.data.as_os_str());
     let options = CoreWebView2EnvironmentOptions::default();
+    let mut arguments = browser_arguments(route.proxy_url.as_deref());
+    // A reserved test hostname lets the isolated QA profile visit the ordinary
+    // web fixture without changing machine DNS or granting local-address access.
+    if inner
+        .app()
+        .is_some_and(|app| app.config().identifier == crate::QA_APP_ID)
+        && std::env::var_os("NEWMOB_DATA_DIR").is_some()
+        && let Ok(port) = std::env::var("TAOMNI_QA_BROWSER_SITE_PORT")
+    {
+        super::super::windows_options::map_fixture(&mut arguments, &port);
+    }
     unsafe {
-        options.set_additional_browser_arguments(browser_arguments(route.proxy_url.as_deref()));
+        options.set_additional_browser_arguments(arguments);
     }
     let (tx, rx) = mpsc::channel();
     let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(

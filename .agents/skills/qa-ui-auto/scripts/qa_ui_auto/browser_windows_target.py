@@ -9,6 +9,7 @@ import ctypes as ct
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 from .steps import StepError
@@ -64,7 +65,8 @@ def observe_fixture_anchor(child, anchor):
         raise StepError("browser_site_click: invalid controlled child or anchor")
     script = Path(__file__).with_name("browser_windows_anchor.ps1")
     try:
-        result = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
+        shell = shutil.which("pwsh.exe") or "powershell.exe"
+        result = subprocess.run([shell, "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
                                  str(script), "-ChildHandle", str(child), "-Anchor", anchor],
                                 capture_output=True, timeout=6, creationflags=0x08000000)
     except (OSError, subprocess.TimeoutExpired):

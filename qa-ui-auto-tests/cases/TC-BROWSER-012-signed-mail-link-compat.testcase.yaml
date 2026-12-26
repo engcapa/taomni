@@ -6,6 +6,7 @@ description: >-
   signed Mail consumer, plan 3 reuses Mail 0.1.61 from GitHub Release v0.6.7.
   The workflow downloads the pinned archive and minisig without rebuilding Mail,
   checks both SHA-256 pins and records plugin and tested core commits separately.
+  Local Windows x86_64 runs accept the separately pinned v0.6.7 Windows archive and signature.
   Explicit local Intel macOS QA can reuse the pinned darwin-x86_64 archive of
   Mail 0.1.61 from the signed v0.6.7 release with QA_LOCAL_MACOS_RELEASE_MAIL=1.
   Both asset digests and plugin/core provenance must match the local compatibility

@@ -256,6 +256,9 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_site_events")(assert_site_events)
     register_verb("assert_site_quiescent")(assert_site_quiescent)
     from .browser_leave import complete_route, confirm_leave
+    from .browser_download_conflict import transfer_barrier
+    register_verb("browser_download_barrier")(transfer_barrier)
+    register_verb("assert_download_barrier")(transfer_barrier)
     register_verb("browser_confirm_generic_leave")(confirm_leave)
     register_verb("browser_complete_route")(complete_route)
     register_verb("browser_site_click")(browser_site_click_native)

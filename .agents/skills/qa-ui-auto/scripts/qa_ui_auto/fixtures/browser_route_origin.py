@@ -1,4 +1,4 @@
-"""An isolated macOS runner can route a test hostname back to its own fixture."""
+"""Route an ordinary test hostname to the isolated fixture, never to the LAN."""
 from __future__ import annotations
 
 import os
@@ -15,7 +15,47 @@ from uuid import uuid4
 _NAMED_PROXY_CASES = {"TC-BROWSER-006", "TC-BROWSER-046", "TC-BROWSER-075", "TC-BROWSER-076"}
 
 
+# These workflows require an ordinary web origin (history, subresources,
+# proxy routing, downloads, popups). Keep development-site, TLS and native
+# permission tests on their explicitly authored numeric loopback origins.
+_WINDOWS_WEB_CASES = {
+    "TC-BROWSER-" + number for number in (
+        "002", "003", "005", "006", "007", "020", "021", "022", "036",
+        "037", "052", "056", "062", "073", "074",
+    )
+}
+PORT_KEY = "TAOMNI_QA_BROWSER_SITE_PORT"
+
+
+def map_windows_fixture(ctx, server):
+    host, port = server.socket.getsockname()
+    if host != "127.0.0.1" or not 1024 <= port <= 65535:
+        raise RuntimeError("Expected the owned loopback listener")
+    ctx.previous_browser_site_port = os.environ.get(PORT_KEY)
+    os.environ[PORT_KEY] = str(port)
+    return f"http://browser.taomni.test:{port}"
+
+
+def owned_windows_origin(ctx, origin):
+    from .browser_http import BrowserServers
+    servers = getattr(ctx, "browser_site_servers", None)
+    if (platform.system() != "Windows" or getattr(ctx, "case_id", None) not in _WINDOWS_WEB_CASES
+            or not isinstance(servers, BrowserServers) or not servers.servers or servers.stopping.is_set()
+            or not hasattr(ctx, "previous_browser_site_port")):
+        return False
+    listener = servers.servers[0]
+    port = servers.origin_port
+    return (listener.owner is servers and listener.role == "origin"
+            and listener.socket.getsockname() == ("127.0.0.1", port)
+            and os.environ.get(PORT_KEY) == str(port)
+            and origin == servers.origin == f"http://browser.taomni.test:{port}"
+            and Path(ctx.case_dir).resolve() == servers.directory.resolve())
+
+
 def configure_origin(ctx, servers):
+    if platform.system() == "Windows" and ctx.case_id in _WINDOWS_WEB_CASES:
+        servers.origin = map_windows_fixture(ctx, servers.servers[0])
+        return
     # Distinguish a named origin from the numeric proxy endpoint.
     # Exercise DNS-name routing without exposing a listener on the LAN or
     # sending requests to an external DNS service. Never change local hosts.
@@ -35,6 +75,13 @@ def configure_origin(ctx, servers):
 
 
 def restore_origin(ctx):
+    if hasattr(ctx, "previous_browser_site_port"):
+        previous = ctx.previous_browser_site_port
+        del ctx.previous_browser_site_port
+        if previous is None:
+            os.environ.pop(PORT_KEY, None)
+        else:
+            os.environ[PORT_KEY] = previous
     name = getattr(ctx, "browser_site_loopback_alias", None)
     if name is None:
         return

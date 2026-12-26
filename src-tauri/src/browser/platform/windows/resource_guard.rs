@@ -76,6 +76,7 @@ impl Guard {
         }) {
             let kind = match why {
                 Refusal::Reserved => "reserved-address",
+                Refusal::Credentials => "navigation-blocked",
                 Refusal::MissingEvent | Refusal::MissingRequest | Refusal::UnknownAddress => {
                     "native-resource-unverified"
                 }
@@ -116,6 +117,11 @@ impl Guard {
         };
         if !matches!(parsed.scheme(), "http" | "https") {
             return Ok(());
+        }
+        // NavigationStarting cancellation alone does not establish that a
+        // corresponding resource request was stopped before network I/O.
+        if !parsed.username().is_empty() || parsed.password().is_some() {
+            return deny(Refusal::Credentials, ResourceClass::Unknown);
         }
         let reserved = policy::is_reserved_address(&parsed);
         if !reserved && !taomni_browser_routing::address_space::protected(&parsed) {

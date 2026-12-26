@@ -109,6 +109,7 @@ class BrowserServers:
         self.directory, self.nonce = directory, nonce
         self.regular_store_trial = browser_storage_marker.trial_key() if observe_store else None
         self.slow_document = browser_slow_document.HeldDocument() if hold_slow else None
+        self.download_barrier = None
         self.origin_host = origin_host
         self.origin_port = 0
         self.origin = ""
@@ -833,36 +834,8 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
                               bytes_sent=0, cancelled=False, etag=etag, range=header or None,
                               if_range=if_range or None, server="origin", via=base.get("via"))
             return
-        chunks = max(1, int(query.get("chunks", ["20"])[0]))
-        delay_ms = max(0, int(query.get("delay_ms", ["80"])[0]))
-        size = max(1, -(-len(payload) // chunks))
-        sent, index, cancelled = 0, 0, False
-        with self.owner.lock:
-            self.owner.connections.add(self.connection)
-        try:
-            for offset in range(0, len(payload), size):
-                if self.owner.stopping.is_set():
-                    break
-                piece = payload[offset:offset + size]
-                self.wfile.write(piece)
-                self.wfile.flush()
-                sent += len(piece)
-                index += 1
-                if select.select([self.connection], [], [], 0)[0]:
-                    try:
-                        if not self.connection.recv(1, socket.MSG_PEEK):
-                            cancelled = True
-                            break
-                    except OSError:
-                        cancelled = True
-                        break
-                if delay_ms:
-                    time.sleep(delay_ms / 1000.0)
-        except OSError:
-            cancelled = True
-        finally:
-            with self.owner.lock:
-                self.owner.connections.discard(self.connection)
+        from .browser_slow_transfer import send_body
+        sent, index, cancelled = send_body(self, payload, query, self.owner.download_barrier)
         self.owner.record("response", seq=base.get("seq"), status=status, path=path, method=method,
                           bytes_sent=sent, cancelled=cancelled, chunks=index, etag=etag,
                           range=header or None, if_range=if_range or None, server="origin", via=base.get("via"))

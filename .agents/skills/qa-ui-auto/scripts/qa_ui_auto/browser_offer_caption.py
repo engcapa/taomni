@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .fixtures.browser_http import BrowserServers
+from .fixtures.browser_route_origin import owned_windows_origin
 from .steps import StepError
 
 
@@ -33,7 +34,8 @@ def original_caption(ctx: Any, args: dict) -> str:
     host = servers.origin_host
     if (getattr(original, "owner", None) is not servers or getattr(original, "role", None) != "origin"
             or host not in ("127.0.0.1", "127.0.0.2") or type(port) is not int or not 1 <= port <= 65535
-            or endpoint != (host, port) or servers.origin != f"http://{host}:{port}"
+            or endpoint != (host, port)
+            or (servers.origin != f"http://{host}:{port}" and not owned_windows_origin(fc, servers.origin))
             or getattr(fc, "values", {}).get("browser_site_origin") != servers.origin):
         raise StepError("save_download_path: the current original fixture origin could not be verified")
     return f"Save from {servers.origin} · {types[media]}"

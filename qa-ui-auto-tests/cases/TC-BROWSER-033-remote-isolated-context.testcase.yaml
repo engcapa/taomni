@@ -4,7 +4,7 @@ description: AC-12 / V-12. Use the existing run-owned desktop peer and capture o
 modes: [native]
 native_platforms: [Linux, Windows]
 covers: [F-BROWSER-1, F-MOBILE-1]
-fixtures: [reset_db]
+fixtures: [reset_db, mobile_browser_target]
 tags: [p0, browser, native-boundary]
 ui_standard: [UI-FBK-04]
 timeout_sec: 180

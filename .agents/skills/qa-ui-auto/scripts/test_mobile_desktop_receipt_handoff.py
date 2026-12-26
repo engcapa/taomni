@@ -38,7 +38,7 @@ class NativeReceiptHandoff(unittest.TestCase):
                 # Unit-only synthetic data, never a hosted receipt.
                 receipt = {"passed": True, "browser_storage_capability_reported": True}
                 _finish_receipt(ctx, receipt)
-                self.assertEqual(owner.values, {KEY: str(root / FILENAME)})
+                self.assertEqual(owner.values, {KEY: str((root / FILENAME).resolve())})
                 consumer(case, ctx)
 
     def test_incomplete_result_is_diagnostic_only_and_does_not_reuse_an_adjacent_success(self):

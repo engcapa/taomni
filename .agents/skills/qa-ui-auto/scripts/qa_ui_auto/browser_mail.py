@@ -39,11 +39,23 @@ LOCAL_MACOS_RECEIPT = {
 LOCAL_MACOS_SIGNATURE_SHA256 = "6032f800f7e8cc31b4e77fd202b2dcf33f83d9ac05ebf050a167819ff5a48b53"
 
 
+WINDOWS_ARCHIVE = f"taomni-plugin-mail-{VERSION}-windows-x86_64.taomni-plugin"
+WINDOWS_RECEIPT = {
+    **RECEIPT, "platform": "windows-x86_64", "archive": WINDOWS_ARCHIVE,
+    "signature": WINDOWS_ARCHIVE + ".minisig", "size": 5388574,
+    "sha256": "0419e1259e732ed781e71ca6dc7421df04547bfb9e0d048eb51f89e026a07407",
+}
+WINDOWS_SIGNATURE_SHA256 = "c85876ec87ab5abc60bbf5976cd74d6340b09a5d1ed0d705acebf25df29b05bb"
+
+
 def release_profile(platform):
     if platform == PLATFORM:
         return RECEIPT, SIGNATURE_SHA256
-    if (platform == LOCAL_MACOS_PLATFORM and os.getenv("QA_LOCAL_MACOS_RELEASE_MAIL") == "1"
-            and os.getenv("GITHUB_ACTIONS") != "true" and os.getenv("RUNNER_ENVIRONMENT") != "github-hosted"):
+    if os.getenv("GITHUB_ACTIONS") == "true" or os.getenv("RUNNER_ENVIRONMENT") == "github-hosted":
+        return None
+    if platform == WINDOWS_RECEIPT["platform"]:
+        return WINDOWS_RECEIPT, WINDOWS_SIGNATURE_SHA256
+    if platform == LOCAL_MACOS_PLATFORM and os.getenv("QA_LOCAL_MACOS_RELEASE_MAIL") == "1":
         return LOCAL_MACOS_RECEIPT, LOCAL_MACOS_SIGNATURE_SHA256
     return None
 

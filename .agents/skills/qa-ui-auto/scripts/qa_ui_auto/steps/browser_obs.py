@@ -79,6 +79,16 @@ def _native_only(verb_name: str):
     return run
 
 
+@verb("assert_download_barrier")
+def step_assert_download_barrier(ctx: StepContext, phase: Any) -> None:
+    _native_only("assert_download_barrier")(ctx, phase)
+
+
+@verb("browser_download_barrier")
+def step_download_barrier(ctx: StepContext, phase: Any) -> None:
+    _native_only("browser_download_barrier")(ctx, phase)
+
+
 @verb("browser_confirm_generic_leave")
 def step_confirm_generic_leave(ctx: StepContext, args: Any) -> None:
     if args not in ("switch", "close"):

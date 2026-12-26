@@ -455,6 +455,15 @@ pub(super) fn attach_handlers(
                                 }
                             };
                             let url = failed_target.unwrap_or_default();
+                            if !blocked && code == 407
+                                && status == COREWEBVIEW2_WEB_ERROR_STATUS_VALID_PROXY_AUTHENTICATION_REQUIRED
+                                && let Some(id) = navigation_id
+                                && super::authentication::defer_relay_failure(
+                                    &inner, &tab, view_epoch, id, &url, &mapped,
+                                )
+                            {
+                                return Ok(());
+                            }
                             inner.emit_view(
                                 view_epoch,
                                 DriverEvent::LoadFailed {

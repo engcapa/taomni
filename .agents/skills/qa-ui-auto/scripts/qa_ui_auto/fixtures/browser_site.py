@@ -60,6 +60,9 @@ def _setup(ctx):
     ctx.browser_site_servers = servers
     if native:
         browser_route_origin.configure_origin(ctx, servers)
+        if platform.system() == "Windows" and ctx.case_id == "TC-BROWSER-052":
+            from .browser_slow_transfer import DownloadBarrier
+            servers.download_barrier = DownloadBarrier()
     # A loopback port that is guaranteed closed: bound then released, so the
     # port is not listening when a navigation attempts to connect.
     closed = socket.socket()

@@ -161,7 +161,11 @@ class Servers:
 
             def do_CONNECT(self):
                 self.emit("forbidden-connect")
-                self.send_error(403, "No TLS tunnel in local fixture")
+                try:
+                    self.send_error(403, "No TLS tunnel in local fixture")
+                except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                    # WebView2 may close the rejected tunnel before reading the body.
+                    self.close_connection = True
 
         for route in ("origin", "app", "custom"):
             server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

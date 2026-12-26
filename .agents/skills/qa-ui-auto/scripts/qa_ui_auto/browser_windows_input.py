@@ -122,7 +122,7 @@ def _verify_hit(user, hwnd, point):
     raise StepError("browser_site_click: target is not inside the owned browser child")
 
 
-def click_site(ctx, title, state, page, target_name, target):
+def window_api():
     user = ct.WinDLL("user32", use_last_error=True)
     user.GetWindowThreadProcessId.argtypes = [wt.HWND, ct.POINTER(wt.DWORD)]
     user.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ct.c_int]
@@ -143,6 +143,11 @@ def click_site(ctx, title, state, page, target_name, target):
     user.WindowFromPoint.restype = wt.HWND
     user.WindowFromPoint.argtypes = [wt.POINT]
     user.GetParent.restype = wt.HWND
+    return user
+
+
+def click_site(ctx, title, state, page, target_name, target):
+    user = window_api()
     hwnd, pid = _window(user, ctx.session.application, title)
     rect = wt.RECT()
     if not user.GetClientRect(hwnd, ct.byref(rect)):

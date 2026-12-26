@@ -296,12 +296,25 @@ pub(super) fn focus_main(
                     windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(entry.container)
                         .as_bool()
                 };
+                let remote = label == crate::browser::service::REMOTE_HOST_LABEL;
+                if remote
+                    && (!visible
+                        || unsafe {
+                            windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow()
+                                != entry.parent
+                        })
+                {
+                    return Err(BrowserError::unavailable("remote-window-not-active"));
+                }
                 if visible {
                     unsafe {
                         let _ = SetFocus(Some(entry.container));
-                        let _ = entry
+                        let moved = entry
                             .controller
                             .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                        if remote && moved.is_err() {
+                            return Err(BrowserError::unavailable("remote-focus"));
+                        }
                     }
                 }
                 Ok(())

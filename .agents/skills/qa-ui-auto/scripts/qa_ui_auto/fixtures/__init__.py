@@ -72,6 +72,7 @@ from . import project_tree
 from . import workspace_search_large
 from . import workspace_explorer, workspace_hidden_entries, workspace_slow_lsp
 from . import workspace_drop_import, workspace_file_clipboard, explorer_files, file_open_files
+from .. import mobile_desktop_remote
 from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy, browser_proxy_auth
 from . import mailto_association, html_system_handoff
 from . import workspace_language_files, workspace_slow_sdk
@@ -246,6 +247,7 @@ REGISTRY: dict[str, Fixture] = {
     "browser_limited_process": Fixture("browser_limited_process", browser_limited_process.setup, browser_limited_process.teardown),
     "browser_rejected_tls": Fixture("browser_rejected_tls", browser_rejected_tls.setup, browser_rejected_tls.teardown),
     "browser_module_grant": Fixture("browser_module_grant", browser_module_grant.setup, browser_module_grant.teardown),
+    "mobile_browser_target": Fixture("mobile_browser_target", mobile_desktop_remote.setup_target, mobile_desktop_remote.teardown_target),
     "browser_site": Fixture("browser_site", browser_site.setup, browser_site.teardown),
     "mailto_association": Fixture("mailto_association", mailto_association.setup, mailto_association.teardown),
     "browser_proxy_auth": Fixture("browser_proxy_auth", browser_proxy_auth.setup, browser_proxy_auth.teardown),

@@ -148,6 +148,7 @@ pub(super) fn handle_navigation_starting(
                 if is_redirect || pending.is_some() {
                     entry.runtime.popup_document = None;
                 }
+                entry.runtime.pending_relay_failure = None;
                 entry.runtime.failed_load = false;
                 entry.runtime.blocked_nav = false;
                 Some((

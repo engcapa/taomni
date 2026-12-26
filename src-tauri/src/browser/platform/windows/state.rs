@@ -43,6 +43,7 @@ pub(super) struct ViewRuntime {
     pub zoom: f64,
     pub pending_nav: Option<PendingNav>,
     pub failed_load: bool,
+    pub pending_relay_failure: Option<u64>,
     pub last_title: String,
     pub blocked_nav: bool,
 }
@@ -67,6 +68,7 @@ impl ViewRuntime {
             zoom,
             pending_nav: None,
             failed_load: false,
+            pending_relay_failure: None,
             last_title: String::new(),
             blocked_nav: false,
         }

@@ -1,4 +1,4 @@
-"""Exercise the exact run-owned HTML fixture origin through the real GTK review."""
+"""Exercise the exact run-owned HTML fixture origin through the real native review."""
 from pathlib import Path
 import json
 import os
@@ -16,21 +16,27 @@ def run(ctx, phase):
         raise StepError("Unexpected development origin review")
     if getattr(ctx, "dry_run", False):
         return "dry-run"
-    if platform.system() == "Darwin":
+    system = platform.system()
+    if system == "Darwin":
         from .html_origin_macos import run as run_macos
         return run_macos(ctx, phase)
-    if platform.system() != "Linux":
-        return "GTK review applies only to Linux"
-    from .browser_probes import _xdotool
+    if system not in ("Linux", "Windows"):
+        return "No native origin reviewer on this platform"
     from .fixtures.html_network_test import Servers
-    # Query only the active client. XQueryTree can race an unrelated GTK
-    # tooltip disappearing while it enumerates every window in the session.
-    active = _xdotool("getactivewindow").stdout.strip()
-    if not active.isdecimal() or _xdotool("getwindowname", active).stdout.strip() != "Taomni":
-        raise StepError("The original QA client is not active")
-    pid = int(_xdotool("getwindowpid", active).stdout.strip())
-    if Path(f"/proc/{pid}/exe").resolve(strict=True) != Path(ctx.session.application).resolve(strict=True):
-        raise StepError("The active window does not belong to the QA binary")
+    if system == "Windows":
+        from native_pointer_buttons import _native_window
+        from .browser_windows_input import _window, window_api
+        window, pid = _window(window_api(), ctx.session.application, _native_window(ctx.session)["title"])
+    else:
+        from .browser_probes import _xdotool
+        active = _xdotool("getactivewindow").stdout.strip()
+        if not active.isdecimal() or _xdotool("getwindowname", active).stdout.strip() != "Taomni":
+            raise StepError("The original QA client is not active")
+        pid = int(_xdotool("getwindowpid", active).stdout.strip())
+        if Path(f"/proc/{pid}/exe").resolve(strict=True) != Path(ctx.session.application).resolve(strict=True):
+            raise StepError("The active window does not belong to the QA binary")
+        if not re.fullmatch(r":[1-9][0-9]*(?:\.0)?", os.getenv("DISPLAY", "")) or not os.getenv("DBUS_SESSION_BUS_ADDRESS"):
+            raise StepError("Missing owned Linux QA desktop")
     fixture = manifest(ctx, "native")
     servers = ctx.fixture_context.html_network_servers
     if (not isinstance(servers, Servers) or servers.stopping.is_set() or not servers.servers
@@ -39,11 +45,10 @@ def run(ctx, phase):
             or ctx.cfg["app"]["mode"] != "native"):
         raise StepError("The original native HTML fixture is no longer available")
     origin = servers.origin
-    if (type(pid) is not int or pid < 2 or not re.fullmatch(r":[1-9][0-9]*(?:\.0)?", os.getenv("DISPLAY", ""))
-            or not os.getenv("DBUS_SESSION_BUS_ADDRESS")
+    if (type(pid) is not int or pid < 2
             or origin != f"http://127.0.0.1:{servers.origin_port}" or not 1024 <= servers.origin_port <= 65535
             or fixture["origin"] != origin or servers.servers[0].socket.getsockname() != ("127.0.0.1", servers.origin_port)):
-        raise StepError("Missing owned Linux QA desktop or HTML fixture listener")
+        raise StepError("Missing owned HTML fixture listener")
     path = Path(fixture["root"]) / (phase + ".html")
     if path.resolve() != path or not path.is_file() or path.parent.name != "html-network-" + fixture["nonce"][:10]:
         raise StepError("Unexpected local HTML fixture document")
@@ -59,15 +64,21 @@ def run(ctx, phase):
     if session.execute(address) != path.as_uri():
         raise StepError("Original fixture changed before review")
     session.click('[data-testid="html-network-origin-review"]:enabled')
-    result = subprocess.run(["/usr/bin/python3", "-I", __file__, str(pid), str(ctx.case_dir.resolve())],
-                            capture_output=True, text=True, timeout=15)
+    if system == "Windows":
+        import shutil
+        command = [shutil.which("pwsh.exe") or "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
+                   "-File", str(Path(__file__).with_name("html_origin_windows.ps1")),
+                   "-OwnerHandle", str(window), "-OwnerPid", str(pid), "-Port", str(servers.origin_port)]
+    else:
+        command = ["/usr/bin/python3", "-I", __file__, str(pid), str(ctx.case_dir.resolve())]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=15)
     if result.returncode or result.stdout.strip() != "approved":
-        raise StepError("Could not verify the exact run-owned GTK development origin prompt")
+        raise StepError(f"Could not verify the exact run-owned development origin prompt (stage {result.returncode})")
     for _ in range(60):
         if session.execute(address) == path.as_uri() and session.execute(current) == origin:
             if session.count('[data-testid="html-network-scope"][open]'):
                 session.click('[data-testid="html-network-scope"] summary')
-            return f"GTK confirmed the fixture origin for {phase}.html"
+            return f"Native dialog confirmed the fixture origin for {phase}.html"
         time.sleep(.1)
     raise StepError("Origin approval did not reach the original document")
 
