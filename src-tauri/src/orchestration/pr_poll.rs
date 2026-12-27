@@ -39,10 +39,60 @@ struct Watch {
     baseline: Baseline,
 }
 
+#[cfg_attr(test, derive(Debug))]
 enum Failure {
     Throttle(i64),
+    HeadMoved(String),
     Read,
 }
+/// Independent monotonic IDs for GitHub reviews, issue comments and inline
+/// review comments. Old numeric receipts are still review-only cursors.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct CommentCursor {
+    review: u64,
+    issue: u64,
+    inline: u64,
+}
+impl CommentCursor {
+    fn decode(value: Option<&str>) -> Result<Self, Failure> {
+        match value {
+            None => Ok(Self::default()),
+            Some(s) => {
+                if let Ok(review) = s.parse() {
+                    Ok(Self {
+                        review,
+                        ..Self::default()
+                    })
+                } else {
+                    serde_json::from_str(s).map_err(|_| Failure::Read)
+                }
+            }
+        }
+    }
+    fn encode(&self) -> String {
+        if self.issue == 0 && self.inline == 0 {
+            self.review.to_string()
+        } else {
+            serde_json::to_string(self).expect("numeric cursor")
+        }
+    }
+}
+fn advance_comments(rows: Vec<Value>, old: &mut u64) -> Result<usize, Failure> {
+    let before = *old;
+    let mut ids = std::collections::BTreeSet::new();
+    for row in rows {
+        let id = row["id"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .ok_or(Failure::Read)?;
+        if !ids.insert(id) {
+            return Err(Failure::Read);
+        }
+    }
+    *old = ids.last().copied().unwrap_or(before).max(before);
+    Ok(ids.into_iter().filter(|id| *id > before).count())
+}
+
 struct Api<'a> {
     client: &'a Client,
     base: &'a str,
@@ -155,6 +205,37 @@ impl Api<'_> {
             .pages(&format!("{root}/commits/{head}/check-runs"), true)
             .await?;
         let reviews = self.pages(&format!("{pr}/reviews"), false).await?;
+        let issue = self
+            .pages(&format!("{root}/issues/{}/comments", watch.number), false)
+            .await?;
+        let inline = self.pages(&format!("{pr}/comments"), false).await?;
+        // Check all secondary observations against a final authoritative head.
+        // A mid-poll head transition fences old plans immediately, without
+        // claiming that partial check/comment pages belong to the new head.
+        let final_body = self.get(&pr).await?;
+        let final_head = final_body
+            .pointer("/head/sha")
+            .and_then(Value::as_str)
+            .filter(|v| segment(v))
+            .ok_or(Failure::Read)?;
+        if final_body["state"] == "closed" || final_body["merged"] == true {
+            snap.head_oid = final_head.to_string();
+            snap.merged_or_closed = Some(
+                if final_body["merged"] == true {
+                    "merged"
+                } else {
+                    "closed"
+                }
+                .into(),
+            );
+            return Ok((snap, Baseline::default()));
+        }
+        if final_body["state"] != "open" {
+            return Err(Failure::Read);
+        }
+        if final_head != head {
+            return Err(Failure::HeadMoved(final_head.to_string()));
+        }
         let mut states = Vec::new();
         let mut failed = false;
         for row in runs {
@@ -175,33 +256,24 @@ impl Api<'_> {
         let hash = hex::encode(Sha256::digest(states.join("\n").as_bytes()));
         let before = &watch.baseline;
         snap.checks_changed = before.checks.as_ref().map_or(failed, |v| v != &hash);
-        let dirty = body["mergeable_state"]
+        let dirty = final_body["mergeable_state"]
             .as_str()
             .filter(|s| *s != "unknown")
             .map(|s| s == "dirty")
             .or(before.dirty);
         snap.conflict_changed = dirty.unwrap_or(false) != before.dirty.unwrap_or(false);
         // Only use an explicit queue field when the API exposes it.
-        let queued = body
+        let queued = final_body
             .get("merge_queue_entry")
             .map(|v| !v.is_null())
             .or(before.queued);
         snap.merge_queue_changed = queued.unwrap_or(false) != before.queued.unwrap_or(false);
-        let prev = watch
-            .cursor
-            .as_deref()
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(0);
-        let mut newest = prev;
-        for review in reviews {
-            let id = review["id"].as_u64().ok_or(Failure::Read)?;
-            if id > prev {
-                snap.new_comments += 1;
-                newest = newest.max(id);
-            }
-        }
-        if newest > prev {
-            snap.review_cursor = Some(newest.to_string())
+        let mut cursor = CommentCursor::decode(watch.cursor.as_deref())?;
+        snap.new_comments = advance_comments(reviews, &mut cursor.review)?
+            + advance_comments(issue, &mut cursor.issue)?
+            + advance_comments(inline, &mut cursor.inline)?;
+        if snap.new_comments > 0 {
+            snap.review_cursor = Some(cursor.encode());
         }
         Ok((
             snap,
@@ -230,9 +302,15 @@ impl Api<'_> {
         match self.observe(w, snap.clone()).await {
             Ok(result) => return result,
             Err(Failure::Read) => snap.read_error = Some("github_read_failed".into()),
+            Err(Failure::HeadMoved(head)) => {
+                snap.head_oid = head;
+                snap.check_event_head_oid.clear();
+                snap.checks_pending = true;
+            }
             Err(Failure::Throttle(delay)) => {
                 snap.checks_pending = true;
-                snap.rate_limit_retry_after_ms = Some(delay)
+                snap.rate_limit_retry_after_ms = Some(delay);
+                snap.read_error = Some("github_rate_limited".into());
             }
         }
         (snap, Baseline::default())
@@ -432,6 +510,16 @@ pub(super) async fn sweep(
                     ],
                 )
                 .map_err(|e| store_err("watch next poll", e))?;
+            if snap.rate_limit_retry_after_ms.is_some(){
+                // The configured GitHub identity is shared across watches.
+                // A different watch must not bypass its server backoff.
+                s.conn.execute(
+                    "INSERT INTO pr_poll_state(pr_key,due_ms)
+                     SELECT pr_key,?1 FROM pr_watches WHERE host='github.com' AND paused=0 AND terminated=0
+                     ON CONFLICT(pr_key) DO UPDATE SET due_ms=MAX(pr_poll_state.due_ms,excluded.due_ms)",
+                    [due],
+                ).map_err(|e|store_err("persist account PR backoff",e))?;
+            }
             Ok(true)
         });
         if recorded.unwrap_or(false) {
@@ -457,4 +545,35 @@ fn github_targets_and_cron_forms_are_restricted() {
     for bad in ["*/0 * * * *", "1 25 * * *", "* * 0 * *", "* * * * 7"] {
         assert!(!super::automation_loop::valid_schedule(bad, "UTC"))
     }
+}
+
+#[test]
+fn github_comment_cursors_keep_each_namespace_and_reject_duplicate_pages() {
+    let mut c = CommentCursor::decode(Some("105")).unwrap();
+    assert_eq!(
+        advance_comments(vec![serde_json::json!({"id":108})], &mut c.review).unwrap(),
+        1
+    );
+    assert_eq!(
+        advance_comments(vec![serde_json::json!({"id":7})], &mut c.issue).unwrap(),
+        1
+    );
+    assert_eq!(
+        advance_comments(vec![serde_json::json!({"id":7})], &mut c.inline).unwrap(),
+        1
+    );
+    let encoded = c.encode();
+    assert_ne!(encoded, "108");
+    let mut reopened = CommentCursor::decode(Some(&encoded)).unwrap();
+    assert_eq!(
+        advance_comments(vec![serde_json::json!({"id":7})], &mut reopened.issue).unwrap(),
+        0
+    );
+    assert!(
+        advance_comments(
+            vec![serde_json::json!({"id":8}), serde_json::json!({"id":8})],
+            &mut reopened.inline
+        )
+        .is_err()
+    );
 }

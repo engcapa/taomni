@@ -141,6 +141,7 @@ mod usage_reconcile;
 mod usage_scan_io;
 mod usage_scan_jobs;
 pub mod usage_scanner;
+mod webhook_delivery;
 #[cfg(test)]
 mod wire_flows_tests;
 pub mod worktree_mgr;

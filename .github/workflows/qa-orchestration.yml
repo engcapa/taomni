@@ -113,6 +113,12 @@ jobs:
           grep -F 'clone_origin_matches_exact_https_authority_and_path_boundary ... ok' ../evidence/unit-regressions.log
           grep -F 'lookup_does_not_create_workspace_roots ... ok' ../evidence/unit-regressions.log
           grep -F 'managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only ... ok' ../evidence/unit-regressions.log
+          grep -F 'missing_usage_and_malformed_costs_never_release_reserved_budget_as_zero ... ok' ../evidence/unit-regressions.log
+          grep -F 'expired_policy_and_integer_overflow_fail_closed_in_reserve_mode ... ok' ../evidence/unit-regressions.log
+          grep -F 'cron_overlap_consumes_slot_and_missed_block_never_fires_late ... ok' ../evidence/unit-regressions.log
+          grep -F 'v13_keeps_legacy_deliveries_terminal_without_fabricating_digests ... ok' ../evidence/unit-regressions.log
+          grep -F 'github_comment_cursors_keep_each_namespace_and_reject_duplicate_pages ... ok' ../evidence/unit-regressions.log
+          grep -F 'cron_uses_field_minimum_and_repeated_dst_slot_is_canonical ... ok' ../evidence/unit-regressions.log
           grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' ../evidence/unit-regressions.log
       - name: Exercise the matching CLI and real UDS with disposable protocol fixtures
         working-directory: src-tauri

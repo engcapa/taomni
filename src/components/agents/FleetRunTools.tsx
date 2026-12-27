@@ -8,7 +8,7 @@ import { Modal } from "../ui/Modal";
 type Props = { run: OrchestrationRun; task: OrchestrationTask; onClose: () => void };
 type Delivery = { id: string; preview: { title: string; step: string; head: string; tree: string;
   root: string; base: string; branch: string; baseOid: string; repoId: string; files: string[] } };
-type Budget = { blockReason?: string; limitNano: string; settledNano: string; reservedNano: string; unknownNano: string };
+type Budget = { blockReason?: string; resetAtMs?: number | null; limitNano: string; settledNano: string; reservedNano: string; unknownNano: string };
 type Preview = { headOid: string; branch: string; changedFiles: string[]; steps: { step: string }[] };
 type Checkpoint = { treeOid: string; skippedFiles: string[] };
 type GrantStatus = { key: string; state: "checking" | "pending" | "empty" | "unknown" };
@@ -175,7 +175,10 @@ export function FleetRunTools({ run, task, onClose }: Props) {
               (r) => receipt("$" + usd(r.limitNano)))}>{t("orchestration.saveLimit")}</Button>
           <Button data-testid="fleet-budget-read" onClick={() => void submit<Budget>("budget.status", { scopeKey },
             (r) => t("orchestration.balance", { limit: usd(r.limitNano), spent: usd(r.settledNano),
-              reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }) + (r.blockReason ? " · " + t(r.blockReason === "orch.error.strictBudgetUnbounded" ? "orchestration.unbounded" : "orchestration.overLimit") : ""))}>{t("orchestration.checkLimit")}</Button>
+              reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }) + (r.resetAtMs != null
+                ? " · " + t("orchestration.budgetResetAt", { time: new Date(r.resetAtMs).toLocaleString() }) : "")
+              + (r.blockReason ? " · " + t(r.blockReason === "orch.error.strictBudgetUnbounded" ? "orchestration.unbounded"
+                : r.blockReason === "orch.error.budgetResetRequired" ? "orchestration.budgetResetRequired" : "orchestration.overLimit") : ""))}>{t("orchestration.checkLimit")}</Button>
         </div>
         {windowLabel === "main" && task.activeDispatchId && task.dispatchState === "active" && <div>
           <label>{t("orchestration.sessionId")}

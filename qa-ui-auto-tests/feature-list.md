@@ -16068,6 +16068,8 @@ files:
 - src-tauri/src/orchestration/authority.rs
 - src-tauri/src/orchestration/supervisor_context.rs
 - src-tauri/src/orchestration/budget_reconcile.rs
+- src-tauri/src/orchestration/budget_store.rs
+- src-tauri/src/orchestration/webhook_delivery.rs
 - src-tauri/src/orchestration/p3_ssh_env.rs
 - src-tauri/src/orchestration/p3_ssh_transport.rs
 - src-tauri/src/orchestration/p3_im_bridge.rs

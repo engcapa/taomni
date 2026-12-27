@@ -289,6 +289,7 @@ pub(super) fn dispatch_extended_command(
                         "orch.error.triggerNotFound",
                     ));
                 }
+                store.set_trigger_enabled(&id, enabled, now)?;
                 return Ok((
                     store.watermark_seq().unwrap_or(0),
                     json!({"triggerId":id,"enabled":enabled}),
@@ -306,6 +307,19 @@ pub(super) fn dispatch_extended_command(
             let mut input = req.params.clone();
             input["owner"] = json!(principal.subject);
             let reg: TriggerRegistration = parse_params(&input)?;
+            if reg.id.is_empty()
+                || reg.id.len() > 128
+                || !reg
+                    .id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidTrigger",
+                ));
+            }
             if !matches!(reg.kind.as_str(), "webhook" | "cron")
                 || (reg.kind == "cron"
                     && !super::automation_loop::valid_schedule(&reg.schedule, &reg.timezone))
@@ -333,6 +347,29 @@ pub(super) fn dispatch_extended_command(
                 store.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.secretRef',?2) WHERE id=?1",
                     rusqlite::params![id,reference]).map_err(|e|super::scheduler::store_err("bind webhook Vault reference",e))?;
             }
+            if let Some(raw) = req.params.get("estimatedTurnNano") {
+                let estimate = raw
+                    .as_str()
+                    .and_then(|n| n.parse::<u128>().ok())
+                    .filter(|n| *n > 0 && *n <= 999_999_999_999_999_999)
+                    .ok_or_else(|| {
+                        OrchestrationError::new(
+                            ErrorCode::InvalidInput,
+                            false,
+                            "orch.error.invalidBudget",
+                        )
+                    })?;
+                let mode = req.params["turnMode"].as_str().unwrap_or("reserve");
+                if !matches!(mode, "reserve" | "strict") {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidBudget",
+                    ));
+                }
+                store.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.estimatedTurnNano',?2,'$.turnMode',?3) WHERE id=?1",
+                    rusqlite::params![id,estimate.to_string(),mode]).map_err(|e|super::scheduler::store_err("bind trigger budget",e))?;
+            }
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
                 seq,
@@ -343,11 +380,38 @@ pub(super) fn dispatch_extended_command(
         }
         "trigger.fire" => {
             let trigger_id = req_str(&req.params, "triggerId")?;
-            let slot_sec = req
-                .params
-                .get("slotSec")
-                .and_then(Value::as_i64)
-                .unwrap_or(now / 1000);
+            use rusqlite::OptionalExtension;
+            if principal.role != PrincipalRole::Human {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            let row:Option<(String,String,bool)>=store.conn.query_row(
+                "SELECT timezone,schedule,enabled FROM automation_triggers WHERE id=?1 AND kind='cron' AND owner=?2",
+                rusqlite::params![trigger_id,principal.subject], |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)),
+            ).optional().map_err(|e|super::scheduler::store_err("read owned trigger",e))?;
+            let (zone, schedule, enabled) = row.ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.triggerNotFound")
+            })?;
+            if !enabled {
+                return Ok((
+                    store.watermark_seq().unwrap_or(0),
+                    json!(super::automation_rt::TriggerFireOutcome::Disabled),
+                    None,
+                    trigger_id,
+                ));
+            }
+            let slot_sec = super::automation_loop::evaluate_cron_due_slot(&schedule, &zone, now)
+                .filter(|slot| {
+                    req.params
+                        .get("slotSec")
+                        .is_none_or(|v| v.as_i64() == Some(*slot))
+                })
+                .ok_or_else(|| {
+                    OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.cronNotDue")
+                })?;
             // CR-12: Host computes overlap, credentials, and budget authoritatively — never trust client booleans!
             let cond = store.evaluate_trigger_host_conditions(&trigger_id, host.vault_locked)?;
             let outcome = store.fire_cron_trigger(

@@ -586,3 +586,107 @@ fn r3_11_cross_source_usage_handles_same_session_accounts_out_of_order_and_multi
     assert_eq!(status_reconciled.unknown_nano, "0");
     assert_eq!(status_reconciled.reserved_nano, "0");
 }
+
+#[test]
+fn missing_usage_and_malformed_costs_never_release_reserved_budget_as_zero() {
+    let mut store = OrchestrationStore::open_in_memory("missing-usage").unwrap();
+    store.set_budget_policy("scope", 1000, None, 100).unwrap();
+    for t in ["turn-1", "turn-2", "turn-3"] {
+        store
+            .reserve_budget_turn("scope", "dispatch", t, Some(300), true, 101)
+            .unwrap();
+    }
+    let mut item = CanonicalUsageInput {
+        record_key: "observed".into(),
+        source_kind: "realtime_provisional".into(),
+        provider_instance: "claude-code".into(),
+        account_scope: "acct".into(),
+        model: "claude-sonnet-4".into(),
+        session_id: "session".into(),
+        turn_id: Some("turn-1".into()),
+        request_id: Some("req-1".into()),
+        dispatch_id: Some("dispatch".into()),
+        category: "primary".into(),
+        non_cached_input: 0,
+        cache_read: 0,
+        cache_write_5m: 0,
+        cache_write_1h: 0,
+        output: 0,
+        reasoning: 0,
+        usage_quality: "confirmed".into(),
+        reported_cost_nano: Some(100),
+        observed_at_ms: 102,
+        correction_reason: None,
+    };
+    store.upsert_canonical_usage(&item, 102).unwrap();
+    item.record_key = "malformed".into();
+    item.turn_id = Some("turn-2".into());
+    item.request_id = Some("req-2".into());
+    store.upsert_canonical_usage(&item, 103).unwrap();
+    store
+        .conn
+        .execute(
+            "UPDATE usage_records SET reported_cost_nano='invalid' WHERE record_key='malformed'",
+            [],
+        )
+        .unwrap();
+    store
+        .settle_dispatch_budgets("dispatch", "settled", 104)
+        .unwrap();
+    let st = store.query_budget_status("scope").unwrap();
+    assert_eq!(st.settled_nano, "100");
+    assert_eq!(st.unknown_nano, "600");
+    assert_eq!(st.total_committed_nano, "700");
+    assert!(
+        store
+            .reserve_budget_turn("scope", "dispatch", "turn-2", Some(300), true, 105)
+            .is_err()
+    );
+    assert!(
+        store
+            .reserve_budget_turn("scope", "new", "turn-1", Some(301), false, 105)
+            .is_err()
+    );
+    // A corrupt ledger is not a free balance.
+    store.conn.execute("UPDATE budget_reservations SET reserved_nano='garbage' WHERE scope_key='scope' AND dispatch_id='dispatch' AND turn_id='turn-2'",[]).unwrap();
+    assert!(store.query_budget_status("scope").is_err());
+    assert!(
+        store
+            .reserve_budget_turn("scope", "new", "turn-2", Some(1), false, 106)
+            .is_err()
+    );
+}
+
+#[test]
+fn expired_policy_and_integer_overflow_fail_closed_in_reserve_mode() {
+    let mut store = OrchestrationStore::open_in_memory("budget-boundaries").unwrap();
+    store
+        .set_budget_policy("expired", 100, Some(1000), 999)
+        .unwrap();
+    assert!(
+        store
+            .reserve_budget_turn("expired", "d", "t", Some(1), false, 1000)
+            .is_err()
+    );
+    store
+        .set_budget_policy("wide", u128::MAX, None, 1000)
+        .unwrap();
+    store
+        .reserve_budget_turn("wide", "d", "t", Some(u128::MAX), false, 1001)
+        .unwrap();
+    assert!(
+        store
+            .reserve_budget_turn("wide", "d2", "t", Some(1), false, 1002)
+            .is_err()
+    );
+    assert!(
+        store
+            .reserve_budget_turn("wide", "d2", "t", None, false, 1002)
+            .is_err()
+    );
+    assert!(
+        store
+            .reserve_budget_turn("wide", "d2", "t", Some(0), false, 1002)
+            .is_err()
+    );
+}

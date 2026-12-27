@@ -52,7 +52,13 @@ pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, O
         )
         .optional()
         .map_err(|e| store_err("budget block reason", e))?;
-    if let Some(reason) = blocked {
+    let expired = result["resetAtMs"]
+        .as_i64()
+        .is_some_and(|deadline| deadline <= super::store::now_ms());
+    if expired {
+        result["blocked"] = json!(true);
+        result["blockReason"] = json!("orch.error.budgetResetRequired");
+    } else if let Some(reason) = blocked {
         result["blocked"] = json!(true);
         result["blockReason"] = json!(reason);
     }

@@ -55,12 +55,57 @@ fn cron_dst_dedupe_webhook_raw_hmac_persistence_and_blocked_reasons() {
         TriggerFireOutcome::SkippedDuplicate
     );
 
+    store
+        .register_automation_trigger(
+            &TriggerRegistration {
+                id: "trig-web".into(),
+                kind: "webhook".into(),
+                owner: "human".into(),
+                project_id: "webhook-disposable".into(),
+                timezone: "UTC".into(),
+                schedule: "webhook".into(),
+                template_objective: "Pinned template".into(),
+                lead_agent: "Claude Code".into(),
+                base_ref: "release/v2".into(),
+            },
+            2_031,
+        )
+        .unwrap();
     let secret = b"whsec_test_123456";
-    let raw_body = br#"{"ref": "release/v2", "event": "push"}"#;
+    let raw_body =
+        br#"{"triggerId":"trig-web", "deliveryId":"deliv-1","sentAtSec":3000,"ref":"release/v2"}"#;
     let sig = sign(secret, raw_body);
-    let reserialized = br#"{"ref":"release/v2","event":"push"}"#;
+    let reserialized =
+        br#"{"triggerId":"trig-web","deliveryId":"deliv-1","sentAtSec":3000,"ref":"release/v2"}"#;
     assert_eq!(
         verify_webhook_hmac_sha256(secret, reserialized, &sig)
+            .unwrap_err()
+            .code,
+        ErrorCode::Unauthorized
+    );
+    assert_eq!(
+        store
+            .ingest_webhook_delivery(
+                "trig-web", "deliv-1", secret, raw_body, &sig, 3000, true, false, 3_000_000
+            )
+            .unwrap(),
+        TriggerFireOutcome::BlockedBudget
+    );
+    // Changed unsigned headers cannot refresh/relabel the authenticated event.
+    assert_eq!(
+        store
+            .ingest_webhook_delivery(
+                "trig-web", "new-id", secret, raw_body, &sig, 3000, true, true, 3_000_010
+            )
+            .unwrap_err()
+            .code,
+        ErrorCode::Unauthorized
+    );
+    assert_eq!(
+        store
+            .ingest_webhook_delivery(
+                "trig-web", "deliv-1", secret, raw_body, &sig, 3001, true, true, 3_001_000
+            )
             .unwrap_err()
             .code,
         ErrorCode::Unauthorized
@@ -68,15 +113,7 @@ fn cron_dst_dedupe_webhook_raw_hmac_persistence_and_blocked_reasons() {
     assert!(matches!(
         store
             .ingest_webhook_delivery(
-                "trig-nightly",
-                "deliv-1",
-                secret,
-                raw_body,
-                &sig,
-                3_000,
-                true,
-                true,
-                3_000_000
+                "trig-web", "deliv-1", secret, raw_body, &sig, 3000, true, true, 3_001_000
             )
             .unwrap(),
         TriggerFireOutcome::CreatedRun { .. }
@@ -84,30 +121,34 @@ fn cron_dst_dedupe_webhook_raw_hmac_persistence_and_blocked_reasons() {
     assert_eq!(
         store
             .ingest_webhook_delivery(
-                "trig-nightly",
-                "deliv-1",
-                secret,
-                raw_body,
-                &sig,
-                3_000,
-                true,
-                true,
-                3_001_000
+                "trig-web", "deliv-1", secret, raw_body, &sig, 3000, true, true, 3_002_000
             )
             .unwrap(),
         TriggerFireOutcome::SkippedDuplicate
     );
-    let bad_body = br#"{"ref":"main","role":"human"}"#;
+    let bad_body =
+        br#"{"triggerId":"trig-web","deliveryId":"deliv-2","sentAtSec":3000,"role":"human"}"#;
     let bad_sig = sign(secret, bad_body);
     assert_eq!(
         store
             .ingest_webhook_delivery(
-                "trig-nightly",
-                "deliv-2",
+                "trig-web", "deliv-2", secret, bad_body, &bad_sig, 3000, true, true, 3_002_000
+            )
+            .unwrap_err()
+            .code,
+        ErrorCode::Unauthorized
+    );
+    let wrong_branch =
+        br#"{"triggerId":"trig-web","deliveryId":"deliv-3","sentAtSec":3000,"ref":"other"}"#;
+    assert_eq!(
+        store
+            .ingest_webhook_delivery(
+                "trig-web",
+                "deliv-3",
                 secret,
-                bad_body,
-                &bad_sig,
-                3_000,
+                wrong_branch,
+                &sign(secret, wrong_branch),
+                3000,
                 true,
                 true,
                 3_002_000
@@ -115,6 +156,69 @@ fn cron_dst_dedupe_webhook_raw_hmac_persistence_and_blocked_reasons() {
             .unwrap_err()
             .code,
         ErrorCode::Unauthorized
+    );
+}
+
+#[test]
+fn cron_overlap_consumes_slot_and_missed_block_never_fires_late() {
+    let mut store = OrchestrationStore::open_in_memory("gen-cron-skip").unwrap();
+    store
+        .register_automation_trigger(
+            &TriggerRegistration {
+                id: "cron-skip".into(),
+                kind: "cron".into(),
+                owner: "human".into(),
+                project_id: "repo".into(),
+                timezone: "UTC".into(),
+                schedule: "* * * * *".into(),
+                template_objective: "test".into(),
+                lead_agent: "Taomni Built-in".into(),
+                base_ref: "main".into(),
+            },
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .fire_cron_trigger("cron-skip", 60, true, true, true, 60_000)
+            .unwrap(),
+        TriggerFireOutcome::SkippedOverlap
+    );
+    assert_eq!(
+        store
+            .fire_cron_trigger("cron-skip", 60, false, true, true, 61_000)
+            .unwrap(),
+        TriggerFireOutcome::SkippedDuplicate
+    );
+    assert_eq!(
+        store
+            .fire_cron_trigger("cron-skip", 120, false, false, true, 120_000)
+            .unwrap(),
+        TriggerFireOutcome::BlockedCredentials
+    );
+    let watermark = store.watermark_seq().unwrap();
+    assert_eq!(
+        store
+            .fire_cron_trigger("cron-skip", 120, false, false, true, 121_000)
+            .unwrap(),
+        TriggerFireOutcome::BlockedCredentials
+    );
+    assert_eq!(store.watermark_seq().unwrap(), watermark);
+    store
+        .expire_blocked_cron_slot("cron-skip", None, 180_000)
+        .unwrap();
+    assert_eq!(
+        store
+            .fire_cron_trigger("cron-skip", 120, false, true, true, 181_000)
+            .unwrap(),
+        TriggerFireOutcome::SkippedDuplicate
+    );
+    assert_eq!(
+        store
+            .conn
+            .query_row("SELECT count(*) FROM runs", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
     );
 }
 

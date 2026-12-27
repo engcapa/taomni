@@ -383,6 +383,8 @@ async fn r3_12_poll_github_pr_snapshot_reads_standard_check_runs_reviews_and_429
                 ]))
             }),
         )
+        .route("/repos/octo/demo/issues/7/comments",get(||async{axum::Json(json!([]))}))
+        .route("/repos/octo/demo/pulls/7/comments",get(||async{axum::Json(json!([]))}))
         .route(
             "/repos/octo/rate/pulls/9",
             get(|| async {
@@ -424,6 +426,7 @@ async fn r3_12_poll_github_pr_snapshot_reads_standard_check_runs_reviews_and_429
     let rl =
         poll_github_pr_snapshot(&client, &base, "octo/rate", 9, "sha-9", None, None, None).await;
     assert_eq!(rl.rate_limit_retry_after_ms, Some(45_000));
+    assert!(rl.read_error.is_some());
 
     srv.abort();
 }

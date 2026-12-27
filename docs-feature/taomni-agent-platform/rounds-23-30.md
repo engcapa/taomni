@@ -61,3 +61,20 @@
 本地：Rust `--lib orchestration::` 155 passed / 0 failed / 11 ignored；`--lib mobile::auth` 6/6；`--lib mobile::orchestration_git::scope_tests` 2/2。移动 Vitest 8/8；`pnpm build`（两端）和其中 `check:refactor` 通过（69 wire commands、921 native commands、空 lint 例外基线）；QA gate audit 和选例计划通过。Rust 及 Vite 仍有既有未阻断告警。未在本机启动 browser/native QA 或手机真实路由综合场景。
 
 **未完成**：完整设备资源选择器、撤权即时中止已启动 clone 网络 I/O（本轮保证撤权后不能发布）、跨平台 Git 可执行文件解析/独立 SSH 授权、完整操作副作用持久化和 crash 对账。42 预设不因 UI 列出而视为已支持；未验证 PTY 及 ACP v2 仍拒绝派发。原 2/3 模型、checkpoint、保全及分步 PR 投影保持，真实三模型运行、GitHub 评论/Review/Checks 及推送/PR 未获账号与托管证据。
+
+## R27 · 自动化与预算（TASK-21a–c）
+
+| 核查项 | 实施与保留边界 | 验证入口 |
+|---|---|---|
+| 多 scope 预算 | 严格十进制整数、溢出拒绝、80% 精确阈值、Run/账号/环境等作用域合并预留；超限或周期已结束时关闭准入。`resetAt` 不抹掉已结算、预留或未知费用，须显式续订。无估算时不在受约束 scope 冒充零费用 | `budget_store_tests`、Fleet Run Tools 显示 resetAt、可区分预算不足与周期到期；TC-AGENT-033 增 Unknown 独立金额断言 |
+| 迟到用量 | 精确 native turn/request 与本地 reservation 关联；不把缺失、损坏、冲突的费用当成 0 或估算实际账单，保留未知下限，实际更正可重新结算。恢复 CAS 失败只释放新预留；既有回合不可随之归零。多 scope 预留和相应提醒事件使用原子 savepoint | `budget_reconcile`、`budget_store_tests`、旧日志/双源账本用例 |
+| 内部委派 | 父任务的真实 accountScope、run、策略和预算上限与子任务求交，禁止自由选择父预算域；任务建立与初始预算预留同事务，首派发接管预留，未启动取消释放；保持父子深度和级联取消 | 内部 `delegate.task` 既有真实 store/权限测试 |
+| Cron | 同一时间槽/时区按日字段语义计算，范围/列表/步长校验；DST 重复槽 canonical，重读 writer 内当前 schedule/owner，手动触发也须到期。重叠消费槽；凭据/预算阻塞记一次，错过的时间槽不事后执行；禁用/更新撤销待决槽 | Cron grammar/DST/overlap/blocked 单测；旧触发测试保留 |
+| Webhook · v13 | 已签名正文必须绑定 triggerId/deliveryId/sentAtSec，时钟窗、目标模板及 ref、禁止权限覆盖，30 次/分钟新流水，持久化 payload digest 与状态；重复 ID 不能使用其他已签名正文，已触发/过期/重叠不重放。凭据/预算恢复仅允许同一有效签名内容 | `webhook_delivery`、v13 迁移旧记录 terminal（不制造 digest）、实际 HTTP 路由 fixture 契约更新；上游 sender 须同步新 envelope |
+| PR watcher | 真实 GitHub API 读取 review、issue comment、inline comment，三组独立单调游标；只返回计数与状态，不返回个人评论正文。轮询前后复核 head；部分结果中观察到 head 变化使旧未派发计划失效，读取失败不推进游标；共享 throttle/退避，保持 10 次纯评论、8 次连续读取失败终止/暂停策略 | 回环 HTTP 单测/游标、原 R3/automation_loop 验证；未访问真实 PR |
+
+QA：F-WS-6 新增 ledger/webhook 源文件映射；TC-AGENT-033 在现有 USD 读回基础上增加未知费用断言及对应 UI-PAT-06 证据步骤，保留原有测试；TC-MOBILE-003 仍为实际观察者负例，原 wire route 单测/托管集成维持。无新增 ID/控件，现有 policy/dependencies/catalog 保持同步。CI workflow 要求新增账本、Cron、迁移、评论游标回归实际通过。
+
+本地：Vitest 16/16；`pnpm build` 两端通过，其中 `check:refactor` 保留 69 条 wire commands、921 native commands 和空 UI lint baseline；QA gate audit 通过、TC-AGENT-033/TC-MOBILE-003 native-release 计划完成。Rust 首次测试目标编译因新增游标测试的 `Debug` 约束失败，修补后首次完整执行 160 passed / 1 failed / 11 ignored，旧 SSH 迁移 fixture 暴露 v13 重复列问题。保持原回归，修复迁移逐列幂等校验及损坏旧 envelope 的终态处理；最终 `cargo test --offline --locked --lib orchestration:: -- --test-threads=1` 161 passed / 0 failed / 11 ignored（3m58s 编译、28.87s 测试）。未运行真实 GitHub、外部 Provider、browser/native。
+
+**未完成**：真实 Provider 账单/严格硬限额证据、跨账户真实价表与 resetAt 自动续订规则（本轮明确停止，要求人工续订）、完整触发器管理 UI/CLI 编辑体验、全生产 30s/2min PR 长跑/8/10 阈值同 SHA 托管验证、真实远端认证与未知写对账。预算预留非 Provider 硬上限，未取得可靠硬限额时不可将它标为严格。Webhook 新 envelope 与真实签发/反向代理接入仍需兼容验收。

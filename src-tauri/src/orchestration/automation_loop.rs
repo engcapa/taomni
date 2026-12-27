@@ -56,7 +56,19 @@ impl OrchestrationStore {
             .map_err(|e| super::scheduler::store_err("verify project overlap", e))?;
         let scope_key = format!("trigger:{trigger_id}");
         let budget_ok = match self.query_budget_status(&scope_key) {
-            Ok(st) => !st.blocked,
+            Ok(st) => {
+                let estimate = cfg["estimatedTurnNano"]
+                    .as_str()
+                    .and_then(|n| n.parse::<u128>().ok())
+                    .filter(|n| *n > 0);
+                !st.blocked
+                    && !st.reset_at_ms.is_some_and(|reset| reset <= now_ms())
+                    && estimate
+                        .zip(st.total_committed_nano.parse::<u128>().ok())
+                        .and_then(|(e, c)| e.checked_add(c))
+                        .zip(st.limit_nano.parse::<u128>().ok())
+                        .is_some_and(|(needed, limit)| needed <= limit)
+            }
             Err(err) if err.code == ErrorCode::NotFound => true,
             Err(err) => return Err(err),
         };
@@ -68,18 +80,14 @@ impl OrchestrationStore {
                 .and_then(Value::as_str)
                 .is_some_and(|s| !s.trim().is_empty());
         }
-        if credentials_ok {
-            if let Some(req_cred) = cfg.get("requiredCredentialKey").and_then(Value::as_str) {
-                let configured: bool = self
-                    .conn
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1 AND length(value_json) > 2)",
-                        [format!("cred:{req_cred}")],
-                        |r| r.get(0),
-                    )
-                    .unwrap_or(false);
-                credentials_ok = configured;
-            }
+        // A settings marker is not a credential or a Vault lease. Until
+        // an adapter proves an explicit required credential, block the template.
+        if cfg
+            .get("requiredCredentialKey")
+            .and_then(Value::as_str)
+            .is_some()
+        {
+            credentials_ok = false;
         }
         Ok(HostTriggerConditions {
             active_run_exists,
@@ -89,47 +97,56 @@ impl OrchestrationStore {
     }
 }
 
-pub(super) fn valid_schedule(schedule: &str, zone: &str) -> bool {
-    let fields = schedule.split_whitespace().collect::<Vec<_>>();
-    let limits = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 6)];
-    fields.len() == 5
-        && jiff::tz::TimeZone::get(zone).is_ok()
-        && fields.iter().zip(limits).all(|(field, (min, max))| {
-            *field == "*"
-                || field.split(',').all(|v| match v.strip_prefix("*/") {
-                    Some(step) => step.parse::<u8>().is_ok_and(|n| n > 0 && n <= max + 1),
-                    None => v.parse::<u8>().is_ok_and(|n| (min..=max).contains(&n)),
-                })
-        })
+const CRON_LIMITS: [(i8, i8); 5] = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 6)];
+
+/// Parse a deliberately bounded five-field cron grammar. Steps start at the
+/// field or range minimum, including 1-indexed month and day-of-month.
+fn cron_part(part: &str, min: i8, max: i8) -> Option<(i8, i8, i8)> {
+    let (base, step) = match part.split_once('/') {
+        Some((base, n)) => (
+            base,
+            n.parse::<i8>()
+                .ok()
+                .filter(|n| *n > 0 && *n <= max - min + 1)?,
+        ),
+        None => (part, 1),
+    };
+    let (lo, hi) = if base == "*" {
+        (min, max)
+    } else if let Some((lo, hi)) = base.split_once('-') {
+        (lo.parse().ok()?, hi.parse().ok()?)
+    } else {
+        if part.contains('/') {
+            return None;
+        }
+        let v = base.parse().ok()?;
+        (v, v)
+    };
+    (lo >= min && hi <= max && lo <= hi).then_some((lo, hi, step))
 }
 
-pub fn cron_field_matches(field: &str, value: i8) -> bool {
-    let trimmed = field.trim();
-    if trimmed == "*" {
-        return true;
-    }
-    for part in trimmed.split(',') {
-        let p = part.trim();
-        if let Some(step_str) = p.strip_prefix("*/") {
-            if let Ok(step) = step_str.parse::<i8>() {
-                if step > 0 && value % step == 0 {
-                    return true;
-                }
-            }
-        } else if let Ok(exact) = p.parse::<i8>() {
-            if exact == value {
-                return true;
-            }
-        }
-    }
-    false
+pub(super) fn valid_schedule(schedule: &str, zone: &str) -> bool {
+    let fields = schedule.split_whitespace().collect::<Vec<_>>();
+    schedule.len() <= 256
+        && fields.len() == 5
+        && jiff::tz::TimeZone::get(zone).is_ok()
+        && fields
+            .iter()
+            .zip(CRON_LIMITS)
+            .all(|(field, (min, max))| field.split(',').all(|p| cron_part(p, min, max).is_some()))
+}
+fn cron_field_matches(field: &str, value: i8, min: i8, max: i8) -> bool {
+    field.split(',').any(|p| {
+        cron_part(p, min, max)
+            .is_some_and(|(lo, hi, step)| value >= lo && value <= hi && (value - lo) % step == 0)
+    })
 }
 
 /// Evaluate whether `schedule` is due at `now_ms` in `iana_tz`, returning the canonical DST-safe
 /// UTC slot second when due.
 pub fn evaluate_cron_due_slot(schedule: &str, iana_tz: &str, now_ms: i64) -> Option<i64> {
     let fields: Vec<&str> = schedule.split_whitespace().collect();
-    if fields.len() != 5 {
+    if !valid_schedule(schedule, iana_tz) {
         return None;
     }
     let tz = jiff::tz::TimeZone::get(iana_tz).ok()?;
@@ -140,11 +157,17 @@ pub fn evaluate_cron_due_slot(schedule: &str, iana_tz: &str, now_ms: i64) -> Opt
     let dom = zoned.day();
     let month = zoned.month();
     let dow = zoned.weekday().to_sunday_zero_offset();
-    if cron_field_matches(fields[0], min)
-        && cron_field_matches(fields[1], hour)
-        && cron_field_matches(fields[2], dom)
-        && cron_field_matches(fields[3], month)
-        && cron_field_matches(fields[4], dow)
+    let dom_match = cron_field_matches(fields[2], dom, 1, 31);
+    let dow_match = cron_field_matches(fields[4], dow, 0, 6);
+    let day_match = if fields[2] == "*" || fields[4] == "*" {
+        dom_match && dow_match
+    } else {
+        dom_match || dow_match
+    };
+    if cron_field_matches(fields[0], min, 0, 59)
+        && cron_field_matches(fields[1], hour, 0, 23)
+        && cron_field_matches(fields[3], month, 1, 12)
+        && day_match
     {
         canonicalize_dst_cron_slot_utc_sec(iana_tz, zoned.year(), month, dom, hour, min).ok()
     } else {
@@ -165,39 +188,36 @@ pub async fn run_automation_sweep_once(
     now: i64,
 ) -> (Vec<(String, TriggerFireOutcome)>, usize) {
     let mut fired = Vec::new();
-    let cron_rows: Vec<(String, String, String)> = service
+    let cron_ids: Vec<String> = service
         .with_store(|s| {
             let mut stmt = s
                 .conn
-                .prepare(
-                    "SELECT id, timezone, schedule FROM automation_triggers
-                     WHERE kind = 'cron' AND enabled = 1",
-                )
+                .prepare("SELECT id FROM automation_triggers WHERE kind='cron' AND enabled=1")
                 .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            let ids = stmt
+                .query_map([], |r| r.get(0))
                 .map_err(|e| e.to_string())?
-                .filter_map(Result::ok)
-                .collect();
-            Ok(rows)
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(|e| e.to_string())?;
+            Ok(ids)
         })
         .unwrap_or_default();
-
-    for (tid, tz, sched) in cron_rows {
-        if let Some(slot_sec) = evaluate_cron_due_slot(&sched, &tz, now) {
-            if let Ok(outcome) = service.commit(|s| {
-                let cond = s.evaluate_trigger_host_conditions(&tid, service.is_vault_locked())?;
-                s.fire_cron_trigger(
-                    &tid,
-                    slot_sec,
-                    cond.active_run_exists,
-                    cond.credentials_ok,
-                    cond.budget_ok,
-                    now,
-                )
-            }) {
-                fired.push((tid, outcome));
-            }
+    for tid in cron_ids {
+        if let Ok(Some(outcome))=service.commit(|s|{
+            // Re-read the live template and enabled bit inside the same writer
+            // transaction which consumes its slot. No stale sweep snapshot.
+            let row:Option<(String,String)>=s.conn.query_row(
+                "SELECT timezone,schedule FROM automation_triggers WHERE id=?1 AND kind='cron' AND enabled=1",
+                [&tid],|r|Ok((r.get(0)?,r.get(1)?)),
+            ).optional().map_err(|e|super::scheduler::store_err("refresh cron template",e))?;
+            let Some((zone,schedule))=row else{return Ok(None);};
+            let due=evaluate_cron_due_slot(&schedule,&zone,now);
+            s.expire_blocked_cron_slot(&tid,due,now)?;
+            let Some(slot)=due else{return Ok(None);};
+            let cond=s.evaluate_trigger_host_conditions(&tid,service.is_vault_locked())?;
+            s.fire_cron_trigger(&tid,slot,cond.active_run_exists,cond.credentials_ok,cond.budget_ok,now).map(Some)
+        }){
+            fired.push((tid,outcome));
         }
     }
 
@@ -367,6 +387,14 @@ mod tests {
                 }),
             )
             .route(
+                "/repos/org/repo/issues/42/comments",
+                get(|| async { Json(json!([{"id":5}])) }),
+            )
+            .route(
+                "/repos/org/repo/pulls/42/comments",
+                get(|| async { Json(json!([{"id":5}])) }),
+            )
+            .route(
                 "/repos/org/repo/pulls/42/reviews",
                 get(|| async {
                     Json(json!([{
@@ -439,7 +467,9 @@ mod tests {
             })
             .unwrap();
         assert_eq!(head_after, "head-42-v2");
-        assert_eq!(cursor_after.as_deref(), Some("5001"));
+        let cursors: serde_json::Value =
+            serde_json::from_str(cursor_after.as_deref().unwrap()).unwrap();
+        assert_eq!(cursors, json!({"review":5001,"issue":5,"inline":5}));
         let (_, early) = run_automation_sweep_once(&svc, &http, Some(&base), now + 60_000).await;
         assert_eq!(early, 0);
         let (_, due) = run_automation_sweep_once(&svc, &http, Some(&base), now + 122_000).await;
@@ -458,4 +488,22 @@ mod tests {
         assert_eq!(wakes, 1, "an unchanged failing check must not wake twice");
         srv.abort();
     }
+}
+
+#[test]
+fn cron_uses_field_minimum_and_repeated_dst_slot_is_canonical() {
+    let jan1 = canonicalize_dst_cron_slot_utc_sec("UTC", 2025, 1, 1, 9, 0).unwrap() * 1000;
+    let jan2 = jan1 + 86_400_000;
+    assert!(evaluate_cron_due_slot("0 9 */2 * *", "UTC", jan1).is_some());
+    assert!(evaluate_cron_due_slot("0 9 */2 * *", "UTC", jan2).is_none());
+    assert!(valid_schedule("0-30/15 9-17 * * 1-5", "UTC"));
+    let first = canonicalize_dst_cron_slot_utc_sec("America/New_York", 2025, 11, 2, 1, 30).unwrap();
+    assert_eq!(
+        evaluate_cron_due_slot("30 1 * * *", "America/New_York", first * 1000),
+        Some(first)
+    );
+    assert_eq!(
+        evaluate_cron_due_slot("30 1 * * *", "America/New_York", (first + 3600) * 1000),
+        Some(first)
+    );
 }

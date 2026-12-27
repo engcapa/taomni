@@ -9,8 +9,9 @@ use super::contract::{
 use super::policy::GrantScope;
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,42 +75,135 @@ pub fn handle_internal_delegate_task(
         }
     }
 
-    let (task_id, state, seq) = store.create_task_for_principal(
-        principal,
-        &CreateTaskParams {
-            run_id: input.run_id.clone(),
-            title: input.title.clone(),
-            agent_id: input.agent_id.clone(),
-            parent_task_id: Some(input.parent_task_id.clone()),
-            depends_on: vec![],
-            spec: input.spec.clone(),
-            requested_scope: input.requested_scope.clone(),
-            branch: None,
-        },
-        now,
-    )?;
-
-    // Optional budget pre-reservation bound to the delegated task.
-    if let Some(ref scope_key) = input.budget_scope_key {
-        if let Err(err) = store.reserve_budget_turn(
-            scope_key,
+    let spec = delegate_budget_spec(store, input)?;
+    store
+        .conn
+        .execute_batch("SAVEPOINT delegate_create")
+        .map_err(|e| store_err("begin delegate", e))?;
+    let result = (|| {
+        let (task_id, state, seq) = store.create_task_for_principal(
+            principal,
+            &CreateTaskParams {
+                run_id: input.run_id.clone(),
+                title: input.title.clone(),
+                agent_id: input.agent_id.clone(),
+                parent_task_id: Some(input.parent_task_id.clone()),
+                depends_on: vec![],
+                spec,
+                requested_scope: input.requested_scope.clone(),
+                branch: None,
+            },
+            now,
+        )?;
+        // Reserve every configured scope as for a real claim, not an arbitrary
+        // scope selected by the caller. The first claim transfers this hold.
+        if !store.reserve_dispatch_budget_if_configured(
+            &input.run_id,
+            &task_id,
             &task_id,
             "delegate-init",
-            input.estimated_nano,
-            input.strict_budget,
             now,
-        ) {
-            let _ = store.cancel_task(&task_id, now);
-            return Err(err);
+        )? {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.budgetExceeded",
+            ));
         }
+        Ok(DelegateTaskReceipt {
+            task_id,
+            state,
+            effective_actions: effective.actions.into_iter().collect(),
+            seq,
+        })
+    })();
+    if result.is_ok() {
+        store
+            .conn
+            .execute_batch("RELEASE delegate_create")
+            .map_err(|e| store_err("commit delegate", e))?;
+    } else {
+        store
+            .conn
+            .execute_batch("ROLLBACK TO delegate_create; RELEASE delegate_create")
+            .map_err(|e| store_err("rollback delegate", e))?;
     }
+    result
+}
 
-    Ok(DelegateTaskReceipt {
-        task_id,
-        state,
-        effective_actions: effective.actions.into_iter().collect(),
-        seq,
-    })
+fn delegate_budget_spec(
+    store: &OrchestrationStore,
+    input: &DelegateTaskInput,
+) -> Result<Value, OrchestrationError> {
+    let deny = || {
+        OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.delegateBudgetScopeDenied",
+        )
+    };
+    let parent: String = store
+        .conn
+        .query_row(
+            "SELECT spec_json FROM tasks WHERE id=?1 AND run_id=?2",
+            params![input.parent_task_id, input.run_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| store_err("read delegate parent", e))?
+        .ok_or_else(&deny)?;
+    let parent: Value = serde_json::from_str(&parent).map_err(|_| deny())?;
+    let scope = parent["budgetScopeKey"]
+        .as_str()
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("run:{}", input.run_id));
+    let mut spec = input.spec.clone();
+    let child = spec.as_object_mut().ok_or_else(&deny)?;
+    if input
+        .budget_scope_key
+        .as_deref()
+        .is_some_and(|s| s != scope)
+        || child
+            .get("budgetScopeKey")
+            .is_some_and(|s| s.as_str() != Some(scope.as_str()))
+        || child
+            .get("accountScope")
+            .is_some_and(|value| Some(value) != parent.get("accountScope"))
+    {
+        return Err(deny());
+    }
+    if input.budget_scope_key.is_some() {
+        store.query_budget_status(&scope)?;
+    }
+    child.insert("budgetScopeKey".into(), json!(scope));
+    if let Some(account) = parent.get("accountScope") {
+        child.insert("accountScope".into(), account.clone());
+    }
+    if parent["turnMode"] == "strict" {
+        child.insert("turnMode".into(), json!("strict"));
+    }
+    let amount = |v: &Value| {
+        v.as_str()
+            .and_then(|s| s.parse::<u128>().ok())
+            .or_else(|| v.as_u64().map(u128::from))
+    };
+    let parent_estimate = parent.get("estimatedTurnNano").and_then(amount);
+    let child_estimate = input
+        .estimated_nano
+        .or_else(|| child.get("estimatedTurnNano").and_then(amount))
+        .or(parent_estimate);
+    if child_estimate.is_some_and(|n| n == 0 || parent_estimate.is_some_and(|p| n > p)) {
+        return Err(deny());
+    }
+    // Do not let the alternate legacy estimate override the bound value.
+    child.remove("estimatedCostNano");
+    if let Some(n) = child_estimate {
+        child.insert("estimatedTurnNano".into(), json!(n.to_string()));
+    }
+    if input.strict_budget || parent["strictBudget"] == true || parent["turnMode"] == "strict" {
+        child.insert("strictBudget".into(), json!(true));
+    }
+    Ok(spec)
 }
 
 /// Cancel a parent task and cascade cancellation to all descendant delegated tasks (T2 / TASK-21c).
@@ -205,7 +299,7 @@ mod tests {
                     agent_id: "Claude Code".into(),
                     parent_task_id: None,
                     depends_on: vec![],
-                    spec: json!({ "role": "coordinator" }),
+                    spec: json!({ "role": "coordinator", "budgetScopeKey": "b-run" }),
                     requested_scope: vec!["worktree:read".into(), "delegate.task".into()],
                     branch: None,
                 },
@@ -307,7 +401,15 @@ mod tests {
             1_040,
         )
         .unwrap();
+        assert_eq!(
+            store.query_budget_status("b-run").unwrap().reserved_nano,
+            "200"
+        );
         let cancelled = cancel_task_with_cascade(&mut store, &parent_id, 1_050).unwrap();
+        assert_eq!(
+            store.query_budget_status("b-run").unwrap().reserved_nano,
+            "0"
+        );
         assert!(cancelled.contains(&parent_id));
         assert!(cancelled.contains(&rec.task_id));
     }

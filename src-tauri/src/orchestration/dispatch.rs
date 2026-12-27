@@ -245,7 +245,7 @@ impl OrchestrationStore {
                 )
                 .map_err(|e| store_err("re-acquire slot failed", e))?;
             if updated == 0 {
-                let _ = self.settle_dispatch_budgets(&dispatch_id, "cancelled", now);
+                let _ = self.release_unstarted_budget_turn(&dispatch_id, &resume_turn, now);
                 return Ok(None);
             }
             self.conn
@@ -739,6 +739,7 @@ impl OrchestrationStore {
                 )
                 .map_err(|e| store_err("stop dispatch on cancel", e))?;
         } else {
+            self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
             self.conn
                 .execute(
                     "UPDATE tasks SET state = 'cancelled', revision = revision + 1, updated_at = ?2 WHERE id = ?1",

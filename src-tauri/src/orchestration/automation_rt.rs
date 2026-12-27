@@ -159,6 +159,9 @@ impl OrchestrationStore {
                    timezone = excluded.timezone,
                    schedule = excluded.schedule,
                    config_json = excluded.config_json,
+                   last_slot_sec = CASE WHEN blocked_slot_sec IS NULL THEN last_slot_sec
+                       ELSE MAX(COALESCE(last_slot_sec,blocked_slot_sec),blocked_slot_sec) END,
+                   blocked_slot_sec = NULL, blocked_reason = NULL,
                    enabled = 1,
                    updated_at_ms = excluded.updated_at_ms
                  WHERE owner=excluded.owner AND project_id=excluded.project_id AND kind=excluded.kind",
@@ -181,6 +184,8 @@ impl OrchestrationStore {
                 "orch.error.triggerOwnerMismatch",
             ));
         }
+        self.conn.execute("UPDATE webhook_deliveries SET state='expired' WHERE trigger_id=?1 AND state IN ('blocked_credentials','blocked_budget')",[&reg.id])
+            .map_err(|e|store_err("expire replaced webhook template",e))?;
         Ok(())
     }
 
@@ -196,6 +201,48 @@ impl OrchestrationStore {
                 params![trigger_id, if enabled { 1 } else { 0 }, now],
             )
             .map_err(|e| store_err("toggle trigger", e))?;
+        if !enabled {
+            self.expire_blocked_cron_slot(trigger_id, None, now)?;
+            self.conn.execute("UPDATE webhook_deliveries SET state='expired' WHERE trigger_id=?1 AND state IN ('blocked_credentials','blocked_budget')",[trigger_id])
+                .map_err(|e|store_err("expire disabled webhook",e))?;
+        }
+        Ok(())
+    }
+
+    /// Persist the skip of a previously blocked slot when its due minute has
+    /// passed (default missed policy is skip), or when its template is disabled.
+    pub(super) fn expire_blocked_cron_slot(
+        &mut self,
+        trigger_id: &str,
+        due: Option<i64>,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        let blocked: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT blocked_slot_sec FROM automation_triggers WHERE id=?1",
+                [trigger_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| store_err("inspect blocked cron slot", e))?
+            .flatten();
+        if let Some(slot) = blocked.filter(|slot| Some(*slot) != due) {
+            self.conn.execute(
+                "UPDATE automation_triggers SET last_slot_sec=MAX(COALESCE(last_slot_sec,?2),?2),
+                 blocked_slot_sec=NULL,blocked_reason=NULL,updated_at_ms=?3 WHERE id=?1",
+                params![trigger_id,slot,now],
+            ).map_err(|e|store_err("expire blocked cron slot",e))?;
+            self.append_event(
+                None,
+                trigger_id,
+                1,
+                "trigger.skipped_missed",
+                &json!({"triggerId":trigger_id,"slotSec":slot}),
+                now,
+            )
+            .map_err(|e| super::scheduler::store_msg_err(&e))?;
+        }
         Ok(())
     }
 
@@ -209,17 +256,19 @@ impl OrchestrationStore {
         budget_ok: bool,
         now: i64,
     ) -> Result<TriggerFireOutcome, OrchestrationError> {
-        let row: Option<(String, String, String, i64, Option<i64>)> = self
+        let row: Option<(String, String, String, i64, Option<i64>, Option<i64>, Option<String>)> = self
             .conn
             .query_row(
-                "SELECT owner, project_id, config_json, enabled, last_slot_sec
+                "SELECT owner, project_id, config_json, enabled, last_slot_sec, blocked_slot_sec, blocked_reason
                  FROM automation_triggers WHERE id = ?1 AND kind='cron'",
                 [trigger_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
             )
             .optional()
             .map_err(|e| store_err("lookup cron trigger", e))?;
-        let Some((owner, project_id, cfg_raw, enabled, last_slot)) = row else {
+        let Some((owner, project_id, cfg_raw, enabled, last_slot, blocked_slot, blocked_reason)) =
+            row
+        else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
@@ -229,33 +278,54 @@ impl OrchestrationStore {
         if enabled == 0 {
             return Ok(TriggerFireOutcome::Disabled);
         }
-        if last_slot.is_some_and(|slot| slot >= canonical_utc_slot_sec) {
+        if last_slot.is_some_and(|slot| slot >= canonical_utc_slot_sec)
+            || blocked_slot.is_some_and(|slot| slot > canonical_utc_slot_sec)
+        {
             return Ok(TriggerFireOutcome::SkippedDuplicate);
         }
+        self.expire_blocked_cron_slot(trigger_id, Some(canonical_utc_slot_sec), now)?;
         if active_run_exists {
+            self.conn
+                .execute(
+                    "UPDATE automation_triggers SET last_slot_sec=?2,blocked_slot_sec=NULL,
+                 blocked_reason=NULL,updated_at_ms=?3 WHERE id=?1",
+                    params![trigger_id, canonical_utc_slot_sec, now],
+                )
+                .map_err(|e| store_err("consume overlapping slot", e))?;
+            self.append_event(
+                None,
+                trigger_id,
+                1,
+                "trigger.skipped_overlap",
+                &json!({"triggerId":trigger_id,"slotSec":canonical_utc_slot_sec}),
+                now,
+            )
+            .map_err(|e| super::scheduler::store_msg_err(&e))?;
             return Ok(TriggerFireOutcome::SkippedOverlap);
         }
-        if !credentials_ok {
-            let _ = self.append_event(
-                None,
-                trigger_id,
-                1,
+        let blocked = if !credentials_ok {
+            Some((
                 "trigger.blocked_credentials",
-                &json!({ "triggerId": trigger_id, "recoverable": true }),
-                now,
-            );
-            return Ok(TriggerFireOutcome::BlockedCredentials);
-        }
-        if !budget_ok {
-            let _ = self.append_event(
-                None,
-                trigger_id,
-                1,
-                "trigger.blocked_budget",
-                &json!({ "triggerId": trigger_id, "recoverable": true }),
-                now,
-            );
-            return Ok(TriggerFireOutcome::BlockedBudget);
+                TriggerFireOutcome::BlockedCredentials,
+            ))
+        } else if !budget_ok {
+            Some(("trigger.blocked_budget", TriggerFireOutcome::BlockedBudget))
+        } else {
+            None
+        };
+        if let Some((reason, outcome)) = blocked {
+            if blocked_slot != Some(canonical_utc_slot_sec)
+                || blocked_reason.as_deref() != Some(reason)
+            {
+                self.conn.execute(
+                    "UPDATE automation_triggers SET blocked_slot_sec=?2,blocked_reason=?3,updated_at_ms=?4 WHERE id=?1",
+                    params![trigger_id,canonical_utc_slot_sec,reason,now],
+                ).map_err(|e|store_err("record blocked cron slot",e))?;
+                self.append_event(None,trigger_id,1,reason,
+                    &json!({"triggerId":trigger_id,"slotSec":canonical_utc_slot_sec,"recoverable":true}),now)
+                    .map_err(|e|super::scheduler::store_msg_err(&e))?;
+            }
+            return Ok(outcome);
         }
         let cfg: Value = serde_json::from_str(&cfg_raw).unwrap_or(Value::Null);
         let objective = cfg["templateObjective"]
@@ -290,6 +360,10 @@ impl OrchestrationStore {
                 spec: json!({
                     "kind": "cron",
                     "triggerId": trigger_id,
+                    "budgetScopeKey": format!("trigger:{trigger_id}"),
+                    "estimatedTurnNano": cfg["estimatedTurnNano"],
+                    "strictBudget": true,
+                    "turnMode":cfg["turnMode"],
                     "slotSec": canonical_utc_slot_sec,
                     "objective": objective,
                     "planOnly": false
@@ -301,136 +375,10 @@ impl OrchestrationStore {
         )?;
         self.conn
             .execute(
-                "UPDATE automation_triggers SET last_slot_sec = ?2, updated_at_ms = ?3 WHERE id = ?1",
+                "UPDATE automation_triggers SET last_slot_sec = ?2, blocked_slot_sec=NULL, blocked_reason=NULL, updated_at_ms = ?3 WHERE id = ?1",
                 params![trigger_id, canonical_utc_slot_sec, now],
             )
             .map_err(|e| store_err("record cron slot", e))?;
-        Ok(TriggerFireOutcome::CreatedRun { run_id })
-    }
-
-    /// Process a verified webhook delivery persistently (deduped in `webhook_deliveries`, template-params-only).
-    pub fn ingest_webhook_delivery(
-        &mut self,
-        trigger_id: &str,
-        delivery_id: &str,
-        secret: &[u8],
-        raw_body: &[u8],
-        signature_header: &str,
-        sent_at_sec: i64,
-        credentials_ok: bool,
-        budget_ok: bool,
-        now_ms: i64,
-    ) -> Result<TriggerFireOutcome, OrchestrationError> {
-        verify_webhook_hmac_sha256(secret, raw_body, signature_header)?;
-        let now_sec = now_ms / 1000;
-        if now_sec.abs_diff(sent_at_sec) > WEBHOOK_FRESHNESS_WINDOW_SECS as u64 {
-            return Err(OrchestrationError::new(
-                ErrorCode::Expired,
-                false,
-                "orch.error.webhookTimestampStale",
-            ));
-        }
-        let parsed: Value = serde_json::from_slice(raw_body).map_err(|_| {
-            OrchestrationError::new(
-                ErrorCode::InvalidInput,
-                false,
-                "orch.error.invalidWebhookJson",
-            )
-        })?;
-        // Reject caller-supplied authority overrides inside webhook payload!
-        if let Some(obj) = parsed.as_object() {
-            for forbidden in ["role", "owner", "permissions", "grantScope", "principal"] {
-                if obj.contains_key(forbidden) {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::Unauthorized,
-                        false,
-                        "orch.error.webhookAuthorityOverrideDenied",
-                    ));
-                }
-            }
-        }
-        let inserted = self
-            .conn
-            .execute(
-                "INSERT OR IGNORE INTO webhook_deliveries(delivery_id, trigger_id, received_at_ms)
-                 VALUES (?1, ?2, ?3)",
-                params![delivery_id, trigger_id, now_ms],
-            )
-            .map_err(|e| store_err("dedupe webhook delivery", e))?;
-        if inserted == 0 {
-            return Ok(TriggerFireOutcome::SkippedDuplicate);
-        }
-        if !credentials_ok {
-            return Ok(TriggerFireOutcome::BlockedCredentials);
-        }
-        if !budget_ok {
-            return Ok(TriggerFireOutcome::BlockedBudget);
-        }
-        let row: Option<(String, String, String, i64)> = self
-            .conn
-            .query_row(
-                "SELECT owner, project_id, config_json, enabled FROM automation_triggers WHERE id = ?1",
-                [trigger_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .optional()
-            .map_err(|e| store_err("lookup webhook trigger", e))?;
-        let Some((owner, project_id, cfg_raw, enabled)) = row else {
-            return Err(OrchestrationError::new(
-                ErrorCode::NotFound,
-                false,
-                "orch.error.triggerNotFound",
-            ));
-        };
-        if enabled == 0 {
-            return Ok(TriggerFireOutcome::Disabled);
-        }
-        let cfg: Value = serde_json::from_str(&cfg_raw).unwrap_or(Value::Null);
-        let template_ref = parsed
-            .get("ref")
-            .and_then(Value::as_str)
-            .unwrap_or(cfg["baseRef"].as_str().unwrap_or("main"))
-            .to_string();
-        let objective = cfg["templateObjective"]
-            .as_str()
-            .unwrap_or("Webhook run")
-            .to_string();
-        let lead_agent = cfg["leadAgent"]
-            .as_str()
-            .unwrap_or("Claude Code")
-            .to_string();
-        let (run_id, _) = self.create_run(
-            &owner,
-            &CreateRunParams {
-                project_id: project_id.clone(),
-                base_ref: template_ref.clone(),
-                objective: objective.clone(),
-                lead_agent: lead_agent.clone(),
-                policy_ref: None,
-            },
-            now_ms,
-        )?;
-        // R3-12: Atomically create the executable Task alongside the Webhook Run!
-        let _ = self.create_task(
-            &super::contract::CreateTaskParams {
-                run_id: run_id.clone(),
-                title: format!("[Webhook] {objective}"),
-                agent_id: lead_agent,
-                parent_task_id: None,
-                depends_on: vec![],
-                spec: json!({
-                    "kind": "webhook",
-                    "triggerId": trigger_id,
-                    "deliveryId": delivery_id,
-                    "ref": template_ref,
-                    "objective": objective,
-                    "planOnly": false
-                }),
-                requested_scope: vec!["worktree:read".into(), "worktree:write".into()],
-                branch: Some(format!("webhook/{trigger_id}/{delivery_id}")),
-            },
-            now_ms,
-        )?;
         Ok(TriggerFireOutcome::CreatedRun { run_id })
     }
 
@@ -603,7 +551,13 @@ impl OrchestrationStore {
                 pause_reason,
                 comment_only_streak: comment_streak,
                 consecutive_read_failures: read_failures,
-                next_poll_delay_ms: next_delay,
+                next_poll_delay_ms: if poll.rate_limit_retry_after_ms.is_some() {
+                    next_delay
+                } else {
+                    next_delay
+                        .saturating_mul(1i64 << (read_failures - 1).clamp(0, 3))
+                        .min(600_000)
+                },
             });
         }
 

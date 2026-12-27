@@ -55,8 +55,19 @@ pub fn build_budget_scope_key(
     )
 }
 
-fn parse_nano(s: &str) -> u128 {
-    s.parse::<u128>().unwrap_or(0)
+pub(super) fn invalid_ledger() -> OrchestrationError {
+    OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.budgetLedgerInvalid")
+}
+
+pub(super) fn parse_nano(s: &str) -> Result<u128, OrchestrationError> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(invalid_ledger());
+    }
+    s.parse().map_err(|_| invalid_ledger())
+}
+
+fn add(a: u128, b: u128) -> Result<u128, OrchestrationError> {
+    a.checked_add(b).ok_or_else(invalid_ledger)
 }
 
 impl OrchestrationStore {
@@ -123,7 +134,7 @@ impl OrchestrationStore {
                 "orch.error.budgetScopeNotFound",
             ));
         };
-        let limit = parse_nano(&limit_s);
+        let limit = parse_nano(&limit_s)?;
         let mut stmt = self
             .conn
             .prepare(
@@ -136,27 +147,34 @@ impl OrchestrationStore {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
             })
             .map_err(|e| store_err("query budget rows", e))?
-            .filter_map(Result::ok)
-            .collect();
+            .collect::<rusqlite::Result<_>>()
+            .map_err(|e| store_err("decode budget rows", e))?;
 
         let mut settled = 0u128;
         let mut reserved = 0u128;
         let mut unknown = 0u128;
         for (st, res_s, set_s) in rows {
+            let amount = parse_nano(&res_s)?;
             match st.as_str() {
                 "settled" => {
-                    settled = settled.saturating_add(parse_nano(set_s.as_deref().unwrap_or("0")))
+                    settled = add(
+                        settled,
+                        parse_nano(set_s.as_deref().ok_or_else(invalid_ledger)?)?,
+                    )?
                 }
-                "reserved" => reserved = reserved.saturating_add(parse_nano(&res_s)),
-                "unknown" => unknown = unknown.saturating_add(parse_nano(&res_s)),
-                _ => {}
+                "reserved" if set_s.is_none() => reserved = add(reserved, amount)?,
+                "unknown" if set_s.is_none() => unknown = add(unknown, amount)?,
+                "released" if set_s.as_deref() == Some("0") => {}
+                _ => return Err(invalid_ledger()),
             }
         }
-        let committed = settled.saturating_add(reserved).saturating_add(unknown);
+        let committed = add(add(settled, reserved)?, unknown)?;
+        // Percentage is presentation only. All admission/80% decisions below
+        // use exact integer comparisons and checked sums.
         let pct = if limit == 0 {
             100
         } else {
-            ((committed.saturating_mul(100)) / limit).min(u32::MAX as u128) as u32
+            (committed as f64 / limit as f64 * 100.0).min(u32::MAX as f64) as u32
         };
         Ok(BudgetScopeStatus {
             scope_key: scope_key.to_string(),
@@ -182,24 +200,16 @@ impl OrchestrationStore {
         strict_budget: bool,
         now: i64,
     ) -> Result<BudgetReservationReceipt, OrchestrationError> {
-        let Some(est) = estimated_nano else {
-            if strict_budget {
-                return Err(OrchestrationError::new(
-                    ErrorCode::ScopeDenied,
-                    false,
-                    "orch.error.strictBudgetUnbounded",
-                ));
-            }
-            return Ok(BudgetReservationReceipt {
-                scope_key: scope_key.into(),
-                dispatch_id: dispatch_id.into(),
-                turn_id: turn_id.into(),
-                reserved_nano: "0".into(),
-                newly_warned_80: false,
-                idempotent_replay: false,
-            });
+        let Some(est) = estimated_nano.filter(|n| *n > 0) else {
+            // An aggregate policy is still a limit in reserve mode. Missing
+            // or zero estimates are not free authorization.
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.strictBudgetUnbounded",
+            ));
         };
-
+        let _ = strict_budget; // Strict native enforcement is validated at launch.
         // Idempotent replay on existing `(scope_key, dispatch_id, turn_id)` — never double-charges!
         let existing: Option<(String, String)> = self
             .conn
@@ -211,8 +221,23 @@ impl OrchestrationStore {
             )
             .optional()
             .map_err(|e| store_err("check existing reservation", e))?;
+        let status = self.query_budget_status(scope_key)?;
+        if status.reset_at_ms.is_some_and(|deadline| deadline <= now) {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.budgetResetRequired",
+            ));
+        }
         if let Some((prev_res, prev_state)) = existing {
-            if prev_state != "released" {
+            if prev_state == "reserved" && parse_nano(&prev_res)? == est {
+                if parse_nano(&status.total_committed_nano)? > parse_nano(&status.limit_nano)? {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.budgetExceeded",
+                    ));
+                }
                 return Ok(BudgetReservationReceipt {
                     scope_key: scope_key.into(),
                     dispatch_id: dispatch_id.into(),
@@ -222,13 +247,19 @@ impl OrchestrationStore {
                     idempotent_replay: true,
                 });
             }
+            if prev_state != "released" {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.budgetReservationConsumed",
+                ));
+            }
         }
 
-        let status = self.query_budget_status(scope_key)?;
-        let limit = parse_nano(&status.limit_nano);
-        let committed = parse_nano(&status.total_committed_nano);
-        let projected = committed.saturating_add(est);
-        if projected > limit {
+        let limit = parse_nano(&status.limit_nano)?;
+        let committed = parse_nano(&status.total_committed_nano)?;
+        let projected = committed.checked_add(est);
+        if projected.is_none_or(|n| n > limit) {
             return Err(OrchestrationError::new(
                 ErrorCode::ScopeDenied,
                 false,
@@ -246,7 +277,11 @@ impl OrchestrationStore {
             .execute(
                 "INSERT INTO budget_reservations
                  (scope_key, dispatch_id, turn_id, limit_nano, reserved_nano, settled_nano, state, reset_at_ms, warned_80, updated_at_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, NULL, 'reserved', ?6, 0, ?7)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, NULL, 'reserved', ?6, 0, ?7)
+                 ON CONFLICT(scope_key,dispatch_id,turn_id) DO UPDATE SET
+                   limit_nano=excluded.limit_nano,reserved_nano=excluded.reserved_nano,
+                   settled_nano=NULL,state='reserved',reset_at_ms=excluded.reset_at_ms,updated_at_ms=excluded.updated_at_ms
+                 WHERE budget_reservations.state='released'",
                 params![
                     scope_key,
                     dispatch_id,
@@ -261,7 +296,7 @@ impl OrchestrationStore {
 
         let newly_warned_80 = !status.warned_80
             && limit > 0
-            && projected.saturating_mul(100) >= limit.saturating_mul(80);
+            && projected.expect("checked projected total") >= limit - limit / 5;
         if newly_warned_80 {
             self.conn
                 .execute(
@@ -275,7 +310,7 @@ impl OrchestrationStore {
                 scope_key,
                 1,
                 "budget.warning_80",
-                &json!({ "scopeKey": scope_key, "projectedNano": projected.to_string(), "limitNano": status.limit_nano }),
+                &json!({ "scopeKey": scope_key, "projectedNano": projected.expect("checked projected total").to_string(), "limitNano": status.limit_nano }),
                 now,
             );
         }
@@ -300,17 +335,17 @@ impl OrchestrationStore {
         outcome: &str, // "settled" | "unknown" | "cancelled"
         now: i64,
     ) -> Result<bool, OrchestrationError> {
-        let cur: Option<String> = self
+        let cur: Option<(String, String)> = self
             .conn
             .query_row(
-                "SELECT state FROM budget_reservations
-                 WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?3",
+                "SELECT state,reserved_nano FROM budget_reservations
+             WHERE scope_key=?1 AND dispatch_id=?2 AND turn_id=?3",
                 params![scope_key, dispatch_id, turn_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(|e| store_err("lookup budget turn", e))?;
-        let Some(state) = cur else {
+        let Some((state, reserved)) = cur else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
@@ -333,9 +368,14 @@ impl OrchestrationStore {
                 ));
             }
         };
+        let retained = if next_state == "unknown" {
+            parse_nano(&reserved)?.max(actual_nano).to_string()
+        } else {
+            reserved
+        };
         self.conn
             .execute(
-                "UPDATE budget_reservations SET state = ?4, settled_nano = ?5, updated_at_ms = ?6
+                "UPDATE budget_reservations SET state = ?4, settled_nano = ?5, updated_at_ms = ?6, reserved_nano=?7
                  WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?3",
                 params![
                     scope_key,
@@ -343,7 +383,8 @@ impl OrchestrationStore {
                     turn_id,
                     next_state,
                     settled_val,
-                    now
+                    now,
+                    retained
                 ],
             )
             .map_err(|e| store_err("update budget turn", e))?;
@@ -392,8 +433,10 @@ impl OrchestrationStore {
             .map_err(|e| store_err("read task spec for budget", e))?;
         let spec: serde_json::Value = spec_raw
             .as_deref()
-            .and_then(|s| serde_json::from_str(s).ok())
-            .unwrap_or_else(|| json!({}));
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| invalid_ledger())?
+            .ok_or_else(invalid_ledger)?;
 
         let mut candidate_scopes = Vec::new();
         if let Some(s) = spec
@@ -427,7 +470,7 @@ impl OrchestrationStore {
                     params![candidate, POLICY_KEY],
                     |r| r.get(0),
                 )
-                .unwrap_or(false);
+                .map_err(|e| store_err("check budget policy", e))?;
             if exists {
                 active_scopes.push(candidate);
             }
@@ -503,59 +546,60 @@ impl OrchestrationStore {
             est_nano
         };
 
-        let mut reserved_scopes = Vec::new();
-        for scope_key in &active_scopes {
-            match self.reserve_budget_turn(scope_key, dispatch_id, turn_id, est_nano, strict, now) {
-                Ok(_) => reserved_scopes.push(scope_key.clone()),
-                Err(err)
-                    if matches!(
-                        err.message_key.as_str(),
-                        "orch.error.budgetExceeded" | "orch.error.strictBudgetUnbounded"
-                    ) =>
-                {
-                    // Roll back earlier reservations in this multi-scope check atomically!
-                    for prev in reserved_scopes {
-                        let _ = self.conn.execute(
-                            "DELETE FROM budget_reservations WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?3",
-                            params![prev, dispatch_id, turn_id],
-                        );
-                    }
-                    // R3-08: Record block state & emit `budget.blocked` ONLY on unblocked -> blocked transition!
-                    let inserted = self
-                        .conn
-                        .execute(
-                            "INSERT OR IGNORE INTO budget_blocks (task_id, run_id, scope_key, reason, blocked_at_ms)
-                             VALUES (?1, ?2, ?3, ?4, ?5)",
-                            params![task_id, run_id, scope_key, err.message_key, now],
-                        )
-                        .unwrap_or(0);
-                    if inserted == 1 {
-                        let _ = self.append_event(
-                            Some(run_id),
-                            task_id,
-                            1,
-                            "budget.blocked",
-                            &json!({
-                                "scopeKey": scope_key,
-                                "taskId": task_id,
-                                "reason": err.message_key
-                            }),
-                            now,
-                        );
-                    }
-                    return Ok(false);
-                }
-                Err(err) => {
-                    for prev in reserved_scopes {
-                        let _ = self.conn.execute(
-                            "DELETE FROM budget_reservations WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?3",
-                            params![prev, dispatch_id, turn_id],
-                        );
-                    }
-                    return Err(err);
-                }
+        // A savepoint preserves existing idempotent reservations, warning
+        // flags and event sequence if ANY scope denies the new turn.
+        self.conn
+            .execute_batch("SAVEPOINT budget_multi_scope")
+            .map_err(|e| store_err("begin budget multi-scope", e))?;
+        if turn_id == "turn-1" {
+            if let Err(err) = self.release_unstarted_budget_turn(task_id, "delegate-init", now) {
+                self.conn
+                    .execute_batch("ROLLBACK TO budget_multi_scope; RELEASE budget_multi_scope")
+                    .map_err(|e| store_err("rollback delegated budget", e))?;
+                return Err(err);
             }
         }
+        let mut denied = None;
+        for scope_key in &active_scopes {
+            if let Err(err) =
+                self.reserve_budget_turn(scope_key, dispatch_id, turn_id, est_nano, strict, now)
+            {
+                denied = Some((scope_key, err));
+                break;
+            }
+        }
+        if let Some((scope_key, err)) = denied {
+            self.conn
+                .execute_batch("ROLLBACK TO budget_multi_scope; RELEASE budget_multi_scope")
+                .map_err(|e| store_err("rollback budget multi-scope", e))?;
+            if !matches!(
+                err.message_key.as_str(),
+                "orch.error.budgetExceeded"
+                    | "orch.error.strictBudgetUnbounded"
+                    | "orch.error.budgetResetRequired"
+            ) {
+                return Err(err);
+            }
+            let inserted = self.conn.execute(
+                "INSERT OR IGNORE INTO budget_blocks(task_id,run_id,scope_key,reason,blocked_at_ms) VALUES(?1,?2,?3,?4,?5)",
+                params![task_id,run_id,scope_key,err.message_key,now],
+            ).map_err(|e|store_err("record budget block",e))?;
+            if inserted == 1 {
+                self.append_event(
+                    Some(run_id),
+                    task_id,
+                    1,
+                    "budget.blocked",
+                    &json!({"scopeKey":scope_key,"taskId":task_id,"reason":err.message_key}),
+                    now,
+                )
+                .map_err(|e| store_msg_err(&e))?;
+            }
+            return Ok(false);
+        }
+        self.conn
+            .execute_batch("RELEASE budget_multi_scope")
+            .map_err(|e| store_err("commit budget multi-scope", e))?;
         let _ = self
             .conn
             .execute("DELETE FROM budget_blocks WHERE task_id = ?1", [task_id]);

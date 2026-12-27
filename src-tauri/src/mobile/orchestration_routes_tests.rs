@@ -642,11 +642,15 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         })
         .unwrap();
 
-    let raw_payload = br#"{"event":"push","branch":"main"}"#;
+    let sent_at = now_ms() / 1000;
+    let raw_payload = serde_json::to_vec(
+        &json!({"triggerId":"wh-live","deliveryId":"deliv-1","sentAtSec":sent_at,"event":"push"}),
+    )
+    .unwrap();
     let mut mac = Hmac::<Sha256>::new_from_slice(wh_secret.as_bytes()).unwrap();
-    mac.update(raw_payload);
+    mac.update(&raw_payload);
     let sig = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
-    let ts_now = (now_ms() / 1000).to_string();
+    let ts_now = sent_at.to_string();
 
     state.plugins.lock_vault(vault).unwrap();
     let locked = http
@@ -684,6 +688,16 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .unwrap();
     let wh2_json: Value = r_wh2.json().await.unwrap();
     assert_eq!(wh2_json["outcome"], json!("skippedDuplicate"));
+    let renamed = http
+        .post(format!("{base}/api/v1/orchestration/webhooks/wh-live"))
+        .header("x-taomni-delivery", "different-delivery")
+        .header("x-hub-signature-256", &sig)
+        .header("x-taomni-timestamp", &ts_now)
+        .body(raw_payload.clone())
+        .send()
+        .await
+        .unwrap();
+    assert!(!renamed.status().is_success());
 
     // 7. Device revocation immediately returns 401.
     rt.auth.lock().unwrap().revoke(&device_id).unwrap();

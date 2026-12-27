@@ -1,4 +1,4 @@
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub(super) fn migrate_v8(conn: &Connection) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
@@ -160,4 +160,117 @@ fn v12_only_revokes_legacy_pending_handovers() {
             .unwrap(),
         12
     );
+}
+
+/// The v13 additions may already be present in a compatible database whose
+/// earlier schema marker was restored. Never drop data or invent a digest,
+/// and reject an existing column with a different type or constraint.
+fn ensure_v13_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    kind: &str,
+    not_null: bool,
+    default: Option<&str>,
+    sql: &str,
+) -> Result<(), String> {
+    let existing: Option<(String, bool, Option<String>)> = conn
+        .query_row(
+            "SELECT type, `notnull`, dflt_value FROM pragma_table_info(?1) WHERE name=?2",
+            params![table, column],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(|e| format!("inspect schema v13 {table}.{column}: {e}"))?;
+    match existing {
+        Some((actual, required, initial))
+            if actual.eq_ignore_ascii_case(kind)
+                && required == not_null
+                && initial.as_deref() == default =>
+        {
+            Ok(())
+        }
+        Some(_) => Err(format!("incompatible schema v13 column {table}.{column}")),
+        None => conn
+            .execute_batch(sql)
+            .map_err(|e| format!("add schema v13 {table}.{column}: {e}")),
+    }
+}
+
+pub(super) fn migrate_v13(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    for (table, column, kind, not_null, default, sql) in [
+        (
+            "webhook_deliveries",
+            "payload_sha256",
+            "TEXT",
+            false,
+            None,
+            "ALTER TABLE webhook_deliveries ADD COLUMN payload_sha256 TEXT;",
+        ),
+        (
+            "webhook_deliveries",
+            "state",
+            "TEXT",
+            true,
+            Some("'fired'"),
+            "ALTER TABLE webhook_deliveries ADD COLUMN state TEXT NOT NULL DEFAULT 'fired';",
+        ),
+        (
+            "automation_triggers",
+            "blocked_slot_sec",
+            "INTEGER",
+            false,
+            None,
+            "ALTER TABLE automation_triggers ADD COLUMN blocked_slot_sec INTEGER;",
+        ),
+        (
+            "automation_triggers",
+            "blocked_reason",
+            "TEXT",
+            false,
+            None,
+            "ALTER TABLE automation_triggers ADD COLUMN blocked_reason TEXT;",
+        ),
+    ] {
+        ensure_v13_column(&tx, table, column, kind, not_null, default, sql)?;
+    }
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_webhook_trigger_received ON webhook_deliveries(trigger_id,received_at_ms);
+         UPDATE webhook_deliveries SET state='expired' WHERE state IN ('blocked_credentials','blocked_budget') AND payload_sha256 IS NULL;
+         PRAGMA user_version=13;"
+    ).map_err(|e|format!("schema v13: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+#[test]
+fn v13_keeps_legacy_deliveries_terminal_without_fabricating_digests() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE webhook_deliveries(delivery_id TEXT PRIMARY KEY,trigger_id TEXT,received_at_ms INTEGER);
+        INSERT INTO webhook_deliveries VALUES('past','trig',100);
+        CREATE TABLE automation_triggers(id TEXT PRIMARY KEY);
+        PRAGMA user_version=12;").unwrap();
+    migrate_v13(&db).unwrap();
+    let row: (Option<String>, String) = db
+        .query_row(
+            "SELECT payload_sha256,state FROM webhook_deliveries WHERE delivery_id='past'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(row, (None, "fired".into()));
+    // An earlier schema marker may have been restored along with compatible
+    // existing columns; data and terminal receipts must remain unchanged.
+    db.execute_batch("PRAGMA user_version=12; INSERT INTO webhook_deliveries(delivery_id,trigger_id,received_at_ms,state) VALUES('unbound','trig',101,'blocked_budget');").unwrap();
+    migrate_v13(&db).unwrap();
+    let rows = db
+        .prepare("SELECT state,payload_sha256 FROM webhook_deliveries ORDER BY received_at_ms")
+        .unwrap()
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap();
+    assert_eq!(rows, vec![("fired".into(), None), ("expired".into(), None)]);
 }
