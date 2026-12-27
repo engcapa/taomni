@@ -117,7 +117,7 @@
 - **实施与交付**　R/browser/commands/origin.rs、runtime/shutdown.rs、vault/commands.rs、update.rs、commands/plugin.rs、useApplicationExit.ts。迁主窗校验和两阶段退出。MFA 与升级仅依赖 Core。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-MODULES-042。拟补 `TC-BV2-003`（B+N，`TC-BV2-003-core-exit.testcase.yaml`）。
 - **新增步骤与通过条件**　带脏稿分别取消退出、更新、MFA 重启。另一窗口变更后旧批准失效，锁定立即中止敏感操作。拒绝时无落盘，重新保存后只重启一次，插件窗写全局设置失败。
-- **checkpoint**　Core `windowing/origin.rs` 持有真实主窗和 origin 校验；前端 `openFile/documentExitApproval.ts`、`documentExit.ts` 与原生 `runtime/document_lifecycle.rs` 抽取可回滚、显式 receipt、最终提交的退出边界，退出、更新、MFA 与 Vault 走该边界；旧 Browser 仍作为单一过渡参与者。新增 TC-BV2-003，Windows B 实测 4 项回归全通过，前端 57 项与 Rust 新增 2 项单测通过。Native 候选重建、真实 updater/MFA、跨窗批准失效、锁定与主窗拒绝证据仍待补齐；见 [checkpoint](development-checkpoints.md)，IN_PROGRESS，非 DONE。
+- **checkpoint**　Core `windowing/origin.rs` 持有真实主窗和 origin 校验；前端 `openFile/documentExitApproval.ts`、`documentExit.ts` 与原生 `runtime/document_lifecycle.rs` 抽取可回滚、显式 receipt、最终提交的退出边界，退出、更新、MFA 与 Vault 走该边界；旧 Browser 仍作为单一过渡参与者。新增 TC-BV2-003，Windows B 与匹配源码的 QA Release N 分别实测 4 项回归全通过，前端 57 项、Rust 新增 2 项及 ExitGate 4 项单测通过。真实 updater/MFA、跨窗批准失效、锁定与主窗拒绝证据仍待补齐；见 [checkpoint](development-checkpoints.md)，IN_PROGRESS，非 DONE。
 
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦
